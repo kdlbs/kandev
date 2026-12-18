@@ -102,6 +102,77 @@ func runReadSearchFixtureCases(t *testing.T) {
 		require.Zero(t, overflow.ReadFile().Limit)
 	})
 
+	t.Run("conflicting read bounds keep the established target range", func(t *testing.T) {
+		for _, tc := range []struct {
+			agent  string
+			key    string
+			bounds map[string]any
+		}{
+			{agent: "claude-acp", key: "file_path", bounds: map[string]any{"offset": float64(20), "limit": float64(3)}},
+			{agent: "opencode-acp", key: "filePath", bounds: map[string]any{"offset": float64(20), "limit": float64(3)}},
+		} {
+			t.Run(tc.agent, func(t *testing.T) {
+				n := NewNormalizer(tc.agent)
+				payload := n.NormalizeToolCall("read", map[string]any{
+					"kind": "read",
+					"raw_input": map[string]any{
+						tc.key: "/workspace/a.ts", "offset": float64(2), "limit": float64(2),
+					},
+				})
+				conflicting := map[string]any{tc.key: "/workspace/b.ts"}
+				for key, value := range tc.bounds {
+					conflicting[key] = value
+				}
+				n.UpdatePayloadInput(payload, conflicting, nil)
+				rf := payload.ReadFile()
+				require.Equal(t, "/workspace/a.ts", rf.FilePath)
+				require.Equal(t, 2, rf.Offset)
+				require.Equal(t, 2, rf.Limit)
+
+				n.EnrichFromToolCallUpdate(payload, nil, nil, conflicting, nil)
+				require.Equal(t, 2, rf.Offset)
+				require.Equal(t, 2, rf.Limit)
+
+				n.UpdatePayloadInput(payload, map[string]any{"offset": float64(4)}, nil)
+				require.Equal(t, 4, rf.Offset)
+				require.Equal(t, 2, rf.Limit)
+
+				n.UpdatePayloadInput(payload, map[string]any{
+					"offset": float64(9), "limit": float64(9),
+				}, map[string]any{"locations": []map[string]any{{"path": "/workspace/b.ts"}}})
+				require.Equal(t, 4, rf.Offset)
+				require.Equal(t, 2, rf.Limit)
+			})
+		}
+	})
+
+	t.Run("antigravity conflicting pending bounds stay ignored", func(t *testing.T) {
+		n := NewNormalizer("antigravity-acp")
+		payload := n.NormalizeToolCall("read_file", map[string]any{
+			"kind":      "read",
+			"raw_input": map[string]any{"Path": "/workspace/a.ts", "StartLine": float64(2)},
+		})
+		rf := payload.ReadFile()
+		require.Zero(t, rf.Offset)
+		require.Zero(t, rf.Limit)
+		n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{
+			"Path": "/workspace/b.ts", "EndLine": float64(6),
+		}, nil)
+		require.Equal(t, "/workspace/a.ts", rf.FilePath)
+		require.Zero(t, rf.Offset)
+		require.Zero(t, rf.Limit)
+		n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{"EndLine": float64(3)}, nil)
+		require.Equal(t, 2, rf.Offset)
+		require.Equal(t, 2, rf.Limit)
+
+		n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{
+			"Path": "/workspace/b.ts", "StartLine": float64(5), "EndLine": float64(6),
+		}, nil)
+		require.Equal(t, "/workspace/a.ts", rf.FilePath)
+		require.Equal(t, 2, rf.Offset)
+		require.Equal(t, 2, rf.Limit)
+	})
+
 	t.Run("codex read keeps path only without inventing a range", func(t *testing.T) {
 		n := NewNormalizer("codex-acp")
 		payload := n.NormalizeToolCall("read", map[string]any{
@@ -402,6 +473,79 @@ func TestAgentEnrichment_FileChanges(t *testing.T) {
 			Diff: &acp.ToolCallContentDiff{Path: "src/a.ts", OldText: &oldText, NewText: ""},
 		}})
 		require.Equal(t, streams.MutationPatch, mf.Mutations[0].Type)
+	})
+
+	t.Run("split replacement fields retain their counterpart and explicit empties", func(t *testing.T) {
+		cases := []struct {
+			agent    string
+			toolName string
+			pathKey  string
+			oldKey   string
+			newKey   string
+		}{
+			{agent: "claude-acp", toolName: "Edit", pathKey: "file_path", oldKey: "old_string", newKey: "new_string"},
+			{agent: "opencode-acp", toolName: "edit", pathKey: "filePath", oldKey: "oldString", newKey: "newString"},
+			{agent: "antigravity-acp", toolName: "edit_file", pathKey: "Path", oldKey: "Target", newKey: "Replacement"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.agent+" split old then new", func(t *testing.T) {
+				n := NewNormalizer(tc.agent)
+				payload := n.NormalizeToolCall(tc.toolName, map[string]any{
+					"kind":      "edit",
+					"raw_input": map[string]any{tc.pathKey: "/workspace/a.ts", tc.oldKey: "old"},
+				})
+				require.Contains(t, payload.ModifyFile().Mutations[0].Diff, "-old")
+				require.NotContains(t, payload.ModifyFile().Mutations[0].Diff, "+new")
+				n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{tc.newKey: "new"}, nil)
+				merged := payload.ModifyFile().Mutations[0].Diff
+				require.Contains(t, merged, "-old")
+				require.Contains(t, merged, "+new")
+
+				n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{tc.oldKey: "old"}, nil)
+				require.Contains(t, payload.ModifyFile().Mutations[0].Diff, "+new")
+				n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{tc.newKey: ""}, nil)
+				require.Contains(t, payload.ModifyFile().Mutations[0].Diff, "-old")
+				require.NotContains(t, payload.ModifyFile().Mutations[0].Diff, "+new")
+			})
+		}
+	})
+
+	t.Run("replacements stay isolated per target", func(t *testing.T) {
+		n := NewNormalizer("claude-acp")
+		payload := n.NormalizeToolCall("Edit", map[string]any{
+			"kind":      "edit",
+			"raw_input": map[string]any{"file_path": "/workspace/a.ts", "old_string": "a-old"},
+		})
+		n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{
+			"file_path": "/workspace/b.ts", "old_string": "b-old",
+		}, nil)
+		n.EnrichFromToolCallUpdate(payload, nil, nil, map[string]any{
+			"file_path": "/workspace/a.ts", "new_string": "a-new",
+		}, nil)
+		byPath := map[string]streams.FileMutation{}
+		for _, mutation := range payload.ModifyFile().Mutations {
+			target := mutation.FilePath
+			if target == "" {
+				target = payload.ModifyFile().FilePath
+			}
+			byPath[target] = mutation
+		}
+		require.Contains(t, byPath["/workspace/a.ts"].Diff, "+a-new")
+		require.NotContains(t, byPath["/workspace/a.ts"].Diff, "b-old")
+		require.NotContains(t, byPath["/workspace/b.ts"].Diff, "a-new")
+	})
+
+	t.Run("numeric helpers share bounds and numeric types", func(t *testing.T) {
+		_, ok := positiveInteger(float32(2))
+		require.True(t, ok)
+		number, ok := nonNegativeIntField(map[string]any{"count": uint16(3)}, "count")
+		require.True(t, ok)
+		require.Equal(t, 3, number)
+		number, ok = nonNegativeIntField(map[string]any{"count": float32(2)}, "count")
+		require.True(t, ok)
+		require.Equal(t, 2, number)
+		_, ok = nonNegativeIntField(map[string]any{"count": float64(1 << 53)}, "count")
+		require.False(t, ok)
 	})
 
 	t.Run("failed operation retains scope and error without totals", func(t *testing.T) {

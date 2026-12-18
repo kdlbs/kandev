@@ -1135,7 +1135,7 @@ func TestSplitLines(t *testing.T) {
 	}{
 		{"empty string", "", 0},
 		{"single line no newline", "hello", 1},
-		{"single line with newline", "hello\n", 2}, // splits to ["hello", ""]
+		{"single line with newline", "hello\n", 1},
 		{"two lines", "hello\nworld", 2},
 		{"crlf line endings", "hello\r\nworld", 2},
 		{"multiple lines", "a\nb\nc\nd", 4},

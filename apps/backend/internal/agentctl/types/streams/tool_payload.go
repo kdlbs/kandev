@@ -160,7 +160,13 @@ func cloneModifyFilePayload(src *ModifyFilePayload) *ModifyFilePayload {
 	}
 	clone := *src
 	clone.Mutations = cloneFileMutations(src.Mutations)
+	clone.replacementInputs = cloneReplacementInputState(src.replacementInputs)
 	return &clone
+}
+
+// CloneModifyFilePayload returns a detached copy of a modify-file payload.
+func CloneModifyFilePayload(src *ModifyFilePayload) *ModifyFilePayload {
+	return cloneModifyFilePayload(src)
 }
 
 func cloneShellExecPayload(src *ShellExecPayload) *ShellExecPayload {
@@ -449,6 +455,8 @@ type ModifyFilePayload struct {
 	Omitted bool `json:"omitted,omitempty"`
 	// Error retains the provider error text for a failed attempt.
 	Error string `json:"error,omitempty"`
+
+	replacementInputs map[string]replacementInputState
 }
 
 // MutationType describes the type of file mutation.
@@ -479,8 +487,10 @@ type FileMutation struct {
 	Deletions *int `json:"deletions,omitempty"`
 	LineCount *int `json:"line_count,omitempty"`
 
-	// diffQuality is transient merge provenance and is never persisted.
-	diffQuality DiffQuality
+	// diffQuality and totalsWithheld are transient merge provenance and are
+	// never persisted.
+	diffQuality    DiffQuality
+	totalsWithheld bool
 }
 
 // ShellExecPayload contains normalized data for shell command execution.

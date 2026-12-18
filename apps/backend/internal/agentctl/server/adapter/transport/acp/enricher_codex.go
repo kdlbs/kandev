@@ -213,15 +213,6 @@ func codexDiffOperation(diff string) (streams.MutationType, string) {
 		case strings.HasPrefix(line, "deleted file mode "),
 			strings.HasPrefix(line, "+++ /dev/null"):
 			operation = streams.MutationDelete
-		case strings.HasPrefix(line, "@@ -0,0 "):
-			if operation == "" {
-				operation = streams.MutationCreate
-			}
-		case strings.HasPrefix(line, "@@"):
-			fields := strings.Fields(line)
-			if len(fields) >= 3 && strings.HasPrefix(fields[2], "+0,0") {
-				operation = streams.MutationDelete
-			}
 		}
 	}
 	return operation, renameTo
@@ -341,7 +332,7 @@ func codexChangeGroups(changes map[string]any) ([]streams.FileMutationGroup, boo
 		mutations := grouped[source]
 		if len(mutations) > 1 {
 			for index := range mutations {
-				mutations[index].ClearTotals()
+				mutations[index].WithholdTotals()
 			}
 		}
 		groups = append(groups, streams.FileMutationGroup{Path: source, Mutations: mutations})

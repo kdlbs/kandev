@@ -117,12 +117,14 @@ func nonNegativeIntField(input map[string]any, keys ...string) (int, bool) {
 
 func nonNegativeInteger(value any) (int, bool) {
 	switch number := value.(type) {
+	case int, int8, int16, int32, int64:
+		return nonNegativeSignedValue(number)
+	case uint, uint8, uint16, uint32, uint64:
+		return nonNegativeUnsignedValue(number)
 	case float64:
 		return nonNegativeIntegralFloat(number)
-	case int:
-		return number, number >= 0
-	case int64:
-		return nonNegativeInt64(number)
+	case float32:
+		return nonNegativeIntegralFloat(float64(number))
 	case json.Number:
 		parsed, err := strconv.ParseInt(number.String(), 10, 64)
 		if err != nil {
@@ -134,9 +136,46 @@ func nonNegativeInteger(value any) (int, bool) {
 	}
 }
 
+func nonNegativeSignedValue(value any) (int, bool) {
+	var number int64
+	switch n := value.(type) {
+	case int:
+		number = int64(n)
+	case int8:
+		number = int64(n)
+	case int16:
+		number = int64(n)
+	case int32:
+		number = int64(n)
+	case int64:
+		number = n
+	}
+	return nonNegativeInt64(number)
+}
+
+func nonNegativeUnsignedValue(value any) (int, bool) {
+	var number uint64
+	switch n := value.(type) {
+	case uint:
+		number = uint64(n)
+	case uint8:
+		number = uint64(n)
+	case uint16:
+		number = uint64(n)
+	case uint32:
+		number = uint64(n)
+	case uint64:
+		number = n
+	}
+	if number > uint64(maxIntValue()) {
+		return 0, false
+	}
+	return int(number), true
+}
+
 func nonNegativeIntegralFloat(number float64) (int, bool) {
 	if math.IsNaN(number) || math.IsInf(number, 0) || number < 0 || number != math.Trunc(number) ||
-		number > 1<<53 || number > float64(maxIntValue()) {
+		number >= 1<<53 || number > float64(maxIntValue()) {
 		return 0, false
 	}
 	return int(number), true
@@ -170,7 +209,16 @@ func isMultiFileReadPath(path string) bool {
 }
 
 func applyReadBounds(rf *streams.ReadFilePayload, input map[string]any) {
+	applyReadBoundsWithSupplemental(rf, input, nil)
+}
+
+func applyReadBoundsWithSupplemental(
+	rf *streams.ReadFilePayload, input, supplemental map[string]any,
+) {
 	if rf == nil || input == nil || isMultiFileReadPath(rf.FilePath) {
+		return
+	}
+	if readBoundsTargetConflict(rf.FilePath, input, supplemental) {
 		return
 	}
 	offset, hasOffset, offsetValid := readBound(input, "offset")
@@ -182,6 +230,36 @@ func applyReadBounds(rf *streams.ReadFilePayload, input map[string]any) {
 		return
 	}
 	applyReadRange(rf, offset, hasOffset, limit, hasLimit)
+}
+
+func readBoundsTargetConflict(current string, rawInput, supplemental map[string]any) bool {
+	if current == "" {
+		return false
+	}
+	for _, input := range []map[string]any{rawInput, supplemental} {
+		if input == nil {
+			continue
+		}
+		for _, key := range []string{"Path", "path", "TargetFile", "target_file", "file_path", "filePath"} {
+			if incoming, _ := input[key].(string); incoming != "" && !readTargetsMatch(current, incoming) {
+				return true
+			}
+		}
+		if incoming := pathFromLocations(input); incoming != "" && !readTargetsMatch(current, incoming) {
+			return true
+		}
+	}
+	return false
+}
+
+func readTargetsMatch(current, incoming string) bool {
+	if current == incoming {
+		return true
+	}
+	currentFiles := readselector.SplitFiles(current)
+	incomingFiles := readselector.SplitFiles(incoming)
+	return len(currentFiles) == 1 && len(incomingFiles) == 1 &&
+		currentFiles[0].Path == incomingFiles[0].Path
 }
 
 func applyReadRange(rf *streams.ReadFilePayload, offset int, hasOffset bool, limit int, hasLimit bool) {

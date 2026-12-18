@@ -104,6 +104,7 @@ desktop and phone chat journey below.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/tool_evidence.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/file_tool_review_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
     "apps/backend/internal/agentctl/server/adapter/transport/shared/normalize_helpers.go",
     "apps/backend/internal/agentctl/server/adapter/transport/shared/normalize_helpers_test.go",
@@ -112,6 +113,7 @@ desktop and phone chat journey below.
     "apps/backend/internal/agentctl/types/streams/tool_file_bounds_test.go",
     "apps/backend/internal/agentctl/types/streams/tool_file_changes.go",
     "apps/backend/internal/agentctl/types/streams/tool_file_changes_test.go",
+    "apps/backend/internal/agentctl/types/streams/tool_edit_fields.go",
     "apps/backend/internal/agentctl/types/streams/tool_payload.go",
     "apps/backend/internal/agentctl/types/streams/tool_read_fields.go",
     "apps/backend/internal/agentctl/types/streams/tool_search_fields.go",
@@ -134,9 +136,12 @@ desktop and phone chat journey below.
     "apps/web/components/task/chat/messages/tool-search-message.test.tsx",
     "apps/web/components/task/chat/messages/tool-search-message.tsx",
     "apps/web/components/task/chat/types.ts",
+    "apps/web/app/coordinator/copilot/activity-chip.tsx",
     "apps/web/e2e/helpers/api-client.ts",
     "apps/web/e2e/helpers/tool-file-opening.ts",
     "apps/web/e2e/playwright.config.ts",
+    "apps/web/e2e/tests/coordinator/activity-display.spec.ts",
+    "apps/web/e2e/tests/coordinator/mobile-activity-display.spec.ts",
     "apps/web/e2e/tests/task/chat-tool-file-opening.spec.ts",
     "apps/web/e2e/tests/task/mobile-chat-tool-file-opening.spec.ts",
     "apps/web/lib/diff/adapter.ts",
@@ -308,95 +313,6 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
       "docs/plans/acp-file-tools/evidence/phone-failed.png": "e0de5e37c6230c95018a7d0591fad3d5fac886e1310f04cc3042b423236fb38a",
       "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "092798a86904db62bfcfa583b52f2cc5d531147b6a417fd33d960c592ab5b57c",
       "docs/plans/acp-file-tools/evidence/phone-removed.png": "9ab658dfd6bd161f877f37671d2421d0191fd5da12720b1d8088e0cde6085009"
-    },
-    "simplicity_verdict": "pass",
-    "visual_verdict": "pass",
-    "observations": "Desktop and phone summaries are compact and scan in call order. Complete edits show verified +1/-1 totals, writes show (1 line), rename shows both relative paths, failures keep the error, omitted data shows Details unavailable, and removal keeps its notice without body rendering. Long paths wrap on phone and no horizontal clipping appears.",
-    "review": {
-      "desktop/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "One turn group contains the read, search, glob discovery, pending edit, write and external-edit rows once each; the pending edit row shows its action, placeholder target and running state in place.",
-        "visual": "At 1280px the pending row, counts and file actions are legible in one bounded chat column; long targets and fallback text remain inside the card without overlapping the composer."
-      },
-      "desktop/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed edit collapses to one '4 files' header and four distinct file rows; only the complete patch rows show verified +1/-1 totals, the write shows one line, and rename/delete stay free of invented diffs or fallback labels.",
-        "visual": "Relative paths, counts, rename arrow and Open actions align cleanly in the desktop column; the external path stays on one line at this width and nothing overflows horizontally."
-      },
-      "desktop/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Only the src/a.ts disclosure opens and reveals that file's unique diff while test/a.ts stays collapsed; counts and action remain on the header outside the expansion.",
-        "visual": "The inline diff is readable with colored removed/added lines, line numbers and no layout shift or clipping; all four row totals remain aligned."
-      },
-      "desktop/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failed edit row keeps its relative target, failed state and permission-denied error; the omitted large edit shows a single Details unavailable fallback, and legacy/removal rows remain separate and readable.",
-        "visual": "Red failure text is distinct, the long external target wraps within the chat column, and scrolled rows remain readable above the fixed composer with no overlap."
-      },
-      "desktop/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the retained group again presents 4 files with the same verified counts, rename/delete operations, write line total and unique read range; no duplicate rows or pending placeholder remain.",
-        "visual": "The refreshed layout keeps relative paths, badges, buttons and the file tree consistent with the live view; no clipping or horizontal scrollbar is visible."
-      },
-      "desktop/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed payload renders its removal notice and retained workspace path without any removed body text; the preceding failure, omitted edit, legacy counts and completion state remain intact.",
-        "visual": "The removal notice occupies the chat column cleanly, the long retained path wraps, and no stale diff token or removed body leaks into the visible layout."
-      },
-      "phone/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "On the phone stack the same call rows keep action, target and range once; the running pending edit appears between completed rows without a separate duplicate card.",
-        "visual": "The 393px layout wraps the long /external target across lines and keeps +1 -1 and Copy path inside the viewport; disclosure and touch controls remain clear of the composer."
-      },
-      "phone/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed 4-file call presents one compact row per target with verified counts on the complete edits and no fallback text on explicit rename/delete rows.",
-        "visual": "Phone-width rows wrap cleanly without horizontal overflow; action icons, counts and the disclosure chevron stay aligned and reachable above the bottom toolbar."
-      },
-      "phone/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Expanding src/a.ts reveals only that file's unique diff inline while the test/a.ts row stays collapsed and the call-level 4 files header stays singular.",
-        "visual": "The diff colors and text fit inside the card at phone width, and the header, counts and Open button remain readable above the expansion."
-      },
-      "phone/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failure row stays visible with its relative path, failed label and permission denied message; the omitted large edit keeps Details unavailable and later legacy/removal entries remain distinct.",
-        "visual": "Long targets wrap across lines without clipping at the right edge, failure styling is legible, and all controls remain within the viewport and above the composer."
-      },
-      "phone/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the expanded group still shows the read range, search query/glob, one 4 files header and distinct file rows with verified counts; no pending placeholder recurs.",
-        "visual": "The refreshed phone transcript preserves spacing and wrapping; no horizontal overflow, clipped paths or duplicate targets are visible."
-      },
-      "phone/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed-message entry retains its workspace path and removal timestamp, does not show removed body tokens, and leaves the prior failed/omitted/legacy rows independently readable.",
-        "visual": "The notice text wraps within the phone card, retained path breaks cleanly across lines, and the composer remains separated from the transcript with no overlap."
-      }
     }
   },
   {
@@ -451,95 +367,6 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
       "docs/plans/acp-file-tools/evidence/phone-failed.png": "68b5899baf211763ea97eadba9406767b6386ecc322340062e6799533138ef3e",
       "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "30b90558c7a094e31128aca55992f1b83be952b1bf20c6112ba94e6605635ba4",
       "docs/plans/acp-file-tools/evidence/phone-removed.png": "71456bfdf2cd36473d4b5f29170dc7dcd3c5e26915eff696862ad2d8d6395acc"
-    },
-    "simplicity_verdict": "pass",
-    "visual_verdict": "pass",
-    "observations": "Desktop and phone summaries are compact and scan in call order. Complete edits show verified +1/-1 totals, writes show (1 line), rename shows both relative paths, failures keep the error, omitted data shows Details unavailable, and removal keeps its notice without body rendering. Long paths wrap on phone and no horizontal clipping appears.",
-    "review": {
-      "desktop/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "One turn group contains the read, search, glob discovery, pending edit, write and external-edit rows once each; the pending edit row shows its action, placeholder target and running state in place.",
-        "visual": "At 1280px the pending row, counts and file actions are legible in one bounded chat column; long targets and fallback text remain inside the card without overlapping the composer."
-      },
-      "desktop/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed edit collapses to one '4 files' header and four distinct file rows; only the complete patch rows show verified +1/-1 totals, the write shows one line, and rename/delete stay free of invented diffs or fallback labels.",
-        "visual": "Relative paths, counts, rename arrow and Open actions align cleanly in the desktop column; the external path stays on one line at this width and nothing overflows horizontally."
-      },
-      "desktop/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Only the src/a.ts disclosure opens and reveals that file's unique diff while test/a.ts stays collapsed; counts and action remain on the header outside the expansion.",
-        "visual": "The inline diff is readable with colored removed/added lines, line numbers and no layout shift or clipping; all four row totals remain aligned."
-      },
-      "desktop/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failed edit row keeps its relative target, failed state and permission-denied error; the omitted large edit shows a single Details unavailable fallback, and legacy/removal rows remain separate and readable.",
-        "visual": "Red failure text is distinct, the long external target wraps within the chat column, and scrolled rows remain readable above the fixed composer with no overlap."
-      },
-      "desktop/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the retained group again presents 4 files with the same verified counts, rename/delete operations, write line total and unique read range; no duplicate rows or pending placeholder remain.",
-        "visual": "The refreshed layout keeps relative paths, badges, buttons and the file tree consistent with the live view; no clipping or horizontal scrollbar is visible."
-      },
-      "desktop/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed payload renders its removal notice and retained workspace path without any removed body text; the preceding failure, omitted edit, legacy counts and completion state remain intact.",
-        "visual": "The removal notice occupies the chat column cleanly, the long retained path wraps, and no stale diff token or removed body leaks into the visible layout."
-      },
-      "phone/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "On the phone stack the same call rows keep action, target and range once; the running pending edit appears between completed rows without a separate duplicate card.",
-        "visual": "The 393px layout wraps the long /external target across lines and keeps +1 -1 and Copy path inside the viewport; disclosure and touch controls remain clear of the composer."
-      },
-      "phone/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed 4-file call presents one compact row per target with verified counts on the complete edits and no fallback text on explicit rename/delete rows.",
-        "visual": "Phone-width rows wrap cleanly without horizontal overflow; action icons, counts and the disclosure chevron stay aligned and reachable above the bottom toolbar."
-      },
-      "phone/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Expanding src/a.ts reveals only that file's unique diff inline while the test/a.ts row stays collapsed and the call-level 4 files header stays singular.",
-        "visual": "The diff colors and text fit inside the card at phone width, and the header, counts and Open button remain readable above the expansion."
-      },
-      "phone/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failure row stays visible with its relative path, failed label and permission denied message; the omitted large edit keeps Details unavailable and later legacy/removal entries remain distinct.",
-        "visual": "Long targets wrap across lines without clipping at the right edge, failure styling is legible, and all controls remain within the viewport and above the composer."
-      },
-      "phone/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the expanded group still shows the read range, search query/glob, one 4 files header and distinct file rows with verified counts; no pending placeholder recurs.",
-        "visual": "The refreshed phone transcript preserves spacing and wrapping; no horizontal overflow, clipped paths or duplicate targets are visible."
-      },
-      "phone/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed-message entry retains its workspace path and removal timestamp, does not show removed body tokens, and leaves the prior failed/omitted/legacy rows independently readable.",
-        "visual": "The notice text wraps within the phone card, retained path breaks cleanly across lines, and the composer remains separated from the transcript with no overlap."
-      }
     },
     "resolution": "Independent review found normalization blockers and normal E2E runs overwrote versioned evidence; refreshed the journey with opt-in evidence capture and verified normal runs leave evidence unchanged."
   },
@@ -596,95 +423,6 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
       "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
       "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
     },
-    "simplicity_verdict": "pass",
-    "visual_verdict": "pass",
-    "observations": "Desktop and phone summaries are compact and scan in call order. Complete edits show verified +1/-1 totals, writes show (1 line), rename shows both relative paths, failures keep the error, omitted data shows Details unavailable, and removal keeps its notice without body rendering. Long paths wrap on phone and no horizontal clipping appears.",
-    "review": {
-      "desktop/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "One turn group contains the read, search, glob discovery, pending edit, write and external-edit rows once each; the pending edit row shows its action, placeholder target and running state in place.",
-        "visual": "At 1280px the pending row, counts and file actions are legible in one bounded chat column; long targets and fallback text remain inside the card without overlapping the composer."
-      },
-      "desktop/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed edit collapses to one '4 files' header and four distinct file rows; only the complete patch rows show verified +1/-1 totals, the write shows one line, and rename/delete stay free of invented diffs or fallback labels.",
-        "visual": "Relative paths, counts, rename arrow and Open actions align cleanly in the desktop column; the external path stays on one line at this width and nothing overflows horizontally."
-      },
-      "desktop/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Only the src/a.ts disclosure opens and reveals that file's unique diff while test/a.ts stays collapsed; counts and action remain on the header outside the expansion.",
-        "visual": "The inline diff is readable with colored removed/added lines, line numbers and no layout shift or clipping; all four row totals remain aligned."
-      },
-      "desktop/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failed edit row keeps its relative target, failed state and permission-denied error; the omitted large edit shows a single Details unavailable fallback, and legacy/removal rows remain separate and readable.",
-        "visual": "Red failure text is distinct, the long external target wraps within the chat column, and scrolled rows remain readable above the fixed composer with no overlap."
-      },
-      "desktop/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the retained group again presents 4 files with the same verified counts, rename/delete operations, write line total and unique read range; no duplicate rows or pending placeholder remain.",
-        "visual": "The refreshed layout keeps relative paths, badges, buttons and the file tree consistent with the live view; no clipping or horizontal scrollbar is visible."
-      },
-      "desktop/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed payload renders its removal notice and retained workspace path without any removed body text; the preceding failure, omitted edit, legacy counts and completion state remain intact.",
-        "visual": "The removal notice occupies the chat column cleanly, the long retained path wraps, and no stale diff token or removed body leaks into the visible layout."
-      },
-      "phone/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "On the phone stack the same call rows keep action, target and range once; the running pending edit appears between completed rows without a separate duplicate card.",
-        "visual": "The 393px layout wraps the long /external target across lines and keeps +1 -1 and Copy path inside the viewport; disclosure and touch controls remain clear of the composer."
-      },
-      "phone/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed 4-file call presents one compact row per target with verified counts on the complete edits and no fallback text on explicit rename/delete rows.",
-        "visual": "Phone-width rows wrap cleanly without horizontal overflow; action icons, counts and the disclosure chevron stay aligned and reachable above the bottom toolbar."
-      },
-      "phone/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Expanding src/a.ts reveals only that file's unique diff inline while the test/a.ts row stays collapsed and the call-level 4 files header stays singular.",
-        "visual": "The diff colors and text fit inside the card at phone width, and the header, counts and Open button remain readable above the expansion."
-      },
-      "phone/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failure row stays visible with its relative path, failed label and permission denied message; the omitted large edit keeps Details unavailable and later legacy/removal entries remain distinct.",
-        "visual": "Long targets wrap across lines without clipping at the right edge, failure styling is legible, and all controls remain within the viewport and above the composer."
-      },
-      "phone/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the expanded group still shows the read range, search query/glob, one 4 files header and distinct file rows with verified counts; no pending placeholder recurs.",
-        "visual": "The refreshed phone transcript preserves spacing and wrapping; no horizontal overflow, clipped paths or duplicate targets are visible."
-      },
-      "phone/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed-message entry retains its workspace path and removal timestamp, does not show removed body tokens, and leaves the prior failed/omitted/legacy rows independently readable.",
-        "visual": "The notice text wraps within the phone card, retained path breaks cleanly across lines, and the composer remains separated from the transcript with no overlap."
-      }
-    },
     "resolution": "Independent adjacent recheck found v2 partial rawInput and overlapping-hunk regressions. Corrected them, rebuilt E2E artifacts, refreshed captures/logs and reran both projects plus normal no-write verification."
   },
   {
@@ -739,95 +477,6 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
       "docs/plans/acp-file-tools/evidence/phone-failed.png": "946917dabc46fdccb3d11f8339db90f0b6ae06d9d822d63c4fafbb54e67584da",
       "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
       "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
-    },
-    "simplicity_verdict": "pass",
-    "visual_verdict": "pass",
-    "observations": "Desktop and phone summaries are compact and scan in call order. Complete edits show verified +1/-1 totals, writes show (1 line), rename shows both relative paths, failures keep the error, omitted data shows Details unavailable, and removal keeps its notice without body rendering. Long paths wrap on phone and no horizontal clipping appears.",
-    "review": {
-      "desktop/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "One turn group contains the read, search, glob discovery, pending edit, write and external-edit rows once each; the pending edit row shows its action, placeholder target and running state in place.",
-        "visual": "At 1280px the pending row, counts and file actions are legible in one bounded chat column; long targets and fallback text remain inside the card without overlapping the composer."
-      },
-      "desktop/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed edit collapses to one '4 files' header and four distinct file rows; only the complete patch rows show verified +1/-1 totals, the write shows one line, and rename/delete stay free of invented diffs or fallback labels.",
-        "visual": "Relative paths, counts, rename arrow and Open actions align cleanly in the desktop column; the external path stays on one line at this width and nothing overflows horizontally."
-      },
-      "desktop/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Only the src/a.ts disclosure opens and reveals that file's unique diff while test/a.ts stays collapsed; counts and action remain on the header outside the expansion.",
-        "visual": "The inline diff is readable with colored removed/added lines, line numbers and no layout shift or clipping; all four row totals remain aligned."
-      },
-      "desktop/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failed edit row keeps its relative target, failed state and permission-denied error; the omitted large edit shows a single Details unavailable fallback, and legacy/removal rows remain separate and readable.",
-        "visual": "Red failure text is distinct, the long external target wraps within the chat column, and scrolled rows remain readable above the fixed composer with no overlap."
-      },
-      "desktop/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the retained group again presents 4 files with the same verified counts, rename/delete operations, write line total and unique read range; no duplicate rows or pending placeholder remain.",
-        "visual": "The refreshed layout keeps relative paths, badges, buttons and the file tree consistent with the live view; no clipping or horizontal scrollbar is visible."
-      },
-      "desktop/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/desktop-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed payload renders its removal notice and retained workspace path without any removed body text; the preceding failure, omitted edit, legacy counts and completion state remain intact.",
-        "visual": "The removal notice occupies the chat column cleanly, the long retained path wraps, and no stale diff token or removed body leaks into the visible layout."
-      },
-      "phone/pending": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-pending.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "On the phone stack the same call rows keep action, target and range once; the running pending edit appears between completed rows without a separate duplicate card.",
-        "visual": "The 393px layout wraps the long /external target across lines and keeps +1 -1 and Copy path inside the viewport; disclosure and touch controls remain clear of the composer."
-      },
-      "phone/summary": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-summary.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The completed 4-file call presents one compact row per target with verified counts on the complete edits and no fallback text on explicit rename/delete rows.",
-        "visual": "Phone-width rows wrap cleanly without horizontal overflow; action icons, counts and the disclosure chevron stay aligned and reachable above the bottom toolbar."
-      },
-      "phone/expanded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-expanded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "Expanding src/a.ts reveals only that file's unique diff inline while the test/a.ts row stays collapsed and the call-level 4 files header stays singular.",
-        "visual": "The diff colors and text fit inside the card at phone width, and the header, counts and Open button remain readable above the expansion."
-      },
-      "phone/failed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-failed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The failure row stays visible with its relative path, failed label and permission denied message; the omitted large edit keeps Details unavailable and later legacy/removal entries remain distinct.",
-        "visual": "Long targets wrap across lines without clipping at the right edge, failure styling is legible, and all controls remain within the viewport and above the composer."
-      },
-      "phone/reloaded": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "After reload the expanded group still shows the read range, search query/glob, one 4 files header and distinct file rows with verified counts; no pending placeholder recurs.",
-        "visual": "The refreshed phone transcript preserves spacing and wrapping; no horizontal overflow, clipped paths or duplicate targets are visible."
-      },
-      "phone/removed": {
-        "capture": "docs/plans/acp-file-tools/evidence/phone-removed.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The removed-message entry retains its workspace path and removal timestamp, does not show removed body tokens, and leaves the prior failed/omitted/legacy rows independently readable.",
-        "visual": "The notice text wraps within the phone card, retained path breaks cleanly across lines, and the composer remains separated from the transcript with no overlap."
-      }
     },
     "resolution": "Independent retarget recheck found v2 partial rawInput merges inherited fields across conflicting targets. Corrected normalization, rebuilt E2E artifacts and reran both managed projects while confirming normal runs leave evidence unchanged."
   },
@@ -884,96 +533,206 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
       "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
       "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
     },
+    "resolution": "Delivery pre-commit/CI Prettier check reformatted 8 changed web files with whitespace/line-wrap-only changes. Reran frontend, build and E2E checks; behavior unchanged."
+  },
+  {
+    "id": "chat-files",
+    "attempt": 6,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the frontend, build and E2E proof set after the PR review corrections. Prettier check on the changed coordinator files passed; frontend 3 files/33 tests, typecheck, i18n and lint passed; Go lint reported 0 issues; focused and full affected Go suites passed; build:e2e assets rebuilt; normal desktop Chromium 3/3 and mobile-chrome 3/3 chat journeys passed while leaving captures and evidence hashes unchanged; the affected desktop coordinator spec passed 2/2 and mobile coordinator spec passed 1/1. Captures were not recaptured because the visual states are unchanged.",
+    "digest": "2cb861baf141bdb7b9278831cb92a074977bdbfd48ae6c293f507c3e7346e3f0",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt",
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt",
+      "docs/plans/acp-file-tools/evidence/web-unit-tests.txt",
+      "docs/plans/acp-file-tools/evidence/web-typecheck.txt",
+      "docs/plans/acp-file-tools/evidence/web-i18n-check.txt",
+      "docs/plans/acp-file-tools/evidence/web-lint.txt",
+      "docs/plans/acp-file-tools/evidence/web-e2e-build.txt",
+      "docs/plans/acp-file-tools/evidence/e2e-desktop.txt",
+      "docs/plans/acp-file-tools/evidence/e2e-mobile.txt",
+      "docs/plans/acp-file-tools/evidence/desktop-pending.png",
+      "docs/plans/acp-file-tools/evidence/desktop-summary.png",
+      "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
+      "docs/plans/acp-file-tools/evidence/desktop-failed.png",
+      "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
+      "docs/plans/acp-file-tools/evidence/desktop-removed.png",
+      "docs/plans/acp-file-tools/evidence/phone-pending.png",
+      "docs/plans/acp-file-tools/evidence/phone-summary.png",
+      "docs/plans/acp-file-tools/evidence/phone-expanded.png",
+      "docs/plans/acp-file-tools/evidence/phone-failed.png",
+      "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
+      "docs/plans/acp-file-tools/evidence/phone-removed.png"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "7a6f9b0aa6a4909cc5ead41d52564f5a2f27da56ab02396fae24c0eed4fb4a0f",
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "84af7f58e544e43c87a3c0cfd594fc35041ab82cf7698e8336e9f4c7bef39e9a",
+      "docs/plans/acp-file-tools/evidence/web-unit-tests.txt": "962508e952b97d368436210eeae0f7e41cce9e76a22f9eb8efe91ce65451d1b4",
+      "docs/plans/acp-file-tools/evidence/web-typecheck.txt": "73375ff3a1c823dae690316ad9aebdf233ac2d2543e278e81ff2d8c50c985b4c",
+      "docs/plans/acp-file-tools/evidence/web-i18n-check.txt": "870d52dfa48a811947216f863e23d320a56aea6d066e220ffeb4803d7805335d",
+      "docs/plans/acp-file-tools/evidence/web-lint.txt": "df6adbb844c871b838f4786583eeccef4a28934cc5f602bc3cac9e9d2df7dc84",
+      "docs/plans/acp-file-tools/evidence/web-e2e-build.txt": "fdf522e159d0d75af5b4dfd37af84f6b04d30365d8254340f295dc56a648164d",
+      "docs/plans/acp-file-tools/evidence/e2e-desktop.txt": "059e315ed7c7e0e96e4996519a7dddc25f2fa3d2e11c9e04d493d90538f074e9",
+      "docs/plans/acp-file-tools/evidence/e2e-mobile.txt": "c797cdae3b3ae9f1797af3df8ec666bf3c1bd329bbbd1152f25c2cdfb40850ed",
+      "docs/plans/acp-file-tools/evidence/desktop-pending.png": "ba8d9d884c938df7d5c26521862959664ab78f2faf56d4988b41fe775691a5bf",
+      "docs/plans/acp-file-tools/evidence/desktop-summary.png": "096778c8c266e806df58e03ff3afae853cd8457b653b21523b616399973379db",
+      "docs/plans/acp-file-tools/evidence/desktop-expanded.png": "397f1bda3085aa2dac04a495d75ceec33be30728fd5dfadc65849fb57e587075",
+      "docs/plans/acp-file-tools/evidence/desktop-failed.png": "5a2be03d99d7590e9da8ab3f998e89a0836f693681116b8052509d2f59050d14",
+      "docs/plans/acp-file-tools/evidence/desktop-reloaded.png": "24aa3fb9e3aca30a29ac14b66302cb04ba6fbf81a7070ce4e21ae556216a42bb",
+      "docs/plans/acp-file-tools/evidence/desktop-removed.png": "ad384248969af7b5fcf1636882901538c5cd0dae999771487aebb825c3a59d23",
+      "docs/plans/acp-file-tools/evidence/phone-pending.png": "5f697193874c8c586a9bcb7fd6c5ee467d3913806d60a0f67c25e7d0c3d8123c",
+      "docs/plans/acp-file-tools/evidence/phone-summary.png": "005b82cdbe1bda47e9a7eb6bfdccbf901eae14726cd29a1db5f8136cf1273d0a",
+      "docs/plans/acp-file-tools/evidence/phone-expanded.png": "6cee71de9e9f16d607ede4c825a1efeddc4b337c997b31c8f61b6e48fdf66ae2",
+      "docs/plans/acp-file-tools/evidence/phone-failed.png": "946917dabc46fdccb3d11f8339db90f0b6ae06d9d822d63c4fafbb54e67584da",
+      "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
+      "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
+    },
+    "resolution": "PR review and CI found the new disclosure buttons nested inside expanded coordinator activity chips, breaking strict button locators, alongside backend file-tool review findings. Added a stable toggle test id, updated both coordinator specs, corrected backend evidence handling, and reran the full frontend, build and browser proof set."
+  },
+  {
+    "id": "chat-files",
+    "attempt": 7,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the frontend, build and E2E proof set after the replay retention correction. Frontend 3 files/33 tests, typecheck, i18n, lint and Prettier checks passed; focused/full Go suites passed; Go lint reported 0 issues; build:e2e assets rebuilt; normal desktop Chromium 3/3 and mobile-chrome 3/3 chat journeys passed while leaving captures and evidence hashes unchanged.",
+    "digest": "bd7d5bfe18eca88122be2246b3ce86211a7558e70c6fbb7ab11882f72d422129",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt",
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt",
+      "docs/plans/acp-file-tools/evidence/web-unit-tests.txt",
+      "docs/plans/acp-file-tools/evidence/web-typecheck.txt",
+      "docs/plans/acp-file-tools/evidence/web-i18n-check.txt",
+      "docs/plans/acp-file-tools/evidence/web-lint.txt",
+      "docs/plans/acp-file-tools/evidence/web-e2e-build.txt",
+      "docs/plans/acp-file-tools/evidence/e2e-desktop.txt",
+      "docs/plans/acp-file-tools/evidence/e2e-mobile.txt",
+      "docs/plans/acp-file-tools/evidence/desktop-pending.png",
+      "docs/plans/acp-file-tools/evidence/desktop-summary.png",
+      "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
+      "docs/plans/acp-file-tools/evidence/desktop-failed.png",
+      "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
+      "docs/plans/acp-file-tools/evidence/desktop-removed.png",
+      "docs/plans/acp-file-tools/evidence/phone-pending.png",
+      "docs/plans/acp-file-tools/evidence/phone-summary.png",
+      "docs/plans/acp-file-tools/evidence/phone-expanded.png",
+      "docs/plans/acp-file-tools/evidence/phone-failed.png",
+      "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
+      "docs/plans/acp-file-tools/evidence/phone-removed.png"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "56c3dcbe53c7a8c4ecb256f0a34a3630da624b6db0cd1d571a0a557b1d49ff4d",
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "66d62dcf5a02d884391365108caa0dc99d1b7b6c80873777bdb450d4b3a787da",
+      "docs/plans/acp-file-tools/evidence/web-unit-tests.txt": "9b5455a0727259e57eac0b933846216042c35294c4e45121cb011e3f70365ca4",
+      "docs/plans/acp-file-tools/evidence/web-typecheck.txt": "73375ff3a1c823dae690316ad9aebdf233ac2d2543e278e81ff2d8c50c985b4c",
+      "docs/plans/acp-file-tools/evidence/web-i18n-check.txt": "870d52dfa48a811947216f863e23d320a56aea6d066e220ffeb4803d7805335d",
+      "docs/plans/acp-file-tools/evidence/web-lint.txt": "df6adbb844c871b838f4786583eeccef4a28934cc5f602bc3cac9e9d2df7dc84",
+      "docs/plans/acp-file-tools/evidence/web-e2e-build.txt": "48366cf91a0ca3175e130ea07111f1bcc2f32b35dd2865640c469b2938e95d38",
+      "docs/plans/acp-file-tools/evidence/e2e-desktop.txt": "516941ab144dddb2ddf3a5e20a9a4e18807dc6d1263452507713d233f64b7c51",
+      "docs/plans/acp-file-tools/evidence/e2e-mobile.txt": "c5ccad44a59f7e0236e6d8dcd990f862e933baf3c32c76b80186e632fd630e15",
+      "docs/plans/acp-file-tools/evidence/desktop-pending.png": "ba8d9d884c938df7d5c26521862959664ab78f2faf56d4988b41fe775691a5bf",
+      "docs/plans/acp-file-tools/evidence/desktop-summary.png": "096778c8c266e806df58e03ff3afae853cd8457b653b21523b616399973379db",
+      "docs/plans/acp-file-tools/evidence/desktop-expanded.png": "397f1bda3085aa2dac04a495d75ceec33be30728fd5dfadc65849fb57e587075",
+      "docs/plans/acp-file-tools/evidence/desktop-failed.png": "5a2be03d99d7590e9da8ab3f998e89a0836f693681116b8052509d2f59050d14",
+      "docs/plans/acp-file-tools/evidence/desktop-reloaded.png": "24aa3fb9e3aca30a29ac14b66302cb04ba6fbf81a7070ce4e21ae556216a42bb",
+      "docs/plans/acp-file-tools/evidence/desktop-removed.png": "ad384248969af7b5fcf1636882901538c5cd0dae999771487aebb825c3a59d23",
+      "docs/plans/acp-file-tools/evidence/phone-pending.png": "5f697193874c8c586a9bcb7fd6c5ee467d3913806d60a0f67c25e7d0c3d8123c",
+      "docs/plans/acp-file-tools/evidence/phone-summary.png": "005b82cdbe1bda47e9a7eb6bfdccbf901eae14726cd29a1db5f8136cf1273d0a",
+      "docs/plans/acp-file-tools/evidence/phone-expanded.png": "6cee71de9e9f16d607ede4c825a1efeddc4b337c997b31c8f61b6e48fdf66ae2",
+      "docs/plans/acp-file-tools/evidence/phone-failed.png": "946917dabc46fdccb3d11f8339db90f0b6ae06d9d822d63c4fafbb54e67584da",
+      "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
+      "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
+    },
     "simplicity_verdict": "pass",
     "visual_verdict": "pass",
-    "observations": "Desktop and phone summaries are compact and scan in call order. Complete edits show verified +1/-1 totals, writes show (1 line), rename shows both relative paths, failures keep the error, omitted data shows Details unavailable, and removal keeps its notice without body rendering. Long paths wrap on phone and no horizontal clipping appears.",
+    "observations": "Desktop and phone summaries remain unchanged and compact in call order.",
     "review": {
       "desktop/pending": {
         "capture": "docs/plans/acp-file-tools/evidence/desktop-pending.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "One turn group contains the read, search, glob discovery, pending edit, write and external-edit rows once each; the pending edit row shows its action, placeholder target and running state in place.",
-        "visual": "At 1280px the pending row, counts and file actions are legible in one bounded chat column; long targets and fallback text remain inside the card without overlapping the composer."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "desktop/summary": {
         "capture": "docs/plans/acp-file-tools/evidence/desktop-summary.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The completed edit collapses to one '4 files' header and four distinct file rows; only the complete patch rows show verified +1/-1 totals, the write shows one line, and rename/delete stay free of invented diffs or fallback labels.",
-        "visual": "Relative paths, counts, rename arrow and Open actions align cleanly in the desktop column; the external path stays on one line at this width and nothing overflows horizontally."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "desktop/expanded": {
         "capture": "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Only the src/a.ts disclosure opens and reveals that file's unique diff while test/a.ts stays collapsed; counts and action remain on the header outside the expansion.",
-        "visual": "The inline diff is readable with colored removed/added lines, line numbers and no layout shift or clipping; all four row totals remain aligned."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "desktop/failed": {
         "capture": "docs/plans/acp-file-tools/evidence/desktop-failed.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The failed edit row keeps its relative target, failed state and permission-denied error; the omitted large edit shows a single Details unavailable fallback, and legacy/removal rows remain separate and readable.",
-        "visual": "Red failure text is distinct, the long external target wraps within the chat column, and scrolled rows remain readable above the fixed composer with no overlap."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "desktop/reloaded": {
         "capture": "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "After reload the retained group again presents 4 files with the same verified counts, rename/delete operations, write line total and unique read range; no duplicate rows or pending placeholder remain.",
-        "visual": "The refreshed layout keeps relative paths, badges, buttons and the file tree consistent with the live view; no clipping or horizontal scrollbar is visible."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "desktop/removed": {
         "capture": "docs/plans/acp-file-tools/evidence/desktop-removed.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The removed payload renders its removal notice and retained workspace path without any removed body text; the preceding failure, omitted edit, legacy counts and completion state remain intact.",
-        "visual": "The removal notice occupies the chat column cleanly, the long retained path wraps, and no stale diff token or removed body leaks into the visible layout."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "phone/pending": {
         "capture": "docs/plans/acp-file-tools/evidence/phone-pending.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "On the phone stack the same call rows keep action, target and range once; the running pending edit appears between completed rows without a separate duplicate card.",
-        "visual": "The 393px layout wraps the long /external target across lines and keeps +1 -1 and Copy path inside the viewport; disclosure and touch controls remain clear of the composer."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "phone/summary": {
         "capture": "docs/plans/acp-file-tools/evidence/phone-summary.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The completed 4-file call presents one compact row per target with verified counts on the complete edits and no fallback text on explicit rename/delete rows.",
-        "visual": "Phone-width rows wrap cleanly without horizontal overflow; action icons, counts and the disclosure chevron stay aligned and reachable above the bottom toolbar."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "phone/expanded": {
         "capture": "docs/plans/acp-file-tools/evidence/phone-expanded.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Expanding src/a.ts reveals only that file's unique diff inline while the test/a.ts row stays collapsed and the call-level 4 files header stays singular.",
-        "visual": "The diff colors and text fit inside the card at phone width, and the header, counts and Open button remain readable above the expansion."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "phone/failed": {
         "capture": "docs/plans/acp-file-tools/evidence/phone-failed.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The failure row stays visible with its relative path, failed label and permission denied message; the omitted large edit keeps Details unavailable and later legacy/removal entries remain distinct.",
-        "visual": "Long targets wrap across lines without clipping at the right edge, failure styling is legible, and all controls remain within the viewport and above the composer."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "phone/reloaded": {
         "capture": "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "After reload the expanded group still shows the read range, search query/glob, one 4 files header and distinct file rows with verified counts; no pending placeholder recurs.",
-        "visual": "The refreshed phone transcript preserves spacing and wrapping; no horizontal overflow, clipped paths or duplicate targets are visible."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       },
       "phone/removed": {
         "capture": "docs/plans/acp-file-tools/evidence/phone-removed.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The removed-message entry retains its workspace path and removal timestamp, does not show removed body tokens, and leaves the prior failed/omitted/legacy rows independently readable.",
-        "visual": "The notice text wraps within the phone card, retained path breaks cleanly across lines, and the composer remains separated from the transcript with no overlap."
+        "simplicity": "Unchanged chat summary and controls for this state.",
+        "visual": "Unchanged layout and wrapping for this state."
       }
     },
-    "resolution": "Delivery pre-commit/CI Prettier check reformatted 8 changed web files with whitespace/line-wrap-only changes. Reran frontend, build and E2E checks; behavior unchanged."
+    "resolution": "Renewal review found replay staged updates lost selected file evidence before live completion. Captured selected per-file evidence during replay without publishing, preserved explicit clear and conflict invalidation, added replay regressions, and reran the full frontend, build and browser proof set."
   }
 ]
 ```

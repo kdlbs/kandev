@@ -83,6 +83,29 @@ func TestFileToolBoundsOverMutationLimit(t *testing.T) {
 	require.True(t, notice)
 }
 
+func TestFileToolBoundsOmitTruncatedActionablePaths(t *testing.T) {
+	longPath := "src/" + strings.Repeat("segment/", 1000) + "file.ts"
+	payload := NewModifyFile("src/a.ts", []FileMutation{{
+		Type: MutationReplace, Content: "body", LineCount: testIntPtr(1),
+	}})
+	prepared := PrepareToolEvent(AgentEvent{Type: EventTypeToolUpdate, ToolStatus: "complete", NormalizedPayload: payload})
+	require.Equal(t, "src/a.ts", prepared.NormalizedPayload.ModifyFile().FilePath)
+
+	explicit := NewModifyFile("src/a.ts", []FileMutation{{
+		Type: MutationPatch, FilePath: longPath,
+		Diff: "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,1 +1,1 @@\n-old\n+new\n",
+	}})
+	// Parent remains usable when a sibling path is bounded.
+	prepared = PrepareToolEvent(AgentEvent{Type: EventTypeToolUpdate, ToolStatus: "complete", NormalizedPayload: explicit})
+	require.Equal(t, "src/a.ts", prepared.NormalizedPayload.ModifyFile().FilePath)
+	require.True(t, prepared.NormalizedPayload.ModifyFile().Omitted)
+
+	parentLong := NewModifyFile(longPath, []FileMutation{{Type: MutationPatch}})
+	prepared = PrepareToolEvent(AgentEvent{Type: EventTypeToolUpdate, ToolStatus: "complete", NormalizedPayload: parentLong})
+	require.Empty(t, prepared.NormalizedPayload.ModifyFile().FilePath)
+	require.True(t, prepared.NormalizedPayload.ModifyFile().Omitted)
+}
+
 func TestFileToolBoundsSuppressFailedTotals(t *testing.T) {
 	payload := NewModifyFile("src/a.ts", []FileMutation{{
 		Type:      MutationPatch,

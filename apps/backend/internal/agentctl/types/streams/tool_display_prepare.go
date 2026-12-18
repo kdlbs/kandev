@@ -338,10 +338,14 @@ func prepareModifyFile(source *ModifyFilePayload, budget *displayBudget) (*Modif
 	}
 	clone := *source
 	clone.Mutations = nil
-	clone.FilePath, _ = budget.identity(source.FilePath)
+	parentPath, parentCut := budget.identity(source.FilePath)
+	clone.FilePath = parentPath
+	if parentCut {
+		clone.FilePath = ""
+	}
 	clone.Error, _ = budget.text(source.Error)
 	budget.charge(32)
-	omitted := false
+	omitted := parentCut
 	for index, mutation := range source.Mutations {
 		if index >= toolDisplayMutations {
 			omitted = true
@@ -356,7 +360,15 @@ func prepareModifyFile(source *ModifyFilePayload, budget *displayBudget) (*Modif
 			continue
 		}
 		if mutation.FilePath != "" {
-			budget.identity(mutation.FilePath)
+			path, cut := budget.identity(mutation.FilePath)
+			if cut {
+				omitted = true
+				continue
+			}
+			mutation.FilePath = path
+		} else if parentCut {
+			omitted = true
+			continue
 		}
 		budget.charge(mutationCost.total)
 		clone.Mutations = append(clone.Mutations, cloneDisplayMutation(mutation))

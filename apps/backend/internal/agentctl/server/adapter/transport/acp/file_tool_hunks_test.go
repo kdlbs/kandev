@@ -49,6 +49,32 @@ func TestCodexDiffHunkValidation(t *testing.T) {
 		require.Zero(t, *mutation.Deletions)
 	})
 
+	t.Run("zero-context leading insertion is not a complete write", func(t *testing.T) {
+		n := NewNormalizer("codex-acp")
+		payload := n.NormalizeToolCall("edit", map[string]any{
+			"kind": "edit",
+			"raw_input": codexChanges(map[string]any{
+				"unified_diff": "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -0,0 +1,2 @@\n+one\n+two\n",
+			}),
+		})
+		mutation := payload.ModifyFile().Mutations[0]
+		require.Equal(t, streams.MutationPatch, mutation.Type)
+		require.Empty(t, mutation.Content)
+		require.Nil(t, mutation.LineCount)
+	})
+
+	t.Run("zero-context first-line deletion is not a file delete", func(t *testing.T) {
+		n := NewNormalizer("codex-acp")
+		payload := n.NormalizeToolCall("edit", map[string]any{
+			"kind": "edit",
+			"raw_input": codexChanges(map[string]any{
+				"unified_diff": "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +0,0 @@\n-gone\n",
+			}),
+		})
+		mutation := payload.ModifyFile().Mutations[0]
+		require.Equal(t, streams.MutationPatch, mutation.Type)
+	})
+
 	t.Run("truncated modification suppresses inferred totals", func(t *testing.T) {
 		n := NewNormalizer("codex-acp")
 		payload := n.NormalizeToolCall("edit", map[string]any{

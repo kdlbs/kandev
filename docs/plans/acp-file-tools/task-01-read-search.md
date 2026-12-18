@@ -258,6 +258,66 @@ The focused ACP Go test command passed. Both verification scenarios rely on the 
       "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "efca5f09295afb1eda9d4f027826e568b4ab78bf80672acb3af4aa71740254ee"
     },
     "resolution": "Independent retarget recheck found v2 partial rawInput merges inherited fields across conflicting targets. Scoped merge compatibility across path aliases and locations with omission and range suppression; reran the declared check."
+  },
+  {
+    "id": "ranges",
+    "attempt": 5,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused ACP Go command after the PR review corrections (ok). Golden provider cases and new regressions confirm split replacement fields retain both old and new text across Claude, OpenCode and Antigravity, explicit empty values stay distinct, conflicting read bounds do not change the established target range, and unresolved bounds remain absent.",
+    "digest": "5fe525deb07a95f69024d1749ab462a83ffb8958ba647a02d9296c10c8910410",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "7a6f9b0aa6a4909cc5ead41d52564f5a2f27da56ab02396fae24c0eed4fb4a0f"
+    },
+    "resolution": "PR review found split replacement fields lost their counterpart, conflicting path bounds applied to the retained target, and Codex treated insertion hunks as full writes. Corrected field retention, bound target checks and creation evidence, added focused regressions, and reran the focused command plus affected package suites."
+  },
+  {
+    "id": "filters",
+    "attempt": 5,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused ACP Go command after the PR review corrections (ok). Query, search directory and glob remain distinct, structured values retain precedence over Codex title hints, and added regressions cover split replacement fields without regressing search normalization.",
+    "digest": "5fe525deb07a95f69024d1749ab462a83ffb8958ba647a02d9296c10c8910410",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "7a6f9b0aa6a4909cc5ead41d52564f5a2f27da56ab02396fae24c0eed4fb4a0f"
+    },
+    "resolution": "PR review found split replacement fields lost their counterpart, conflicting path bounds applied to the retained target, and Codex treated insertion hunks as full writes. Corrected field retention, bound target checks and creation evidence, added focused regressions, and reran the focused command plus affected package suites."
+  },
+  {
+    "id": "ranges",
+    "attempt": 6,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused ACP Go command after the replay retention correction (ok). Golden provider cases and new regressions confirm split replacement fields retain both old and new text across Claude, OpenCode and Antigravity, explicit empty values stay distinct, conflicting read bounds do not change the established target range, and unresolved bounds remain absent.",
+    "digest": "b206857749b66409c0f551bdbf7b09735be9ef50563ae9f392597e58926492c2",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "56c3dcbe53c7a8c4ecb256f0a34a3630da624b6db0cd1d571a0a557b1d49ff4d"
+    },
+    "resolution": "PR review found split replacement fields lost their counterpart, conflicting path bounds applied to the retained target, and Codex treated insertion hunks as full writes; renewal review also caught replay losing selected evidence. Corrected field retention, bound target checks, creation evidence and v2 replay evidence capture, added focused regressions, and reran the focused command plus affected package suites."
+  },
+  {
+    "id": "filters",
+    "attempt": 6,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused ACP Go command after the replay retention correction (ok). Query, search directory and glob remain distinct, structured values retain precedence over Codex title hints, and added regressions cover split replacement fields and v2 replay evidence without regressing search normalization.",
+    "digest": "b206857749b66409c0f551bdbf7b09735be9ef50563ae9f392597e58926492c2",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "56c3dcbe53c7a8c4ecb256f0a34a3630da624b6db0cd1d571a0a557b1d49ff4d"
+    },
+    "resolution": "PR review found split replacement fields lost their counterpart, conflicting path bounds applied to the retained target, and Codex treated insertion hunks as full writes; renewal review also caught replay losing selected evidence. Corrected field retention, bound target checks, creation evidence and v2 replay evidence capture, added focused regressions, and reran the focused command plus affected package suites."
   }
 ]
 ```

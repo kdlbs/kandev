@@ -26,6 +26,9 @@ func enrichAntigravityRead(rf *streams.ReadFilePayload, frame EnrichFrame) {
 	if frame.RawInput == nil || isMultiFileReadPath(rf.FilePath) {
 		return
 	}
+	if readBoundsTargetConflict(rf.FilePath, frame.RawInput, frame.Supplemental) {
+		return
+	}
 	if start, present := boundField(frame.RawInput, "StartLine", "start_line"); present {
 		rf.SetPendingStartLine(start)
 	}
@@ -60,12 +63,13 @@ func enrichAntigravityModify(mf *streams.ModifyFilePayload, frame EnrichFrame) {
 	}
 	fillIfEmpty(&mf.FilePath, path)
 	if content, ok := stringField(frame.RawInput, "Content", "content"); ok && recognizedWriteTool(frame.ToolName) {
+		mf.ClearReplacementInput(path)
 		upsertFullWrite(mf, path, content, false)
 		return
 	}
 	target, hasTarget := stringField(frame.RawInput, "Target", "target")
 	replacement, hasReplacement := stringField(frame.RawInput, "Replacement", "replacement")
 	if hasTarget || hasReplacement {
-		upsertReplacementDiff(mf, path, target, replacement, 0, streams.DiffQualityGenerated)
+		upsertMergedReplacementDiff(mf, path, target, hasTarget, replacement, hasReplacement)
 	}
 }

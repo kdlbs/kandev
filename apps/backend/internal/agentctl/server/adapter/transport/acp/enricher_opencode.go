@@ -7,7 +7,7 @@ func enrichOpenCodePayload(payload *streams.NormalizedPayload, frame EnrichFrame
 	case streams.ToolKindReadFile:
 		if rf := payload.ReadFile(); rf != nil {
 			fillIfEmpty(&rf.FilePath, firstStructuredPath(frame.RawInput, frame.Supplemental))
-			applyReadBounds(rf, frame.RawInput)
+			applyReadBoundsWithSupplemental(rf, frame.RawInput, frame.Supplemental)
 		}
 	case streams.ToolKindModifyFile:
 		enrichOpenCodeModify(payload.ModifyFile(), frame)
@@ -31,6 +31,7 @@ func enrichOpenCodeModify(mf *streams.ModifyFilePayload, frame EnrichFrame) {
 		path = mf.FilePath
 	}
 	if content, ok := stringField(frame.RawInput, "content"); ok && recognizedWriteTool(frame.ToolName) {
+		mf.ClearReplacementInput(path)
 		upsertFullWrite(mf, path, content, false)
 		return
 	}
@@ -39,5 +40,5 @@ func enrichOpenCodeModify(mf *streams.ModifyFilePayload, frame EnrichFrame) {
 	if !hasOld && !hasNew {
 		return
 	}
-	upsertReplacementDiff(mf, path, oldStr, newStr, 0, streams.DiffQualityGenerated)
+	upsertMergedReplacementDiff(mf, path, oldStr, hasOld, newStr, hasNew)
 }

@@ -387,28 +387,35 @@ func updateModifyFileInput(mf *streams.ModifyFilePayload, supplemental, inputMap
 // FilePath (when still empty) to the selector-stripped path and populates
 // Offset/Limit from valid positive integral fields or the selector when unset.
 func updateReadFileInput(rf *streams.ReadFilePayload, supplemental, inputMap map[string]any) {
-	path := pathFromArgs(supplemental, inputMap)
-	if path != "" {
-		files := readselector.SplitFiles(path)
-		// Multiple comma-joined files can't share one Offset/Limit; keep the raw path
-		// for the UI to split (mirrors normalizeRead).
-		if len(files) > 1 {
-			rf.FilePath = path
-			rf.Offset = 0
-			rf.Limit = 0
-			return
-		}
-		if rf.FilePath == "" {
-			rf.FilePath = files[0].Path
-		}
-		if rf.Offset == 0 {
-			rf.Offset = files[0].StartLine
-		}
-		if rf.Limit == 0 {
-			rf.Limit = files[0].LineCount
-		}
+	if path := pathFromArgs(supplemental, inputMap); path != "" && applyReadPathSelector(rf, path) {
+		return
 	}
-	applyReadBounds(rf, inputMap)
+	applyReadBoundsWithSupplemental(rf, inputMap, supplemental)
+}
+
+func applyReadPathSelector(rf *streams.ReadFilePayload, path string) bool {
+	files := readselector.SplitFiles(path)
+	// Multiple comma-joined files can't share one Offset/Limit; keep the raw path
+	// for the UI to split (mirrors normalizeRead).
+	if len(files) > 1 {
+		rf.FilePath = path
+		rf.Offset = 0
+		rf.Limit = 0
+		return true
+	}
+	if rf.FilePath == "" {
+		rf.FilePath = files[0].Path
+	}
+	if !readTargetsMatch(rf.FilePath, files[0].Path) {
+		return false
+	}
+	if rf.Offset == 0 {
+		rf.Offset = files[0].StartLine
+	}
+	if rf.Limit == 0 {
+		rf.Limit = files[0].LineCount
+	}
+	return false
 }
 
 func updateCodeSearchInput(cs *streams.CodeSearchPayload, supplemental, inputMap map[string]any) {

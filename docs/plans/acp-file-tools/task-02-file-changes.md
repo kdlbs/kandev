@@ -64,7 +64,9 @@ Read heuristics, new retention policies and UI layout.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/tool_call_update_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/file_tool_review_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
+    "apps/backend/internal/agentctl/types/streams/tool_edit_fields.go",
     "apps/backend/internal/agentctl/types/streams/tool_payload.go",
     "apps/backend/internal/agentctl/types/streams/tool_display_prepare.go",
     "apps/backend/internal/agentctl/types/streams/tool_display_prepare_test.go",
@@ -362,6 +364,96 @@ The focused five-package Go test command passed, covering both transports, share
       "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "6d7b42daf683acb71f4f880c7c56cbff2d92fd57038662b1a25eb102e961b6d4"
     },
     "resolution": "Independent retarget recheck found v2 partial rawInput merges inherited fields across conflicting targets. Scoped merges to compatible targets across path aliases and locations, replaced incompatible rawInput with omission, suppressed inherited ranges, added regressions and reran focused and full affected package suites."
+  },
+  {
+    "id": "progressive",
+    "attempt": 5,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the PR review corrections; all passed. New regressions cover per-target split replacement retention and explicit empties, v2 evidence retention through projectTool, retarget invalidation with new-frame content preserved, conflicting alias omission with independent explicit diffs, move endpoint matching, pathless placeholder omission, shared totals withholding across multi-mutation merges, no-phantom-newline diff counts and missing-newline markers, Codex creation evidence, partial retention cleanup repair, and bounded actionable path omission.",
+    "digest": "247b1e79b457d4009e038ea2fc7f0c58621dd76378cecf70979975263048da49",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "84af7f58e544e43c87a3c0cfd594fc35041ab82cf7698e8336e9f4c7bef39e9a"
+    },
+    "resolution": "PR review found later v2 frames erased richer diffs and totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup. Corrected all findings with focused regressions and reran the focused and full affected Go package suites."
+  },
+  {
+    "id": "ownership",
+    "attempt": 5,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the PR review corrections; all passed. New regressions cover per-target split replacement retention and explicit empties, v2 evidence retention through projectTool, retarget invalidation with new-frame content preserved, conflicting alias omission with independent explicit diffs, move endpoint matching, pathless placeholder omission, shared totals withholding across multi-mutation merges, no-phantom-newline diff counts and missing-newline markers, Codex creation evidence, partial retention cleanup repair, and bounded actionable path omission.",
+    "digest": "247b1e79b457d4009e038ea2fc7f0c58621dd76378cecf70979975263048da49",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "84af7f58e544e43c87a3c0cfd594fc35041ab82cf7698e8336e9f4c7bef39e9a"
+    },
+    "resolution": "PR review found later v2 frames erased richer diffs and totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup. Corrected all findings with focused regressions and reran the focused and full affected Go package suites."
+  },
+  {
+    "id": "retention",
+    "attempt": 5,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the PR review corrections; all passed. New regressions cover per-target split replacement retention and explicit empties, v2 evidence retention through projectTool, retarget invalidation with new-frame content preserved, conflicting alias omission with independent explicit diffs, move endpoint matching, pathless placeholder omission, shared totals withholding across multi-mutation merges, no-phantom-newline diff counts and missing-newline markers, Codex creation evidence, partial retention cleanup repair, and bounded actionable path omission.",
+    "digest": "247b1e79b457d4009e038ea2fc7f0c58621dd76378cecf70979975263048da49",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "84af7f58e544e43c87a3c0cfd594fc35041ab82cf7698e8336e9f4c7bef39e9a"
+    },
+    "resolution": "PR review found later v2 frames erased richer diffs and totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup. Corrected all findings with focused regressions and reran the focused and full affected Go package suites."
+  },
+  {
+    "id": "progressive",
+    "attempt": 6,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the renewal review correction; all passed. New regressions cover per-target split replacement retention and explicit empties, v2 evidence retention through projectTool and replay including explicit clear and conflict invalidation, retarget invalidation with new-frame content preserved, conflicting alias omission with independent explicit diffs, move endpoint matching, pathless placeholder omission, shared totals withholding across multi-mutation merges, no-phantom-newline diff counts and missing-newline markers, Codex creation evidence, partial retention cleanup repair, and bounded actionable path omission.",
+    "digest": "b68d2820ac9e514b3bae83d5a31e0121295609e49828252688c39a93a31d2dc6",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "66d62dcf5a02d884391365108caa0dc99d1b7b6c80873777bdb450d4b3a787da"
+    },
+    "resolution": "PR review found later v2 frames and replay lost selected richer diffs/totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup; renewal review caught replay evidence capture missing. Corrected all findings with focused regressions and reran focused and full affected Go suites."
+  },
+  {
+    "id": "ownership",
+    "attempt": 6,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the renewal review correction; all passed. New regressions cover per-target split replacement retention and explicit empties, v2 evidence retention through projectTool and replay including explicit clear and conflict invalidation, retarget invalidation with new-frame content preserved, conflicting alias omission with independent explicit diffs, move endpoint matching, pathless placeholder omission, shared totals withholding across multi-mutation merges, no-phantom-newline diff counts and missing-newline markers, Codex creation evidence, partial retention cleanup repair, and bounded actionable path omission.",
+    "digest": "b68d2820ac9e514b3bae83d5a31e0121295609e49828252688c39a93a31d2dc6",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "66d62dcf5a02d884391365108caa0dc99d1b7b6c80873777bdb450d4b3a787da"
+    },
+    "resolution": "PR review found later v2 frames and replay lost selected richer diffs/totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup; renewal review caught replay evidence capture missing. Corrected all findings with focused regressions and reran focused and full affected Go suites."
+  },
+  {
+    "id": "retention",
+    "attempt": 6,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the renewal review correction; all passed. New regressions cover per-target split replacement retention and explicit empties, v2 evidence retention through projectTool and replay including explicit clear and conflict invalidation, retarget invalidation with new-frame content preserved, conflicting alias omission with independent explicit diffs, move endpoint matching, pathless placeholder omission, shared totals withholding across multi-mutation merges, no-phantom-newline diff counts and missing-newline markers, Codex creation evidence, partial retention cleanup repair, and bounded actionable path omission.",
+    "digest": "b68d2820ac9e514b3bae83d5a31e0121295609e49828252688c39a93a31d2dc6",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "66d62dcf5a02d884391365108caa0dc99d1b7b6c80873777bdb450d4b3a787da"
+    },
+    "resolution": "PR review found later v2 frames and replay lost selected richer diffs/totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup; renewal review caught replay evidence capture missing. Corrected all findings with focused regressions and reran focused and full affected Go suites."
   }
 ]
 ```

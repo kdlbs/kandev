@@ -81,6 +81,21 @@ func (m *FileMutation) ClearTotals() {
 	m.LineCount = nil
 }
 
+// WithholdTotals removes derived totals and records that later sparse merges
+// must not reintroduce an earlier count pair as the group total.
+func (m *FileMutation) WithholdTotals() {
+	if m == nil {
+		return
+	}
+	m.ClearTotals()
+	m.totalsWithheld = true
+}
+
+// TotalsWithheld reports whether this mutation carries a withhold decision.
+func (m *FileMutation) TotalsWithheld() bool {
+	return m != nil && m.totalsWithheld
+}
+
 // ClearModifyFileTotals removes derived totals while keeping attempted scope.
 func ClearModifyFileTotals(payload *ModifyFilePayload) {
 	if payload == nil {
@@ -156,24 +171,27 @@ func inspectUnifiedDiff(diff string) (diffInspection, bool) {
 	result := diffInspection{fileHeaders: true}
 	sawOldHeader, sawNewHeader := false, false
 	foundHunk := false
-	var ranges []hunkBounds
+	sectionKey := ""
+	rangesBySection := make(map[string][]hunkBounds)
 	for index := 0; index < len(lines); {
 		line := lines[index]
 		switch {
 		case strings.HasPrefix(line, "diff --git "):
 			sawOldHeader, sawNewHeader = false, false
-			ranges = ranges[:0]
+			sectionKey = strings.TrimSpace(line)
 			index++
 		case strings.HasPrefix(line, "--- "):
 			sawOldHeader = true
-			ranges = ranges[:0]
+			if sectionKey == "" {
+				sectionKey = strings.TrimSpace(line)
+			}
 			index++
 		case strings.HasPrefix(line, "+++ "):
 			sawNewHeader = true
 			index++
 		case strings.HasPrefix(line, "@@"):
 			bounds, ok := parseHunkBounds(line)
-			if !ok || hunkOverlapsAny(bounds, ranges) {
+			if !ok || hunkOverlapsAny(bounds, rangesBySection[sectionKey]) {
 				return diffInspection{}, false
 			}
 			hunk, next, ok := inspectDiffHunk(lines, index+1, bounds)
@@ -183,7 +201,7 @@ func inspectUnifiedDiff(diff string) (diffInspection, bool) {
 			if !sawOldHeader || !sawNewHeader {
 				result.fileHeaders = false
 			}
-			ranges = append(ranges, bounds)
+			rangesBySection[sectionKey] = append(rangesBySection[sectionKey], bounds)
 			result.hunks = append(result.hunks, hunk)
 			result.additions += hunk.additions
 			result.deletions += hunk.deletions
@@ -311,10 +329,14 @@ func parseHunkRange(field string, sign byte) (start, count int, ok bool) {
 		return 0, 0, false
 	}
 	if len(parts) == 1 {
-		return start, 1, true
+		count = 1
+	} else {
+		count, err = strconv.Atoi(parts[1])
+		if err != nil || count < 0 {
+			return 0, 0, false
+		}
 	}
-	count, err = strconv.Atoi(parts[1])
-	if err != nil || count < 0 {
+	if start == 0 && count > 0 {
 		return 0, 0, false
 	}
 	return start, count, true
@@ -329,7 +351,8 @@ func CompleteAddedFileContent(diff string) (content string, ok bool) {
 		return "", false
 	}
 	hunk := inspection.hunks[0]
-	if hunk.bounds.oldCount != 0 || hunk.deletions != 0 || hunk.context != 0 {
+	if hunk.bounds.oldStart != 0 || hunk.bounds.oldCount != 0 ||
+		hunk.bounds.newStart != 1 || hunk.deletions != 0 || hunk.context != 0 {
 		return "", false
 	}
 	added, noNewline, ok := addedHunkLines(splitDiffLines(diff), hunk.additions)
@@ -429,18 +452,41 @@ func diffChangedLines(diff string) string {
 	}
 	normalized := strings.ReplaceAll(diff, "\r\n", "\n")
 	inHunk := false
+	oldLine, newLine := 0, 0
 	var changed strings.Builder
 	for _, line := range strings.Split(normalized, "\n") {
 		if strings.HasPrefix(line, "@@") {
 			inHunk = true
+			if bounds, ok := parseHunkBounds(line); ok {
+				oldLine, newLine = bounds.oldStart, bounds.newStart
+			} else {
+				oldLine, newLine = 0, 0
+			}
 			continue
 		}
 		if !inHunk {
 			continue
 		}
-		if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
-			changed.WriteString(line)
+		switch {
+		case strings.HasPrefix(line, "\\"):
+			continue
+		case strings.HasPrefix(line, "-"):
+			changed.WriteByte('-')
+			changed.WriteString(strconv.Itoa(oldLine))
+			changed.WriteByte(':')
+			changed.WriteString(strings.TrimPrefix(line, "-"))
 			changed.WriteByte('\n')
+			oldLine++
+		case strings.HasPrefix(line, "+"):
+			changed.WriteByte('+')
+			changed.WriteString(strconv.Itoa(newLine))
+			changed.WriteByte(':')
+			changed.WriteString(strings.TrimPrefix(line, "+"))
+			changed.WriteByte('\n')
+			newLine++
+		case strings.HasPrefix(line, " "):
+			oldLine++
+			newLine++
 		}
 	}
 	return changed.String()
@@ -479,30 +525,51 @@ func mergeMutationOperation(dst *FileMutation, src FileMutation) {
 
 func mergeMutationDiff(dst *FileMutation, src FileMutation) {
 	if src.Diff == "" {
+		if src.totalsWithheld {
+			withholdMutationTotals(dst)
+			return
+		}
 		if src.Additions != nil || src.Deletions != nil {
 			dst.Additions = cloneIntPointer(src.Additions)
 			dst.Deletions = cloneIntPointer(src.Deletions)
+			dst.totalsWithheld = false
 		}
 		return
 	}
-	sourceQuality := src.diffQuality
-	if dst.Diff != "" {
-		if sourceQuality < dst.diffQuality {
-			return
+	if dst.Diff != "" && keepExistingDiff(dst, src) {
+		if src.totalsWithheld {
+			withholdMutationTotals(dst)
 		}
-		if sourceQuality == dst.diffQuality &&
-			DiffContextLines(src.Diff) < DiffContextLines(dst.Diff) &&
-			diffChangedLines(src.Diff) == diffChangedLines(dst.Diff) {
-			return
-		}
+		return
 	}
 	dst.Diff = src.Diff
-	dst.diffQuality = sourceQuality
-	dst.Additions = cloneIntPointer(src.Additions)
-	dst.Deletions = cloneIntPointer(src.Deletions)
-	if sourceQuality >= DiffQualityConfirmed && !createMutationKeepsContent(dst.Type, src.Content) {
+	dst.diffQuality = src.diffQuality
+	dst.totalsWithheld = src.totalsWithheld
+	if src.totalsWithheld {
+		dst.Additions = nil
+		dst.Deletions = nil
+	} else {
+		dst.Additions = cloneIntPointer(src.Additions)
+		dst.Deletions = cloneIntPointer(src.Deletions)
+	}
+	if src.diffQuality >= DiffQualityConfirmed && !createMutationKeepsContent(dst.Type, src.Content) {
 		dst.Content = ""
 	}
+}
+
+func keepExistingDiff(dst *FileMutation, src FileMutation) bool {
+	if src.diffQuality < dst.diffQuality {
+		return true
+	}
+	return src.diffQuality == dst.diffQuality &&
+		DiffContextLines(src.Diff) < DiffContextLines(dst.Diff) &&
+		diffChangedLines(src.Diff) == diffChangedLines(dst.Diff)
+}
+
+func withholdMutationTotals(mutation *FileMutation) {
+	mutation.Additions = nil
+	mutation.Deletions = nil
+	mutation.totalsWithheld = true
 }
 
 func createMutationKeepsContent(operation MutationType, content string) bool {
@@ -526,7 +593,13 @@ func mergeMutationContent(dst *FileMutation, src FileMutation) {
 }
 
 func mergeMutationKnownLineCount(dst *FileMutation, src FileMutation) {
+	if src.totalsWithheld {
+		dst.LineCount = nil
+		dst.totalsWithheld = true
+		return
+	}
 	dst.LineCount = cloneIntPointer(src.LineCount)
+	dst.totalsWithheld = false
 	if createMutationKeepsContent(dst.Type, src.Content) {
 		dst.Content = src.Content
 		return
@@ -573,6 +646,12 @@ func mergeFileMutation(dst *FileMutation, src FileMutation) {
 	}
 	if src.NewContent != "" {
 		dst.NewContent = src.NewContent
+	}
+	if src.totalsWithheld {
+		dst.Additions = nil
+		dst.Deletions = nil
+		dst.LineCount = nil
+		dst.totalsWithheld = true
 	}
 }
 
@@ -631,6 +710,7 @@ func ApplyModifyFileSnapshot(payload *ModifyFilePayload, groups []FileMutationGr
 	}
 	oldParent := payload.FilePath
 	order, existing := indexModifyFileSnapshot(payload.Mutations, oldParent)
+	adoptPathlessPlaceholder(payload, existing, &order, oldParent, groups)
 	for _, group := range groups {
 		target := group.Path
 		if target == "" {
@@ -639,8 +719,12 @@ func ApplyModifyFileSnapshot(payload *ModifyFilePayload, groups []FileMutationGr
 		if target == "" {
 			continue
 		}
-		adoptPathlessPlaceholder(existing, &order, oldParent, target)
 		incoming := stampSnapshotGroup(group.Mutations, target)
+		if len(incoming) > 1 {
+			for index := range incoming {
+				incoming[index].WithholdTotals()
+			}
+		}
 		old, ok := existing[target]
 		if !ok {
 			order = append(order, target)
@@ -673,14 +757,45 @@ func indexModifyFileSnapshot(
 }
 
 func adoptPathlessPlaceholder(
-	existing map[string][]FileMutation, order *[]string, oldParent, target string,
+	payload *ModifyFilePayload, existing map[string][]FileMutation, order *[]string,
+	oldParent string, groups []FileMutationGroup,
 ) {
-	if _, ok := existing[target]; ok || oldParent != "" || len(*order) != 1 || (*order)[0] != "" {
+	if oldParent != "" {
 		return
 	}
-	existing[target] = existing[""]
+	if _, hasPathless := existing[""]; !hasPathless {
+		return
+	}
+	targets := make(map[string]struct{}, len(groups))
+	for _, group := range groups {
+		target := group.Path
+		if target == "" {
+			target = oldParent
+		}
+		if target != "" {
+			targets[target] = struct{}{}
+		}
+	}
+	if len(targets) == 1 && len(*order) == 1 && (*order)[0] == "" {
+		for target := range targets {
+			existing[target] = existing[""]
+			delete(existing, "")
+			(*order)[0] = target
+		}
+		return
+	}
+	if len(targets) == 0 {
+		return
+	}
 	delete(existing, "")
-	(*order)[0] = target
+	kept := (*order)[:0]
+	for _, key := range *order {
+		if key != "" {
+			kept = append(kept, key)
+		}
+	}
+	*order = kept
+	payload.Omitted = true
 }
 
 func stampSnapshotGroup(mutations []FileMutation, target string) []FileMutation {

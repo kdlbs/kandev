@@ -122,14 +122,13 @@ rendered proof from the adapter replay evidence.
 
 ## Verification results
 
-The implementation package passed its focused checks and the review correction pass on the working tree:
+The implementation package passed its focused checks and the PR review correction pass on the working tree:
 
 - ACP focused tests (`task-01`): ok.
-- Five-package file-tool/retention tests (`task-02`): acp, acpv2, streams, models and focused sqlite cases all ok; full affected package suites (acp, acpv2, streams, shared, models) also passed. Regressions cover pathless ambiguity, bounded Myers exact counts, complete-hunk and overlapping-range validation, spaced and ambiguous v2 paths, context-preserving merges, Codex content/count suppression for truncated hunks, and v2 partial `rawInput` retention across live, replay and isolated calls with conflicting-target omission across path aliases and location retargets.
-- Frontend focused tests: 3 files, 33 tests passed; Prettier check on all changed web files, `pnpm run typecheck`, `pnpm run i18n:check`, and `pnpm run lint` exited 0.
+- Five-package file-tool/retention tests (`task-02`): acp, acpv2, streams, models and focused sqlite cases all ok; full affected package suites (acp, acpv2, shared, streams, models) also passed. Regressions cover split replacement fields and explicit empties, conflicting read bounds, move endpoint matching, v2 evidence retention through live and replay including explicit clear and conflict invalidation, conflicting alias omission, pathless multi-target omission, totals withholding across merges, trailing-newline diff counts, Codex creation evidence, partial retention cleanup repair, and bounded actionable paths.
+- Frontend focused tests: 3 files, 33 tests passed; Prettier check on changed coordinator files, `pnpm run typecheck`, `pnpm run i18n:check`, and `pnpm run lint` exited 0.
 - Go lint (`scripts/lint-go-changed`): 0 issues.
-- E2E: rebuilt `build:e2e` assets, refreshed all 12 captures with opt-in `KANDEV_E2E_EVIDENCE_DIR`, then desktop Chromium 3/3 and mobile-chrome 3/3 passed under normal runs without changing any evidence file mtime or hash (`e2e-desktop.txt`, `e2e-mobile.txt`).
-- All twelve refreshed screenshots in `docs/plans/acp-file-tools/evidence/` were visually reviewed; desktop and phone states passed simplicity and visual checks, including wrapped long paths and no horizontal overflow.
+- E2E: rebuilt `build:e2e` assets; normal desktop Chromium 3/3 and mobile-chrome 3/3 chat journeys passed without changing evidence hashes; desktop coordinator activity-display passed 2/2 and mobile coordinator activity-display passed 1/1 after targeting the stable chip toggle. Existing captures remain visually valid because the displayed states are unchanged.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` pass after the documentation updates.
 
 Detailed scenario observations, command logs, screenshot hashes, and per-surface visual reviews are in the work-order Results sections below.

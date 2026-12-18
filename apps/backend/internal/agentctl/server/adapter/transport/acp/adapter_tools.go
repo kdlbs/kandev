@@ -206,7 +206,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 		ToolName:          toolName,
 		ToolTitle:         tc.Title,
 		ToolStatus:        status,
-		NormalizedPayload: normalizedPayload,
+		NormalizedPayload: normalizedPayload.Snapshot(),
 		ToolCallContents:  a.convertToolCallContents(tc.Content),
 	}
 }
@@ -1375,7 +1375,7 @@ func mergeModifyFileContents(mf *streams.ModifyFilePayload, contents []acp.ToolC
 		mutations := grouped[path]
 		if len(mutations) > 1 {
 			for index := range mutations {
-				mutations[index].ClearTotals()
+				mutations[index].WithholdTotals()
 			}
 		}
 		groups = append(groups, streams.FileMutationGroup{Path: path, Mutations: mutations})

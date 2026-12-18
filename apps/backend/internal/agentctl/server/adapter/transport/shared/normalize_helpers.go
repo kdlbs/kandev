@@ -25,8 +25,8 @@ func GenerateUnifiedDiffExact(oldStr, newStr, path string, startLine int) (strin
 		return "", true
 	}
 
-	oldLines := SplitLines(oldStr)
-	newLines := SplitLines(newStr)
+	oldLines := splitDiffSourceLines(oldStr)
+	newLines := splitDiffSourceLines(newStr)
 	if startLine == 0 {
 		startLine = 1
 	}
@@ -42,13 +42,22 @@ func GenerateUnifiedDiffExact(oldStr, newStr, path string, startLine int) (strin
 		sb.WriteByte(op.kind)
 		sb.WriteString(op.text)
 		sb.WriteString("\n")
+		if op.noNewline {
+			sb.WriteString("\\ No newline at end of file\n")
+		}
 	}
 	return sb.String(), exact
 }
 
+type diffSourceLine struct {
+	text       string
+	terminated bool
+}
+
 type lineDiffOp struct {
-	kind byte
-	text string
+	kind      byte
+	text      string
+	noNewline bool
 }
 
 // maxMyersTraceEdits caps the edit distance explored so trace memory stays
@@ -58,7 +67,7 @@ const maxMyersTraceEdits = 512
 
 // lineDiffOps preserves unchanged lines as context so callers can distinguish
 // actual changed lines from surrounding content.
-func lineDiffOps(oldLines, newLines []string) ([]lineDiffOp, bool) {
+func lineDiffOps(oldLines, newLines []diffSourceLine) ([]lineDiffOp, bool) {
 	prefix := commonLinePrefix(oldLines, newLines)
 	oldRest := oldLines[prefix:]
 	newRest := newLines[prefix:]
@@ -68,7 +77,7 @@ func lineDiffOps(oldLines, newLines []string) ([]lineDiffOp, bool) {
 
 	ops := make([]lineDiffOp, 0, len(oldLines)+len(newLines))
 	for _, line := range oldLines[:prefix] {
-		ops = append(ops, lineDiffOp{kind: ' ', text: line})
+		ops = append(ops, lineDiffOp{kind: ' ', text: line.text, noNewline: !line.terminated})
 	}
 	middleOps, exact := myersDiffOps(oldMiddle, newMiddle)
 	if !exact {
@@ -76,12 +85,12 @@ func lineDiffOps(oldLines, newLines []string) ([]lineDiffOp, bool) {
 	}
 	ops = append(ops, middleOps...)
 	for _, line := range oldRest[len(oldRest)-suffix:] {
-		ops = append(ops, lineDiffOp{kind: ' ', text: line})
+		ops = append(ops, lineDiffOp{kind: ' ', text: line.text, noNewline: !line.terminated})
 	}
 	return ops, exact
 }
 
-func commonLinePrefix(a, b []string) int {
+func commonLinePrefix(a, b []diffSourceLine) int {
 	n := min(len(a), len(b))
 	prefix := 0
 	for prefix < n && a[prefix] == b[prefix] {
@@ -90,7 +99,7 @@ func commonLinePrefix(a, b []string) int {
 	return prefix
 }
 
-func commonLineSuffix(a, b []string) int {
+func commonLineSuffix(a, b []diffSourceLine) int {
 	n := min(len(a), len(b))
 	suffix := 0
 	for suffix < n && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
@@ -99,7 +108,7 @@ func commonLineSuffix(a, b []string) int {
 	return suffix
 }
 
-func myersDiffOps(oldLines, newLines []string) ([]lineDiffOp, bool) {
+func myersDiffOps(oldLines, newLines []diffSourceLine) ([]lineDiffOp, bool) {
 	if len(oldLines) == 0 {
 		return positiveDiffOps('+', newLines), true
 	}
@@ -138,26 +147,26 @@ func myersDiffOps(oldLines, newLines []string) ([]lineDiffOp, bool) {
 	return nil, false
 }
 
-func replacementDiffOps(oldLines, newLines []string) []lineDiffOp {
+func replacementDiffOps(oldLines, newLines []diffSourceLine) []lineDiffOp {
 	ops := make([]lineDiffOp, 0, len(oldLines)+len(newLines))
 	for _, line := range oldLines {
-		ops = append(ops, lineDiffOp{kind: '-', text: line})
+		ops = append(ops, lineDiffOp{kind: '-', text: line.text, noNewline: !line.terminated})
 	}
 	for _, line := range newLines {
-		ops = append(ops, lineDiffOp{kind: '+', text: line})
+		ops = append(ops, lineDiffOp{kind: '+', text: line.text, noNewline: !line.terminated})
 	}
 	return ops
 }
 
-func positiveDiffOps(kind byte, lines []string) []lineDiffOp {
+func positiveDiffOps(kind byte, lines []diffSourceLine) []lineDiffOp {
 	ops := make([]lineDiffOp, 0, len(lines))
 	for _, line := range lines {
-		ops = append(ops, lineDiffOp{kind: kind, text: line})
+		ops = append(ops, lineDiffOp{kind: kind, text: line.text, noNewline: !line.terminated})
 	}
 	return ops
 }
 
-func backtrackDiff(trace [][]int, oldLines, newLines []string) []lineDiffOp {
+func backtrackDiff(trace [][]int, oldLines, newLines []diffSourceLine) []lineDiffOp {
 	x, y := len(oldLines), len(newLines)
 	reversed := make([]lineDiffOp, 0, x+y)
 	for d := len(trace) - 1; d >= 0; d-- {
@@ -173,7 +182,8 @@ func backtrackDiff(trace [][]int, oldLines, newLines []string) []lineDiffOp {
 		prevX := at(prevK)
 		prevY := prevX - prevK
 		for x > prevX && y > prevY {
-			reversed = append(reversed, lineDiffOp{kind: ' ', text: oldLines[x-1]})
+			line := oldLines[x-1]
+			reversed = append(reversed, lineDiffOp{kind: ' ', text: line.text, noNewline: !line.terminated})
 			x--
 			y--
 		}
@@ -181,10 +191,12 @@ func backtrackDiff(trace [][]int, oldLines, newLines []string) []lineDiffOp {
 			continue
 		}
 		if x == prevX {
-			reversed = append(reversed, lineDiffOp{kind: '+', text: newLines[y-1]})
+			line := newLines[y-1]
+			reversed = append(reversed, lineDiffOp{kind: '+', text: line.text, noNewline: !line.terminated})
 			y--
 		} else {
-			reversed = append(reversed, lineDiffOp{kind: '-', text: oldLines[x-1]})
+			line := oldLines[x-1]
+			reversed = append(reversed, lineDiffOp{kind: '-', text: line.text, noNewline: !line.terminated})
 			x--
 		}
 	}
@@ -194,12 +206,32 @@ func backtrackDiff(trace [][]int, oldLines, newLines []string) []lineDiffOp {
 	return reversed
 }
 
-// SplitLines splits a string into lines, normalizing line endings.
+// SplitLines splits content into lines without counting a final newline as an
+// extra empty line.
 func SplitLines(s string) []string {
-	if s == "" {
-		return []string{}
+	lines := splitDiffSourceLines(s)
+	out := make([]string, len(lines))
+	for index, line := range lines {
+		out[index] = line.text
 	}
-	return strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	return out
+}
+
+func splitDiffSourceLines(s string) []diffSourceLine {
+	if s == "" {
+		return nil
+	}
+	normalized := strings.ReplaceAll(s, "\r\n", "\n")
+	parts := strings.Split(normalized, "\n")
+	terminated := strings.HasSuffix(normalized, "\n")
+	if terminated {
+		parts = parts[:len(parts)-1]
+	}
+	lines := make([]diffSourceLine, len(parts))
+	for index, text := range parts {
+		lines[index] = diffSourceLine{text: text, terminated: terminated || index < len(parts)-1}
+	}
+	return lines
 }
 
 // DetectLanguage maps file extension to language identifier.

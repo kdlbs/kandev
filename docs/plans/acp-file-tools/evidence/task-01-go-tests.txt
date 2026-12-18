@@ -1,1 +1,1 @@
-ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.053s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.032s

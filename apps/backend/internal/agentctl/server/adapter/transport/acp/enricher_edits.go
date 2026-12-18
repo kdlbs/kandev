@@ -24,6 +24,16 @@ func upsertReplacementDiff(mf *streams.ModifyFilePayload, path, oldText, newText
 	streams.UpsertModifyFileMutation(mf, path, mutation)
 }
 
+func upsertMergedReplacementDiff(
+	mf *streams.ModifyFilePayload, path, oldText string, hasOld bool, newText string, hasNew bool,
+) {
+	if mf == nil || (!hasOld && !hasNew) {
+		return
+	}
+	oldText, newText = mf.MergeReplacementInput(path, oldText, hasOld, newText, hasNew)
+	upsertReplacementDiff(mf, path, oldText, newText, 0, streams.DiffQualityGenerated)
+}
+
 func upsertFullWrite(mf *streams.ModifyFilePayload, path, content string, create bool) {
 	if mf == nil {
 		return

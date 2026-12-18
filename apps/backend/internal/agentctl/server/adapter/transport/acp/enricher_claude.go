@@ -31,7 +31,7 @@ func enrichClaudeRead(rf *streams.ReadFilePayload, frame EnrichFrame, cc map[str
 			}
 		}
 	}
-	applyReadBounds(rf, frame.RawInput)
+	applyReadBoundsWithSupplemental(rf, frame.RawInput, frame.Supplemental)
 }
 
 func claudeRecognizedWrite(frame EnrichFrame, cc map[string]any) bool {
@@ -59,6 +59,7 @@ func enrichClaudeModify(mf *streams.ModifyFilePayload, frame EnrichFrame, cc map
 		path = mf.FilePath
 	}
 	if content, ok := stringField(frame.RawInput, "content"); ok && claudeRecognizedWrite(frame, cc) {
+		mf.ClearReplacementInput(path)
 		upsertFullWrite(mf, path, content, false)
 		return
 	}
@@ -67,7 +68,7 @@ func enrichClaudeModify(mf *streams.ModifyFilePayload, frame EnrichFrame, cc map
 	if !hasOld && !hasNew {
 		return
 	}
-	upsertReplacementDiff(mf, path, oldStr, newStr, 0, streams.DiffQualityGenerated)
+	upsertMergedReplacementDiff(mf, path, oldStr, hasOld, newStr, hasNew)
 }
 
 func enrichClaudeSearch(cs *streams.CodeSearchPayload, frame EnrichFrame) {
