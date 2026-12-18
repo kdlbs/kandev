@@ -25,7 +25,7 @@ operation keeps its own context and deadline.
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-AGENTS-MCP-BRIDGE-RELIABILITY-001` | [Current dispatcher binding](#current-dispatcher-binding), [Request ownership](#request-ownership), [Failure behavior](#failure-behavior), [Observability](#observability) |
+| `REQ-AGENTS-MCP-BRIDGE-RELIABILITY-001` | [Current dispatcher binding](#current-dispatcher-binding), [Request ownership](#request-ownership), [Failure behavior](#failure-behavior), [Observability](#observability), [Catalog refresh on reconnect](#catalog-refresh-on-reconnect) |
 | `REQ-AGENTS-MCP-BRIDGE-RELIABILITY-002` | [Empty response classification](#empty-response-classification), [Failure behavior](#failure-behavior), [Observability](#observability), [Testing strategy](#testing-strategy) |
 
 ## Startup dependency ordering
@@ -104,12 +104,27 @@ before it starts disconnect cleanup. Therefore, binding happens before cleanup
 can inspect the pending requests.
 
 If the write fails, the writer completes that request with a delivery error.
-When the stream ends, the API server completes only requests bound to that
-stream. A replacement stream can overlap with an old stream without losing its
-requests.
+When the stream ends, the API server completes requests bound to that stream
+and also releases requests that were published for a closed stream but not yet
+bound to a stream identifier, using the same disconnect error. Requests bound
+to another live stream remain unaffected. A replacement stream can overlap
+with an old stream without losing its requests.
 
 Session reset still completes all pending requests with the existing reset
 error. Client close still rejects new requests and releases all current waits.
+
+## Catalog refresh on reconnect
+
+An agent runtime reconnects streams after a backend restart or a socket cut.
+Before the streams are reconnected, the lifecycle calls the agentctl client to
+refresh the MCP catalog (`POST /api/v1/mcp/refresh-catalog`). Agentctl rebuilds
+the registry from the current tool list and emits a single `tools/list_changed`
+notification to initialized MCP clients, so the agent receives the current
+`kandev` tool catalog after the reconnect instead of a stale or empty one.
+
+`StreamUpdatesFrom` reports a failed stream write as a closed agent stream
+connection so the disconnecting socket is identifiable in logs instead of
+looking like an application error.
 
 ## Control flow
 
@@ -206,4 +221,5 @@ production startup seam, not only an independently ordered callback helper.
 ## Implementation plans
 
 - [MCP send timeout session correlation](../../../plans/mcp-send-timeout-session-correlation/plan.md)
+- [MCP reconnect catalog refresh](../../../plans/mcp-reconnect-catalog/plan.md)
 - [Startup log corrections](../../../plans/startup-log-corrections/plan.md)
