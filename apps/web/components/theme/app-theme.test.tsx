@@ -149,9 +149,12 @@ describe("palette theme selection", () => {
   // @covers AC-UI-APP-THEMES-003.2
   it("commits an uncached variant only after loading it", async () => {
     const result = await mountThemes();
+    const canFinishOlderSave = result.current.captureThemeSaveGuard();
+    expect(canFinishOlderSave()).toBe(true);
     const pending = Promise.withResolvers<ThemeDefinition>();
     vi.mocked(getThemeDefinition).mockReturnValueOnce(pending.promise);
     const selection = result.current.selectTheme(night);
+    expect(canFinishOlderSave()).toBe(false);
     expect(localStorage.getItem("theme")).toBe("dark");
     expect(result.current.theme).toBe("dark");
     await act(async () => {
@@ -191,6 +194,20 @@ describe("palette theme selection", () => {
       expect(result.current.store.getState().themeDefinitions).toEqual({});
     },
   );
+
+  it("preserves a choice saved in another tab while a variant loads", async () => {
+    const result = await mountThemes();
+    const pending = Promise.withResolvers<ThemeDefinition>();
+    vi.mocked(getThemeDefinition).mockReturnValueOnce(pending.promise);
+    const selection = result.current.selectTheme(night);
+    localStorage.setItem("theme", "light");
+    await act(async () => {
+      pending.resolve(definition);
+      await selection;
+    });
+    expect(localStorage.getItem("theme")).toBe("light");
+    expect(result.current.savedTheme).not.toBe(night);
+  });
 
   it("keeps the previous theme when storage rejects the choice", async () => {
     const result = await mountThemes();

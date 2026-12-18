@@ -29,6 +29,7 @@ type ThemeContextValue = {
   savedTheme: Theme;
   setTheme: (theme: string) => void;
   selectTheme: (theme: Theme) => Promise<void>;
+  captureThemeSaveGuard: () => () => boolean;
   previewTheme: (theme: string) => void;
   commitTheme: (theme: string) => void;
   restoreTheme: () => void;
@@ -92,10 +93,19 @@ function useThemePreference(storageKey: string, defaultTheme: Theme, systemTheme
   const [theme, setThemeState] = useState(savedTheme);
   const { inventory, definitions, error, refresh, selectInstalled, cancelSelection } =
     useThemeInventory(theme);
+  const selectionRevision = useRef(0);
+  // Appearance saves and definition fetches can both outlive a newer selection.
+  const captureThemeSaveGuard = useCallback(() => {
+    const revision = selectionRevision.current;
+    const stored = window.localStorage.getItem(storageKey);
+    return () =>
+      revision === selectionRevision.current && stored === window.localStorage.getItem(storageKey);
+  }, [storageKey]);
   const persist = useCallback(
     (nextTheme: Theme) => {
       cancelSelection();
       window.localStorage.setItem(storageKey, nextTheme);
+      selectionRevision.current++;
       setSavedTheme(nextTheme);
       setThemeState(nextTheme);
     },
@@ -105,10 +115,14 @@ function useThemePreference(storageKey: string, defaultTheme: Theme, systemTheme
   const selectTheme = useCallback(
     async (nextTheme: Theme) => {
       if (!isThemeSelection(nextTheme)) return;
-      if (nextTheme.startsWith("theme:")) return selectInstalled(nextTheme, persist);
-      persist(nextTheme);
+      if (!nextTheme.startsWith("theme:")) return persist(nextTheme);
+      selectionRevision.current++;
+      const current = captureThemeSaveGuard();
+      return selectInstalled(nextTheme, (choice) => {
+        if (current()) persist(choice);
+      });
     },
-    [selectInstalled, persist],
+    [captureThemeSaveGuard, selectInstalled, persist],
   );
 
   const commitTheme = useCallback(
@@ -141,6 +155,7 @@ function useThemePreference(storageKey: string, defaultTheme: Theme, systemTheme
     theme,
     savedTheme,
     selectTheme,
+    captureThemeSaveGuard,
     commitTheme,
     restoreTheme,
     previewTheme,
@@ -164,6 +179,7 @@ export function AppThemeProvider({
     theme,
     savedTheme,
     selectTheme,
+    captureThemeSaveGuard,
     commitTheme,
     restoreTheme,
     previewTheme,
@@ -215,6 +231,7 @@ export function AppThemeProvider({
       savedTheme,
       setTheme: commitTheme,
       selectTheme,
+      captureThemeSaveGuard,
       previewTheme,
       commitTheme,
       restoreTheme,
@@ -227,6 +244,7 @@ export function AppThemeProvider({
     }),
     [
       selectTheme,
+      captureThemeSaveGuard,
       commitTheme,
       previewTheme,
       resolvedTheme,
@@ -252,6 +270,7 @@ export function useTheme(): ThemeContextValue {
     savedTheme: "system",
     setTheme: () => {},
     selectTheme: async () => {},
+    captureThemeSaveGuard: () => () => true,
     previewTheme: () => {},
     commitTheme: () => {},
     restoreTheme: () => {},

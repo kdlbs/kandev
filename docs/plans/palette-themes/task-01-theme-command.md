@@ -279,7 +279,13 @@ The import, definition request, save and reload used the running application.
   Review the uncached request and cancellation path first.
 
 The first failures and the final runs have separate private reports.
-The numbered results apply to the final input digest.
+The first attempts cover the original implementation. The second attempts
+cover the review corrections. Three regression checks first reproduced a
+stale preview, a stale commit and a write over a second tab's choice.
+The provider now guards delayed writes with the selection revision and
+stored value. Appearance restores previews only after a real theme commit.
+All 40 focused and 90 related tests passed. Both browser suites passed
+again with the same layouts. Web and documentation checks passed.
 
 ```json
 [
@@ -526,6 +532,239 @@ The numbered results apply to the final input digest.
       "~/.cache/kdev-control/runs/palette-2f45080d/final/desktop-preview-conflict.png": "6a4d0991958217abe4e27116600d3c4972456354248e4a77cf5d9e3ae7bced4e",
       "~/.cache/kdev-control/runs/palette-2f45080d/final/desktop-dirty-setting.png": "d7dc9239e2b1e24fb0ea8702936c188a7d33dd9b0bfc0546c5be819e6498d045"
     }
+  },
+  {
+    "id": "choices",
+    "attempt": 2,
+    "revision": "3dfef422aeeed45e698605ec154efe91187c2875 with unstaged corrections",
+    "digest": "09970d015008491f47b7d692a4f5f10555fd612da50304e33bb16a471f14c982",
+    "observed": "Localized choices kept separate IDs for Night variants. Search found a package and its ID. Only System was checked. Removing the saved variant cleared the mark. The quick action still offered Light.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/unit.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/adjacent.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/lint.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/i18n:check.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/typecheck.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/docs.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/unit.txt": "55fceac0538e28f75d3666e3c4c67d00b6128473ed43800951cd9a91c27059af",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/adjacent.txt": "0572f81f81ab80bfc0a97dad8ebbf99a7b5dfd89b2f1a03ba197e6dc98b68abc",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/lint.txt": "e96ad539e0c1944c230b17e8370062415d6aaad13adb12a76888004f9ffc7758",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/i18n:check.txt": "d9648de667c9696b9f80b003d0ec39989b5aad588f00e9ad06375572381da212",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/typecheck.txt": "9622235bbd1c0fadd95baf2e51d7bda7e9b942fedc125e786e941043dc4a6a1f",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/docs.txt": "5d550b7d6fd14aa26b145c2efea88b1755394282e571de083bf70367699552b9"
+    },
+    "resolution": "Rechecked the selection flow after guarding delayed theme writes."
+  },
+  {
+    "id": "keyboard",
+    "attempt": 2,
+    "revision": "3dfef422aeeed45e698605ec154efe91187c2875 with unstaged corrections",
+    "digest": "09970d015008491f47b7d692a4f5f10555fd612da50304e33bb16a471f14c982",
+    "observed": "Escape restored the query. Enter selected the uncached Monokai study on the same board. The exact theme reference and #272822 survived reload. Appearance showed Monokai study. System tracked both OS modes and the quick switch persisted Dark.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt"
+    ],
+    "review": {
+      "desktop/command": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-command.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The exact match comes first. The arrow shows the next step.",
+        "visual_verdict": "pass",
+        "visual": "The icon and action share a row. Settings results remain in their own group."
+      },
+      "desktop/choices": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-choices.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The three built-ins and installed theme share one list and one filter.",
+        "visual_verdict": "pass",
+        "visual": "The dark theme has a trailing check while System has focus. Users can distinguish the two."
+      },
+      "desktop/restored": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Filtering returns the selected variant directly after reload.",
+        "visual_verdict": "pass",
+        "visual": "The check stays at the right edge with room for the name and keyboard hints."
+      },
+      "desktop/system": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-system.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The current choice appears in Appearance without an extra save.",
+        "visual_verdict": "pass",
+        "visual": "System remains legible in the picker as the page follows the light OS setting."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt": "7d014607f4181111a77062bf941799d66191cb00e6a6805ea9d70c44d8eaa93f",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-command.png": "f96b1b1b38e6187bcdb091fd043214b4ddb7520a3a8c502eb7bafa9ed7339e41",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-choices.png": "899894cbf18c8eed58303358a5a705b24fe68d7f279e4aaad330972c31d8b3c3",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-restored.png": "ab2bd39e7181520f09ccd27041d65dbf2ad62c7bb8acd8702af91ff0bc87df45",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-system.png": "253e7d817652c634d22a62776c217c5768bf871ef101cc435d83782ddd39a327"
+    },
+    "resolution": "Rechecked the selection flow after guarding delayed theme writes."
+  },
+  {
+    "id": "touch",
+    "attempt": 2,
+    "revision": "3dfef422aeeed45e698605ec154efe91187c2875 with unstaged corrections",
+    "digest": "09970d015008491f47b7d692a4f5f10555fd612da50304e33bb16a471f14c982",
+    "observed": "Back restored the query. The last of 32 items was fully visible and at least 44px tall with no horizontal overflow. A tap selected the installed variant. Reload restored its colors and checkmark. The fine-pointer row was at least 44px at 767px and compact at 768px.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/mobile.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt"
+    ],
+    "review": {
+      "phone/command": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-command.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Typing Change theme puts the action first. The arrow shows that it opens another list.",
+        "visual_verdict": "pass",
+        "visual": "The label and arrow fit between the drawer insets. The active Commands tab stays distinct."
+      },
+      "phone/filtered": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-filtered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The query leaves a single variant. Back returns to the original search.",
+        "visual_verdict": "pass",
+        "visual": "The short query fits beside Back. The highlight spans the row and its label remains readable."
+      },
+      "phone/last-row": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-last-row.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The header stays available at the end of one scrollable list.",
+        "visual_verdict": "pass",
+        "visual": "Monokai study clears the bottom inset. Its full target is visible below the longer package rows."
+      },
+      "phone/restored": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single checkmark confirms the choice after reload.",
+        "visual_verdict": "pass",
+        "visual": "The mark has clear space at the right edge of the highlighted row."
+      },
+      "narrow-767/choices": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/narrow-767-choices.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Back and filtering stay together above the three built-ins.",
+        "visual_verdict": "pass",
+        "visual": "The inset drawer provides full-width 44px rows with room for the check."
+      },
+      "desktop-768/choices": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-768-choices.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The dialog keeps the same actions at the layout boundary.",
+        "visual_verdict": "pass",
+        "visual": "Compact rows fit between the header and shortcut hints. No labels overlap."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/mobile.txt": "389eedbbeb381e37bc5d5b068a90b93b2557d87bf4cc0565bdeef6452eacb306",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt": "7d014607f4181111a77062bf941799d66191cb00e6a6805ea9d70c44d8eaa93f",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-command.png": "d2c820dcf2d8a76970c05788a72ba1df61415f521afe1c49394b9bf8c3f2c0f6",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-filtered.png": "282d90ee367027a519f8e030bb20f81c3d1d8c4867f739a7416392558eaccee7",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-last-row.png": "dca4e53f54971228f05f8940ce4a5fb4b78728ad119b71bae007cae33e226ac2",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-restored.png": "734010a1293d4ef5a7fabeaf1858e14cbe1c957c5465e365ddd3c884fba23564",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/narrow-767-choices.png": "5443dd10c060ac31766a3298af57d7fe409ae180d003728651e6ddb133ce10cd",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-768-choices.png": "215286d267a416bb3790a17267e013280df41edf74fe26dbb55d20ae53b9ba0c"
+    },
+    "resolution": "Rechecked the selection flow after guarding delayed theme writes."
+  },
+  {
+    "id": "recovery",
+    "attempt": 2,
+    "revision": "3dfef422aeeed45e698605ec154efe91187c2875 with unstaged corrections",
+    "digest": "09970d015008491f47b7d692a4f5f10555fd612da50304e33bb16a471f14c982",
+    "observed": "HTTP 503 kept Dark and showed retry guidance on both layouts. HTTP 200 on retry applied the imported variant. Delayed responses after a newer action, removal or logout did not change the stored choice. A rejected write kept Dark. A simulated write from another tab kept Light when the earlier download finished.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/unit.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/mobile.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/review-red"
+    ],
+    "review": {
+      "desktop/error": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single retry message keeps the user on the board.",
+        "visual_verdict": "pass",
+        "visual": "The icon and short text are clear against the red panel. The page keeps its prior colors."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Selecting again returns directly to the board.",
+        "visual_verdict": "pass",
+        "visual": "The notification clears and the new background fills the board without moving the columns."
+      },
+      "phone/error": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One short message tells the user to retry without leaving the board.",
+        "visual_verdict": "pass",
+        "visual": "The warning icon and text fit within the top inset. The board keeps its dark background."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The drawer closes on selection. The heading and column stay in place.",
+        "visual_verdict": "pass",
+        "visual": "The new background appears behind the same navigation. The old message clears."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/unit.txt": "55fceac0538e28f75d3666e3c4c67d00b6128473ed43800951cd9a91c27059af",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt": "7d014607f4181111a77062bf941799d66191cb00e6a6805ea9d70c44d8eaa93f",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/mobile.txt": "389eedbbeb381e37bc5d5b068a90b93b2557d87bf4cc0565bdeef6452eacb306",
+      "~/.cache/kdev-control/runs/palette-2f45080d/review-red": "c3fa140a67c5d6c145a0c9b2178da904bc78435d30ec7e3d975d21df3b26194c",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-error.png": "51135ac77d9d2d1363097dcd744de50b6ee5c209799888cab62c6c616c3679d7",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-retry.png": "5cd115a9567c2d6853be1b49e683f241995e7a94a1f08fa3c3e954e0fbc9c3ce",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-error.png": "e2306eaad9a76d57f46aa84a1a273e6c04c081ea4230363d42c40fe453fb6fcc",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/phone-retry.png": "d136653da28d1bdd0972e8db9c18eea76cd0ca033f5ff870cd130392a317720b"
+    },
+    "resolution": "Rechecked the selection flow after guarding delayed theme writes."
+  },
+  {
+    "id": "draft",
+    "attempt": 2,
+    "revision": "3dfef422aeeed45e698605ec154efe91187c2875 with unstaged corrections",
+    "digest": "09970d015008491f47b7d692a4f5f10555fd612da50304e33bb16a471f14c982",
+    "observed": "The preview and Chat animations edit survived the attempted switch. After Reset, a new switch updated only Color Theme. Reset and a delayed settings response preserved the new theme. A delayed response with or without a submitted theme did not call commit or preview after the palette saved Dark.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/unit.txt",
+      "~/.cache/kdev-control/runs/palette-2f45080d/review-red"
+    ],
+    "review": {
+      "desktop/preview-conflict": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-preview-conflict.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The message explains how to finish the preview. Save and Reset remain available.",
+        "visual_verdict": "pass",
+        "visual": "The message sits above the edited rows. The two unsaved controls retain their outlines."
+      },
+      "desktop/dirty-setting": {
+        "capture": "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-dirty-setting.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The palette selection leaves only the unrelated edit for Reset or Save.",
+        "visual_verdict": "pass",
+        "visual": "The theme outline clears and the animation outline stays. On a rapid retry the previous message briefly remains above the controls."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop.txt": "7d014607f4181111a77062bf941799d66191cb00e6a6805ea9d70c44d8eaa93f",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/unit.txt": "55fceac0538e28f75d3666e3c4c67d00b6128473ed43800951cd9a91c27059af",
+      "~/.cache/kdev-control/runs/palette-2f45080d/review-red": "c3fa140a67c5d6c145a0c9b2178da904bc78435d30ec7e3d975d21df3b26194c",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-preview-conflict.png": "6a4d0991958217abe4e27116600d3c4972456354248e4a77cf5d9e3ae7bced4e",
+      "~/.cache/kdev-control/runs/palette-2f45080d/recheck/desktop-dirty-setting.png": "d7dc9239e2b1e24fb0ea8702936c188a7d33dd9b0bfc0546c5be819e6498d045"
+    },
+    "resolution": "Rechecked the selection flow after guarding delayed theme writes."
   }
 ]
 ```

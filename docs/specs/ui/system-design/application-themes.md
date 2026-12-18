@@ -172,9 +172,12 @@ Appearance save contract. Share its validated storage write with the palette.
    active theme's own loading or recovery.
 
 When Appearance is mounted, synchronize its clean theme field and saved
-baseline with provider commits. Preserve unrelated edits and the existing
-submitted-revision handling. An older settings response cannot restore an
-obsolete theme baseline. No new permission, endpoint or storage key is needed.
+baseline with provider commits. Preserve unrelated edits. Before a delayed
+write, compare the local selection revision and the value in browser storage
+with the values at submission. A new palette choice or a different value
+saved in another tab supersedes the write. Only restore a later draft preview
+after committing the submitted theme. A save of unrelated settings must leave
+pending theme loads alone. No new permission, endpoint or storage key is needed.
 
 ## Desktop and phone
 
