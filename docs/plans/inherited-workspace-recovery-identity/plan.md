@@ -58,8 +58,11 @@ relaxing the check for any concurrent inventory, session, or ownership change.
   parent as environment owner.
 - `TestManagerAdmitRecoveryAcceptsProspectiveChildInParentEnvironment` runs the
   real store reader through `Manager.AdmitRecovery` and asserts the unchanged
-  inherited inventory is not rejected. Before the fix it produces the exact
-  reported error.
+  unmaterialized inherited inventory is not rejected. Before the fix it
+  produces the exact reported error.
+- `TestManagerAdmitRecoveryInspectsProspectiveChildInMaterializedParentEnvironment`
+  uses a healthy materialized parent checkout and verifies admission accepts
+  the prospective child without creating recovery authority.
 
 ## Work orders
 
@@ -69,10 +72,10 @@ relaxing the check for any concurrent inventory, session, or ownership change.
 
 - The new tests failed before the fix with `snapshot task = "task-parent", want
   prospective task "task-child"` and the reported admission error.
-- Both new tests pass after the fix.
-- `go test ./internal/worktree -run 'TestSQLiteStore_ReadRecoverySelectionSnapshot|TestManagerAdmitRecoveryAcceptsProspectiveChildInParentEnvironment' -count=1`
-  passes.
-- The repository guidance checks are recorded in the work order.
+- The snapshot and admission regression tests pass after the fix, including the
+  healthy materialized-checkout case.
+- The focused snapshot-reader suite passes.
+- The work order records the exact verification commands and evidence.
 
 ## Risks
 

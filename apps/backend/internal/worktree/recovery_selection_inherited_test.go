@@ -134,3 +134,48 @@ func TestManagerAdmitRecoveryAcceptsProspectiveChildInParentEnvironment(t *testi
 		t.Fatal("unmaterialized inherited slot unexpectedly returned a recovery admission")
 	}
 }
+
+// @covers AC-TASKS-WORKTREE-METADATA-RECOVERY-001.2
+func TestManagerAdmitRecoveryInspectsProspectiveChildInMaterializedParentEnvironment(t *testing.T) {
+	fixture := newMissingCheckoutFixture(t)
+	ctx := context.Background()
+	const (
+		childTaskID    = "task-child-inherited"
+		childSessionID = "session-child-inherited-replacement"
+	)
+	if _, err := fixture.store.db.ExecContext(ctx, `
+		INSERT INTO tasks (id, workspace_id, title, parent_id, created_at, updated_at)
+		VALUES (?, 'workspace', 'Child', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, childTaskID, fixture.taskID); err != nil {
+		t.Fatalf("seed child task: %v", err)
+	}
+
+	snapshot := fixture.request.SelectionSnapshot
+	snapshot.TaskID = childTaskID
+	snapshot.SessionID = childSessionID
+	snapshot.SessionPersisted = false
+	snapshot.SessionTaskEnvironmentID = fixture.environmentID
+	request := fixture.request
+	request.TaskID = childTaskID
+	request.SessionID = childSessionID
+	request.SelectionSnapshot = snapshot
+
+	admission, err := fixture.manager.AdmitRecovery(ctx, request)
+	if err != nil {
+		t.Fatalf("admit inherited healthy worktree: %v", err)
+	}
+	if admission != nil {
+		if err := admission.Release(ctx); err != nil {
+			t.Errorf("release unexpected recovery admission: %v", err)
+		}
+		t.Fatal("healthy inherited worktree unexpectedly required recovery")
+	}
+
+	claim, err := fixture.store.GetTaskEnvironmentRecoveryClaim(ctx, fixture.environmentID)
+	if err != nil {
+		t.Fatalf("read inherited environment recovery claim: %v", err)
+	}
+	if claim != nil {
+		t.Fatalf("healthy inherited worktree retained recovery claim: %+v", claim)
+	}
+}
