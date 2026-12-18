@@ -183,6 +183,8 @@ fields `progress`, `files`, `evidence`, `remaining`, `next` and set
 `pause_reason` in frontmatter. On resume recheck evidence and authority.
 Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under `~/.cache/kdev-control/runs/`.
 Treat missing, expired or unreviewed captures and uncertain impact as gaps.
+For approved Review evidence follow [report-aware closure](../../../docs/specs/guide/plans-and-work-orders.md#report-aware-closure).
+Keep the approved report outside the checkout. Preserve the reviewed attempts.
 Only mark version 1 done when can_finish is true and the actual evidence
 supports each claim. Update the checklist together with status, validate
 again and recompute next. Stop when scope is complete or no safe authorized

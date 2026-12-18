@@ -359,6 +359,40 @@ Round-7 privacy correction: removed reviewer session identifiers from identity-b
       "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "safe-capabilities-and-contention-recovery",
+    "attempt": 8,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "bc22f709aecf6615c31b39e1748d8cabf439da33f597770f587ac4a73652abcb",
+    "observed": "Capability, provenance and contention tests and harness lint passed.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/control.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/control.txt": "18892be515477c5976dc69297a067191d234997b63c4f5f91d11dd5eff71a9f9",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "proof-provenance-and-qa-guidance",
+    "attempt": 8,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "bc22f709aecf6615c31b39e1748d8cabf439da33f597770f587ac4a73652abcb",
+    "observed": "Capability, provenance and contention tests and harness lint passed.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/control.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/control.txt": "18892be515477c5976dc69297a067191d234997b63c4f5f91d11dd5eff71a9f9",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939"
+    },
+    "verdict": "pass"
   }
 ]
 ```

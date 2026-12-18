@@ -453,6 +453,74 @@ Round-7 final privacy scan: scanned added tracked lines and untracked candidate 
       "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt": "9d15ec243df0e5091c7f143539fbb85404db7002515cd62aab6403a065a022d5"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "review-carryover-and-delivery-gate",
+    "attempt": 10,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "f892d910d0e9fe9414d32cf378a433c52d249aa755327d8761b2da3f33dc2d0e",
+    "observed": "Review and delivery regression checks passed including rejection of stale proof and blocked dependencies.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/review.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/review.txt": "029dcfbaf290291369084479a64d78cac158fc354f346b81771d0e2d61105283",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt": "2a726f0c63e91e4e42d61bd8cfd4c42b1fcfbe1ba38a3eb08c5b82827c817394"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reviewer-correction-and-failed-gate",
+    "attempt": 9,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "f892d910d0e9fe9414d32cf378a433c52d249aa755327d8761b2da3f33dc2d0e",
+    "observed": "Review and delivery regression checks passed including rejection of stale proof and blocked dependencies.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/review.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/review.txt": "029dcfbaf290291369084479a64d78cac158fc354f346b81771d0e2d61105283",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt": "2a726f0c63e91e4e42d61bd8cfd4c42b1fcfbe1ba38a3eb08c5b82827c817394"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "review-carryover-and-delivery-gate",
+    "attempt": 11,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "1142ec9d22a7cb0fd64c55d135f3357d73d122589ef558ce61c50a240263a116",
+    "observed": "Review and delivery regression checks passed including rejection of stale proof and blocked dependencies.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/review.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/review.txt": "5cb4fbc16dcb3a6913626089b2884b856cf683d7f538b1b333f45a1876eb4fe0",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt": "678ab3ff24634fd7e7c1dd1797104a80239c4db05fa2ebf2005fcb082baf4eec"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reviewer-correction-and-failed-gate",
+    "attempt": 10,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "1142ec9d22a7cb0fd64c55d135f3357d73d122589ef558ce61c50a240263a116",
+    "observed": "Review and delivery regression checks passed including rejection of stale proof and blocked dependencies.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/review.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/review.txt": "5cb4fbc16dcb3a6913626089b2884b856cf683d7f538b1b333f45a1876eb4fe0",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt": "678ab3ff24634fd7e7c1dd1797104a80239c4db05fa2ebf2005fcb082baf4eec"
+    },
+    "verdict": "pass"
   }
 ]
 ```

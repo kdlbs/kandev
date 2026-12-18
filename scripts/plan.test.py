@@ -13,6 +13,25 @@ PACKAGE = Path("docs/plans/example")
 
 
 class HandoffTest(HandoffFixture):
+    def test_historical_validation_does_not_authorize_execution(self):
+        # The pre-workflow-document version 1 digest for this fixture.
+        old = "14fb205b2af232855e504d1da57fa60bcbe22f371c5254dd9a0bf96cd52b9b73"
+        self.order.write_text(self.order.read_text().replace("## Results", "## Resume\nFollow up.\n## Results"))
+        self.cli("plan.py", "validate", self.folder)
+        self.package(done=True)
+        text, results = self.order.read_text().split("## Results\n```json\n")
+        receipt = json.loads(results.split("\n```")[0])
+        receipt[0]["digest"] = old
+        self.order.write_text(text + "## Results\n```json\n" + json.dumps(receipt) + "\n```\n")
+        result = self.cli("plan.py", "validate", self.folder)
+        self.assertEqual(result["action"], "blocked")
+        self.assertEqual(result["diagnostics"][-1]["code"], "historical_receipts")
+        self.assertFalse(result["readiness"]["delivery"]["ready"])
+        self.cli("plan.py", "next", self.folder, ok=False)
+        self.handoff(ok=False)
+        self.source.write_text("changed")
+        self.cli("plan.py", "validate", self.folder, ok=False)
+
     def test_package_journey_once_and_scoped_freshness(self):
         orders = [dict(id="api", scenarios=[dict(id="contract", risk="high", cadence="early")]),
                   dict(id="ui"), dict(id="other"),
@@ -30,6 +49,7 @@ class HandoffTest(HandoffFixture):
         self.write_multi_order_package(orders)
         result = context()
         self.assertEqual(result["eligible"], ["flow"])
+        self.assertEqual(self.cli("plan.py", "next", self.folder)["diagnostics"], [])
         self.assertEqual([s["id"] for s in result["focus"]["scenarios"]], ["create"])
         self.assertNotIn("synthetic local proof", json.dumps(result))
         orders[-1].update(status="done", results=[self.local_attempt("create", digests["flow"], "flow")])
@@ -793,7 +813,7 @@ class PlanTest(unittest.TestCase):
                                       scope="delivery"))
         self.write_orders([dict(id="01-preview", scenarios=[scenario])])
         valid = self.query()
-        self.assertIn("hosted-preview", valid["orders"][0]["evidence_gaps"])
+        self.assertIn("delivery: hosted-preview", valid["orders"][0]["evidence_gaps"])
         self.write_orders([dict(id="01-preview", scenarios=[{k: v for k, v in scenario.items()
                                                                if k != "approval"}])])
         self.assertIn("approval", " ".join(self.query(False)["errors"]))

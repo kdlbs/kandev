@@ -275,7 +275,9 @@ const callsPath = process.env.KDEV_TEST_CALLS;
 const calls = Number(fs.existsSync(callsPath) ? fs.readFileSync(callsPath, "utf8") : "0") + 1;
 fs.writeFileSync(callsPath, String(calls));
 if (calls === 1) {
-  console.error("EADDRINUSE: runner port is already in use");
+  if (process.env.CAPTURE_PR_ASSETS) throw Error("shared capture enabled");
+  console.error("launcher preamble");
+  console.log("EADDRINUSE: runner port is already in use");
   process.exit(1);
 }
 const args = process.argv.slice(2);
@@ -318,6 +320,7 @@ fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({ suite
         HOME: home,
         PATH: bin,
         KDEV_TEST_CALLS: calls,
+        CAPTURE_PR_ASSETS: "1",
       },
     },
   );

@@ -256,34 +256,9 @@ Pending.
 
 ### Phased verification scenarios
 
-Each scenario names its owner, setup, action, expected outcome and exact check.
-Optional metadata keeps the product contract separate from its proof:
-
-- `phase`: `implement`, `review` or `delivery`; defaults to `implement`.
-- `prerequisites`: required resource or environment names; external
-  `hosted`, `staging` or `device` checks need at least one.
-- `blocking_gate`: `implement`, `review` or `delivery`; defaults to
-  `implement` and cannot precede `phase`.
-- `verification_kind`: `local`, `simulated`, `independent_qa`, `hosted`,
-  `staging` or `device`; defaults to `local`.
-- `approval`: for any later-phase scenario, require exactly `approved_by`,
-  `rationale` and `scope`, with `scope` equal to `blocking_gate`.
-
-Do not silently defer or waive a check, request credentials, or reinterpret a
-failure as a pass. A passing hosted, staging or device attempt records a
-matching `proof_kind`; local or simulated evidence cannot satisfy it.
-Omitting phase metadata preserves the strict Implement gate for version 1.
-
-Use `depends_on` only when a predecessor must pass before work can start.
-Prefer `finishes_after` when local work can proceed and only completion depends
-on the predecessor. Treat dependency diagnostics as advice: ask the original
-planner through an authorized existing channel before changing its graph.
-
-Plan inspection is read-only. `validate`, `next --json` and
-`handoff --phase plan --json` include diagnostics; `next --json` also separates
-implementation, review and delivery readiness. Use the complete
-`handoff --phase implement` check to certify Implement, not `next` or
-`validate`.
+When authoring scenarios, load the [phased scenario contract](../../../docs/specs/guide/plans-and-work-orders.md#phased-scenarios)
+for defaults, external prerequisites, proof kinds and explicit later-gate approvals.
+Use the dependency and readiness rules there before handoff.
 
 Each work order must deliver one independently verifiable outcome in one focused
 implementation pass. Prefer a narrow end-to-end slice. Split by layer only for

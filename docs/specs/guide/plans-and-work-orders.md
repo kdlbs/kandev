@@ -111,7 +111,8 @@ verification manifest. No second checklist is needed.
   substitutes for the integrated journey.
 
 Earlier version 1 receipts may predate automatic hashing of the order and
-manifest. If validation reports stale evidence on resume, reopen only the
+manifest. Plain `validate` recognizes matching historical receipts and reports
+`historical_receipts` without authorizing execution. On resume reopen only the
 affected orders, retain the history and record new attempts. Never copy a
 new digest onto old proof. Archived plans need no bulk rewrite.
 
@@ -145,6 +146,27 @@ and continue every safe independent ready order. Do not repeatedly select
 blocked work or silently change its dependencies. Ask the original planner
 through an authorized existing channel when a diagnostic suggests
 `finishes_after` could permit local progress.
+
+## Report-aware closure
+
+After independent approval, use the saved **approved output** with the
+original base. Keep review-only evidence in the report. Leave a nonempty
+Results reference or an empty JSON array for orders without local attempts.
+
+```bash
+python3 scripts/plan.py next "$package" --base "$base" --report "$approved" --json
+```
+
+Append any approved delivery proofs without changing the reviewed attempts.
+Use the same flags for validation and context. Only when `can_finish` is true
+and the evidence supports closure, check the manifest and mark the order done.
+Then require `handoff --phase delivery` with that base and approval.
+
+When a predecessor relies on independent proof or later gates, also pass
+`--dependency-report <package-folder> <original-merge-base> <approved-file>`
+to inspection, handoff and review commands. Repeat in dependency order.
+The predecessor's inputs, reviewed attempts and report are revalidated
+against its own manifest. Checked boxes alone cannot prove delivery.
 
 ## ASCII UI previews
 

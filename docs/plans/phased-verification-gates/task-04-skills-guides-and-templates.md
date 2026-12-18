@@ -460,6 +460,106 @@ Round-7 privacy correction: removed reviewer session identifiers from identity-b
       "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "authoring-behavior-vs-evidence",
+    "attempt": 8,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "b7a5b7e780082e83740b0328941b2eeeda62fdd1a40cd51382394ee2fa5dc721",
+    "observed": "Workflow and guide checks, harness lint, specification lint and catalog validation passed.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/specs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/docs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/catalog.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness.txt": "3b83fb3ef3af78cc3c7f36a0caeb1bc8b882d5a1f73e379981f228f62acf34f8",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/specs.txt": "03f43e0ba7a0720c406bc86153e207fd76bbc0a29ece9375b6fc71ad410112de",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/docs.txt": "6ae2d4c644ac63467a389970e5af77127c5023570bbaad0086ac93413666bcfd",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "workflow-blocker-and-gate-rules",
+    "attempt": 8,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "b7a5b7e780082e83740b0328941b2eeeda62fdd1a40cd51382394ee2fa5dc721",
+    "observed": "Workflow and guide checks, harness lint, specification lint and catalog validation passed.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/specs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/docs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/catalog.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness.txt": "3b83fb3ef3af78cc3c7f36a0caeb1bc8b882d5a1f73e379981f228f62acf34f8",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/specs.txt": "03f43e0ba7a0720c406bc86153e207fd76bbc0a29ece9375b6fc71ad410112de",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/docs.txt": "6ae2d4c644ac63467a389970e5af77127c5023570bbaad0086ac93413666bcfd",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "authoring-behavior-vs-evidence",
+    "attempt": 9,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "c8b0a5b854eab2ced93337190c739d46b2d0c5d346ba1a9402b5f6f28d3671a8",
+    "observed": "Workflow and guide checks, harness lint, specification lint and catalog validation passed.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/specs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/docs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/catalog.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness.txt": "11cd8bb9884934b362acb013b2cb2a6731586cb1584991992380f79de022b950",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/specs.txt": "41c1fcf18202a705834139cb8d3ca39427e588854a1a0e68beddb883a6740304",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/docs.txt": "e8b685e31d12d70f2a4c430139c4ed2e48619f823ab72e12c042d43b5295c38d",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "workflow-blocker-and-gate-rules",
+    "attempt": 9,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "c8b0a5b854eab2ced93337190c739d46b2d0c5d346ba1a9402b5f6f28d3671a8",
+    "observed": "Workflow and guide checks, harness lint, specification lint and catalog validation passed.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/specs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/spec-lint.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/docs.txt",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/catalog.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness.txt": "11cd8bb9884934b362acb013b2cb2a6731586cb1584991992380f79de022b950",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/harness-lint.txt": "17d822440aaea2f41d669c68cff2d826fc34e1ad567f6917b17b3fecf23d3939",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/specs.txt": "41c1fcf18202a705834139cb8d3ca39427e588854a1a0e68beddb883a6740304",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/spec-lint.txt": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/docs.txt": "e8b685e31d12d70f2a4c430139c4ed2e48619f823ab72e12c042d43b5295c38d",
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/catalog.txt": "c8b223e56dbc88f6214ef3d6247cee2e30ceb2a9df07213c2922c21de2ba1d52"
+    },
+    "verdict": "pass"
   }
 ]
 ```

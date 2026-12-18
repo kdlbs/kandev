@@ -89,6 +89,14 @@ Revalidate the revised candidate independently before delivery.
 
 ## Verification results
 
+Historical receipt compatibility and report-aware verification supersede the prior review candidate. All checks
+below passed locally on synthetic inputs. Full logs are retained privately
+under the compatibility run directory. Independent Review must use the new identity.
+
+Report-aware closure, scoped predecessor validation and isolated smoke retries supersede prior receipts. All checks
+below passed locally on synthetic inputs. Full logs are retained privately
+under the fixup run directory. Independent Review must use the new identity.
+
 PR feedback supersedes the earlier package candidate. All checks
 below passed locally on synthetic inputs. Full logs are retained privately
 under the feedback run directory. Independent Review must use the new identity.

@@ -12,10 +12,10 @@ Compare the [handoff](evidence-handoff.md) and reviewer verdict with the
 changes being published. If review is required, pause on missing approval,
 unresolved blockers or changed behavior pending a fresh verdict. Check
 the [individual judgments](review.md#verdict-and-correction-loop) and
-independent probe before accepting an overall pass. For a versioned
-package with assigned review, rerun the [review check](review-report.md)
-on the delivery checkout before publication. Return changed inputs or
-missing proof to the reviewer.
+independent probe before accepting an overall pass. Use the saved [approved report](review-report.md).
+After appending delivery proof, validate the original reviewed prefix with
+the delivery handoff. Rerunning standalone Review would treat the appended
+attempts as new review inputs.
 
 Before publishing a versioned package, run the delivery handoff with the
 approved report. Require exit zero and `action=complete`; this rechecks the

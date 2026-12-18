@@ -123,7 +123,7 @@ def proof_gap(name, hashes):
         return f"unreadable proof {name}"
 
 
-def input_digest(path, order, linked_specs):
+def input_digest(path, order, linked_specs, historical=False):
     if path.absolute() in linked_specs:
         metadata, body = read(path.absolute(), Path.cwd() / "docs/specs")
         metadata.pop("status", None)
@@ -134,18 +134,20 @@ def input_digest(path, order, linked_specs):
     for field in ("status", "pause_reason"):
         metadata.pop(field, None)
     sections = "Results|Resume"
-    if path.name == "plan.md":
+    if not historical and path.name == "plan.md":
         sections += "|Verification results"
-    body = re.sub(rf"^## (?:{sections})\n.*?(?=^## |\Z)", "", body, flags=re.M | re.S | re.I)
+    body = re.sub(rf"^## (?:{sections})\n.*?(?=^## |\Z)", "", body, flags=re.M | re.S | (0 if historical else re.I))
     if path.name == "plan.md":
         body = re.sub(r"^- \[[xX ]\] (?=\[.*?\]\(task-)", "- ", body, flags=re.M)
     return hashlib.sha256((yaml.safe_dump(metadata) + body.strip()).encode()).digest()
 
 
-def fingerprint(config, order, linked_specs):
+def fingerprint(config, order, linked_specs, historical=False):
     digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
     missing = []
     documents = {order.absolute(), order.with_name("plan.md").absolute()}
+    if historical:
+        documents.clear()
     for path in sorted(documents, key=lambda item: item.as_posix()):
         try:
             name = path.relative_to(Path.cwd()).as_posix()
@@ -181,11 +183,11 @@ def fingerprint(config, order, linked_specs):
             raise ValueError(f"invalid input {name}")
         if path.stat().st_mode & 0o100:
             digest.update(b"executable\0")
-        digest.update(input_digest(path, order, linked_specs))
+        digest.update(input_digest(path, order, linked_specs, historical))
     return digest.hexdigest(), missing
 
 
-def evidence(task, content, order, linked_specs):
+def evidence(task, content, order, linked_specs, archived=None):
     if "specification_version" in task and (type(task["specification_version"]) is not int or task["specification_version"] != 1):
         raise ValueError("unsupported work order version")
     if "specification_version" not in task:
@@ -250,13 +252,14 @@ def evidence(task, content, order, linked_specs):
     resume = section(content, "Resume")
     if task["status"] == "paused":
         require_text(records(content, "Resume"), "progress files evidence remaining next")
-    elif resume:
+    elif resume and (task["status"] != "pending" or "```json" in resume):
         require_text(records(content, "Resume"), "progress files evidence remaining next")
     if "```json" not in section(content, "Results"):
         missing = {phase: [] for phase in PHASES}
         for key, scenario in scenarios.items():
             missing[scenario.get("blocking_gate", "implement")].append(key)
-        return digest, gaps + list(scenarios), dict(config=config, scenarios=scenarios,
+        flat = [phase + ": " + key for phase in PHASES for key in missing[phase]]
+        return digest, gaps + flat, dict(config=config, scenarios=scenarios,
                                                     attempts={key: [] for key in scenarios},
                                                     scenario_gaps=missing, input_gaps=list(gaps))
     attempts = {key: [] for key in scenarios}
@@ -274,6 +277,16 @@ def evidence(task, content, order, linked_specs):
         if attempts[key]:
             require_text(result, "resolution")
         attempts[key].append(result)
+    # Historical validation is read-only. Never grant a handoff or a new
+    # execution decision from receipts that did not bind the workflow files.
+    if archived is not None and task["status"] == "done" and all(
+        history and history[-1]["digest"] != digest for history in attempts.values()
+    ) and not any(set(s) & {"phase", "blocking_gate", "approval", "cadence", "risk",
+                             "verification_kind", "prerequisites"} for s in scenarios.values()):
+        old, missing = fingerprint(config, order, linked_specs, historical=True)
+        if not missing and all(h[-1]["digest"] == old for h in attempts.values()):
+            archived.add(order)
+            digest = old
     scenario_gaps = {phase: [] for phase in PHASES}
     for key, scenario in scenarios.items():
         history = attempts[key]
@@ -331,7 +344,7 @@ def check_integrated(record, cache):
                 raise ValueError(f"{record['task']['id']}: missing contributor {field}: {sorted(missing)}")
 
 
-def inspect(folder, contracts=None, review_report=None, briefs=None):
+def inspect(folder, contracts=None, review_report=None, briefs=None, dependencies=None, archived=None):
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
     if folder.is_symlink() or folder.parent != plans or plans != Path.cwd() / "docs/plans" or specs != Path.cwd() / "docs/specs":
@@ -342,6 +355,7 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
     cache = {}
     requirements = requirement_index(specs)
     packages = {}
+    dependencies = dependencies or {}
     reviewed_scenarios = set()
     if isinstance(review_report, dict) and isinstance(review_report.get("reviewed_scenarios"), list):
         reviewed_scenarios = {
@@ -393,7 +407,15 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
         start, finish = (file, "start"), (file, "finish")
         graph.add(finish, start)
         order = dict(id=name, state=status, start_blockers=[], finish_blockers=[])
-        digest, gaps, details = evidence(task, content, file, linked_specs)
+        digest, gaps, details = evidence(task, content, file, linked_specs, archived)
+        if review_report and details and file.parent == folder and status != "done":
+            counts = review_report.get("reviewed_attempt_counts", {})
+            for key, scenario in details["scenarios"].items():
+                if scenario.get("blocking_gate") == "delivery" and (
+                    len(details["attempts"][key]) == counts.get(name + "/" + key, 0)
+                    and key not in details["scenario_gaps"]["delivery"]
+                ):
+                    details["scenario_gaps"]["delivery"].append(key + ": awaiting post-review proof")
         if contracts is not None and file.parent == folder:
             if not digest:
                 errors.append(f"{name}: add specification_version 1 and scenarios")
@@ -505,15 +527,23 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
     def dependency_satisfied(consumer, target, gate, visiting=None):
         if cache[consumer]["details"] is not None and cache[target]["details"] is None:
             return False
+        if consumer.parent != target.parent and gate == "delivery" and cache[target]["details"] and any(
+            scenario.get("blocking_gate", "implement") != "implement"
+            for scenario in cache[target]["details"]["scenarios"].values()
+        ):
+            if not dependencies.get(target.parent, {}).get("delivered"):
+                return False
         return satisfies(target, gate, visiting)
 
     def unresolved_phase_gaps(file, details, phase):
         gaps = details["scenario_gaps"][phase]
-        if phase != "review" or file.parent != folder:
+        if phase != "review":
             return gaps
         name = cache[file]["task"]["id"]
+        approved = (reviewed_scenarios if file.parent == folder
+                    else dependencies.get(file.parent, {}).get("reviewed", set()))
         return [gap for gap in gaps if not any(
-            (name, scenario_id) in reviewed_scenarios
+            (name, scenario_id) in approved
             for scenario_id in details["scenarios"]
             if gap == scenario_id or gap.startswith(scenario_id + ":")
         )]
@@ -553,18 +583,16 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
             order["state"] = "done"
         else:
             order["state"] = status
-        all_gaps = bool(order["evidence_gaps"])
+        visible_gaps = order["evidence_gaps"]
+        if review_report and details:
+            visible_gaps = list(details["input_gaps"]) + [
+                phase + ": " + gap for phase in PHASES
+                for gap in unresolved_phase_gaps(file, details, phase)
+            ]
+            order["evidence_gaps"] = visible_gaps
         order["can_finish"] = not (
-            all_gaps or waiting_dependency
-            or status in ("paused", "cancelled")
+            visible_gaps or waiting_dependency or status in ("paused", "cancelled")
         )
-        visible_gaps = list(order["evidence_gaps"])
-        if review_report:
-            visible_gaps = [gap for gap in visible_gaps if not gap.startswith("review: ") or not any(
-                (task["id"], scenario_id) in reviewed_scenarios
-                and (gap == "review: " + scenario_id or gap.startswith("review: " + scenario_id + ":"))
-                for scenario_id in (details["scenarios"] if details else {})
-            )]
         if status == "done" and order["digest"] and visible_gaps:
             errors.append(f"{task['id']}: {visible_gaps}")
         elif status == "done" and not satisfies(file, "implement"):
@@ -579,6 +607,8 @@ def inspect(folder, contracts=None, review_report=None, briefs=None):
         record = cache[file]
         for kind, target, ref in record["dependencies"]:
             if kind != "depends_on" or record["task"]["status"] != "pending":
+                continue
+            if dependency_satisfied(file, target, "implement"):
                 continue
             prior = cache[target]
             predecessor_scenarios = prior["details"]["scenarios"] if prior["details"] else {}
@@ -776,7 +806,7 @@ def read_review_report(path):
     return parse_json(report_path.read_text(), "review")
 
 
-def verify_delivery_report(report_data, contracts, identity, obligations, orders, implementation):
+def verify_delivery_report(report_data, contracts, identity, obligations, orders, implementation, allow_pending=False):
     review_script = Path(__file__).with_name("review-handoff.py")
     spec = importlib.util.spec_from_file_location("kdev_review_handoff", review_script)
     if spec is None or spec.loader is None:
@@ -805,6 +835,8 @@ def verify_delivery_report(report_data, contracts, identity, obligations, orders
         history = contracts[name]["details"]["attempts"][scenario_id]
         attempts = history[count:]
         if not attempts:
+            if allow_pending and contracts[name]["task"]["status"] == "in_progress":
+                continue
             raise ValueError(f"missing delivery proof for {key}")
         expected_kind = obligation["verification_kind"]
         for result in attempts:
@@ -828,19 +860,36 @@ def verify_delivery_report(report_data, contracts, identity, obligations, orders
     return appended
 
 
-def handoff(folder, phase, base=None, report=None):
-    report_data = read_review_report(report) if phase == "delivery" else None
+def dependency_reports(entries):
+    """Validate predecessor approvals in dependency order, scoped by manifest and original base."""
+    verified = {}
+    for package, base, path in entries or []:
+        folder = Path(package).absolute()
+        if folder in verified or folder.resolve() != folder:
+            raise ValueError(f"duplicate or unsafe dependency {package}")
+        report = read_review_report(Path(path))
+        result = handoff(folder, "closure", base, dependencies=verified,
+                         approved=report, predecessor=True)
+        verified[folder] = dict(
+            delivered=result["readiness"]["delivery"]["ready"],
+            reviewed={(item["order"], item["scenario"]) for item in report["reviewed_scenarios"]},
+        )
+    return verified
+
+
+def handoff(folder, phase, base=None, report=None, dependencies=None, approved=None, predecessor=False):
+    report_data = read_review_report(report) if phase == "delivery" else approved
     contracts = {}
-    orders, errors, diagnostics, readiness = inspect(folder, contracts, report_data)
+    orders, errors, diagnostics, readiness = inspect(folder, contracts, report_data, dependencies=dependencies)
     if errors:
         raise ValueError(" / ".join(errors))
     if phase == "plan":
         ready = [o["id"] for o in orders if o["state"] == "ready"]
         return dict(action="ready" if ready else "blocked", eligible=ready,
                     diagnostics=diagnostics, readiness=readiness)
-    if phase not in ("implement", "delivery"):
+    if phase not in ("implement", "delivery", "closure"):
         raise ValueError("choose --phase plan, implement or delivery")
-    gate = "delivery" if phase == "delivery" else "implementation"
+    gate = {"delivery": "delivery", "implement": "implementation", "closure": "review"}[phase]
     if not readiness[gate]["ready"]:
         blocked = [item["id"] for item in readiness[gate]["blockers"]]
         raise ValueError(f"{gate} gate blocked: {blocked}")
@@ -858,7 +907,13 @@ def handoff(folder, phase, base=None, report=None):
         for history in details["attempts"].values():
             for result in history:
                 declared.update(retained_proof(folder, result, proof_hashes))
-    start = check_changes(base, declared, deleted)
+    if predecessor:
+        # The consumer has its own diff. Recheck the predecessor's bound files
+        # and approval against its original ancestor, not the consumer's base.
+        start = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
+        git("merge-base", "--is-ancestor", start, "HEAD")
+    else:
+        start = check_changes(base, declared, deleted)
     manifest_path = manifest.relative_to(Path.cwd()).as_posix()
     reviewed, obligations, counts, _ = reviewed_identity(
         start, manifest_path, orders, contracts,
@@ -871,7 +926,10 @@ def handoff(folder, phase, base=None, report=None):
                   readiness=readiness)
     if phase == "implement":
         return result
-    appended = verify_delivery_report(report_data, contracts, reviewed, obligations, orders, result)
+    appended = verify_delivery_report(report_data, contracts, reviewed, obligations, orders, result,
+                                      allow_pending=phase == "closure")
+    if phase == "closure":
+        return result
     report_digest = hashlib.sha256(canonical_json(report_data).encode()).hexdigest()
     delivery_identity = hashlib.sha256(canonical_json(
         [reviewed, report_digest, appended]).encode()).hexdigest()
@@ -901,6 +959,12 @@ def compact_context(orders, briefs, readiness, phase, errors):
     return result
 
 
+def add_dependency_argument(parser):
+    parser.add_argument("--dependency-report", nargs=3, action="append",
+                        metavar=("PACKAGE", "BASE", "APPROVAL"),
+                        help="Revalidate a predecessor (repeat in dependency order)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["validate", "next", "handoff", "context"])
@@ -910,22 +974,38 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
+    add_dependency_argument(parser)
     args = parser.parse_args()
     briefs = {}
     diagnostics, readiness = [], {phase: dict(ready=False, eligible=[], blockers=[]) for phase in PHASES}
     try:
+        dependencies = dependency_reports(args.dependency_report)
         if args.command == "handoff":
             if args.only:
                 raise ValueError("handoff requires the entire package")
-            result = handoff(args.folder.absolute(), args.phase, args.base, args.report)
+            result = handoff(args.folder.absolute(), args.phase, args.base, args.report, dependencies)
             print(json.dumps(result) if args.json else result["action"])
             return 0
-        if args.command == "context":
-            if args.base or args.report or args.phase == "plan":
-                raise ValueError("context takes an execution phase, no base or report")
-        elif args.phase or args.base or args.report:
-            raise ValueError("--phase and --base require handoff")
-        orders, errors, diagnostics, readiness = inspect(args.folder.absolute(), briefs=briefs if args.command == "context" else None)
+        if args.phase and (args.command != "context" or args.phase == "plan"):
+            raise ValueError("use an execution phase with context or handoff")
+        if bool(args.report) != bool(args.base):
+            raise ValueError("inspection requires --base and --report together")
+        approved = read_review_report(args.report) if args.report else None
+        if args.report:
+            handoff(args.folder.absolute(), "closure", args.base, dependencies=dependencies,
+                    approved=approved)
+        archived = set() if args.command == "validate" and not approved else None
+        orders, errors, diagnostics, readiness = inspect(
+            args.folder.absolute(), archived=archived, review_report=approved, dependencies=dependencies,
+            briefs=briefs if args.command == "context" else None)
+        if archived:
+            diagnostics.append(dict(code="historical_receipts",
+                message="Refresh historical receipts before execution: " +
+                        ", ".join(sorted(path.name for path in archived))))
+            for gate in readiness.values():
+                gate.update(ready=False, eligible=[])
+            for order in orders:
+                order["can_finish"] = False
         all_ids = {order["id"] for order in orders}
         partial_selection = bool(args.only and set(args.only) != all_ids)
     except (TypeError, AttributeError, RuntimeError, OSError, KeyError, ValueError, yaml.YAMLError) as exc:
@@ -944,6 +1024,8 @@ def main():
         eligible = [o["id"] for o in orders if not o["start_blockers"] and
                     o["state"] in ("ready", "resumable", "active")]
         resume = [o["id"] for o in orders if o["state"] == "resumable"]
+        if any(item["code"] == "historical_receipts" for item in diagnostics):
+            eligible, resume, partial_selection = [], [], False
         action = "invalid" if errors else "blocked"
         if eligible:
             action = "continue"

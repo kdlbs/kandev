@@ -659,6 +659,126 @@ Round-7 privacy correction: removed reviewer session identifiers from identity-b
       "/root/.cache/kdev-control/runs/phased-verification-gates/feedback/plan.txt": "9d15ec243df0e5091c7f143539fbb85404db7002515cd62aab6403a065a022d5"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "package-verification",
+    "attempt": 3,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "bc290e4442598a7999f548b21b7b9a7f304a0ce4324b799199e4986a96f9edf3",
+    "observed": "Shared flow eligible once after focused proofs. Unrelated changes preserved it. Shared changes invalidated it. Duplicate IDs, omitted inputs and late checkpoints rejected.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt": "2a726f0c63e91e4e42d61bd8cfd4c42b1fcfbe1ba38a3eb08c5b82827c817394"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-credential-blocked-transport",
+    "attempt": 11,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "bc290e4442598a7999f548b21b7b9a7f304a0ce4324b799199e4986a96f9edf3",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt": "2a726f0c63e91e4e42d61bd8cfd4c42b1fcfbe1ba38a3eb08c5b82827c817394"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-preview-deployment-gates",
+    "attempt": 11,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "bc290e4442598a7999f548b21b7b9a7f304a0ce4324b799199e4986a96f9edf3",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt": "2a726f0c63e91e4e42d61bd8cfd4c42b1fcfbe1ba38a3eb08c5b82827c817394"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "split-identity-and-legacy-resumed",
+    "attempt": 11,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "bc290e4442598a7999f548b21b7b9a7f304a0ce4324b799199e4986a96f9edf3",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Rechecked report-aware closure, dependency validation, scoped retries and streamlined guidance.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/fixup/plan.txt": "2a726f0c63e91e4e42d61bd8cfd4c42b1fcfbe1ba38a3eb08c5b82827c817394"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "package-verification",
+    "attempt": 4,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "b60b738394003ef5a4f7dc6948b6a45b344db6a2f0343b702b831cc9ff56c905",
+    "observed": "Shared flow eligible once after focused proofs. Unrelated changes preserved it. Shared changes invalidated it. Duplicate IDs, omitted inputs and late checkpoints rejected.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt": "678ab3ff24634fd7e7c1dd1797104a80239c4db05fa2ebf2005fcb082baf4eec"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-credential-blocked-transport",
+    "attempt": 12,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "b60b738394003ef5a4f7dc6948b6a45b344db6a2f0343b702b831cc9ff56c905",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt": "678ab3ff24634fd7e7c1dd1797104a80239c4db05fa2ebf2005fcb082baf4eec"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "pilot-preview-deployment-gates",
+    "attempt": 12,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "b60b738394003ef5a4f7dc6948b6a45b344db6a2f0343b702b831cc9ff56c905",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt": "678ab3ff24634fd7e7c1dd1797104a80239c4db05fa2ebf2005fcb082baf4eec"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "split-identity-and-legacy-resumed",
+    "attempt": 12,
+    "revision": "2f48b00b95d84c5e3bae21fef4ccc64ca0858a44",
+    "digest": "b60b738394003ef5a4f7dc6948b6a45b344db6a2f0343b702b831cc9ff56c905",
+    "observed": "Transport, preview, approval, identity and legacy regression cases passed in temporary repositories.",
+    "resolution": "Revalidated read-only historical receipt handling and the integrated fixup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/phased-verification-gates/compatibility/plan.txt": "678ab3ff24634fd7e7c1dd1797104a80239c4db05fa2ebf2005fcb082baf4eec"
+    },
+    "verdict": "pass"
   }
 ]
 ```

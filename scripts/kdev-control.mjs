@@ -666,13 +666,16 @@ async function smoke(reuseBuild = false) {
         async () => {
           rmSync(raw, { force: true });
           rmSync(captures, { recursive: true, force: true });
+          // A retry must never clear another workflow's checkout-wide PR assets.
+          const env = { ...process.env };
+          delete env.CAPTURE_PR_ASSETS;
           run = spawnSync("pnpm", args, {
             cwd: join(root, "apps/web"),
             encoding: "utf8",
             maxBuffer: 16 * 1024 * 1024,
             stdio: ["ignore", "pipe", "pipe"],
             env: {
-              ...process.env,
+              ...env,
               KDEV_PILOT_MEDIA: "1",
               PLAYWRIGHT_JSON_OUTPUT_FILE: raw,
             },
@@ -681,7 +684,7 @@ async function smoke(reuseBuild = false) {
           if (run.stderr) process.stderr.write(run.stderr);
           if (run.error) throw Error("Could not launch pnpm: " + run.error.code);
           if (run.status !== 0 && !existsSync(raw))
-            throw Error(run.stderr || run.stdout || "Runner exited before writing a report");
+            throw Error([run.stderr, run.stdout].filter(Boolean).join("\n") || "Runner exited before writing a report");
           return run;
         },
         {

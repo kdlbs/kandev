@@ -180,8 +180,8 @@ def approved_output(implementation, report):
     return output
 
 
-def require_review_readiness(folder, report):
-    _, errors, _, readiness = plan.inspect(folder, review_report=report)
+def require_review_readiness(folder, report, dependencies=None):
+    _, errors, _, readiness = plan.inspect(folder, review_report=report, dependencies=dependencies)
     if errors:
         raise ValueError("review readiness invalid: " + "; ".join(errors))
     review = readiness["review"]
@@ -217,15 +217,17 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--json", action="store_true")
+    plan.add_dependency_argument(parser)
     args = parser.parse_args()
     try:
         path = args.report.expanduser().absolute()
         if path.resolve() != path or not path.is_file() or path.stat().st_size > 1_000_000:
             raise ValueError("expected a local review JSON file up to 1 MB without symlinks")
         report = plan.parse_json(path.read_text(), "review")
-        implementation = plan.handoff(args.folder.absolute(), "implement", args.base)
+        dependencies = plan.dependency_reports(args.dependency_report)
+        implementation = plan.handoff(args.folder.absolute(), "implement", args.base, dependencies=dependencies)
         result = approved_output(implementation, report)
-        require_review_readiness(args.folder.absolute(), result)
+        require_review_readiness(args.folder.absolute(), result, dependencies)
     except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError, plan.yaml.YAMLError) as exc:
         result = dict(action="blocked", errors=[str(exc)])
     print(json.dumps(result) if args.json else result.get("errors", ["approved"])[0])

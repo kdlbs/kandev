@@ -145,6 +145,49 @@ class ReviewTest(HandoffFixture):
         self.data["probe"]["action"] = "open deployed preview"
         self.verify(False)
 
+    def test_review_only_closure_and_cross_package_proof(self):
+        self.prepare_carried_delivery()
+        text = self.order.read_text()
+        self.config["scenarios"] = [self.config["scenarios"][2]]
+        for receipts in ("Available in the independent report.", "```json\n[]\n```"):
+            before, after = text.split("## Scenarios")
+            body = before + "## Scenarios\n```json\n" + json.dumps(self.config) + "\n```\n## Verification"
+            body += after.split("## Verification")[1].split("## Results")[0] + "## Results\n" + receipts + "\n"
+            self.order.write_text(body)
+            self.manifest.write_text(self.manifest.read_text().replace("[x]", "[ ]"))
+            self.data["identity"] = self.handoff()["identity"]
+            self.data["deferred_obligations"] = []
+            self.data["orders"]["01-check"] = {"review-hosted": self.data["orders"]["01-check"]["review-hosted"]}
+            self.data["probe"]["scenario"] = "review-hosted"
+            approved = self.verify()
+            self.report.write_text(json.dumps(approved))
+            args = ["--base", self.base, "--report", self.report]
+            self.assertFalse(self.cli("plan.py", "next", self.folder)["orders"][0]["can_finish"])
+            self.assertTrue(self.cli("plan.py", "next", self.folder, *args)["orders"][0]["can_finish"])
+            self.order.write_text(body.replace("status: in_progress", "status: done"))
+            self.manifest.write_text(self.manifest.read_text().replace("[ ]", "[x]"))
+            self.handoff("delivery", report=self.report)
+            self.report.write_text(json.dumps(dict(approved, identity="stale")))
+            self.cli("plan.py", "next", self.folder, *args, ok=False)
+            self.report.write_text(json.dumps(approved))
+        self.check_dependent_package()
+
+    def check_dependent_package(self):
+        child = self.folder.parent / "consumer"
+        child.mkdir()
+        (child / "plan.md").write_text(self.manifest.read_text().replace("[x]", "[ ]"))
+        body = self.order.read_text().replace("status: done", "status: pending")
+        body = body.replace("depends_on: []", "depends_on: [../pilot/task-01-check.md]")
+        (child / self.order.name).write_text(body.split("## Results")[0] + "## Results\n")
+        args = ["plan.py", "next", child]
+        self.assertTrue(self.cli(*args)["orders"][0]["start_blockers"])
+        dep = ["--dependency-report", self.folder, self.base, self.report]
+        self.assertFalse(self.cli(*args, *dep)["orders"][0]["finish_blockers"])
+        self.assertEqual(self.cli(*args, *dep)["orders"][0]["start_blockers"], [])
+        self.cli(*args, "--dependency-report", child, self.base, self.report, ok=False)
+        self.source.write_text("changed after review")
+        self.cli(*args, *dep, ok=False)
+
     def test_review_handoff(self):
         self.prepare([])
         self.verify()
@@ -396,7 +439,8 @@ class ReviewTest(HandoffFixture):
         approved = self.verify()
         self.report.write_text(json.dumps(approved))
         self.assertTrue(self.cli("plan.py", "next", parent)["readiness"]["delivery"]["ready"])
-        self.assertEqual(self.handoff("delivery", report=self.report)["action"], "complete")
+        # Checked boxes and passing Results cannot replace parent delivery validation.
+        self.handoff("delivery", report=self.report, ok=False)
 
     def test_strict_scope_and_malformed_report(self):
         self.prepare([])
@@ -431,6 +475,40 @@ class ReviewTest(HandoffFixture):
         self.verify(False)
         self.case["findings"][0]["verdict"] = "pass"
         self.verify()
+
+    def test_nonempty_delivery_prefix_is_locked(self):
+        self.prepare_carried_delivery()
+        digest = self.cli("plan.py", "next", self.folder)["orders"][0]["digest"]
+        def attempt(n):
+            proof = self.artifact(f"preview-{n}")
+            return dict(id="hosted-preview", attempt=n, observed=f"sample {n}", resolution="rechecked",
+                        evidence=[proof["path"]], verdict="pass", revision=self.base, digest=digest,
+                        proof_kind="hosted", sha256={proof["path"]: proof["sha256"]})
+        body, results = self.order.read_text().split("## Results\n```json\n")
+        entries = json.loads(results.split("\n```")[0]) + [attempt(1)]
+        def write():
+            self.order.write_text(body + "## Results\n```json\n" + json.dumps(entries) + "\n```\n")
+        write()
+        self.data["identity"] = self.handoff()["identity"]
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+        self.assertEqual(approved["reviewed_attempt_counts"]["01-check/hosted-preview"], 1)
+        options = ["--base", self.base, "--report", self.report]
+        self.assertFalse(self.cli("plan.py", "next", self.folder, *options)["orders"][0]["can_finish"])
+        entries.append(attempt(2))
+        write()
+        self.assertTrue(self.cli("plan.py", "next", self.folder, *options)["orders"][0]["can_finish"])
+        body = body.replace("status: in_progress", "status: done")
+        self.manifest.write_text(self.manifest.read_text().replace("[ ]", "[x]"))
+        write()
+        self.handoff("delivery", report=self.report)
+        entries[-2]["observed"] = "rewritten"
+        write()
+        self.handoff("delivery", report=self.report, ok=False)
+        del entries[-2]
+        entries[-1]["attempt"] = 1
+        write()
+        self.handoff("delivery", report=self.report, ok=False)
 
     def test_review_carryover_and_delivery_gate(self):
         implementation = self.prepare_carried_delivery()
