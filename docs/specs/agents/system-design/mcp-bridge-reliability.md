@@ -104,11 +104,9 @@ before it starts disconnect cleanup. Therefore, binding happens before cleanup
 can inspect the pending requests.
 
 If the write fails, the writer completes that request with a delivery error.
-When the stream ends, the API server completes requests bound to that stream
-and also releases requests that were published for a closed stream but not yet
-bound to a stream identifier, using the same disconnect error. Requests bound
-to another live stream remain unaffected. A replacement stream can overlap
-with an old stream without losing its requests.
+When the stream ends, the API server completes only requests bound to that
+stream. A replacement stream can overlap with an old stream without losing its
+requests.
 
 Session reset still completes all pending requests with the existing reset
 error. Client close still rejects new requests and releases all current waits.

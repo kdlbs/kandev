@@ -1,6 +1,6 @@
 ---
 id: "01-implementation"
-title: "fix(mcp): release unbound pending requests and refresh catalog on reconnect"
+title: "fix(mcp): refresh agentctl catalog on stream reconnect"
 status: done
 wave: 1
 depends_on: []
@@ -10,21 +10,20 @@ requirements:
 acceptance_criteria:
   - AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.5
   - AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.9
-  - AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.10
 system_design:
   - ../../specs/agents/system-design/mcp-bridge-reliability.md
 ---
 
-# fix(mcp): release unbound pending requests and refresh catalog on reconnect
+# fix(mcp): refresh agentctl catalog on stream reconnect
 
 ## Outcome and scope
 
-Release pending MCP requests that were published for a closed backend stream
-but not yet bound to a stream identifier, and refresh the agentctl MCP catalog
-before streams reconnect so the agent receives the current `kandev` catalog.
+Refresh the agentctl MCP catalog before streams reconnect so the agent receives
+the current `kandev` catalog, and report a failed stream write as a closed agent
+stream connection.
 
-Out of scope: common response deadlines, MCP transport re-dial, and tool
-definition changes.
+Out of scope: the common response deadline, request ownership across stream
+cuts, and tool definition changes.
 
 ## Implementation acceptance
 
@@ -37,9 +36,6 @@ definition changes.
 
 ## Files and dependencies
 
-- `apps/backend/internal/mcp/server/backend_client.go` — `FailStreamRequests`
-  also releases published-but-unbound pending requests (`streamID == ""`);
-  requests bound to another live stream stay alive.
 - `apps/backend/internal/mcp/server/server.go` — `RefreshCatalog()` rebuilds
   the current registry; `SetTools` emits one `tools/list_changed` to
   initialized clients only.

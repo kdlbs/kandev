@@ -7,12 +7,13 @@ system_design:
   - ../../specs/agents/system-design/mcp-bridge-reliability.md
 ---
 
-# fix(mcp): release unbound pending requests and refresh catalog on reconnect
+# fix(mcp): refresh agentctl catalog on stream reconnect
 
 After a Kandev backend restart or a socket cut, an opencode-acp session's Code
 Mode MCP catalog can stay empty: the MCP connection dropped and the catalog
-never recovered. This delivery releases requests that were published around a
-stream cut and refreshes the agentctl MCP catalog before streams reconnect.
+never recovered. This delivery refreshes the agentctl MCP catalog before
+streams reconnect and reports a failed stream write as a closed stream
+connection.
 
 ## Delivery order and dependencies
 
