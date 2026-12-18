@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T06:33:46Z",
+  "generated_at": "2026-12-18T14:29:53.409Z",
   "assets": [
     {
       "name": "compact-changes-list",
@@ -976,6 +976,14 @@
       "file": "mobile-composer-focus-after-send--mobile-composer-restored-v23.png",
       "test": "mobile-composer-focus-after-send.spec.ts",
       "caption": "The focused draft and transcript return to their standard layout after keyboard dismissal."
+    },
+    {
+      "name": "mobile-composer-fast-wheel-response-tail-v28",
+      "type": "screenshot",
+      "format": "png",
+      "file": "mobile-composer-focus-after-send--mobile-composer-fast-wheel-response-tail-v28.png",
+      "test": "mobile-composer-focus-after-send.spec.ts",
+      "caption": "Fast wheel scrolling reaches the final response paragraph without snapping it away from the visible phone transcript."
     }
   ]
 }

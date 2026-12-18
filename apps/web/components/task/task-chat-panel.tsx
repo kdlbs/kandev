@@ -20,7 +20,10 @@ import { SessionRecoveryProvider } from "./chat/session-recovery-context";
 import { PanelRoot, PanelBody } from "./panel-primitives";
 import { ComposerFooterAllocation } from "./chat/composer-disclosure";
 import { isNestedVerticalScrollInput } from "./chat/chat-scroll-motion";
-import { getTranscriptResponseScrollDelta } from "./chat/transcript-response-alignment";
+import {
+  getTranscriptResponseScrollDelta,
+  type OversizedResponseAlignment,
+} from "./chat/transcript-response-alignment";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import {
   type ChatInputContainerHandle,
@@ -99,6 +102,8 @@ type DockedComposerLayout = {
   bottomReservation: number;
   topReservation: number;
 };
+
+type DockedResponseAlignment = OversizedResponseAlignment | null;
 
 function shouldDockTaskComposer(isMobile: boolean, keyboardOpen: boolean): boolean {
   return isMobile && keyboardOpen;
@@ -1537,7 +1542,7 @@ function SessionChatPanel({
   const [lastPromptEdge, setLastPromptEdge] = useState<LastPromptEdge>("visible");
   const wasAtLatestRef = useRef(false);
   const dockedComposerActiveRef = useRef(false);
-  const preserveLatestResponseOnDockRef = useRef(false);
+  const dockedResponseAlignmentRef = useRef<DockedResponseAlignment>(null);
   const userTranscriptScrollIntentUntilRef = useRef(0);
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const viewport = useVisualViewportOffset();
@@ -1555,11 +1560,14 @@ function SessionChatPanel({
       if (!docked || source === "initial" || (source === "scroll" && userScroll)) {
         wasAtLatestRef.current = !hasContentBelow;
       }
+      if (!docked && source === "scroll") {
+        dockedResponseAlignmentRef.current = null;
+      }
       if (docked && source === "scroll" && userScroll) {
         userTranscriptScrollIntentUntilRef.current = 0;
-        const preserveLatestResponse = !hasContentBelow;
-        if (preserveLatestResponseOnDockRef.current !== preserveLatestResponse) {
-          preserveLatestResponseOnDockRef.current = preserveLatestResponse;
+        const alignment: DockedResponseAlignment = hasContentBelow ? null : "end";
+        if (dockedResponseAlignmentRef.current !== alignment) {
+          dockedResponseAlignmentRef.current = alignment;
           setLatestVisibilityRevision((revision) => revision + 1);
         }
       }
@@ -1581,9 +1589,13 @@ function SessionChatPanel({
       ) {
         return;
       }
+      if (dockedResponseAlignmentRef.current === "end") {
+        wasAtLatestRef.current = true;
+        return;
+      }
       const responseVisible = isLatestResponseVisible(panelRef.current);
       wasAtLatestRef.current = responseVisible;
-      preserveLatestResponseOnDockRef.current = responseVisible;
+      dockedResponseAlignmentRef.current = responseVisible ? "start" : null;
     };
     visualViewport.addEventListener("resize", capturePreKeyboardPosition, { capture: true });
     return () =>
@@ -1592,10 +1604,8 @@ function SessionChatPanel({
   useLayoutEffect(() => {
     const active = shouldDockTaskComposer(isMobile, viewport.keyboardOpen);
     dockedComposerActiveRef.current = active;
-    if (!active) {
-      preserveLatestResponseOnDockRef.current = false;
-    } else if (wasAtLatestRef.current) {
-      preserveLatestResponseOnDockRef.current = true;
+    if (active && wasAtLatestRef.current && dockedResponseAlignmentRef.current === null) {
+      dockedResponseAlignmentRef.current = "start";
     }
   }, [isMobile, viewport.keyboardOpen]);
   useEffect(() => {
@@ -1605,8 +1615,8 @@ function SessionChatPanel({
     let touchY: number | undefined;
     const noteUserScrollIntent = () => {
       userTranscriptScrollIntentUntilRef.current = performance.now() + 300;
-      if (!preserveLatestResponseOnDockRef.current) return;
-      preserveLatestResponseOnDockRef.current = false;
+      if (dockedResponseAlignmentRef.current === null) return;
+      dockedResponseAlignmentRef.current = null;
       setLatestVisibilityRevision((revision) => revision + 1);
     };
     const onWheel = (event: WheelEvent) => {
@@ -1668,11 +1678,12 @@ function SessionChatPanel({
   useEffect(() => {
     if (
       !shouldDockTaskComposer(isMobile, viewport.keyboardOpen) ||
-      !preserveLatestResponseOnDockRef.current
+      dockedResponseAlignmentRef.current === null
     )
       return;
     const alignLatestResponse = () => {
-      if (!preserveLatestResponseOnDockRef.current) return;
+      const alignment = dockedResponseAlignmentRef.current;
+      if (!alignment) return;
       const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
       const responses = transcript?.querySelectorAll<HTMLElement>(
         "[data-agent-message-body][data-message-id]",
@@ -1681,7 +1692,12 @@ function SessionChatPanel({
       if (!transcript || !latestResponse) return;
       const transcriptBounds = transcript.getBoundingClientRect();
       const responseBounds = latestResponse.getBoundingClientRect();
-      const scrollDelta = getTranscriptResponseScrollDelta(responseBounds, transcriptBounds);
+      const scrollDelta = getTranscriptResponseScrollDelta(
+        responseBounds,
+        transcriptBounds,
+        8,
+        alignment,
+      );
       if (Math.abs(scrollDelta) > 1) transcript.scrollTop += scrollDelta;
     };
     let timer = 0;

@@ -666,6 +666,7 @@ test.describe("Mobile composer focus after send", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     await testPage.setViewportSize({ width: 393, height: 727 });
     const { session, sessionId } = await openConversationUsageTask(
@@ -811,6 +812,91 @@ test.describe("Mobile composer focus after send", () => {
               "keyboard-active-after-send",
               true,
             );
+            const latestResponse = session
+              .activeChat()
+              .locator("[data-agent-message-body][data-message-id]")
+              .last();
+            const responseTail = latestResponse.locator("p").last();
+            await expect(responseTail).toContainText(
+              "After the keyboard closes, the complete response is visible again.",
+            );
+            await transcript.hover();
+            await testPage.mouse.wheel(0, 125);
+            await stabilizeTranscriptLayout(testPage, transcript, 900);
+            const afterFirstWheel = await transcript.evaluate((element) => element.scrollTop);
+            await testPage.mouse.wheel(0, 100);
+            await stabilizeTranscriptLayout(testPage, transcript, 900);
+            const [tailBox, transcriptBox, composerBox, viewport, finalScroll] = await Promise.all([
+              responseTail.boundingBox(),
+              transcript.boundingBox(),
+              session.activeChat().getByTestId("chat-input-area").boundingBox(),
+              testPage.evaluate(() => ({
+                top: window.visualViewport?.offsetTop ?? 0,
+                bottom:
+                  (window.visualViewport?.offsetTop ?? 0) +
+                  (window.visualViewport?.height ?? window.innerHeight),
+              })),
+              transcript.evaluate((element) => ({
+                top: element.scrollTop,
+                end: element.scrollHeight - element.scrollTop - element.clientHeight,
+              })),
+            ]);
+            expect(tailBox).not.toBeNull();
+            expect(transcriptBox).not.toBeNull();
+            expect(composerBox).not.toBeNull();
+            if (!tailBox || !transcriptBox || !composerBox) {
+              throw new Error("Expected the latest response tail and composer to be measurable");
+            }
+            const tailHitTest = await responseTail.evaluate((element) => {
+              const bounds = element.getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                bounds.left + bounds.width / 2,
+                bounds.top + bounds.height / 2,
+              );
+              return hit === element || element.contains(hit);
+            });
+            const visibleTop = Math.max(tailBox.y, transcriptBox.y, viewport.top);
+            const visibleBottom = Math.min(
+              tailBox.y + tailBox.height,
+              transcriptBox.y + transcriptBox.height,
+              composerBox.y,
+              viewport.bottom,
+            );
+            const wheelTailEvidence = {
+              afterFirstWheel,
+              finalScroll,
+              tail: tailBox,
+              transcript: transcriptBox,
+              composer: composerBox,
+              viewport,
+              visibleTop,
+              visibleBottom,
+              tailHitTest,
+            };
+            console.info("RESPONSE_TAIL_SCROLL", JSON.stringify(wheelTailEvidence));
+            await test.info().attach("keyboard-active-fast-wheel-response-tail", {
+              body: JSON.stringify(wheelTailEvidence),
+              contentType: "application/json",
+            });
+            expect(
+              tailBox.y,
+              `the final response paragraph should remain inside the transcript after fast wheel scrolling: ${JSON.stringify(wheelTailEvidence)}`,
+            ).toBeGreaterThanOrEqual(Math.max(transcriptBox.y, viewport.top) - 1);
+            expect(
+              tailBox.y + tailBox.height,
+              `the final response paragraph should remain above the composer after fast wheel scrolling: ${JSON.stringify(wheelTailEvidence)}`,
+            ).toBeLessThanOrEqual(
+              Math.min(transcriptBox.y + transcriptBox.height, composerBox.y, viewport.bottom) + 1,
+            );
+            expect(tailHitTest).toBe(true);
+            expect(
+              tailBox.y + tailBox.height,
+              `the second wheel gesture should reach the final response paragraph at the transcript end: ${JSON.stringify(wheelTailEvidence)}`,
+            ).toBeGreaterThanOrEqual(transcriptBox.y + transcriptBox.height - 2);
+            await prCapture.screenshot("mobile-composer-fast-wheel-response-tail", {
+              caption:
+                "Fast wheel scrolling reaches the final response paragraph without snapping it away from the visible phone transcript.",
+            });
             await restoreVisualViewport(testPage);
             visualViewportSimulated = false;
             await expect

@@ -8,6 +8,25 @@ describe("latest transcript response alignment", () => {
     ).toBe(-20);
   });
 
+  it("keeps an oversized response at its bottom edge when the reader reaches the end", () => {
+    expect(
+      getTranscriptResponseScrollDelta(
+        { top: 77, bottom: 140 },
+        { top: 104, bottom: 148 },
+        8,
+        "end",
+      ),
+    ).toBe(-8);
+    expect(
+      getTranscriptResponseScrollDelta(
+        { top: 95, bottom: 158 },
+        { top: 104, bottom: 148 },
+        8,
+        "end",
+      ),
+    ).toBe(10);
+  });
+
   it("keeps a short response inside the transcript margin", () => {
     expect(
       getTranscriptResponseScrollDelta({ top: 98, bottom: 130 }, { top: 100, bottom: 144 }),
