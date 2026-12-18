@@ -1436,7 +1436,7 @@ export async function firstStartContinuityScenario(options: FirstStartScenarioOp
     controlledUploadOutcome,
   } = options;
   const mode = firstStartMode(expectFailure, controlledUploadOutcome);
-  const suffix = `${testInfo.project.name}-${process.pid}-${Date.now()}`;
+  const suffix = `${process.pid}-${Date.now()}`;
   const tracePath = path.join(os.tmpdir(), `remote-first-start-${suffix}.jsonl`);
   fs.rmSync(tracePath, { force: true });
   const { profileA, profileB } = await createWorkflowAgentProfiles(
