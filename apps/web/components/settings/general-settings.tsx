@@ -255,6 +255,7 @@ function useAppearanceSaveContributor({
   draftRef,
   editedDuringSaveRef,
   saved,
+  savedRef,
   setSaved,
   setDraft,
 }: {
@@ -262,6 +263,7 @@ function useAppearanceSaveContributor({
   draftRef: { current: AppearanceState };
   editedDuringSaveRef: { current: Set<keyof AppearanceState> | null };
   saved: AppearanceState;
+  savedRef: { current: AppearanceState };
   setSaved: (next: AppearanceState) => void;
   setDraft: (next: AppearanceState) => void;
 }) {
@@ -326,7 +328,7 @@ function useAppearanceSaveContributor({
             ? mapUserSettingsResponse(response, latestUserSettings)
             : latestUserSettings;
         const confirmed = createAppearanceSavedState(
-          submitted.theme,
+          submitted.theme === saved.theme ? savedRef.current.theme : submitted.theme,
           submitted.settingsMenuMode,
           submitted.richOutputAnimationsEnabled,
           nextUserSettings,
@@ -464,7 +466,7 @@ export function AppearanceSettings() {
   useEffect(() => {
     const previousSaved = savedRef.current;
     const nextSaved = createAppearanceSavedState(
-      previousSaved.theme,
+      savedTheme,
       previousSaved.settingsMenuMode,
       previousSaved.richOutputAnimationsEnabled,
       userSettings,
@@ -479,13 +481,14 @@ export function AppearanceSettings() {
       ),
     );
     setSaved(nextSaved);
-  }, [userSettings]);
+  }, [userSettings, savedTheme]);
 
   useAppearanceSaveContributor({
     draft,
     draftRef,
     editedDuringSaveRef,
     saved,
+    savedRef,
     setSaved,
     setDraft,
   });

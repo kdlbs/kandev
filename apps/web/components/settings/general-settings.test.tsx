@@ -15,6 +15,7 @@ const INITIAL_REVISION = 1;
 const OLDER_LIVE_REVISION = 2;
 const SAVED_REVISION = 3;
 const themeMocks = vi.hoisted(() => ({
+  savedTheme: "system",
   previewTheme: vi.fn(),
   commitTheme: vi.fn(),
   restoreTheme: vi.fn(),
@@ -51,7 +52,7 @@ vi.mock("@/hooks/use-nav-availability", () => ({
 vi.mock("@/components/theme/app-theme", () => ({
   useTheme: () => ({
     theme: "system",
-    savedTheme: "system",
+    savedTheme: themeMocks.savedTheme,
     resolvedTheme: "light",
     systemTheme: "light",
     effectiveTheme: {
@@ -242,11 +243,15 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
       revision: OLDER_LIVE_REVISION,
     },
   };
+  // @covers AC-UI-APP-THEMES-003.5
+  themeMocks.savedTheme = "dark";
   view.rerender(
     <SettingsSaveProvider>
       <AppearanceSettings />
     </SettingsSaveProvider>,
   );
+  const picker = document.getElementById("theme")!;
+  expect(picker.textContent).toContain("Dark");
   resolveSave(
     appearanceSettingsResponse({
       app_status_bar_enabled: false,
@@ -255,6 +260,8 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
   );
 
   await waitFor(() => expect(storeMocks.setUserSettings).toHaveBeenCalledOnce());
+  expect(picker.textContent).toContain("Dark");
+  expect(picker.getAttribute(DATA_SETTINGS_DIRTY_ATTRIBUTE)).toBe("false");
   expect(storeMocks.setUserSettings).toHaveBeenCalledWith(
     expect.objectContaining({ appStatusBarEnabled: false, revision: SAVED_REVISION }),
   );
@@ -263,6 +270,7 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
 beforeEach(() => {
   apiMocks.updateUserSettings.mockReset();
   storeMocks.setUserSettings.mockReset();
+  themeMocks.savedTheme = "system";
   themeMocks.previewTheme.mockReset();
   themeMocks.commitTheme.mockReset();
   themeMocks.restoreTheme.mockReset();
