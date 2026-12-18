@@ -9,6 +9,7 @@ export async function assertRepositoryPickerSurfaceUnclipped(
   popover: Locator,
 ): Promise<void> {
   await expect(popover).toBeVisible();
+  await waitForFiniteAnimations(page.locator("html"));
   const layout = await popover.evaluate((element) => {
     const rect = element.getBoundingClientRect();
     const clippedBy: string[] = [];
