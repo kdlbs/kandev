@@ -111,3 +111,13 @@ cd apps/backend && golangci-lint run ./internal/prompts/...
   capacity failure, plus trailing YAML through HTTP and MCP with no row writes
   or change events.
 - Verification: `cd apps/backend && go test -trimpath ./internal/prompts/service ./internal/prompts/handlers ./internal/mcp/handlers -run '^(TestParsePromptExportRejectsTrailingDocuments|TestImportPromptsLimitRollbackPreservesConcurrentChanges|TestHTTPImportPromptsRejectsTrailingYAMLDocuments|TestPromptTransferImportRejectsTrailingYAMLDocuments)$' -count=1` passed.
+
+### CI portability correction
+
+- The rollback query binds the stored integer flag as a parameter, as other
+  prompt writes do. Run `make -C apps/backend sqlguard` when changing the query.
+- The PostgreSQL regression checks that rollback preserves built-ins and edited
+  prompts and deletes a row when the supplied revision still matches.
+- Verification passed with `make -C apps/backend sqlguard` and the prompt store
+  and service regression tests under `go test -race`, including
+  `TestPostgresRepository_DeletePromptIfUnchanged` with PostgreSQL enabled.
