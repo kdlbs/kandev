@@ -93,28 +93,14 @@ func TestZCodeConcurrentDiscovery(t *testing.T) {
 }
 
 // @covers AC-AGENTS-ZCODE-001.1 AC-AGENTS-ZCODE-001.2
-func TestZCodeCatalogEntry(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses a POSIX executable link")
-	}
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	t.Setenv("ZCODE_BIN", "")
-	entry := filepath.Join(dir, "zcode.cjs")
-	if err := os.WriteFile(entry, []byte("#!/usr/bin/env node\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(entry, filepath.Join(dir, "zcode")); err != nil {
-		t.Fatal(err)
-	}
+func TestZCodeRuntimePathsStayLocal(t *testing.T) {
+	t.Setenv("ZCODE_BIN", "/backend/zcode.cjs")
+	t.Setenv("ZCODE_NODE", "/backend/node")
 	a := NewZCodeACP()
-	for _, want := range []string{entry, filepath.Join(dir, "other.cjs")} {
-		if want != entry {
-			t.Setenv("ZCODE_BIN", want)
-		}
-		for _, env := range []map[string]string{a.Runtime().Env, RuntimeEnvFor(a)} {
-			if env["ZCODE_BIN"] != want || env["ZCODE_MODEL"] != "" || env["ZCODE_PROVIDER"] != "" {
-				t.Fatalf("expected catalog entry %q without model or provider pin, got %v", want, env)
+	for _, env := range []map[string]string{a.Runtime().Env, RuntimeEnvFor(a)} {
+		for _, name := range []string{"ZCODE_BIN", "ZCODE_NODE", "ZCODE_MODEL", "ZCODE_PROVIDER"} {
+			if _, ok := env[name]; ok {
+				t.Errorf("machine setting %s leaked into shared defaults", name)
 			}
 		}
 	}

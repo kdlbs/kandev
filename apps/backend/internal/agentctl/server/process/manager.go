@@ -3046,6 +3046,8 @@ func (m *Manager) buildAdapterConfig() error {
 		m.cfg.AgentEnv = append(m.cfg.AgentEnv, fmt.Sprintf("%s=%s", k, v))
 	}
 
+	m.cfg.AgentEnv = acpcompat.PrepareZCodeEnv(m.cfg.AgentType, m.cfg.AgentEnv)
+
 	// Strip agent-declared environment variables from the final child process
 	// environment entirely (not just set to empty). Applied after adapter env
 	// merge so that adapter-injected values are also stripped. Some programs

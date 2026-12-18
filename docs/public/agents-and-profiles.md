@@ -169,6 +169,10 @@ and local ZCode credentials.
    running Kandev, check that `zcode --version`, `node --version` and
    `npx --version` work.
 2. Sign in with `zcode login zai` or `zcode login bigmodel` for your account.
+   Select your plan in ZCode Desktop or use the bridge's
+   [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
+   for an individual plan key. A CLI login alone may leave the bridge
+   without a provider. Enter keys only at the terminal prompt.
 3. In **Settings > Agents**, select **Rescan**. Open a **ZCode** profile
    and refresh its capabilities.
 4. Choose any model the bridge advertises, including models from custom
@@ -178,17 +182,15 @@ and local ZCode credentials.
    stop the task if ZCode cannot confirm your selection.
 5. Save the profile and select it when starting a task.
 
-If the picker only shows **GLM-5.3**, the bridge may be showing its startup
-fallback. Check the following on the Kandev host.
+If Kandev reports that ZCode needs authentication, check the plan setup
+above. Older bridges may show only **GLM-5.3** as a fallback even when
+no provider is ready.
 
-- Kandev follows a `zcode` symlink to `zcode.cjs` so the bridge can find the
-  installed provider catalog. For a shell wrapper, set `ZCODE_BIN` in the
-  backend environment to the absolute path of the actual `zcode.cjs` and
-  restart Kandev. Keep `zcode` on `PATH` for discovery.
-- The bridge can require additional account setup after a CLI login. Select
-  the plan in ZCode Desktop or follow the bridge's
-  [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
-  for an individual plan key. Enter the key only at the terminal prompt.
+- Kandev follows a `zcode` symlink to `zcode.cjs` and recognizes simple
+  two-line shell launchers that run Node directly. For other wrappers,
+  set `ZCODE_BIN` to the absolute path of `zcode.cjs` in the environment
+  where ZCode runs. Use paths on the executor for remote tasks. Keep
+  `zcode` on `PATH` for discovery.
 - An explicit `ZCODE_PROVIDER` limits the catalog to one provider. Check the
   backend environment if you expect more providers.
 

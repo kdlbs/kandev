@@ -2,9 +2,7 @@ package agents
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 
 	"golang.org/x/sync/singleflight"
 
@@ -74,23 +72,6 @@ func (a *ZCodeACP) BuildCommand(opts CommandOptions) Command {
 	return a.ManagedNPMRuntime().ACPCommand(opts.ManagedRuntimeVersion)
 }
 
-// The bridge locates the bundled provider catalog relative to a JavaScript
-// entry. An extensionless PATH link hides that directory from its resolver.
-func zcodeCatalogEntry() string {
-	if entry := os.Getenv("ZCODE_BIN"); entry != "" {
-		return entry
-	}
-	path, err := exec.LookPath(zcodeBin)
-	if err != nil {
-		return ""
-	}
-	entry, err := filepath.EvalSymlinks(path)
-	if err != nil || filepath.Base(entry) != "zcode.cjs" {
-		return ""
-	}
-	return entry
-}
-
 func (a *ZCodeACP) Runtime() *RuntimeConfig {
 	canRecover := true
 	env := map[string]string{
@@ -98,9 +79,6 @@ func (a *ZCodeACP) Runtime() *RuntimeConfig {
 		"ZCODE_ACP_BACKEND": zcodeBin,
 		"ZCODE_ACP_MODE":    "build",
 		"ZCODE_ACP_RUNTIME": "node",
-	}
-	if entry := zcodeCatalogEntry(); entry != "" {
-		env["ZCODE_BIN"] = entry
 	}
 	return &RuntimeConfig{
 		Cmd:            a.ManagedNPMRuntime().CachedACPCommand(),

@@ -38,7 +38,11 @@ initialize response instead of inferring it from source.
 
 ZCode uses a separately installed and authenticated native `zcode` CLI.
 The bridge locates the provider catalog relative to `zcode.cjs`. Kandev
-resolves executable links to that entry or honors an explicit `ZCODE_BIN`.
+honors an explicit `ZCODE_BIN`, resolves executable links and recognizes a
+two-line `/bin/sh` launcher that directly executes a quoted Node path with
+a quoted `zcode.cjs` path and `"$@"`. It preserves the Node path unless
+`ZCODE_NODE` is set. When the bridge advertises `zcode-credentials`, Kandev
+checks readiness before accepting its single-choice BigModel startup catalog.
 All advertised models use the bridge's exact provider-qualified IDs.
 Kandev selects the ZCode backend and Node runtime for the community bridge.
 It sets `ZCODE_ACP_MODE=build` for new sessions. An explicit `session.mode`
