@@ -567,6 +567,102 @@ sequential
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log": "8552cc9f3bb186adf090df4ef36afa80a439602a58495d39681b40a9546dfef7"
     }
+  },
+  {
+    "id": "shell-pair",
+    "attempt": 6,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Merged origin/main conflict resolution combines background-work command and run projection with source_provenance migration and shell repair. Fresh race suite, PostgreSQL dialect tests, race storeconformance with disposable PostgreSQL 18, sqlguard, isolated incident probe and verbose blocker tests passed. Fresh desktop chromium shell identity (1 test, 16.8s) and mobile-chrome (1 test, 15.4s) passed with Active (0)/History (1) assertions and refreshed captures; web typecheck exited 0 and merge-commit hook receipt passed lint/spec/commit checks.",
+    "digest": "1714f4f11d35ff90c34404aa38711a8ecf6afb923d8b5908f46bb8e1aa9632c6",
+    "verdict": "pass",
+    "resolution": "Resolved origin/main background-work conflicts by retaining both command/run projection and source_provenance persistence/repair; reran merged-tree race, persistence, probe, typecode and shell E2E checks with fresh captures.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log"
+    ],
+    "review": {
+      "desktop/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/claude-shell-identity--desktop-live.png",
+        "simplicity": "One Background Job chip and one card represent the verified shell launch, with no duplicate job affordances or new controls.",
+        "visual": "Desktop live capture shows the detached shell result and single background-job chip legibly with the composer available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/mobile-claude-shell-identity--phone-live.png",
+        "simplicity": "Phone live view collapses the verified launch to one background-job chip using existing controls only.",
+        "visual": "The single Background Job chip and Done composer area remain visible without overflow on phone.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/claude-shell-identity--desktop-reloaded.png",
+        "simplicity": "Reloaded desktop history shows Active(0) and History(1) with a single Shell entry and no extra controls or duplicate rows.",
+        "visual": "Background Work History clearly shows one `go test ./...` Shell card in Ended state with readable metadata and no layout overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/mobile-claude-shell-identity--phone-reloaded.png",
+        "simplicity": "Phone Background Work panel shows Active(0)/History(1) with one shell record.",
+        "visual": "The mobile panel lists one `go test ./...` Shell Ended card readable within the phone viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log": "567273b84fd60618506b5ba48d45be0a30007f4b08b8803c528c08d0e2552e86",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-desktop.log": "fc56321b98fd0f728a16a8fe9c0ef04139c5291f9c95ed1b6486e50cd6aa8495",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-mobile.log": "67d8d078953bc8aee13fd4835d835c2ed9c22922fe513bb42b4ef783d2500457",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log": "5fbdfd63915178db9c8b914afa9825adb0a2219af0e49057501228d4b095c152",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log": "12495383e4581b60447c2d557b7489692e6bd1bc523ec15284e7fb3aaa1df4e9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log": "c9fe49270eb43287caf0fd45308fd62711f02e28e6cb2f1ca79bd40c77d7b2cd",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log": "c44621f4dc59d395667d8dacd122bbf3cbe1169df0a1bc23ef929caf03a6c8cf",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log": "b3ba71b6cd3e4e67ec4d782929145fa35c763af905bacb37f13ec2985166805c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/claude-shell-identity--desktop-live.png": "b819e159192660bf6369ce7bfad6cdf4bc9000da6d8123ff56a134f689862ec1",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/claude-shell-identity--desktop-reloaded.png": "3af30152cb8f26627d2bd251a424a4ebd1838ebb24d036bd857952d8b4ea5c25",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/mobile-claude-shell-identity--phone-live.png": "a59f0c140337497f00608d530857a6d0595156f961498d286f77cc8f8d21a7e5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/mobile-claude-shell-identity--phone-reloaded.png": "7b015c7c5ddde7bad9ce9b1af5c137496f341ed68b353a925a416c3f506c785c"
+    }
+  },
+  {
+    "id": "shell-fences",
+    "attempt": 6,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Merged-tree race, PostgreSQL dialect, storeconformance, sqlguard, incident probe and verbose shell fence tests pass with production capability positives and all negative fences preserved. Command/run fields from origin/main merge cleanly with source-provenance alias repair.",
+    "digest": "1714f4f11d35ff90c34404aa38711a8ecf6afb923d8b5908f46bb8e1aa9632c6",
+    "verdict": "pass",
+    "resolution": "Revalidated shell identity fences after origin/main conflict resolution combined background-work command projection with persisted source provenance; fresh merged evidence passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/order02-race.log": "567273b84fd60618506b5ba48d45be0a30007f4b08b8803c528c08d0e2552e86",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/postgres-dialect.log": "5fbdfd63915178db9c8b914afa9825adb0a2219af0e49057501228d4b095c152",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/storeconformance.log": "12495383e4581b60447c2d557b7489692e6bd1bc523ec15284e7fb3aaa1df4e9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/sqlguard.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-shell-tests.log": "c9fe49270eb43287caf0fd45308fd62711f02e28e6cb2f1ca79bd40c77d7b2cd",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/blocker-incident-probe.log": "c44621f4dc59d395667d8dacd122bbf3cbe1169df0a1bc23ef929caf03a6c8cf",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r6-merge-20261218/merge-commit-hooks.log": "b3ba71b6cd3e4e67ec4d782929145fa35c763af905bacb37f13ec2985166805c"
+    }
   }
 ]
 ```

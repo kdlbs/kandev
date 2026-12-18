@@ -430,6 +430,96 @@ Platform continuity 005.13 and 005.14, UI-01 and the existing ACP continuity fix
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-history.png": "d271e029fe094f25a98c74ee5be31e6c9965446ef056ccc2c5962ea1b57bf3e7",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-fallback.png": "3d02f8f1fdac2beb628d6cea962b7220d477f1d76dfcc49e526fdab0939ad87a"
     }
+  },
+  {
+    "id": "pair",
+    "attempt": 4,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Merged origin/main workflow updates changed the scenario fingerprint to include workflow documents; warning inputs and behavior are unchanged. Fresh delivery evidence remains valid: Vitest passed 73 tests, typecheck exited 0, and commit hook receipt confirms web lint/i18n/formatting checks.",
+    "digest": "a25c3206a172d6d63e00efbb41612874387ed96b11447e01de7f8ec4d7ce2e79",
+    "verdict": "pass",
+    "resolution": "Merge base advancement and updated plan.py workflow-document hashing changed only the scenario digest; reused valid delivery evidence for unchanged warning pairing inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order01-vitest.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order01-vitest.log": "2ecec2c9760c9dab588819a8ca4769becf8c8551ac708ad8087a71d35a4e1b75",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log": "8552cc9f3bb186adf090df4ef36afa80a439602a58495d39681b40a9546dfef7"
+    }
+  },
+  {
+    "id": "warning",
+    "attempt": 4,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "After merging origin/main and resolving background-work conflicts, warning inputs and rendered behavior are unchanged. Reused valid round-5 desktop chromium (11 tests, 1.8m) and mobile-chrome (4 tests, 29.0s) runs, captures, Vitest 73 tests, typecheck and commit hook receipt.",
+    "digest": "a25c3206a172d6d63e00efbb41612874387ed96b11447e01de7f8ec4d7ce2e79",
+    "verdict": "pass",
+    "resolution": "Workflow-document hashing changed only the scenario digest after merge; warning rendering is unaffected and valid delivery evidence is reused.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order01-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order01-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log"
+    ],
+    "review": {
+      "desktop/current": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/acp-prompt-error-continuity--desktop-current.png",
+        "simplicity": "One warning card carries the full explanation, safe access link, and existing Dismiss and continue and Dismiss turn error actions without adding controls.",
+        "visual": "Amber warning cue and single bordered card are legible on desktop; the provider access link wraps cleanly, both manual actions are visible, and the composer remains available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/acp-prompt-error-continuity--desktop-history.png",
+        "simplicity": "Acknowledged history retains one warning explanation with no live controls while preserving stored notice and failure state.",
+        "visual": "Muted historical warning remains readable without competing with active controls, with no overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/fallback": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/acp-prompt-error-continuity--desktop-fallback.png",
+        "simplicity": "A mismatched URL keeps both original rows and the generic foreground failure with no collapsing or lost actions.",
+        "visual": "Original notice and red generic foreground error are visually distinct; the safe link, timestamps, and controls remain visible with no overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/current": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-current.png",
+        "simplicity": "The warning and its two failure actions adapt to phone without extra controls.",
+        "visual": "Full provider notice and wrapped access link fit the phone width; 44px controls stack vertically and the composer remains available with no horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-history.png",
+        "simplicity": "Acknowledged phone history retains the explanation without live controls.",
+        "visual": "Muted warning text wraps cleanly in the phone layout with no overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/fallback": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-fallback.png",
+        "simplicity": "Mismatch on phone preserves the original notice, generic foreground error, and both failure actions.",
+        "visual": "Original warning and red error remain distinguishable on phone; controls stack at 44px and the link wraps without horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order01-desktop.log": "9e7e25009cc73e31508323f0ccfcc5353348bc051d899eb941c41a608ad37ea7",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order01-mobile.log": "f9ff73d4d70408da782bd2b25a20afb015245584609d1626ca2479290baeff74",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log": "8552cc9f3bb186adf090df4ef36afa80a439602a58495d39681b40a9546dfef7",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/acp-prompt-error-continuity--desktop-current.png": "7cfc0b0326b232c65441caeeda101996bcaa7232495716657b09f1cc69bbe5ed",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/acp-prompt-error-continuity--desktop-history.png": "e5cd361be3bc22be8bc36ae312c39a3d6b70e9442c7f93d46a4b8e40ef45653c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/acp-prompt-error-continuity--desktop-fallback.png": "0d91dfb137076218d708a8b16581947c90d2d63ceccdc3128a938e939389307a",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-current.png": "c000be7959936e9225a19a5ad73ff715daccbd548d6bbeb7e8aca81f0751b9d1",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-history.png": "d271e029fe094f25a98c74ee5be31e6c9965446ef056ccc2c5962ea1b57bf3e7",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-acp-prompt-error-continuity--phone-fallback.png": "3d02f8f1fdac2beb628d6cea962b7220d477f1d76dfcc49e526fdab0939ad87a"
+    }
   }
 ]
 ```
