@@ -69,6 +69,20 @@ func (r *restartHTTPRepo) GetTask(_ context.Context, id string) (*models.Task, e
 	return &copy, nil
 }
 
+func (r *restartHTTPRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if task != nil {
+			tasks = append(tasks, task)
+		}
+	}
+	return tasks, nil
+}
+
 func (r *restartHTTPRepo) CreateTask(ctx context.Context, task *models.Task) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -224,7 +238,7 @@ func newRestartHTTPFixture(t *testing.T) (*gin.Engine, *service.Service, *restar
 	}
 	repo.sessions = map[string]*models.TaskSession{"old-session": {ID: "old-session", TaskID: "old-task", IsPrimary: true, AgentProfileID: "profile-1", ExecutorID: "exec-1", ExecutorProfileID: "exec-profile", State: models.TaskSessionStateRunning}}
 	log := newTestLogger(t)
-	svc := service.NewService(service.Repos{Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo, AgentProfiles: repo, AgentProfileExecutorValidator: repo}, nil, log, service.RepositoryDiscoveryConfig{})
+	svc := service.NewService(service.Repos{Workspaces: repo, Tasks: repo, TaskRepos: repo, WorkspaceFolders: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo, AgentProfiles: repo, AgentProfileExecutorValidator: repo}, nil, log, service.RepositoryDiscoveryConfig{})
 	svc.SetWorktreeCleanup(authzDeleteCleanup{})
 	svc.SetTaskLifecycleCoordinator(repo)
 	o := &restartHTTPOrchestrator{repo: repo}

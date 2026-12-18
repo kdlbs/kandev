@@ -126,7 +126,7 @@ func lifecycleServices(t *testing.T, f fixture) (*service.Service, *service.Hand
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := service.NewService(service.Repos{Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo, ResourceCleanups: repo}, nil, log, service.RepositoryDiscoveryConfig{})
+	svc := service.NewService(service.Repos{Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo, GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo, WorkspaceFolders: repo, ResourceCleanups: repo}, nil, log, service.RepositoryDiscoveryConfig{})
 	t.Cleanup(func() {
 		if !t.Failed() {
 			return

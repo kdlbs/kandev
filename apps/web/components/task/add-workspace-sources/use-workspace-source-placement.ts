@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { previewTaskWorkspaceSources } from "@/lib/api/domains/kanban-api";
+import { workspaceSourceErrorMessage } from "@/lib/workspace-source-error-copy";
 import type {
   WorkspaceRepositoryPlacement,
   WorkspaceRepositoryPlacementPreview,
@@ -51,9 +52,10 @@ export function useWorkspaceSourcePlacement({ open, taskId, executorType, rows, 
         if (!cancelled) {
           setPreview(null);
           setPreviewError(
-            error instanceof Error
-              ? error.message
-              : t("task:workspaceSourcePlacementPreviewFailed"),
+            workspaceSourceErrorMessage(error) ??
+              (error instanceof Error
+                ? error.message
+                : t("task:workspaceSourcePlacementPreviewFailed")),
           );
         }
       });

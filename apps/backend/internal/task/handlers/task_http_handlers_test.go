@@ -112,6 +112,7 @@ func TestWorkspaceSourceHTTPStatusUsesTypedErrors(t *testing.T) {
 		want int
 	}{
 		{service.ErrInvalidWorkspaceSource, http.StatusBadRequest},
+		{service.ErrWorkspaceFolderManagedTaskRoot, http.StatusBadRequest},
 		{service.ErrWorkspaceSourceConflict, http.StatusConflict},
 		{service.ErrWorkspaceSourceActive, http.StatusConflict},
 		{service.ErrUnsupportedWorkspaceSource, http.StatusUnprocessableEntity},
@@ -123,6 +124,11 @@ func TestWorkspaceSourceHTTPStatusUsesTypedErrors(t *testing.T) {
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, workspaceSourceHTTPStatus(tt.err))
 	}
+}
+
+func TestWorkspaceFolderManagedTaskRootErrorUsesStableCode(t *testing.T) {
+	body := taskErrorBody(service.ErrWorkspaceFolderManagedTaskRoot)
+	assert.Equal(t, service.WorkspaceFolderManagedTaskRootErrorCode, body[errorDetailKeyErrorCode])
 }
 
 func TestWorkspaceSourceHTTPStatusMapsRepositoryNotFound(t *testing.T) {
