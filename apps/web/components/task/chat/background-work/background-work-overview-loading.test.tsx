@@ -1,7 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
-import { defaultFeaturesState } from "@/lib/state/slices/features/features-slice";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
 
@@ -52,9 +51,7 @@ function workload(workId: string, state: WorkloadRunObservation["state"]): Workl
 
 function renderPanel() {
   return render(
-    <StateProvider
-      initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-    >
+    <StateProvider>
       <BackgroundWorkPanel panelId="background-work" params={{ sessionId: SESSION_ID }} />
     </StateProvider>,
   );

@@ -226,6 +226,10 @@ Wave 7 (user-authorized PR review remediation):
 - [x] [Task 11: Complete definition setup inputs](task-11-complete-setup-inputs.md)
 - [x] [Task 12: Carry resolution decisions to attachment evidence](task-12-resolution-evidence.md)
 
+Wave 10:
+
+- [x] [Task 13: Start the package binary for Registry npm entries](task-13-npm-package-binary.md)
+
 Delivery scope exception approved by the user: global-profile catalog navigation,
 management/usage clarity and neutral delivery presentation belong to unstarted
 follow-up `2adba1ca-619e-4bfc-b705-3bbc628df4dd` on the resumed machine. This delivery does not claim the

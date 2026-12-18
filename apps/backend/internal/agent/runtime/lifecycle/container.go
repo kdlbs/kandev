@@ -46,6 +46,7 @@ const (
 type ContainerConfig struct {
 	// CopilotNativeSessionEvents is the manager-resolved native-event opt-in.
 	CopilotNativeSessionEvents bool
+	SessionNotices             bool
 	// ProviderGatewayAuth authenticates the ACP agent against an
 	// OpenAI-compatible gateway right after initialize.
 	ProviderGatewayAuth         *acpprovider.GatewayAuth
@@ -99,6 +100,11 @@ type ContainerConfig struct {
 	ComparisonTargets           map[string]models.ComparisonTarget
 	DurableJournalHostPath      string
 	DurableJournalContainerPath string
+	DurableJournalInitialize    *bool
+	// JournalVolume is the daemon-local named volume mounted at
+	// durableJournalContainerRoot for new remote Docker owners.
+	JournalVolume                string
+	JournalVolumeRequireExisting bool
 	// StateLayout is the session's pinned native state layout. StateVolume is
 	// the daemon-owned volume mounted at the private session state root for
 	// durable_state_v1.
@@ -125,6 +131,14 @@ type ContainerConfig struct {
 }
 
 func boolPtr(v bool) *bool {
+	return &v
+}
+
+func cloneBoolPointer(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+	v := *value
 	return &v
 }
 
@@ -178,6 +192,7 @@ func buildContainerCreateInstanceRequest(
 		McpMode:                     config.McpMode,
 		PromptSuggestions:           config.PromptSuggestions,
 		CopilotNativeSessionEvents:  config.CopilotNativeSessionEvents,
+		SessionNotices:              config.SessionNotices,
 		McpProviders:                config.McpProviders,
 		McpProfile:                  config.McpProfile,
 		NamespacesMCPToolsByServer:  namespacesMCPToolsByServerFromAgent(config.AgentConfig),
@@ -195,6 +210,7 @@ func buildContainerCreateInstanceRequest(
 		ContributionDestinations:    config.ContributionDestinations,
 		ComparisonTargets:           config.ComparisonTargets,
 		DurableJournalPath:          config.DurableJournalContainerPath,
+		DurableJournalInitialize:    config.DurableJournalInitialize,
 		DeliveryStreamID:            config.DeliveryStreamID,
 		DeliveryIncarnationID:       config.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:   config.DeliveryHarnessGeneration,
@@ -656,6 +672,11 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 	cpuQuota := int64(rt.ResourceLimits.CPUCores * 100000) // Docker CPU quota
 
 	containerName := fmt.Sprintf("kandev-agent-%s", config.InstanceID[:8])
+	if config.JournalVolume != "" {
+		// Serialize replacements of a retained volume at the daemon. Two
+		// separate containers must not concurrently mount it for writing.
+		containerName = "kandev-agent-" + config.JournalVolume
+	}
 
 	// If a prepare script is provided, pass it as env var for the bootstrap to run
 	if config.PrepareScript != "" {
@@ -825,6 +846,9 @@ func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config Con
 			Target:   filepath.Dir(config.DurableJournalContainerPath),
 			ReadOnly: false,
 		})
+	}
+	if mount, ok := dockerJournalVolumeMount(config); ok {
+		mounts = append(mounts, mount)
 	}
 	if config.StateVolume != "" {
 		mounts = append(mounts, docker.MountConfig{

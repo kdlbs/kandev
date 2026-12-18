@@ -1,4 +1,5 @@
 "use client";
+import { ConfigurationManagementNotice } from "./configuration-management-notice";
 
 import { useRef, useState, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -24,7 +25,7 @@ import {
 } from "@kandev/ui/dropdown-menu";
 import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-actions";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { revealSecret } from "@/lib/api/domains/secrets-api";
+import { useSecretReveal } from "./use-secret-reveal";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { orgPolicyKeys } from "./secrets-org-fields";
 import { cn } from "@/lib/utils";
@@ -156,32 +157,8 @@ export function SecretListItemRow({
   useConfirmationBoundary(isDeleteConfirming, `${workspaceId}:${secret.id}`, () =>
     onDeleteCancel(),
   );
-  const [revealed, setRevealed] = useState(false);
-  const [revealedValue, setRevealedValue] = useState<string | null>(null);
-  const [revealing, setRevealing] = useState(false);
+  const reveal = useSecretReveal(secret.id, workspaceId);
   const deleteAnchorRef = useRef<HTMLButtonElement>(null);
-
-  /** Fetches and shows the secret value, or hides it when already revealed. */
-  const handleReveal = async () => {
-    if (revealed) {
-      setRevealed(false);
-      setRevealedValue(null);
-      return;
-    }
-    setRevealing(true);
-    try {
-      const resp = await revealSecret(secret.id, {
-        cache: "no-store",
-        ...(workspaceId ? { workspaceId } : {}),
-      });
-      setRevealedValue(resp.value);
-      setRevealed(true);
-    } catch {
-      // ignore
-    } finally {
-      setRevealing(false);
-    }
-  };
 
   return (
     <div
@@ -198,21 +175,24 @@ export function SecretListItemRow({
           onDeleteConfirm={onDeleteConfirm}
           onCopyMove={onCopyMove}
           onViewUsage={onViewUsage}
-          onReveal={handleReveal}
+          onReveal={reveal.toggle}
           isBusy={isBusy}
           showCreate={showCreate}
           isDeleteConfirming={isDeleteConfirming}
           isDeleteLoading={isDeleteLoading}
           isDeleteBlocked={isDeleteBlocked}
           isFinePointer={isMobile || isFinePointer}
-          revealed={revealed}
-          revealing={revealing}
+          revealed={reveal.revealed}
+          revealing={reveal.busy}
           deleteAnchorRef={deleteAnchorRef}
         />
       </div>
-      {revealed && revealedValue !== null && (
+      {secret.owner_kind === "workspace" && (
+        <ConfigurationManagementNotice teamManaged={secret.team_managed} />
+      )}
+      {reveal.value !== null && (
         <div className="text-xs font-mono bg-muted/50 rounded px-2 py-1 break-all">
-          {revealedValue}
+          {reveal.value}
         </div>
       )}
     </div>

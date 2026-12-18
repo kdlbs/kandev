@@ -6,6 +6,7 @@ import {
   type TableProps,
   type ChartProps,
 } from "./catalog";
+import { isCanonicalSandboxUri } from "./sandbox-uri";
 
 const elementId = z
   .string()
@@ -41,7 +42,7 @@ export function withinPayloadBound(value: unknown): boolean {
 export function isWorkspaceRelativePath(value: string): boolean {
   if (value.trim() === "" || value.includes("\0")) return false;
   const normalized = value.replaceAll("\\", "/");
-  if (normalized.startsWith("/") || /:\/\/|^data:|^[a-z]:/i.test(normalized)) return false;
+  if (normalized.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(normalized)) return false;
   return (
     !normalized.split("/").includes("..") &&
     normalized.split("/").some((part) => part !== "" && part !== ".")
@@ -51,7 +52,14 @@ export function isWorkspaceRelativePath(value: string): boolean {
 function validContent(element: CompositionElement): boolean {
   const parsed = componentProps[element.type].safeParse(element.props);
   if (!parsed.success) return false;
-  if (element.type === "FilePreview") return isWorkspaceRelativePath(element.props.path as string);
+  if (element.type === "FilePreview") {
+    if (!isWorkspaceRelativePath(element.props.path as string)) return false;
+    const sandboxUri = element.props.sandboxUri;
+    return (
+      sandboxUri === undefined ||
+      (typeof sandboxUri === "string" && isCanonicalSandboxUri(sandboxUri))
+    );
+  }
   if (element.type === "Table") {
     const table = element.props as TableProps;
     if (new Set(table.columns.map((column) => column.key)).size !== table.columns.length)

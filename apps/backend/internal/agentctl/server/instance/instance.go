@@ -214,6 +214,7 @@ type CreateRequest struct {
 	// CopilotNativeSessionEvents asks Copilot for its opt-in native compaction
 	// and attributed usage notifications. Older agentctl builds ignore it.
 	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
+	SessionNotices             bool `json:"session_notices,omitempty"`
 
 	// AssumeMcpSse overrides MCP capability filtering to assume SSE support.
 	AssumeMcpSse bool `json:"assume_mcp_sse,omitempty"`
@@ -285,6 +286,7 @@ type CreateRequest struct {
 	WorkspaceExcludedRoots    []string                                  `json:"workspace_excluded_roots,omitempty"`
 	TaskWorkspaceRoot         string                                    `json:"task_workspace_root,omitempty"`
 	DurableJournalPath        string                                    `json:"durable_journal_path,omitempty"`
+	DurableJournalInitialize  *bool                                     `json:"durable_journal_initialize,omitempty"`
 	DeliveryStreamID          string                                    `json:"delivery_stream_id,omitempty"`
 	DeliveryIncarnationID     string                                    `json:"delivery_incarnation_id,omitempty"`
 	DeliveryHarnessGeneration uint64                                    `json:"delivery_harness_generation,omitempty"`

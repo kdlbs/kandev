@@ -37,6 +37,7 @@ type PullRequestInput struct {
 	Owner                    string
 	Repo                     string
 	State                    string
+	IsDraft                  *bool
 	Number                   int
 	URL                      string
 	ReviewState              string
@@ -44,12 +45,15 @@ type PullRequestInput struct {
 	CheckDisplayState        string
 	CheckDisplayHeadSHA      string
 	CheckDisplayObserved     bool
+	CheckDisplayActive       bool
 	MergeableState           string
 	HasMergeConflicts        *bool
 	MergeQueueState          string
 	UnresolvedReviewCount    int
+	ReviewCount              int
 	PendingReviewCount       int
 	RequiredReviews          int
+	RequiredReviewsUnmet     *bool
 	ChecksTotal              int
 	ChecksPassing            int
 	AutoFixEnabled           bool

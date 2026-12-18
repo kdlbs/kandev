@@ -109,7 +109,9 @@ test.describe("Cross-workflow task move from home", () => {
         await expect(testPage.getByRole("menuitem", { name: label })).toBeVisible();
       }
       await testPage.keyboard.press("Escape");
+      await expect(kanban.contextChangeWorkflow()).toBeHidden();
       await testPage.keyboard.press("Escape");
+      await expect(kanban.contextMoveTo()).toBeHidden();
     }
     await kanban.sendTaskToWorkflowFromActions(task.id, targetWorkflow.id, targetStep.id);
 

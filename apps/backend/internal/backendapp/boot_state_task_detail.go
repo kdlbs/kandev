@@ -87,6 +87,17 @@ func (b bootStateBuilder) taskDetailSidebarTaskPage(
 		return nil
 	}
 	dtos := b.taskDTOsWithSessionInfo(ctx, page.Tasks)
+	if b.taskSummary {
+		projected := make([]taskdto.TaskDTO, 0, len(dtos))
+		for _, dto := range dtos {
+			if dto.ID == task.ID {
+				projected = append(projected, dto)
+				continue
+			}
+			projected = append(projected, taskdto.ProjectTaskListSummary(dto))
+		}
+		dtos = projected
+	}
 	tasksByID := make(map[string]*taskdto.TaskDTO, len(dtos))
 	for index := range dtos {
 		tasksByID[dtos[index].ID] = &dtos[index]
@@ -245,6 +256,9 @@ func resolveTaskDetailSessionID(task *taskmodels.Task, sessions []*taskmodels.Ta
 	}
 	for _, session := range sessions {
 		if session != nil && session.TaskID == task.ID && session.IsPrimary {
+			if session.DefaultSessionID != "" {
+				return session.DefaultSessionID
+			}
 			return session.ID
 		}
 	}
@@ -455,6 +469,7 @@ type bootSessionRuntimeProvider interface {
 	taskdto.ForegroundActivityProvider
 	taskdto.CancellationPendingProvider
 	taskdto.RuntimeStorageHealthProvider
+	taskdto.RecoverySummaryProvider
 	taskdto.ParkedProvider
 }
 
@@ -487,6 +502,7 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 		if session == nil {
 			continue
 		}
+		destination := session.DefaultSessionID
 		isActive := session.ID == activeSessionID
 		if isActive && activeSession != nil {
 			session = activeSession
@@ -494,9 +510,11 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 		summaryDTO := taskdto.FromTaskSessionSummary(session)
 		var item any
 		if isActive {
-			item = b.taskDetailActiveSessionDTO(ctx, session, pendingActionsBySession, projections)
+			full := b.taskDetailActiveSessionDTO(ctx, session, pendingActionsBySession, projections)
+			full.DefaultSessionID = destination
+			item = full
 		} else {
-			enrichBootSessionRuntime(&summaryDTO, projections)
+			enrichBootSessionRuntime(ctx, &summaryDTO, projections)
 			summaryDTO.PendingAction = bootPendingActionPtr(&session.ID, pendingActionsBySession)
 			item = summaryDTO
 		}
@@ -537,9 +555,14 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 	}
 }
 
-func enrichBootSessionRuntime(summary *taskdto.TaskSessionSummaryDTO, projections bootSessionRuntimeProvider) {
+func enrichBootSessionRuntime(
+	ctx context.Context,
+	summary *taskdto.TaskSessionSummaryDTO,
+	projections bootSessionRuntimeProvider,
+) {
 	taskdto.EnrichForegroundActivitySummary(summary, projections)
 	taskdto.EnrichCancellationPendingSummary(summary, projections)
+	taskdto.EnrichRecoverySummarySummary(ctx, summary, projections)
 	taskdto.EnrichParkedProjectionSummary(summary, projections)
 }
 
@@ -588,6 +611,14 @@ func agentProfileOptionStates(agents []agentsettingsdto.AgentDTO) []map[string]a
 func (b bootStateBuilder) taskDetailActiveSessionDTO(ctx context.Context, session *taskmodels.TaskSession, pending map[string]taskmodels.TaskPendingAction, projections bootSessionRuntimeProvider) taskdto.TaskSessionDTO {
 	fullDTO := taskdto.FromTaskSession(session)
 	b.enrichSessionRecoveryBlocks(ctx, &fullDTO, session)
+	if b.p.taskRepo != nil {
+		notices, err := b.p.taskRepo.ListTaskSessionNotices(ctx, session.ID)
+		if err != nil {
+			b.logBootError("get task detail session notices", err)
+		} else {
+			fullDTO.SessionNotices = notices
+		}
+	}
 	if session.TaskEnvironmentID != "" {
 		operation, runnerLive, err := b.p.taskSvc.WorkspaceRecoveryProjection(ctx, session.TaskEnvironmentID)
 		if err != nil {
@@ -599,6 +630,7 @@ func (b bootStateBuilder) taskDetailActiveSessionDTO(ctx context.Context, sessio
 	taskdto.EnrichForegroundActivity(&fullDTO, projections)
 	taskdto.EnrichCancellationPending(&fullDTO, projections)
 	taskdto.EnrichRuntimeStorageHealth(&fullDTO, projections)
+	taskdto.EnrichRecoverySummary(ctx, &fullDTO, projections)
 	taskdto.EnrichParkedProjection(&fullDTO, projections)
 	fullDTO.PendingAction = bootPendingActionPtr(&session.ID, pending)
 	return fullDTO

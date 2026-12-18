@@ -234,6 +234,7 @@ test("release notes stay reachable and readable after being seen with notificati
     await notes.click();
     const dialog = testPage.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "View commits" }).first().click();
     await expect(dialog.locator(".markdown-body").first()).toContainText(/\S.{20}/);
     await testPage.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -379,6 +380,8 @@ test("a narrow fine-pointer window retains the complete phone menu", async ({
     await page.goto(`${backend.baseUrl}/tasks`);
     await page.getByTestId("app-nav-trigger").click();
     const menu = page.getByTestId("app-nav-sheet");
+    const tasksToggle = menu.getByTestId("mobile-navigation-tasks-toggle");
+    if ((await tasksToggle.getAttribute("aria-expanded")) !== "true") await tasksToggle.click();
     await expectTouchControl(menu.getByTestId("mobile-new-task-button"));
     await expectTouchControl(menu.getByTestId("sidebar-group-header").first());
     const action = menu

@@ -542,7 +542,9 @@ func (h *Hub) sendToClients(data []byte, clients []*Client, action string) int {
 				zap.String("client_id", client.ID),
 				zap.String("action", action))
 		} else {
-			h.logger.Warn("Client send buffer full, dropping message",
+			// The scheduler owns drop and close warnings; this path also covers
+			// closed clients that have not been unregistered yet.
+			h.logger.Debug("Notification not queued for client",
 				zap.String("client_id", client.ID),
 				zap.String("action", action))
 		}

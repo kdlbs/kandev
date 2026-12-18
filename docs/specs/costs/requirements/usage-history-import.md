@@ -94,7 +94,10 @@ The costs system owns this contract because it owns which sessions may contribut
 - **AC-COSTS-USAGE-IMPORT-005.4:** When a user opens cost details for an eligible existing session with collection disabled, the composer shall show live cost as it did before retained usage.
 - **AC-COSTS-USAGE-IMPORT-005.5:** When a user opens cost details for an ineligible session, the composer shall state that its cost cannot be attributed safely, and it shall not ask the user to upgrade Kandev.
 - **AC-COSTS-USAGE-IMPORT-005.6:** When a Host read fails transiently during collection, that pass shall stop without losing saved work, and the next pass shall retry.
-- **AC-COSTS-USAGE-IMPORT-005.7:** When the Host's retained usage API is unavailable, the composer and settings card shall say that retained usage is unavailable and name both remedies: updating Kandev and turning on the usage history toggle. They shall not name only an upgrade.
+- **AC-COSTS-USAGE-IMPORT-005.7:** Compatibility guidance in the import settings card shall name both prerequisites for retained usage: a compatible Kandev version and the Usage history toggle. The composer shall show this guidance only if its Host also lacks live cost support.
+- **AC-COSTS-USAGE-IMPORT-005.8:** With Usage history off, users shall see live estimated cost and token totals for an eligible local session and be able to refresh them from the desktop and phone composer. This applies with Collect statistics on or off.
+- **AC-COSTS-USAGE-IMPORT-005.9:** With Usage history off, only an authenticated viewer of the current session shall receive live cost for a transcript attributable to that session. A forked or transferred session, or a transcript with known cross-scope use or erasure, shall show the existing safe-attribution state.
+- **AC-COSTS-USAGE-IMPORT-005.10:** With Usage history off, live cost shall leave saved usage intact. Saved usage, background collection, and historical import shall remain unavailable, including when a previously enabled collector or interrupted import exists.
 
 ## Out of scope
 
@@ -107,4 +110,5 @@ The costs system owns this contract because it owns which sessions may contribut
 ## Implementation Plans
 
 - [Usage History Import package](../../../plans/usage-history-import/plan.md)
+- [Live Session Cost with Usage History off](../../../plans/session-cost-live-without-history/plan.md)
 - [System design](../system-design/usage-history-import.md)

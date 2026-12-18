@@ -8,6 +8,16 @@ not add browser APIs or grants. See the
 [remote executor provider contract](GRPC-CONTRACT.md#remote-executor-providers)
 and [manifest declarations](../../public/plugins-manifest.md#remote-executor-providers).
 
+The optional additive `ExecutorJournalStorage` capability on
+`ExecutorResourceDescriptor` declares retained journal support. Version 1
+requires a private clean absolute `root` outside `/workspace`, a
+`resource_identity` equal to the retained `resource_handle`, and
+`lifetime: "resource"`. Omitted or unrecognized support leaves limited recovery
+without failing the launch. Unsafe roots and foreign identities reject the
+launch. Recovery requiring the recorded journal rejects a missing capability or
+changed binding. The host derives and records the owner-scoped journal path;
+providers must not expose the root or journal contents to browser surfaces.
+
 ## Loading model
 
 1. Backend boot payload gains `plugins: ActivePlugin[]` where
@@ -575,6 +585,19 @@ Plugins must use these host instances — bundling copies of anything
 Radix/portal/context-based would split React context across instances and
 break refs/`asChild`. Pure-React libs (e.g. `@tabler/icons-react`) bundle
 fine.
+
+### Repository provider readiness
+
+The native repository picker calls `getAvailability` before it calls
+`listRepositories`. The callback is scoped to one workspace and must not
+return credentials. Set `configured: true` only when the workspace has the
+provider settings it needs, `enabled: true` only when the workspace toggle
+permits browsing, and `tested: true` only after a current provider-side
+connection check succeeds. The host evaluates readiness separately for each
+workspace and refresh. It does not infer readiness from registration,
+declared action keys, or a successful or empty repository list. A registration
+without this callback remains valid for existing URL and task consumers but
+has no native browse tab.
 
 ### First-use repository inspection action
 
@@ -1544,10 +1567,22 @@ interface IntegrationSettingsActionProps {
 // /settings/workspaces/{workspaceId}/integrations/{id}. IDs are URL-safe, cannot
 // shadow first-party integrations, and have one active owner; unload revokes them.
 
+interface RepositoryProviderAvailability {
+  configured: boolean;
+  enabled: boolean;
+  tested: boolean;
+}
+
 interface RepositoryProviderRegistration {
   id: string;
   label: string;
   icon?: PluginIcon;
+  // Optional credential-free, workspace-scoped readiness check. All three
+  // values must be true before the host displays this provider for browsing.
+  getAvailability?(context: {
+    workspaceId: string;
+    signal: AbortSignal;
+  }): Promise<RepositoryProviderAvailability>;
   listRepositories(context: {
     workspaceId: string;
     /** Optional server-side search text. */

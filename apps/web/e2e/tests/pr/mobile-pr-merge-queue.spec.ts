@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow, requireBox } from "../../helpers/layout-assertions";
@@ -58,7 +59,7 @@ test("adds a GitHub PR to the merge queue from mobile Review", async ({
   await session.waitForLoad();
   await testPage.reload();
   await session.waitForLoad();
-  await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Review");
 
   const panel = testPage.getByTestId("mobile-review-panel");
   await apiClient.mockGitHubAssociateTaskPR({
@@ -177,7 +178,7 @@ test("surfaces queued PR metadata in the mobile drawer and Review", async ({
     caption: "Mobile pull request queue status in the touch drawer",
   });
   await session.prStatusChipDrawerClose().tap();
-  await testPage.getByRole("button", { name: "Review", exact: true }).tap();
+  await switchMobileTaskView(testPage, "Review");
 
   const panel = testPage.getByTestId("mobile-review-panel");
   await apiClient.mockGitHubAssociateTaskPR({

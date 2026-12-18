@@ -441,7 +441,7 @@ describe("AgentRuntimeUpdateManager preview recovery", () => {
     const retryButton = await screen.findByTestId("runtime-batch-retry-failed");
     retry = true;
     fireEvent.click(retryButton);
-    const retryPreview = await screen.findByTestId("runtime-bulk-retry-preview");
+    const retryPreview = await screen.findByTestId("runtime-preview-retry-claude-acp");
     await waitFor(() =>
       expect((screen.getByTestId(BULK_APPROVE) as HTMLButtonElement).disabled).toBe(true),
     );

@@ -28,6 +28,7 @@ import {
   revokePluginIdentityLink,
 } from "./plugins-api";
 import { ApiError } from "../client";
+import { subscribeIntegrationAvailability } from "@/lib/integrations/integration-availability-events";
 
 type FetchInput = Parameters<typeof fetch>[0];
 type FetchInit = Parameters<typeof fetch>[1];
@@ -180,7 +181,6 @@ function plugin(overrides: Partial<Record<string, unknown>> = {}) {
     capabilities: {},
     status: "registered",
     install_path: "/home/user/.kandev/plugins/acme-tools/1.0.0",
-    signed: true,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
     ...overrides,
@@ -381,6 +381,17 @@ describe("updatePluginConfig", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ config: { apiKey: "x" } });
     expect(result).toEqual({ updated: true });
   });
+
+  it("invalidates repository-provider readiness after saving configuration", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ updated: true }));
+    const onAvailabilityInvalidated = vi.fn();
+    const unsubscribe = subscribeIntegrationAvailability(onAvailabilityInvalidated);
+
+    await updatePluginConfig(PLUGIN_ID, { apiKey: "x" });
+
+    unsubscribe();
+    expect(onAvailabilityInvalidated).toHaveBeenCalledOnce();
+  });
 });
 
 describe("enablePlugin / disablePlugin / uninstallPlugin", () => {
@@ -535,7 +546,6 @@ describe("plugin repository transport policy", () => {
       capabilities: {},
       status: "active",
       install_path: "/tmp/plugin",
-      signed: true,
       installed_at: "2026-01-01T00:00:00Z",
       restart_count: 0,
       allow_insecure_http: true,

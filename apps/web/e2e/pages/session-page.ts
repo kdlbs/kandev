@@ -53,7 +53,7 @@ export class SessionPage {
     return this.page.getByTestId("mobile-task-picker-trigger");
   }
   get mobilePanels() {
-    return this.page.getByTestId("mobile-session-nav-panels");
+    return this.page.getByTestId("mobile-task-views-trigger");
   }
   get mobilePortForwardingOpen() {
     return this.page.getByTestId("mobile-port-forwarding-open");
@@ -802,11 +802,20 @@ export class SessionPage {
       await expect(discardCheckbox).toHaveCount(0);
     }
     await expect(confirmButton).toBeEnabled();
+    const deletion =
+      options.waitForCompletion === false
+        ? null
+        : this.page.waitForResponse(
+            (response) =>
+              response.request().method() === "DELETE" &&
+              /\/api\/v1\/tasks\/[^/]+$/.test(new URL(response.url()).pathname),
+            { timeout: 15_000 },
+          );
     await confirmButton.click();
-    if (options.waitForCompletion !== false) {
-      await expect(
-        this.page.getByTestId("toast-message").filter({ hasText: "Deleted 1 task." }),
-      ).toBeVisible({ timeout: 15_000 });
+    if (deletion) {
+      const response = await deletion;
+      expect(response.ok()).toBe(true);
+      await expect(this.sidebarTaskItem(title)).toHaveCount(0, { timeout: 15_000 });
     }
   }
 
@@ -865,6 +874,11 @@ export class SessionPage {
     return this.page.getByTestId("pr-topbar-button");
   }
 
+  /** Sidebar PR status glyph for this task. */
+  prTaskIcon(taskId: string): Locator {
+    return this.page.getByTestId("app-sidebar").getByTestId(`pr-task-icon-${taskId}`);
+  }
+
   /** PR detail panel content when a linked GitHub pull request is selected. */
   prDetailPanel(): Locator {
     return this.page.getByTestId("pr-detail-panel");
@@ -918,6 +932,11 @@ export class SessionPage {
   /** PRCIPopover body when rendered inside the mobile chip drawer. */
   prStatusChipPopoverInner(): Locator {
     return this.prStatusChipDrawer().getByTestId("pr-topbar-popover-inner");
+  }
+
+  /** Open-PR link in the mobile chip drawer header. */
+  prStatusChipDrawerPRLink(): Locator {
+    return this.prStatusChipDrawer().getByTestId("pr-popover-pr-link");
   }
 
   /** Tap the chip and wait for the mobile drawer to be visible. */
@@ -974,18 +993,26 @@ export class SessionPage {
 
   /** Multi-PR aggregate popover content (segmented tabs + selected PR's CI). */
   prTopbarPopoverAggregate(): Locator {
-    return this.page.getByTestId("pr-multi-popover");
+    return this.page.locator("[data-testid='pr-multi-popover']:visible").last();
   }
 
-  /** A single PR tab inside the multi-PR aggregate popover, by owner + repo + PR number. */
+  /** Tabs container inside the currently visible multi-PR popover. */
+  prMultiPopoverTabs(): Locator {
+    return this.prTopbarPopoverAggregate().getByTestId("pr-multi-popover-tabs");
+  }
+
+  /** A PR tab inside the visible multi-PR popover, by owner + repo + number. */
   prMultiPopoverTab(owner: string, repo: string, prNumber: number): Locator {
-    return this.page.getByTestId(`pr-popover-tab-${owner}-${repo}-${prNumber}`);
+    return this.prTopbarPopoverAggregate().getByTestId(
+      `pr-popover-tab-${owner}-${repo}-${prNumber}`,
+    );
   }
 
-  /** Unlink control for one PR association in the multi-PR popover. */
+  /** Header unlink control for the selected PR in the multi-PR popover. */
   prMultiPopoverRemove(owner: string, repo: string, prNumber: number): Locator {
-    const activePopover = this.page.locator("[data-testid='pr-multi-popover']:visible").last();
-    return activePopover.getByTestId(`pr-popover-remove-${owner}-${repo}-${prNumber}`);
+    return this.prTopbarPopoverAggregate().getByTestId(
+      `pr-popover-remove-${owner}-${repo}-${prNumber}`,
+    );
   }
 
   /**
@@ -1435,7 +1462,15 @@ export class SessionPage {
    * than a real bug.
    */
   async togglePlanMode() {
-    const btn = this.activeChat().getByTestId("plan-mode-toggle-button");
+    const chat = this.activeChat();
+    const more = chat.getByTestId("phone-composer-more");
+    const inline = chat.getByTestId("plan-mode-toggle-button");
+    await expect(more.or(inline)).toBeVisible({ timeout: 10000 });
+    const phone = await more.isVisible();
+    if (phone) await more.click();
+    const btn = phone
+      ? this.page.getByRole("dialog").getByTestId("plan-mode-toggle-button")
+      : inline;
     await expect(btn).toBeVisible({ timeout: 10_000 });
     await expect(btn).toHaveAttribute("data-plan-available", "true", { timeout: 10_000 });
     await btn.click();

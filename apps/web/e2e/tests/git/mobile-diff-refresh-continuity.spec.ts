@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect, resetSeedRepositoryCheckout } from "../../fixtures/test-base";
 import {
   createStandardProfile,
@@ -130,7 +131,7 @@ test.describe("phone Git diff refresh continuity", () => {
         const priorFreshResponses = bridge.responseCount("fresh");
         const session = await openTaskSession(testPage, title);
         await expect(session.agentStatus()).toBeVisible({ timeout: 30_000 });
-        await testPage.getByRole("button", { name: /Changes$/ }).tap();
+        await switchMobileTaskView(testPage, /Changes$/);
         const changes = testPage.getByTestId("mobile-changes-panel");
         await expect(changes).toBeVisible({ timeout: 30_000 });
         const targetRow = changes.getByTestId(`file-row-${TARGET_PATH}`);

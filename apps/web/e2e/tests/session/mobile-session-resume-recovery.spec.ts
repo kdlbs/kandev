@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so this runs on the mobile-chrome project.
 import { test, expect } from "../../fixtures/test-base";
 import fs from "node:fs";
@@ -19,10 +20,11 @@ import {
   waitForSessionReady,
 } from "../../helpers/session-resume-prompt-queue";
 import {
+  capturedSessionRecoveryResponseType,
+  captureSessionRecoveryMessages,
   cleanupManagedCloneRelocationFixture,
   countSimpleMockResponses,
   readPrivateManagedCloneRecoveryArtifacts,
-  readManagedCloneRecoveryConsumers,
   removeRecoveryBranch,
   waitForStoppedRecoveryRuntime,
   seedManagedCloneRelocationFixture,
@@ -449,6 +451,7 @@ test.describe("mobile: dirty managed clone relocation", () => {
   }) => {
     test.setTimeout(180_000);
 
+    const { requestIds, responses } = captureSessionRecoveryMessages(testPage);
     const fixture = await seedManagedCloneRelocationFixture(
       testPage,
       apiClient,
@@ -476,6 +479,7 @@ test.describe("mobile: dirty managed clone relocation", () => {
       message: "Waiting for the mobile managed clone relocation session to stop",
       timeout: 30_000,
     });
+    await waitForStoppedRecoveryRuntime(apiClient, backend.tmpDir, fixture);
     await fixture.session.recoveryResumeButton().click();
 
     const recoveryWarning = testPage
@@ -489,34 +493,20 @@ test.describe("mobile: dirty managed clone relocation", () => {
       .getByRole("button", { name: "Move files and resume", exact: true });
     await expect(relocate).toBeVisible({ timeout: 30_000 });
     await expect
-      .poll(
-        async () => {
-          const status = await apiClient.wsRequest<{
-            is_agent_running: boolean;
-          }>("task.session.status", { task_id: fixture.task.id, session_id: sessionId });
-          return status.is_agent_running;
-        },
-        {
-          timeout: 30_000,
-          intervals: [250, 500, 1_000],
-          message: "Waiting for the mobile stopped session runtime to exit",
-        },
-      )
-      .toBe(false);
-    await expect
-      .poll(() => readManagedCloneRecoveryConsumers(backend.tmpDir, fixture.environment.id), {
-        timeout: 30_000,
-        intervals: [250, 500, 1_000],
-        message: "Waiting for the mobile stopped resumable runtime to settle durably",
-      })
-      .toEqual([{ sessionId, state: "CANCELLED", runtimeStatus: "stopped" }]);
+      .poll(() => capturedSessionRecoveryResponseType(requestIds, responses, "resume"))
+      .toBe("error");
+    await waitForStoppedRecoveryRuntime(apiClient, backend.tmpDir, fixture);
+    // Verify that the repair survives a reload before confirming it by touch.
+    await testPage.reload();
+    await fixture.session.waitForLoad();
+    await expect(recoveryWarning).toBeVisible({ timeout: 30_000 });
+    await waitForFiniteAnimations(testPage.locator("body"));
     await expect(relocate).toBeInViewport();
     expect((await relocate.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(testPage.getByTestId("recovery-resume-button")).toHaveCount(0);
     await expect(testPage.getByTestId("recovery-fresh-button")).toHaveCount(0);
     await expect(testPage.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
     if (prCapture.capturing) {
-      await waitForFiniteAnimations(testPage.locator("body"));
       await prCapture.screenshot("managed-clone-relocation-card-phone", {
         caption: "The phone recovery card keeps the repair action reachable.",
       });
@@ -607,7 +597,7 @@ test.describe("mobile: dirty managed clone relocation", () => {
     await expect(
       fixture.session.activeChat().getByText("simple mock response", { exact: false }).last(),
     ).toBeVisible({ timeout: 30_000 });
-    await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    await switchMobileTaskView(testPage, "Files");
     const expectedFilesPath = relocatedPath!.replace(/^\/(?:Users|home)\/[^/]+\//, "~/");
     await expect(fixture.session.files.getByTestId("file-browser-workspace-path")).toHaveText(
       expectedFilesPath,

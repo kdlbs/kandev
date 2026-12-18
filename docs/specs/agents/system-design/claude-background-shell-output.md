@@ -37,8 +37,9 @@ sentence, and Kandev already receives it as the normalized shell output:
   moved to the background (ID: <id>). Output is being written to: <path>`.
 
 Official `@agentclientprotocol/claude-agent-acp` 0.109.0 streams this file only
-to ACP v2 clients (`background-output.js`) or AIR `asyncTasks` clients. Kandev
-is an ACP v1, non-AIR client, so the bridge never forwards it. The rejected
+to ACP v2 clients (`background-output.js`) or AIR `asyncTasks` clients. The
+[goal extension](goal-visibility.md#current-bridge-negotiation) leaves
+`asyncTasks` disabled on v1, so that path still needs the file reader. The rejected
 [async-task decision](../../../decisions/2026-11-01-claude-async-task-lifecycle-capability.md)
 still applies. The bridge's own `asyncTaskOutputFilePath` extracts the path from
 the same Bash result text, so this design uses no less stable evidence than the

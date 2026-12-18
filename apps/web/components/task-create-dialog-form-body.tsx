@@ -21,6 +21,7 @@ import { RUNNER_INELIGIBLE_REASON_KEYS } from "@/components/task-create-dialog-h
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { useTranslation } from "react-i18next";
 import type { ComboboxOption } from "@/components/combobox";
+import { ExecutorRecoveryEstimate } from "@/components/executor-recovery-estimate";
 
 type SelectorOption = {
   value: string;
@@ -288,6 +289,9 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
   const { executorProfileOptions, executorProfileId, onExecutorProfileChange, executorsLoading } =
     props;
   const { ExecutorProfileSelectorComponent, runnerEditable, runnerIneligibleReason } = props;
+  const selectedOption = executorProfileOptions.find(
+    (option) => option.value === executorProfileId,
+  );
 
   // Branch + repo selection (and the FreshBranchToggle, which is per-task
   // branch strategy) live in the chip row above the description; this row
@@ -297,14 +301,19 @@ export const CreateEditSelectors = memo(function CreateEditSelectors(
       <div className="min-w-0">{showAgentColumn && <AgentColumn {...props} />}</div>
       <div className="min-w-0">
         {runnerEditable ? (
-          <ExecutorProfileSelectorComponent
-            options={executorProfileOptions}
-            value={executorProfileId}
-            onValueChange={onExecutorProfileChange}
-            placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
-            disabled={executorsLoading}
-            popoverPortal
-          />
+          <>
+            <ExecutorProfileSelectorComponent
+              options={executorProfileOptions}
+              value={executorProfileId}
+              onValueChange={onExecutorProfileChange}
+              placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
+              disabled={executorsLoading}
+              popoverPortal
+            />
+            {selectedOption?.recoveryEstimate && (
+              <ExecutorRecoveryEstimate estimate={selectedOption.recoveryEstimate} />
+            )}
+          </>
         ) : (
           <RunnerIneligibleNote reason={runnerIneligibleReason} />
         )}
@@ -357,6 +366,9 @@ export const SessionSelectors = memo(function SessionSelectors({
   ExecutorProfileSelectorComponent,
 }: SessionSelectorsProps) {
   const { t } = useTranslation();
+  const selectedOption = executorProfileOptions.find(
+    (option) => option.value === executorProfileId,
+  );
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
       <AgentSelectorComponent
@@ -369,14 +381,19 @@ export const SessionSelectors = memo(function SessionSelectors({
         disabled={agentProfilesLoading || isCreatingSession}
         popoverPortal
       />
-      <ExecutorProfileSelectorComponent
-        options={executorProfileOptions}
-        value={executorProfileId}
-        onValueChange={onExecutorProfileChange}
-        placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
-        disabled={executorsLoading || isCreatingSession}
-        popoverPortal
-      />
+      <div className="min-w-0">
+        <ExecutorProfileSelectorComponent
+          options={executorProfileOptions}
+          value={executorProfileId}
+          onValueChange={onExecutorProfileChange}
+          placeholder={executorsLoading ? t("task:loadingProfiles") : t("task:selectProfile")}
+          disabled={executorsLoading || isCreatingSession}
+          popoverPortal
+        />
+        {selectedOption?.recoveryEstimate && (
+          <ExecutorRecoveryEstimate estimate={selectedOption.recoveryEstimate} />
+        )}
+      </div>
     </div>
   );
 });
@@ -489,6 +506,8 @@ export type DialogPromptSectionProps = {
   isSessionMode: boolean;
   promptReferencesEnabled?: boolean;
   isTaskStarted: boolean;
+  /** Keep the description read-only until canonical edit hydration resolves. */
+  descriptionDisabled?: boolean;
   initialDescription: string;
   fs: DialogFormState;
   onPendingAttachmentUploadsChange?: (pending: boolean) => void;
@@ -527,10 +546,12 @@ function importBindings<T>(
   return { workspaceId, disabled: false, onImport };
 }
 
+// eslint-disable-next-line complexity -- hydration lock and import bindings share one prompt section.
 export function DialogPromptSection({
   isSessionMode,
   promptReferencesEnabled = false,
   isTaskStarted,
+  descriptionDisabled = false,
   initialDescription,
   fs,
   onPendingAttachmentUploadsChange,
@@ -563,7 +584,7 @@ export function DialogPromptSection({
         onPendingAttachmentUploadsChange={onPendingAttachmentUploadsChange}
         onKeyDown={handleKeyDown}
         descriptionValueRef={fs.descriptionInputRef}
-        disabled={isTaskStarted}
+        disabled={isTaskStarted || descriptionDisabled}
         placeholder={descriptionPlaceholder}
         onEnhancePrompt={enhance?.onEnhance}
         isEnhancingPrompt={enhance?.isLoading}

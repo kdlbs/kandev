@@ -13,17 +13,18 @@ func TestProfileContractConversionsPreserveExplicitValues(t *testing.T) {
 	cursorMCPAuthEnabled := false
 	flags := []dto.CLIFlagDTO{}
 	request := dto.ProfileUpdateRequest{
-		ID:                   "profile-1",
-		Model:                &model,
-		AutoApprove:          &autoApprove,
-		CursorMCPAuthEnabled: &cursorMCPAuthEnabled,
-		CLIFlags:             &flags,
-		Force:                true,
+		ID:                            "profile-1",
+		Model:                         &model,
+		AutoApprove:                   &autoApprove,
+		CursorMCPAuthEnabled:          &cursorMCPAuthEnabled,
+		CLIFlags:                      &flags,
+		Force:                         true,
+		RemovedWorkspaceSecretSlotIDs: []string{"removed-slot"},
 	}
 	converted := UpdateProfileRequestFromDTO(request)
 	if converted.ID != request.ID || converted.Model == nil || *converted.Model != "" ||
 		converted.AutoApprove == nil || *converted.AutoApprove || converted.CursorMCPAuthEnabled == nil || *converted.CursorMCPAuthEnabled || converted.CLIFlags == nil ||
-		len(*converted.CLIFlags) != 0 || !converted.Force {
+		len(*converted.CLIFlags) != 0 || !converted.Force || len(converted.RemovedWorkspaceSecretSlotIDs) != 1 || converted.RemovedWorkspaceSecretSlotIDs[0] != "removed-slot" {
 		t.Fatalf("converted update = %#v, explicit values were not preserved", converted)
 	}
 }

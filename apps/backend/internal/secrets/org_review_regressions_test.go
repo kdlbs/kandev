@@ -76,11 +76,11 @@ func TestOrgReviewPostgresWorkspaceDeletionSurvivesConcurrentEdits(t *testing.T)
 			_, err = deletion.ExecContext(ctx, conn.Rebind(`SELECT pg_advisory_xact_lock(?)`), WorkspaceLockKey("old"))
 			require.NoError(t, err)
 			req := &UpdateSecretRequest{}
-			var merge func([]string) ([]string, error)
+			var merge func(context.Context, []string) ([]string, error)
 			if selection {
 				ids := []string{}
 				req.AllowedWorkspaceIDs = &ids
-				merge = func(ids []string) ([]string, error) { return ids, nil }
+				merge = func(_ context.Context, ids []string) ([]string, error) { return ids, nil }
 			} else {
 				name := "renamed"
 				req.Name = &name
@@ -199,7 +199,7 @@ func (s orgReviewListStore) ListOrg(ctx context.Context, tenant string) ([]*Secr
 	}
 	return rows, err
 }
-func (s orgReviewListStore) GetOrg(ctx context.Context, id, tenant string, checks ...func(*Secret) error) (*Secret, error) {
+func (s orgReviewListStore) GetOrg(ctx context.Context, id, tenant string, checks ...func(context.Context, *Secret) error) (*Secret, error) {
 	if s.getErr != nil {
 		return nil, s.getErr
 	}

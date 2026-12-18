@@ -16,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
@@ -96,6 +97,8 @@ func (c *Controller) RegisterHTTPRoutes(router *gin.Engine) {
 	api.GET("/prs/:owner/:repo/:number", c.httpGetPRFeedback)
 	api.GET("/prs/:owner/:repo/:number/info", c.httpGetPRInfo)
 	api.GET("/prs/:owner/:repo/:number/status", c.httpGetPRStatus)
+	api.GET("/prs/:owner/:repo/:number/changelog", c.httpPRChangelog)
+	api.PUT("/prs/:owner/:repo/:number/changelog", c.httpPRChangelog)
 	api.POST("/prs/statuses", c.httpGetPRStatusesBatch)
 	api.POST("/prs/:owner/:repo/:number/reviews", c.httpSubmitReview)
 	api.POST("/prs/:owner/:repo/:number/requested-reviewers", c.httpRequestReviewers)
@@ -190,7 +193,7 @@ func (c *Controller) httpConfigureToken(ctx *gin.Context) {
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		writeGitHubAuthError(ctx, err)
 		return
 	}
 
@@ -1253,9 +1256,12 @@ func (c *Controller) httpUpdateWorkspaceSettings(ctx *gin.Context) {
 	}
 	settings, err := c.service.UpdateWorkspaceSettings(ctx.Request.Context(), &req)
 	if err != nil {
-		if errors.Is(err, ErrWorkspaceSettingsValidation) {
+		switch {
+		case errors.Is(err, ErrWorkspaceSettingsValidation):
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		} else {
+		case errors.Is(err, workspacescope.ErrManagementForbidden):
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		default:
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		}
 		return

@@ -47,6 +47,8 @@ type AdmissionInput struct {
 	SecretStore            secrets.SecretStore
 	// ValidateOrgSecret checks eligibility and readability without returning a value.
 	ValidateOrgSecret func(context.Context, string, string) (bool, error)
+	// ValidateWorkspaceSlot checks the selected workspace input without resolving a value.
+	ValidateWorkspaceSlot func(context.Context, string, string) error
 }
 
 // ValidateCredentialAdmission checks the selected agent profile and executor
@@ -58,6 +60,7 @@ type AdmissionInput struct {
 // must remain.
 func ValidateCredentialAdmission(ctx context.Context, input AdmissionInput) error {
 	ctx = context.WithValue(ctx, orgAdmissionContextKey{}, orgAdmissionValidation{validate: input.ValidateOrgSecret, workspaceID: input.WorkspaceID})
+	ctx = context.WithValue(ctx, workspaceSlotAdmissionContextKey{}, workspaceSlotAdmissionValidation{validate: input.ValidateWorkspaceSlot, workspaceID: input.WorkspaceID})
 	if err := admissionCanceled(ctx); err != nil {
 		return err
 	}
@@ -155,7 +158,7 @@ func validateExecutorModeEnvironment(ctx context.Context, input AdmissionInput) 
 	if err := profileenv.Validate(executorEnvVars); err != nil {
 		return refuse("invalid executor profile environment: " + err.Error())
 	}
-	definitions := admissionDefinitions(profileEnvVars, executorEnvVars)
+	definitions := executorModeSlotDefinitions(admissionDefinitions(profileEnvVars, executorEnvVars), input)
 	if err := runtimeenv.Validate(definitions); err != nil {
 		return refuse("invalid effective environment: " + err.Error())
 	}
@@ -199,7 +202,7 @@ func ensureCredentialReader(
 	if !credentialActorAvailable(ctx) {
 		return refuse("current actor is unavailable for credential admission")
 	}
-	if store == nil {
+	if store == nil && needsCredentialStore(definitions, configuredSecrets) {
 		return refuse("secret store is unavailable")
 	}
 	return nil
@@ -269,7 +272,7 @@ func validateSelectedMethodReferences(spec *Spec, configuredFiles []string, conf
 func admissionEnvVars(entries []models.ProfileEnvVar) []models.ProfileEnvVar {
 	filtered := make([]models.ProfileEnvVar, 0, len(entries))
 	for _, entry := range entries {
-		if strings.TrimSpace(entry.Key) == "" || (entry.Value == "" && entry.SecretID == "") {
+		if strings.TrimSpace(entry.Key) == "" || (entry.Value == "" && entry.SecretID == "" && entry.WorkspaceSecretSlotID == "") {
 			continue
 		}
 		filtered = append(filtered, entry)
@@ -416,10 +419,11 @@ func admissionDefinitions(profileEnvVars, executorEnvVars []models.ProfileEnvVar
 func appendProfileDefinitions(definitions []runtimeenv.Definition, entries []models.ProfileEnvVar, origin string) []runtimeenv.Definition {
 	for _, entry := range entries {
 		definitions = append(definitions, runtimeenv.Definition{
-			Key:      entry.Key,
-			Literal:  entry.Value,
-			SecretID: entry.SecretID,
-			Origin:   origin,
+			Key:                   entry.Key,
+			Literal:               entry.Value,
+			SecretID:              entry.SecretID,
+			WorkspaceSecretSlotID: entry.WorkspaceSecretSlotID,
+			Origin:                origin,
 		})
 	}
 	return definitions
@@ -427,7 +431,7 @@ func appendProfileDefinitions(definitions []runtimeenv.Definition, entries []mod
 
 func needsCredentialReads(definitions []runtimeenv.Definition, configuredSecrets map[string]string) bool {
 	for _, definition := range definitions {
-		if definition.SecretID != "" {
+		if definition.IsSecret() {
 			return true
 		}
 	}
@@ -549,6 +553,9 @@ func resolveAdmissionEnvironment(ctx context.Context, definitions []runtimeenv.D
 	validated, err := runtimeenv.Preflight(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, bool, error) {
 		if err := ctx.Err(); err != nil {
 			return "", false, fmt.Errorf("admission canceled: %w", err)
+		}
+		if definition.WorkspaceSecretSlotID != "" {
+			return "", false, validateWorkspaceSlotAdmission(ctx, definition.WorkspaceSecretSlotID)
 		}
 		if handled, err := validateOrgAdmissionReference(ctx, definition.SecretID); handled {
 			return "", false, err

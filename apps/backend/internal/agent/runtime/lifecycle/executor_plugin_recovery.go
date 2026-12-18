@@ -192,6 +192,9 @@ func (r *PluginRemoteExecutor) attachRecoveredPluginExecutor(
 	if err := validatePluginExecutorResourceForProvider(state.profile.Provider, state.resource); err != nil {
 		return nil, err
 	}
+	if err := validatePluginExecutorJournalBinding(record.Metadata, state.resource); err != nil {
+		return nil, err
+	}
 	if record.TransientAuthToken == "" {
 		if state.inventory.Phase == pluginExecutorPhaseReady {
 			return nil, errors.New("established plugin executor cannot be attached without its saved agentctl credential")
@@ -258,6 +261,9 @@ func (r *PluginRemoteExecutor) inspectPluginExecutorBeforeAttach(
 	if currentState != pluginExecutorStateRunning && currentState != pluginExecutorStateSuspended {
 		return nil, nil, false, nil
 	}
+	if pluginExecutorInspectionProvesAgentStopped(inspection) {
+		return nil, nil, false, errPluginExecutorAgentStopped
+	}
 	return resource, inspection, true, nil
 }
 
@@ -280,6 +286,9 @@ func (r *PluginRemoteExecutor) attachAndVerifyRecoveredPluginExecutor(
 	}
 	if attachedResource.GetResourceHandle() != resource.GetResourceHandle() || attachedResource.GetStateVersion() != resource.GetStateVersion() {
 		return nil, nil, false, errors.New("provider attachment changed the recorded resource identity")
+	}
+	if err := validatePluginExecutorJournalBinding(record.Metadata, attachedResource); err != nil {
+		return nil, nil, false, err
 	}
 	inspection, err := r.operations.InspectExecutorEnvironment(ctx, &pluginsdk.InspectExecutorEnvironmentRequest{
 		Context: state.operationContext, Resource: attachedResource,

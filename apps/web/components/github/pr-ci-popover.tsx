@@ -34,6 +34,7 @@ import { PRMergeabilityRow } from "./pr-mergeability-row";
 import { PRWorkflowAttentionNotice } from "./pr-workflow-attention-notice";
 import {
   getDisplayChecksState,
+  getPRCIState,
   hasDisplayChecksObservation,
   isAllSkippedCheckSummary,
 } from "./pr-ci-state";
@@ -184,9 +185,17 @@ export function hasNoChecksAtAll(
 function PRCIPopoverHeader({
   pr,
   onOpenDetailPanel,
+  onRemovePR,
+  removing,
+  removeTestId,
+  removeLabel,
 }: {
   pr: TaskPR;
   onOpenDetailPanel?: () => void;
+  onRemovePR?: () => Promise<void>;
+  removing?: boolean;
+  removeTestId?: string;
+  removeLabel?: string;
 }) {
   const { t } = useTranslation();
   const title = pr.pr_title || t("github:untitledPr");
@@ -197,6 +206,10 @@ function PRCIPopoverHeader({
       author={pr.author_login}
       url={pr.pr_url}
       onOpenReview={onOpenDetailPanel}
+      onUnlink={onRemovePR}
+      unlinking={removing}
+      unlinkTestId={removeTestId}
+      unlinkLabel={removeLabel}
       openDetailsLabel={t("github:openDetails", { title: `#${pr.pr_number} ${title}` })}
       externalLabel={t("github:openPr")}
       externalActionLabel={t("github:openPr")}
@@ -226,6 +239,7 @@ function emptyChecksLabel({
   checks,
   displayState,
   hasDisplayObservation,
+  hasMixedCI,
   t,
 }: {
   loadedAllSkipped: boolean;
@@ -233,13 +247,14 @@ function emptyChecksLabel({
   checks: CheckRun[] | undefined;
   displayState: string;
   hasDisplayObservation: boolean;
+  hasMixedCI: boolean;
   t: TFunction;
 }): string {
   if (loadedAllSkipped) return t("github:allChecksSkipped");
   if (!checks && hasDisplayObservation) {
     switch (displayState) {
       case "failure":
-        return t("github:checksFailed");
+        return hasMixedCI ? t("github:checksFailedWhileRunning") : t("github:checksFailed");
       case "pending":
         return t("github:checksRunning");
       case "success":
@@ -351,6 +366,7 @@ function PRChecksSection({
         checks: feedback?.checks,
         displayState: getDisplayChecksState(pr),
         hasDisplayObservation: hasDisplayChecksObservation(pr),
+        hasMixedCI: getPRCIState(pr) === "failed_in_progress",
         t,
       })}
       skippedCount={skippedCount}
@@ -443,11 +459,19 @@ export function PRCIPopover({
   enabled,
   onOpenDetailPanel,
   refreshTaskPR,
+  onRemovePR,
+  removing,
+  removeTestId,
+  removeLabel,
 }: {
   pr: TaskPR;
   enabled: boolean;
   onOpenDetailPanel?: () => void;
   refreshTaskPR?: () => void | Promise<void>;
+  onRemovePR?: () => Promise<void>;
+  removing?: boolean;
+  removeTestId?: string;
+  removeLabel?: string;
 }) {
   const { t } = useTranslation();
   const workspaceId = useTaskWorkspaceId(pr.task_id);
@@ -463,7 +487,14 @@ export function PRCIPopover({
 
   return (
     <ChangeRequestCIPopoverFrame className="min-h-0 flex-1">
-      <PRCIPopoverHeader pr={pr} onOpenDetailPanel={onOpenDetailPanel} />
+      <PRCIPopoverHeader
+        pr={pr}
+        onOpenDetailPanel={onOpenDetailPanel}
+        onRemovePR={onRemovePR}
+        removing={removing}
+        removeTestId={removeTestId}
+        removeLabel={removeLabel}
+      />
       <div
         key={pr.id}
         data-testid="pr-popover-scroll-body"
@@ -491,11 +522,15 @@ export function PRCIPopover({
               </div>
               <PRMergeabilityRow pr={pr} />
               <PRCIAutomationControls pr={pr} />
-              <PRMergeButton taskPR={pr} onMerged={refetch} compact />
             </>
           )}
         </div>
       </div>
+      {!authLost ? (
+        <div data-testid="pr-popover-merge-action" className="shrink-0 empty:hidden">
+          <PRMergeButton taskPR={pr} onMerged={refetch} compact />
+        </div>
+      ) : null}
       <div className="h-6 shrink-0 overflow-hidden">
         <PRPopoverFooter lastUpdatedAt={lastUpdatedAt} isRefreshing={isRefreshing} />
       </div>

@@ -1,0 +1,35 @@
+{
+  "scenario": "shared",
+  "attempt": 4,
+  "acceptance_criterion": "AC-CI-WALKTHROUGH-RECOVERY-002.1",
+  "command": "python3 .github/scripts/pr-walkthrough-runner_test.py -v && python3 .github/scripts/pr-walkthrough-workflow-contract_test.py -v",
+  "sanitized_provider_fixture": "level=ERROR run=redacted message=\"stream error\" providerID=opencode modelID=deepseek-v4.1-flash-free session.id=redacted small=false agent=build mode=primary error.error=\"AI_APICallError: FreeUsageLimitError\"",
+  "observed": {
+    "free_candidates": [
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode/next-free",
+      "opencode/third-free"
+    ],
+    "configured_go_fallback": "opencode-go/muse-spark-1.3-contributor",
+    "models_invoked": [
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode-go/muse-spark-1.3-contributor"
+    ],
+    "attempts": 2,
+    "first_stop_reason": "free_tier_exhausted",
+    "provider_error_scope": "free_tier",
+    "skipped_free_models": 2,
+    "hanging_first_process_and_descendant_reaped": true,
+    "completed_go_verification": "passed",
+    "clean_attempt_state": true,
+    "sanitized_diagnostics": "walkthrough free tier exhausted by opencode/deepseek-v4.1-flash-free; skipping 2 remaining free model(s); trying the Go fallback",
+    "step_summary_note": "free tier exhausted; skipped 2 free model(s)",
+    "credential_value_absent_from_diagnostics": true
+  },
+  "verdict": "pass",
+  "evidence": [
+    "docs/plans/walkthrough-recovery/evidence/task-02-runner-test-attempt4.txt",
+    "docs/plans/walkthrough-recovery/evidence/task-02-workflow-contract-test-attempt4.txt"
+  ],
+  "review_fix": "Re-ran after recovery-workflow review fixes; runner behavior unchanged."
+}

@@ -38,6 +38,7 @@ import (
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	"github.com/kandev/kandev/internal/sysprompt"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
@@ -93,6 +94,11 @@ func (m *Manager) resolveAgentProfile(ctx context.Context, req *LaunchRequest) (
 func (m *Manager) validateManagedToolPolicyAdmission(ctx context.Context, req *LaunchRequest) error {
 	if req == nil || req.McpProfile == nil {
 		return nil
+	}
+	if policy := req.McpProfile.ProjectDelegation; policy != nil && policy.Enforced {
+		if err := validateProjectDelegationPolicyShape(req, policy); err != nil {
+			return err
+		}
 	}
 	profileContext := req.McpProfile
 	managed := profileContext.Surface == mcpprofile.SurfaceManagedConversation || profileContext.ManagedToolPolicy != nil
@@ -395,6 +401,15 @@ func buildLaunchMetadata(req *LaunchRequest, mainRepoGitDir, worktreeID, worktre
 			metadata[mcpprofile.CoordinatorToolPolicyMetadataKey] = map[string]any{"invalid": true}
 		} else {
 			metadata[mcpprofile.CoordinatorToolPolicyMetadataKey] = encoded
+		}
+	}
+	delete(metadata, mcpprofile.ProjectDelegationMetadataKey)
+	if req.McpProfile != nil && req.McpProfile.ProjectDelegation != nil {
+		encoded, err := mcpprofile.MarshalProjectDelegationPolicy(*req.McpProfile.ProjectDelegation)
+		if err != nil {
+			metadata[mcpprofile.ProjectDelegationMetadataKey] = map[string]any{"invalid": true}
+		} else {
+			metadata[mcpprofile.ProjectDelegationMetadataKey] = encoded
 		}
 	}
 	putBuiltinLaunchMetadata(metadata, req.McpProfile)
@@ -813,9 +828,26 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 		permissionValues["allow_indexing"] = profileInfo.AllowIndexing
 		permissionValues["dangerously_skip_permissions"] = profileInfo.DangerouslySkipPermissions
 	}
+	var delegationPolicy *mcpprofile.ProjectDelegationPolicy
+	if req != nil && req.McpProfile != nil {
+		delegationPolicy = req.McpProfile.ProjectDelegation
+	}
+	if delegationPolicy != nil && delegationPolicy.Enforced {
+		if err := validateProjectDelegationLaunch(req, profileInfo, agentConfig); err != nil {
+			return agentCommands{}, err
+		}
+		autoApprove = false
+		for key := range permissionValues {
+			permissionValues[key] = false
+		}
+	}
 	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo, agentConfig.ID())
 	if err != nil {
 		return agentCommands{}, err
+	}
+	if delegationPolicy != nil && delegationPolicy.Enforced {
+		cliFlagTokens = projectDelegationFlagTokens(delegationPolicy)
+		commandPrefixTokens = nil
 	}
 	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil && len(profileInfo.CopilotSelectedPlugins) > 0 {
 		// Native-binary preference is not version-qualified. Typed plugin
@@ -1156,6 +1188,12 @@ func (m *Manager) launchResolveWorkspacePath(ctx context.Context, req *LaunchReq
 	workspacePath = req.WorkspacePath
 	if req.RepositoryPath != "" && workspacePath == "" {
 		workspacePath = req.RepositoryPath
+	}
+	if workspacePath == "" && req.RepositoryPath == "" && len(req.WorkspaceFolders) == 1 {
+		// A single selected folder is already the live workspace. Keep its
+		// direct path even when the session is being resumed so no generated
+		// root or self-referential folder link is introduced.
+		workspacePath = req.WorkspaceFolders[0].LocalPath
 	}
 	if workspacePath == "" && req.ACPSessionID != "" {
 		if resolved := m.resolveWorkspaceFromProvider(ctx, req); resolved != "" {
@@ -1580,6 +1618,9 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if err := m.resolveConfiguredLLMProxyIntent(reqWithWorktree, agentConfig); err != nil {
 		return nil, nil, nil, err
 	}
+	if err := m.preflightWorkspaceProviderSlot(ctx, reqWithWorktree, profileInfo); err != nil {
+		return nil, nil, nil, err
+	}
 
 	env, err := m.buildEnvForExecution(ctx, executionID, reqWithWorktree, agentConfig, profileInfo)
 	if err != nil {
@@ -1652,6 +1693,10 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	if len(contributionDestinations) > 0 {
 		metadata[MetadataKeyContributionDestinations] = contributionDestinations
 	}
+	projectRoots, err := projectWritableRoots(reqWithWorktree.ProjectWorkspace)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("resolve agent project write roots: %w", err)
+	}
 
 	launchSecrets, err := m.resolveLaunchRuntimeSecrets(ctx, runtimeLaunchBinding{
 		taskID: reqWithWorktree.TaskID, sessionID: reqWithWorktree.SessionID, environmentID: reqWithWorktree.TaskEnvironmentID,
@@ -1669,6 +1714,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		journalOwnerID = reqWithWorktree.TaskEnvironmentID
 	}
 
+	autoApprove := profileInfo != nil && profileInfo.AutoApprove
 	var autoApproveOverride *bool
 	if profileInfo != nil {
 		autoApproveOverride = boolPtr(profileInfo.AutoApprove)
@@ -1678,6 +1724,12 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	// coordinator tool names are auto-approved, decided by agentctl's own
 	// mode check (docs/specs/coordinator/system-design/copilot.md#permission-policy).
 	if reqWithWorktree.McpMode == mcpmode.Coordinator {
+		autoApprove = false
+		autoApproveOverride = boolPtr(false)
+	}
+	if reqWithWorktree.McpProfile != nil && reqWithWorktree.McpProfile.ProjectDelegation != nil &&
+		reqWithWorktree.McpProfile.ProjectDelegation.Enforced {
+		autoApprove = false
 		autoApproveOverride = boolPtr(false)
 	}
 
@@ -1752,9 +1804,11 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		DeliveryIncarnationID:            reqWithWorktree.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        reqWithWorktree.DeliveryHarnessGeneration,
 		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, agentConfig.ID(), reqWithWorktree.DeliveryStreamID),
+		SessionNotices:                   m.sessionNoticeLaunchAllowed(reqWithWorktree.DeliveryStreamID),
 		DurableJournalHostRoot:           m.dataDir,
 		DurableJournalOwnerID:            journalOwnerID,
-		WorkspaceSourceRoots:             workspaceSourceRoots(reqWithWorktree.WorkspaceFolders, workspaceRepositorySpecsFromLaunch(reqWithWorktree)),
+		WorkspaceSourceRoots:             workspaceSourceRoots(reqWithWorktree.WorkspaceFolders, workspaceRepositorySpecsFromLaunch(reqWithWorktree), reqWithWorktree.ProjectWorkspace),
+		ProjectWritableRoots:             projectRoots,
 		WorkspaceExcludedRoots:           append([]string(nil), reqWithWorktree.DetachedWorkspaceRoots...),
 		TaskWorkspaceRoot:                m.taskWorkspaceRootForLaunch(reqWithWorktree),
 		Protocol:                         string(agentConfig.Runtime().Protocol),
@@ -1765,7 +1819,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		PersistStateLayout:               reqWithWorktree.PersistStateLayout,
 		DurableStateKeepHashes:           reqWithWorktree.DurableStateKeepHashes,
 		DurableStateKeepHashesFn:         reqWithWorktree.DurableStateKeepHashesFn,
-		AutoApprovePermissions:           profileInfo != nil && profileInfo.AutoApprove,
+		AutoApprovePermissions:           autoApprove,
 		AutoApprovePermissionsOverride:   autoApproveOverride,
 		Metadata:                         metadata,
 		AgentConfig:                      agentConfig,
@@ -2246,7 +2300,11 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	// Promote it in place so the agent subprocess can start against the
 	// existing agentctl instance.
 	if execution.AgentCommand == "" {
-		if req.startsSuccessorGeneration() {
+		requiresCreation, err := m.joinedWorkspacePromotionRequiresCreation(ctx, execution, req)
+		if err != nil {
+			return nil, err
+		}
+		if req.startsSuccessorGeneration() || requiresCreation {
 			value, err = m.doCoalescedExecution(ctx, req.SessionID, func(sharedCtx context.Context) (interface{}, error) {
 				return m.launchInternal(sharedCtx, req)
 			})
@@ -2407,8 +2465,8 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if profileInfo != nil {
 			execution.CopilotSelectedPlugins = append([]string{}, profileInfo.CopilotSelectedPlugins...)
 		}
-		if req.ACPSessionID != "" && execution.ACPSessionID == "" {
-			execution.ACPSessionID = req.ACPSessionID
+		if req.ACPSessionID != "" {
+			execution.setACPSessionIDIfEmpty(req.ACPSessionID)
 		}
 		// The admitted launch owns resume intent. A workspace restored from a
 		// predecessor must not suppress a fresh successor's initial prompt.
@@ -2515,6 +2573,59 @@ func launchRequestCarriesRetainedEvidence(req *LaunchRequest) bool {
 
 // launchInternal is the body of Launch run inside the per-session singleflight
 // slot. Callers must not invoke this directly except via Launch.
+func (m *Manager) prepareProjectWorkspaceForLaunch(
+	original, prepared *LaunchRequest,
+	result *EnvPrepareResult,
+	recorder *prepareProgressRecorder,
+	workspacePath *string,
+) error {
+	fail := func(err error) error {
+		m.publishLaunchPrepareCompleted(original, result, recorder, *workspacePath, false, err)
+		return err
+	}
+	if !prepared.UseWorktree || result == nil || !result.Success {
+		return fail(fmt.Errorf("agent project requires a prepared local worktree"))
+	}
+	repositoryWorktreePaths, primaryWorktreePath := projectPreparedWorktrees(result, prepared.RepositoryID)
+	if primaryWorktreePath == "" || len(repositoryWorktreePaths) == 0 {
+		return fail(fmt.Errorf("agent project primary repository worktree is unavailable"))
+	}
+	prepared.ProjectWorkspace.RepositoryWorktreePaths = repositoryWorktreePaths
+	*workspacePath = primaryWorktreePath
+	prepared.WorkspacePath = *workspacePath
+	if _, err := reconcileProjectWorkspace(
+		*workspacePath, prepared.ProjectWorkspace.ContextPath,
+		prepared.TaskID, prepared.WorkspaceID, prepared.TaskDirName,
+	); err != nil {
+		return fail(err)
+	}
+	if err := applyAgentProjectInstructions(prepared, primaryWorktreePath); err != nil {
+		return fail(err)
+	}
+	return nil
+}
+
+func projectPreparedWorktrees(result *EnvPrepareResult, primaryRepositoryID string) ([]string, string) {
+	var paths []string
+	primaryPath := ""
+	if len(result.Worktrees) > 0 {
+		for _, repository := range result.Worktrees {
+			if repository.WorktreePath == "" {
+				continue
+			}
+			paths = append(paths, repository.WorktreePath)
+			if repository.RepositoryID == primaryRepositoryID {
+				primaryPath = repository.WorktreePath
+			}
+		}
+		return paths, primaryPath
+	}
+	if result.WorktreeID != "" && result.WorkspacePath != "" {
+		return []string{result.WorkspacePath}, result.WorkspacePath
+	}
+	return nil, ""
+}
+
 func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*AgentExecution, error) {
 	release, err := m.admitExecutorCreation(ctx, launchPolicyType(req), getMetadataString(req.Metadata, MetadataKeyExecutorProfileID))
 	if err != nil {
@@ -2558,6 +2669,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if !agentConfig.Enabled() {
 		return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
 	}
+	if err := validateProjectDelegationLaunch(req, profileInfo, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := validateProjectWorkspaceAgent(req, profileInfo, agentConfig); err != nil {
+		return nil, err
+	}
 	if err := validateManagedToolPolicyProvider(req.McpProfile, agentTypeName, agentConfig.Runtime()); err != nil {
 		return nil, err
 	}
@@ -2593,8 +2710,17 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 				}
 				m.retireStaleLocalExecution(existingExecution)
 			case existingExecution.AgentCommand == "":
-				if req.LLMProxy != nil && existingExecution.LLMProxy == nil {
-					if err := m.cleanupStaleExecution(ctx, existingExecution); err != nil {
+				freshInputs := workspacePromotionRequiresCreation(existingExecution, req, profileInfo)
+				if freshInputs {
+					if err := m.preflightWorkspacePromotion(ctx, existingExecution, req, agentConfig, profileInfo); err != nil {
+						return nil, err
+					}
+					if req.WorkspacePath == "" {
+						req.WorkspacePath = existingExecution.WorkspacePath
+					}
+				}
+				if (req.LLMProxy != nil && existingExecution.LLMProxy == nil) || freshInputs {
+					if err := m.cleanupWorkspacePromotion(ctx, existingExecution); err != nil {
 						return nil, err
 					}
 					break
@@ -2610,16 +2736,16 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	}
 
 	// 4. Resolve workspace path (non-worktree executors use this directly)
+	if err := validateWorkspaceFolderExecutor(req.ExecutorType, req.WorkspaceFolders); err != nil {
+		return nil, err
+	}
 	workspacePath, mainRepoGitDir, worktreeID, worktreeBranch := m.launchResolveWorkspacePath(ctx, req)
 	if err := validateLaunchWorkspaceAdmissionWithAdoption(ctx, req, workspacePath, m.worktreeMgr); err != nil {
 		return nil, err
 	}
-	owner := ownedDirectoryLinkOwner(req.TaskID, req.TaskDirName)
-	if err := reconcileWorkspaceSourcesAtLayout(ctx, workspacePath, req.WorkspaceLayout, req.WorkspaceFolders, owner); err != nil {
-		return nil, err
-	}
-	if req.ExecutorType == string(models.ExecutorTypeLocal) || req.ExecutorType == legacyExecutorTypeLocalPC {
-		if err := reconcileWorkspaceRepositoriesAtLayout(workspacePath, req.WorkspaceLayout, workspaceRepositorySpecsFromLaunch(req), m.logger, owner); err != nil {
+	managedSources := workspaceSourcesNeedManagedRoot(req)
+	if !managedSources {
+		if err := m.reconcileWorkspaceSourcesForLaunch(ctx, req, workspacePath); err != nil {
 			return nil, err
 		}
 	}
@@ -2636,6 +2762,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	if err := m.resolveLLMProxyIntent(&reqWithWorktree, executionID); err != nil {
+		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		return nil, err
+	}
+	if err := m.preflightWorkspaceProviderSlot(ctx, &reqWithWorktree, profileInfo); err != nil {
 		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
 		return nil, err
 	}
@@ -2682,6 +2812,17 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			maps.Copy(metadata, reqWithWorktree.Metadata)
 			metadata[MetadataKeyWorktreePath] = prepResult.WorktreePath
 			reqWithWorktree.Metadata = metadata
+		}
+	}
+	if managedSources {
+		workspacePath, err = m.prepareManagedWorkspaceSources(ctx, &reqWithWorktree, prepResult, workspacePath)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if reqWithWorktree.ProjectWorkspace != nil {
+		if err := m.prepareProjectWorkspaceForLaunch(req, &reqWithWorktree, prepResult, progressRecorder, &workspacePath); err != nil {
+			return nil, err
 		}
 	}
 
@@ -2786,6 +2927,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if err := m.registerAndPublishExecution(ctx, execution, rt, execInstance, req.SessionID); err != nil {
 		return nil, err
 	}
+	m.persistLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord)
 	if reqWithWorktree.LLMProxy != nil {
 		if err := m.provisionLLMProxy(ctx, execution, reqWithWorktree.LLMProxy); err != nil {
 			if failure := bootstrapFailureFor(execution, err); failure != nil {
@@ -2804,6 +2946,106 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		zap.Stringer("runtime", execution.RuntimeName))
 
 	return execution, nil
+}
+
+func validateProjectDelegationPolicyShape(req *LaunchRequest, policy *mcpprofile.ProjectDelegationPolicy) error {
+	if req == nil || policy == nil || !policy.Enforced {
+		return nil
+	}
+	if err := policy.Validate(); err != nil {
+		return err
+	}
+	if req.McpProfile == nil || req.McpProfile.Surface != mcpprofile.SurfaceProjectCoordinator {
+		return errors.New("enforced project delegation requires the project coordinator MCP surface")
+	}
+	return nil
+}
+
+func validateProjectDelegationLaunch(req *LaunchRequest, profileInfo *AgentProfileInfo, agentConfig agents.Agent) error {
+	if req == nil || req.McpProfile == nil || req.McpProfile.ProjectDelegation == nil || !req.McpProfile.ProjectDelegation.Enforced {
+		return nil
+	}
+	if err := validateProjectDelegationPolicyShape(req, req.McpProfile.ProjectDelegation); err != nil {
+		return err
+	}
+	if req.IsPassthrough || (profileInfo != nil && profileInfo.CLIPassthrough) {
+		return errors.New("enforced project coordinator must use ACP session mode")
+	}
+	if agentConfig == nil || agentConfig.ID() != agents.CopilotACPAgentID {
+		return errors.New("enforced project delegation is not verified for this coordinator provider")
+	}
+	return validateDelegationProfile(profileInfo)
+}
+
+func validateDelegationProfile(profileInfo *AgentProfileInfo) error {
+	if profileInfo == nil {
+		return errors.New("enforced project coordinator profile is unavailable")
+	}
+	if len(profileInfo.CLIFlags) > 0 {
+		return errors.New("enforced project delegation rejects profile CLI flags")
+	}
+	if strings.TrimSpace(profileInfo.CommandPrefix) != "" {
+		return errors.New("enforced project delegation rejects profile command prefixes")
+	}
+	if len(profileInfo.CopilotSelectedPlugins) > 0 {
+		return errors.New("enforced project delegation rejects selected plugins")
+	}
+	if len(profileInfo.MCPSelectedServers) > 0 {
+		return errors.New("enforced project delegation rejects selected MCP servers")
+	}
+	return nil
+}
+
+func projectDelegationFlagTokens(policy *mcpprofile.ProjectDelegationPolicy) []string {
+	if policy == nil || !policy.Enforced {
+		return nil
+	}
+	tokens := []string{"--available-tools"}
+	for _, toolName := range policy.AllowedTools {
+		if strings.TrimSpace(toolName) == "" {
+			continue
+		}
+		tokens = append(tokens, "kandev-"+toolName)
+	}
+	return append(tokens, "--disable-builtin-mcps", "--deny-tool", "shell", "write")
+}
+
+func validateProjectWorkspaceAgent(req *LaunchRequest, profileInfo *AgentProfileInfo, agentConfig agents.Agent) error {
+	if req == nil || req.ProjectWorkspace == nil {
+		return nil
+	}
+	if req.IsPassthrough || (profileInfo != nil && profileInfo.CLIPassthrough) {
+		return fmt.Errorf("agent project profiles must use ACP session workspace access")
+	}
+	capability, supported := agentConfig.(agents.ProjectWorkspaceDirectoriesAgent)
+	if !supported || !capability.SupportsProjectWorkspaceDirectories() {
+		return fmt.Errorf("agent type %q cannot receive project workspace write access", agentConfig.ID())
+	}
+	return nil
+}
+
+func applyAgentProjectInstructions(req *LaunchRequest, primaryWorktreePath string) error {
+	if req == nil || req.ProjectWorkspace == nil {
+		return nil
+	}
+	tier := req.ProjectWorkspace.Tier
+	if tier != "coordinator" && tier != "economy" && tier != "frontier" {
+		return fmt.Errorf("agent project tier is unavailable for launch instructions")
+	}
+	req.TaskDescription = sysprompt.InjectAgentProjectInstructions(
+		req.TaskDescription,
+		sysprompt.AgentProjectInstructions(
+			tier,
+			req.ProjectWorkspace.ContextPath,
+			primaryWorktreePath,
+			req.ProjectWorkspace.RepositoryWorktreePaths,
+		),
+	)
+	if req.Metadata == nil {
+		req.Metadata = make(map[string]interface{})
+	}
+	req.Metadata["task_description"] = req.TaskDescription
+	return nil
 }
 
 func (m *Manager) admitExecutionOwner(ctx context.Context, req *LaunchRequest) error {
@@ -2843,7 +3085,13 @@ func validateLaunchWorkspaceAdmission(ctx context.Context, req *LaunchRequest, w
 }
 
 func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *LaunchRequest, workspacePath string, manager *worktree.Manager) error {
-	if req == nil || workspacePath == "" || models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
+	if req == nil {
+		return nil
+	}
+	if err := validateWorkspaceFolderExecutor(req.ExecutorType, req.WorkspaceFolders); err != nil {
+		return err
+	}
+	if workspacePath == "" || models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)) {
 		return nil
 	}
 	if req.ExecutorType != string(models.ExecutorTypeLocal) &&
@@ -2853,6 +3101,17 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 	}
 	repositories := workspaceRepositorySpecsFromLaunch(req)
 	if len(repositories) == 0 {
+		return nil
+	}
+	if workspaceSourcesNeedManagedRoot(req) && workspaceRepositoryLinksSupported(req.ExecutorType) {
+		// The launch may still be rooted at the primary checkout before local
+		// preparation creates the task root. Validate the durable sources here;
+		// the managed root and its links are materialized immediately afterward.
+		for _, repository := range repositories {
+			if err := validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath); err != nil {
+				return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, err)
+			}
+		}
 		return nil
 	}
 	for index, repository := range repositories {
@@ -2865,6 +3124,11 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 
 func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string, repositories []WorkspaceRepositorySpec, index int) error {
 	candidates := workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
+	if localSecondaryRepositoryUsesOwnCheckout(req, repository, index) {
+		// Local multi-repository launches keep the primary checkout as the
+		// workspace; secondary repositories are linked only after admission.
+		candidates = append(candidates, repository.RepositoryPath)
+	}
 	var validationErr error
 	for _, candidate := range candidates {
 		// Missing resume checkouts reach the preparer's typed branch-recovery checks.
@@ -2883,6 +3147,11 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 		}
 	}
 	return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, validationErr)
+}
+
+func localSecondaryRepositoryUsesOwnCheckout(req *LaunchRequest, repository WorkspaceRepositorySpec, index int) bool {
+	return index > 0 && repository.WorkspaceRelativePath == "" && repository.RepositoryPath != "" &&
+		workspaceRepositoryLinksSupported(req.ExecutorType) && req.WorkspaceLayout == ""
 }
 
 func validateAdoptedLaunchWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string) (bool, error) {
@@ -2997,7 +3266,7 @@ func (m *Manager) buildExecutionFromInstance(
 		execution.OfficeAgentProfileID = req.Owner.AgentProfileID
 	}
 	if req.ACPSessionID != "" {
-		execution.ACPSessionID = req.ACPSessionID
+		execution.setACPSessionID(req.ACPSessionID)
 	}
 	execution.PrepareResult = prepResult
 	if req.resumesSession() {
@@ -3035,9 +3304,6 @@ func (m *Manager) buildExecutionAgentCommand(
 	// back to the resolver once; cold launches always carry one.
 	if execReq.ManagedRuntimeVersion == "" && execReq.ManagedRuntimeFamily == "" &&
 		execReq.NativeRuntimeVersion == "" && execReq.NativeRuntimeVersionEvidence == "" {
-		if execReq.PreferACPV2 {
-			preferNative = false
-		}
 		return m.buildAgentCommandWithContext(ctx, req, profile, agentConfig, runtime, preferNative)
 	}
 	effective := agents.CommandOptions{
@@ -3046,9 +3312,6 @@ func (m *Manager) buildExecutionAgentCommand(
 		ManagedRuntimeSource:         execReq.ManagedRuntimeSource,
 		NativeRuntimeVersion:         execReq.NativeRuntimeVersion,
 		NativeRuntimeVersionEvidence: execReq.NativeRuntimeVersionEvidence,
-	}
-	if execReq.PreferACPV2 {
-		preferNative = false
 	}
 	return m.buildAgentCommandWithRuntimeOptions(ctx, req, profile, agentConfig, runtime, preferNative, effective)
 }
@@ -3337,14 +3600,20 @@ func (m *Manager) stopRegisteredLaunchRuntime(
 	if rt != nil && execInstance != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		retainedRuntime := retainsRuntimeOnLaunchRollback(execution)
-		if !execution.isResumedSession && execInstance.StopReason == "" {
+		if retainedRuntime {
+			// A reused container must not receive a destructive reason, even
+			// when an earlier attempt already assigned one. Rollback and empty
+			// reasons would make the executor treat it as fresh allocation
+			// cleanup.
+			if execution.RuntimeName == agentruntime.RuntimeDocker ||
+				execution.RuntimeName == agentruntime.RuntimeRemoteDocker {
+				execInstance.StopReason = StopReasonAgentBootstrapFailed
+			}
+		} else if !execution.isResumedSession && execInstance.StopReason == "" {
 			execInstance.StopReason = StopReasonLaunchRollback
 		}
-		// A reused remote-Docker workspace keeps the reason that means
-		// "preserve". Rollback and empty reasons would make the executor treat
-		// the retained container as fresh allocation cleanup.
-		if retainedRuntime && execution.RuntimeName == agentruntime.RuntimeRemoteDocker {
-			execInstance.StopReason = StopReasonAgentBootstrapFailed
+		if retainedRuntime {
+			m.cleanupAttemptCreatedLocalDockerHelper(cleanupCtx, rt, execInstance, execution)
 		}
 		err := m.stopWorkspaceRuntime(cleanupCtx, rt, execInstance, !retainedRuntime)
 		if err == nil && execution.RuntimeName == agentruntime.RuntimeKubernetes && !retainedRuntime {
@@ -3374,6 +3643,7 @@ func (m *Manager) finishRegisteredLaunchRollback(execution *AgentExecution, task
 		// The recorded runtime inventory remains the authority for a later retry
 		// or terminal cleanup, so never discard its durable row here.
 		m.cleanupPassthroughMCPConfig(execution)
+		m.releaseStartupModelNotices(execution)
 		m.executionStore.Remove(execution.ID)
 		return
 	}
@@ -3394,6 +3664,7 @@ func (m *Manager) finishRegisteredLaunchRollback(execution *AgentExecution, task
 			}
 		}
 	}
+	m.releaseStartupModelNotices(execution)
 	m.executionStore.Remove(execution.ID)
 }
 
@@ -3476,7 +3747,7 @@ func (m *Manager) SetInitialDeliverySubmissionID(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	if execution.isSessionInitialized() || execution.ACPSessionID != "" {
+	if execution.isSessionInitialized() || execution.ACPSessionID() != "" {
 		return fmt.Errorf("execution %q already has an initialized agent session", executionID)
 	}
 	execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, submissionID)
@@ -3629,7 +3900,7 @@ func (m *Manager) createBootMessage(ctx context.Context, execution *AgentExecuti
 			"agent_name":  agentDisplayName,
 			"command":     bootCommand,
 			"status":      "running",
-			"is_resuming": execution.ACPSessionID != "",
+			"is_resuming": execution.ACPSessionID() != "",
 			"started_at":  time.Now().UTC().Format(time.RFC3339Nano),
 		},
 	})
@@ -3860,7 +4131,8 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 // provenance. The digest is computed from resolved environment definitions and
 // is never derived from task or transport identifiers.
 func managedRuntimeInstallContext(execution *AgentExecution) *agentctltypes.ManagedRuntimeInstallContext {
-	if execution == nil || execution.ManagedRuntimeInstallerEnvDigest == "" ||
+	if execution == nil || !supportsManagedRuntimeStartupRecovery(execution.RuntimeName) ||
+		execution.ManagedRuntimeInstallerEnvDigest == "" ||
 		execution.ManagedRuntimeOwnerUserID == "" {
 		return nil
 	}

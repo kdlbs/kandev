@@ -1,4 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
+import { openTaskWithStaleRecentStatus } from "./recent-task-status-fixture";
+import { tabTo } from "../../helpers/keyboard-focus";
 import { installRuntimeUpdateFixture } from "../settings/agent-runtime-update-helpers";
 
 function taskSwitcherModifier() {
@@ -170,7 +173,7 @@ test.describe("Recent task switcher", () => {
   });
 
   // @covers AC-UI-TOAST-INTERACTION-001.2, AC-UI-TOAST-INTERACTION-001.4
-  test("Enter dismisses a toast without selecting a recent task", async ({
+  test("keeps page toast controls outside the recent task switcher", async ({
     testPage,
     apiClient,
     seedData,
@@ -218,17 +221,71 @@ test.describe("Recent task switcher", () => {
     const toast = testPage.getByTestId("toast-message").filter({ hasText: "v99.0.2" });
     await expect(toast).toHaveCount(1);
 
-    const dismiss = toast.getByRole("button", { name: "Dismiss notification" });
-    let dismissFocused = false;
-    for (let index = 0; index < 20 && !dismissFocused; index += 1) {
-      await testPage.keyboard.press("Tab");
-      dismissFocused = await dismiss.evaluate((element) => element === document.activeElement);
-    }
-    await expect(dismiss).toBeFocused();
-    await testPage.keyboard.press("Enter");
+    await expect(switcher.getByTestId("toast-message")).toHaveCount(0);
+    const dismiss = toast.locator("button");
+    await dismiss.evaluate((button) => button.focus());
+    await expect(dismiss).not.toBeFocused();
 
+    await testPage.clock.resume();
+    await testPage.keyboard.press("Escape");
+    await expect(switcher).toBeHidden();
+    await tabTo(dismiss, "Shift+Tab");
+    await testPage.keyboard.press("Enter");
     await expect(toast).toHaveCount(0);
-    await expect(switcher).toBeVisible();
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.id}`));
   });
+});
+
+// @covers AC-TASKS-RECENT-STATUS-001.1 AC-TASKS-RECENT-STATUS-001.2 AC-TASKS-RECENT-STATUS-001.3
+test("replaces stored Running with current status and follows live updates", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  watchWs(testPage);
+  const runtime = await installRuntimeUpdateFixture(testPage);
+  const { previousId, currentId } = await openTaskWithStaleRecentStatus(
+    testPage,
+    apiClient,
+    seedData,
+  );
+
+  const modifier = taskSwitcherModifier();
+  await testPage.keyboard.down(modifier);
+  await testPage.keyboard.press("Space");
+
+  const row = testPage.getByTestId(`recent-task-switcher-item-${previousId}`);
+  const status = row.getByTestId("recent-task-switcher-badge-status");
+  await expect(status).toHaveText("Done");
+  await expect(row).toHaveAttribute("data-selected", "true");
+
+  const compactUpdate = {
+    task_id: previousId,
+    workspace_id: seedData.workspaceId,
+  };
+  await runtime.emit("task.status_summary.updated", {
+    ...compactUpdate,
+    status_summary: {
+      revision: 100,
+      updated_at: new Date().toISOString(),
+      has_running_session: true,
+    },
+  });
+  await expect(status).toHaveText("Running");
+
+  await runtime.emit("task.status_summary.updated", {
+    ...compactUpdate,
+    status_summary: {
+      revision: 101,
+      updated_at: new Date().toISOString(),
+      has_running_session: false,
+      primary_session: { id: "previous-session", state: "WAITING_FOR_INPUT" },
+    },
+  });
+  await expect(status).toHaveText("Turn Finished");
+  await expect(row).toHaveAttribute("data-selected", "true");
+  await expect(testPage).toHaveURL(new RegExp(`/t/${currentId}$`));
+
+  await testPage.keyboard.up(modifier);
+  await expect(testPage).toHaveURL(new RegExp(`/t/${previousId}$`));
 });

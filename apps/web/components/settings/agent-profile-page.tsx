@@ -399,6 +399,8 @@ function ProfileEditor({
     providerKind: draft.providerKind,
     providerBaseUrl: draft.providerBaseUrl,
     providerApiKeySecretId: draft.providerApiKeySecretId,
+    providerApiKeyWorkspaceSlotId: draft.providerApiKeyWorkspaceSlotId,
+    providerApiKeyWorkspaceProvided: draft.providerApiKeyWorkspaceProvided,
     model: draft.model,
     cliPassthrough: draft.cliPassthrough,
   });

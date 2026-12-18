@@ -17,16 +17,24 @@ import (
 	"github.com/kandev/kandev/internal/gitconfigenv"
 )
 
+const gitConfigCountKey = "GIT_CONFIG_COUNT"
+
 // Definition describes one environment value without including its plaintext
 // secret value in the definition itself.
 type Definition struct {
-	Key              string
-	Literal          string
-	SecretID         string
-	Origin           string
-	WorkspaceID      string
-	RepositoryID     string
-	BindingUpdatedAt time.Time
+	Key                   string
+	Literal               string
+	SecretID              string
+	WorkspaceSecretSlotID string
+	Origin                string
+	WorkspaceID           string
+	RepositoryID          string
+	BindingUpdatedAt      time.Time
+}
+
+// IsSecret reports whether a value requires the caller's scoped secret resolver.
+func (d Definition) IsSecret() bool {
+	return d.SecretID != "" || d.WorkspaceSecretSlotID != ""
 }
 
 // ConflictError identifies an ambiguous environment key without including
@@ -83,7 +91,7 @@ func Validate(definitions []Definition) error {
 	return validateIndexedDefinitions(indexed)
 }
 
-// Resolve sorts definitions deterministically over five named columns,
+// Resolve sorts definitions deterministically by source identity,
 // merges identical source identities, applies the secret veto and then tier
 // precedence to any remaining ambiguity, and reveals secrets only after the
 // complete conflict pass succeeds. On any error it returns a nil map and a
@@ -109,7 +117,7 @@ func Resolve(ctx context.Context, definitions []Definition, reveal RevealFunc) (
 	for _, key := range keys {
 		definition := selected[key]
 		value := definition.Literal
-		if definition.SecretID != "" {
+		if definition.IsSecret() {
 			if reveal == nil {
 				return nil, nil, &SecretError{Key: definition.Key, Origin: definition.Origin, err: fmt.Errorf("secret resolver unavailable")}
 			}
@@ -245,7 +253,7 @@ func resolveIndexedDefinitions(ctx context.Context, selections []indexedDefiniti
 		for _, key := range keys {
 			definition := selected[key]
 			value := definition.Literal
-			if definition.SecretID != "" {
+			if definition.IsSecret() {
 				if reveal == nil {
 					return nil, &SecretError{Key: definition.Key, Origin: definition.Origin, err: fmt.Errorf("secret resolver unavailable")}
 				}
@@ -274,13 +282,13 @@ func indexedDefinitionValues(selected map[string]Definition, shapeOnly bool) map
 	values := make(map[string]string, len(selected))
 	for key, definition := range selected {
 		value := definition.Literal
-		if shapeOnly && definition.SecretID != "" && key != "GIT_CONFIG_COUNT" {
+		if shapeOnly && definition.IsSecret() && key != gitConfigCountKey {
 			value = "<secret>"
 		}
 		// A secret-backed count cannot be shape-validated without revealing it.
 		// Leave it absent for the non-revealing preflight; Resolve validates the
 		// actual count after the final secret boundary.
-		if shapeOnly && definition.SecretID != "" && key == "GIT_CONFIG_COUNT" {
+		if shapeOnly && definition.IsSecret() && key == gitConfigCountKey {
 			continue
 		}
 		values[key] = value
@@ -296,9 +304,29 @@ func indexedSourceLabel(block indexedDefinitionBlock) string {
 }
 
 // selectDefinitions implements the resolution procedure: a deterministic
-// five-column sort, per-key identity merging, the secret veto, and tier
-// precedence over any remaining ambiguity.
+// source sort, per-key identity merging, the secret veto, and tier
+// precedence over any remaining ambiguity. It fails with the first
+// conflicting key in key order.
 func selectDefinitions(definitions []Definition) (map[string]Definition, []OverrideRecord, error) {
+	selected, records, conflicts := evaluateDefinitions(definitions)
+	if len(conflicts) > 0 {
+		return nil, nil, conflicts[0]
+	}
+	return selected, records, nil
+}
+
+// Conflicts reports every key that the resolution procedure rejects, sorted
+// by key. It reveals nothing and never fails on a single key, so callers can
+// show all conflicts before a launch.
+func Conflicts(definitions []Definition, policy ...*ProviderPolicy) []*ConflictError {
+	var providerPolicy *ProviderPolicy
+	if len(policy) > 0 {
+		providerPolicy = policy[0]
+	}
+	return SelectSources(definitions, providerPolicy).Conflicts
+}
+
+func evaluateDefinitions(definitions []Definition) (map[string]Definition, []OverrideRecord, []*ConflictError) {
 	ordered := append([]Definition(nil), definitions...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		return definitionLess(ordered[i], ordered[j])
@@ -318,15 +346,12 @@ func selectDefinitions(definitions []Definition) (map[string]Definition, []Overr
 
 	selected := make(map[string]Definition, len(keyOrder))
 	var records []OverrideRecord
-	var conflictKeys []string
-	conflicts := make(map[string]*ConflictError, len(keyOrder))
-
+	var conflicts []*ConflictError
 	for _, key := range keyOrder {
 		groups := buildIdentityGroups(buckets[key])
 		definition, record, conflictErr := resolveGroups(key, groups)
 		if conflictErr != nil {
-			conflictKeys = append(conflictKeys, key)
-			conflicts[key] = conflictErr
+			conflicts = append(conflicts, conflictErr)
 			continue
 		}
 		selected[key] = definition
@@ -335,19 +360,13 @@ func selectDefinitions(definitions []Definition) (map[string]Definition, []Overr
 		}
 	}
 
-	if len(conflictKeys) > 0 {
-		sort.Strings(conflictKeys)
-		return nil, nil, conflicts[conflictKeys[0]]
-	}
-
+	sort.Slice(conflicts, func(i, j int) bool { return conflicts[i].Key < conflicts[j].Key })
 	sort.Slice(records, func(i, j int) bool { return records[i].Key < records[j].Key })
-	return selected, records, nil
+	return selected, records, conflicts
 }
 
-// definitionLess orders definitions by the five named columns — Key, Origin,
-// SecretID, WorkspaceID, Literal, all ascending — the total order the
-// procedure requires so merged-identity survivorship and revealed values
-// never depend on input slice order.
+// definitionLess provides a total source order so merged-identity survivorship
+// and revealed values never depend on input slice order.
 func definitionLess(a, b Definition) bool {
 	if a.Key != b.Key {
 		return a.Key < b.Key
@@ -357,6 +376,9 @@ func definitionLess(a, b Definition) bool {
 	}
 	if a.SecretID != b.SecretID {
 		return a.SecretID < b.SecretID
+	}
+	if a.WorkspaceSecretSlotID != b.WorkspaceSecretSlotID {
+		return a.WorkspaceSecretSlotID < b.WorkspaceSecretSlotID
 	}
 	if a.WorkspaceID != b.WorkspaceID {
 		return a.WorkspaceID < b.WorkspaceID
@@ -411,7 +433,7 @@ func resolveGroups(key string, groups []*identityGroup) (Definition, *OverrideRe
 
 func hasSecretBackedGroup(groups []*identityGroup) bool {
 	for _, group := range groups {
-		if group.definition.SecretID != "" {
+		if group.definition.IsSecret() {
 			return true
 		}
 	}
@@ -500,6 +522,9 @@ func sortedOriginTiers(tiers map[string]Tier) []OriginTier {
 }
 
 func definitionIdentity(definition Definition) string {
+	if definition.WorkspaceSecretSlotID != "" {
+		return "slot:" + definition.WorkspaceID + "\x00" + definition.WorkspaceSecretSlotID
+	}
 	if definition.SecretID != "" {
 		return "secret:" + definition.SecretID
 	}

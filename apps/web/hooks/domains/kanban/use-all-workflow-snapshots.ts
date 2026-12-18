@@ -388,7 +388,7 @@ function safeErrorMessage(error: unknown): string {
 
 function mapSnapshotTask(task: Task, stepIds: Set<string>): KanbanTask | null {
   if (!task.workflow_step_id || !stepIds.has(task.workflow_step_id)) return null;
-  return toKanbanTask(task);
+  return toKanbanTask(task, { defaultProjection: "full" });
 }
 
 export function useWorkflowSnapshotById(

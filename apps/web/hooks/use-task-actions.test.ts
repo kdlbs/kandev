@@ -13,7 +13,6 @@ const setActiveTaskMock = vi.fn();
 const toastMock = vi.fn();
 const dismissToastMock = vi.fn();
 const archiveFailureMessage = "archive failed";
-const archiveProgressToastId = "archive-progress-toast";
 let storeState: {
   tasks: { activeTaskId: string | null; activeSessionId: string | null };
   setActiveSession: (...args: unknown[]) => void;
@@ -36,7 +35,6 @@ vi.mock("@/components/state-provider", () => ({
 }));
 
 vi.mock("@/hooks/use-task-removal", () => ({
-  useTaskRemovalSuccessNotifier: () => vi.fn(),
   useTaskRemoval: () => ({
     removeTaskFromBoard: (...args: unknown[]) => removeTaskFromBoardMock(...args),
     runTaskRemoval: (...args: unknown[]) => runTaskRemovalMock(...args),
@@ -54,7 +52,6 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  toastMock.mockReturnValue(archiveProgressToastId);
   storeState = {
     tasks: { activeTaskId: "task-A", activeSessionId: "sess-A" },
     setActiveSession: (...args: unknown[]) => setActiveSessionMock(...args),
@@ -160,7 +157,7 @@ describe("useDeleteAndSwitchTask", () => {
 
 describe("useTaskActions", () => {
   // @covers AC-TASKS-REMOVAL-NAVIGATION-004.1, AC-TASKS-REMOVAL-NAVIGATION-004.2
-  it("keeps a loading toast visible until an archive request resolves", async () => {
+  it("forwards archive options and settles without progress or success toast feedback", async () => {
     let resolveArchive!: () => void;
     archiveTaskMock.mockReturnValueOnce(
       new Promise<void>((resolve) => {
@@ -168,65 +165,34 @@ describe("useTaskActions", () => {
       }),
     );
     const { result } = renderHook(() => useTaskActions());
+    const opts = { cascade: true, confirmationId: "confirm-1" };
 
-    const request = result.current.archiveTaskById("task-1");
+    const request = result.current.archiveTaskById("task-1", opts);
 
-    expect(toastMock).toHaveBeenCalledWith({
-      title: "Archiving in progress",
-      variant: "loading",
-    });
+    expect(archiveTaskMock).toHaveBeenCalledWith("task-1", opts);
+    expect(toastMock).not.toHaveBeenCalled();
     expect(dismissToastMock).not.toHaveBeenCalled();
 
     resolveArchive();
     await request;
 
-    expect(dismissToastMock).toHaveBeenCalledWith(archiveProgressToastId);
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(dismissToastMock).not.toHaveBeenCalled();
   });
 
   // @covers AC-TASKS-REMOVAL-NAVIGATION-004.2
-  it("dismisses the loading toast when an archive request rejects", async () => {
+  it("propagates archive rejection without toast feedback", async () => {
     archiveTaskMock.mockRejectedValueOnce(new Error(archiveFailureMessage));
     const { result } = renderHook(() => useTaskActions());
 
     await expect(result.current.archiveTaskById("task-1")).rejects.toThrow(archiveFailureMessage);
 
-    expect(dismissToastMock).toHaveBeenCalledWith(archiveProgressToastId);
-  });
-
-  // @covers AC-TASKS-REMOVAL-NAVIGATION-004.3
-  it("coalesces concurrent archive requests into one loading toast", async () => {
-    let resolveFirst!: () => void;
-    let resolveSecond!: () => void;
-    archiveTaskMock
-      .mockReturnValueOnce(
-        new Promise<void>((resolve) => {
-          resolveFirst = resolve;
-        }),
-      )
-      .mockReturnValueOnce(
-        new Promise<void>((resolve) => {
-          resolveSecond = resolve;
-        }),
-      );
-    const { result } = renderHook(() => useTaskActions());
-
-    const firstRequest = result.current.archiveTaskById("task-1");
-    const secondRequest = result.current.archiveTaskById("task-2");
-
-    expect(toastMock).toHaveBeenCalledTimes(1);
-
-    resolveFirst();
-    await firstRequest;
+    expect(toastMock).not.toHaveBeenCalled();
     expect(dismissToastMock).not.toHaveBeenCalled();
-
-    resolveSecond();
-    await secondRequest;
-    expect(dismissToastMock).toHaveBeenCalledTimes(1);
-    expect(dismissToastMock).toHaveBeenCalledWith(archiveProgressToastId);
   });
 
-  // @covers AC-TASKS-REMOVAL-NAVIGATION-004.2, AC-TASKS-REMOVAL-NAVIGATION-004.3
-  it("keeps the shared toast until a concurrent request resolves after another rejects", async () => {
+  // @covers AC-TASKS-REMOVAL-NAVIGATION-004.1, AC-TASKS-REMOVAL-NAVIGATION-004.2
+  it("settles concurrent archive requests independently without toast feedback", async () => {
     let rejectFirst!: (error: Error) => void;
     let resolveSecond!: () => void;
     archiveTaskMock
@@ -245,14 +211,31 @@ describe("useTaskActions", () => {
     const firstRequest = result.current.archiveTaskById("task-1");
     const secondRequest = result.current.archiveTaskById("task-2");
 
+    expect(toastMock).not.toHaveBeenCalled();
+
     rejectFirst(new Error(archiveFailureMessage));
     await expect(firstRequest).rejects.toThrow(archiveFailureMessage);
+    expect(toastMock).not.toHaveBeenCalled();
     expect(dismissToastMock).not.toHaveBeenCalled();
 
     resolveSecond();
     await secondRequest;
-    expect(dismissToastMock).toHaveBeenCalledTimes(1);
-    expect(dismissToastMock).toHaveBeenCalledWith(archiveProgressToastId);
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(dismissToastMock).not.toHaveBeenCalled();
+  });
+
+  it("deletes without a generic success toast when no cleanup notice applies", async () => {
+    deleteTaskMock.mockResolvedValueOnce({
+      success: true,
+      workspace_cleanup: "delete",
+      workspace_cleanup_pending: false,
+    });
+    const { result } = renderHook(() => useTaskActions());
+
+    await act(() => result.current.deleteTaskById("task-1"));
+
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(dismissToastMock).not.toHaveBeenCalled();
   });
 
   it("shows localized retry guidance for a dirty-worktree delete conflict", async () => {

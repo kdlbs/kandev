@@ -12,9 +12,11 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/containerd/errdefs"
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -97,7 +99,8 @@ type DockerExecutor struct {
 	// are bind-mounted, which is every daemon that shares the backend's
 	// filesystem. A remote daemon supplies one so a container preserved
 	// across a backend upgrade does not resume on a stale helper.
-	beforeContainerStart func(ctx context.Context, containerID string) error
+	beforeContainerStart     func(ctx context.Context, containerID string) error
+	validateReconnectStorage func(context.Context, *docker.Client, *ExecutorCreateRequest, *docker.ContainerInfo) error
 
 	// Lazy-initialized on first use via ensureClient().
 	// Uses mu + initialized instead of sync.Once so that transient Docker
@@ -350,13 +353,30 @@ func (r *DockerExecutor) seedSessionDir(ctx context.Context, req *ExecutorCreate
 	}
 	instanceRoot := InstanceSessionRoot(r.kandevHomeDir, req.InstanceID)
 	selectedBundles := selectedPortableConfigBundleIDs(req.Metadata)
+	skipAuth := req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) ||
+		suppressDirectProviderCredentials(req)
+	var authFileMethods []remoteauth.Method
+	if !skipAuth {
+		methods, err := managedAuthFileMethods(
+			req.AgentConfig,
+			executorAgentAuthMode(req),
+			executorAgentAuthModeExplicit(req),
+			req.ExecutorProfileResolved,
+			req.ExecutorProfileConfig,
+			req.Metadata,
+		)
+		if err != nil {
+			return fmt.Errorf("resolve selected agent credentials: %w", err)
+		}
+		authFileMethods = methods
+	}
 	if err := seedAgentSessionDir(
 		ctx,
 		req.AgentConfig,
 		instanceRoot,
 		r.logger,
 		selectedBundles,
-		req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) || suppressDirectProviderCredentials(req),
+		authFileMethods,
 		func(warnings []PortableConfigWarning) {
 			reportPortableConfigWarnings(req.OnProgress, warnings)
 		},
@@ -489,6 +509,14 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 		if err := r.validateRetainedDockerAuthMode(retained, req); err != nil {
 			return nil, err
 		}
+		if r.validateReconnectStorage != nil {
+			if err := r.validateReconnectStorage(ctx, dockerClient, req, retained); err != nil {
+				return nil, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, err)
+			}
+			containerRef = retained.ID
+		}
+	} else if r.validateReconnectStorage != nil && !errdefs.IsNotFound(inspectErr) {
+		return nil, fmt.Errorf("%w: inspect retained container before reconnect: %w", errReconnectOwnerBlocked, inspectErr)
 	}
 	info, containerIP, err := r.ensureContainerRunning(ctx, dockerClient, containerRef)
 	if err != nil {
@@ -530,25 +558,33 @@ func (r *DockerExecutor) reconnectToContainer(ctx context.Context, dockerClient 
 	if conn.authToken != "" && conn.authToken != req.AuthToken {
 		refreshedAuthToken = conn.authToken
 	}
+	createdAgentctlInstanceID := ""
+	if conn.createdInstance {
+		createdAgentctlInstanceID = conn.instanceID
+	}
+	metadata := map[string]interface{}{
+		MetadataKeyIsRemote:                       true,
+		MetadataKeyContainerID:                    info.ID,
+		MetadataKeyReuseExistingProcess:           conn.reusingProcess,
+		MetadataKeyRemoteDockerAgentctlInstanceID: instanceID,
+		MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
+		MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
+	}
+	copyDockerJournalMetadata(metadata, req)
 	return &ExecutorInstance{
-		InstanceID:      req.InstanceID,
-		TaskID:          req.TaskID,
-		SessionID:       req.SessionID,
-		RuntimeName:     r.Name(),
-		Client:          client,
-		ContainerID:     info.ID,
-		ContainerIP:     containerIP,
-		WorkspacePath:   dockerWorkspacePath,
-		ReusedWorkspace: true,
-		Metadata: map[string]interface{}{
-			MetadataKeyIsRemote:                       true,
-			MetadataKeyContainerID:                    info.ID,
-			MetadataKeyReuseExistingProcess:           conn.reusingProcess,
-			MetadataKeyRemoteDockerAgentctlInstanceID: instanceID,
-			MetadataKeyDockerStateVolume:              getMetadataString(req.Metadata, MetadataKeyDockerStateVolume),
-			MetadataKeyAgentStateLayout:               getMetadataString(req.Metadata, MetadataKeyAgentStateLayout),
-		},
-		AuthToken: refreshedAuthToken,
+		InstanceID:                req.InstanceID,
+		TaskID:                    req.TaskID,
+		SessionID:                 req.SessionID,
+		RuntimeName:               r.Name(),
+		Client:                    client,
+		ContainerID:               info.ID,
+		ContainerIP:               containerIP,
+		WorkspacePath:             dockerWorkspacePath,
+		ReusedWorkspace:           true,
+		Metadata:                  metadata,
+		AuthToken:                 refreshedAuthToken,
+		ControlAuthToken:          conn.authToken,
+		CreatedAgentctlInstanceID: createdAgentctlInstanceID,
 	}, nil
 }
 
@@ -602,6 +638,9 @@ type reconnectAgentctlConn struct {
 	authToken       string
 	reusingProcess  bool
 	scopedMCPRoutes bool
+	// createdInstance is affirmative evidence that this attempt created the
+	// helper. It is never derived from reusingProcess or container reuse.
+	createdInstance bool
 }
 
 type reconnectControlClient interface {
@@ -626,14 +665,14 @@ func (r *DockerExecutor) bringupAgentctl(ctx context.Context, dockerClient *dock
 
 	authToken := req.AuthToken
 	instanceID := reconnectInstanceID(req, req.PreviousExecutionID)
-	instancePort, reusingProcess, actualInstanceID, scopedMCPRoutes, err := r.findExistingInstance(ctx, dockerClient, ctl, req, containerID, containerIP, instanceID, authToken)
+	instancePort, reusingProcess, actualInstanceID, scopedMCPRoutes, createdInstance, err := r.findExistingInstance(ctx, dockerClient, ctl, req, containerID, containerIP, instanceID, authToken)
 	if err != nil && req.BootstrapNonce != "" && isAgentctlAuthError(err) {
 		var handshakeErr error
 		authToken, handshakeErr = ctl.Handshake(ctx, req.BootstrapNonce)
 		if handshakeErr != nil {
 			return reconnectAgentctlConn{}, fmt.Errorf("agentctl auth failed and re-handshake failed in container %s: %w", containerID, handshakeErr)
 		}
-		instancePort, reusingProcess, actualInstanceID, scopedMCPRoutes, err = r.findExistingInstance(ctx, dockerClient, ctl, req, containerID, containerIP, instanceID, authToken)
+		instancePort, reusingProcess, actualInstanceID, scopedMCPRoutes, createdInstance, err = r.findExistingInstance(ctx, dockerClient, ctl, req, containerID, containerIP, instanceID, authToken)
 	}
 	if err != nil {
 		return reconnectAgentctlConn{}, fmt.Errorf("failed to find instance in container %s: %w", containerID, err)
@@ -652,6 +691,7 @@ func (r *DockerExecutor) bringupAgentctl(ctx context.Context, dockerClient *dock
 		authToken:       authToken,
 		reusingProcess:  reusingProcess,
 		scopedMCPRoutes: scopedMCPRoutes,
+		createdInstance: createdInstance,
 	}, nil
 }
 
@@ -731,7 +771,7 @@ func (r *DockerExecutor) findExistingInstance(
 	containerIP string,
 	requestedInstanceID string,
 	authToken string,
-) (port int, reusingProcess bool, instanceID string, scopedMCPRoutes bool, err error) {
+) (port int, reusingProcess bool, instanceID string, scopedMCPRoutes bool, created bool, err error) {
 	// Try to get the existing instance by its ID
 	instance, err := ctl.GetInstance(ctx, requestedInstanceID)
 	if err == nil && instance != nil && instance.Port > 0 {
@@ -739,39 +779,39 @@ func (r *DockerExecutor) findExistingInstance(
 			instanceHost, instancePort, resolveErr := r.resolveEndpoint(
 				ctx, dockerClient, containerID, instance.Port, containerIP)
 			if resolveErr != nil {
-				return 0, false, "", false, resolveErr
+				return 0, false, "", false, false, resolveErr
 			}
 			client := agentctl.NewClient(instanceHost, instancePort, r.logger,
 				agentctl.WithAuthToken(authToken))
 			defer client.Close()
 			if preflightErr := r.brokerPreflight(ctx, client, req.SessionID, req.Env); preflightErr != nil {
-				return 0, false, "", false, fmt.Errorf("%w: broker preflight for retained container: %w", errReconnectOwnerBlocked, preflightErr)
+				return 0, false, "", false, false, fmt.Errorf("%w: broker preflight for retained container: %w", errReconnectOwnerBlocked, preflightErr)
 			}
 			if deleteErr := ctl.DeleteInstance(ctx, requestedInstanceID); deleteErr != nil {
-				return 0, false, "", false, fmt.Errorf("%w: delete stale broker-backed instance: %w", errReconnectOwnerBlocked, deleteErr)
+				return 0, false, "", false, false, fmt.Errorf("%w: delete stale broker-backed instance: %w", errReconnectOwnerBlocked, deleteErr)
 			}
 			createdPort, createdReusing, createdID, createdScoped, createErr := createReconnectInstance(ctx, ctl, req, requestedInstanceID)
 			if createErr != nil {
-				return 0, false, "", false, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, createErr)
+				return 0, false, "", false, false, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, createErr)
 			}
-			return createdPort, createdReusing, createdID, createdScoped, nil
+			return createdPort, createdReusing, createdID, createdScoped, true, nil
 		}
 		// Instance exists, check if agent subprocess is running
 		instanceHost, instancePort, resolveErr := r.resolveEndpoint(ctx, dockerClient, containerID, instance.Port, containerIP)
 		if resolveErr != nil {
-			return 0, false, "", false, resolveErr
+			return 0, false, "", false, false, resolveErr
 		}
 		client := agentctl.NewClient(instanceHost, instancePort, r.logger,
 			agentctl.WithAuthToken(authToken))
 		status, statusErr := client.GetStatus(ctx)
 		processRunning := statusErr == nil && status != nil && status.IsAgentRunning()
-		return instance.Port, processRunning, instance.ID, instance.ScopedMCPRoutes, nil
+		return instance.Port, processRunning, instance.ID, instance.ScopedMCPRoutes, false, nil
 	}
 	if err != nil && isAgentctlAuthError(err) {
-		return 0, false, "", false, err
+		return 0, false, "", false, false, err
 	}
 	if err != nil && !errors.Is(err, agentctl.ErrInstanceNotFound) {
-		return 0, false, "", false, fmt.Errorf("inspect requested agent instance: %w", err)
+		return 0, false, "", false, false, fmt.Errorf("inspect requested agent instance: %w", err)
 	}
 
 	// The requested execution is absent, but the previous same-session
@@ -784,10 +824,10 @@ func (r *DockerExecutor) findExistingInstance(
 			requestedInstanceID, req.PreviousExecutionID, authToken,
 		)
 		if reconcileErr != nil {
-			return 0, false, "", false, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, reconcileErr)
+			return 0, false, "", false, false, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, reconcileErr)
 		}
 		if handled {
-			return port, reusingProcess, actualInstanceID, scopedMCPRoutes, nil
+			return port, reusingProcess, actualInstanceID, scopedMCPRoutes, false, nil
 		}
 	}
 
@@ -796,9 +836,9 @@ func (r *DockerExecutor) findExistingInstance(
 	if createErr != nil {
 		// The container is already retained. A failed replacement open is a
 		// blocked recovery, not a reason to launch a fresh container.
-		return 0, false, "", false, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, createErr)
+		return 0, false, "", false, false, fmt.Errorf("%w: %w", errReconnectOwnerBlocked, createErr)
 	}
-	return createdPort, createdReusing, createdID, createdScoped, nil
+	return createdPort, createdReusing, createdID, createdScoped, true, nil
 }
 
 func createReconnectInstance(
@@ -857,6 +897,7 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		McpMode:                    req.McpMode,
 		PromptSuggestions:          req.PromptSuggestions,
 		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
+		SessionNotices:             req.SessionNotices,
 		RequiresProcessKill:        requiresProcessKill,
 		OfflineBudgetMinutes:       offlineBudgetFromMetadata(req.Metadata),
 		StripEnv:                   stripEnv,
@@ -870,9 +911,17 @@ func buildReconnectCreateInstanceRequest(req *ExecutorCreateRequest, instanceID 
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
-	if req.DurableJournalHostRoot != "" && req.DurableJournalOwnerID != "" {
+	if req.DurableJournalOwnerID != "" && (req.ExecutorType != string(models.ExecutorTypeRemoteDocker) ||
+		getMetadataString(req.Metadata, MetadataKeyDockerJournalVolume) != "") {
 		if path, err := durableJournalContainerPath(req); err == nil {
 			createReq.DurableJournalPath = path
+			// A shared container may already exist before this session's first launch.
+			createReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
+			if createReq.DurableJournalInitialize == nil {
+				createReq.DurableJournalInitialize = boolPtr(req.SessionID != "" && req.SessionID == req.DurableJournalOwnerID &&
+					req.PreviousExecutionID == "" && getMetadataString(req.Metadata, MetadataKeyDurableJournalPath) == "" &&
+					getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "")
+			}
 		}
 	}
 	applyAgentAuthPolicyToCreateRequest(createReq, req)
@@ -956,6 +1005,10 @@ func resolveDockerEndpoint(
 func (r *DockerExecutor) StopInstance(ctx context.Context, instance *ExecutorInstance, force bool) error {
 	if instance == nil {
 		return nil
+	}
+
+	if instance.StopReason == stopReasonWorkspacePromotion {
+		return r.stopWorkspaceHelper(ctx, instance)
 	}
 
 	// On destructive stop reasons (task/session deleted/archived), clean up

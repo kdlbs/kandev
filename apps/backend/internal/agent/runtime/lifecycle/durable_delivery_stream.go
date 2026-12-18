@@ -164,7 +164,8 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	peer := recoveredReplayClient{execution: execution, client: client}
 	page, stream, err := peer.replayPage(ctx, streamID, after, limit)
 	if err != nil {
-		return after, fmt.Errorf("replay durable delivery after sequence %d: %w", after, err)
+		return after, fmt.Errorf("%w: replay durable delivery after sequence %d: %v",
+			ErrDurableAdoptionEvidenceUnavailable, after, err)
 	}
 	if ownerCurrent != nil {
 		if err := ownerCurrent(); err != nil {
@@ -174,8 +175,13 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	if err := validateRecoveredReplayStream(stream, execution, streamID, target); err != nil {
 		return after, err
 	}
+	if stream.FirstRetained > 0 && stream.FirstRetained <= stream.HighWater+1 && after+1 < stream.FirstRetained {
+		return after, fmt.Errorf("%w: %w: %s", ErrDurableAdoptionBlocked, ErrAgentDeliveryHistoryGap,
+			models.AgentDeliveryHistoryGapDetails(streamID, int64(after)+1, int64(stream.FirstRetained)-1))
+	}
 	if len(page) == 0 {
-		return after, fmt.Errorf("durable replay has a gap after sequence %d before high-water %d", after, target)
+		return after, fmt.Errorf("%w: durable replay has a gap after sequence %d before high-water %d",
+			ErrAgentDeliveryHistoryGap, after, target)
 	}
 	start := after
 	for _, committed := range page {
@@ -256,7 +262,8 @@ func validateRecoveredReplayStream(
 		stream.IncarnationID != execution.DeliveryIncarnationID ||
 		stream.HarnessGeneration != execution.DeliveryHarnessGeneration ||
 		stream.HighWater < target {
-		return errors.New("durable replay returned an inconsistent stream owner or high-water mark")
+		return fmt.Errorf("%w: durable replay returned an inconsistent stream owner or high-water mark",
+			ErrDurableAdoptionIdentityMismatch)
 	}
 	return nil
 }
@@ -713,15 +720,15 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		harnessGeneration = 1
 	}
 	payloadEvent := event
-	if payloadEvent.TurnID == "" && execution != nil &&
-		event.Type != streams.EventTypeCopilotManagedPluginsWarning {
+	sessionNotice := streams.IsSessionNoticeEvent(event.Type)
+	if payloadEvent.TurnID == "" && execution != nil && !sessionNotice {
 		if streams.CopilotInterruptionNoticeType(event.Data) != "" {
 			payloadEvent.TurnID = execution.promptTurnIDForGeneration(event.PromptGeneration)
 		} else {
 			payloadEvent.TurnID = execution.promptTurnIDForEvent(event)
 		}
 	}
-	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+	if sessionNotice {
 		payloadEvent.TurnID = ""
 		payloadEvent.CanonicalMessageBaseID = ""
 		payloadEvent.CanonicalMessageID = ""
@@ -737,6 +744,10 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliverySequence = 0
 	payloadEvent.DeliverySubmissionID = ""
 	payload, _ := json.Marshal(payloadEvent)
+	submissionID := event.DeliverySubmissionID
+	if sessionNotice {
+		submissionID = ""
+	}
 	return &models.AgentDeliveryEvent{
 		SessionID:         sessionID,
 		IncarnationID:     incarnationID,
@@ -747,7 +758,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 		ExpectedStreamID:  durableEventExpectedStreamID(execution),
 		StreamID:          event.DeliveryStreamID,
 		Sequence:          int64(event.DeliverySequence),
-		SubmissionID:      event.DeliverySubmissionID,
+		SubmissionID:      submissionID,
 		EventType:         event.Type,
 		Payload:           payload,
 		Terminal:          event.Type == streams.EventTypeComplete || event.Type == streams.EventTypeError,

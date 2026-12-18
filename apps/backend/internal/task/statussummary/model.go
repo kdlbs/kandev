@@ -69,6 +69,9 @@ type TaskStatusSummary struct {
 	TurnError   *TurnErrorSummary   `json:"turn_error,omitempty"`
 	Git         *GitSummary         `json:"git,omitempty"`
 	PullRequest *PullRequestSummary `json:"pull_request,omitempty"`
+	// PRProjectionVersion identifies summaries derived with the current
+	// multi-PR winner and disclosure rules. A zero value is legacy data.
+	PRProjectionVersion uint8 `json:"pr_projection_version,omitempty"`
 	// QueuedPromptCount is the number of prompts currently en-queued for the
 	// task across all of its sessions (pending semantics identical to
 	// message.queue.get). Omitted when zero so task rows without queued work
@@ -187,11 +190,12 @@ type PullRequestSummary struct {
 	AutoFixEnabled             bool   `json:"auto_fix_enabled,omitempty"`
 	AutoMergeEnabled           bool   `json:"auto_merge_enabled,omitempty"`
 	HasMergeConflicts          bool   `json:"has_merge_conflicts,omitempty"`
+	HasAnyMergeConflicts       bool   `json:"has_any_merge_conflicts,omitempty"`
 	MergeConflictPRNumber      int    `json:"merge_conflict_pr_number,omitempty"`
 	MergeConflictRepository    string `json:"merge_conflict_repository,omitempty"`
-	// CIState is the display-only CI classification for the highest-priority
-	// open pull request. "none" is an explicit clear; an omitted field in a
-	// legacy payload means unknown.
+	// CIState is the display-only CI classification for the winning pull
+	// request. "none" is an explicit clear; an omitted field in a legacy
+	// payload means unknown.
 	CIState        string `json:"ci_state"`
 	CIPRNumber     int    `json:"ci_pr_number,omitempty"`
 	CIRepository   string `json:"ci_repository,omitempty"`
@@ -200,7 +204,16 @@ type PullRequestSummary struct {
 	State          string `json:"state,omitempty"`
 	Number         int    `json:"number,omitempty"`
 	URL            string `json:"url,omitempty"`
+
+	CIHasActiveChecks bool `json:"ci_has_active_checks,omitempty"`
+	// CornerHasProgress reports selected-check activity on the winning PR when
+	// its corner status symbol needs a separate progress ring.
+	CornerHasProgress bool `json:"corner_has_progress,omitempty"`
+	// CornerHasFailure tracks mixed CI on the winning PR when it has a conflict.
+	CornerHasFailure bool `json:"corner_has_failure,omitempty"`
 }
+
+const CurrentPRProjectionVersion uint8 = 1
 
 // StoredTaskStatusSummary is the persistence boundary for one task. The
 // workspace ID is kept beside the payload so future event routing can verify
@@ -503,6 +516,7 @@ func (s TaskStatusSummary) SemanticJSON() ([]byte, error) {
 		TurnError:           s.TurnError,
 		Git:                 s.Git,
 		PullRequest:         s.PullRequest,
+		PRProjectionVersion: s.PRProjectionVersion,
 		QueuedPromptCount:   s.QueuedPromptCount,
 		LaunchQueue:         s.LaunchQueue,
 		CompletionGate:      s.CompletionGate,
@@ -523,6 +537,7 @@ type semanticPayload struct {
 	TurnError           *TurnErrorSummary      `json:"turn_error,omitempty"`
 	Git                 *GitSummary            `json:"git,omitempty"`
 	PullRequest         *PullRequestSummary    `json:"pull_request,omitempty"`
+	PRProjectionVersion uint8                  `json:"pr_projection_version,omitempty"`
 	QueuedPromptCount   int                    `json:"queued_prompt_count,omitempty"`
 	LaunchQueue         *LaunchQueueSummary    `json:"launch_queue,omitempty"`
 	CompletionGate      *CompletionGateSummary `json:"completion_gate,omitempty"`

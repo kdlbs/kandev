@@ -701,15 +701,21 @@ const (
 // TaskComment represents an asynchronous comment on a task.
 type TaskComment struct {
 	// ChatSourceRunID is set by the authenticated runtime only when sending work to another runner.
-	ChatSourceRunID string    `json:"-" db:"-"`
-	ID              string    `json:"id" db:"id"`
-	TaskID          string    `json:"task_id" db:"task_id"`
-	AuthorType      string    `json:"author_type" db:"author_type"`
-	AuthorID        string    `json:"author_id" db:"author_id"`
-	Body            string    `json:"body" db:"body"`
-	Source          string    `json:"source" db:"source"`
-	ReplyChannelID  string    `json:"reply_channel_id" db:"reply_channel_id"`
-	CreatedAt       time.Time `json:"created_at" db:"created_at"`
+	ChatSourceRunID string `json:"-" db:"-"`
+	ID              string `json:"id" db:"id"`
+	TaskID          string `json:"task_id" db:"task_id"`
+	AuthorType      string `json:"author_type" db:"author_type"`
+	AuthorID        string `json:"author_id" db:"author_id"`
+	Body            string `json:"body" db:"body"`
+	Source          string `json:"source" db:"source"`
+	ReplyChannelID  string `json:"reply_channel_id" db:"reply_channel_id"`
+	// TargetAgentProfileID / TargetSessionID bind an Advanced submission to
+	// the recipient and session the sender saw. They are consumed by wake
+	// dispatch so a later reassignment cannot redirect the message.
+	TargetAgentProfileID string    `json:"-" db:"target_agent_profile_id"`
+	TargetSessionID      string    `json:"-" db:"target_session_id"`
+	DispatchState        string    `json:"-" db:"dispatch_state"`
+	CreatedAt            time.Time `json:"created_at" db:"created_at"`
 }
 
 // InboxItem represents a computed inbox entry for the user.

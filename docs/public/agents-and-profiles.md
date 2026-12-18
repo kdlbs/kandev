@@ -52,7 +52,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, and FreeHand. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, and ZCode. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -68,9 +68,13 @@ Enable **ACP v2 preview** in **Settings > System > Feature Toggles**, then
 restart Kandev. You can also set `KANDEV_FEATURES_ACP_V2=true` in the process
 environment. The preview starts off in all shipped profiles.
 
-The preview covers structured task chat on local and worktree executors.
-Use a managed Claude ACP 0.109.0 or 0.109.1 bridge, or a managed Codex ACP
-2.8.0 or 2.9.0 bridge. Sign in locally or configure the provider's API key.
+The preview covers every eligible structured ACP task chat launch on local and
+worktree executors with ordinary local credentials, including managed and
+user-installed binaries. Kandev offers v2 without changing the selected
+executable, arguments, installation policy, or optional provider features. A
+candidate that selects v1 or returns a recognizable legacy initialization
+response restarts once on a fresh v1 connection before any session operation.
+An ambiguous handshake fails the launch instead of guessing the protocol.
 
 To return to ACP v1, disable **ACP v2 preview** in Feature Toggles and restart
 Kandev. If the environment locks the toggle, set `KANDEV_FEATURES_ACP_V2` to
@@ -95,12 +99,12 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or the phone **Panels** menu in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The chip is enabled by default in the shipped profiles; the operator toggle is **Agent background work** in **Settings > System > Feature Toggles**. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or **Views** in the phone task header in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
-- **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
+- **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
 - **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
@@ -128,13 +132,23 @@ Requirements and behavior:
   only after the plugin starts its event subscription and confirms the behavior
   contract. A startup error, a missing behavior, or a version mismatch keeps
   ordinary ACP behavior for that launch.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also reports
+  attributed native scheduled executions in the bound root session over either
+  the negotiated ACP v2 connection or the fresh v1 fallback. The existing
+  conversation shows one active turn with its tool and assistant output, then
+  retains that output after completion, failure, or interruption. If a restart
+  loses scheduled ownership, committed history is retained and uncertainty is
+  disclosed even when no further native event arrives; queued input stays
+  parked until explicit evidence settles the run. Automatic observations never
+  resubmit the automation prompt, answer permission requests, or advance
+  workflow placement. Shell outcomes remain available on 2.2.0 and later;
+  unsupported scheduled observations leave ordinary chat and shell behavior
+  unchanged.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
   and MCP settings keep their meaning. A malformed or conflicting inline
   configuration disables only this integration for that launch.
-- The shared **Agent background work** feature must also be on. Turning it off
-  prevents shell claims and workload observations.
 - A terminal result can arrive after the foreground prompt. Intermediate
   activity can still show unknown. Output streaming, process controls, and
   automatic assistant follow-ups remain unavailable.
@@ -142,6 +156,51 @@ Requirements and behavior:
   events lost while OpenCode or the executor was stopped.
 
 Codex questions sent through Kandev's `ask_user_question_kandev` MCP tool or through the native app-server `item/tool/requestUserInput` method use the normal clarification UI. Native options and permitted free-text answers map back to Codex's answer format. Secret questions fail closed because Kandev's clarification flow stores answers in the conversation. If Codex resolves a pending request, Kandev closes the corresponding clarification.
+
+### ZCode
+
+Kandev runs the local [ZCode CLI](https://zcode.z.ai/en/docs/configuration)
+through the community [zcode-acp-server](https://github.com/william0wang/zcode-acp)
+bridge. Kandev manages the bridge version and downloads it through `npx` on
+first use. The bridge runs as the Kandev user and can access the workspace
+and local ZCode credentials.
+
+1. Install ZCode and Node.js 24 or later on the Kandev host. As the user
+   running Kandev, check that `zcode --version`, `node --version` and
+   `npx --version` work.
+2. Sign in with `zcode login zai` or `zcode login bigmodel` for your account.
+   Select your plan in ZCode Desktop or use the bridge's
+   [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
+   for an individual plan key. A CLI login alone may leave the bridge
+   without a provider. Enter keys only at the terminal prompt.
+3. In **Settings > Agents**, select **Rescan**. Open a **ZCode** profile
+   and refresh its capabilities.
+4. Choose any model the bridge advertises, including models from custom
+   providers. Check the provider when names repeat. **GLM-5.3** and
+   **GLM-5.3-Flash** are separate choices. Under **Fallback settings**,
+   enable **Require exact model** to
+   stop the task if ZCode cannot confirm your selection.
+5. Save the profile and select it when starting a task.
+
+If Kandev reports that ZCode needs authentication, check the plan setup
+above. Older bridges may show only **GLM-5.3** as a fallback even when
+no provider is ready.
+
+- Kandev follows a `zcode` symlink to `zcode.cjs` and recognizes simple
+  two-line shell launchers that run Node directly. For other wrappers,
+  set `ZCODE_BIN` to the absolute path of `zcode.cjs` in the environment
+  where ZCode runs. Use paths on the executor for remote tasks. Keep
+  `zcode` on `PATH` for discovery.
+- An explicit `ZCODE_PROVIDER` limits the catalog to one provider. Check the
+  backend environment if you expect more providers.
+
+Refresh capabilities after changing your setup. Reselect the model if its
+provider changed. A listing alone does not confirm that an account can run
+the model.
+
+Kandev requests `build` mode for new sessions. Check the active mode before
+starting work. An explicit `session.mode` in `~/.config/zcode-acp/config.json`
+overrides that default. Kandev can show only the approval requests ZCode sends.
 
 ### MiniMax Code
 
@@ -211,19 +270,21 @@ portable credentials. No provider or account fallback is injected on failure.
 
 ### Claude Code and Codex CLI version and model discovery
 
-Agent cards show the **Session runtime** selected for new structured sessions. For a
-runtime managed by Kandev, the card names the npm package and selected version.
-A native CLI or custom command is identified separately; unavailable identity or
-version information is shown as unknown. This label does not confirm authentication
-or a successful launch, and does not describe existing sessions or passthrough commands.
+Select the info icon on an agent card in **Settings > Agents** to open
+**Runtime details**. Under **For new sessions**, you can see which runtime
+Kandev selects. Managed runtimes show the npm package and effective version.
+The Codex ACP entry names the bridge and its package. Unavailable runtime or
+version information appears as unknown.
 
-Expand **Diagnostics** to see the detected local CLI path. For Claude and Codex,
-this also shows the installed vendor CLI version, or an unknown version with the
-reason discovery failed. This local installation may differ from the session runtime.
-The card's install action refreshes discovery without a backend restart.
+In the same view, **Diagnostics** shows the detected local CLI path when
+available. For Claude and Codex, it also shows the local CLI version or the
+reason the version check failed. The local CLI can have a different version
+from the selected session runtime. Installing an agent refreshes discovery
+without a backend restart.
 
-The profile editor's Start model dropdown includes suggestions from the host CLI. The Codex
-CLI publishes a model list (`codex app-server`), so its dropdown shows that
+The profile editor's Start model dropdown includes suggestions from the host CLI.
+Suggestions discovered from the host CLI are labeled **Host CLI** inside the picker.
+The Codex CLI publishes a model list (`codex app-server`), so its dropdown shows that
 list merged with the models the running session already advertises, and a
 note under the selector states the source and CLI version. The Claude Code
 CLI does not publish a model list, so the dropdown keeps the session's list
@@ -413,9 +474,10 @@ external guidance, unavailable runtimes, and active maintenance do not increase
 it. On a phone the same button appears below the page heading.
 
 The manager groups available updates first. Each row shows the agent, current and
-available versions, and the supported actions. Up-to-date, unknown, externally
-managed, and unavailable registrations stay available in separate groups. Source
-and ownership information remain inside each runtime's details.
+available versions, and the supported actions. A confirmed managed Codex app-server
+row also names Kandev as its owner. Up-to-date, unknown, externally
+managed, and unavailable registrations stay available in separate groups. For
+every other runtime, its details hold the source and ownership information.
 
 The update icon on a managed agent card, **Manage versions**, and the manager row
 all open that agent's details in the same desktop dialog or phone drawer. Closing
@@ -735,6 +797,11 @@ repair, and unknown checks keep their individual actions. A runtime with unsaved
 automatic-update changes must Save or Reset that policy before it can join bulk
 approval.
 
+When a bulk preview check fails, that row cannot join approval. One failed check
+shows its reason in the row with **Retry check** and, when available, **Manage
+versions**. Multiple failed checks share one summary with a group retry. Both retry
+actions perform only a check; they do not install an update.
+
 Each approved target is attempted once through the normal per-runtime validation
 path. If the runtime identity, family, source, selection, or target changes after
 review, that row fails and requires a new review. One failed admission does not
@@ -795,7 +862,7 @@ This order applies only to Settings. Task creation, in-task agents, handoff, and
 | CLI flags                              | Enabled entries are tokenized and appended to the ACP launch command.                                                                                                                                                                                                                                                                              |
 | Command prefix                         | Optional launcher argv for structured sessions, ACP probes, and native terminal passthrough. No provider plugin is required.                                                                                                                                                                                                                       |
 | Environment                            | Literal values or references to Kandev secrets, resolved when the process starts.                                                                                                                                                                                                                                                                  |
-| Provider                               | Native uses the agent default. OpenAI-compatible sends ACP requests to the configured HTTP(S) router and can use a Kandev global API-key secret.                                                                                                                                                                                                   |
+| Provider                               | Native uses the agent default. OpenAI-compatible sends ACP requests to the configured HTTP(S) router and can use a direct API-key secret or a workspace-provided key.                                                                                                                                                                                                   |
 | CLI passthrough                        | Uses the CLI's native terminal interface instead of a structured ACP conversation.                                                                                                                                                                                                                                                                 |
 | Enabled                                | Keeps the profile available to existing sessions and settings while hiding it from new task, session, handoff, and Quick Chat selectors.                                                                                                                                                                                                           |
 | Auto-approve all permissions           | Answers automatically with an offered `allow_once` or `allow_always` option. Requests without an allow option stay pending for a person to answer. Every automatic decision keeps its option and source in permission history. It is off by default.                                                                                               |
@@ -829,8 +896,12 @@ Leaving the mode unset uses the agent's default.
 
 Open the **Provider** section in a profile that supports this feature. Select
 **OpenAI-compatible provider**, enter the absolute router base URL, and select
-an optional global API-key secret. Enter the model ID that the router accepts.
+an optional personal Global or eligible Org API-key secret, or choose
+**Workspace-provided** and bind the key in [Workspace Settings](team-access.md#workspace-provided-profile-credentials). Enter the model ID that the router accepts.
 The model field is free text because the router owns the model catalogue.
+A credentialed URL, including one with a workspace-provided key, requires
+HTTPS or a loopback host. Changing the provider recipient requires rebinding
+the workspace key.
 
 Kandev sends the provider URL and optional bearer key through the ACP gateway
 authentication request when a new process starts. A running process keeps its
@@ -1005,6 +1076,17 @@ candidate is eligible, the session waits for a recovery action. After the
 current turn settles, use **Retry current agent** or **Try next agent** in the
 session recovery surface. These actions use the current route generation, so a
 stale browser action does not replace a newer route decision.
+
+Each dynamic profile has a **Try the next candidate after a provider limit**
+toggle in its profile editor, below the candidate list (off by default; shown
+while dynamic routing is enabled). When it is on for the profile that drives a
+task, a rate limit, exhausted quota, overloaded or unavailable provider, or
+model capacity error that stops a turn which already produced output or edited
+files performs **Try next agent** once for
+you after the turn settles. The next candidate continues from the saved task
+context; the failed request is not sent again. If the same candidate fails the
+same way again in that chain, or no candidate is left, the session waits for
+you as before.
 
 #### Release a provider account hold
 
@@ -1240,9 +1322,9 @@ Create reusable secrets at **Settings > Global Secrets** (`/settings/general/sec
 Kandev has two secret scopes:
 
 - **Global** secrets are available to the current user across their workspaces. When authentication is disabled, Global is install-global.
-- **Workspace** secrets belong to one workspace and can be selected by that workspace's repositories. Shared agent or executor profile environment entries use personal Global or eligible Org secrets. A selected managed authentication method can use a Workspace secret when the task's authorized workspace can access it.
+- **Workspace** secrets belong to one workspace and can be selected by that workspace's repositories. Direct Agent and Executor profile references use personal Global or eligible Org secrets. A **Workspace-provided** input can use a local Shared or eligible Org secret selected by the consuming workspace. A selected managed authentication method can use a Workspace secret when the task's authorized workspace can access it.
 
-The Global Secrets page manages personal Global and administrator-managed Org secrets. Manage Workspace secrets from **Settings > Workspaces > _workspace_ > Secrets**. Agent and executor profile selectors show personal Global and eligible Org secrets; a Workspace reference saved through an older or direct API path is rejected when the profile is saved or launched.
+The Global Secrets page manages personal Global and administrator-managed Org secrets. Manage Workspace secrets from **Settings > Workspaces > _workspace_ > Secrets**. Direct Agent and Executor profile secret selectors show personal Global and eligible Org secrets. Choose **Workspace-provided** to declare an input, save the profile, then bind it under **Settings > Workspaces > _workspace_ > Profile credentials**. A direct Workspace secret ID in the profile remains invalid. See [workspace-provided profile credentials](team-access.md#workspace-provided-profile-credentials) for eligibility, missing-binding behavior, copies, and retained-task restrictions.
 
 To rotate a secret, choose **Edit**, change the name or value, and save. The edit form replaces that secret’s row, hiding any previously revealed value. After saving, choose **Reveal** to fetch the current value. These controls are also available on phones. Org values rotate under the same ID; current access policy is checked before delivery. Saving does not change the environment of an already-running process or an open terminal. To use the new value in a task, stop its sessions, preserve uncommitted work, use **Reset Environment**, and launch a new session; a restart or warm resume can retain the old environment snapshot. For Sprites, verify the old sandbox was destroyed.
 
@@ -1256,10 +1338,11 @@ Profile environment rules are:
 - key length at most 256 characters and value length at most 8,192 characters;
 - keys cannot contain `=` or a NUL character, and values cannot contain NUL;
 - duplicate keys are rejected;
-- `TASK_DESCRIPTION` and every `KANDEV_*` key are reserved;
-- an entry must use either a literal value or a secret reference, never both.
+- `TASK_DESCRIPTION` and `KANDEV_*` keys are reserved, apart from the dedicated controller-owned Copilot grant selector;
+- an entry must use exactly one source: a literal value, a direct secret reference, or **Workspace-provided**;
+- provisioning credentials such as `SPRITES_API_TOKEN` and the Copilot grant selector cannot use **Workspace-provided**.
 
-Kandev resolves secret references at process launch and cold resume. Required references must be readable before the agent starts. Org references always fail closed, including paths that allow an unavailable personal environment entry to be omitted. Resolution errors identify the environment key and its source.
+Kandev resolves secret references at process launch and cold resume. Required references must be readable before the agent starts. Org references and workspace-provided inputs always fail closed, including paths that allow an unavailable personal environment entry to be omitted. Resolution errors identify the environment key and its source.
 
 Secret deletion is blocked while an agent profile, executor profile, or repository environment references the secret. When you select Delete, Kandev checks first. If the secret is in use, a dialog lists the affected resources and does not offer a delete action. Remove or replace those references before deleting the secret.
 
@@ -1271,7 +1354,7 @@ Repositories can bind an environment key to a Global secret, an eligible [Org se
 
 Literal values remain in profile configuration. A secret reference avoids copying a token there, but the selected agent and its child processes still receive the plaintext at runtime. Use narrowly scoped credentials, and keep read-only review profiles separate from profiles allowed to publish, merge, deploy, or administer external systems.
 
-For Claude on a remote executor, an `ANTHROPIC_API_KEY` entry in the agent profile is enough in **Kandev managed** mode. You do not need to select the same secret again on the executor profile. `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` are separate routes: the API-key route does not write an OAuth credential file, and the OAuth route keeps its existing setup script. Both bindings can be saved independently in executor settings. A guarded workflow preview or apply validates every retained profile and executor binding for the current user. It rejects a missing, deleted, workspace-scoped, unreadable, or empty binding even when another valid route exists. A valid API key therefore does not hide an unusable retained OAuth secret; repair or remove that binding if you no longer use it. This admission checks configuration only; the provider still decides at execution time whether it accepts the credential. These agent-profile environment entries use personal Global or eligible Org secrets. A selected managed Claude method in **Remote Credentials** resolves the stored secret's own scope and can use a Workspace secret that the task's authorized workspace can access. **Use remote host credentials** on the executor profile leaves Claude authentication to the destination and skips these managed deliveries; see [Remote Credentials](executors.md#remote-credentials).
+For Claude on a remote executor, an `ANTHROPIC_API_KEY` entry in the agent profile is enough in **Kandev managed** mode. You do not need to select the same secret again on the executor profile. `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` are separate routes: the API-key route does not write an OAuth credential file, and the OAuth route keeps its existing setup script. Both bindings can be saved independently in executor settings. A guarded workflow preview or apply validates every retained profile and executor binding for the current user. It rejects a missing, deleted, unreadable, empty, or otherwise unauthorized effective binding even when another valid route exists. Direct Workspace secret IDs remain invalid in profile environment entries; workspace-provided inputs use the consuming workspace binding. A valid API key therefore does not hide an unusable retained OAuth secret; repair or remove that binding if you no longer use it. This admission checks configuration only; the provider still decides at execution time whether it accepts the credential. These agent-profile environment entries use personal Global or eligible Org direct references, or an explicitly workspace-provided input. A selected managed Claude method in **Remote Credentials** resolves the stored secret's own scope and can use a Workspace secret that the task's authorized workspace can access. **Use remote host credentials** on the executor profile leaves Claude authentication to the destination and skips these managed deliveries; see [Remote Credentials](executors.md#remote-credentials).
 
 ## Permissions and unattended work
 

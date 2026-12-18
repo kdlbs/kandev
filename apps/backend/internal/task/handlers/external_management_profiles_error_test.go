@@ -15,6 +15,7 @@ import (
 	settingscontroller "github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/common/logger"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestExternalProfileErrorsDoNotExposeNativeDetails(t *testing.T) {
@@ -52,6 +53,11 @@ func TestExternalProfileErrorsDoNotExposeNativeDetails(t *testing.T) {
 		{
 			name:   "Office conflict",
 			err:    fmt.Errorf("%w: %q", externalprofiles.ErrOfficeProfileConflict, "private-office-value"),
+			status: http.StatusConflict, code: "profile_conflict", message: "profile cannot be changed in its current state",
+		},
+		{
+			name:   "credential source conflict",
+			err:    fmt.Errorf("%w: %q", models.ErrProfileCredentialSourcesChanged, "private-source-detail"),
 			status: http.StatusConflict, code: "profile_conflict", message: "profile cannot be changed in its current state",
 		},
 		{

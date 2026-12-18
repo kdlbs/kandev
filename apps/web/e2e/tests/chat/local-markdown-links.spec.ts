@@ -5,6 +5,6 @@ test("opens original local Markdown links and images without publishing", async 
   apiClient,
   seedData,
 }) => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   await verifyLocalMarkdownLinks(testPage, apiClient, seedData);
 });

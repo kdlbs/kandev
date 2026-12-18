@@ -29,26 +29,23 @@ func codexArchiveCapability(meta map[string]any) bool {
 	return false
 }
 
-func (a *Adapter) restoreSessionState(ctx context.Context, conn *acp.ClientSideConnection, capabilities acp.AgentCapabilities, req acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
-	response, err := a.restoreSessionStateOnce(ctx, conn, capabilities, req)
+func (a *Adapter) restoreSessionState(ctx context.Context, conn *acp.ClientSideConnection, capabilities acp.AgentCapabilities, req acp.LoadSessionRequest) (acp.LoadSessionResponse, bool, error) {
+	response, replayed, err := a.restoreSessionStateOnce(ctx, conn, capabilities, req)
 	if !archiveLookupEligible(err) {
-		return response, err
+		return response, replayed, err
 	}
 	a.mu.RLock()
 	supported := a.archivedSessionRestoreSupported
 	a.mu.RUnlock()
 	if a.agentID != codexAgentID || a.cfg.Extra["allow_archived_thread_restore"] != "true" || !supported || capabilities.SessionCapabilities.List == nil {
-		return response, err
+		return response, replayed, err
 	}
 	archived, lookupErr := findArchivedACPSession(ctx, conn, req)
-	if lookupErr != nil {
-		return response, err
-	}
-	if !archived {
-		return response, err
+	if lookupErr != nil || !archived {
+		return response, replayed, err
 	}
 	if _, restoreErr := conn.CallExtension(ctx, "_session/unarchive", map[string]any{"sessionId": req.SessionId}); restoreErr != nil {
-		return response, restoreErr
+		return response, replayed, restoreErr
 	}
 	return a.restoreSessionStateOnce(ctx, conn, capabilities, req)
 }

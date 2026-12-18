@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { SessionPage } from "../pages/session-page";
@@ -9,6 +9,22 @@ import type { StoreApi } from "zustand";
 
 export const REMOVAL_PRIMARY_TEXT = "Proven primary conversation";
 export const REMOVAL_OTHER_TEXT = "Unproven neighboring conversation";
+
+/** Seed a live sibling that leaves the stopped session as the initial default. */
+export async function seedOlderRemovalSibling(
+  api: ApiClient,
+  seed: SeedData,
+  taskId: string,
+  stoppedSessionId: string,
+) {
+  const { session } = await api.getTaskSession(stoppedSessionId);
+  return api.seedTaskSession(taskId, {
+    sessionId: randomUUID(),
+    agentProfileId: seed.agentProfileId,
+    state: "WAITING_FOR_INPUT",
+    startedAt: new Date(Date.parse(session.started_at) - 60_000).toISOString(),
+  });
+}
 
 export async function seedRemovalChoiceTask(
   api: ApiClient,
@@ -364,11 +380,7 @@ export async function expectLatePromotionAfterRemoval(
     completedAt: new Date().toISOString(),
     errorMessage: "Stored failure before handoff",
   });
-  const next = await api.seedTaskSession(task.task_id, {
-    sessionId: randomUUID(),
-    agentProfileId: seed.agentProfileId,
-    state: "WAITING_FOR_INPUT",
-  });
+  const next = await seedOlderRemovalSibling(api, seed, task.task_id, old.session_id);
   const text = "Promoted surviving conversation";
   await api.seedSessionMessage(next.session_id, { type: "message", content: text });
   await api.setPrimarySession(old.session_id);
@@ -456,5 +468,371 @@ export async function holdDeletionTraffic(page: Page, sessionId: string) {
       acknowledgementReleased = true;
       for (const send of acknowledgements.splice(0)) send();
     },
+  };
+}
+
+export type SessionShutdownStatusResponse = {
+  state?: string;
+  updated_at?: string;
+  shutdown_pending?: boolean;
+  shutdown_confirmed?: boolean;
+  error?: string;
+};
+
+export type SessionShutdownWireControl = {
+  requestCount: (action: "session.stop" | "session.delete") => number;
+  requestedSessionIds: (action: "session.stop" | "session.delete") => string[];
+  holdNext: (action: "session.stop" | "session.delete") => void;
+  waitForHeld: () => Promise<void>;
+  releaseHeld: () => void;
+  failNext: (
+    action: "session.stop" | "session.delete",
+    options?: { code?: string; message?: string; details?: Record<string, unknown> },
+  ) => void;
+  dropNextReplyAfterCommit: (action: "session.stop" | "session.delete") => void;
+  droppedReplyCount: () => number;
+  queueStatusResponses: (...responses: SessionShutdownStatusResponse[]) => void;
+};
+
+type ShutdownAction = "session.stop" | "session.delete";
+
+type ShutdownFrame = {
+  id?: unknown;
+  type?: unknown;
+  action?: unknown;
+  payload?: unknown;
+};
+
+type ShutdownWireState = {
+  counts: Map<ShutdownAction, number>;
+  requested: Map<ShutdownAction, string[]>;
+  droppedRequestIDs: Set<string>;
+  heldAction: ShutdownAction | null;
+  heldMessage: string | null;
+  forwardHeld: ((message: string) => void) | null;
+  resolveHeld: (() => void) | null;
+  heldPromise: Promise<void>;
+  failNextAction: ShutdownAction | null;
+  failOptions: { code?: string; message?: string; details?: Record<string, unknown> };
+  dropReplyAction: ShutdownAction | null;
+  droppedReplies: number;
+  closingForDrop: boolean;
+  statusResponses: SessionShutdownStatusResponse[];
+};
+
+type ShutdownWireContext = {
+  state: ShutdownWireState;
+  ws: WebSocketRoute;
+  server: WebSocketRoute;
+};
+
+function parseShutdownFrame(part: string): ShutdownFrame | null {
+  if (!part.trim()) return null;
+  try {
+    const parsed = JSON.parse(part) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as ShutdownFrame) : null;
+  } catch {
+    return null;
+  }
+}
+
+function isShutdownAction(action: unknown): action is ShutdownAction {
+  return action === "session.stop" || action === "session.delete";
+}
+
+function recordShutdownRequest(
+  state: ShutdownWireState,
+  action: ShutdownAction,
+  frame: ShutdownFrame,
+) {
+  state.counts.set(action, (state.counts.get(action) ?? 0) + 1);
+  const payload = frame.payload as Record<string, unknown> | undefined;
+  const target = typeof payload?.session_id === "string" ? payload.session_id : "";
+  state.requested.set(action, [...(state.requested.get(action) ?? []), target]);
+}
+
+function shutdownFailureFrame(
+  state: ShutdownWireState,
+  action: ShutdownAction,
+  frame: ShutdownFrame,
+): string {
+  const payload = frame.payload as Record<string, unknown> | undefined;
+  const options = state.failOptions;
+  state.failOptions = {};
+  return JSON.stringify({
+    type: "error",
+    id: frame.id,
+    action,
+    payload: {
+      code: options.code ?? "SESSION_SHUTDOWN_UNCONFIRMED",
+      message: options.message ?? "Could not confirm session shutdown",
+      details: options.details ?? {
+        kind: "shutdown_unconfirmed",
+        session_id: payload?.session_id,
+      },
+    },
+  });
+}
+
+function holdShutdownFrame(ctx: ShutdownWireContext, part: string): void {
+  const { state } = ctx;
+  state.heldAction = null;
+  state.heldMessage = part;
+  state.forwardHeld = (held) => ctx.server.send(held);
+  const resolve = state.resolveHeld;
+  state.resolveHeld = null;
+  resolve?.();
+}
+
+function interceptShutdownFrame(ctx: ShutdownWireContext, part: string): boolean {
+  const frame = parseShutdownFrame(part);
+  const action = frame?.action;
+  if (!frame || frame.type !== "request" || typeof frame.id !== "string") return false;
+  if (action === "task.session.status") {
+    const response = ctx.state.statusResponses.shift();
+    if (response) {
+      const payload = frame.payload as Record<string, unknown> | undefined;
+      ctx.ws.send(
+        JSON.stringify({
+          type: "response",
+          id: frame.id,
+          action,
+          payload: { session_id: payload?.session_id, ...response },
+        }),
+      );
+      return true;
+    }
+  }
+  if (!isShutdownAction(action)) return false;
+  const { state } = ctx;
+  recordShutdownRequest(state, action, frame);
+  if (state.failNextAction === action) {
+    state.failNextAction = null;
+    ctx.ws.send(shutdownFailureFrame(state, action, frame));
+    return true;
+  }
+  if (state.heldAction === action) {
+    holdShutdownFrame(ctx, part);
+    return true;
+  }
+  if (state.dropReplyAction === action) {
+    state.dropReplyAction = null;
+    state.droppedRequestIDs.add(frame.id);
+  }
+  return false;
+}
+
+function handleClientShutdownMessage(ctx: ShutdownWireContext, message: string | Buffer): void {
+  if (typeof message !== "string") {
+    ctx.server.send(message);
+    return;
+  }
+  const forwarded = message
+    .split("\n")
+    .filter((part) => part.trim() && !interceptShutdownFrame(ctx, part));
+  const next = forwarded.join("\n");
+  if (next.trim()) ctx.server.send(next);
+}
+
+function filterDroppedReplies(
+  state: ShutdownWireState,
+  message: string,
+): { kept: string[]; dropped: boolean } {
+  const kept: string[] = [];
+  let dropped = false;
+  for (const part of message.split("\n")) {
+    const frame = parseShutdownFrame(part);
+    const isReply = frame?.type === "response" || frame?.type === "error";
+    if (isReply && typeof frame.id === "string" && state.droppedRequestIDs.delete(frame.id)) {
+      state.droppedReplies += 1;
+      dropped = true;
+      continue;
+    }
+    if (part.trim()) kept.push(part);
+  }
+  return { kept, dropped };
+}
+
+function closePageSocketForDrop(ctx: ShutdownWireContext): void {
+  if (ctx.state.closingForDrop) return;
+  ctx.state.closingForDrop = true;
+  void ctx.ws.close().finally(() => {
+    ctx.state.closingForDrop = false;
+  });
+}
+
+function handleServerShutdownMessage(ctx: ShutdownWireContext, message: string | Buffer): void {
+  if (typeof message !== "string" || ctx.state.droppedRequestIDs.size === 0) {
+    ctx.ws.send(message);
+    return;
+  }
+  const { kept, dropped } = filterDroppedReplies(ctx.state, message);
+  if (kept.length > 0) ctx.ws.send(kept.join("\n"));
+  if (dropped) closePageSocketForDrop(ctx);
+}
+
+/**
+ * Controlled gateway faults for session stop/delete. Holds real requests for
+ * slow-shutdown checks, injects a typed recoverable refusal, or drops the
+ * committed reply while preserving every unrelated gateway frame.
+ */
+export async function routeSessionShutdownWire(page: Page): Promise<SessionShutdownWireControl> {
+  const initialHeld = Promise.withResolvers<void>();
+  const state: ShutdownWireState = {
+    counts: new Map(),
+    requested: new Map(),
+    droppedRequestIDs: new Set(),
+    heldAction: null,
+    heldMessage: null,
+    forwardHeld: null,
+    resolveHeld: null,
+    heldPromise: initialHeld.promise,
+    failNextAction: null,
+    failOptions: {},
+    dropReplyAction: null,
+    droppedReplies: 0,
+    closingForDrop: false,
+    statusResponses: [],
+  };
+
+  await page.routeWebSocket(/\/ws(?:\?|$)/, (ws) => {
+    const server = ws.connectToServer();
+    const ctx: ShutdownWireContext = { state, ws, server };
+    ws.onMessage((message) => handleClientShutdownMessage(ctx, message));
+    server.onMessage((message) => handleServerShutdownMessage(ctx, message));
+  });
+
+  return {
+    requestCount: (action) => state.counts.get(action) ?? 0,
+    requestedSessionIds: (action) => state.requested.get(action) ?? [],
+    holdNext: (action) => {
+      state.heldAction = action;
+      state.heldMessage = null;
+      const deferred = Promise.withResolvers<void>();
+      state.heldPromise = deferred.promise;
+      state.resolveHeld = deferred.resolve;
+    },
+    waitForHeld: () => state.heldPromise,
+    releaseHeld: () => {
+      const message = state.heldMessage;
+      state.heldMessage = null;
+      const forward = state.forwardHeld;
+      state.forwardHeld = null;
+      if (message && forward) forward(message);
+    },
+    failNext: (action, options = {}) => {
+      state.failNextAction = action;
+      state.failOptions = options;
+    },
+    dropNextReplyAfterCommit: (action) => {
+      state.droppedRequestIDs.clear();
+      state.dropReplyAction = action;
+    },
+    droppedReplyCount: () => state.droppedReplies,
+    queueStatusResponses: (...responses) => {
+      state.statusResponses.push(...responses);
+    },
+  };
+}
+
+/** Mutates one session's execution identity on membership reads to exercise stale-target refresh. */
+export async function overrideSessionExecutionOnMembershipReads(
+  page: Page,
+  taskId: string,
+  sessionId: string,
+  executionId: string,
+) {
+  let reads = 0;
+  const pattern = `**/api/v1/tasks/${taskId}/sessions*`;
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = (await response.json()) as { sessions?: Array<Record<string, unknown>> };
+    reads += 1;
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        sessions: Array.isArray(body.sessions)
+          ? body.sessions.map((row) =>
+              row.id === sessionId ? { ...row, agent_execution_id: executionId } : row,
+            )
+          : body.sessions,
+      },
+    });
+  };
+  await page.route(pattern, handler);
+  return {
+    reads: () => reads,
+    dispose: () => page.unroute(pattern, handler),
+  };
+}
+
+export type SessionShutdownScenario = {
+  task: { id: string; title: string };
+  liveSessionId: string;
+  deletableId: string;
+  survivorId: string;
+};
+
+/** Seeds a live session, a stopped deletable session and a surviving sibling. */
+export async function seedSessionShutdownTask(
+  api: ApiClient,
+  seed: SeedData,
+): Promise<SessionShutdownScenario> {
+  const task = await api.createTaskWithAgent(
+    seed.workspaceId,
+    "Session shutdown recovery",
+    seed.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seed.workflowId,
+      workflow_step_id: seed.startStepId,
+      repository_ids: [seed.repositoryId],
+    },
+  );
+  if (!task.session_id) throw new Error("Shutdown fixture has no live session");
+  const liveSessionId = task.session_id;
+  await expect
+    .poll(async () => (await api.getTaskSession(liveSessionId)).session.state, {
+      message: "Waiting for live session to become idle",
+      timeout: 30_000,
+    })
+    .toBe("WAITING_FOR_INPUT");
+  const now = Date.now();
+  const deletable = await api.seedTaskSession(task.id, {
+    sessionId: randomUUID(),
+    agentProfileId: seed.agentProfileId,
+    state: "FAILED",
+    startedAt: new Date(now - 4000).toISOString(),
+    completedAt: new Date(now - 3000).toISOString(),
+    errorMessage: "Stopped conversation",
+  });
+  const survivor = await api.seedTaskSession(task.id, {
+    sessionId: randomUUID(),
+    agentProfileId: seed.agentProfileId,
+    state: "WAITING_FOR_INPUT",
+    startedAt: new Date(now - 2000).toISOString(),
+  });
+  await api.seedSessionMessage(liveSessionId, {
+    type: "message",
+    content: "Live history retained",
+  });
+  await api.seedSessionMessage(deletable.session_id, {
+    type: "error",
+    content: "Deletable conversation",
+  });
+  await api.seedSessionMessage(survivor.session_id, {
+    type: "message",
+    content: "Surviving conversation",
+  });
+  return {
+    task: { id: task.id, title: task.title },
+    liveSessionId,
+    deletableId: deletable.session_id,
+    survivorId: survivor.session_id,
   };
 }

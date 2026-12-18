@@ -178,15 +178,17 @@ git merge-tree --write-tree <base-remote>/<baseRefName> HEAD >/dev/null
 
 Capture stdout explicitly when constructing the synthetic commit below. Then
 turn it into an unreachable merge commit and inspect it in a detached
-worktree:
+worktree. Follow [Git check isolation](../../../../TOOLING-GUIDANCE.md#isolating-git-checks)
+for workspace placement, task registration, child environments and caller
+checks. Set `MERGE_CHECK_PATH` to an unused absolute path in the task workspace.
 
 ```bash
 SYNTHETIC_TREE="$(git merge-tree --write-tree <authoritative-base> HEAD)"
 SYNTHETIC_COMMIT="$(printf 'review synthetic merge\n' | \
   git commit-tree "$SYNTHETIC_TREE" -p <authoritative-base> -p HEAD)"
-git worktree add --detach /tmp/pr-merge-review-<number> "$SYNTHETIC_COMMIT"
+git worktree add --detach "${MERGE_CHECK_PATH:?}" "$SYNTHETIC_COMMIT"
 # Run focused checks for affected paths and shared contracts in that worktree.
-git worktree remove --force /tmp/pr-merge-review-<number>
+git worktree remove "${MERGE_CHECK_PATH:?}"
 ```
 
 Do not push or create a branch for the synthetic commit. Frontend checks need

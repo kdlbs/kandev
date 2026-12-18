@@ -14,11 +14,7 @@ func usageSourceGuardHash(domain, value string) string {
 }
 
 func (r *Repository) usageSourceScopeUnsafeTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget) (bool, error) {
-	var foreign bool
-	err := tx.GetContext(ctx, &foreign, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM usage_subjects WHERE scope_id <> ?
-		AND task_id = ? AND task_incarnation_id = ? AND session_id = ? AND session_incarnation_id = ?)
-		OR EXISTS(SELECT 1 FROM usage_collection_bindings WHERE external_session_id <> '' AND external_session_id = ? AND scope_id <> ?)`),
-		target.ScopeID, target.TaskID, target.TaskIncarnationID, target.SessionID, target.SessionIncarnationID, target.ExternalSessionID, target.ScopeID)
+	foreign, err := r.usageRetainedSourceCrossesScopeTx(ctx, tx, target)
 	if err != nil {
 		return false, err
 	}
@@ -27,6 +23,15 @@ func (r *Repository) usageSourceScopeUnsafeTx(ctx context.Context, tx *sqlx.Tx, 
 		return false, err
 	}
 	return r.guardUsageSourceTx(ctx, tx, target.ScopeID, target.WorkspaceID, target.ExternalSessionID, foreign || liveForeign || target.Forked, false)
+}
+
+func (r *Repository) usageRetainedSourceCrossesScopeTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget) (bool, error) {
+	var foreign bool
+	err := tx.GetContext(ctx, &foreign, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM usage_subjects WHERE scope_id <> ?
+		AND task_id = ? AND task_incarnation_id = ? AND session_id = ? AND session_incarnation_id = ?)
+		OR EXISTS(SELECT 1 FROM usage_collection_bindings WHERE external_session_id <> '' AND external_session_id = ? AND scope_id <> ?)`),
+		target.ScopeID, target.TaskID, target.TaskIncarnationID, target.SessionID, target.SessionIncarnationID, target.ExternalSessionID, target.ScopeID)
+	return foreign, err
 }
 
 // Source guards contain only irreversible identity hashes. They outlive erased

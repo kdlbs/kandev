@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
@@ -272,10 +273,7 @@ for (const width of [1280, 393, 767]) {
         // Open Changes tab first so WS subscription is active
         const isPhone = width < 768;
         if (isPhone) {
-          await testPage
-            .getByRole("navigation")
-            .getByRole("button", { name: /Changes$/ })
-            .click();
+          await switchMobileTaskView(testPage, /Changes$/);
         } else {
           await session.clickTab("Changes");
         }
@@ -309,10 +307,7 @@ for (const width of [1280, 393, 767]) {
 
         await expectFailedDraftRetry(testPage, commitButton, rawTitle, rawBody);
         if (isPhone) {
-          await testPage
-            .getByRole("navigation")
-            .getByRole("button", { name: "Chat", exact: true })
-            .click();
+          await switchMobileTaskView(testPage, "Chat");
         }
 
         // The error message should appear in the chat

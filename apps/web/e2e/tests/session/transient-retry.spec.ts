@@ -16,7 +16,9 @@ type SessionMessage = Awaited<ReturnType<ApiClient["listSessionMessages"]>>["mes
 
 async function expectRetainedTurnAfterRetryCancel(session: SessionPage) {
   const chat = session.activeChat();
-  await expect(chat.getByTestId("session-recovery-action-message")).toBeVisible();
+  // Cancelling a retry can leave a cancellation notice beside the retained
+  // turn failure, so do not require it to be the only recovery message.
+  await expect(chat.getByTestId("session-recovery-action-message").first()).toBeVisible();
   await expect(chat.getByTestId("turn-error-dismiss-button")).toBeVisible();
   await expect(session.recoveryResumeButton()).toHaveCount(0);
   await expect(session.transientRetryCard()).toBeHidden();

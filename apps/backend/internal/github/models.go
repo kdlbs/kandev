@@ -136,6 +136,8 @@ const (
 // workspace. Long-lived secret material is stored separately under a
 // deterministic workspace-scoped secret key.
 type WorkspaceConnection struct {
+	TeamManaged              bool             `json:"team_managed" db:"team_managed"`
+	CanManage                bool             `json:"can_manage" db:"-"`
 	WorkspaceID              string           `json:"workspace_id" db:"workspace_id"`
 	Source                   ConnectionSource `json:"source" db:"source"`
 	GitHubHost               string           `json:"github_host" db:"github_host"`
@@ -186,6 +188,7 @@ const (
 )
 
 type AuthFlow struct {
+	TeamManaged                        bool             `json:"-" db:"team_managed"`
 	RedirectURI                        string           `json:"redirect_uri" db:"redirect_uri"`
 	ExpectedAppCredentialGeneration    int64            `json:"app_credential_generation" db:"app_credential_generation"`
 	GitHubHost                         string           `json:"github_host" db:"github_host"`
@@ -548,6 +551,10 @@ type PRFeedback struct {
 	ChecksState       *string            `json:"checks_state,omitempty"`
 	HasIssues         bool               `json:"has_issues"`
 	WorkflowAttention *WorkflowAttention `json:"workflow_attention,omitempty"`
+	// checkFailureRecords counts failing provider records observed before the
+	// selected reduction. It is internal evidence for the persisted display
+	// observation; the API keeps exposing the selected check set.
+	checkFailureRecords int
 }
 
 // PRStatus contains lightweight PR state used by the background poller.
@@ -675,26 +682,38 @@ const (
 	TaskPRSourceWatch = "watch"
 	// TaskPRSourceURLLink is a PR the user explicitly linked by URL.
 	TaskPRSourceURLLink = "url_link"
+	// TaskPRSourceObservation is a read-only PR association registered by an
+	// agent for work undertaken on the task. Observations never create watches,
+	// select comparison targets, or grant automation.
+	TaskPRSourceObservation = "observation"
 )
+
+// IsObservationTaskPR reports whether the row is a read-only observation.
+func IsObservationTaskPR(tp *TaskPR) bool {
+	return tp != nil && tp.Source == TaskPRSourceObservation
+}
 
 // TaskPR associates a PR with a task. RepositoryID identifies which task
 // repository this PR belongs to (multi-repo tasks can have one PR per repo).
 // Empty for legacy rows persisted before multi-repo support.
 type TaskPR struct {
-	GitHubHost                            string     `json:"github_host" db:"github_host"`
-	ID                                    string     `json:"id" db:"id"`
-	WorkspaceID                           string     `json:"workspace_id" db:"workspace_id"`
-	TaskID                                string     `json:"task_id" db:"task_id"`
-	RepositoryID                          string     `json:"repository_id,omitempty" db:"repository_id"`
-	Owner                                 string     `json:"owner" db:"owner"`
-	Repo                                  string     `json:"repo" db:"repo"`
-	PRNumber                              int        `json:"pr_number" db:"pr_number"`
-	PRURL                                 string     `json:"pr_url" db:"pr_url"`
-	PRTitle                               string     `json:"pr_title" db:"pr_title"`
-	HeadBranch                            string     `json:"head_branch" db:"head_branch"`
-	BaseBranch                            string     `json:"base_branch" db:"base_branch"`
-	AuthorLogin                           string     `json:"author_login" db:"author_login"`
-	State                                 string     `json:"state" db:"state"`                     // open, closed, merged
+	GitHubHost   string `json:"github_host" db:"github_host"`
+	ID           string `json:"id" db:"id"`
+	WorkspaceID  string `json:"workspace_id" db:"workspace_id"`
+	TaskID       string `json:"task_id" db:"task_id"`
+	RepositoryID string `json:"repository_id,omitempty" db:"repository_id"`
+	Owner        string `json:"owner" db:"owner"`
+	Repo         string `json:"repo" db:"repo"`
+	PRNumber     int    `json:"pr_number" db:"pr_number"`
+	PRURL        string `json:"pr_url" db:"pr_url"`
+	PRTitle      string `json:"pr_title" db:"pr_title"`
+	HeadBranch   string `json:"head_branch" db:"head_branch"`
+	BaseBranch   string `json:"base_branch" db:"base_branch"`
+	AuthorLogin  string `json:"author_login" db:"author_login"`
+	State        string `json:"state" db:"state"` // open, closed, merged
+	// ReviewDecisionRequired is an ephemeral, head-scoped projection of GitHub's
+	// reviewDecision. InboxEvidenceJSON remains its durable source.
+	ReviewDecisionRequired                *bool      `json:"review_decision_required,omitempty" db:"-"`
 	ReviewState                           string     `json:"review_state" db:"review_state"`       // approved, changes_requested, pending, ""
 	ChecksState                           string     `json:"checks_state" db:"checks_state"`       // success, failure, pending, ""
 	MergeableState                        string     `json:"mergeable_state" db:"mergeable_state"` // clean, blocked, behind, dirty, has_hooks, unstable, draft, unknown, ""

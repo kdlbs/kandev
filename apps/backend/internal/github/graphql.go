@@ -692,13 +692,20 @@ func convertBatchedCheckDisplay(raw *batchedPRResult, observedAt time.Time) *Che
 	if commit.StatusCheckRollup != nil {
 		state = normalizeGraphQLCheckRollupState(commit.StatusCheckRollup.State)
 	}
-	if state == checkConclusionFail && batchedCommitMatchesPRHead(raw, commit.OID) &&
-		commit.StatusCheckRollup != nil {
-		if derived, ok := displayCheckStateFromRollupCounts(commit.StatusCheckRollup.Contexts); ok {
-			state = derived
+	display := &CheckDisplayObservation{
+		State: state, ObservedAt: observedAt, Source: checkDisplaySourceRollup,
+	}
+	if (state == checkConclusionFail || state == checkStatusPending) &&
+		batchedCommitMatchesPRHead(raw, commit.OID) && commit.StatusCheckRollup != nil {
+		if derived, failureRecords, activeRecords, ok := displayCheckStateFromRollupCounts(commit.StatusCheckRollup.Contexts); ok {
+			if state == checkConclusionFail {
+				display.State = derived
+			}
+			display.FailureRecords = failureRecords
+			display.rollupActiveRecords = &activeRecords
 		}
 	}
-	return &CheckDisplayObservation{State: state, ObservedAt: observedAt}
+	return display
 }
 
 // batchedCommitMatchesPRHead verifies that the counters describe the PR head.

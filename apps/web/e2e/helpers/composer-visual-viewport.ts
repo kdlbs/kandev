@@ -1,5 +1,19 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+export async function setComposerKeyboardOverlay(page: Page, occlusion: number, offsetTop = 0) {
+  await page.evaluate(
+    ({ occlusion, offsetTop }) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: window.innerHeight - occlusion - offsetTop },
+        offsetTop: { configurable: true, value: offsetTop },
+      });
+      viewport.dispatchEvent(new Event(offsetTop ? "scroll" : "resize"));
+    },
+    { occlusion, offsetTop },
+  );
+}
+
 /** Containment stimulus, not an emulation of WebKit or the OS keyboard. */
 export async function offsetComposerViewport(page: Page, height = 150) {
   await page.evaluate((visibleHeight) => {

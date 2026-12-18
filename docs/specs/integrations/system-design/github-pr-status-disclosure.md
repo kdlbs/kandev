@@ -49,8 +49,11 @@ frame. Preserve collision handling at opening.
 Viewport resizing may recompute geometry. Data updates must not do so.
 
 The hierarchy is an outer non-scrolling flex column, an optional fixed tab
-strip, a fixed PR header, one flexible scrolling details region, and a fixed
-refresh footer. Propagate `min-h-0` and flex sizing through the multi-PR
+strip, a fixed PR header, one flexible scrolling details region, a fixed merge
+action row, and a fixed refresh footer. `PRMergeButton` renders in the action
+row outside the scroll body. The row collapses when no merge action is
+available. When a merge action appears during an opening, the outer frame and
+Open PR position stay fixed and the details region shrinks to make room. Propagate `min-h-0` and flex sizing through the multi-PR
 tabpanel. Avoid a second scroll container at the PopoverContent level.
 The body uses `overflow-y-auto`, `overscroll-contain`, and a stable scrollbar
 gutter. Check small viewports where header and footer consume more space.

@@ -503,6 +503,7 @@ type sessionExecutorStore interface {
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	SetSessionPrimary(ctx context.Context, sessionID string) error
 	SetSessionPrimaryIfNonterminal(ctx context.Context, sessionID string) (bool, error)
+	PromoteNewerLiveSession(ctx context.Context, taskID, expectedPrimary, candidate string) (bool, error)
 	SetSessionPrimaryIfAutomaticCandidate(
 		ctx context.Context, taskID, sessionID string,
 		activeOnly, allowRecoveryFallback, awaitingRecoveryAction bool,
@@ -784,6 +785,8 @@ type Service struct {
 	deliverySessionStateTestHook func()
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
+	// remoteContinuity owns the revisioned recovery projection per session.
+	remoteContinuity remoteContinuityProjectionState
 
 	// Components
 	queue     *queue.TaskQueue
@@ -852,7 +855,10 @@ type Service struct {
 	// subagentContexts optionally persists a relational record of subagent
 	// (Task tool) invocations recognized on the tool-call frame paths. Nil is
 	// safe: both call sites guard on it. See SetSubagentContextRecorder.
-	subagentContexts SubagentContextRecorder
+	subagentContexts           SubagentContextRecorder
+	projectTaskAdmissions      sync.Map
+	agentProjectsEnabled       bool
+	agentProjectLaunchResolver func(context.Context, *models.Task, *models.TaskSession, string, string, string) (string, string, string, error)
 
 	// agentProfileRecentUseRecorder optionally persists the task_create profile
 	// selected by a deferred launch after its agent starts successfully.
@@ -980,6 +986,10 @@ type Service struct {
 	routeActionLocksMu sync.Mutex
 	routeActionLocks   map[string]*routeActionOperationLock
 
+	// midTurnFailovers tracks the opt-in automatic Try next handoffs per
+	// session so each failed generation hands off at most once.
+	midTurnFailovers midTurnFailoverState
+
 	// profileExecutionResolver is the shared logical-to-concrete profile
 	// boundary used by task and workflow launch paths.
 	profileExecutionResolver *agentruntime.ProfileExecutionResolver
@@ -1101,6 +1111,7 @@ type Service struct {
 	// reservation. It lets tests wait for the full worker lifecycle instead of
 	// observing only the prompt call.
 	onQueuedMessageExecutionComplete func()
+	projectQueueConsumedRecorder     func(context.Context, string, string)
 	// queuedMoveLifecycleLocks serializes source-exit work per task. The
 	// completion marker remains durable so a restart can safely resume work.
 	queuedMoveLifecycleLocks sync.Map
@@ -1371,6 +1382,10 @@ type Service struct {
 
 	// Active turns map: sessionID -> turnID
 	activeTurns sync.Map
+	// scheduledTurnOrder serializes scheduled completion against late start
+	// frames across independent stream and agent-ready subscriptions.
+	scheduledTurnOrderMu sync.Mutex
+	scheduledTurnOrder   map[string]*scheduledTurnOrderState
 	// reservedPromptTurns keeps durably created turns private until agentctl
 	// accepts their prompt. Each reservation broadcasts its accepted-or-rolled-
 	// back result so a concurrent ready event can wait, then revalidate prompt
@@ -1518,6 +1533,11 @@ type Service struct {
 	// Session reset flags: sessionID -> true while resetAgentContext is restarting process.
 	// Used to suppress stale ready events and avoid draining queued prompts mid-reset.
 	resetInProgressSessions sync.Map
+	// pendingResetReconciliations holds a provider-replaced native identity whose
+	// durable rebind failed after the provider call succeeded. The next explicit
+	// reset retries only that verified commit before replacing the provider
+	// conversation again.
+	pendingResetReconciliations sync.Map
 	// sessionLifecycleLocks serializes context resets with every path that can
 	// resume a session from executors_running. The lock is intentionally shared
 	// by resetAgentContext and ensureSessionRunning so a lazy resume cannot read
@@ -1525,6 +1545,10 @@ type Service struct {
 	// Entries are not deleted: deleting a lock can let a new caller create a
 	// second mutex while an existing waiter still owns the old one.
 	sessionLifecycleLocks sync.Map // map[sessionID]*sync.Mutex
+
+	// This local guard spans launch and dispatch. The generation CAS and
+	// durable delivery records arbitrate ownership across processes.
+	historyContinuationInFlight sync.Map
 	// turnCompletionLocks serializes processOnTurnCompleteViaEngineWithCause
 	// per session. Several independent event sources (normal agent turn
 	// completion, agent-exit, step_complete_kandev's out-of-band signal,
@@ -1574,6 +1598,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent
@@ -1736,6 +1762,9 @@ type RouteActionRequest struct {
 	SessionID          string
 	Action             RouteAction
 	ExpectedGeneration int64
+	// Automatic marks an unattended action the orchestrator submits itself.
+	// Client requests never set it.
+	Automatic bool
 }
 
 type RouteActionResult struct {
@@ -2069,7 +2098,7 @@ func NewService(
 		s.settleBackgroundWorkLocked(ctx, sessionID, "")
 	})
 	exec.SetOnCancelledResumeExecutionCleanup(s.cleanupCancelledResumeExecution)
-	exec.SetOnExecutionStopOwnerRegistration(s.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(s.registerExecutionStopOwnerWithRollback)
 	exec.SetOnExecutionReplacementStopOwnerRegistration(s.RegisterExecutionReplacementStopOwner)
 	exec.SetOnTaskReviewStateReconcile(func(ctx context.Context, taskID, completedSessionID string) {
 		s.writeTaskReviewState(ctx, taskID, completedSessionID)
@@ -2233,6 +2262,32 @@ func (s *Service) SetWorkspaceCollaborationEnabled(enabled bool) {
 func (s *Service) SetCoordinatorLookup(lookup executor.CoordinatorLookup) {
 	if s.executor != nil {
 		s.executor.SetCoordinatorLookup(lookup)
+	}
+}
+
+// SetAgentProjectsEnabled gates every task launch carrying project identity.
+func (s *Service) SetAgentProjectsEnabled(enabled bool) {
+	s.agentProjectsEnabled = enabled
+}
+
+// SetAgentProjectLaunchResolver supplies the stored project profile and
+// executor after validating the task's project membership and caller choices.
+// existingSession is non-nil only when admission loaded a persisted session.
+func (s *Service) SetAgentProjectLaunchResolver(resolver func(context.Context, *models.Task, *models.TaskSession, string, string, string) (string, string, string, error)) {
+	s.agentProjectLaunchResolver = resolver
+}
+
+func (s *Service) SetAgentProjectContextPathResolver(resolver executor.AgentProjectContextPathResolver) {
+	if s.executor != nil {
+		s.executor.SetAgentProjectContextPathResolver(resolver)
+	}
+}
+
+// SetAgentProjectDelegationPolicyResolver supplies the enforced delegation
+// policy check for project coordinator launches and resumes.
+func (s *Service) SetAgentProjectDelegationPolicyResolver(resolver executor.AgentProjectDelegationPolicyResolver) {
+	if s.executor != nil {
+		s.executor.SetAgentProjectDelegationPolicyResolver(resolver)
 	}
 }
 
@@ -3128,16 +3183,9 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 	if turn.ID != expectedTurnID {
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, turn.ID)
 	}
-	var completeErr error
-	if result := configurationCommandResultFromContext(ctx); result != nil {
-		completer, ok := s.turnService.(configurationCommandTurnCompleter)
-		if !ok {
-			return fmt.Errorf("turn service cannot publish configuration command result")
-		}
-		completeErr = completer.CompleteTurnWithConfigurationResult(ctx, expectedTurnID, result)
-	} else {
-		completeErr = s.turnService.CompleteTurn(ctx, expectedTurnID)
-	}
+	result := configurationCommandResultFromContext(ctx)
+	disposition := replyDispositionFromContext(ctx)
+	completeErr := s.completeExpectedTurnOutcome(ctx, expectedTurnID, result, disposition)
 	if err := completeErr; err != nil {
 		return fmt.Errorf("complete captured turn %s: %w", expectedTurnID, err)
 	}
@@ -3158,6 +3206,36 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, active.ID)
 	}
 	return fmt.Errorf("captured cancelled turn %s remains open", expectedTurnID)
+}
+
+func (s *Service) completeExpectedTurnOutcome(
+	ctx context.Context,
+	turnID string,
+	result *streams.ConfigurationCommandResult,
+	disposition streams.ReplyDisposition,
+) error {
+	switch {
+	case disposition != "":
+		if completer, ok := s.turnService.(turnOutcomeCompleter); ok {
+			return completer.CompleteTurnWithOutcome(ctx, turnID, result, disposition)
+		}
+		if result == nil {
+			return s.turnService.CompleteTurn(ctx, turnID)
+		}
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		return completer.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+	case result != nil:
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		return completer.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+	default:
+		return s.turnService.CompleteTurn(ctx, turnID)
+	}
 }
 
 func (s *Service) completeTurnsExcept(ctx context.Context, sessionID, keepTurnID string) error {
@@ -4504,6 +4582,12 @@ func (s *Service) GetStatus() *Status {
 }
 
 // GetMessageQueue returns the message queue service
+// SetProjectQueueConsumedRecorder records persisted consumption of queued
+// project reports and questions for durable delivery reconciliation.
+func (s *Service) SetProjectQueueConsumedRecorder(recorder func(context.Context, string, string)) {
+	s.projectQueueConsumedRecorder = recorder
+}
+
 func (s *Service) GetMessageQueue() *messagequeue.Service {
 	return s.messageQueue
 }

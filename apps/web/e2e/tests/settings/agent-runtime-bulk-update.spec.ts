@@ -1,12 +1,13 @@
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import {
+  checkBulkPreviewGroupRecovery,
   checkBulkPreviewRecovery,
   expectBulkManager,
   installBulkRuntimeFixture,
 } from "./agent-runtime-bulk-update-helpers";
 
-// @covers AC-AGENTS-RUNTIME-MANAGER-002.4, AC-AGENTS-RUNTIME-MANAGER-003.4
+// @covers AC-AGENTS-RUNTIME-MANAGER-002.4, AC-AGENTS-RUNTIME-MANAGER-003.4, AC-AGENTS-CODEX-SETTINGS-001.3
 test("failed checks explain the cause and retry without installing updates", async ({
   testPage,
   prCapture,
@@ -14,6 +15,15 @@ test("failed checks explain the cause and retry without installing updates", asy
   await checkBulkPreviewRecovery(testPage, false, () =>
     prCapture.screenshot("runtime-update-manager-desktop", {
       caption: "Runtime manager with a preview failure reason and one ready update",
+    }),
+  );
+});
+
+// @covers AC-AGENTS-RUNTIME-MANAGER-002.4, AC-AGENTS-CODEX-SETTINGS-001.3
+test("multiple failed checks share one group retry", async ({ testPage, prCapture }) => {
+  await checkBulkPreviewGroupRecovery(testPage, false, () =>
+    prCapture.screenshot("runtime-update-manager-group-failures-desktop", {
+      caption: "Runtime manager with two preview failures and one group retry",
     }),
   );
 });

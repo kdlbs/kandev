@@ -81,11 +81,12 @@ type CreateInstanceRequest struct {
 	DisableAskQuestion         bool                `json:"disable_ask_question,omitempty"`          // Disable ask_user_question MCP tool (TUI agents)
 	PromptSuggestions          bool                `json:"prompt_suggestions,omitempty"`            // Ask native-suggestion agents to emit next-prompt suggestions
 	CopilotNativeSessionEvents bool                `json:"copilot_native_session_events,omitempty"` // Enable Copilot native compaction and attributed usage
-	AssumeMcpSse               bool                `json:"assume_mcp_sse,omitempty"`                // Assume agent supports SSE MCP servers
-	AssumeMcpHttp              bool                `json:"assume_mcp_http,omitempty"`               // Assume agent supports HTTP MCP servers
-	McpMode                    string              `json:"mcp_mode,omitempty"`                      // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
-	McpProviders               []string            `json:"mcp_providers,omitempty"`                 // Supported review-automation providers
-	McpProfile                 *mcpprofile.Context `json:"mcp_profile,omitempty"`                   // Backend-owned typed MCP tool profile
+	SessionNotices             bool                `json:"session_notices,omitempty"`
+	AssumeMcpSse               bool                `json:"assume_mcp_sse,omitempty"`  // Assume agent supports SSE MCP servers
+	AssumeMcpHttp              bool                `json:"assume_mcp_http,omitempty"` // Assume agent supports HTTP MCP servers
+	McpMode                    string              `json:"mcp_mode,omitempty"`        // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
+	McpProviders               []string            `json:"mcp_providers,omitempty"`   // Supported review-automation providers
+	McpProfile                 *mcpprofile.Context `json:"mcp_profile,omitempty"`     // Backend-owned typed MCP tool profile
 	// RequiresProcessKill tells agentctl to skip the graceful stdin-close wait
 	// and reap the agent process group immediately. Required for agents whose
 	// runtime keeps child processes (e.g. MCP servers) alive when stdin closes
@@ -154,6 +155,10 @@ type CreateInstanceRequest struct {
 	// DurableJournalPath is an owner-scoped path on retained executor storage.
 	// Empty means the instance uses legacy delivery semantics.
 	DurableJournalPath string `json:"durable_journal_path,omitempty"`
+	// DurableJournalInitialize authorizes creation of a fresh owner journal at
+	// DurableJournalPath. Explicit false requires an existing journal; omitted
+	// preserves legacy marker-authorized initialization.
+	DurableJournalInitialize *bool `json:"durable_journal_initialize,omitempty"`
 	// DeliveryStreamID is the generation-scoped stream identity retained across
 	// replacement of the agentctl process.
 	DeliveryStreamID string `json:"delivery_stream_id,omitempty"`

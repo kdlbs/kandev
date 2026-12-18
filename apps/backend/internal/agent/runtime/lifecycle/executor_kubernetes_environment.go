@@ -43,6 +43,7 @@ func (m *Manager) wireKubernetesEnvironmentStore() {
 	runtime.environmentStore, _ = m.runningWriter.(KubernetesEnvironmentStore)
 	runtime.secretStore = m.secretStore
 	runtime.resolveRecoverySecret = m.resolveKubernetesRecoverySecret
+	runtime.restoreWorkspaceSlots = m.restoreKubernetesWorkspaceSlots
 	runtime.recoveryAgent = m.kubernetesRecoveryAgent
 }
 
@@ -144,6 +145,9 @@ func kubernetesEnvironmentInventoryMetadata(metadata map[string]interface{}) map
 	// by every attached session and must not replay one session's home.
 	delete(inventory, MetadataKeyKubernetesAgentStatePolicy)
 	delete(inventory, MetadataKeyKubernetesAgentStateHome)
+	delete(inventory, MetadataKeyDurableJournalPath)
+	delete(inventory, MetadataKeyDurableJournalOwnerID)
+	delete(inventory, MetadataKeyDeliveryRetention)
 	return inventory
 }
 
@@ -192,11 +196,8 @@ func (r *KubernetesExecutor) attachKubernetesEnvironmentRequest(ctx context.Cont
 			remoteID = previousID
 		}
 	}
-	for key, value := range record.Metadata {
-		// The shared environment owns Pod inventory, never a session's MCP authority.
-		if key == p.BuiltinBindingMetadataKey {
-			continue
-		}
+	// Filter older shared records on read as well as on write.
+	for key, value := range kubernetesEnvironmentInventoryMetadata(record.Metadata) {
 		req.Metadata[key] = value
 	}
 	req.Metadata[MetadataKeyAuthTokenSecret] = control.id

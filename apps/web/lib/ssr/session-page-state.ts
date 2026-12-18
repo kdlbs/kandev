@@ -1,5 +1,6 @@
 import { buildSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 import { resolveTaskRoute } from "@/lib/routing/resolve-task-route";
+import { resolveDefaultSessionId } from "@/lib/session/default-session";
 import {
   listWorkflowSteps,
   fetchTask,
@@ -140,7 +141,7 @@ function buildSessionPageState(p: BuildSessionPageStateParams) {
       kanban: {
         workflowId: task.workflow_id ?? "",
         steps: value.steps.map(workflowStepToState),
-        tasks: [toKanbanTask(task)],
+        tasks: [toKanbanTask(task, { defaultProjection: "full" })],
         isLoading: false,
         taskCoverage: {
           workspace_id: task.workspace_id,
@@ -396,7 +397,10 @@ function resolveTaskSessionId(
     : undefined;
   return (
     requestedSession?.id ??
-    (membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id) ??
+    resolveDefaultSessionId(
+      ownedSessions,
+      membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id,
+    ) ??
     ownedSessions[0]?.id ??
     null
   );

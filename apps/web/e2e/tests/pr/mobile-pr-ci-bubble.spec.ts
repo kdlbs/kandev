@@ -3,7 +3,14 @@ import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import {
+  expectFailingPRRing,
+  expectConflictCornerGeometry,
+  expectPRCornerGeometry,
+  expectPRProgressRing,
+} from "../../helpers/pr-badge-geometry";
+import { makePRCheckRun, mixedPRChecks, publishSelectedPRChecks } from "../../helpers/pr-checks";
+import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 
 const OWNER = "testorg";
 const REPO = "testrepo";
@@ -12,6 +19,7 @@ const PR_NUMBER = 611;
 async function seedMobileCI(
   apiClient: ApiClient,
   seedData: SeedData,
+  conflicted = true,
 ): Promise<{ navigationTaskId: string; targetTaskId: string }> {
   await apiClient.mockGitHubReset();
   await apiClient.mockGitHubSetUser("test-user");
@@ -44,8 +52,8 @@ async function seedMobileCI(
     state: "open",
     head_sha: "mobile-ci-head",
     checks_state: "failure",
-    mergeable_state: "draft",
-    has_merge_conflicts: true,
+    mergeable_state: conflicted ? "draft" : "clean",
+    has_merge_conflicts: conflicted,
   });
   await expect
     .poll(async () => {
@@ -57,11 +65,271 @@ async function seedMobileCI(
         conflicts: pullRequest?.has_merge_conflicts === true,
       };
     })
-    .toMatchObject({ ci_state: "failed", conflicts: true });
+    .toMatchObject({ ci_state: "failed", conflicts: conflicted });
   return { navigationTaskId: navigationTask.task_id, targetTaskId: targetTask.task_id };
 }
 
 test.describe("Mobile PR CI bubble", () => {
+  test("fits the PR count inside the task glyph", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const { navigationTaskId, targetTaskId } = await seedMobileCI(apiClient, seedData, false);
+    await apiClient.mockGitHubAssociateTaskPR({
+      task_id: targetTaskId,
+      workspace_id: seedData.workspaceId,
+      repository_id: seedData.repositoryId,
+      owner: OWNER,
+      repo: REPO,
+      pr_number: 612,
+      pr_url: "https://github.com/testorg/testrepo/pull/612",
+      pr_title: "Release notes",
+      head_branch: "feat/notes",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+      checks_state: "success",
+      mergeable_state: "clean",
+    });
+    await testPage.goto(`/t/${navigationTaskId}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const icon = testPage
+      .getByRole("dialog", { name: "Tasks" })
+      .getByTestId(`pr-task-icon-${targetTaskId}`);
+    await expect(icon).toHaveAttribute("data-pr-count", "2");
+    await expect(icon).toHaveCSS("width", "21px");
+    await expect(icon.getByText("2", { exact: true })).toBeVisible();
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "count" });
+    await capture.screenshot("compact-pr-count", {
+      caption: "Two linked PRs share the existing task icon width.",
+    });
+    capture.flush();
+    await icon.tap();
+    await expect(testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`)).toContainText(
+      "2 pull requests",
+    );
+  });
+
+  test("shows failed checks while CI runs in the task picker and composer", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    const { navigationTaskId, targetTaskId } = await seedMobileCI(apiClient, seedData, false);
+    await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+      owner: OWNER,
+      repo: REPO,
+      pr_number: PR_NUMBER,
+      checks: mixedPRChecks,
+    });
+
+    await testPage.goto(`/t/${navigationTaskId}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const icon = testPage
+      .getByRole("dialog", { name: "Tasks" })
+      .getByTestId(`pr-task-icon-${targetTaskId}`);
+    const mixedBadge = "pr-ci-bubble-failed-in-progress";
+    await expectPRCornerGeometry(icon, mixedBadge, 14);
+    await expect(icon).toHaveAttribute("aria-label", /Checks failed\. CI is still in progress\./);
+    await expectPRProgressRing(icon, "static");
+    await expectFailingPRRing(icon.getByTestId(mixedBadge));
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: "mixed" });
+    await capture.screenshot("phone-combined-ci-picker", {
+      caption: "The phone task picker shows a red CI spinner.",
+    });
+    await testPage.emulateMedia({ reducedMotion: "no-preference" });
+    await expectPRProgressRing(icon, "animated");
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    const originalURL = testPage.url();
+    await icon.tap();
+    const summary = testPage.getByTestId(`pr-task-automation-drawer-${targetTaskId}`);
+    const ciRow = summary.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
+    await expect(ciRow).toHaveCount(1);
+    await expect(ciRow).toContainText("Checks failed. CI is still in progress.");
+    expect(testPage.url()).toBe(originalURL);
+    await testPage.keyboard.press("Escape");
+    await expect(summary).toBeHidden();
+    await expect(icon).toBeFocused();
+
+    await testPage.goto(`/t/${targetTaskId}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const composerMark = session.prStatusChip().getByTestId(mixedBadge);
+    await expectPRProgressRing(composerMark, "static");
+    await expectFailingPRRing(composerMark);
+    await session.tapPRStatusChip();
+    const drawer = session.prStatusChipDrawer();
+    await expect(
+      drawer.locator("[data-testid='pr-check-group'][data-kind='failed']"),
+    ).toContainText("Lint");
+    await expect(
+      drawer.locator("[data-testid='pr-check-group'][data-kind='in_progress']"),
+    ).toContainText("Integration");
+    await assertNoDocumentHorizontalOverflow(testPage);
+    await capture.screenshot("phone-combined-ci", {
+      caption: "The phone PR drawer shows failed and in-progress checks for the same pull request.",
+    });
+    capture.flush();
+  });
+
+  test("shows approval below the progress arc and explains both in the phone drawer", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.emulateMedia({ reducedMotion: "reduce" });
+    await testPage.addInitScript(() => localStorage.setItem("theme", "dark"));
+    await apiClient.mockGitHubReset();
+    await apiClient.mockGitHubSetUser("test-user");
+    const stepOptions = {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    };
+    const navigationTask = await apiClient.seedTask(
+      seedData.workspaceId,
+      "Mobile combined navigation",
+      stepOptions,
+    );
+    const targetTask = await apiClient.seedTask(
+      seedData.workspaceId,
+      "Mobile combined target",
+      stepOptions,
+    );
+    const prNumber = 612;
+    const headSHA = "mobile-combined-head";
+    await apiClient.mockGitHubAssociateTaskPR({
+      task_id: targetTask.task_id,
+      workspace_id: seedData.workspaceId,
+      repository_id: seedData.repositoryId,
+      owner: OWNER,
+      repo: REPO,
+      pr_number: prNumber,
+      pr_url: `https://github.com/${OWNER}/${REPO}/pull/${prNumber}`,
+      pr_title: "Mobile combined CI",
+      head_branch: "feat/mobile-combined-ci",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "open",
+      head_sha: headSHA,
+      head_repo_owner: "contributor",
+      head_repo_name: "testrepo-fork",
+      review_state: "pending",
+      pending_review_count: 1,
+      required_reviews: 1,
+      mergeable_state: "clean",
+    });
+    await publishSelectedPRChecks(apiClient, seedData.workspaceId, {
+      owner: OWNER,
+      repo: REPO,
+      pr_number: prNumber,
+      checks: [
+        makePRCheckRun({
+          id: 1,
+          suiteId: 101,
+          name: "Mobile lint",
+          status: "completed",
+          conclusion: "success",
+          htmlUrl: "",
+        }),
+        makePRCheckRun({
+          id: 2,
+          suiteId: 102,
+          name: "Mobile integration",
+          status: "in_progress",
+          htmlUrl: "",
+        }),
+      ],
+      workflow_runs: [
+        {
+          id: 48849049999,
+          run_attempt: 1,
+          workflow_id: 93444456632,
+          name: "Claude Code",
+          event: "pull_request_review_comment",
+          status: "completed",
+          conclusion: "action_required",
+          head_sha: headSHA,
+          head_branch: "feat/mobile-combined-ci",
+          head_repo_owner: "contributor",
+          head_repo_name: "testrepo-fork",
+          html_url: "https://github.com/testorg/testrepo/actions/runs/48849049999",
+          pull_requests: [
+            {
+              number: prNumber,
+              head_sha: headSHA,
+              head_branch: "feat/mobile-combined-ci",
+              head_repo_owner: "contributor",
+              head_repo_name: "testrepo-fork",
+            },
+          ],
+        },
+      ],
+    });
+    await expect
+      .poll(async () => {
+        const response = await apiClient.listTasks(seedData.workspaceId);
+        const pullRequest = response.tasks.find((task) => task.id === targetTask.task_id)
+          ?.status_summary?.pull_request;
+        return {
+          ci_state: pullRequest?.ci_state,
+          corner_has_progress: pullRequest?.corner_has_progress === true,
+        };
+      })
+      .toMatchObject({ ci_state: "approval_required", corner_has_progress: true });
+
+    await testPage.goto(`/t/${navigationTask.task_id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const sheet = testPage.getByRole("dialog", { name: "Tasks" });
+    await waitForFiniteAnimations(sheet);
+    const icon = sheet
+      .locator(`[data-task-row-id="${targetTask.task_id}"]`)
+      .getByTestId(`pr-task-icon-${targetTask.task_id}`);
+    const badge = icon.getByTestId("pr-ci-bubble-approval-required");
+    await expect(badge).toBeVisible({ timeout: 15_000 });
+    await expect(badge).toHaveAttribute("data-combined", "true");
+    await expectPRCornerGeometry(icon, "pr-ci-bubble-approval-required", 14);
+    await expectPRProgressRing(icon, "static");
+    await expect(icon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
+    await expect(icon).toHaveAttribute("aria-label", /Checks running/);
+
+    await testPage.reload();
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const reloadedSheet = testPage.getByRole("dialog", { name: "Tasks" });
+    await waitForFiniteAnimations(reloadedSheet);
+    const reloadedIcon = reloadedSheet
+      .locator(`[data-task-row-id="${targetTask.task_id}"]`)
+      .getByTestId(`pr-task-icon-${targetTask.task_id}`);
+    await expect(reloadedIcon.getByTestId("pr-ci-bubble-approval-required")).toHaveAttribute(
+      "data-combined",
+      "true",
+    );
+    await reloadedIcon.tap();
+    const drawer = testPage.getByTestId(`pr-task-automation-drawer-${targetTask.task_id}`);
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId("pr-workflow-approval-explanation")).toContainText(
+      "Approval lets this workflow run.",
+    );
+    const drawerCIRow = drawer.getByTestId(/^pr-task-status-ci(?:-ci-state)?$/);
+    await expect(drawerCIRow).toHaveCount(1);
+    await expect(drawerCIRow).toContainText("In progress");
+    await prCapture.screenshot("phone-combined-approval", {
+      caption:
+        "The phone PR drawer explains the approval hold while showing running checks in the same combined badge.",
+    });
+    await assertNoDocumentHorizontalOverflow(testPage);
+  });
+
   test("shows the bubble before tap and opens the existing PR drawer from the wide hitbox", async ({
     testPage,
     apiClient,
@@ -269,7 +537,7 @@ test.describe("Mobile PR CI bubble", () => {
     await waitForFiniteAnimations(sheet);
     const row = sheet.locator(`[data-task-row-id="${targetTask.task_id}"]`);
     const icon = row.getByTestId(`pr-task-icon-${targetTask.task_id}`);
-    await expect(icon.getByTestId("pr-ci-bubble-in-progress")).toBeVisible();
+    await expectPRCornerGeometry(icon, "pr-ci-bubble-in-progress", 14);
     await expect(icon.getByTestId("pr-ci-bubble-failed")).toHaveCount(0);
     await prCapture.screenshot("github-pr-ci-stable-mobile", {
       caption: "Phone task row keeps the amber CI indicator before opening the PR drawer.",

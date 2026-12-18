@@ -28,6 +28,14 @@ func browserRequestOriginAllowed(r *http.Request) bool {
 	return httpmw.AllowedRequestOrigin(origin, r)
 }
 
+// isCompressibleAPIPath limits response compression to finite JSON API
+// endpoints. Token-bearing boot state is excluded at its owner with
+// Cache-Control: no-store, no-transform; WebSockets, MCP, SSE, and NDJSON
+// transports live outside /api/v1/ or bypass compression by transport headers.
+func isCompressibleAPIPath(path string) bool {
+	return strings.HasPrefix(path, "/api/v1/") && path != "/api/v1/app-state"
+}
+
 // corsMiddleware returns a CORS middleware for HTTP and WebSocket connections.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {

@@ -108,6 +108,13 @@ type Service struct {
 	organizations OrganizationAccess
 	workspaces    WorkspaceAccess
 	events        ProfileEventPublisher
+	references    SecretReferenceVisibility
+}
+
+// SetReferenceVisibility installs the live secret-reference guard. Without a
+// guard, saved secret identifiers are concealed.
+func (s *Service) SetReferenceVisibility(visibility SecretReferenceVisibility) {
+	s.references = visibility
 }
 
 func NewService(
@@ -131,23 +138,25 @@ type Agent struct {
 }
 
 // Profile is the explicit external read allowlist. It omits arbitrary provider
-// configuration, environment values, runtime credentials, tool configuration,
-// and secret-bearing profile options.
+// configuration, runtime credentials, tool configuration, and secret-bearing
+// profile options. Execution settings appear only for callers that hold the
+// configure_execution grant.
 type Profile struct {
-	ID                string    `json:"id"`
-	AgentID           string    `json:"agent_id"`
-	Kind              string    `json:"kind"`
-	Name              string    `json:"name"`
-	Role              string    `json:"role,omitempty"`
-	AgentDisplayName  string    `json:"agent_display_name,omitempty"`
-	Model             string    `json:"model"`
-	FallbackModel     string    `json:"fallback_model,omitempty"`
-	AutoFallback      bool      `json:"auto_fallback"`
-	RequireExactModel bool      `json:"require_exact_model"`
-	Enabled           bool      `json:"enabled"`
-	WorkspaceID       string    `json:"workspace_id,omitempty"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                string     `json:"id"`
+	AgentID           string     `json:"agent_id"`
+	Kind              string     `json:"kind"`
+	Name              string     `json:"name"`
+	Role              string     `json:"role,omitempty"`
+	AgentDisplayName  string     `json:"agent_display_name,omitempty"`
+	Model             string     `json:"model"`
+	FallbackModel     string     `json:"fallback_model,omitempty"`
+	AutoFallback      bool       `json:"auto_fallback"`
+	RequireExactModel bool       `json:"require_exact_model"`
+	Enabled           bool       `json:"enabled"`
+	WorkspaceID       string     `json:"workspace_id,omitempty"`
+	Execution         *Execution `json:"execution,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 }
 
 // FieldSet records raw JSON member presence. The HTTP adapter must populate it
@@ -208,7 +217,9 @@ var executionFields = map[string]struct{}{
 	"execution_grade": {}, "auto_fallback": {}, "require_exact_model": {}, "mode": {},
 	"config_options": {}, "allow_indexing": {}, "auto_approve": {}, "cli_passthrough": {},
 	"enabled": {}, "cli_flags": {}, "env_vars": {}, "command_prefix": {},
-	"provider_kind": {}, "provider_base_url": {}, "provider_api_key_secret_id": {},
+	"removed_workspace_secret_slot_ids": {},
+	"provider_kind":                     {}, "provider_base_url": {}, "provider_api_key_secret_id": {},
+	"provider_api_key_workspace_slot_id": {}, "provider_api_key_workspace_provided": {},
 	"cursor_mcp_auth_enabled": {}, "cursor_plugins_mcp_enabled": {},
 	"mcp_selection_mode": {}, "mcp_selected_servers": {}, "copilot_selected_plugins": {},
 	"dynamic": {}, "executor_id": {}, "environment_id": {}, "executor_preference": {},
@@ -241,12 +252,20 @@ func (s *Service) ListAgents(ctx context.Context, caller Caller) ([]Agent, error
 	return result, nil
 }
 
-func (s *Service) ListProfiles(ctx context.Context, caller Caller, agentID string) ([]Profile, error) {
+func (s *Service) ListProfiles(
+	ctx context.Context,
+	caller Caller,
+	agentID string,
+	includeExecution bool,
+) ([]Profile, error) {
 	if err := s.requireCaller(ctx, caller); err != nil {
 		return nil, err
 	}
 	if err := s.authorizeManagement(caller.Binding); err != nil {
 		return nil, err
+	}
+	if includeExecution && !allowsExecution(caller.Binding) {
+		return nil, ErrForbidden
 	}
 	if err := s.authorizeOrganization(ctx); err != nil {
 		return nil, err
@@ -264,7 +283,11 @@ func (s *Service) ListProfiles(ctx context.Context, caller Caller, agentID strin
 	result := make([]Profile, 0, len(agent.Profiles))
 	for _, profile := range agent.Profiles {
 		if profile.WorkspaceID == "" && profile.AgentID == agentID {
-			result = append(result, projectProfile(&profile))
+			projected := projectProfile(&profile)
+			if includeExecution {
+				projected.Execution = s.executionProjection(ctx, &profile)
+			}
+			result = append(result, projected)
 		}
 	}
 	return result, nil
@@ -318,9 +341,6 @@ func (s *Service) createGlobalProfile(
 	if err := validateFieldSet(request.SuppliedFields, globalCreateFields); err != nil {
 		return nil, err
 	}
-	if request.Native.EnvVars != nil {
-		return nil, ErrInvalidInput
-	}
 	if strings.TrimSpace(agentID) == "" || strings.TrimSpace(request.Native.Name) == "" {
 		return nil, ErrInvalidInput
 	}
@@ -331,6 +351,12 @@ func (s *Service) createGlobalProfile(
 		(containsExecutionField(request.SuppliedFields) || createTouchesExecution(request.Native)) {
 		return nil, ErrForbidden
 	}
+	if err := validateProfileExecutionInput(
+		request.Native.EnvVars, request.Native.CLIFlags,
+		request.Native.CommandPrefix, request.Native.ProviderBaseURL,
+	); err != nil {
+		return nil, err
+	}
 	agent, err := s.settings.GetAgent(ctx, agentID)
 	if err != nil {
 		return nil, mapProfileNotFound(err)
@@ -340,7 +366,8 @@ func (s *Service) createGlobalProfile(
 	}
 	native := request.Native
 	native.AgentID = agentID
-	if !caller.Binding.AllowsManagement(managementGrantFamily, store.ExternalAgentGrantConfigureExecution) {
+	configureExecution := allowsExecution(caller.Binding)
+	if !configureExecution {
 		native = basicCreateRequest(agentID, request.Native)
 	}
 	profile, err := s.settings.CreateProfile(ctx, native)
@@ -348,7 +375,12 @@ func (s *Service) createGlobalProfile(
 		return nil, err
 	}
 	s.publishProfileEvent(ctx, ws.ActionAgentProfileCreated, profile)
+	includeExecution := configureExecution &&
+		(containsExecutionField(request.SuppliedFields) || createTouchesExecution(request.Native))
 	projected := projectProfile(profile)
+	if includeExecution {
+		projected.Execution = s.executionProjection(ctx, profile)
+	}
 	return &projected, nil
 }
 
@@ -436,12 +468,26 @@ func (s *Service) UpdateProfile(
 	if err := validateFieldSet(request.SuppliedFields, globalUpdateFields); err != nil {
 		return nil, err
 	}
-	if request.Native.EnvVars != nil {
-		return nil, ErrInvalidInput
-	}
-	configureExecution := caller.Binding.AllowsManagement(managementGrantFamily, store.ExternalAgentGrantConfigureExecution)
+	configureExecution := allowsExecution(caller.Binding)
 	if !configureExecution && (containsExecutionField(request.SuppliedFields) || updateTouchesExecution(request.Native)) {
 		return nil, ErrForbidden
+	}
+	if len(request.Native.RemovedWorkspaceSecretSlotIDs) > 0 && request.Native.EnvVars == nil {
+		return nil, ErrInvalidInput
+	}
+	envVars := request.Native.EnvVars
+	if envVars == nil {
+		envVars = &[]dto.ProfileEnvVarDTO{}
+	}
+	cliFlags := []dto.CLIFlagDTO{}
+	if request.Native.CLIFlags != nil {
+		cliFlags = *request.Native.CLIFlags
+	}
+	if err := validateProfileExecutionInput(
+		*envVars, cliFlags, externalStringPointer(request.Native.CommandPrefix),
+		externalStringPointer(request.Native.ProviderBaseURL),
+	); err != nil {
+		return nil, err
 	}
 	native := request.Native
 	native.ID = profileID
@@ -454,7 +500,12 @@ func (s *Service) UpdateProfile(
 		return nil, err
 	}
 	s.publishProfileEvent(ctx, ws.ActionAgentProfileUpdated, profile)
+	includeExecution := configureExecution &&
+		(containsExecutionField(request.SuppliedFields) || updateTouchesExecution(request.Native))
 	projected := projectProfile(profile)
+	if includeExecution {
+		projected.Execution = s.executionProjection(ctx, profile)
+	}
 	return &projected, nil
 }
 
@@ -581,6 +632,10 @@ func (s *Service) authorizeManagement(binding authn.ExternalAgentBinding, optIns
 	return nil
 }
 
+func allowsExecution(binding authn.ExternalAgentBinding) bool {
+	return binding.AllowsManagement(managementGrantFamily, store.ExternalAgentGrantConfigureExecution)
+}
+
 func (s *Service) authorizeOrganization(ctx context.Context) error {
 	if s.organizations == nil {
 		return ErrUnavailable
@@ -650,7 +705,9 @@ var globalCreateFields = fieldsSet(
 	"execution_grade", "auto_fallback", "require_exact_model", "mode", "config_options",
 	"allow_indexing", "auto_approve", "cli_passthrough", "cli_flags",
 	"command_prefix", "provider_kind", "provider_base_url",
-	"provider_api_key_secret_id", "cursor_mcp_auth_enabled", "cursor_plugins_mcp_enabled",
+	"provider_api_key_secret_id", "provider_api_key_workspace_provided",
+	"provider_api_key_workspace_slot_id", "env_vars",
+	"cursor_mcp_auth_enabled", "cursor_plugins_mcp_enabled",
 	"mcp_selection_mode", "mcp_selected_servers", "copilot_selected_plugins",
 )
 
@@ -659,6 +716,8 @@ var globalUpdateFields = fieldsSet(
 	"execution_grade", "auto_fallback", "require_exact_model", "mode", "config_options",
 	"allow_indexing", "auto_approve", "cli_passthrough", "enabled", "cli_flags",
 	"command_prefix", "provider_kind", "provider_base_url", "provider_api_key_secret_id",
+	"provider_api_key_workspace_provided", "provider_api_key_workspace_slot_id",
+	"env_vars", "removed_workspace_secret_slot_ids",
 	"cursor_mcp_auth_enabled", "cursor_plugins_mcp_enabled", "mcp_selection_mode",
 	"mcp_selected_servers", "copilot_selected_plugins",
 )
@@ -703,6 +762,7 @@ func createTouchesExecution(request controller.CreateProfileRequest) bool {
 		request.AutoApprove, request.CLIPassthrough, request.CLIFlags != nil,
 		request.EnvVars != nil, request.DevinSandboxInherited, request.CommandPrefix != "",
 		request.ProviderKind != "", request.ProviderBaseURL != "", request.ProviderAPIKeySecretID != "",
+		request.ProviderAPIKeyWorkspaceSlotID != "", request.ProviderAPIKeyWorkspaceProvided != nil,
 		request.CursorMCPAuthEnabled != nil, request.CursorPluginsMCPEnabled != nil,
 		request.MCPSelectionMode != nil, request.MCPSelectedServers != nil,
 		request.CopilotSelectedPlugins != nil, request.Dynamic != nil,
@@ -715,7 +775,9 @@ func updateTouchesExecution(request controller.UpdateProfileRequest) bool {
 		request.Mode != nil, request.ConfigOptions != nil, request.AllowIndexing != nil,
 		request.AutoApprove != nil, request.CLIPassthrough != nil, request.Enabled != nil,
 		request.CLIFlags != nil, request.EnvVars != nil, request.CommandPrefix != nil,
+		request.RemovedWorkspaceSecretSlotIDs != nil,
 		request.ProviderKind != nil, request.ProviderBaseURL != nil, request.ProviderAPIKeySecretID != nil,
+		request.ProviderAPIKeyWorkspaceSlotID != nil, request.ProviderAPIKeyWorkspaceProvided != nil,
 		request.CursorMCPAuthEnabled != nil, request.CursorPluginsMCPEnabled != nil,
 		request.MCPSelectionMode != nil, request.MCPSelectedServers != nil,
 		request.CopilotSelectedPlugins != nil, request.Dynamic != nil,

@@ -45,7 +45,7 @@ function CompactMergeButton({
         data-testid="pr-merge-button"
         onClick={onPrimaryClick}
         disabled={disabled}
-        className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-green-600 px-2 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-green-700 disabled:cursor-default disabled:opacity-60 cursor-pointer"
+        className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-green-600 px-2 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-green-700 disabled:cursor-default disabled:opacity-60 cursor-pointer [@media(pointer:coarse)]:min-h-11"
       >
         <IconGitMerge className="h-3.5 w-3.5" />
         {label}
@@ -63,7 +63,7 @@ function CompactMergeButton({
                 event.stopPropagation();
                 onPickMethod(method);
               }}
-              className="cursor-pointer rounded px-1.5 py-0.5 font-medium hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-60"
+              className="cursor-pointer rounded px-1.5 py-0.5 font-medium hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
             >
               {t(mergeShortLabelKey(method))}
             </button>

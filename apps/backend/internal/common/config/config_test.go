@@ -583,3 +583,32 @@ func TestAuthCookieNameEnvOverridesFile(t *testing.T) {
 		t.Fatalf("auth.cookieName = %q, want env override %q", got, "env_session")
 	}
 }
+
+func TestLoadWithPathCapturesLegacyDynamicProfileTiers(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(
+		"features:\n  dynamic_profile_tiers: true\n",
+	), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := LoadWithPath(dir)
+	if err != nil {
+		t.Fatalf("LoadWithPath: %v", err)
+	}
+	value, ok := cfg.LegacyDynamicProfileTiers()
+	if !ok || !value {
+		t.Fatalf("LegacyDynamicProfileTiers = (%v, %v), want (true, true)", value, ok)
+	}
+
+	emptyDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(emptyDir, "config.yaml"), []byte("server:\n  port: 38429\n"), 0o600); err != nil {
+		t.Fatalf("write empty config: %v", err)
+	}
+	empty, err := LoadWithPath(emptyDir)
+	if err != nil {
+		t.Fatalf("LoadWithPath empty: %v", err)
+	}
+	if value, ok := empty.LegacyDynamicProfileTiers(); ok || value {
+		t.Fatalf("LegacyDynamicProfileTiers without YAML key = (%v, %v), want (false, false)", value, ok)
+	}
+}

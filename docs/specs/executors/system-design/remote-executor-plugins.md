@@ -19,11 +19,11 @@ requirements:
 The executor system owns environment identity, resource inventory, admission, and recovery.
 Plugin packaging and dispatch remain in `internal/plugins` and `pkg/pluginsdk`.
 The boundary is recorded in the [ADR](../../../decisions/2026-09-26-remote-executor-plugin-boundary.md).
-This document defines new contracts; names marked **new** do not describe existing APIs.
+Names marked **new** do not describe existing APIs.
 
 Core continues to own `agentctl.Client`, agent configuration, ACP, Git materialization,
 task authorization, session state, and stop-reason policy.
-The plugin provisions compute, installs the selected runtime, and returns connection leases.
+The plugin provisions compute, installs the selected runtime, and returns leases.
 It does not implement chat, terminal, files, Git, or another agent protocol.
 
 ## Requirement mapping
@@ -56,27 +56,28 @@ Git credential extensions do. Old plugins remain source compatible and return `U
 A declared executor provider must implement every required lifecycle RPC before becoming available.
 Frontend registrations cannot create executor authority.
 
-Introduce **new** executor type and runtime `plugin_remote`, with one core backend adapter.
-An `Executor` row contains immutable host-written config keys `plugin_id`, `provider_key`, and
-`provider_contract_version`. Each provider owns one executor entry; operators create its profiles.
-Caller-supplied executor JSON cannot override these fields or change provider ownership.
-The stable executor ID survives disable and compatible upgrades.
+One core adapter serves executor type and runtime `plugin_remote` across vendors.
+Each provider owns one stable executor across disable and compatible upgrades.
+Operators create profiles. Only the host sets immutable `Executor` keys
+`plugin_id`, `provider_key`, and `provider_contract_version`. Caller JSON cannot change ownership.
 
-Keep `ExecutorProfile.Config` as `map[string]string`. The initial schema accepts scalar fields,
-enums, and secret references. Boolean and number values have canonical string encodings.
-Nested provider objects and custom form JavaScript are excluded from this first contract.
-Use existing plugin secret storage for secret fields. Persist references, never secret values.
-A profile may also carry Kandev-owned keys shared with the other remote executors:
+`ExecutorProfile.Config` stays `map[string]string` with scalars, enums and secret references,
+canonical boolean and number strings, no nested objects or custom form JavaScript.
+Plugin secret storage binds references to plugin and profile. Never persist values or
+allow arbitrary global lookups. Reads expose presence only. Updates preserve, replace or clear.
+Kandev validates these reserved keys, rejects provider declarations, removes empty values
+and excludes them from provider requests:
 `remote_credentials`, `remote_auth_secrets`, `agent_config_bundles`, `remote_auth_target_home`,
-`git_user_name`, and `git_user_email`. Kandev validates them, never sends them to the provider, and
-treats an empty value as removal. A provider schema that declares one of these names is invalid.
-Redacted reads return presence, not vault IDs or values; updates distinguish unchanged, replace, and clear.
-References are bound to the owning plugin and profile; arbitrary global secret lookup is not allowed.
+`git_user_name`, and `git_user_email`.
 
-Extend existing executor/profile HTTP and WebSocket projections with a sanitized provider descriptor,
-effective availability, configuration schema, and capabilities. Use one backend catalog for boot hydration,
-settings, task creation, workflow selection, and agent-profile compatibility.
-Do not add an executor union member for each vendor.
+Executor/profile HTTP and WebSocket projections expose sanitized provider descriptors,
+availability, schema and capabilities from one backend catalog for boot, settings,
+task creation, workflows and agent compatibility.
+
+For AC-EXECUTORS-PLUGIN-001.9, `agent-executor-compat.ts` keeps catalog and method checks.
+Before `no-creds`, allow `plugin_remote` as `plugin-owned` only with zero selected methods
+and no non-empty secret across all keys. Absent or cleared fields and null or empty
+bindings count as empty. Malformed data cannot qualify. Runtime admission is unchanged.
 
 Audit both `executor.ExecutorTypeToBackend` and `models.ExecutorType.Runtime`, remote/container
 predicates, resumability, and embedded-editor policy. Recognized `plugin_remote` routes only through
@@ -315,6 +316,17 @@ Confirmed compute absence preserves conversation resume information according to
 It does not make the workspace resumable. Surface separate conversation and environment outcomes.
 This contract inherits current remote event delivery; durable transcript replay remains separate work.
 
+## Retained journal storage
+
+Add optional `journal_storage` to `ExecutorResourceDescriptor`. Version 1 needs
+a private clean absolute `root` outside `/workspace`, `resource_identity` equal
+to `resource_handle`, and `lifetime: "resource"`. Omission or unknown versions
+keep limited recovery. Reject relative, traversal, workspace, lifetime, and
+identity violations before dispatch and clean up. Derive
+`<root>/<delivery-owner-id>/delivery.bbolt` without probing provider storage and
+persist the owner binding. Recovery requires the same binding; a mismatch blocks
+reopening. Workspace retention and process survival remain independent.
+
 ## Plugin lifecycle
 
 Integrate with `Service.Disable`, `Service.Uninstall`, install/rollback, and runtime health changes.
@@ -393,8 +405,8 @@ and outcomes (`success`, `failed`, `unknown`, `fenced`). Plugin or task IDs are 
 
 The initial release used the restart-required `features.remoteExecutorPlugins` toggle. The host retired
 its profile default, typed config field, active registry registration, service state and setter, frontend
-default, and flag-only branches. Its key and environment variable are in the append-only retired runtime
-flag identities. Existing SQLite overrides remain inert and are not deleted.
+default, and flag-only branches. Its key and environment variable remain in the retired runtime flag
+identities. Existing SQLite overrides remain inert.
 
 Provider discovery remains manifest-owned. With no installed plugin declaring `executor_providers`,
 the catalog has no plugin remote entries and built-in executor profiles continue normally. An installed
@@ -404,33 +416,30 @@ resources. Dispatch requires an active installed plugin, a declared compatible p
 plugin process; these admission checks do not depend on a release toggle. Background recovery and
 cleanup retain the same provider and resource identity checks.
 
-The host provider API, packaged fixture, desktop and phone profile flows, retention disclosure, and
-operator guidance remain available when an eligible plugin is installed. Public documentation describes
-the provider contract and fixture, not a production cloud provider. A production cloud plugin requires
-its own live validation.
+The host provider API, fixture, desktop/phone profiles, retention disclosure, and operator guidance work
+with an eligible plugin. Public documentation describes the contract and fixture, not a production cloud
+provider, which needs its own live validation.
 
 ## Implementation evidence
 
-The packaged fixture verifies the provider SDK over the managed plugin gRPC process boundary. Its
-conformance test provisions once, requests leases over a real HTTPS test endpoint, rotates and revokes
-credentials, restarts the plugin process, recovers and attaches the same resource, resolves a fresh lease,
-and destroys the resource. The test uses an explicit test-only trust root; production TLS verification
-remains enabled. Fixture state checks confirm that bootstrap and profile secrets are not persisted.
+The packaged fixture verifies the provider SDK over the managed plugin gRPC boundary. Its conformance
+test provisions once, requests leases over a real HTTPS endpoint, rotates and revokes credentials,
+restarts the plugin, recovers and attaches the same resource, resolves a fresh lease, and destroys it.
+It uses an explicit test-only trust root; production TLS verification remains enabled. Fixture state
+checks confirm bootstrap and profile secrets are not persisted.
 
-Review remediation adds authenticated WebSocket coverage after the actual bootstrap handshake; retains
-rotated vault credentials referenced by active inventory; reopens stopped sessions by exact-resource
-attachment; and recovers each durable bootstrap phase according to persisted authorization. Inventory
-checkpoints reject stale observed revisions and invalid phase transitions while merging only the plugin
-envelope. A barrier test covers inspection racing with cleanup. Legacy `local_pc` routing remains mapped
-to standalone while unknown executor values fail closed. The detailed regression results are in
-[Task 10](../../../plans/remote-executor-plugins/task-10-review-remediations.md).
+Review remediation adds authenticated WebSocket coverage after the bootstrap handshake; retains rotated
+vault credentials referenced by active inventory; reopens stopped sessions by exact-resource attachment;
+and recovers durable bootstrap phases from persisted authorization. Inventory checkpoints reject stale
+observed revisions and invalid phase transitions while merging only the plugin envelope. A barrier test
+covers inspection racing with cleanup. Legacy `local_pc` maps to standalone; unknown executor values
+fail closed. See [Task 10](../../../plans/remote-executor-plugins/task-10-review-remediations.md).
 
-The managed Chromium E2E tests cover provider profile availability and retention disclosure with shipped
-defaults. With no eligible provider installed, they verify that built-in profile selection remains
-available. Separate profile and status E2Es cover desktop and phone flows. Agentctl, lifecycle, and gateway
-tests cover authenticated request and WebSocket transport, recovery, and cleanup. The packaged browser
-test does not start a full remote agent session or exercise every prompt, permission, terminal, file, Git,
-editor, and preview action through the fixture.
+Managed Chromium E2E tests cover provider availability and retention disclosure with shipped defaults,
+and verify built-in selection remains available without an eligible provider. Profile and status E2Es
+cover desktop and phone. Agentctl, lifecycle, and gateway tests cover authenticated request and WebSocket
+transport, recovery, and cleanup. The browser test does not start a full remote agent session or exercise
+every prompt, permission, terminal, file, Git, editor, and preview action.
 
 The fixture and focused transport checks passed:
 
@@ -445,8 +454,8 @@ The fixture and focused transport checks passed:
 - `python3 scripts/lint-spec-files.py --all` — all specifications passed.
 - `git diff --check`.
 
-No AWS account or production provider was used. Provider-specific cloud bootstrap, networking, expiry, and
-deletion behavior remain outside this implementation and require a separate live validation.
+No AWS account or production provider was used. Provider cloud bootstrap, networking, expiry, and
+deletion remain outside this implementation and need separate live checks.
 
 ## Related decisions and delivery
 

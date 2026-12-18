@@ -9,7 +9,7 @@ import {
   IconChevronRight,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import type { Message } from "@/lib/types/http";
+import type { Message, SessionNotice } from "@/lib/types/http";
 import type { StatusMetadata } from "@/components/task/chat/types";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useAppStore } from "@/components/state-provider";
@@ -20,11 +20,13 @@ import {
   PickerConfigurationStatus,
 } from "./configuration-feedback-status";
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
-import { CopilotManagedPluginsWarningMessage } from "./copilot-managed-plugins-warning-message";
+import { SessionNoticeMessage } from "./session-notice-message";
+import { SimpleStatusMessage } from "./simple-status-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
 interface ErrorMetadata extends StatusMetadata {
+  session_notice?: SessionNotice;
   error?: string;
   text?: string;
   error_data?: Record<string, unknown>;
@@ -61,8 +63,8 @@ function getStatusStyle(isError: boolean, isWarning: boolean) {
   if (isWarning) {
     return {
       Icon: IconAlertTriangle,
-      iconClass: "text-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      iconClass: "text-amber-700 dark:text-amber-500",
+      textClass: "text-amber-700 dark:text-amber-400",
     };
   }
   return {
@@ -181,6 +183,10 @@ function isWorkflowReviewNoChangesNotice(metadata: ErrorMetadata | undefined): b
   return metadata?.kind === "workflow_review_skipped" && metadata.reason === "review_no_changes";
 }
 
+function isWorkflowReplacementAttachFailedNotice(metadata: ErrorMetadata | undefined): boolean {
+  return metadata?.kind === "workflow_replacement_attach_failed";
+}
+
 function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
   if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
   return detachedEpisodeNotice(metadata?.kind);
@@ -193,6 +199,9 @@ function getStatusMessage(
 ): string {
   if (isWorkflowReviewNoChangesNotice(metadata)) {
     return t("review:noChangesToReviewYet");
+  }
+  if (isWorkflowReplacementAttachFailedNotice(metadata)) {
+    return t("task:workflowReplacementAttachFailed");
   }
   if (metadata?.variant === "resume_settings_provider_restored") {
     const confirmedModelId =
@@ -364,16 +373,6 @@ function computeExpandableContent(isError: boolean, metadata: ErrorMetadata | un
   return { hasExpandableContent: errorDetails.length > 0, errorDetails };
 }
 
-function SimpleStatusMessage({ message }: { message: string }) {
-  return (
-    <div className="flex items-center gap-3 w-full py-2" data-testid="agent-turn-complete">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs text-muted-foreground/60 whitespace-nowrap">{message}</span>
-      <div className="flex-1 h-px bg-border" />
-    </div>
-  );
-}
-
 function ProviderRestoredResumeStatus({ message }: { message: string }) {
   const { t } = useTranslation();
   return (
@@ -477,8 +476,11 @@ type SpecialStatusArguments = {
 };
 
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "session_notice" && args.metadata.session_notice) {
+    return <SessionNoticeMessage {...args.metadata.session_notice} />;
+  }
   if (args.metadata?.kind === "copilot_managed_plugins_warning") {
-    return <CopilotManagedPluginsWarningMessage />;
+    return <SessionNoticeMessage condition="managed_plugins" severity="warning" />;
   }
   return renderConfigurationCommandStatus(args) ?? renderBaseSpecialStatusMessage(args);
 }
@@ -567,7 +569,9 @@ function StatusMessageBody({
   const { t } = useTranslation();
   return (
     <div className="flex-1 min-w-0 pt-0.5">
-      <div className={cn("text-xs font-mono", textClass)}>
+      <div
+        className={cn("min-w-0 break-words text-xs font-mono [overflow-wrap:anywhere]", textClass)}
+      >
         {message || t("task:anErrorOccurred")}
       </div>
       {isExpanded && hasExpandableContent && <ExpandableErrorDetails errorDetails={errorDetails} />}

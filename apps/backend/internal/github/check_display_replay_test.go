@@ -89,6 +89,11 @@ func TestTaskPRDisplayChecksOlderFeedbackCannotReplaceBatch(t *testing.T) {
 	poller, svc, gh, store := setupBatchedPollerTest(t)
 	ctx := context.Background()
 	watch := seedDisplayReplayWatch(t, store, gh.MockClient, "head-a")
+	// The first uncovered rollup failure escalates to a full status read, so
+	// register a selected failure for that read to persist.
+	gh.ReplaceCheckRuns("acme", "widget", "head-a", []CheckRun{
+		{Name: "integration", Status: checkStatusCompleted, Conclusion: checkConclusionFail},
+	})
 	gh.prResponses = []string{replayBatchResponse("head-a", "FAILURE", map[string]int{
 		"FAILURE": 1, "SUCCESS": 1,
 	})}

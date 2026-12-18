@@ -53,8 +53,9 @@ func bootInitialState(
 	req *http.Request,
 	p routeParams,
 	route webapp.RouteClassification,
+	options ...webapp.BootPayloadOptions,
 ) map[string]any {
-	builder := bootStateBuilder{p: p}
+	builder := bootStateBuilder{p: p, taskSummary: resolveBootPayloadOptions(options).TaskSummary}
 	state := map[string]any{
 		"features": p.features,
 	}
@@ -73,6 +74,9 @@ func bootInitialState(
 		if p.authSvc.Mode() != auth.ModeDisabled && identityPtr == nil {
 			return state
 		}
+	}
+	if inventory := themeInventoryForBoot(p); inventory != nil {
+		state["themeInventory"] = inventory
 	}
 	if p.agentRuntimeAvailability != nil {
 		if snapshot, ok := p.agentRuntimeAvailability.Snapshot(); ok {
@@ -130,8 +134,9 @@ func bootRouteData(
 	req *http.Request,
 	p routeParams,
 	route webapp.RouteClassification,
+	options ...webapp.BootPayloadOptions,
 ) map[string]any {
-	builder := bootStateBuilder{p: p}
+	builder := bootStateBuilder{p: p, taskSummary: resolveBootPayloadOptions(options).TaskSummary}
 	switch route.Route {
 	case webapp.RouteTaskDetail:
 		return builder.taskDetailRouteData(ctx, req, route.Params["taskId"], queryValue(req, "sessionId"))
@@ -168,7 +173,8 @@ const (
 )
 
 type bootStateBuilder struct {
-	p routeParams
+	p           routeParams
+	taskSummary bool
 }
 
 func (b bootStateBuilder) addWorkspaceState(ctx context.Context, state map[string]any, activeID *string) {
@@ -528,6 +534,7 @@ func (b bootStateBuilder) quickChatSessions(ctx context.Context, workspaceID str
 	for _, item := range items {
 		sessions = append(sessions, mapQuickChatSessionState(item))
 		sessionDTO := taskdto.FromTaskSession(item.Session)
+		sessionDTO.SessionNotices = item.SessionNotices
 		b.enrichSessionRecoveryBlocks(ctx, &sessionDTO, item.Session)
 		if item.Session != nil && item.Session.TaskEnvironmentID != "" {
 			operation, runnerLive, recoveryErr := b.p.taskSvc.WorkspaceRecoveryProjection(ctx, item.Session.TaskEnvironmentID)
@@ -540,6 +547,7 @@ func (b bootStateBuilder) quickChatSessions(ctx context.Context, workspaceID str
 		if b.p.orchestratorSvc != nil {
 			taskdto.EnrichCancellationPending(&sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichRuntimeStorageHealth(&sessionDTO, b.p.orchestratorSvc)
+			taskdto.EnrichRecoverySummary(ctx, &sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichParkedProjection(&sessionDTO, b.p.orchestratorSvc)
 		}
 		taskSessions[item.SessionID] = sessionDTO
@@ -694,8 +702,12 @@ func (b bootStateBuilder) workflowSnapshotState(ctx context.Context, workflow *t
 		}
 		visibleTasks = append(visibleTasks, task)
 	}
-	taskStates := make([]map[string]any, 0, len(visibleTasks))
-	for _, task := range b.taskDTOsWithSessionInfo(ctx, visibleTasks) {
+	taskDTOs := b.taskDTOsWithSessionInfo(ctx, visibleTasks)
+	if b.taskSummary {
+		taskDTOs = taskdto.ProjectTaskListSummaries(taskDTOs)
+	}
+	taskStates := make([]map[string]any, 0, len(taskDTOs))
+	for _, task := range taskDTOs {
 		taskStates = append(taskStates, mapKanbanTaskState(task))
 	}
 	return map[string]any{

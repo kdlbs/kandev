@@ -69,7 +69,7 @@ const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'too
 const agentDeliveryRetentionControlTypesSQL = `'agent_capabilities', 'session_status', 'available_commands',
  'session_mode', 'session_models', 'session_info', 'context_window',
  'mcp_attachment', 'turn_started', 'foreground_idle',
- 'copilot_managed_plugins_warning'`
+ 'copilot_managed_plugins_warning', 'session_notice'`
 
 const agentDeliveryRetentionNonterminalTypesSQL = agentDeliveryRetentionOutputTypesSQL + ", " + agentDeliveryRetentionControlTypesSQL
 
@@ -77,6 +77,7 @@ const agentDeliveryRetentionCandidateSQL = `
 		WITH source AS MATERIALIZED (
 			SELECT i.stream_id, i.sequence, i.session_id, i.incarnation_id,
 				i.harness_generation, i.submission_id, i.event_type,
+				i.session_notice_key,
 				i.terminal, i.received_at, i.projected_at, i.content_hash, i.hash_version,
 				i.payload_pruned_at, i.payload_bytes, LENGTH(i.payload) AS payload_length,
 				c.session_id AS cursor_session_id, c.incarnation_id AS cursor_incarnation_id,
@@ -129,10 +130,7 @@ const agentDeliveryRetentionCandidateSQL = `
 						OR (/* settled event */ AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)))
 					AND generic_effect_complete = 1 AND has_pending_effect = 0
 					AND has_unknown_effect = 0
-					AND (event_type <> 'copilot_managed_plugins_warning' OR EXISTS (
-						SELECT 1 FROM task_sessions warning_session
-						WHERE warning_session.id = source.session_id
-						  AND warning_session.copilot_managed_plugins_warning_at IS NOT NULL))
+					AND /* session notice projection */
 					AND payload_pruned_at IS NULL THEN 1 ELSE 0 END AS can_prune,
 				CASE WHEN cursor_session_id = session_id
 					AND cursor_incarnation_id = incarnation_id
@@ -144,10 +142,7 @@ const agentDeliveryRetentionCandidateSQL = `
 					AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)
 					AND generic_effect_complete = 1 AND has_pending_effect = 0
 					AND has_unknown_effect = 0
-					AND (event_type <> 'copilot_managed_plugins_warning' OR EXISTS (
-						SELECT 1 FROM task_sessions warning_session
-						WHERE warning_session.id = source.session_id
-						  AND warning_session.copilot_managed_plugins_warning_at IS NOT NULL)) THEN 1 ELSE 0 END AS can_retire
+					AND /* session notice projection */ THEN 1 ELSE 0 END AS can_retire
 			FROM source
 		), budgeted AS (
 			SELECT eligible.*,

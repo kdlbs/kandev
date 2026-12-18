@@ -1,10 +1,11 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page, type Request } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import { resetSeedRepositoryCheckout, type SeedData } from "../../fixtures/test-base";
 import type { BackendContext } from "../../fixtures/backend";
-import { installFixturePlugin } from "../../helpers/plugin-fixture";
+import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
 import { GitHelper, makeGitEnv, createStandardProfile } from "../../helpers/git-helper";
 import { dwell } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
@@ -29,15 +30,7 @@ export async function fileViewerFlow({
     verify: (page: Page, mobile: boolean) => Promise<void>;
   };
 }) {
-  if (viewer) {
-    await testPage.goto("/settings/plugins");
-    await testPage.getByTestId("install-plugin-trigger").click();
-    await testPage.getByTestId("install-plugin-tab-upload").click();
-    await testPage.getByTestId("install-plugin-file-input").setInputFiles(viewer.archivePath);
-    await testPage.getByTestId("install-plugin-upload-submit").click();
-    await expect(testPage.getByTestId("install-plugin-dialog")).toBeHidden({ timeout: 30000 });
-    await expect(testPage.getByTestId(`plugin-row-${viewer.id}`)).toBeVisible();
-  } else await installFixturePlugin(testPage);
+  const installedPluginId = viewer?.id ?? PLUGIN_ID;
   const repo = path.join(backend.tmpDir, "repos", "e2e-repo");
   const git = new GitHelper(repo, makeGitEnv(backend.tmpDir));
   const external = path.join(backend.tmpDir, "outside-model.stl");
@@ -46,6 +39,16 @@ export async function fileViewerFlow({
     if (/file-previews\/[^/]+\/read/.test(request.url())) readRequests++;
   };
   try {
+    if (viewer) {
+      await testPage.goto("/settings/plugins");
+      await testPage.getByTestId("install-plugin-trigger").click();
+      await testPage.getByTestId("install-plugin-tab-upload").click();
+      await testPage.getByTestId("install-plugin-file-input").setInputFiles(viewer.archivePath);
+      await testPage.getByTestId("install-plugin-upload-submit").click();
+      await expect(testPage.getByTestId("install-plugin-dialog")).toBeHidden({ timeout: 30000 });
+      await expect(testPage.getByTestId(`plugin-row-${viewer.id}`)).toBeVisible();
+    } else await installFixturePlugin(testPage);
+
     resetSeedRepositoryCheckout(seedData, backend.tmpDir);
     const model = viewer?.bytes ?? Buffer.alloc(11 * 1024 * 1024, 1);
     fs.writeFileSync(external, model);
@@ -101,7 +104,7 @@ export async function fileViewerFlow({
     else await expect(card.getByTestId("fixture-file-preview")).toHaveText(String(model.length));
     await card.getByTestId("rich-output-file-preview-toggle").click();
     await expect(card.getByTestId("plugin-file-preview")).toHaveCount(0);
-    if (mobile) await testPage.getByRole("button", { name: "Files", exact: true }).tap();
+    if (mobile) await switchMobileTaskView(testPage, "Files");
     await (await session.fileTree.waitForFileTreeNode("workspace-model.stl")).click();
     const preview = testPage.getByTestId("plugin-file-preview");
     if (viewer) await expect(preview.locator(".stl-viewport canvas")).toBeVisible();
@@ -143,6 +146,9 @@ export async function fileViewerFlow({
     );
   } finally {
     testPage.off("request", observeRead);
+    await apiClient
+      .rawRequest("DELETE", `/api/plugins/${installedPluginId}`)
+      .catch(() => undefined);
     resetSeedRepositoryCheckout(seedData, backend.tmpDir);
     fs.rmSync(external, { force: true });
   }

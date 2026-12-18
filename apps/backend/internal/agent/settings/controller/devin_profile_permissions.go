@@ -13,7 +13,7 @@ func profileConfigEnvEntries(envVars []dto.ProfileEnvVarDTO) []profileconfig.Env
 	entries := make([]profileconfig.EnvEntry, 0, len(envVars))
 	for _, envVar := range envVars {
 		entries = append(entries, profileconfig.EnvEntry{
-			Key: envVar.Key, Value: envVar.Value, SecretID: envVar.SecretID,
+			Key: envVar.Key, Value: envVar.Value, SecretID: envVar.SecretID, WorkspaceProvided: envVar.WorkspaceProvided, WorkspaceSecretSlotID: envVar.WorkspaceSecretSlotID,
 		})
 	}
 	return entries
@@ -23,7 +23,7 @@ func profileConfigEnvVars(entries []profileconfig.EnvEntry) []dto.ProfileEnvVarD
 	envVars := make([]dto.ProfileEnvVarDTO, 0, len(entries))
 	for _, entry := range entries {
 		envVars = append(envVars, dto.ProfileEnvVarDTO{
-			Key: entry.Key, Value: entry.Value, SecretID: entry.SecretID,
+			Key: entry.Key, Value: entry.Value, SecretID: entry.SecretID, WorkspaceProvided: entry.WorkspaceProvided, WorkspaceSecretSlotID: entry.WorkspaceSecretSlotID,
 		})
 	}
 	return envVars

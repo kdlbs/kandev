@@ -179,6 +179,7 @@
     "eslint-plugin-sonarjs": "^3.0.7",
     "eslint-plugin-unused-imports": "^4.4.1",
     "fake-indexeddb": "^6.2.5",
+    "git-cliff": "2.13.1",
     "happy-dom": "^20.8.9",
     "opencc-js": "1.4.1",
     "oxlint": "1.91.0",

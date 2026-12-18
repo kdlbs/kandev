@@ -15,30 +15,30 @@ import (
 const automaticPrimaryRecoveryActionPredicate = `(
 	EXISTS (
 		SELECT 1 FROM dynamic_route_states route
-		WHERE route.session_id = task_sessions.id
-			AND route.logical_profile_id = task_sessions.agent_profile_id
+		WHERE route.session_id = ts.id
+			AND route.logical_profile_id = ts.agent_profile_id
 			AND route.route_generation > 0
 			AND route.state = 'action_required'
 	)
 	OR (
 		NOT EXISTS (
 			SELECT 1 FROM dynamic_route_states route
-			WHERE route.session_id = task_sessions.id
-				AND route.logical_profile_id = task_sessions.agent_profile_id
+			WHERE route.session_id = ts.id
+				AND route.logical_profile_id = ts.agent_profile_id
 				AND route.route_generation > 0
 		)
-		AND task_sessions.route_state = 'action_required'
+		AND ts.route_state = 'action_required'
 	)
 	OR EXISTS (
 		SELECT 1 FROM session_recovery_blocks blocked
-		WHERE blocked.session_id = task_sessions.id
-			AND blocked.incarnation_id = COALESCE(NULLIF(task_sessions.queue_incarnation_id, ''), task_sessions.id)
+		WHERE blocked.session_id = ts.id
+			AND blocked.incarnation_id = COALESCE(NULLIF(ts.queue_incarnation_id, ''), ts.id)
 			AND blocked.expected_generation = COALESCE((
 				SELECT MAX(generation) FROM harness_session_generations current_generation
-				WHERE current_generation.session_id = task_sessions.id
-					AND current_generation.incarnation_id = COALESCE(NULLIF(task_sessions.queue_incarnation_id, ''), task_sessions.id)
+				WHERE current_generation.session_id = ts.id
+					AND current_generation.incarnation_id = COALESCE(NULLIF(ts.queue_incarnation_id, ''), ts.id)
 			), 0)
-			AND blocked.state = ?
+			AND blocked.state = '` + models.RecoveryBlockOpen + `'
 	)
 )`
 
@@ -117,7 +117,17 @@ func (r *Repository) SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(
 	return r.setSessionPrimary(ctx, sessionID, true, &route, nil)
 }
 
+func (r *Repository) PromoteNewerLiveSession(ctx context.Context, taskID, expectedPrimary, candidate string) (bool, error) {
+	if expectedPrimary == "" {
+		return false, nil
+	}
+	return r.setSessionPrimary(ctx, candidate, true, nil, &automaticPrimaryPromotionEligibility{
+		taskID: taskID, expectedPrimary: expectedPrimary, activeOnly: true,
+	})
+}
+
 type automaticPrimaryPromotionEligibility struct {
+	expectedPrimary        string
 	taskID                 string
 	activeOnly             bool
 	allowRecoveryFallback  bool
@@ -244,12 +254,19 @@ func (r *Repository) promoteAutomaticPrimaryCandidateTx(
 	eligibility *automaticPrimaryPromotionEligibility,
 	now time.Time,
 ) (bool, error) {
+	if eligibility.expectedPrimary != "" {
+		ok, err := r.newerLiveSelectionCurrent(ctx, tx, taskID, eligibility.expectedPrimary, sessionID)
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_sessions SET is_primary = 0, updated_at = ? WHERE task_id = ?
 	`), now, taskID); err != nil {
 		return false, err
 	}
-	query := `UPDATE task_sessions SET is_primary = 1, updated_at = ? WHERE id = ? AND task_id = ?`
+	query := `UPDATE task_sessions AS ts SET is_primary = 1, updated_at = ? WHERE id = ? AND task_id = ?`
 	args := []interface{}{now, sessionID, taskID}
 	if eligibility.activeOnly {
 		query += ` AND state IN ('STARTING', 'RUNNING', 'WAITING_FOR_INPUT')`
@@ -261,7 +278,7 @@ func (r *Repository) promoteAutomaticPrimaryCandidateTx(
 	} else {
 		query += ` AND NOT ` + automaticPrimaryRecoveryActionPredicate
 	}
-	args = append(args, models.RecoveryBlockOpen)
+
 	result, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
 		return false, err

@@ -74,7 +74,7 @@ func TestCopilotPluginRestartChecksReplacementWrapper(t *testing.T) {
 			require.Equal(t, copilotplugins.ReasonUnsupportedLaunch, pluginErr.Reason)
 			require.Empty(t, runner.calls)
 			require.Empty(t, mock.getHTTPActions())
-			require.Equal(t, "old-session", execution.ACPSessionID)
+			require.Equal(t, "old-session", execution.ACPSessionID())
 		})
 	}
 }

@@ -76,6 +76,14 @@ func (s *SkillService) DiscoverUserSkills(
 func (s *SkillService) ImportUserHomeSkill(
 	ctx context.Context, workspaceID, provider, key string,
 ) (*models.Skill, error) {
+	return s.ImportUserHomeSkillAsActor(ctx, workspaceID, provider, key, "")
+}
+
+// ImportUserHomeSkillAsActor attributes the import to actorAgentID before the
+// row is persisted, so the approval gate never sees an anonymous approved row.
+func (s *SkillService) ImportUserHomeSkillAsActor(
+	ctx context.Context, workspaceID, provider, key, actorAgentID string,
+) (*models.Skill, error) {
 	root, allowedBase, err := s.resolveUserSkillLocation(provider)
 	if err != nil {
 		return nil, err
@@ -89,14 +97,15 @@ func (s *SkillService) ImportUserHomeSkill(
 		return nil, fmt.Errorf("encode file inventory: %w", err)
 	}
 	skill := &models.Skill{
-		WorkspaceID:   workspaceID,
-		Name:          discovered.Name,
-		Slug:          GenerateSlug(discovered.Key),
-		Description:   discovered.Description,
-		SourceType:    SkillSourceTypeUserHome,
-		SourceLocator: userHomeSourceLocator(provider, key),
-		Content:       content,
-		FileInventory: string(inventory),
+		WorkspaceID:             workspaceID,
+		Name:                    discovered.Name,
+		Slug:                    GenerateSlug(discovered.Key),
+		Description:             discovered.Description,
+		SourceType:              SkillSourceTypeUserHome,
+		SourceLocator:           userHomeSourceLocator(provider, key),
+		Content:                 content,
+		FileInventory:           string(inventory),
+		CreatedByAgentProfileID: actorAgentID,
 	}
 	existing, err := s.findUserHomeSkill(ctx, workspaceID, provider, key)
 	if err != nil {
@@ -106,7 +115,11 @@ func (s *SkillService) ImportUserHomeSkill(
 		skill.ID = existing.ID
 		skill.Slug = existing.Slug
 		skill.CreatedAt = existing.CreatedAt
-		if err := s.UpdateSkill(ctx, skill); err != nil {
+		if actorAgentID != "" {
+			if err := s.UpdateSkillAsActor(ctx, existing, skill, actorAgentID); err != nil {
+				return nil, err
+			}
+		} else if err := s.UpdateSkill(ctx, skill); err != nil {
 			return nil, err
 		}
 		return skill, nil

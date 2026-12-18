@@ -651,7 +651,8 @@ func prepareTrigger(t *RoutineTrigger, now time.Time) error {
 	if t.Timezone == "" {
 		t.Timezone = "UTC"
 	}
-	if t.Kind == "cron" {
+	switch t.Kind {
+	case "cron":
 		if t.CronExpression == "" {
 			return fmt.Errorf("%w: cron trigger requires a cron_expression", ErrInvalidTrigger)
 		}
@@ -660,6 +661,9 @@ func prepareTrigger(t *RoutineTrigger, now time.Time) error {
 			return fmt.Errorf("%w: invalid cron expression: %v", ErrInvalidTrigger, err)
 		}
 		t.NextRunAt = &next
+	case "webhook", "manual":
+	default:
+		return fmt.Errorf("%w: unsupported trigger kind %q", ErrInvalidTrigger, t.Kind)
 	}
 	return nil
 }

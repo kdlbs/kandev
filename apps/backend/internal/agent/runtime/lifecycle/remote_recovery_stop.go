@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
@@ -95,7 +96,7 @@ func (m *Manager) stopAbsentRemoteOwner(
 	if err := m.validatePendingRemoteStopOwner(ctx, entry); err != nil {
 		return false, err
 	}
-	if !remoteRecoveryNoMatchProvesStopped(entry.record.Runtime) {
+	if !remoteRecoveryOutcomeProvesStopped(entry.record.Runtime, outcome) {
 		return false, errors.New("runtime did not prove the exact agent process or resource is absent")
 	}
 	if force || shouldRunExecutorCleanup(reason) {
@@ -124,11 +125,11 @@ func (m *Manager) stopAttachedRemoteOwner(
 		m.discardRemoteRecoveryInstance(ri)
 		return false, errors.New("runtime returned a different or unauthenticated remote execution")
 	}
-	if err := m.captureAuthenticatedAgentSessionEvidence(ctx, ri); err != nil {
+	if err := captureAuthenticatedRemoteAssociation(ctx, ri); err != nil {
 		m.discardRemoteRecoveryInstance(ri)
 		return false, fmt.Errorf("prove authenticated remote owner before stop: %w", err)
 	}
-	if err := validateRemoteRecoveryDeliveryEvidence(entry.snapshot, ri); err != nil {
+	if err := validateRemoteStopAssociation(entry, ri); err != nil {
 		m.discardRemoteRecoveryInstance(ri)
 		return false, err
 	}
@@ -166,6 +167,25 @@ func (m *Manager) stopAttachedRemoteOwner(
 	ri.DiscardRecovery = nil
 	entry.stopRuntimeCompleted = true
 	return m.settlePendingRemoteStop(ctx, entry, reason, force, stopWatch)
+}
+
+// Stop needs an authenticated process identity. Journal availability controls
+// adoption and replay but cannot prevent termination of that process.
+func validateRemoteStopAssociation(entry *remoteRecoveryRetry, instance *ExecutorInstance) error {
+	association := instance.agentSessionAssociation
+	record := entry.record
+	incarnation := getMetadataString(record.Metadata, MetadataKeyDeliveryIncarnationID)
+	generation := getMetadataString(record.Metadata, MetadataKeyDeliveryHarnessGeneration)
+	if snapshot := entry.snapshot; snapshot != nil && snapshot.RecoverySourcePresent {
+		incarnation = snapshot.RecoveryIncarnationID
+		generation = strconv.FormatInt(snapshot.RecoveryHarnessGeneration, 10)
+	}
+	if association == nil || association.SessionID != record.SessionID ||
+		(incarnation != "" && incarnation != association.IncarnationID) ||
+		(generation != "" && generation != strconv.FormatUint(association.HarnessGeneration, 10)) {
+		return fmt.Errorf("%w: authenticated stop does not match the recorded harness", ErrDurableAdoptionIdentityMismatch)
+	}
+	return nil
 }
 
 func (m *Manager) stopPersistedPendingRemoteOwner(

@@ -56,6 +56,7 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	b.subscribe(eventBus, events.BuildSessionLaunchWarningWildcardSubject(), ws.ActionSessionLaunchWarning)
 	b.subscribe(eventBus, events.BuildSessionMCPStatusWildcardSubject(), ws.ActionSessionMCPStatusUpdated)
 	b.subscribe(eventBus, events.BuildSessionCopilotManagedPluginsWarningWildcardSubject(), ws.ActionSessionCopilotManagedPlugins)
+	b.subscribe(eventBus, events.BuildSessionNoticeWildcardSubject(), ws.ActionSessionNoticeChanged)
 	b.subscribe(eventBus, events.BuildSessionInfoWildcardSubject(), ws.ActionSessionInfoUpdated)
 	b.subscribe(eventBus, events.BuildSessionPromptSuggestionWildcardSubject(), ws.ActionSessionPromptSuggestion)
 	b.subscribe(eventBus, events.BuildSessionTodosWildcardSubject(), ws.ActionSessionTodosUpdated)
@@ -65,6 +66,7 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	b.subscribe(eventBus, events.BuildBackgroundWorkOutputWildcardSubject(), ws.ActionSessionBackgroundWorkOutput)
 	b.subscribeSessionWorkspaceRecovery(eventBus)
 	b.subscribe(eventBus, events.BuildSessionRuntimeStorageWildcardSubject(), ws.ActionSessionRuntimeStorageChanged)
+	b.subscribe(eventBus, events.BuildSessionRecoverySummaryWildcardSubject(), ws.ActionSessionRecoverySummaryChanged)
 
 	go func() {
 		<-ctx.Done()

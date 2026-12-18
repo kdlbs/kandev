@@ -17,13 +17,7 @@ export function ModelConfigResolutionStatus({
   onRetry: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  if (isLoading || status === "probing") {
-    return (
-      <p className="text-xs text-muted-foreground" data-testid="model-config-resolution-loading">
-        {t("agents:resolvingModelOptions")}
-      </p>
-    );
-  }
+  if (isLoading || status === "probing") return null;
 
   const hasPolicyRecovery = status === "unsupported" && reasonCode === "policy_unverified";
   if (status !== "failed" && status !== "auth_required" && !error && !hasPolicyRecovery) {

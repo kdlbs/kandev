@@ -826,7 +826,7 @@ func TestDockerManagedBrokerReconnectRecreatesInstanceWithFreshLease(t *testing.
 	) error {
 		return nil
 	}
-	gotPort, reused, _, _, err := dockerExec.findExistingInstance(
+	gotPort, reused, _, _, created, err := dockerExec.findExistingInstance(
 		context.Background(), stubHostPortLookup{host: "127.0.0.1", port: 1}, control,
 		req, "container-1", "172.17.0.2", "instance-1", "",
 	)
@@ -835,6 +835,9 @@ func TestDockerManagedBrokerReconnectRecreatesInstanceWithFreshLease(t *testing.
 	}
 	if reused {
 		t.Fatal("managed broker reconnect reused the stale instance")
+	}
+	if !created {
+		t.Fatal("the broker replacement was created by this attempt")
 	}
 	if gotPort != 41002 {
 		t.Fatalf("instance port = %d, want recreated port 41002", gotPort)
@@ -866,7 +869,7 @@ func TestDockerManagedBrokerReconnectStopsBeforeReplacementWhenUnreachable(t *te
 	) error {
 		return ErrGitHubCredentialBrokerUnreachable
 	}
-	_, _, _, _, err := dockerExec.findExistingInstance(
+	_, _, _, _, _, err := dockerExec.findExistingInstance(
 		context.Background(), stubHostPortLookup{host: "127.0.0.1", port: 1}, control,
 		req, "container-1", "172.17.0.2", "instance-1", "",
 	)
@@ -886,7 +889,7 @@ func TestDockerExplicitTokenReconnectDoesNotReplaceInstance(t *testing.T) {
 		Env:        map[string]string{"GITHUB_TOKEN": "explicit-profile-token"},
 	}
 	dockerExec := NewDockerExecutor(config.DockerConfig{}, "", newTestDockerLogger())
-	port, _, _, _, err := dockerExec.findExistingInstance(
+	port, _, _, _, created, err := dockerExec.findExistingInstance(
 		context.Background(), stubHostPortLookup{host: "127.0.0.1", port: 1}, control,
 		req, "container-1", "172.17.0.2", "instance-1", "",
 	)
@@ -895,6 +898,9 @@ func TestDockerExplicitTokenReconnectDoesNotReplaceInstance(t *testing.T) {
 	}
 	if port != 41001 {
 		t.Fatalf("instance port = %d, want existing port", port)
+	}
+	if created {
+		t.Fatal("an adopted instance must not carry creation ownership")
 	}
 	if got, want := strings.Join(control.methods, ","), "GET"; got != want {
 		t.Fatalf("control methods = %s, want %s", got, want)

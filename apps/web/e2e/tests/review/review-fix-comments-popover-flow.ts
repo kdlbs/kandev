@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { SessionPage } from "../../pages/session-page";
 import type { ApiClient } from "../../helpers/api-client";
@@ -99,13 +100,8 @@ export async function loadSession(testPage: Page, taskId: string) {
 
 export async function openDialogWithChanges(testPage: Page) {
   const changesTab = testPage.locator(".dv-default-tab", { hasText: "Changes" });
-  const mobileChangesButton = testPage.getByRole("button", { name: /Changes/ }).last();
-  const hasMobileChangesNav =
-    (await mobileChangesButton.count()) > 0 &&
-    (await mobileChangesButton.isVisible().catch(() => false));
-
-  if (hasMobileChangesNav) {
-    await mobileChangesButton.tap();
+  if (await testPage.getByTestId("mobile-task-views-trigger").isVisible()) {
+    await switchMobileTaskView(testPage, "Changes");
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
   } else {
     await expect(changesTab).toBeVisible({ timeout: 10_000 });

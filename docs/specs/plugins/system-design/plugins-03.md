@@ -257,10 +257,9 @@ complete.
   (magic cookie) plus AutoMTLS (mutual TLS negotiated per-launch, transparent to
   plugin authors) authenticate the channel. There is no `api_key`, no
   `webhook_secret`, and no HMAC signing anywhere in the contract.
-- **Package integrity.** `checksums.txt` is verified for every file at install time.
-  An optional ed25519 signature (`checksums.txt.sig`) is verified when present;
-  unsigned packages install with a surfaced warning rather than being blocked (signing
-  is not required in v1 — see "Out of scope").
+- **Package integrity.** `checksums.txt` is verified for every file at install time;
+  see [package-integrity.md](package-integrity.md) and
+  [ADR-2026-12-16-remove-unwired-plugin-signing](../../../decisions/2026-12-16-remove-unwired-plugin-signing.md).
 - **Capability-based access control** evaluated per Host RPC via a server interceptor.
 - **Network**: the plugin subprocess talks to kandev over a unix domain socket
   (macOS/Linux) or loopback TCP with AutoMTLS (Windows) — never a routable network
@@ -317,8 +316,9 @@ complete.
 ## Persistence guarantees
 
 - Plugin installation records (`id`, `version`, `install_path`, capabilities, status,
-  `signed`, `last_error`, `last_error_at`) persist to disk as
-  `~/.kandev/plugins/<id>.yml` and survive backend restarts.
+  `last_error`, `last_error_at`) persist to disk as
+  `~/.kandev/plugins/<id>.yml` and survive backend restarts. Legacy records with a
+  `signed` field remain readable without migration.
 - Extracted plugin packages persist at `~/.kandev/plugins/<id>/<version>/` until
   uninstall.
 - Plugin state in SQLite survives restarts.

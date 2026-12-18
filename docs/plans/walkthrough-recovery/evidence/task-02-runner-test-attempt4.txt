@@ -1,0 +1,122 @@
+test_both_attempts_share_one_deadline (__main__.PRWalkthroughRunnerTest.test_both_attempts_share_one_deadline) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: deadline
+ok
+test_cancellation_during_verification_cannot_succeed (__main__.PRWalkthroughRunnerTest.test_cancellation_during_verification_cannot_succeed) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: cancellation
+ok
+test_catalog_requires_explicit_free_prices_and_text_tool_capabilities (__main__.PRWalkthroughRunnerTest.test_catalog_requires_explicit_free_prices_and_text_tool_capabilities) ... ok
+test_catalog_skips_unrecognized_id_lines_without_dropping_prior_models (__main__.PRWalkthroughRunnerTest.test_catalog_skips_unrecognized_id_lines_without_dropping_prior_models) ... ok
+test_cleanup_failure_after_model_timeout_is_terminal (__main__.PRWalkthroughRunnerTest.test_cleanup_failure_after_model_timeout_is_terminal) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: cleanup_failure
+ok
+test_cleanup_failure_after_quota_error_is_terminal (__main__.PRWalkthroughRunnerTest.test_cleanup_failure_after_quota_error_is_terminal) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: cleanup_failure
+ok
+test_cleanup_failure_after_zero_exit_is_terminal (__main__.PRWalkthroughRunnerTest.test_cleanup_failure_after_zero_exit_is_terminal) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: cleanup_failure
+ok
+test_command_with_a_fixed_model_is_rejected (__main__.PRWalkthroughRunnerTest.test_command_with_a_fixed_model_is_rejected) ... agent command must pass exactly one --model {model} placeholder
+ok
+test_command_without_a_model_placeholder_is_rejected (__main__.PRWalkthroughRunnerTest.test_command_without_a_model_placeholder_is_rejected) ... agent command must pass exactly one --model {model} placeholder
+ok
+test_completed_receipt_does_not_mask_observed_nonzero_exit (__main__.PRWalkthroughRunnerTest.test_completed_receipt_does_not_mask_observed_nonzero_exit) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: unexpected_exit
+ok
+test_contradictory_provider_free_tier_signal_does_not_rotate_or_escalate (__main__.PRWalkthroughRunnerTest.test_contradictory_provider_free_tier_signal_does_not_rotate_or_escalate) ... ok
+test_discovered_catalog_drives_the_rotation (__main__.PRWalkthroughRunnerTest.test_discovered_catalog_drives_the_rotation) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_quota; trying the next model
+ok
+test_discovery_cancellation_stops_the_catalog_process (__main__.PRWalkthroughRunnerTest.test_discovery_cancellation_stops_the_catalog_process) ... ok
+test_discovery_cleanup_failure_is_reported (__main__.PRWalkthroughRunnerTest.test_discovery_cleanup_failure_is_reported) ... ok
+test_discovery_timeout_consumes_the_shared_deadline (__main__.PRWalkthroughRunnerTest.test_discovery_timeout_consumes_the_shared_deadline) ... ok
+test_empty_catalog_uses_the_go_fallback (__main__.PRWalkthroughRunnerTest.test_empty_catalog_uses_the_go_fallback) ... ok
+test_external_cancellation_fails_even_with_output_files_present (__main__.PRWalkthroughRunnerTest.test_external_cancellation_fails_even_with_output_files_present) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: cancellation
+ok
+test_failed_discovery_does_not_use_the_go_fallback (__main__.PRWalkthroughRunnerTest.test_failed_discovery_does_not_use_the_go_fallback) ... walkthrough model discovery failed: model discovery exited with status 1
+ok
+test_free_model_timeout_prevents_the_go_fallback (__main__.PRWalkthroughRunnerTest.test_free_model_timeout_prevents_the_go_fallback) ... ok
+test_free_model_timeout_tries_next_model (__main__.PRWalkthroughRunnerTest.test_free_model_timeout_tries_next_model) ... walkthrough model opencode/deepseek-v4.1-flash-free reached its time limit; trying the next model
+ok
+test_free_rotation_is_limited_to_the_opencode_provider (__main__.PRWalkthroughRunnerTest.test_free_rotation_is_limited_to_the_opencode_provider) ... ok
+test_free_tier_exhaustion_after_deadline_prevents_paid_fallback (__main__.PRWalkthroughRunnerTest.test_free_tier_exhaustion_after_deadline_prevents_paid_fallback) ... walkthrough free tier exhausted by opencode/deepseek-v4.1-flash-free; skipping 1 remaining free model(s); trying the Go fallback
+walkthrough generation deadline reached before an attempt
+ok
+test_free_tier_exhaustion_cancellation_prevents_paid_fallback (__main__.PRWalkthroughRunnerTest.test_free_tier_exhaustion_cancellation_prevents_paid_fallback) ... walkthrough free tier exhausted by opencode/deepseek-v4.1-flash-free; skipping 1 remaining free model(s); trying the Go fallback
+walkthrough generation cancelled before an attempt
+ok
+test_free_tier_exhaustion_cleanup_failure_prevents_paid_fallback (__main__.PRWalkthroughRunnerTest.test_free_tier_exhaustion_cleanup_failure_prevents_paid_fallback) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: cleanup_failure
+ok
+test_free_tier_exhaustion_without_credentials_skips_paid_fallback (__main__.PRWalkthroughRunnerTest.test_free_tier_exhaustion_without_credentials_skips_paid_fallback) ... walkthrough free tier exhausted by opencode/deepseek-v4.1-flash-free; skipping 2 remaining free model(s)
+walkthrough generation exhausted every eligible model
+ok
+test_free_tier_scope_requires_explicit_matching_provider_and_model (__main__.PRWalkthroughRunnerTest.test_free_tier_scope_requires_explicit_matching_provider_and_model) ... ok
+test_generic_quota_keeps_free_rotation_even_with_go_available (__main__.PRWalkthroughRunnerTest.test_generic_quota_keeps_free_rotation_even_with_go_available) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_quota; trying the next model
+ok
+test_go_fallback_follows_exhausted_free_models (__main__.PRWalkthroughRunnerTest.test_go_fallback_follows_exhausted_free_models) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_quota; trying the next model
+ok
+test_go_fallback_is_skipped_without_credentials (__main__.PRWalkthroughRunnerTest.test_go_fallback_is_skipped_without_credentials) ... walkthrough generation found no eligible free model and no Go credential
+ok
+test_go_fallback_model_timeout_is_terminal (__main__.PRWalkthroughRunnerTest.test_go_fallback_model_timeout_is_terminal) ... walkthrough model opencode-go/muse-spark-1.3-contributor reached its model time limit; the Go fallback is not retried after a timeout
+ok
+test_incomplete_zero_exit_retries_once_then_completes (__main__.PRWalkthroughRunnerTest.test_incomplete_zero_exit_retries_once_then_completes) ... ok
+test_injected_free_tier_text_does_not_authorize_paid_fallback (__main__.PRWalkthroughRunnerTest.test_injected_free_tier_text_does_not_authorize_paid_fallback) ... ok
+test_invalid_receipt_fails_without_retry (__main__.PRWalkthroughRunnerTest.test_invalid_receipt_fails_without_retry) ... walkthrough output verification failed with opencode/deepseek-v4.1-flash-free: failed: walkthrough verification failed: completion receipt version is unsupported
+ok
+test_live_catalog_refresh_adds_and_removes_free_models (__main__.PRWalkthroughRunnerTest.test_live_catalog_refresh_adds_and_removes_free_models) ... ok
+test_malformed_catalog_does_not_use_the_go_fallback (__main__.PRWalkthroughRunnerTest.test_malformed_catalog_does_not_use_the_go_fallback) ... walkthrough model discovery failed: model catalog output is malformed
+ok
+test_malformed_catalog_is_a_discovery_failure (__main__.PRWalkthroughRunnerTest.test_malformed_catalog_is_a_discovery_failure) ... ok
+test_model_deadline_bounds_rotation_within_the_shared_deadline (__main__.PRWalkthroughRunnerTest.test_model_deadline_bounds_rotation_within_the_shared_deadline) ... walkthrough model opencode/deepseek-v4.1-flash-free reached its time limit; trying the next model
+walkthrough generation stopped with opencode/next-free: deadline
+ok
+test_model_deadline_expiry_during_cleanup_rotates_before_relaunch (__main__.PRWalkthroughRunnerTest.test_model_deadline_expiry_during_cleanup_rotates_before_relaunch) ... walkthrough model opencode/deepseek-v4.1-flash-free reached its time limit; trying the next model
+walkthrough generation stopped with opencode/next-free: unexpected_exit
+ok
+test_model_not_found_rotates_to_the_next_candidate (__main__.PRWalkthroughRunnerTest.test_model_not_found_rotates_to_the_next_candidate) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_unavailable; trying the next model
+ok
+test_natural_zero_exit_with_receipt_is_verified (__main__.PRWalkthroughRunnerTest.test_natural_zero_exit_with_receipt_is_verified) ... ok
+test_provider_error_classification_matches_cli_signatures (__main__.PRWalkthroughRunnerTest.test_provider_error_classification_matches_cli_signatures) ... ok
+test_quota_error_rotates_models_while_the_process_stays_live (__main__.PRWalkthroughRunnerTest.test_quota_error_rotates_models_while_the_process_stays_live) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_quota; trying the next model
+ok
+test_quota_error_without_a_trailing_newline_rotates (__main__.PRWalkthroughRunnerTest.test_quota_error_without_a_trailing_newline_rotates) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_quota; trying the next model
+ok
+test_rate_limit_error_rotates_models_while_the_process_stays_live (__main__.PRWalkthroughRunnerTest.test_rate_limit_error_rotates_models_while_the_process_stays_live) ... walkthrough model opencode/deepseek-v4.1-flash-free failed with model_rate_limit; trying the next model
+ok
+test_receipt_is_accepted_before_renderer_process_exits (__main__.PRWalkthroughRunnerTest.test_receipt_is_accepted_before_renderer_process_exits) ... ok
+test_render_completion_stops_owned_descendant (__main__.PRWalkthroughRunnerTest.test_render_completion_stops_owned_descendant) ... ok
+test_render_then_idle_completes_and_stops_owned_group (__main__.PRWalkthroughRunnerTest.test_render_then_idle_completes_and_stops_owned_group) ... ok
+test_sanitized_free_tier_fixture_skips_remaining_free_models_and_uses_go (__main__.PRWalkthroughRunnerTest.test_sanitized_free_tier_fixture_skips_remaining_free_models_and_uses_go) ... ok
+test_second_incomplete_zero_exit_fails_without_a_third_attempt (__main__.PRWalkthroughRunnerTest.test_second_incomplete_zero_exit_fails_without_a_third_attempt) ... agent exited successfully without verified output; retry limit reached
+ok
+test_stale_receipt_is_removed_before_an_attempt (__main__.PRWalkthroughRunnerTest.test_stale_receipt_is_removed_before_an_attempt) ... agent exited successfully without verified output; retry limit reached
+ok
+test_title_generation_error_does_not_rotate (__main__.PRWalkthroughRunnerTest.test_title_generation_error_does_not_rotate) ... ok
+test_trusted_runner_entry_point_exists (__main__.PRWalkthroughRunnerTest.test_trusted_runner_entry_point_exists) ... ok
+test_unattributed_error_text_does_not_rotate (__main__.PRWalkthroughRunnerTest.test_unattributed_error_text_does_not_rotate) ... ok
+test_unexpected_nonzero_exit_does_not_retry (__main__.PRWalkthroughRunnerTest.test_unexpected_nonzero_exit_does_not_retry) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: unexpected_exit
+ok
+test_unrecognized_candidate_error_does_not_rotate (__main__.PRWalkthroughRunnerTest.test_unrecognized_candidate_error_does_not_rotate) ... walkthrough generation stopped with opencode/deepseek-v4.1-flash-free: unexpected_exit
+ok
+test_variant_is_only_passed_when_the_model_supports_it (__main__.PRWalkthroughRunnerTest.test_variant_is_only_passed_when_the_model_supports_it) ... ok
+test_workflow_summary_orders_double_digit_attempts_numerically (__main__.PRWalkthroughRunnerTest.test_workflow_summary_orders_double_digit_attempts_numerically) ... ok
+test_workflow_summary_reports_attempt_durations_and_result (__main__.PRWalkthroughRunnerTest.test_workflow_summary_reports_attempt_durations_and_result) ... ok
+test_workflow_summary_reports_cleanup_failure (__main__.PRWalkthroughRunnerTest.test_workflow_summary_reports_cleanup_failure) ... ok
+test_workflow_summary_reports_model_timeout_and_total_deadline (__main__.PRWalkthroughRunnerTest.test_workflow_summary_reports_model_timeout_and_total_deadline) ... ok
+test_zombie_only_process_group_is_not_live (__main__.PRWalkthroughRunnerTest.test_zombie_only_process_group_is_not_live) ... ok
+
+----------------------------------------------------------------------
+Ran 61 tests in 12.960s
+
+OK
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode-go/muse-spark-1.3-contributor
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode-go/muse-spark-1.3-contributor
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode/next-free
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode-go/muse-spark-1.3-contributor
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free
+walkthrough outputs verified after supervised render completion with opencode/deepseek-v4.1-flash-free

@@ -49,6 +49,11 @@ service Plugin {
   // methods before the Host dispatches either one.
   rpc GetSourceIssueProviderCapabilities(SourceIssueProviderCapabilitiesRequest) returns (SourceIssueProviderCapabilitiesResponse);
   rpc ApplySourceIssueProviderWriteback(SourceIssueProviderWritebackRequest) returns (SourceIssueProviderWritebackResponse);
+
+  // Optional private verified-claims exchange. A manifest must declare
+  // auth_contract = 2 and the host dispatches only an approved binding.
+  rpc StartAuthV2(StartAuthV2Request) returns (StartAuthV2Response);
+  rpc FinishAuthV2(FinishAuthV2Request) returns (FinishAuthV2Response);
 }
 
 message NotificationTaskContext {
@@ -1686,6 +1691,8 @@ message VerifiedActionContext {
   // Host-authorized provider identity; never taken from the action body.
   string notification_provider_id = 7;
   string notification_formatter_key = 8;
+  // Present for a verified task/session action that opts into live cost with retained usage off.
+  LiveUsageSource live_usage_source = 9;
 }
 message PluginActionResponse {
   bytes body = 1;
@@ -2177,6 +2184,18 @@ message ExecutorProviderCapabilities {
   uint64 maximum_lifetime_seconds = 8;
 }
 
+// Optional additive retained delivery journal capability. Omission keeps
+// legacy limited-recovery behavior. Version 1 declares a private journal root
+// on the retained resource, the owning resource identity, and the lifetime
+// ("resource") for which replay is promised. Providers must reject traversal
+// and foreign-owner paths and keep the root private.
+message ExecutorJournalStorage {
+  uint32 version = 1;
+  string root = 2;
+  string resource_identity = 3;
+  string lifetime = 4;
+}
+
 message ExecutorResourceDescriptor {
   string resource_handle = 1;
   string state_json = 2;
@@ -2185,6 +2204,7 @@ message ExecutorResourceDescriptor {
   string expires_at = 5;
   string retention = 6;
   uint32 state_version = 7;
+  ExecutorJournalStorage journal_storage = 8;
 }
 
 message ValidateExecutorProfileRequest {
@@ -3315,4 +3335,83 @@ message ListSessionTurnsExactRequest {
 message ListSessionTurnsExactResponse {
   repeated SessionTurnObservation items = 1;
   ExactReadPageInfo page_info = 2;
+}
+
+message LiveUsageSource {
+  // One of eligible, no_transcript, or ineligible.
+  string status = 1;
+  // Supplied only for an eligible source.
+  string transcript_id = 2;
+}
+
+// Private verified-claims exchange (auth_contract = 2). Requests carry only
+// typed host protocol fields; responses return either a typed success result
+// or a sanitized error code, never tokens, cookies, secrets or headers.
+message StartAuthV2Request {
+  uint32 version = 1;
+  string binding = 2;
+  uint64 revision = 3;
+  string attempt = 4;
+  string issuer = 5;
+  string client_id = 6;
+  string redirect_uri = 7;
+  string state = 8;
+  string nonce = 9;
+  string group_claim = 10;
+}
+
+message StartAuthV2Success {
+  string attempt = 1;
+  string authorization_url = 2;
+}
+
+message AuthV2Error {
+  string error = 1;
+}
+
+message StartAuthV2Response {
+  oneof result {
+    StartAuthV2Success success = 1;
+    AuthV2Error error = 2;
+  }
+}
+
+message FinishAuthV2Request {
+  uint32 version = 1;
+  string binding = 2;
+  uint64 revision = 3;
+  string attempt = 4;
+  string state = 5;
+  string code = 6;
+}
+
+enum AuthV2GroupSetStatus {
+  AUTH_V2_GROUP_SET_STATUS_UNSPECIFIED = 0;
+  AUTH_V2_GROUP_SET_STATUS_COMPLETE = 1;
+  AUTH_V2_GROUP_SET_STATUS_PARTIAL = 2;
+  AUTH_V2_GROUP_SET_STATUS_OVERAGE = 3;
+  AUTH_V2_GROUP_SET_STATUS_PAGINATION = 4;
+}
+
+message AuthV2GroupSet {
+  AuthV2GroupSetStatus status = 1;
+  repeated string values = 2;
+}
+
+message FinishAuthV2Success {
+  uint32 version = 1;
+  string attempt = 2;
+  string issuer = 3;
+  string subject = 4;
+  string email = 5;
+  bool email_verified = 6;
+  string display_name = 7;
+  AuthV2GroupSet groups = 8;
+}
+
+message FinishAuthV2Response {
+  oneof result {
+    FinishAuthV2Success success = 1;
+    AuthV2Error error = 2;
+  }
 }

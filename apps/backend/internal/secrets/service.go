@@ -26,6 +26,7 @@ type Service struct {
 	sharedTaskTitle      func(context.Context, string) (string, error)
 	orgTaskMetadata      func(context.Context, string) (string, string, error)
 	handleRouteValidator LLMProxyHandleRouteValidator
+	changePublisher      func(context.Context, ChangeEvent)
 }
 
 // NewService creates a new secrets service.
@@ -161,12 +162,18 @@ func (s *Service) createShared(ctx context.Context, req *CreateSecretRequest) (*
 	if req.Scope != ScopeWorkspace || strings.TrimSpace(req.WorkspaceID) == "" {
 		return nil, fmt.Errorf("validation: shared secrets require the workspace scope")
 	}
-	if err := s.requireSharedManagement(ctx, req.WorkspaceID); err != nil {
+	decision, err := s.sharedDecision(ctx, req.WorkspaceID, "")
+	if err != nil {
+		return nil, err
+	}
+	teamManaged := req.TeamManaged || !decision.Has(authz.ScopeSecretManage)
+	if err := s.requireSharedManagement(ctx, req.WorkspaceID, teamManaged); err != nil {
 		return nil, err
 	}
 	secret := &SecretWithValue{
 		Secret: Secret{
 			Name:        req.Name,
+			TeamManaged: teamManaged,
 			Scope:       ScopeWorkspace,
 			OwnerKind:   OwnerKindWorkspace,
 			UsePolicy:   normalizeUsePolicy(req.UsePolicy),
@@ -302,7 +309,7 @@ func (s *Service) RevealWorkspaceSecret(ctx context.Context, id, workspaceID str
 		return "", err
 	}
 	if normalizeOwnerKind(secret.OwnerKind) == OwnerKindWorkspace {
-		if err := s.requireSharedManagement(ctx, secret.WorkspaceID); err != nil {
+		if err := s.requireSharedManagement(ctx, secret.WorkspaceID, secret.TeamManaged); err != nil {
 			return "", err
 		}
 		shared := s.sharedStore()
@@ -441,7 +448,7 @@ func (s *Service) loadSecretForUpdate(
 func (s *Service) updateSharedSecret(
 	ctx context.Context, id string, secret *Secret, req *UpdateSecretRequest,
 ) (*SecretListItem, error) {
-	if err := s.requireSharedManagement(ctx, secret.WorkspaceID); err != nil {
+	if err := s.requireSharedManagement(ctx, secret.WorkspaceID, secret.TeamManaged); err != nil {
 		return nil, err
 	}
 	shared := s.sharedStore()
@@ -511,7 +518,7 @@ func (s *Service) DeleteWorkspaceSecret(ctx context.Context, id, workspaceID str
 
 // deleteSharedSecret removes a workspace-owned secret after manager checks.
 func (s *Service) deleteSharedSecret(ctx context.Context, id string, secret *Secret, force bool) error {
-	if err := s.requireSharedManagement(ctx, secret.WorkspaceID); err != nil {
+	if err := s.requireSharedManagement(ctx, secret.WorkspaceID, secret.TeamManaged); err != nil {
 		return err
 	}
 	if !force {
@@ -555,7 +562,7 @@ func (s *Service) WorkspaceSecretReferences(ctx context.Context, id, workspaceID
 		return nil, err
 	}
 	if normalizeOwnerKind(secret.OwnerKind) == OwnerKindWorkspace {
-		if err := s.requireSharedManagement(ctx, secret.WorkspaceID); err != nil {
+		if err := s.requireSharedManagement(ctx, secret.WorkspaceID, secret.TeamManaged); err != nil {
 			return nil, err
 		}
 	} else if err := s.authorizeScope(ctx, ScopeWorkspace, workspaceID); err != nil {
@@ -596,15 +603,14 @@ func (s *Service) ListScoped(ctx context.Context, opts SecretListOptions) ([]*Se
 	if err != nil {
 		return nil, err
 	}
-	canManage := s.sharedAuthority == nil || decision.Has(authz.ScopeSecretManage)
-	shared, err := s.listSharedSecrets(ctx, opts.WorkspaceID, canManage)
+	shared, err := s.listSharedSecrets(ctx, opts.WorkspaceID, decision)
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range personal {
 		if item != nil {
 			// Personal rows are already filtered to the caller's own secrets;
-			// only Shared rows depend on secret.manage for row actions.
+			// Shared rows use their persisted management authority for row actions.
 			item.CanManage = true
 		}
 	}
@@ -648,7 +654,7 @@ func (s *Service) listGlobalSecrets(ctx context.Context, opts SecretListOptions)
 }
 
 // listSharedSecrets returns Shared rows with the caller's management capability.
-func (s *Service) listSharedSecrets(ctx context.Context, workspaceID string, canManage bool) ([]*SecretListItem, error) {
+func (s *Service) listSharedSecrets(ctx context.Context, workspaceID string, decision authz.Decision) ([]*SecretListItem, error) {
 	shared := s.sharedStore()
 	if shared == nil {
 		return nil, nil
@@ -659,7 +665,7 @@ func (s *Service) listSharedSecrets(ctx context.Context, workspaceID string, can
 	}
 	for _, item := range items {
 		if item != nil {
-			item.CanManage = canManage
+			item.CanManage = s.sharedAuthority == nil || authz.CanManageTeamResource(decision, item.TeamManaged)
 		}
 	}
 	return items, nil
@@ -682,6 +688,7 @@ func (s *Service) authorizeScope(ctx context.Context, scope SecretScope, workspa
 func secretListItem(secret *Secret) *SecretListItem {
 	return &SecretListItem{
 		OrgID: secret.OrgID, AccessPolicy: secret.AccessPolicy, AllowedWorkspaceIDs: secret.AllowedWorkspaceIDs,
+		TeamManaged: secret.TeamManaged,
 		ID:          secret.ID,
 		Name:        secret.Name,
 		Scope:       normalizeStoredScope(secret.Scope),

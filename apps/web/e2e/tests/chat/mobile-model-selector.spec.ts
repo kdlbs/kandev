@@ -1,3 +1,4 @@
+import { expectPhoneAction } from "../../helpers/control-sizing";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -221,14 +222,65 @@ test.describe("Mobile chat model selector", () => {
     await expect(testPage.getByTestId("toolbar-overflow-menu")).not.toBeVisible();
     await expect(leftActions.getByTestId("toolbar-item-sessions")).toHaveCount(0);
 
-    await expect(leftActions.getByTestId("session-mode-selector")).toBeVisible();
+    await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
+    await expect
+      .poll(() => leftActions.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
 
     const trigger = leftActions.getByTestId("model-config-trigger");
     await expect(trigger).toHaveText("Mock Fast", { timeout: 15_000 });
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
+    const originalViewport = testPage.viewportSize()!;
+    const shell = testPage.getByTestId("chat-input-editor-shell");
+    const field = shell.locator(".composer-editor-field");
+    for (const width of [320, 360, 390, 767]) {
+      await testPage.setViewportSize({ ...originalViewport, width });
+      await expectPhoneAction(trigger);
+      await expect(shell).toHaveCSS("min-height", "110px");
+      await expect(field).toHaveCSS("flex-basis", "0px");
+      await expect(field).toHaveCSS("min-height", "48px");
+      const geometry = await leftActions.evaluate((row) => {
+        const buttons = Array.from(row.querySelectorAll("button"), (button) =>
+          button.getBoundingClientRect(),
+        );
+        const bounds = row.getBoundingClientRect();
+        return buttons.every(
+          (box) =>
+            box.left >= bounds.left - 1 &&
+            box.right <= bounds.right + 1 &&
+            box.height >= 44 &&
+            Math.abs(box.top - buttons[0].top) <= 1,
+        );
+      });
+      expect(geometry).toBe(true);
+    }
+    await testPage.setViewportSize({ ...originalViewport, width: 768 });
+    await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
+    await expect(trigger).toBeVisible();
+    await expect(shell).toHaveCSS("min-height", "0px");
+    await expect(shell).toHaveCSS("height", "110px");
+    await expect(field).toHaveCSS("flex-basis", "0%");
+    await expect(field).toHaveCSS("min-height", "0px");
+    await expect(trigger).not.toHaveCSS("border-top-width", "4px");
+    await testPage.setViewportSize({ width: 320, height: 760 });
+    await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
+    const rootFont = await testPage.evaluate(() => document.documentElement.style.fontSize);
+    await testPage.evaluate(() => {
+      document.documentElement.style.fontSize = "20px";
+    });
+    const toolbar = testPage.getByTestId("mobile-chat-input-toolbar");
+    const shellBox = (await shell.boundingBox())!;
+    const toolbarBox = (await toolbar.boundingBox())!;
+    expect(toolbarBox.y - shellBox.y).toBeGreaterThanOrEqual(44);
+    expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(shellBox.y + shellBox.height + 1);
+    await testPage.evaluate((value) => {
+      document.documentElement.style.fontSize = value;
+    }, rootFont);
+    await testPage.setViewportSize(originalViewport);
     expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await trigger.tap();
+    await expect(testPage.getByTestId("session-mode-selector")).toBeVisible();
     await expect(
       testPage.locator("[cmdk-group-heading]").getByTestId("model-provider-icon"),
     ).toBeVisible();

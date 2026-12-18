@@ -85,11 +85,13 @@ func convertChangeToMutation(c dashboard.TaskReactivityChange) TaskMutation {
 	}
 	if c.Comment != nil {
 		out.Comment = &MutationComment{
-			ID:               c.Comment.ID,
-			Body:             c.Comment.Body,
-			AuthorType:       c.Comment.AuthorType,
-			AuthorID:         c.Comment.AuthorID,
-			SkipAssigneeWake: c.SkipAssigneeCommentWake,
+			ID:                   c.Comment.ID,
+			Body:                 c.Comment.Body,
+			AuthorType:           c.Comment.AuthorType,
+			AuthorID:             c.Comment.AuthorID,
+			TargetAgentProfileID: c.Comment.TargetAgentProfileID,
+			TargetSessionID:      c.Comment.TargetSessionID,
+			SkipAssigneeWake:     c.SkipAssigneeCommentWake,
 		}
 	}
 	return out

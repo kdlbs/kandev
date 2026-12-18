@@ -43,6 +43,7 @@ import { NotificationsSettings } from "@/components/settings/notifications-setti
 import { LayoutSettings } from "@/components/settings/layouts/layout-settings";
 import { PromptsSettings } from "@/components/settings/prompts-settings";
 import { SSHConnectionsSettings } from "@/components/settings/ssh-connections/settings";
+import { WorkspaceProfileCredentials } from "@/components/settings/workspaces/workspace-profile-credentials";
 import { SecretsSettings } from "@/components/settings/secrets-settings";
 import { SettingsLayoutClient } from "@/components/settings/settings-layout-client";
 import { PluginShortcutsCard } from "@/components/settings/plugins/plugin-shortcuts-card";
@@ -63,6 +64,7 @@ import { SystemPageShell } from "@/components/settings/system/system-page-shell"
 import { SystemRouteShell } from "@/components/settings/system/system-route-shell";
 import { StorageSettings } from "@/components/settings/system/storage-settings";
 import { UIStateCard } from "@/components/settings/system/ui-state-card";
+import { ChangelogSettings } from "@/components/settings/changelog-settings";
 import { UpdatesCard } from "@/components/settings/system/updates-card";
 import { VersionSummaryCard } from "@/components/settings/system/version-summary-card";
 import {
@@ -235,7 +237,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
   ),
   "/settings/system/storage": () => <StorageSettings />,
   "/settings/system/updates": renderUpdatesRoute,
-  "/settings/changelog": () => <SettingsRedirect to="/settings/system/updates" />,
+  "/settings/changelog": () => <ChangelogSettings />,
 };
 
 /**
@@ -390,6 +392,7 @@ type WorkspaceSubpageSection =
   | "repositories"
   | "workflows"
   | "automations"
+  | "profile-credentials"
   | "secrets"
   | "mcp-servers";
 
@@ -397,6 +400,7 @@ const WORKSPACE_SUBPAGE_PAGES: Record<WorkspaceSubpageSection, (id: string) => R
   repositories: (id) => <WorkspaceRepositoriesRoute workspaceId={id} />,
   workflows: (id) => <WorkspaceWorkflowsRoute workspaceId={id} />,
   automations: (id) => <AutomationsPage workspaceId={id} />,
+  "profile-credentials": (id) => <WorkspaceProfileCredentials key={id} workspaceId={id} />,
   secrets: (id) => <SecretsSettings scope="workspace" workspaceId={id} />,
   "mcp-servers": (id) => <WorkspaceMCPServersPage workspaceId={id} />,
 };
@@ -471,7 +475,7 @@ function renderWorkspaceSettingsRoute(pathname: string): ReactNode {
 
   const workspaceSubpage = matchDouble(
     pathname,
-    /^\/settings\/workspaces\/([^/]+)\/(repositories|workflows|automations|secrets|mcp-servers)$/,
+    /^\/settings\/workspaces\/([^/]+)\/(repositories|workflows|automations|profile-credentials|secrets|mcp-servers)$/,
   );
   if (workspaceSubpage) {
     const [id, section] = workspaceSubpage;

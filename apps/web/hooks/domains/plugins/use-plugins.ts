@@ -15,11 +15,14 @@ const loadGenerations = new WeakMap<StoreApi<AppState>, number>();
  * counts both mount `usePlugins`; deduping here prevents duplicate GETs and
  * keeps a slow response from overwriting a newer list.
  */
-function ensurePluginsLoaded(store: StoreApi<AppState>): Promise<void> {
+function ensurePluginsLoaded(store: StoreApi<AppState>, force = false): Promise<void> {
   const state = store.getState();
-  const existing = inFlightLoads.get(store);
-  if (existing) return existing;
-  if (state.plugins.loading) return Promise.resolve();
+  // A read started before an install or removal cannot confirm its outcome.
+  if (!force) {
+    const existing = inFlightLoads.get(store);
+    if (existing) return existing;
+    if (state.plugins.loading) return Promise.resolve();
+  }
 
   const generation = (loadGenerations.get(store) ?? 0) + 1;
   loadGenerations.set(store, generation);
@@ -65,5 +68,11 @@ export function usePlugins() {
     void ensurePluginsLoaded(storeRef.current);
   }, []);
 
-  return { items, loaded, loading, error };
+  return {
+    items,
+    loaded,
+    loading,
+    error,
+    reload: () => ensurePluginsLoaded(storeRef.current, true),
+  };
 }

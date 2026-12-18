@@ -34,6 +34,45 @@ func (m *Manager) resolveStrictEnvironment(
 	profileInfo *AgentProfileInfo,
 ) (map[string]string, error) {
 	ctx = m.launchSecretContext(ctx, req)
+	definitions, err := m.strictEnvironmentDefinitions(ctx, executionID, req, agentConfig, profileInfo)
+	if err != nil {
+		return nil, err
+	}
+
+	use := secrets.WorkspaceSecretUse{
+		TaskID:          req.TaskID,
+		SessionID:       req.SessionID,
+		AutomationRunID: automationRunIDForLaunch(req),
+		ActorUserID:     launchActorUserID(ctx),
+	}
+	if err := m.preflightWorkspaceSlots(ctx, definitions); err != nil {
+		return nil, err
+	}
+	// Secret revisions are read before any value is delivered: an update that
+	// lands during resolution then reads as reset-needed instead of as applied.
+	launchRecord := m.newLaunchEnvironmentRecord(ctx, executionID, req, profileInfo, launchProviderPolicy(req, agentConfig))
+	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
+	})
+	if err != nil {
+		var secretErr *runtimeenv.SecretError
+		if errors.As(err, &secretErr) && secretErr.Origin == runtimeenv.OriginAgentProfile && profileInfo != nil && profileInfo.ProfileName != "" {
+			err = fmt.Errorf("agent profile %q: %w", profileInfo.ProfileName, err)
+		}
+		return nil, fmt.Errorf("resolve task environment: %w", err)
+	}
+	req.launchEnvironmentRecord = launchRecord
+	recordWorkspaceSlotKeys(req, definitions)
+	req.resolvedWorkspaceSlots = hasWorkspaceSlotDefinitions(definitions)
+	m.logEnvironmentOverrides(req, records)
+	stripCopilotAppGrantSelector(resolved)
+	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
+	return resolved, nil
+}
+
+// strictEnvironmentDefinitions retains source identity through native selection
+// so admission and delivery validate the same effective inputs.
+func (m *Manager) strictEnvironmentDefinitions(ctx context.Context, executionID string, req *LaunchRequest, agentConfig agents.Agent, profileInfo *AgentProfileInfo) ([]runtimeenv.Definition, error) {
 	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
 	requestEnv := envWithoutCopilotSelector(req.Env)
 	if req.managedGoCachePath != "" {
@@ -55,14 +94,8 @@ func (m *Manager) resolveStrictEnvironment(
 	if req.AgentAuthMode != authmode.Executor && req.LLMProxy == nil {
 		appendRequiredCredentialDefinitions(ctx, &definitions, m.credsMgr, agentConfig)
 	}
-	switch {
-	case req.LLMProxy != nil:
-		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
-	case req.AgentAuthMode == authmode.Executor:
-		definitions = filterExecutorModeProviderDefinitions(definitions, agentConfig)
-	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
-		definitions = applyManagedProviderPrecedence(definitions, agentConfig)
-	}
+	providerPolicy := launchProviderPolicy(req, agentConfig)
+	definitions = runtimeenv.SelectSources(definitions, providerPolicy).Definitions
 	credentialDefinitions, credentialErr := m.applyAutomationRunCredentialBindings(ctx, req, definitions)
 	if credentialErr != nil {
 		return nil, fmt.Errorf("resolve automation credential choice: %w", credentialErr)
@@ -72,7 +105,7 @@ func (m *Manager) resolveStrictEnvironment(
 	if req.LLMProxy != nil {
 		// Automation overlays are added after the first filter and must not
 		// reintroduce a provider credential into a proxy launch.
-		definitions = filterProxyProviderDefinitions(definitions, proxyLaunchStripKeys(req, agentConfig))
+		definitions = runtimeenv.SelectSources(definitions, providerPolicy).Definitions
 	}
 	if req.managedGoCachePath != "" {
 		definitions = append(definitions, runtimeenv.Definition{
@@ -80,26 +113,7 @@ func (m *Manager) resolveStrictEnvironment(
 		})
 	}
 
-	use := secrets.WorkspaceSecretUse{
-		TaskID:          req.TaskID,
-		SessionID:       req.SessionID,
-		AutomationRunID: automationRunIDForLaunch(req),
-		ActorUserID:     launchActorUserID(ctx),
-	}
-	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
-		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
-	})
-	if err != nil {
-		var secretErr *runtimeenv.SecretError
-		if errors.As(err, &secretErr) && secretErr.Origin == runtimeenv.OriginAgentProfile && profileInfo != nil && profileInfo.ProfileName != "" {
-			err = fmt.Errorf("agent profile %q: %w", profileInfo.ProfileName, err)
-		}
-		return nil, fmt.Errorf("resolve task environment: %w", err)
-	}
-	m.logEnvironmentOverrides(req, records)
-	stripCopilotAppGrantSelector(resolved)
-	req.ManagedRuntimeInstallerEnvDigest = managedRuntimeInstallerEnvironmentDigest(definitions, resolved, req.Env)
-	return resolved, nil
+	return definitions, nil
 }
 
 // managedRuntimeInstallerEnvironmentDigest fingerprints only the authorized
@@ -235,8 +249,8 @@ func appendProfileDefinitions(definitions *[]runtimeenv.Definition, values []mod
 		if strings.TrimSpace(value.Key) == "" {
 			continue
 		}
-		definition := runtimeenv.Definition{Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: origin}
-		if definition.SecretID == "" && definition.Literal == "" {
+		definition := runtimeenv.Definition{Key: value.Key, Literal: value.Value, SecretID: value.SecretID, WorkspaceSecretSlotID: value.WorkspaceSecretSlotID, Origin: origin}
+		if !definition.IsSecret() && definition.Literal == "" {
 			continue
 		}
 		*definitions = append(*definitions, definition)
@@ -292,6 +306,9 @@ func (m *Manager) resolveEnvironmentDefinitionForUse(
 	definition runtimeenv.Definition,
 	use secrets.WorkspaceSecretUse,
 ) (string, error) {
+	if definition.WorkspaceSecretSlotID != "" {
+		return m.resolveWorkspaceSlotDefinition(ctx, definition, use)
+	}
 	if definition.SecretID == "" {
 		return definition.Literal, nil
 	}
@@ -381,6 +398,13 @@ func automationRunIDForLaunch(req *LaunchRequest) string {
 }
 
 func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, workspaceID string) ([]runtimeenv.Definition, error) {
+	return m.repositoryEnvironmentDefinitionsWithDraft(ctx, taskID, workspaceID, nil)
+}
+
+// repositoryEnvironmentDefinitionsWithDraft collects repository binding
+// definitions, replacing the drafted repository's stored bindings when draft
+// is non-nil. A draft for a repository the task does not attach is an error.
+func (m *Manager) repositoryEnvironmentDefinitionsWithDraft(ctx context.Context, taskID, workspaceID string, draft *RepositoryBindingDraft) ([]runtimeenv.Definition, error) {
 	reader, ok := m.executorProfileReader.(TaskEnvironmentRepositoryReader)
 	if !ok || taskID == "" {
 		return nil, nil
@@ -393,30 +417,57 @@ func (m *Manager) repositoryEnvironmentDefinitions(ctx context.Context, taskID, 
 		return nil, fmt.Errorf("list task repositories: %w", err)
 	}
 	definitions := make([]runtimeenv.Definition, 0)
+	draftApplied := false
 	for _, taskRepository := range taskRepositories {
 		if taskRepository == nil || taskRepository.RepositoryID == "" {
 			continue
 		}
-		repository, err := reader.GetRepository(ctx, taskRepository.RepositoryID)
+		repository, err := loadTaskEnvironmentRepository(ctx, reader, taskRepository.RepositoryID, workspaceID)
 		if err != nil {
-			return nil, fmt.Errorf("load repository %s: %w", taskRepository.RepositoryID, err)
+			return nil, err
 		}
-		if repository == nil {
-			return nil, fmt.Errorf("repository %s is unavailable", taskRepository.RepositoryID)
+		bindings := repository.SecretBindings
+		if draft != nil && draft.RepositoryID == repository.ID {
+			bindings = draft.Bindings
+			draftApplied = true
 		}
-		if repository.WorkspaceID != workspaceID {
-			return nil, errors.New("repository environment belongs to a different workspace")
+		repositoryDefinitions, err := repositoryBindingDefinitions(repository, bindings, workspaceID)
+		if err != nil {
+			return nil, err
 		}
-		origin := runtimeenv.RepositoryOrigin(repository.Name)
-		for _, binding := range repository.SecretBindings {
-			if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
-				return nil, fmt.Errorf("repository %s has an invalid secret binding", repository.ID)
-			}
-			definitions = append(definitions, runtimeenv.Definition{
-				Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
-				RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
-			})
+		definitions = append(definitions, repositoryDefinitions...)
+	}
+	if draft != nil && !draftApplied {
+		return nil, errors.New("draft repository is not attached to the task")
+	}
+	return definitions, nil
+}
+
+func loadTaskEnvironmentRepository(ctx context.Context, reader TaskEnvironmentRepositoryReader, repositoryID, workspaceID string) (*models.Repository, error) {
+	repository, err := reader.GetRepository(ctx, repositoryID)
+	if err != nil {
+		return nil, fmt.Errorf("load repository %s: %w", repositoryID, err)
+	}
+	if repository == nil {
+		return nil, fmt.Errorf("repository %s is unavailable", repositoryID)
+	}
+	if repository.WorkspaceID != workspaceID {
+		return nil, errors.New("repository environment belongs to a different workspace")
+	}
+	return repository, nil
+}
+
+func repositoryBindingDefinitions(repository *models.Repository, bindings []models.RepositorySecretBinding, workspaceID string) ([]runtimeenv.Definition, error) {
+	origin := runtimeenv.RepositoryOrigin(repository.Name)
+	definitions := make([]runtimeenv.Definition, 0, len(bindings))
+	for _, binding := range bindings {
+		if strings.TrimSpace(binding.Key) == "" || strings.TrimSpace(binding.SecretID) == "" {
+			return nil, fmt.Errorf("repository %s has an invalid secret binding", repository.ID)
 		}
+		definitions = append(definitions, runtimeenv.Definition{
+			Key: binding.Key, SecretID: binding.SecretID, Origin: origin, WorkspaceID: workspaceID,
+			RepositoryID: repository.ID, BindingUpdatedAt: binding.UpdatedAt,
+		})
 	}
 	return definitions, nil
 }
@@ -437,16 +488,6 @@ func executorProfileEnvironmentDefinitionsFromProfile(profile *models.ExecutorPr
 		return nil
 	}
 	definitions := make([]runtimeenv.Definition, 0, len(profile.EnvVars))
-	for _, value := range profile.EnvVars {
-		if strings.TrimSpace(value.Key) == "" {
-			continue
-		}
-		if value.SecretID == "" && value.Value == "" {
-			continue
-		}
-		definitions = append(definitions, runtimeenv.Definition{
-			Key: value.Key, Literal: value.Value, SecretID: value.SecretID, Origin: runtimeenv.OriginExecutorProfile,
-		})
-	}
+	appendProfileDefinitions(&definitions, profile.EnvVars, runtimeenv.OriginExecutorProfile)
 	return definitions
 }

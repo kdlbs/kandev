@@ -523,9 +523,10 @@ describe("AppSidebarFooter utilities menu", () => {
     expect(mocks.openReleaseNotes).toHaveBeenCalledOnce();
   });
 
-  it("omits release notes when unavailable", () => {
+  it("keeps What's New reachable when Kandev release notes are unavailable", () => {
     renderFooter();
-    expect(screen.queryByTestId("sidebar-release-notes-button")).toBeNull();
+    fireEvent.click(within(overflowMenuContent()).getByTestId("sidebar-release-notes-button"));
+    expect(mocks.openReleaseNotes).toHaveBeenCalledOnce();
   });
 
   it.each(["seen", "notifications disabled"])(

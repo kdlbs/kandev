@@ -159,13 +159,14 @@ func TestLifecycleAdapter_GetACPSessionIDForSession_ForwardsLiveIdentity(t *test
 
 	const sessionID = "sess-live-acp"
 	const liveACPSessionID = "acp-session-currently-owned-by-the-execution"
-	if err := mgr.ExecutionStoreForTesting().Add(&lifecycle.AgentExecution{
+	execution := &lifecycle.AgentExecution{
 		ID:            "exec-live-acp",
 		TaskID:        "task-1",
 		SessionID:     sessionID,
-		ACPSessionID:  liveACPSessionID,
 		WorkspacePath: t.TempDir(),
-	}); err != nil {
+	}
+	execution.SetACPSessionIDForTesting(liveACPSessionID)
+	if err := mgr.ExecutionStoreForTesting().Add(execution); err != nil {
 		t.Fatalf("seed execution: %v", err)
 	}
 

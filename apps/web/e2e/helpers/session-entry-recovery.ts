@@ -61,6 +61,7 @@ export type SessionEntryRecoveryProxy = {
     message: string,
     scope?: { sessionId?: string },
   ) => void;
+  rejectNextRequest: (action: string, message: string, scope?: { sessionId?: string }) => void;
   releaseRejectedResponses: (action: string) => void;
   releaseRejectedResponsesOnClick: (action: string, testId: string) => Promise<void>;
   requestCount: (action: string) => number;
@@ -280,6 +281,26 @@ function rejectionForRequest(
   return rule.message;
 }
 
+function refuseClientRequest(
+  socket: WebSocketRoute,
+  requestId: string,
+  context: RequestContext,
+  rules: Map<string, RejectRule>,
+): boolean {
+  const message = rejectionForRequest(context, rules);
+  if (!message) return false;
+  rules.delete(context.action);
+  socket.send(
+    JSON.stringify({
+      id: requestId,
+      action: context.action,
+      type: "error",
+      payload: { code: "INTERNAL_ERROR", message },
+    }),
+  );
+  return true;
+}
+
 async function releaseRejectionAfterClick(
   page: Page,
   action: string,
@@ -315,6 +336,7 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
   const rules = new Map<string, DelayRule>();
   const dropRules = new Map<string, DropRule>();
   const rejectRules = new Map<string, RejectRule>();
+  const requestRejectRules = new Map<string, RejectRule>();
   const holdRules = new Map<string, HoldRule>();
   const heldMessages = new Map<string, string[]>();
   const failureMessages = new Map<string, string>();
@@ -340,37 +362,40 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
     const server = ws.connectToServer();
 
     ws.onMessage(async (message) => {
-      if (typeof message === "string") {
-        for (const part of message.split("\n")) {
-          const frame = parseFrame(part.trim());
-          if (
-            frame?.type === "request" &&
-            typeof frame.id === "string" &&
-            typeof frame.action === "string"
-          ) {
-            const context: RequestContext = {
-              action: frame.action,
-              sessionId:
-                typeof frame.payload?.session_id === "string"
-                  ? frame.payload.session_id
-                  : undefined,
-            };
-            if (releaseOnClick.has(context.action)) {
-              await releaseRejectionAfterClick(page, context.action, {
-                releaseOnClick,
-                rejectRules,
-              });
-            }
-            // Capture the fault before forwarding, including responses received after release.
-            requestContexts.set(frame.id, {
-              ...context,
-              rejectionMessage: rejectionForRequest(context, rejectRules),
-            });
-            requestCounts.set(frame.action, (requestCounts.get(frame.action) ?? 0) + 1);
-          }
-        }
+      if (typeof message !== "string") {
+        server.send(message);
+        return;
       }
-      server.send(message);
+      const forwarded: string[] = [];
+      for (const part of message.split("\n")) {
+        const frame = parseFrame(part.trim());
+        if (
+          frame?.type === "request" &&
+          typeof frame.id === "string" &&
+          typeof frame.action === "string"
+        ) {
+          const context: RequestContext = {
+            action: frame.action,
+            sessionId:
+              typeof frame.payload?.session_id === "string" ? frame.payload.session_id : undefined,
+          };
+          requestCounts.set(frame.action, (requestCounts.get(frame.action) ?? 0) + 1);
+          if (refuseClientRequest(ws, frame.id, context, requestRejectRules)) continue;
+          if (releaseOnClick.has(context.action)) {
+            await releaseRejectionAfterClick(page, context.action, {
+              releaseOnClick,
+              rejectRules,
+            });
+          }
+          // Capture the fault before forwarding, including responses received after release.
+          requestContexts.set(frame.id, {
+            ...context,
+            rejectionMessage: rejectionForRequest(context, rejectRules),
+          });
+        }
+        forwarded.push(part);
+      }
+      if (forwarded.some((part) => part.trim())) server.send(forwarded.join("\n"));
     });
 
     server.onMessage((message) => forwardServerMessage(message, ws, responseState));
@@ -389,6 +414,9 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
     rejectResponsesUntilReleased: (action, message, scope) => {
       if (!message) throw new Error("rejectResponsesUntilReleased requires an error message");
       rejectRules.set(action, { message, sessionId: scope?.sessionId });
+    },
+    rejectNextRequest: (action, message, scope) => {
+      requestRejectRules.set(action, { message, sessionId: scope?.sessionId });
     },
     releaseRejectedResponses: (action) => rejectRules.delete(action),
     rejectedResponseCount: (action) => rejectedCounts.get(action) ?? 0,

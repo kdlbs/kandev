@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Choose how long API tokens stay valid when creating them in Settings. Personal tokens default to no expiration, external agent tokens default to 30 days, and both support 7-90 day presets, custom 1-365 day lifetimes, or explicit no expiration."}

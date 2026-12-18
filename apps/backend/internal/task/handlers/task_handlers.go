@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
 	externalprofiles "github.com/kandev/kandev/internal/externalagent/profiles"
 	externalsessions "github.com/kandev/kandev/internal/externalagent/sessions"
 	"github.com/kandev/kandev/internal/orchestrator"
@@ -45,6 +46,7 @@ type TaskHandlers struct {
 	foregroundActivity            dto.ForegroundActivityProvider
 	cancellationPending           dto.CancellationPendingProvider
 	runtimeStorageHealth          dto.RuntimeStorageHealthProvider
+	recoverySummary               dto.RecoverySummaryProvider
 	parkedProjection              dto.ParkedProvider
 	taskParkedProjection          dto.TaskParkedProvider
 	repo                          handlerRepo
@@ -56,12 +58,13 @@ type TaskHandlers struct {
 	agentProfileRecentUseRecorder agentProfileRecentUseRecorder
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
-	backgroundWorkEnabled         bool
+	officeTaskPolicy              OfficeTaskPolicy
 	externalAgents                ExternalAgentAgentLister
 	externalProjects              ExternalAgentProjectLister
 	externalSessions              *externalsessions.Service
 	externalManagement            *ExternalManagementResources
 	externalProfiles              *externalprofiles.Service
+	externalMCP                   *externalmcp.Service
 	logger                        *logger.Logger
 }
 
@@ -95,12 +98,16 @@ func (h *TaskHandlers) lockQuickChatCreation(identity string) func() {
 	}
 }
 
-func (h *TaskHandlers) SetBackgroundWorkEnabled(enabled bool) {
-	h.backgroundWorkEnabled = enabled
+// OfficeTaskPolicy supplies workspace defaults owned by the Office feature
+// without making the task package import Office.
+type OfficeTaskPolicy interface {
+	GetRequireApprovalForTaskCompletion(ctx context.Context, workspaceID string) (bool, error)
 }
 
-func (h *TaskHandlers) isBackgroundWorkEnabled() bool {
-	return h.backgroundWorkEnabled
+// SetOfficeTaskPolicy wires the Office governance reader used to snapshot
+// task-completion approval requirements at create time.
+func (h *TaskHandlers) SetOfficeTaskPolicy(policy OfficeTaskPolicy) {
+	h.officeTaskPolicy = policy
 }
 
 const defaultUnarchiveRecoveryTimeout = 30 * time.Second
@@ -237,6 +244,9 @@ func NewTaskHandlers(svc *service.Service, orchestrator OrchestratorStarter, rep
 	}
 	if runtimeStorage, ok := orchestrator.(dto.RuntimeStorageHealthProvider); ok {
 		h.runtimeStorageHealth = runtimeStorage
+	}
+	if recoverySummary, ok := orchestrator.(dto.RecoverySummaryProvider); ok {
+		h.recoverySummary = recoverySummary
 	}
 	if parked, ok := orchestrator.(dto.ParkedProvider); ok {
 		h.parkedProjection = parked
@@ -421,6 +431,8 @@ func convertToServiceRepos(repos []dto.TaskRepositoryInput) []service.TaskReposi
 			ProviderRepoID:     r.ProviderRepoID,
 			ProviderOwner:      r.ProviderOwner,
 			ProviderName:       r.ProviderName,
+			CheckoutSource:     r.CheckoutSource,
+			ExpectedOrigin:     r.ExpectedOrigin,
 			PreserveBaseBranch: r.PreserveBaseBranch,
 		}
 	}
