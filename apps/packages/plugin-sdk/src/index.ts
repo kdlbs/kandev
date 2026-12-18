@@ -383,6 +383,12 @@ export interface RepositoryIdentityInput {
   providerRepositoryId: string;
 }
 
+/** Display name for a workspace that is currently available to the user. */
+export interface PluginWorkspaceLabel {
+  id: string;
+  label: string;
+}
+
 /** Provider-neutral reads that replace knowledge of Kandev's private app store. */
 export interface PluginContextApi {
   getActiveWorkspaceId(): string | undefined;
@@ -391,6 +397,12 @@ export interface PluginContextApi {
   getWorkspaceIds(): readonly string[];
   /** Notifies the plugin when the available workspace ids change. */
   subscribeWorkspaces(listener: (workspaceIds: readonly string[]) => void): () => void;
+  /** Optional on older Hosts; returns labels only for currently available workspaces. */
+  getWorkspaceLabels?(): readonly PluginWorkspaceLabel[];
+  /** Optional on older Hosts; notifies when a visible workspace label changes. */
+  subscribeWorkspaceLabels?(
+    listener: (workspaces: readonly PluginWorkspaceLabel[]) => void,
+  ): () => void;
   getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
   subscribeTaskCreationContext(
     workspaceId: string,
