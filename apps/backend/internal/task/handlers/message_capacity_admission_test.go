@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
@@ -134,6 +135,7 @@ type steerCapacityOrchestrator struct {
 
 	mu                  sync.Mutex
 	promptCalls         int
+	promptError         error
 	queueCalls          int
 	queuedUserRecorded  bool
 	queuedMetadata      map[string]interface{}
@@ -154,7 +156,7 @@ func (o *steerCapacityOrchestrator) PromptTask(
 	o.mu.Lock()
 	o.promptCalls++
 	o.mu.Unlock()
-	return nil, orchestrator.ErrMessageTurnCapacityExceeded
+	return nil, o.promptError
 }
 
 func (o *steerCapacityOrchestrator) QueueUserPrompt(
@@ -180,6 +182,15 @@ func (o *steerCapacityOrchestrator) RegisterMessageCapacityWait(
 }
 
 func TestMessageCapacityAdmission_SteerFallbackQueuesInsteadOfFailing(t *testing.T) {
+	testDeferredPromptRetainsTranscript(t, orchestrator.ErrMessageTurnCapacityExceeded)
+}
+
+func TestMessageAdmission_ProviderReplacementRetainsTranscript(t *testing.T) {
+	testDeferredPromptRetainsTranscript(t, lifecycle.ErrProviderMCPApplicationPending)
+}
+
+func testDeferredPromptRetainsTranscript(t *testing.T, promptError error) {
+	t.Helper()
 	now := time.Now().UTC()
 	repo := &messageAddSwitchRepo{
 		tasks: map[string]*models.Task{
@@ -204,6 +215,7 @@ func TestMessageCapacityAdmission_SteerFallbackQueuesInsteadOfFailing(t *testing
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	orch := &steerCapacityOrchestrator{
 		switchingTurnStartOrchestrator: &switchingTurnStartOrchestrator{repo: repo},
+		promptError:                    promptError,
 	}
 	h := NewMessageHandlers(svc, orch, log)
 
@@ -212,7 +224,7 @@ func TestMessageCapacityAdmission_SteerFallbackQueuesInsteadOfFailing(t *testing
 	orch.mu.Lock()
 	defer orch.mu.Unlock()
 	require.Equal(t, 1, orch.promptCalls)
-	require.Equal(t, 1, orch.queueCalls, "the capacity refusal must become durable pending input")
+	require.Equal(t, 1, orch.queueCalls, "the admission refusal must become durable pending input")
 	require.True(t, orch.queuedUserRecorded)
 	require.Equal(t, true, orch.queuedMetadata["user_message_recorded"])
 	require.Equal(t, true, orch.queuedMetadata[orchestrator.MetaKeyTurnStartAlreadyProcessed])
