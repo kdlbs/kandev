@@ -125,3 +125,26 @@ func TestService_MoveTaskStepOverrides_ProfileExecutorCompatibility(t *testing.T
 		t.Fatalf("validator checked %v, want both profiles", validator.checked)
 	}
 }
+
+// AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4
+func TestService_MoveTaskStepOverrides_ImplicitExecutorDefersCompatibility(t *testing.T) {
+	svc, ctx, repo := setupStepOverrideMoveWithRepo(t, "task-implicit-executor", true)
+	svc.agentProfiles = scopedMoveProfiles()
+	validator := &rejectingMoveProfileValidator{rejected: "profile-same"}
+	svc.agentProfileExecutorValidator = validator
+
+	err := moveWithOptions(svc, ctx, "task-implicit-executor", "step-auto", &workflowmove.EntryOptions{AgentProfileID: "profile-same"})
+	if err != nil {
+		t.Fatalf("move without a configured executor: %v", err)
+	}
+	if len(validator.checked) != 0 {
+		t.Fatalf("validator checked %v without a configured executor", validator.checked)
+	}
+	task, err := repo.GetTask(ctx, "task-implicit-executor")
+	if err != nil {
+		t.Fatalf("GetTask: %v", err)
+	}
+	if task.WorkflowStepID != "step-auto" {
+		t.Fatalf("task step = %q, want step-auto", task.WorkflowStepID)
+	}
+}

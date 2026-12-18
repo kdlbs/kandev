@@ -91,9 +91,10 @@ editing the workflow.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4:** An unknown or disabled
   profile, or one scoped to a workspace other than the task's, shall reject the
   move before the task changes, and the move preview shall reject it the same
-  way. The overridden profile shall also be checked against the task's launch
-  executor before the task changes, as a workflow change checks a replacement
-  profile. The destination credential and executor preflight shall check the
+  way. When the task, its session or its workspace selects an executor, the
+  overridden profile shall also be checked against that executor before the
+  task changes, as a workflow change checks a replacement profile; otherwise
+  the launch checks it against the executor it resolves. The destination credential and executor preflight shall check the
   overridden profile. When the task has no session and the entry will start
   one, the executor admission and managed credential checks shall run for the
   task's launch executor before the task changes.

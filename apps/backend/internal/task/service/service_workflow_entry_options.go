@@ -145,7 +145,7 @@ func (s *Service) moveOverrideProfilePassthrough(ctx context.Context, workspaceI
 // ValidateMoveOverrideProfile checks a one-off agent profile override the
 // way a workflow change checks a replacement profile: the profile must be
 // enabled, global or in the task's workspace, and able to run on the task's
-// launch executor.
+// configured executor. Without a configured executor the launch validates it.
 func (s *Service) ValidateMoveOverrideProfile(ctx context.Context, task *models.Task, profileID string) error {
 	profile, err := s.loadMoveProfile(ctx, task.WorkspaceID, profileID)
 	if err != nil {
@@ -155,6 +155,11 @@ func (s *Service) ValidateMoveOverrideProfile(ctx context.Context, task *models.
 		return nil
 	}
 	executor, executorProfile, err := s.workflowChangeExecutor(ctx, task)
+	if errors.Is(err, errNoEffectiveExecutor) {
+		// The launch resolves the implicit executor and validates the profile
+		// against it.
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %v", workflowmove.ErrEntryProfileUnavailable, err)
 	}

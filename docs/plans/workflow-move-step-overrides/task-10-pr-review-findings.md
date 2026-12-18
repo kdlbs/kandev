@@ -34,7 +34,7 @@ See the 2026-12-18 entry under Decisions in the plan.
 ## In scope
 
 - Reject an override profile from another workspace, and one that cannot run
-  on the task's executor, in the move and in the preview.
+  on the task's selected executor, in the move and in the preview.
 - Cancel a start-when-unblocked start when an idle move's entry resumes
   through queue promotion.
 - Bind a deferred start to the step entry it claimed, so a move committed
@@ -95,10 +95,10 @@ See the 2026-12-18 entry under Decisions in the plan.
       "id": "profile-scope",
       "ac": ["AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4"],
       "owner": "10-pr-review-findings",
-      "setup": "Global, same-workspace, other-workspace, and executor-incompatible profiles",
+      "setup": "Global, same-workspace, other-workspace, and executor-incompatible profiles, plus a task with no selected executor",
       "action": "Move and preview with each profile as the override",
-      "expected": "The other-workspace and incompatible profiles are rejected with ErrEntryProfileUnavailable before the task changes; the others are accepted",
-      "check": "go test ./internal/task/service -run 'ProfileWorkspaceScope|ValidateMoveOverrideProfile|ProfileExecutorCompatibility' and ./internal/task/handlers -run TestHTTPMoveTaskPreview",
+      "expected": "The other-workspace and incompatible profiles are rejected with ErrEntryProfileUnavailable before the task changes; the others are accepted, and without a selected executor the compatibility check is deferred to launch",
+      "check": "go test ./internal/task/service -run 'ProfileWorkspaceScope|ValidateMoveOverrideProfile|ProfileExecutorCompatibility|ImplicitExecutorDefersCompatibility' and ./internal/task/handlers -run TestHTTPMoveTaskPreview",
       "surfaces": []
     },
     {
@@ -176,8 +176,9 @@ The inputs listed in Scenarios.
 The supersession check runs before scheduling, not in the transaction that
 creates the session, so a move that commits in between still meets a start in
 flight. The executor check resolves the task's executor like a workflow
-change, so a task whose executor cannot be resolved rejects a profile
-override.
+change. When nothing selects an executor, the move skips the check and the
+launch validates the profile against the implicit executor it resolves; any
+other resolution failure rejects the override.
 
 ## Results
 
