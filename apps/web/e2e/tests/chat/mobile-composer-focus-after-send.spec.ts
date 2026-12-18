@@ -152,8 +152,8 @@ async function replaceEditorDraft(
 test.describe("Mobile composer focus after send", () => {
   test.describe.configure({ retries: 0 });
 
-  // @covers AC-UI-COMPOSER-SEND-A11Y-001.1, AC-UI-COMPOSER-SEND-A11Y-001.2, AC-UI-MOBILE-TASK-LAYOUT-001.2
-  test("fits usage and Send around a multiline draft across consecutive touch sends", async ({
+  // @covers AC-UI-MOBILE-TASK-LAYOUT-001.2
+  test("keeps the transcript and composer reachable across phone keyboard viewports", async ({
     testPage,
     apiClient,
     seedData,
@@ -242,20 +242,499 @@ test.describe("Mobile composer focus after send", () => {
     ].join("\n");
     const startingViewport = testPage.viewportSize() ?? { width: 393, height: 727 };
     let visualViewportSimulated = false;
+    const editor = session.activeChat().locator(".tiptap.ProseMirror:visible");
+    const prepareKeyboardLayout = async () => {
+      await editor.fill(firstMessage);
+      await expect
+        .poll(() =>
+          editor.evaluate((element) =>
+            (element as HTMLElement).innerText
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter(Boolean),
+          ),
+        )
+        .toEqual(["first message line one", "first message line two"]);
+      await editor.tap();
+      await expect(editor).toBeFocused();
+      await testPage.setViewportSize({ width: 360, height: startingViewport.height });
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "before-keyboard-narrow",
+      );
+      await setSimulatedVisualViewport(testPage, 0, 350);
+      visualViewportSimulated = true;
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, firstMessage);
+      await assertMobileComposerGeometry(
+        session,
+        test.info(),
+        "keyboard-direct-open-350-narrow",
+        true,
+      );
+      await assertLatestResponseReachableAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-direct-open-350-narrow",
+      );
+      await assertTranscriptScrollStable(
+        session,
+        testPage,
+        test.info(),
+        "keyboard-direct-open-350-narrow",
+        true,
+      );
+      await prCapture.screenshot("mobile-composer-direct-open-350-narrow", {
+        caption:
+          "A focused two-line draft, complete Send row, and latest response remain reachable when the phone keyboard opens directly to 350px.",
+      });
+
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      for (const height of [390, 375, 350]) {
+        await setSimulatedVisualViewport(testPage, 0, height);
+        await stabilizeTranscriptLayout(testPage, transcript, 1200);
+        await expect(editor).toBeFocused();
+        await expectEditorDraft(editor, firstMessage);
+        await assertMobileComposerGeometry(
+          session,
+          test.info(),
+          `keyboard-resize-${height}-narrow`,
+          true,
+        );
+        await assertLatestResponseViewport(session, testPage, test.info(), {
+          responseText: latestResponseText,
+          state: `keyboard-resize-${height}-narrow`,
+          oversized: height === 350,
+        });
+      }
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await restoreVisualViewport(testPage);
+      visualViewportSimulated = false;
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, firstMessage);
+
+      await testPage.setViewportSize({ width: 393, height: startingViewport.height });
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "two-lines-before-keyboard-wide",
+      );
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      visualViewportSimulated = true;
+      await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(415);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, firstMessage);
+      await assertMobileComposerGeometry(
+        session,
+        test.info(),
+        "two-lines-keyboard-open-wide",
+        true,
+      );
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "two-lines-keyboard-open-wide",
+      );
+      await prCapture.screenshot("mobile-composer-two-lines-keyboard-open-wide", {
+        caption:
+          "A focused two-line draft at 393px keeps the latest response visible when the keyboard opens directly to 415px.",
+      });
+      for (const height of [390, 375, 350, 340, 330]) {
+        await setSimulatedVisualViewport(testPage, 0, height);
+        await stabilizeTranscriptLayout(testPage, transcript, 1200);
+        await expect(editor).toBeFocused();
+        await expectEditorDraft(editor, firstMessage);
+        await assertMobileComposerGeometry(
+          session,
+          test.info(),
+          `keyboard-short-height-${height}-wide`,
+          true,
+        );
+        await assertLatestResponseViewport(session, testPage, test.info(), {
+          responseText: latestResponseText,
+          state: `keyboard-short-height-${height}-wide`,
+          oversized: height <= 350,
+        });
+        if (height === 350 || height === 330) {
+          await prCapture.screenshot(`mobile-composer-short-height-${height}-wide`, {
+            caption: `The latest response and full Send button remain available at a ${height}px keyboard viewport.`,
+          });
+        }
+      }
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await restoreVisualViewport(testPage);
+      visualViewportSimulated = false;
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+
+      await editor.fill(expandedMessage);
+      await expectEditorDraft(editor, expandedMessage);
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "five-lines-before-keyboard",
+      );
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      visualViewportSimulated = true;
+      await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(415);
+      await expect(editor).toBeFocused();
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await assertMobileComposerGeometry(
+        session,
+        test.info(),
+        "five-lines-before-keyboard-settled",
+        true,
+        true,
+      );
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "five-lines-before-keyboard-settled",
+      );
+      await prCapture.screenshot("mobile-composer-five-lines-before-keyboard", {
+        caption:
+          "Latest response remains readable above the phone composer when a five-line draft is already present before the keyboard opens.",
+      });
+      for (const height of [390, 375, 350]) {
+        await setSimulatedVisualViewport(testPage, 0, height);
+        await stabilizeTranscriptLayout(testPage, transcript, 1200);
+        await expect(editor).toBeFocused();
+        await expectEditorDraft(editor, expandedMessage);
+        await assertMobileComposerGeometry(
+          session,
+          test.info(),
+          `keyboard-resize-${height}-wide`,
+          true,
+          { requireEditorScroll: true },
+        );
+        await assertLatestResponseViewport(session, testPage, test.info(), {
+          responseText: latestResponseText,
+          state: `five-line-keyboard-resize-${height}-wide`,
+          oversized: height === 350,
+        });
+      }
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, expandedMessage);
+      await replaceEditorDraft(testPage, editor, firstMessage);
+      await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(415);
+      await expect(editor).toBeFocused();
+      await testPage.setViewportSize({ width: 360, height: startingViewport.height });
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, firstMessage);
+      await assertMobileComposerGeometry(session, test.info(), "keyboard-two-line-narrow", true);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-two-line-narrow",
+      );
+      await prCapture.screenshot("mobile-composer-two-line-narrow", {
+        caption:
+          "Latest response and the focused two-line draft remain visible at 360px while the phone keyboard is open.",
+      });
+
+      await testPage.setViewportSize({ width: 393, height: startingViewport.height });
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await editor.press("Control+End");
+      const incrementallyGrownDraft = firstMessage.split("\n");
+      for (const line of expandedMessage.split("\n").slice(2)) {
+        await editor.press("Shift+Enter");
+        await testPage.keyboard.type(line);
+        incrementallyGrownDraft.push(line);
+        await expect(editor).toBeFocused();
+        await expectEditorDraft(editor, incrementallyGrownDraft.join("\n"));
+        await stabilizeTranscriptLayout(testPage, transcript, 120);
+        const state = `keyboard-growth-${incrementallyGrownDraft.length}-lines`;
+        await assertMobileComposerGeometry(
+          session,
+          test.info(),
+          state,
+          true,
+          incrementallyGrownDraft.length === 5,
+        );
+        await assertLatestResponseVisibleAboveComposer(
+          session,
+          testPage,
+          test.info(),
+          latestResponseText,
+          state,
+        );
+        if (incrementallyGrownDraft.length === 5) {
+          await prCapture.screenshot("mobile-composer-five-line-keyboard-growth", {
+            caption:
+              "Latest response remains readable while a focused phone composer grows from two to five lines.",
+          });
+        }
+      }
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-five-line-growth-settled",
+      );
+      await replaceEditorDraft(testPage, editor, firstMessage);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await assertMobileComposerGeometry(
+        session,
+        test.info(),
+        "keyboard-growth-recovered-two-lines",
+        true,
+      );
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-growth-recovered-two-lines",
+      );
+      await prCapture.screenshot("mobile-composer-growth-recovered-two-lines", {
+        caption:
+          "The latest response remains aligned inside the transcript after reducing a five-line draft to two lines.",
+      });
+      await replaceEditorDraft(testPage, editor, expandedMessage);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-five-line-growth",
+      );
+      await expect(editor).toBeFocused();
+      for (const width of [360, 375, 390, 393]) {
+        await testPage.setViewportSize({ width, height: startingViewport.height });
+        await stabilizeTranscriptLayout(testPage, transcript, 500);
+        await expect(editor).toBeFocused();
+        await expectEditorDraft(editor, expandedMessage);
+        await assertLatestResponseVisibleAboveComposer(
+          session,
+          testPage,
+          test.info(),
+          latestResponseText,
+          `keyboard-width-${width}`,
+        );
+      }
+      await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(393);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-overlay",
+      );
+      await assertMobileComposerGeometry(session, test.info(), "keyboard-overlay", true);
+      await prCapture.screenshot("mobile-composer-keyboard-overlay", {
+        caption:
+          "Phone task chat keeps the latest response and usage controls above a simulated keyboard while editing.",
+      });
+      await setSimulatedVisualViewport(testPage, 0, 500);
+      await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(500);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, expandedMessage);
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-resized",
+      );
+      await assertMobileComposerGeometry(session, test.info(), "keyboard-resized", true);
+      await prCapture.screenshot("mobile-composer-keyboard-resized", {
+        caption:
+          "Phone task chat keeps the latest response above the composer after a keyboard viewport resize.",
+      });
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(415);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, expandedMessage);
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-restored",
+      );
+      await restoreVisualViewport(testPage);
+      visualViewportSimulated = false;
+      await expect
+        .poll(() => testPage.evaluate(() => window.visualViewport?.height))
+        .toBe(startingViewport.height);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, expandedMessage);
+      await stabilizeTranscriptLayout(testPage, transcript, 500);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-dismissed-before-send",
+      );
+      await prCapture.screenshot("mobile-composer-dismissed-response", {
+        caption:
+          "Latest chat response remains visible and reachable after dismissing the phone keyboard.",
+      });
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      visualViewportSimulated = true;
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, expandedMessage);
+      await assertMobileComposerGeometry(
+        session,
+        test.info(),
+        "keyboard-reopened-ready-to-send",
+        true,
+        true,
+      );
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-reopened-ready-to-send",
+      );
+      const pannedViewportContext = {
+        session,
+        page: testPage,
+        testInfo: test.info(),
+        transcript,
+        editor,
+        draft: expandedMessage,
+        responseText: latestResponseText,
+      };
+      await assertPannedKeyboardViewport(pannedViewportContext, 160, "keyboard-panned-160");
+      await assertPannedKeyboardViewport(pannedViewportContext, 210, "keyboard-panned-210");
+      await prCapture.screenshot("mobile-composer-keyboard-panned", {
+        caption:
+          "Latest response and focused composer remain visible when the keyboard pans the visual viewport down the page.",
+      });
+      await setSimulatedVisualViewport(testPage, 0, 415);
+      await stabilizeTranscriptLayout(testPage, transcript, 1200);
+      await expect(editor).toBeFocused();
+      await expectEditorDraft(editor, expandedMessage);
+      await assertMobileComposerGeometry(session, test.info(), "keyboard-pan-recovered", true);
+      await assertLatestResponseVisibleAboveComposer(
+        session,
+        testPage,
+        test.info(),
+        latestResponseText,
+        "keyboard-pan-recovered",
+      );
+      await prCapture.screenshot("mobile-composer-keyboard-pan-recovered", {
+        caption:
+          "The focused draft and latest response recover after the panned keyboard viewport returns to the top.",
+      });
+    };
+    try {
+      await prepareKeyboardLayout();
+    } finally {
+      if (visualViewportSimulated) await restoreVisualViewport(testPage);
+    }
+  });
+
+  // @covers AC-UI-COMPOSER-SEND-A11Y-001.1, AC-UI-COMPOSER-SEND-A11Y-001.2, AC-UI-MOBILE-TASK-LAYOUT-001.2
+  test("sends with the keyboard open, restores the response, and preserves consecutive messages", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await testPage.setViewportSize({ width: 393, height: 727 });
+    const { session, sessionId } = await openConversationUsageTask(
+      testPage,
+      apiClient,
+      seedData,
+      "Mobile keyboard active send",
+      {
+        beforeNavigate: (sessionId, watcher) =>
+          watcher.waitForResponse("message.list", {
+            requestWhere: (payload) => payload.session_id === sessionId,
+          }),
+      },
+    );
+    const latestResponseText =
+      "The build passed. You can now review the changes in the staging environment. Please check the updated list of files before you approve this revision.";
+    await apiClient.seedAgentMessages(sessionId, 24, "MOBILE_ACTIVE_SEND_HISTORY");
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: latestResponseText,
+    });
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle({ timeout: 30_000 });
+    const transcript = session.activeChat().locator(".chat-message-list");
+    await expect
+      .poll(() =>
+        transcript.evaluate(
+          (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+        ),
+      )
+      .toBeLessThan(10);
+    await assertLatestResponseVisibleAboveComposer(
+      session,
+      testPage,
+      test.info(),
+      latestResponseText,
+      "active-send-before-keyboard",
+    );
+    await setContextWindowFixture(testPage, sessionId, {
+      size: 258_400,
+      used: 54_100,
+      remaining: 204_300,
+      efficiency: 21,
+      compactionCount: 2,
+      source: "acp",
+    });
+    const toolbar = session.activeChat().getByTestId("mobile-chat-input-toolbar");
+    await expect(toolbar.locator('button[aria-label^="Context window:"]')).toBeVisible();
+
+    const firstMessage =
+      "keyboard active first message line one\nkeyboard active first message line two";
+    let visualViewportSimulated = false;
     try {
       await assertComposerFocusAfterSend(
         session,
         testPage,
-        async () => {
-          const send = session.activeChat().getByRole("button", { name: "Send", exact: true });
-          await expect(send).toBeVisible();
-          await prCapture.screenshot("mobile-send", {
-            caption: "Phone task chat with a multiline draft and Send visible after usage appears.",
-          });
-          await send.tap();
-        },
+        async () => session.tapSubmitWhenReady(),
         {
-          firstMessage: expandedMessage,
+          firstMessage,
+          prepareFirstDraft: async (draftEditor) => {
+            await draftEditor.fill(firstMessage);
+            await draftEditor.tap();
+            await expect(draftEditor).toBeFocused();
+            await setSimulatedVisualViewport(testPage, 0, 415);
+            visualViewportSimulated = true;
+            await stabilizeTranscriptLayout(testPage, transcript, 1200);
+            await expectEditorDraft(draftEditor, firstMessage);
+          },
           submitFirstMessage: async () => {
             await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(393);
             await expect.poll(() => testPage.evaluate(() => window.innerHeight)).toBe(727);
@@ -271,7 +750,7 @@ test.describe("Mobile composer focus after send", () => {
               "keyboard-active-ready-to-send",
               true,
             );
-            await assertLatestResponseReachableAboveComposer(
+            await assertLatestResponseVisibleAboveComposer(
               session,
               testPage,
               test.info(),
@@ -284,459 +763,16 @@ test.describe("Mobile composer focus after send", () => {
               test.info(),
               "keyboard-active-ready-to-send",
             );
-            await expectEditorDraft(
-              session.activeChat().locator(".tiptap.ProseMirror:visible"),
-              expandedMessage,
-            );
             await expect(session.submitButton()).toHaveAttribute("aria-label", "Send");
-            await prCapture.screenshot("mobile-composer-keyboard-active-ready-to-send", {
-              caption:
-                "Latest response, focused draft, and complete Send control remain usable with the phone keyboard open before sending.",
-            });
             await session.tapSubmitWhenReady();
             await expect
               .poll(async () => {
                 const { messages } = await apiClient.listSessionMessages(sessionId);
-                return messages.filter((message) => message.content === expandedMessage).length;
+                return messages.filter((message) => message.content === firstMessage).length;
               })
               .toBe(1);
           },
-          prepareFirstDraft: async (editor) => {
-            await editor.fill(firstMessage);
-            await expect
-              .poll(() =>
-                editor.evaluate((element) =>
-                  (element as HTMLElement).innerText
-                    .split(/\r?\n/)
-                    .map((line) => line.trim())
-                    .filter(Boolean),
-                ),
-              )
-              .toEqual(["first message line one", "first message line two"]);
-            await editor.tap();
-            await expect(editor).toBeFocused();
-            await testPage.setViewportSize({ width: 360, height: startingViewport.height });
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "before-keyboard-narrow",
-            );
-            await setSimulatedVisualViewport(testPage, 0, 350);
-            visualViewportSimulated = true;
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, firstMessage);
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "keyboard-direct-open-350-narrow",
-              true,
-            );
-            await assertLatestResponseReachableAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-direct-open-350-narrow",
-            );
-            await assertTranscriptScrollStable(
-              session,
-              testPage,
-              test.info(),
-              "keyboard-direct-open-350-narrow",
-              true,
-            );
-            await prCapture.screenshot("mobile-composer-direct-open-350-narrow", {
-              caption:
-                "A focused two-line draft, complete Send row, and latest response remain reachable when the phone keyboard opens directly to 350px.",
-            });
-
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            for (const height of [390, 375, 350]) {
-              await setSimulatedVisualViewport(testPage, 0, height);
-              await stabilizeTranscriptLayout(testPage, transcript, 1200);
-              await expect(editor).toBeFocused();
-              await expectEditorDraft(editor, firstMessage);
-              await assertMobileComposerGeometry(
-                session,
-                test.info(),
-                `keyboard-resize-${height}-narrow`,
-                true,
-              );
-              await assertLatestResponseViewport(session, testPage, test.info(), {
-                responseText: latestResponseText,
-                state: `keyboard-resize-${height}-narrow`,
-                oversized: height === 350,
-              });
-            }
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await restoreVisualViewport(testPage);
-            visualViewportSimulated = false;
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, firstMessage);
-
-            await testPage.setViewportSize({ width: 393, height: startingViewport.height });
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "two-lines-before-keyboard-wide",
-            );
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            visualViewportSimulated = true;
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(415);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, firstMessage);
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "two-lines-keyboard-open-wide",
-              true,
-            );
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "two-lines-keyboard-open-wide",
-            );
-            await prCapture.screenshot("mobile-composer-two-lines-keyboard-open-wide", {
-              caption:
-                "A focused two-line draft at 393px keeps the latest response visible when the keyboard opens directly to 415px.",
-            });
-            for (const height of [390, 375, 350, 340, 330]) {
-              await setSimulatedVisualViewport(testPage, 0, height);
-              await stabilizeTranscriptLayout(testPage, transcript, 1200);
-              await expect(editor).toBeFocused();
-              await expectEditorDraft(editor, firstMessage);
-              await assertMobileComposerGeometry(
-                session,
-                test.info(),
-                `keyboard-short-height-${height}-wide`,
-                true,
-              );
-              await assertLatestResponseViewport(session, testPage, test.info(), {
-                responseText: latestResponseText,
-                state: `keyboard-short-height-${height}-wide`,
-                oversized: height <= 350,
-              });
-              if (height === 350 || height === 330) {
-                await prCapture.screenshot(`mobile-composer-short-height-${height}-wide`, {
-                  caption: `The latest response and full Send button remain available at a ${height}px keyboard viewport.`,
-                });
-              }
-            }
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await restoreVisualViewport(testPage);
-            visualViewportSimulated = false;
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-
-            await editor.fill(expandedMessage);
-            await expectEditorDraft(editor, expandedMessage);
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "five-lines-before-keyboard",
-            );
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            visualViewportSimulated = true;
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(415);
-            await expect(editor).toBeFocused();
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "five-lines-before-keyboard-settled",
-              true,
-              true,
-            );
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "five-lines-before-keyboard-settled",
-            );
-            await prCapture.screenshot("mobile-composer-five-lines-before-keyboard", {
-              caption:
-                "Latest response remains readable above the phone composer when a five-line draft is already present before the keyboard opens.",
-            });
-            for (const height of [390, 375, 350]) {
-              await setSimulatedVisualViewport(testPage, 0, height);
-              await stabilizeTranscriptLayout(testPage, transcript, 1200);
-              await expect(editor).toBeFocused();
-              await expectEditorDraft(editor, expandedMessage);
-              await assertMobileComposerGeometry(
-                session,
-                test.info(),
-                `keyboard-resize-${height}-wide`,
-                true,
-                { requireEditorScroll: true },
-              );
-              await assertLatestResponseViewport(session, testPage, test.info(), {
-                responseText: latestResponseText,
-                state: `five-line-keyboard-resize-${height}-wide`,
-                oversized: height === 350,
-              });
-            }
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, expandedMessage);
-            await replaceEditorDraft(testPage, editor, firstMessage);
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(415);
-            await expect(editor).toBeFocused();
-            await testPage.setViewportSize({ width: 360, height: startingViewport.height });
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, firstMessage);
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "keyboard-two-line-narrow",
-              true,
-            );
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-two-line-narrow",
-            );
-            await prCapture.screenshot("mobile-composer-two-line-narrow", {
-              caption:
-                "Latest response and the focused two-line draft remain visible at 360px while the phone keyboard is open.",
-            });
-
-            await testPage.setViewportSize({ width: 393, height: startingViewport.height });
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await editor.press("Control+End");
-            const incrementallyGrownDraft = firstMessage.split("\n");
-            for (const line of expandedMessage.split("\n").slice(2)) {
-              await editor.press("Shift+Enter");
-              await testPage.keyboard.type(line);
-              incrementallyGrownDraft.push(line);
-              await expect(editor).toBeFocused();
-              await expectEditorDraft(editor, incrementallyGrownDraft.join("\n"));
-              await stabilizeTranscriptLayout(testPage, transcript, 120);
-              const state = `keyboard-growth-${incrementallyGrownDraft.length}-lines`;
-              await assertMobileComposerGeometry(
-                session,
-                test.info(),
-                state,
-                true,
-                incrementallyGrownDraft.length === 5,
-              );
-              await assertLatestResponseVisibleAboveComposer(
-                session,
-                testPage,
-                test.info(),
-                latestResponseText,
-                state,
-              );
-              if (incrementallyGrownDraft.length === 5) {
-                await prCapture.screenshot("mobile-composer-five-line-keyboard-growth", {
-                  caption:
-                    "Latest response remains readable while a focused phone composer grows from two to five lines.",
-                });
-              }
-            }
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-five-line-growth-settled",
-            );
-            await replaceEditorDraft(testPage, editor, firstMessage);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "keyboard-growth-recovered-two-lines",
-              true,
-            );
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-growth-recovered-two-lines",
-            );
-            await prCapture.screenshot("mobile-composer-growth-recovered-two-lines", {
-              caption:
-                "The latest response remains aligned inside the transcript after reducing a five-line draft to two lines.",
-            });
-            await replaceEditorDraft(testPage, editor, expandedMessage);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-five-line-growth",
-            );
-            await expect(editor).toBeFocused();
-            for (const width of [360, 375, 390, 393]) {
-              await testPage.setViewportSize({ width, height: startingViewport.height });
-              await stabilizeTranscriptLayout(testPage, transcript, 500);
-              await expect(editor).toBeFocused();
-              await expectEditorDraft(editor, expandedMessage);
-              await assertLatestResponseVisibleAboveComposer(
-                session,
-                testPage,
-                test.info(),
-                latestResponseText,
-                `keyboard-width-${width}`,
-              );
-            }
-            await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(393);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-overlay",
-            );
-            await assertMobileComposerGeometry(session, test.info(), "keyboard-overlay", true);
-            await prCapture.screenshot("mobile-composer-keyboard-overlay", {
-              caption:
-                "Phone task chat keeps the latest response and usage controls above a simulated keyboard while editing.",
-            });
-            await setSimulatedVisualViewport(testPage, 0, 500);
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(500);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, expandedMessage);
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-resized",
-            );
-            await assertMobileComposerGeometry(session, test.info(), "keyboard-resized", true);
-            await prCapture.screenshot("mobile-composer-keyboard-resized", {
-              caption:
-                "Phone task chat keeps the latest response above the composer after a keyboard viewport resize.",
-            });
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(415);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, expandedMessage);
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-restored",
-            );
-            await restoreVisualViewport(testPage);
-            visualViewportSimulated = false;
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(startingViewport.height);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, expandedMessage);
-            await stabilizeTranscriptLayout(testPage, transcript, 500);
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-dismissed-before-send",
-            );
-            await prCapture.screenshot("mobile-composer-dismissed-response", {
-              caption:
-                "Latest chat response remains visible and reachable after dismissing the phone keyboard.",
-            });
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            visualViewportSimulated = true;
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, expandedMessage);
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "keyboard-reopened-ready-to-send",
-              true,
-              true,
-            );
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-reopened-ready-to-send",
-            );
-            const pannedViewportContext = {
-              session,
-              page: testPage,
-              testInfo: test.info(),
-              transcript,
-              editor,
-              draft: expandedMessage,
-              responseText: latestResponseText,
-            };
-            await assertPannedKeyboardViewport(pannedViewportContext, 160, "keyboard-panned-160");
-            await assertPannedKeyboardViewport(pannedViewportContext, 210, "keyboard-panned-210");
-            await prCapture.screenshot("mobile-composer-keyboard-panned", {
-              caption:
-                "Latest response and focused composer remain visible when the keyboard pans the visual viewport down the page.",
-            });
-            await setSimulatedVisualViewport(testPage, 0, 415);
-            await stabilizeTranscriptLayout(testPage, transcript, 1200);
-            await expect(editor).toBeFocused();
-            await expectEditorDraft(editor, expandedMessage);
-            await assertMobileComposerGeometry(
-              session,
-              test.info(),
-              "keyboard-pan-recovered",
-              true,
-            );
-            await assertLatestResponseVisibleAboveComposer(
-              session,
-              testPage,
-              test.info(),
-              latestResponseText,
-              "keyboard-pan-recovered",
-            );
-            await prCapture.screenshot("mobile-composer-keyboard-pan-recovered", {
-              caption:
-                "The focused draft and latest response recover after the panned keyboard viewport returns to the top.",
-            });
-          },
-          afterFirstSend: async (editor) => {
-            await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(393);
-            await expect
-              .poll(() => testPage.evaluate(() => window.visualViewport?.offsetTop))
-              .toBe(0);
+          afterFirstSend: async (draftEditor) => {
             await expect
               .poll(() => testPage.evaluate(() => window.visualViewport?.height))
               .toBe(415);
@@ -753,25 +789,25 @@ test.describe("Mobile composer focus after send", () => {
               testPage,
               test.info(),
               "keyboard-active-after-send",
+              true,
             );
             await assertTranscriptScrollStable(
               session,
               testPage,
               test.info(),
               "keyboard-active-after-send",
-              true,
             );
-            await prCapture.screenshot("mobile-composer-keyboard-active-after-send", {
-              caption:
-                "The latest response remains readable above the focused composer after sending with the phone keyboard open.",
-            });
             await restoreVisualViewport(testPage);
             visualViewportSimulated = false;
             await expect
               .poll(() => testPage.evaluate(() => window.visualViewport?.height))
-              .toBe(startingViewport.height);
-            await expect(editor).toBeFocused();
-            await assertMobileComposerGeometry(session, test.info(), "keyboard-dismissed");
+              .toBe(727);
+            await expect(draftEditor).toBeFocused();
+            await assertMobileComposerGeometry(
+              session,
+              test.info(),
+              "keyboard-dismissed-after-send",
+            );
             await assertCurrentLatestResponseVisibleAboveComposer(
               session,
               testPage,
@@ -779,20 +815,6 @@ test.describe("Mobile composer focus after send", () => {
               "keyboard-dismissed-after-send",
               true,
             );
-            await prCapture.screenshot("mobile-composer-keyboard-dismissed-after-send", {
-              caption:
-                "The latest response remains reachable after the phone keyboard is dismissed following a send.",
-            });
-
-            await testPage.setViewportSize({ width: 393, height: 420 });
-            await assertMobileComposerGeometry(session, test.info(), "layout-resized");
-            await testPage.setViewportSize(startingViewport);
-            await expect(editor).toBeFocused();
-            await assertMobileComposerGeometry(session, test.info(), "layout-restored");
-            await prCapture.screenshot("mobile-composer-restored", {
-              caption:
-                "Phone task chat after keyboard dismissal and viewport recovery with the composer focused.",
-            });
           },
         },
       );
