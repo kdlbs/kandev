@@ -42,8 +42,10 @@ func toWorkloadObservation(w *models.BackgroundWorkload) streams.WorkloadRunObse
 	return streams.WorkloadRunObservation{
 		SessionID:       w.SessionID,
 		WorkID:          w.ID,
+		RunID:           w.RunID,
 		Kind:            streams.NormalizeWorkloadKind(w.Kind),
 		Title:           w.Title,
+		Command:         w.Command,
 		State:           state,
 		ParentWorkID:    parentID,
 		OriginTurnID:    w.OriginTurnID,
