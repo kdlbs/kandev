@@ -473,6 +473,100 @@ sequential
       "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/lint-go-changed.log": "8fd4230d5ff8d7e3a2052e203d8474c39b6daf42f8e15b64696d82941b79f2f2"
     }
+  },
+  {
+    "id": "shell-pair",
+    "attempt": 5,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Fresh delivery-check desktop chromium passed 1 shell identity test (15.5s) and mobile-chrome passed 1 test (18.9s) with production-shaped legacy fixture and Active (0)/History (1) assertions plus refreshed captures. Web typecheck exited 0; commit hook receipt shows lint, i18n, prettier, spec and Go lint checks passed. Go race, PostgreSQL dialect, sqlguard, isolated incident probe and race storeconformance evidence from the approved candidate remain valid because only helper formatting/comment changed.",
+    "digest": "6f9e1bb66494cb98711aa150c4c66ccabf6cc9b62b22aada6a95f9cc9fcd0cf3",
+    "verdict": "pass",
+    "resolution": "Delivery hook compliance changed only formatting and a lint annotation in the shell identity E2E helper; fresh shell E2E runs, captures, typecheck and hook checks pass with reused unchanged Go and persistence evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order02-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order02-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/order02-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-shell-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-incident-probe.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/postgres-dialect.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/sqlguard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/storeconformance.log"
+    ],
+    "review": {
+      "desktop/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/claude-shell-identity--desktop-live.png",
+        "simplicity": "One Background Job chip and one card represent the verified shell launch, with no duplicate job affordances or new controls.",
+        "visual": "Desktop live capture shows the detached shell result and single background-job chip legibly with the composer available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-claude-shell-identity--phone-live.png",
+        "simplicity": "Phone live view collapses the verified launch to one background-job chip using existing controls only.",
+        "visual": "The single Background Job chip and Done composer area remain visible without overflow on phone.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/claude-shell-identity--desktop-reloaded.png",
+        "simplicity": "Reloaded desktop history shows Active(0) and History(1) with a single Shell entry and no extra controls or duplicate rows.",
+        "visual": "Background Work History clearly shows one `go test ./...` Shell card in Ended state with readable metadata and no layout overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-claude-shell-identity--phone-reloaded.png",
+        "simplicity": "Phone Background Work panel shows Active(0)/History(1) with one shell record.",
+        "visual": "The mobile panel lists one `go test ./...` Shell Ended card readable within the phone viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order02-desktop.log": "5799104e8c9676d15174680646cc2588a27bc5a4691f07960f68b41969caa67b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/order02-mobile.log": "f34737560b605b9efa03ef8232f44cfb9f4142e2fda3b13448988082b411c35b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log": "8552cc9f3bb186adf090df4ef36afa80a439602a58495d39681b40a9546dfef7",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/order02-race.log": "33f70c99fde132b1f68acb97f25f8a38b726348b6c21491f623c008c98cc4c10",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-shell-tests.log": "a5fc685d484295e2c977b2a9ad2333eb443d47c335f5a2b8513d9f8ce6dbaf1e",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-incident-probe.log": "08e36eba6a63cbd0653cef6042d38e194103fd954eb15cd97d20526675efebb2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/postgres-dialect.log": "9f5c660964cdb52bdc3fdfb1df84d34d2d228525ea2c6a9c663c2bd03db35ba6",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/sqlguard.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r3-20261218/storeconformance.log": "8583ac8d4de64957ea2695d334144658f1ceb40f3289cda8b9bb66203f924399",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/claude-shell-identity--desktop-live.png": "02f397d51c9b58096edc208b3e0906e20f9080730060b4161bdfea0cc8245e15",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/claude-shell-identity--desktop-reloaded.png": "8e36e87b1f819e65d2b33ddc9485049513bda93b3ae5b86505503c43cb126a7a",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-claude-shell-identity--phone-live.png": "0f5a383287a6bf1350ee88988e634b52f7b07f60d89e85222448f5ba2adcbeb2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/mobile-claude-shell-identity--phone-reloaded.png": "a90051475bb569ac8062f7221886293bc060722a0c63ac1c6adff04b22178f3a"
+    }
+  },
+  {
+    "id": "shell-fences",
+    "attempt": 5,
+    "revision": "5c7be37b66178ccabd1a47f7455308feb98ef9f6",
+    "observed": "Production-capability incident positives, mismatched terminal sibling, foreign capability split, duplicate providers, unencoded/malformed IDs, unrelated-row preservation, PostgreSQL dialect checks and sqlguard remain verified by the approved candidate evidence; fresh typecheck and commit hook receipt pass after helper formatting-only change.",
+    "digest": "6f9e1bb66494cb98711aa150c4c66ccabf6cc9b62b22aada6a95f9cc9fcd0cf3",
+    "verdict": "pass",
+    "resolution": "Reused unchanged Go and persistence proof for the helper formatting/lint-only delivery update; fresh typecheck and hook checks pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/order02-race.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/postgres-dialect.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/sqlguard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-shell-tests.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-incident-probe.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/order02-race.log": "33f70c99fde132b1f68acb97f25f8a38b726348b6c21491f623c008c98cc4c10",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/postgres-dialect.log": "9f5c660964cdb52bdc3fdfb1df84d34d2d228525ea2c6a9c663c2bd03db35ba6",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/sqlguard.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-shell-tests.log": "a5fc685d484295e2c977b2a9ad2333eb443d47c335f5a2b8513d9f8ce6dbaf1e",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r4-20261218/blocker-incident-probe.log": "08e36eba6a63cbd0653cef6042d38e194103fd954eb15cd97d20526675efebb2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r5-delivery-20261218/commit-hooks.log": "8552cc9f3bb186adf090df4ef36afa80a439602a58495d39681b40a9546dfef7"
+    }
   }
 ]
 ```
