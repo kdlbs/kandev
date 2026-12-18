@@ -110,6 +110,11 @@ func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testin
 	local := func(id, workspaceID, path string) *models.Repository {
 		return &models.Repository{ID: id, WorkspaceID: workspaceID, Name: "app", SourceType: "local", LocalPath: path}
 	}
+	sourceCache, destinationCache := filepath.Join(t.TempDir(), "cache-source"), filepath.Join(t.TempDir(), "cache-destination")
+	cached := func(registration *models.Repository, path string) *models.Repository {
+		registration.LocalPath = path
+		return registration
+	}
 	cases := []struct {
 		name         string
 		destinations []*models.Repository
@@ -143,6 +148,17 @@ func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testin
 				registration.Provider, registration.ProviderOwner, registration.ProviderName = "github", "acme", "widgets"
 				return registration
 			}(), ""},
+		{"provider cache path on the source only", []*models.Repository{githubTransferRegistration("dst", "transfer-ws-destination")},
+			cached(githubTransferRegistration("src", "transfer-ws-source"), sourceCache), "dst"},
+		{"provider cache path on the destination only",
+			[]*models.Repository{cached(githubTransferRegistration("dst", "transfer-ws-destination"), destinationCache)},
+			githubTransferRegistration("src", "transfer-ws-source"), "dst"},
+		{"provider cache paths on both sides",
+			[]*models.Repository{cached(githubTransferRegistration("dst", "transfer-ws-destination"), destinationCache)},
+			cached(githubTransferRegistration("src", "transfer-ws-source"), sourceCache), "dst"},
+		{"scoped identity is not proved against an unscoped registration",
+			[]*models.Repository{scoped("dst", "transfer-ws-destination", "42")},
+			githubTransferRegistration("src", "transfer-ws-source"), ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
