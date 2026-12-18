@@ -83,9 +83,86 @@ function registeredTextConstruct(
   return constructs.find((construct) => construct.name === name);
 }
 
+function resourceDestinationToken(events: MathTokenizerContext["events"]): MathToken | undefined {
+  let resourceStart = -1;
+  for (let index = events.length - 1; index >= 0; index--) {
+    const [kind, token] = events[index];
+    if (kind === "enter" && token.type === "resource") {
+      resourceStart = index;
+      break;
+    }
+  }
+  for (let index = events.length - 1; index > resourceStart; index--) {
+    const [kind, token] = events[index];
+    if (kind === "exit" && token.type === "resourceDestination") return token;
+  }
+  return undefined;
+}
+
+function isTeXFactorEndpoint(endpoint: string): boolean {
+  const trimmed = endpoint.trim();
+  if (trimmed.length === 0) return false;
+  if (trimmed.includes("\\")) return true;
+  let index = 0;
+  while (index < trimmed.length) {
+    const character = trimmed[index];
+    if (character === "/") {
+      if (index === 0 || !/[0-9]/u.test(trimmed[index - 1])) return false;
+      index++;
+      continue;
+    }
+    if (/[A-Za-z]/u.test(character)) {
+      const start = index;
+      while (index < trimmed.length && /[A-Za-z]/u.test(trimmed[index])) index++;
+      if (index - start > 1) return false;
+      continue;
+    }
+    if (character.charCodeAt(0) > 0x7f || /[0-9.+*^_={}()\s-]/u.test(character)) {
+      index++;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function findIntervalSeparator(body: string): number {
+  let depth = 0;
+  for (let index = 0; index < body.length; index++) {
+    const character = body[index];
+    if (character === "\\") {
+      index++;
+      continue;
+    }
+    if (character === "{" || character === "(") {
+      depth++;
+    } else if (character === "}" || character === ")") {
+      depth--;
+    } else if (depth === 0 && (character === "," || character === ";")) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function isTeXFactorDestination(source: string): boolean {
+  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
+  if (!destination.endsWith("]")) return false;
+  const body = destination.slice(0, -1);
+  const separator = findIntervalSeparator(body);
+  if (separator <= 0 || separator >= body.length - 1) return false;
+  return (
+    isTeXFactorEndpoint(body.slice(0, separator)) && isTeXFactorEndpoint(body.slice(separator + 1))
+  );
+}
+
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
-  setLinkEnd: (endOffset: number) => void,
+  setLinkEnd: (
+    endOffset: number,
+    destinationEndOffset: number | undefined,
+    destinationIsTeXFactor: boolean,
+  ) => void,
 ): MarkdownTextConstruct | undefined {
   const labelStart = registeredTextConstruct(context, 91, "labelStartLink");
   const labelEnd = registeredTextConstruct(context, 93, "labelEnd");
@@ -102,7 +179,12 @@ export function numericBracketLinkProbe(
       let escapeNext = false;
       let labelText: MathToken | undefined;
       const linkEnd: TokenizerState = (code) => {
-        setLinkEnd(this.now().offset);
+        const destination = resourceDestinationToken(this.events);
+        setLinkEnd(
+          this.now().offset,
+          destination?.end.offset,
+          destination !== undefined && isTeXFactorDestination(this.sliceSerialize(destination)),
+        );
         return ok(code);
       };
       const tokenizeLabelEnd = (code: TokenizerCode) => {

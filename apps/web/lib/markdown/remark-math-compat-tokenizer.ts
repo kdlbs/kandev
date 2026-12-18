@@ -2,7 +2,6 @@ import {
   isProseLabelColonOpener,
   isPunctuationOrSymbol,
   isWhitespaceCharacter,
-  unmatchedProseParenthesisDepth,
 } from "./remark-math-compat-prose-context";
 import { configuredTextConstructs, numericBracketLinkProbe } from "./remark-math-compat-link-probe";
 
@@ -86,11 +85,10 @@ type RetryTokenizer = {
   numericBracketPrefix: NumericBracketPrefix;
   numericBracketLabel?: boolean;
   markdownLinkEndOffset?: number;
-  nestedRejectedCloser: boolean;
+  markdownLinkDestinationEndOffset?: number;
+  markdownLinkDestinationIsTeXFactor?: boolean;
   openingRunLength: number;
   closingRunLength: number;
-  proseParenthesisDepth: number;
-  mathTextConstruct: MarkdownTextConstruct;
 };
 export type MathExtension = {
   text?: Record<number, MathTextConstruct | MathTextConstruct[] | undefined>;
@@ -300,12 +298,19 @@ function isInsideNumericGroup(retry: RetryTokenizer, next: RetryTokenizer): bool
   );
 }
 
+function isMathCloserBeforeLinkEnd(retry: RetryTokenizer, offset: number): boolean {
+  return (
+    retry.markdownLinkDestinationEndOffset === offset + 1 &&
+    retry.markdownLinkDestinationIsTeXFactor === true
+  );
+}
+
 function returnsToMarkdown(retry: RetryTokenizer, code: number, offset: number): boolean {
   if (
     code === 36 &&
     retry.markdownLinkEndOffset !== undefined &&
     offset < retry.markdownLinkEndOffset &&
-    !retry.nestedRejectedCloser
+    !isMathCloserBeforeLinkEnd(retry, offset)
   ) {
     return true;
   }
@@ -440,9 +445,16 @@ function continueGuardedMath(
   const startsNumericBracket = isNumericBracketOpener(retry.numericBracketPrefix, code);
   if (startsNumericBracket) {
     let markdownLinkEndOffset: number | undefined;
-    const linkProbe = numericBracketLinkProbe(retry.context, (endOffset) => {
-      markdownLinkEndOffset = endOffset;
-    });
+    let markdownLinkDestinationEndOffset: number | undefined;
+    let markdownLinkDestinationIsTeXFactor = false;
+    const linkProbe = numericBracketLinkProbe(
+      retry.context,
+      (endOffset, destinationEndOffset, destinationIsTeXFactor) => {
+        markdownLinkEndOffset = endOffset;
+        markdownLinkDestinationEndOffset = destinationEndOffset;
+        markdownLinkDestinationIsTeXFactor = destinationIsTeXFactor;
+      },
+    );
     if (linkProbe) {
       return retry.effects.check(
         [linkProbe],
@@ -450,6 +462,8 @@ function continueGuardedMath(
           guardRetryState(state(nextCode), {
             ...nextRetry,
             markdownLinkEndOffset,
+            markdownLinkDestinationEndOffset,
+            markdownLinkDestinationIsTeXFactor,
           }),
         (nextCode) => guardRetryState(state(nextCode), nextRetry),
       )(code);
@@ -517,25 +531,11 @@ function guardRetryState(
 
 export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
   const original = construct.tokenize;
-  const mathTextConstruct: MarkdownTextConstruct = { ...construct, tokenize: original };
-  const mathTextLookaheadConstruct: MarkdownTextConstruct = {
-    ...mathTextConstruct,
-    tokenize(effects, ok, nok) {
-      const guardedOk: TokenizerState = (code) => {
-        const token = lastMathTextToken(this.events);
-        if (token && rejectsInlineMath(this.sliceSerialize(token), code)) return nok(code);
-        return ok(code);
-      };
-      return mathTextConstruct.tokenize.call(this, effects, guardedOk, nok);
-    },
-  };
-  const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Map<number, boolean>>();
+  const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Set<number>>();
 
   construct.tokenize = function (effects, ok, nok) {
     const openingOffset = this.now().offset;
-    const rejectionKind = rejectedClosers.get(this.events)?.get(openingOffset);
-    const followsRejectedCloser = rejectionKind !== undefined;
-    const nestedRejectedCloser = rejectionKind === true;
+    const followsRejectedCloser = rejectedClosers.get(this.events)?.has(openingOffset) ?? false;
 
     const guardedOk: TokenizerState = (code) => {
       const token = lastMathTextToken(this.events);
@@ -548,13 +548,12 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
             !followsRejectedCloser ||
             (isCurrencyDelimiterPair(raw, code) && hasCurrencySeparator(raw));
           if (rejected && rememberRejectedCloser) {
-            const closeOffset = token.end.offset - 1;
             let offsets = rejectedClosers.get(this.events);
             if (!offsets) {
-              offsets = new Map<number, boolean>();
+              offsets = new Set<number>();
               rejectedClosers.set(this.events, offsets);
             }
-            offsets.set(closeOffset, offsets.get(closeOffset) === true || followsRejectedCloser);
+            offsets.add(token.end.offset - 1);
           }
           return nok(code);
         }
@@ -569,7 +568,6 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       effects: effects as MathTokenizerEffects,
       nok,
       openingOffset,
-      nestedRejectedCloser,
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,
@@ -584,8 +582,6 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
         hasFractionDigit: false,
         trailingWhitespace: false,
       },
-      proseParenthesisDepth: unmatchedProseParenthesisDepth(this, openingOffset),
-      mathTextConstruct: mathTextLookaheadConstruct,
     });
   };
 }

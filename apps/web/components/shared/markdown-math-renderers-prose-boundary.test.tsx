@@ -273,3 +273,45 @@ describe("currency coordinate and escaped unit boundaries", () => {
     expect(paragraphs[7].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency retry ownership boundaries", () => {
+  it("keeps real links after second rejections while preserving one-price formulas", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare (**$100** and **$200**, or $300 [pricing](/reports/$item)).",
+          "Compare ($100 and $200, or $300 [pricing](/reports/[latest]$)).",
+          "Compare ($100 and $200 and $300 [pricing](/reports/$item)). Formula: $x^2$.",
+          "Budget: ($100; scale by $2 [f](0,\\sqrt{9}]$).",
+          "Budget: ($100 and $2 [f](0,1]$).",
+          "Budget: (**$100** and $2 [f](0,\\pi]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(6);
+    expect(paragraphs[0].querySelectorAll("strong")).toHaveLength(2);
+    expect(paragraphs[0].querySelector('a[href="/reports/$item"]')?.textContent).toBe("pricing");
+    expect(paragraphs[0].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[1].querySelector('a[href="/reports/%5Blatest%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[1].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[2].querySelector('a[href="/reports/$item"]')?.textContent).toBe("pricing");
+    expect(paragraphs[2].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[3].querySelector(texAnnotationSelector)?.textContent).toBe(
+      "2 [f](0,\\sqrt{9}]",
+    );
+    expect(paragraphs[3].querySelector("a")).toBeNull();
+    expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("2 [f](0,1]");
+    expect(paragraphs[4].querySelector("a")).toBeNull();
+    expect(paragraphs[5].querySelectorAll("strong")).toHaveLength(1);
+    expect(paragraphs[5].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("2 [f](0,\\pi]");
+    expect(paragraphs[5].querySelector("a")).toBeNull();
+  });
+});

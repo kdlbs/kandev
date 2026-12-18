@@ -528,3 +528,26 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `66c20018488bce4a25e59be082c6032b5ee7f008e96333230bedef1302c4f35d` is stale;
 the corrected candidate requires renewed approval.
+
+## Seventh PR delivery review correction
+
+The independent recheck of PR #6000 head
+`28d49a009ec6c68a3b3f34d8103911f8d33d1805` found that structural retry
+provenance was insufficient: when a second remembered rejection preceded
+another price, or a preceding formula followed one price, the retry ownership
+decision overrode complete Markdown links and valid TeX intervals. The
+structural retry-provenance state was replaced with destination-aware
+ownership from the probed link destination. For a destination ending in an
+unmatched `]` with a top-level `,` or `;` separator, TeX endpoints containing
+a backslash or composed of single-letter variables, numbers, decimals,
+fractions with digit denominators, operators, braces, or Unicode symbols
+remain math; multi-letter word paths and slash segments following a letter
+remain links. The unused parenthesis-depth event scan and math lookahead were
+removed. Parser, ReactMarkdown, and task-mention regressions cover the paired
+link and formula cases plus prior controls. Attempt 28 passes 275 focused
+tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`4fbc12a0ebd3276480bf740e40514efa5a1e52018d34e48810a4e5bfaeb50f53` is stale;
+the corrected candidate requires renewed approval.
