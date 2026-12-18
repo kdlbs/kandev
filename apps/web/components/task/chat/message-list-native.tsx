@@ -410,6 +410,7 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     scrollToLatest: handleScrollToLatest,
     sentinelRef,
     markNotNearBottom,
+    pauseForInspection,
     isProgrammaticScrollLocked,
     isReadingPaused,
     noteInternalTranscriptScroll,
@@ -470,6 +471,7 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     retryLoadMore,
     showRecovery,
     canHoldReadingPosition,
+    pauseForInspection,
     noteInternalTranscriptScroll,
     initialPlacementPending,
   };
@@ -1268,6 +1270,7 @@ export const NativeMessageList = memo(
       retryLoadMore,
       showRecovery,
       canHoldReadingPosition,
+      pauseForInspection,
       noteInternalTranscriptScroll,
       initialPlacementPending,
     } = useNativeMessageListScroll({
@@ -1321,6 +1324,7 @@ export const NativeMessageList = memo(
       >
         {stickyPromptBar}
         <ChatMotionProvider
+          pauseForInspection={pauseForInspection}
           sessionId={sessionId}
           messages={visibleMessages}
           live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}

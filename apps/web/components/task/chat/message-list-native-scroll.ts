@@ -1035,6 +1035,7 @@ function useTranscriptFollowMotion(params: {
   const {
     followBottom,
     requestResizeFollow,
+    pauseForInspection: pauseMotion,
     cancel: cancelMotion,
     isAnimating,
     userReading,
@@ -1065,6 +1066,11 @@ function useTranscriptFollowMotion(params: {
     wheelBottomRef,
     cancelMotion,
   });
+  const pauseForInspection = useCallback(() => {
+    pauseMotion();
+    wheelBottomRef.current = null;
+    pendingUpwardScrollRef.current = null;
+  }, [pauseMotion, wheelBottomRef, pendingUpwardScrollRef]);
   const isReadingPaused = useCallback(
     () => userReading.current && !isNearBottomRef.current,
     [isNearBottomRef, userReading],
@@ -1075,6 +1081,7 @@ function useTranscriptFollowMotion(params: {
     userReading,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     isReadingPaused,
   };
 }
@@ -1114,6 +1121,7 @@ export function useAutoScroll(params: AutoScrollParams) {
     requestResizeFollow,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     isReadingPaused,
   } = useTranscriptFollowMotion({
     scrollRef,
@@ -1177,6 +1185,7 @@ export function useAutoScroll(params: AutoScrollParams) {
     isNearBottomRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     syncOwnedScrollTop,
     isReadingPaused,
   };
@@ -2756,6 +2765,7 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     isNearBottomRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     syncOwnedScrollTop,
     isReadingPaused: autoPaused,
   } = useAutoScroll({
@@ -2815,6 +2825,7 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     sentinelRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     isProgrammaticScrollLocked,
     isReadingPaused,
     noteInternalTranscriptScroll,

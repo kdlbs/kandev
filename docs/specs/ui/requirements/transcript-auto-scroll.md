@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-07-30
-updated: 2026-12-15
+updated: 2026-12-18
 owners:
   - cfl
 ---
@@ -89,6 +89,14 @@ hand-off it is designed to protect.
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21:** On desktop and phone, scrolling within a nested preview or tool output that consumes the gesture shall preserve the outer transcript's follow state. When the gesture reaches the transcript, normal reading and return-to-latest behavior applies.
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22:** After sending from the latest position with follow enabled, a multiline prompt that fits shall be fully visible once layout settles and before a delayed response. For a taller prompt the last line shall be visible. The next output shall remain in view unless the reader leaves the bottom.
 - **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23:** While reading earlier messages on desktop or phone with follow paused by scrolling up, a surviving visible row shall remain within one CSS pixel of its screen position on every painted frame when preparation status above it disappears at turn completion, including while the turn's remaining text, code and tool content settles below it. This applies when the position remains reachable and there is no intervening navigation, reader movement or viewport resize.
+- **AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24:** On desktop and phone, opening an
+  agent Thinking block pauses following when it leaves newer content below
+  the viewport. The header stays within one CSS pixel of its starting screen
+  position on every frame through expansion, subsequent output below it and
+  collapse, while that position remains reachable and the viewport and reader
+  stay still. This applies with animations enabled, disabled or reduced and
+  with auto-scroll off. A shortened transcript may clamp at its end. Returning
+  to the bottom resumes following only if enabled. The saved preference is unchanged.
 
 ## Migrated source detail
 
