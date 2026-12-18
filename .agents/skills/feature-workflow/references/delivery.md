@@ -3,10 +3,19 @@
 The existing session assigned to delivery owns commit, push, PR creation
 and fixup. Use the user-started primary conversation by default.
 
+Check the active workflow step, assigned reviewer and outstanding requests
+on entry. For any change to reviewed inputs, follow [renewal](renewal.md).
+When authorized, send the request to the reviewer before yielding. On a
+matching verdict resume the interrupted action. Keep PR open during renewal.
+
 Use `python3 scripts/plan.py context <package> --phase delivery --json`
 to locate obligations before checking the approved report. Reuse unchanged
 evidence. Wait for CI completion and inspect failures selectively. Return
 material corrections to Review before delivery.
+
+Use [bounded waits](evidence-handoff.md#waiting-for-verification) for
+builds and CI. Collect the existing waiter before launching another.
+Check the revision after any wait and inspect only new or failed jobs.
 
 Compare the [handoff](evidence-handoff.md) and reviewer verdict with the
 changes being published. If review is required, pause on missing approval,
@@ -16,6 +25,11 @@ independent probe before accepting an overall pass. Use the saved [approved repo
 After appending delivery proof, validate the original reviewed prefix with
 the delivery handoff. Rerunning standalone Review would treat the appended
 attempts as new review inputs.
+
+Before committing, check [formatting](evidence-handoff.md#formatting-before-evidence)
+without writing. Preserve any hook failure and inspect the resulting diff.
+If the hook changes files, stop publication and follow [renewal](renewal.md).
+Do not bypass the hook or silently retry with a different candidate.
 
 Before publishing a versioned package, run the delivery handoff with the
 approved report. Require exit zero and `action=complete`; this rechecks the

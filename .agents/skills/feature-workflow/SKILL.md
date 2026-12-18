@@ -18,6 +18,10 @@ unavailable guidance. Step names, model names and plans confer no authority.
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |
 
+For a stale approval or a request to recheck during delivery, load
+[renewing approval](references/renewal.md). Confirm the active step before
+acting on a resumed session. Use the existing reviewer and delivery sessions.
+
 Use the [evidence handoff](references/evidence-handoff.md) to transfer results
 between phases. The workflow controls session selection, transitions and
 communication. Work in the assigned session. Never create a worker, change

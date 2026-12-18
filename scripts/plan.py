@@ -261,7 +261,7 @@ def evidence(task, content, order, linked_specs, archived=None):
         flat = [phase + ": " + key for phase in PHASES for key in missing[phase]]
         return digest, gaps + flat, dict(config=config, scenarios=scenarios,
                                                     attempts={key: [] for key in scenarios},
-                                                    scenario_gaps=missing, input_gaps=list(gaps))
+                                                    scenario_gaps=missing, input_gaps=list(gaps), current=set())
     attempts = {key: [] for key in scenarios}
     for result in records(content, "Results"):
         key = result["id"]
@@ -288,6 +288,7 @@ def evidence(task, content, order, linked_specs, archived=None):
             archived.add(order)
             digest = old
     scenario_gaps = {phase: [] for phase in PHASES}
+    current = set()
     for key, scenario in scenarios.items():
         history = attempts[key]
         result = history[-1] if history else None
@@ -304,6 +305,7 @@ def evidence(task, content, order, linked_specs, archived=None):
         kind = scenario.get("verification_kind", "local")
         if kind in EXTERNAL_KINDS and result.get("proof_kind") != kind:
             raise ValueError(f"proof_kind must be {kind} for {key}")
+        before = len(scenario_gaps[gate])
         proof = set(strings(result, "evidence", True))
         for surface in strings(scenario, "surfaces"):
             review = result.get("review", {}).get(surface, {})
@@ -316,10 +318,12 @@ def evidence(task, content, order, linked_specs, archived=None):
             gap = proof_gap(name, result.get("sha256"))
             if gap:
                 scenario_gaps[gate].append(key + ": " + gap)
+        if not gaps and len(scenario_gaps[gate]) == before:
+            current.add(key)
     for phase in PHASES:
         gaps.extend(phase + ": " + item for item in scenario_gaps[phase])
     return digest, gaps, dict(config=config, scenarios=scenarios, attempts=attempts,
-                              scenario_gaps=scenario_gaps, input_gaps=list(gaps[:len(gaps) - sum(map(len, scenario_gaps.values()))]))
+                              scenario_gaps=scenario_gaps, current=current, input_gaps=list(gaps[:len(gaps) - sum(map(len, scenario_gaps.values()))]))
 
 
 def has_verification_command(body):
@@ -708,7 +712,7 @@ def paths(*args):
     return {os.fsdecode(p) for p in git(*args).split(b"\0") if p}
 
 
-def check_changes(base, declared, deleted):
+def check_changes(base, declared, deleted, *, check_format=False):
     if not base:
         raise ValueError("supply --base with the reviewed branch or commit")
     commit = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
@@ -729,6 +733,9 @@ def check_changes(base, declared, deleted):
     partial = staged & (unstaged | untracked)
     if partial:
         raise ValueError(f"reconcile partial staging: {sorted(partial)}")
+    if check_format:
+        from verification_format import format_files
+        format_files(changed - deleted)
     return start
 
 
@@ -877,7 +884,8 @@ def dependency_reports(entries):
     return verified
 
 
-def handoff(folder, phase, base=None, report=None, dependencies=None, approved=None, predecessor=False):
+def handoff(folder, phase, base=None, report=None, dependencies=None, approved=None, predecessor=False,
+            include_captures=False):
     report_data = read_review_report(report) if phase == "delivery" else approved
     contracts = {}
     orders, errors, diagnostics, readiness = inspect(folder, contracts, report_data, dependencies=dependencies)
@@ -913,9 +921,9 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
         start = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
         git("merge-base", "--is-ancestor", start, "HEAD")
     else:
-        start = check_changes(base, declared, deleted)
+        start = check_changes(base, declared, deleted, check_format=phase == "implement")
     manifest_path = manifest.relative_to(Path.cwd()).as_posix()
-    reviewed, obligations, counts, _ = reviewed_identity(
+    reviewed, obligations, counts, prefix = reviewed_identity(
         start, manifest_path, orders, contracts,
         report_data.get("reviewed_attempt_counts") if report_data else None,
     )
@@ -924,10 +932,14 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
                   reviewed_attempt_counts=counts, scenarios=scenarios,
                   implementation_hashes=sorted(proof_hashes), diagnostics=diagnostics,
                   readiness=readiness)
+    if include_captures or phase != "implement":
+        # Internal only. Never expose private evidence paths in CLI handoffs.
+        result["_captures"] = {(row["order"], row["scenario"]): row["attempt"] for row in prefix}
     if phase == "implement":
         return result
     appended = verify_delivery_report(report_data, contracts, reviewed, obligations, orders, result,
                                       allow_pending=phase == "closure")
+    del result["_captures"]
     if phase == "closure":
         return result
     report_digest = hashlib.sha256(canonical_json(report_data).encode()).hexdigest()
@@ -950,10 +962,13 @@ def compact_context(orders, briefs, readiness, phase, errors):
                           for o in orders])
     if selected and briefs[selected]:
         order = next(o for o in orders if o["id"] == selected)
+        brief = briefs[selected]
         result["focus"] = dict(digest=order["digest"], scenarios=[
             dict(id=s["id"], cadence=s.get("cadence", "focused"), risk=s.get("risk", "standard"),
-                 gate=s.get("blocking_gate", "implement"), owner=s["owner"])
-            for s in briefs[selected]["scenarios"].values()])
+                 gate=s.get("blocking_gate", "implement"), owner=s["owner"],
+                 evidence="current" if key in brief["current"] else
+                 "refresh" if brief["attempts"][key] else "missing")
+            for key, s in brief["scenarios"].items()])
     if phase in ("review", "delivery"):
         result["blockers"] = readiness[phase]["blockers"]
     return result
@@ -973,18 +988,26 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--summary", action="store_true",
+                        help="Return compact JSON for implementation or delivery handoff")
     parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
     add_dependency_argument(parser)
     args = parser.parse_args()
     briefs = {}
     diagnostics, readiness = [], {phase: dict(ready=False, eligible=[], blockers=[]) for phase in PHASES}
     try:
+        if args.summary and (args.command != "handoff" or args.phase not in ("implement", "delivery")):
+            raise ValueError("--summary requires an implement or delivery handoff")
         dependencies = dependency_reports(args.dependency_report)
         if args.command == "handoff":
             if args.only:
                 raise ValueError("handoff requires the entire package")
             result = handoff(args.folder.absolute(), args.phase, args.base, args.report, dependencies)
-            print(json.dumps(result) if args.json else result["action"])
+            if args.summary:
+                fields = ("action", "base", "identity", "reviewed_identity", "delivery_identity",
+                          "review_report_digest", "carried_obligations", "diagnostics")
+                result = {key: result[key] for key in fields if key in result}
+            print(json.dumps(result) if args.json or args.summary else result["action"])
             return 0
         if args.phase and (args.command != "context" or args.phase == "plan"):
             raise ValueError("use an execution phase with context or handoff")
@@ -1018,7 +1041,9 @@ def main():
         orders = [o for o in orders if o["id"] in args.only]
     if errors:
         orders = []
-    if args.command == "context":
+    if args.summary:
+        print(json.dumps(dict(action="invalid", errors=errors)))
+    elif args.command == "context":
         print(json.dumps(compact_context(orders, briefs, readiness, args.phase or "implement", errors)))
     elif args.json:
         eligible = [o["id"] for o in orders if not o["start_blockers"] and

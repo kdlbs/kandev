@@ -29,13 +29,48 @@ and the actual diff. If authority is unclear, clarify before weakening a
 check or asking someone to restore a superseded assertion. A failing
 test or a changed plan alone cannot authorize a new expectation.
 
+## Waiting for verification
+
+Run long checks once with an adequate timeout. For browser tests use
+`scripts/run-quiet e2e --summary -- <command>` from the repository root.
+Keep machine-readable reports separate. Retain the job handle, log location,
+inputs and exit status. Use the runner's completion notification or a
+bounded blocking wait on that handle. Collect every started job.
+
+On timeout, check whether the job is still running before restarting it.
+Inspect a small log excerpt on failure or suspected stall. Avoid repeated
+short sleep and tail commands. For CI use the [PR waiter](../../pr-fixup/references/waiting.md).
+Recheck the candidate before reusing a result.
+
+## Formatting before evidence
+
+From the repository root, inspect task-owned paths including untracked
+files. Run the matching formatters on an explicit list before final tests.
+For example, replace the paths below with changed source files.
+
+```sh
+python3 scripts/verification_format.py --write apps/web/components/example.tsx apps/backend/example.go
+python3 scripts/verification_format.py apps/web/components/example.tsx apps/backend/example.go
+```
+
+Omit `--write` for inspection, especially on an approved checkout. Inspect
+the diff and reconcile mixed or partially staged edits first. The helper
+uses the hook file selectors and does not stage files. A write can change
+inputs even when a later formatter fails. Review the diff before retrying.
+The implementation handoff also checks formatting read-only for changed
+files. Normal commit hooks still run.
+
 ## Implementation check
+
+Use `--summary` for compact JSON when only the decision, identities and
+obligations are needed. It runs the same checks. Keep the full `--json`
+output when preparing an independent review report.
 
 For a complete feature package replace the example path and comparison
 ref with the reviewed scope. Run from the repository root.
 
 ```sh
-python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --json
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --summary
 ```
 
 Require exit zero and `action=complete`. Pass the identity and base to the
@@ -56,7 +91,7 @@ scenario and update its order to done. Preserve the reviewer's complete
 approved JSON report. From the repository root, run:
 
 ```sh
-python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase delivery --base origin/main --report ~/.cache/kdev-control/runs/example/approved-review.json --json
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase delivery --base origin/main --report ~/.cache/kdev-control/runs/example/approved-review.json --summary
 ```
 
 Require exit zero and `action=complete`. The command validates the approved

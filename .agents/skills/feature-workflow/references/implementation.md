@@ -7,9 +7,30 @@ code, apply the test-value gate and run the applicable failing case. Preserve
 the first failure while it is observable.
 
 Use `python3 scripts/plan.py context <package> --json` for navigation.
-Keep logs in private artifacts. Read the summary first and expand failures.
-Wait for running builds and reuse matching outputs after checking their inputs.
-Avoid repeating package validation or broad audits after every local edit.
+Read the selected order, applicable criteria and missing guidance. Reuse
+unchanged sections already in context. Start searches with scoped paths,
+file names or counts. Open only relevant line ranges. Keep verbose command
+output in private logs, preserve exit status and inspect failures selectively.
+Wait for active builds and reuse outputs only after checking their inputs.
+Refresh context on a change of scope, blocker or interruption. Avoid polling,
+repeated package validation and broad audits after every local edit.
+
+Use the selected scenario's advisory `evidence` field on resume. Inspect
+`current` results before reuse. Run `missing` checks by their assigned gate.
+Resolve `refresh` gaps and rerun invalidated checks. A changed order digest
+invalidates every result bound to it. Never skip mandatory checks, independent
+review or the final handoff based on this hint.
+
+Before a costly integrated run, reproduce the failure with a focused test
+and check related paths sharing the same state or decision. For timing bugs,
+vary event order, partial loads, local edits and delayed replies. Check other
+writers and readers, including compact responses and recovery. Fix related
+in-scope failures together, then run the required journeys on stable inputs.
+
+Before collecting final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
+Repeat after edits that can change formatting. Include new tests and helpers.
+
+Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
 
 1. Run each order's exact checks. Keep scoped regression, build, lint and
    high-risk prerequisites early. Run shared journeys once at their integrated
@@ -43,5 +64,7 @@ Avoid repeating package validation or broad audits after every local edit.
    the command, action, base and identity in a successful handoff.
 
 When correcting a review finding, reproduce it first. Add regression
-coverage when appropriate, refresh the affected evidence and return it
-to the reviewer. Leave Review open. The implementer cannot approve the fix.
+coverage when appropriate, refresh affected evidence and send the new
+identity and evidence to the requesting reviewer in the same task when
+authorized. Confirm acceptance and yield without signaling. The implementer
+cannot approve the fix. For corrections during PR use [renewal](renewal.md).
