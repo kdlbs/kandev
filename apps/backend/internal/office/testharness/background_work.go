@@ -25,6 +25,7 @@ type recordBackgroundWorkRequest struct {
 	RunID        string                        `json:"run_id"`
 	Kind         string                        `json:"kind"`
 	Title        string                        `json:"title"`
+	Command      string                        `json:"command"`
 	State        string                        `json:"state"`
 	ExitCode     *int                          `json:"exit_code"`
 	Output       string                        `json:"output"`
@@ -66,6 +67,7 @@ func recordBackgroundWorkHandler(
 			RunID:     req.RunID,
 			Kind:      streams.NormalizeWorkloadKind(req.Kind),
 			Title:     req.Title,
+			Command:   req.Command,
 			State:     streams.RunState(req.State),
 			ExitCode:  req.ExitCode,
 			Output:    req.Output,

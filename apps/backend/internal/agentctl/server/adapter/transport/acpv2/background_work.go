@@ -118,6 +118,7 @@ func (a *Adapter) backgroundObservation(
 	}
 	if exists {
 		observation.RunID = previous.observation.RunID
+		observation.Command = previous.observation.Command
 		observation.OriginTurnID = previous.observation.OriginTurnID
 		observation.SourceMessageID = previous.observation.SourceMessageID
 		observation.SourceCallID = previous.observation.SourceCallID
@@ -166,6 +167,7 @@ func projectTerminalObservation(state *projection, key backgroundWorkKey, observ
 	}
 	if terminal.command != "" {
 		observation.Title = terminal.command
+		observation.Command = terminal.command
 	} else if observation.Title == "" {
 		observation.Title = "Terminal"
 	}

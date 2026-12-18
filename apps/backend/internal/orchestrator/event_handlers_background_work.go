@@ -135,6 +135,7 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		RunID:        bw.RunID,
 		Kind:         streams.NormalizeWorkloadKind(string(bw.Kind)),
 		Title:        title,
+		Command:      shellObservationCommand(payload.Data.Normalized, bw.Kind),
 		State:        state,
 		ParentWorkID: payload.Data.ParentToolCallID,
 		SourceCallID: payload.Data.ToolCallID,
@@ -149,6 +150,13 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		obs.FinishedAt = &finishedAt
 	}
 	return obs
+}
+
+func shellObservationCommand(payload *streams.NormalizedPayload, kind streams.BackgroundWorkKind) string {
+	if kind != streams.BackgroundWorkKindShell || payload == nil || payload.ShellExec() == nil {
+		return ""
+	}
+	return payload.ShellExec().Command
 }
 
 func shellObservationTitle(payload *streams.NormalizedPayload) string {

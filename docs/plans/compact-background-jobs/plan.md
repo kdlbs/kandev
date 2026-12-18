@@ -39,8 +39,10 @@ are the authoritative pair.
 
 ### Out of scope
 
-- Provider changes, job actions or lifecycle policy, prompt admission, the
+- Provider lifecycle, job actions or capability policy, prompt admission, the
   overview layout, new saved settings, and changes to other kinds of dock tabs.
+  The optional exact command projection required for verbatim copy is in scope;
+  it does not change provider capability behavior.
 - A general shell parser or a new way to group, rename, or stop jobs.
 
 ## Technical approach
@@ -54,7 +56,7 @@ are the authoritative pair.
    session/work identity and focus targets.
 2. Move the desktop status and existing output controls into the same toolbar.
    The command disclosure uses the existing detail scroller, and a shared
-   copy action uses the normalized shell title verbatim. Keep action
+   copy action uses the optional normalized shell command verbatim. Keep action
    eligibility and the search, local-clear, and auto-scroll behavior in their
    current owners. Update [Inspect background work](../../public/tasks-and-workflows.md#inspect-background-work)
    when the disclosure ships.
@@ -166,6 +168,14 @@ overview can open detail independently for the second order's verification.
   output toolbar, and command disclosure on their respective entry paths.
 - 2026-12-17. Independent review follow-up (session `55669e91-a367-43d7-9312-eed6a5c2d86f`) requested output and command action wrapping at a pt-PT 200 CSS px right dock, including post-copy feedback hit targets. `AC-AGENTS-BACKGROUND-WORK-005.7` and `.11` keep their existing expectations; no criterion was replaced. The `localized-minimum-toolbar` work-order scenario records the boundary and physical interaction proof.
 - 2026-12-17. The same independent review session requested that the localized toolbar also remain contained and physically reachable at the supported 180 CSS px minimum, with both Portuguese auto-scroll labels and Clear covered. `AC-AGENTS-BACKGROUND-WORK-005.7` and `.11` remain unchanged; no criterion was replaced. The `localized-minimum-toolbar` scenario now records both label states and the clear interaction.
+- 2026-12-17. CodeRabbit review on PR #5978 at implementation head `11f1b6c011a0c8b8b8a42f98add329363ba3ebe2` found shell descriptions could be copied as commands because the title field represented both display metadata and executable text. The correction carries an optional exact `command` field through provider observations, persistence, APIs, and the web viewer. `AC-AGENTS-BACKGROUND-WORK-005.11` remains unchanged; no criterion was replaced.
+- This review correction narrows the earlier provider-change exclusion to lifecycle, actions, and capability policy; the optional exact command field is necessary to meet `AC-AGENTS-BACKGROUND-WORK-005.11` without copying display descriptions. No acceptance criterion was replaced.
+- 2026-12-17. Claude review on PR #5978 at implementation head `11f1b6c011a0c8b8b8a42f98add329363ba3ebe2` found that a leading shell flag such as `-C` could become a timed tab's short subcommand label. The label now skips that leading flag while retaining the following command context. `AC-AGENTS-BACKGROUND-WORK-005.3` remains unchanged; no criterion was replaced.
+- 2026-12-18. Independent review session `55669e91-a367-43d7-9312-eed6a5c2d86f` found that a new run under a reused workload ID could inherit an earlier run's command. `AC-AGENTS-BACKGROUND-WORK-005.11` now states that command evidence belongs to its establishing invocation; the implementation retains commands across same-run metadata refreshes, clears them for command-less replacement runs, and prevents delayed older runs from restoring them. No approved criterion is replaced.
+- 2026-12-18. The independent recheck confirmed the same-run metadata refresh and legacy title-only cases, and reproduced stale command copy after API reload for a replacement `run_id`. The correction now covers the replacement path end to end and adds the `command` column to the previous-stable upgrade manifest. `AC-AGENTS-BACKGROUND-WORK-005.11` remains the governing criterion; no criterion was replaced.
+- 2026-12-18 delivery recheck. `origin/main` advanced from `a6c2b6791ab5` to `5c7be37b6617` after the reviewed candidate. The feature branch was rebased locally onto the current tip, and the uncommitted review correction reapplied without conflicts. The current-base candidate is being returned for renewed independent review before any push or PR update.
+- 2026-12-18. Independent recheck of implementation identity `1e9e5acf` on `origin/main` `5c7be37b66178ccabd1a47f7455308feb98ef9f6` found two remaining gaps under `AC-AGENTS-BACKGROUND-WORK-005.11`: a concurrent detail/list read could pair one run ID with another run's command, and command disclosure/copy feedback could carry over to a successor command. The correction projects run ID with the workload in one SQL statement and scopes viewer state to its run and command. It adds SQLite interleaving and delayed-copy successor coverage. The criterion remains unchanged; no expectation was replaced.
+- 2026-12-18. The independent recheck of identity `bc658e7aa2cd6db7874a106f2d7f0bc92615283696ee71856a4afadccdb20c50` on `origin/main` `5c7be37b66178ccabd1a47f7455308feb98ef9f6` found a delayed command write could still pass compare-and-swap when a successor reused the workload with provider revision zero. The workload version now advances when run identity changes, and a channel-gated SQLite service regression covers that schedule. `AC-AGENTS-BACKGROUND-WORK-005.11` is unchanged; no expected behavior was replaced.
 - Use a cap of 180 CSS px at standard text size and preserve useful timeout
   limits in supported shell names. Copy is also available from the full
   phone command. Deliberately keep label handling limited to simple prefixes
@@ -203,6 +213,21 @@ passed 57 React tests, 17 desktop Chromium tests, 6 mobile Chromium tests,
 scoped Oxlint, typecheck, production build, i18n parity, backend testharness,
 public documentation validation, and full specification validation.
 
+2026-12-18 review correction recheck. The detail/list read interleaving and
+successor command-control state are covered by a SQLite service regression and
+desktop, mobile, and rendered-control tests. The current run passed the focused
+Go packages, previous-stable upgrade checks, 66 React tests, 17 desktop
+Chromium tests, 6 mobile Chromium tests, scoped Oxlint, typecheck, i18n parity,
+and a race-enabled interleaving test. The first mobile attempt hit another
+workspace's listener on port 18108; the retry used a free port and passed.
+Proof and screenshots are under
+`.kandev/runs/compact-background-jobs/attempt-50-consistent-provenance/`.
+The implementation handoff validator completed against the fetched base; its
+full output is saved at
+`.kandev/runs/compact-background-jobs/attempt-50-consistent-provenance/handoff.json`.
+The working tree has not been pushed or used to update the PR because this
+correction is awaiting the existing independent reviewer.
+
 ## Risks
 
 - A saved tab can hydrate before the workload list. A raw title, or a width
@@ -212,3 +237,19 @@ public documentation validation, and full specification validation.
 - A disclosure placed outside the detail scroller can crowd out logs. Use a
   command taller than the viewport and reach both its end and the retained
   output with the same scroller.
+
+2026-12-18 review correction recheck — provider revision reset fence. The
+independent review found that a delayed command write from run A could race a
+command-less run B with provider revision zero. The service now increments the
+durable workload revision when run identity changes, forcing stale writes to
+retry against the current run. A gated SQLite service regression passes along
+with the consistent detail/list read test, desktop and mobile command-provenance
+suites, 48 focused React tests, scoped Oxlint with warnings denied, web
+typecheck, i18n parity, docs catalog validation, and full specification lint.
+The 180px and 200px Portuguese toolbar checks also pass. Red reproductions and
+current logs/captures are preserved under
+`.kandev/runs/compact-background-jobs/attempt-51-successor-consistency/`. The
+work-order digest is `b2c60c63597e05c6f3b1bb2ada7106f59311a40e3b999245b71859331d4d1ac9`;
+the final implementation handoff is pending validation. The change remains
+unpushed and the pull request has not been updated while renewed review is
+pending.

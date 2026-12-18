@@ -7,6 +7,9 @@ describe("workloadDisplayLabel", () => {
     ["timeout 35 sprite exec -- bash -lc 'echo hello'", "sprite exec", "35s"],
     ["timeout 65s sprite exec -- bash -lc 'echo hello'", "sprite exec", "65s"],
     ["timeout 1.5m ./sprite exec -- bash -lc 'echo hello'", "./sprite exec", "1.5m"],
+    ["timeout 60 npm run build", "npm run build", "60s"],
+    ["timeout 60 npm run test", "npm run test", "60s"],
+    ["timeout 30 git -C /repo status", "git /repo status", "30s"],
   ])("derives a concise shell label from %s", (title, command, limit) => {
     expect(workloadDisplayLabel(title, "shell")).toEqual({
       kind: "localized",

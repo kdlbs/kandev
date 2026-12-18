@@ -9,6 +9,10 @@ import { resizeColumnViaSplitview } from "../../helpers/dockview-resize";
 import { firstSessionId } from "../../helpers/session";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
+import {
+  measureCommandActions,
+  moveWorkloadPanelToRightDock,
+} from "./background-work-viewer-helpers";
 
 const WORK_ID = "localized-narrow-actions";
 const COMMAND = "timeout 77 sprite exec -- printf local-language-review";
@@ -40,38 +44,6 @@ async function openBackgroundOverview(page: Page) {
   await page.getByTestId("dockview-add-panel-btn").first().click();
   await page.getByTestId("add-panel-background-work").click();
   await expect(page.getByTestId("background-work-overview")).toBeVisible();
-}
-
-async function moveWorkloadToRightDock(page: Page, panelId: string) {
-  await page.evaluate((id) => {
-    type Panel = {
-      group: unknown;
-      api: { moveTo(options: { group: unknown; position: "center" }): void };
-    };
-    type DockApi = {
-      getPanel(id: string): Panel | undefined;
-      addPanel(options: {
-        id: string;
-        component: string;
-        title: string;
-        position: { referencePanel: string; direction: "right" };
-      }): void;
-    };
-    const api = (window as Window & { __dockviewApi__?: DockApi }).__dockviewApi__;
-    if (!api?.getPanel(id)) throw new Error("The workload detail panel must be open");
-    if (!api.getPanel("files")) {
-      api.addPanel({
-        id: "files",
-        component: "files",
-        title: "Files",
-        position: { referencePanel: id, direction: "right" },
-      });
-    }
-    const files = api.getPanel("files");
-    if (!files) throw new Error("The right split did not open");
-    api.getPanel(id)!.api.moveTo({ group: files.group, position: "center" });
-  }, panelId);
-  await page.locator(`.dv-tab:has([data-workload-id="${WORK_ID}"])`).click();
 }
 
 async function openLocalizedNarrowDetail({
@@ -113,7 +85,8 @@ async function openLocalizedNarrowDetail({
     work_id: WORK_ID,
     run_id: WORK_ID,
     kind: "shell",
-    title: COMMAND,
+    title: "Build release artifacts",
+    command: COMMAND,
     state: "running",
     output: "Review Portuguese output",
     capabilities: {
@@ -132,7 +105,7 @@ async function openLocalizedNarrowDetail({
   await page.getByTestId(`background-workload-title-${WORK_ID}`).click();
   const detail = page.getByTestId(`background-work-detail-${WORK_ID}`);
   await expect(detail.getByText("Review Portuguese output", { exact: true })).toBeVisible();
-  await moveWorkloadToRightDock(page, `background-work:${sessionId}:${WORK_ID}`);
+  await moveWorkloadPanelToRightDock(page, `background-work:${sessionId}:${WORK_ID}`, WORK_ID);
   expect(await resizeColumnViaSplitview(page, "right", rightDockWidth)).toBe(rightDockWidth);
   return detail;
 }
@@ -164,36 +137,6 @@ async function measureOutputActions(detail: Locator) {
       contentWidth: toolbar.scrollWidth,
       autoScroll: describe("background-work-output-auto-scroll"),
       clear: describe("background-work-output-clear"),
-    };
-  });
-}
-
-async function measureCommandActions(detail: Locator) {
-  return detail.evaluate((panel) => {
-    const scroll = panel.querySelector<HTMLElement>(
-      '[data-testid="background-work-detail-scroll"]',
-    )!;
-    const pane = scroll.getBoundingClientRect();
-    const describe = (testId: string) => {
-      const element = panel.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
-      const box = element.getBoundingClientRect();
-      const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return {
-        left: box.left,
-        right: box.right,
-        center: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-        contentFits: element.scrollWidth <= element.clientWidth,
-        centerReceivesPointer: target !== null && element.contains(target),
-      };
-    };
-
-    return {
-      left: pane.left,
-      right: pane.right,
-      innerWidth: scroll.clientWidth,
-      contentWidth: scroll.scrollWidth,
-      show: describe("background-work-command-toggle"),
-      copy: describe("background-work-copy-command"),
     };
   });
 }

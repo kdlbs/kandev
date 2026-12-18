@@ -314,7 +314,9 @@ describe("BackgroundWorkChip phone overview", () => {
       fireEvent.click(screen.getByTestId("open-workload-work-3"));
       const detail = await screen.findByTestId(DRAWER_DETAIL_TEST_ID);
       expect(detail).toBeTruthy();
-      expect(screen.getByTestId(DETAIL_COMMAND_TEST_ID).textContent).toContain(UNKNOWN_TITLE);
+      expect(screen.getByTestId("background-work-detail-title").textContent).toContain(
+        UNKNOWN_TITLE,
+      );
 
       fireEvent.click(screen.getByTestId("background-work-drawer-back"));
       expect(screen.getByTestId(MOBILE_OVERVIEW_TEST_ID)).toBeTruthy();
@@ -387,7 +389,9 @@ describe("BackgroundWorkChip phone actions", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     copyToClipboardMock.mockResolvedValue(true);
     try {
-      mockWorkloads = [workload({ work_id: WORK_ID, title: command, state: "running" })];
+      mockWorkloads = [
+        workload({ work_id: WORK_ID, title: "Capture build output", command, state: "running" }),
+      ];
       render(<BackgroundWorkChip sessionId={SESSION_ID} />);
 
       fireEvent.click(screen.getByTestId(CHIP_TEST_ID));

@@ -313,7 +313,12 @@ function MobileWorkloadDetail({
         data-testid="background-work-detail-scroll"
       >
         {workload.kind === "shell" ? (
-          <WorkloadCommandCopy command={workload.title} variant="mobile" />
+          <WorkloadCommandCopy
+            command={workload.command}
+            title={workload.title}
+            runId={workload.run_id}
+            variant="mobile"
+          />
         ) : (
           <div className="border-b border-border bg-background p-3">
             <p

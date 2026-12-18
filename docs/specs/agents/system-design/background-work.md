@@ -425,10 +425,10 @@ prefix, show the program and subcommand with the limit, as in
 `sprite exec (35s limit)`. Recognize a numeric duration with an optional unit
 and default to seconds. Render unrecognized titles with ellipsis where needed
 and use the localized kind for a blank title. Treat all provider text as data
-and use `WorkloadRunObservation.title` as the original value. The dock caps the
-saved title during hydration, then reads the owned session/store observation
-and synchronizes the display title through `api.setTitle` so overflow has the
-same label. The original title remains available for disclosure and copy.
+and treat `WorkloadRunObservation.title` as provider-supplied display metadata.
+Shell observations carry executable text separately in optional `command`;
+never derive it from `title`. The dock caps saved tabs, then syncs the observed
+label through `api.setTitle`.
 Use the existing session/work IDs, tab context actions, and panel activation.
 
 ### Command and output layout
@@ -439,13 +439,15 @@ in one desktop toolbar when space permits. Wrap groups on narrow panels.
 Keep read-only status tied to available job actions and output controls tied
 to readable output. The write-input form uses its existing dispatch path.
 
-A shell command preview occupies one line with visible Show and Copy actions.
-Show reveals the full original text in the detail scroll region. Bring the
-expanded text into view and wrap unbroken tokens with `overflow-wrap:anywhere`.
-The toolbar and disclosure action stay reachable while command and logs share
-one vertical scroller. Use `copyToClipboard` with the raw title and localized
-feedback. Preserve output search, tail following, and the per-view clear
-anchor. Fit the command and controls inside the panel width.
+Show and Copy appear beside a one-line shell command preview when `command` is
+present. Bind each command to the `run_id` that established it. Preserve it
+through same-run partial updates and clear it when a replacement run omits
+command evidence. API reads include the current run ID so clients cannot
+restore an earlier command. Show reveals that exact value in the detail
+scroller; Copy uses it verbatim with localized feedback. Wrap unbroken tokens with
+`overflow-wrap:anywhere`. Older rows without `command` show their title but
+hide command actions. Preserve output search, tail following, the per-view
+clear anchor, and the panel-width bound.
 
 ### Phone composition and focus
 

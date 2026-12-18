@@ -171,7 +171,7 @@ function WorkloadStatusActions({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="default"
             onClick={onInterrupt}
             className="h-7 cursor-pointer px-2 text-[11px]"
             data-testid="interrupt-workload-button"
@@ -184,7 +184,7 @@ function WorkloadStatusActions({
           <Button
             type="button"
             variant="destructive"
-            size="sm"
+            size="default"
             onClick={onStop}
             className="h-7 cursor-pointer px-2 text-[11px]"
             data-testid="stop-workload-button"
@@ -244,7 +244,7 @@ function WorkloadOutputControls({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="default"
           onClick={onToggleAutoScroll}
           className="h-auto min-h-6 max-w-full min-w-0 shrink cursor-pointer whitespace-normal break-words px-2 py-1 text-left text-[11px] leading-tight"
           data-testid="background-work-output-auto-scroll"
@@ -254,7 +254,7 @@ function WorkloadOutputControls({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="default"
           onClick={onClear}
           className="h-6 cursor-pointer text-[11px]"
           data-testid="background-work-output-clear"
@@ -284,7 +284,12 @@ function WorkloadOutputViewer({
       data-testid="background-work-detail-scroll"
     >
       {workload.kind === "shell" ? (
-        <WorkloadCommandCopy command={workload.title} variant="desktop" />
+        <WorkloadCommandCopy
+          command={workload.command}
+          title={workload.title}
+          runId={workload.run_id}
+          variant="desktop"
+        />
       ) : (
         <div className="border-b border-border bg-background p-3">
           <p
@@ -331,7 +336,7 @@ function WorkloadInputForm({
       />
       <Button
         type="submit"
-        size="sm"
+        size="default"
         className="h-7 shrink-0 cursor-pointer text-xs"
         disabled={isSending}
       >

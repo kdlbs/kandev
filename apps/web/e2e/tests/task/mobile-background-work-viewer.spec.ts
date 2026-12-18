@@ -29,6 +29,7 @@ async function seedWorkloads(
   rows: Array<{
     work_id: string;
     title?: string;
+    command?: string;
     kind?: string;
     state: string;
     exit_code?: number;
@@ -42,6 +43,7 @@ async function seedWorkloads(
       run_id: row.work_id,
       kind: row.kind ?? "shell",
       title: row.title ?? row.work_id,
+      command: row.command,
       state: row.state,
       exit_code: row.exit_code,
       revision: 10,
@@ -85,7 +87,12 @@ test.describe("Background work viewer on a phone", () => {
       apiClient,
       sessionId,
       [
-        { work_id: UNKNOWN_ID, title: PHONE_COPY_COMMAND, state: "unknown" },
+        {
+          work_id: UNKNOWN_ID,
+          title: "Capture build output",
+          command: PHONE_COPY_COMMAND,
+          state: "unknown",
+        },
         { work_id: COMPLETED_ID, title: "Finished job", state: "completed", exit_code: 0 },
       ],
       ws,
@@ -444,5 +451,96 @@ test.describe("Background work viewer on a phone", () => {
     await expect(chip).toHaveCount(0);
     await expect(editor).toHaveText("draft survives summary dismissal");
     await expect(editor).toBeFocused();
+  });
+
+  test("a successor command starts without previous phone copy feedback", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone successor command controls",
+      seedData.agentProfileId,
+      {
+        description: "phone successor command controls",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    const ws = watchWs(testPage);
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const sessionId = await firstSessionId(apiClient, task.id);
+    const firstCommand = "  printf '%s' 'first phone inventory'  ";
+    const successorCommand = "  printf '%s' 'successor phone inventory'  ";
+    const workId = "phone-command-state";
+
+    const firstEvent = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: workId,
+      run_id: "phone-command-first-run",
+      kind: "shell",
+      state: "running",
+      title: "First phone inventory",
+      command: firstCommand,
+      revision: 1,
+    });
+    await firstEvent;
+    await testPage.getByTestId("background-work-chip").tap();
+    const summary = testPage.getByTestId("background-work-summary-list");
+    await summary.getByTestId(`background-work-open-button-${workId}`).tap();
+    const detail = testPage.getByTestId("background-work-drawer-detail");
+    await testPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copy = detail.getByRole("button", { name: "Copy command" });
+    await copy.tap();
+    await expect
+      .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
+      .toBe(firstCommand);
+    await expect(detail.getByRole("status")).toHaveText("Command copied");
+
+    const commandlessEvent = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: workId,
+      run_id: "phone-command-successor-run",
+      kind: "shell",
+      state: "running",
+      title: "Successor without command",
+      revision: 2,
+    });
+    await commandlessEvent;
+    await expect(detail.getByTestId("background-work-detail-title")).toHaveText(
+      "Successor without command",
+    );
+    await expect(copy).toHaveCount(0);
+    await expect(detail.getByRole("status")).toHaveCount(0);
+
+    const successorEvent = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: workId,
+      run_id: "phone-command-successor-run",
+      kind: "shell",
+      state: "running",
+      title: "Successor command ready",
+      command: successorCommand,
+      revision: 3,
+    });
+    await successorEvent;
+    await expect(detail.getByTestId("background-work-detail-command")).toHaveText(successorCommand);
+    await expect(copy).toBeVisible();
+    await expect(detail.getByRole("status")).toHaveCount(0);
+    await prCapture.screenshot("mobile-background-work-successor-command-before-copy", {
+      caption: "A successor run starts with its own command and no prior copy feedback",
+    });
+
+    await copy.tap();
+    await expect
+      .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
+      .toBe(successorCommand);
+    await expect(detail.getByRole("status")).toHaveText("Command copied");
   });
 });

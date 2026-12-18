@@ -1,35 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IconCopy } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 
 type WorkloadCommandCopyProps = {
-  command: string;
+  command?: string;
+  title: string;
+  runId?: string;
   variant: "desktop" | "mobile";
 };
 
-export function WorkloadCommandCopy({ command, variant }: WorkloadCommandCopyProps) {
+type CommandViewProps = {
+  command: string;
+  copyButton: ReactNode;
+  feedback: ReactNode;
+  commandLabel: string;
+};
+
+export function WorkloadCommandCopy(props: WorkloadCommandCopyProps) {
+  const identity = JSON.stringify([props.runId ?? null, props.command ?? null]);
+  return <WorkloadCommandCopyContent key={identity} {...props} />;
+}
+
+function WorkloadCommandCopyContent({ command, title, variant }: WorkloadCommandCopyProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<"copied" | "failed" | null>(null);
-  const isMobile = variant === "mobile";
+
+  if (!command) return <LegacyWorkloadTitle title={title} />;
 
   const copyCommand = async () => {
     setCopyFeedback((await copyToClipboard(command)) ? "copied" : "failed");
   };
-
   const copyButton = (
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size="default"
       onClick={() => void copyCommand()}
       aria-label={t("task:copyCommand")}
       className={
-        isMobile
+        variant === "mobile"
           ? "h-11 shrink-0 cursor-pointer px-3 text-xs"
           : "h-7 shrink-0 cursor-pointer px-2 text-[11px]"
       }
@@ -39,41 +53,85 @@ export function WorkloadCommandCopy({ command, variant }: WorkloadCommandCopyPro
       {t("task:copyCommand")}
     </Button>
   );
-
   const feedback = copyFeedback && (
     <span role="status" className="text-[11px] text-muted-foreground">
       {copyFeedback === "copied" ? t("task:commandCopied") : t("task:commandCopyFailed")}
     </span>
   );
+  const viewProps = {
+    command,
+    copyButton,
+    feedback,
+    commandLabel: t("task:commandLabel"),
+  };
 
-  if (isMobile) {
-    return (
-      <div className="border-b border-border bg-background p-3">
-        <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-muted-foreground">
-            {t("task:commandLabel")}
-          </span>
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {feedback}
-            {copyButton}
-          </div>
+  return variant === "mobile" ? (
+    <MobileCommandView {...viewProps} />
+  ) : (
+    <DesktopCommandView
+      {...viewProps}
+      expanded={expanded}
+      onToggle={() => setExpanded((current) => !current)}
+      showLabel={t("task:showCommand")}
+      hideLabel={t("task:hideCommand")}
+    />
+  );
+}
+
+function LegacyWorkloadTitle({ title }: { title: string }) {
+  return (
+    <div className="border-b border-border bg-background p-3">
+      <p
+        className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
+        data-testid="background-work-detail-title"
+      >
+        {title}
+      </p>
+    </div>
+  );
+}
+
+function MobileCommandView({ command, copyButton, feedback, commandLabel }: CommandViewProps) {
+  return (
+    <div className="border-b border-border bg-background p-3">
+      <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-medium text-muted-foreground">{commandLabel}</span>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {feedback}
+          {copyButton}
         </div>
-        <pre
-          className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
-          data-testid="background-work-detail-command"
-        >
-          {command}
-        </pre>
       </div>
-    );
-  }
+      <pre
+        className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
+        data-testid="background-work-detail-command"
+      >
+        {command}
+      </pre>
+    </div>
+  );
+}
 
+function DesktopCommandView({
+  command,
+  copyButton,
+  feedback,
+  commandLabel,
+  expanded,
+  onToggle,
+  showLabel,
+  hideLabel,
+}: CommandViewProps & {
+  expanded: boolean;
+  onToggle: () => void;
+  showLabel: string;
+  hideLabel: string;
+}) {
   return (
     <div className="border-b border-border bg-background p-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {expanded ? (
           <span className="min-w-0 flex-1 text-[11px] font-medium text-muted-foreground">
-            {t("task:commandLabel")}
+            {commandLabel}
           </span>
         ) : (
           <p
@@ -89,13 +147,13 @@ export function WorkloadCommandCopy({ command, variant }: WorkloadCommandCopyPro
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            onClick={() => setExpanded(!expanded)}
+            size="default"
+            onClick={onToggle}
             aria-expanded={expanded}
             className="h-7 shrink-0 cursor-pointer px-2 text-[11px]"
             data-testid="background-work-command-toggle"
           >
-            {expanded ? t("task:hideCommand") : t("task:showCommand")}
+            {expanded ? hideLabel : showLabel}
           </Button>
           {copyButton}
         </div>

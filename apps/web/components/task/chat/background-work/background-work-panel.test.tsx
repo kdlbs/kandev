@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
 
 const COPY_COMMAND_LABEL = "Copy command";
+const SHOW_COMMAND_LABEL = "Show command";
+const HIDE_COMMAND_LABEL = "Hide command";
+const BUILD_RELEASE_TITLE = "Build release artifacts";
 const copyToClipboardMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: copyToClipboardMock }));
 
@@ -211,7 +214,8 @@ describe("BackgroundWorkPanel restored tabs", () => {
 
   it("updates a restored raw-command tab title while preserving the original detail command", async () => {
     const rawTitle = "timeout 35 sprite exec -- bash -lc 'echo original command'";
-    mockWorkloads = [workload({ title: rawTitle })];
+    const command = "timeout 35 sprite exec -- bash -lc 'echo exact executable command'";
+    mockWorkloads = [workload({ title: rawTitle, command })];
     getDockviewPanel.mockReturnValue({
       title: rawTitle,
       api: { setTitle: setDockviewPanelTitle },
@@ -227,7 +231,7 @@ describe("BackgroundWorkPanel restored tabs", () => {
     await waitFor(() =>
       expect(setDockviewPanelTitle).toHaveBeenCalledWith("sprite exec (35s limit)"),
     );
-    expect(screen.getByTestId("background-work-detail-command-preview").textContent).toBe(rawTitle);
+    expect(screen.getByTestId("background-work-detail-command-preview").textContent).toBe(command);
   });
 });
 
@@ -338,36 +342,80 @@ describe("BackgroundWorkPanel command controls", () => {
   it("previews, expands, and copies the original shell command", async () => {
     const command = '  npm run build --watch --filter="long-package"\necho done  ';
     copyToClipboardMock.mockResolvedValue(true);
-    mockWorkloads = [workload({ title: command, state: "running" })];
+    mockWorkloads = [workload({ title: BUILD_RELEASE_TITLE, command, state: "running" })];
     render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
 
     const commandPreview = screen.getByTestId("background-work-detail-command-preview");
     expect(commandPreview.textContent).toBe(command);
     expect(commandPreview.className).toContain("truncate");
     expect(screen.getByTestId("background-work-detail-toolbar")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show command" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: SHOW_COMMAND_LABEL })).toBeTruthy();
     expect(screen.getByRole("button", { name: COPY_COMMAND_LABEL })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: COPY_COMMAND_LABEL }));
     await waitFor(() => expect(copyToClipboardMock).toHaveBeenNthCalledWith(1, command));
     expect((await screen.findByRole("status")).textContent).toBe("Command copied");
 
-    fireEvent.click(screen.getByRole("button", { name: "Show command" }));
+    fireEvent.click(screen.getByRole("button", { name: SHOW_COMMAND_LABEL }));
     const detailCommand = screen.getByTestId(DETAIL_COMMAND_TEST_ID);
     expect(detailCommand.textContent).toBe(command);
     expect(detailCommand.className).toContain("[overflow-wrap:anywhere]");
     const scroll = screen.getByTestId("background-work-detail-scroll");
     expect(scroll.contains(detailCommand)).toBe(true);
-    expect(screen.getByRole("button", { name: "Hide command" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: HIDE_COMMAND_LABEL })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: COPY_COMMAND_LABEL }));
     await waitFor(() => expect(copyToClipboardMock).toHaveBeenNthCalledWith(2, command));
   });
 
+  it("resets disclosure and ignores late copy feedback when a run changes", async () => {
+    const firstCommand = "npm run build --watch";
+    const nextCommand = "npm run verify";
+    let finishFirstCopy: ((copied: boolean) => void) | undefined;
+    copyToClipboardMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishFirstCopy = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(true);
+    mockWorkloads = [workload({ run_id: "run-first", command: firstCommand })];
+    const { rerender } = render(
+      <BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: SHOW_COMMAND_LABEL }));
+    expect(screen.getByRole("button", { name: HIDE_COMMAND_LABEL })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: COPY_COMMAND_LABEL }));
+    await waitFor(() => expect(copyToClipboardMock).toHaveBeenNthCalledWith(1, firstCommand));
+
+    mockWorkloads = [workload({ run_id: "run-next", title: "Replacement job" })];
+    rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button", { name: COPY_COMMAND_LABEL })).toBeNull();
+
+    mockWorkloads = [
+      workload({ run_id: "run-next", title: "Replacement job", command: nextCommand }),
+    ];
+    rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+    expect(screen.getByRole("button", { name: SHOW_COMMAND_LABEL })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: HIDE_COMMAND_LABEL })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    await act(async () => finishFirstCopy?.(true));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: COPY_COMMAND_LABEL }));
+    await waitFor(() => expect(copyToClipboardMock).toHaveBeenNthCalledWith(2, nextCommand));
+    expect((await screen.findByRole("status")).textContent).toBe("Command copied");
+  });
+
   it("reports copy failures and omits command controls for non-shell work", async () => {
     const command = "npm run check";
     copyToClipboardMock.mockResolvedValue(false);
-    mockWorkloads = [workload({ title: command, kind: "shell", state: "running" })];
+    mockWorkloads = [
+      workload({ title: "Run package checks", command, kind: "shell", state: "running" }),
+    ];
     const { rerender } = render(
       <BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />,
     );
@@ -378,7 +426,18 @@ describe("BackgroundWorkPanel command controls", () => {
     mockWorkloads = [workload({ title: "Review child result", kind: "subagent" })];
     rerender(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
     expect(screen.queryByRole("button", { name: COPY_COMMAND_LABEL })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Show command" })).toBeNull();
+    expect(screen.queryByRole("button", { name: SHOW_COMMAND_LABEL })).toBeNull();
+  });
+
+  it("does not offer to copy a legacy shell title without an exact command", () => {
+    mockWorkloads = [workload({ title: BUILD_RELEASE_TITLE, kind: "shell", state: "running" })];
+    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+
+    expect(screen.getByTestId("background-work-detail-title").textContent).toBe(
+      BUILD_RELEASE_TITLE,
+    );
+    expect(screen.queryByRole("button", { name: COPY_COMMAND_LABEL })).toBeNull();
+    expect(screen.queryByRole("button", { name: SHOW_COMMAND_LABEL })).toBeNull();
   });
 });
 

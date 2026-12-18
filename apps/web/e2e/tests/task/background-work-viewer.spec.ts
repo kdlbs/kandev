@@ -1,5 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
@@ -8,6 +8,10 @@ import { assertVerticalCentersAligned } from "../../helpers/layout-assertions";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { expectLiveJobSurvivesSnapshot } from "./background-work-snapshot.helpers";
+import {
+  measureCommandActions,
+  moveWorkloadPanelToRightDock,
+} from "./background-work-viewer-helpers";
 
 test("a live background job survives an older empty snapshot", async ({
   testPage,
@@ -29,6 +33,9 @@ const LONG_DETAIL_COMMAND =
 const RAW_COPY_COMMAND = '  printf "first line"\n  echo "last line"  ';
 const COMPACT_35_ID = "compact-timeout-35";
 const COMPACT_65_ID = "compact-timeout-65";
+const DISTINCT_BUILD_ID = "compact-timeout-build";
+const DISTINCT_TEST_ID = "compact-timeout-test";
+const FLAGGED_SUBCOMMAND_ID = "compact-timeout-flagged-subcommand";
 const NARROW_COPY_ID = "copy-feedback-narrow";
 
 async function openBackgroundWorkFromPanelMenu(page: import("@playwright/test").Page) {
@@ -43,6 +50,7 @@ async function seedWorkloads(
   rows: Array<{
     work_id: string;
     title?: string;
+    command?: string;
     kind?: string;
     state: string;
     exit_code?: number;
@@ -57,6 +65,7 @@ async function seedWorkloads(
       run_id: row.work_id,
       kind: row.kind ?? "shell",
       title: row.title ?? row.work_id,
+      command: row.command,
       state: row.state,
       exit_code: row.exit_code,
       output: row.output,
@@ -66,65 +75,33 @@ async function seedWorkloads(
   }
 }
 
-async function moveWorkloadPanelToRightDock(page: Page, panelId: string, workId: string) {
-  await page.evaluate((id) => {
-    type Panel = {
-      group: unknown;
-      api: { moveTo(options: { group: unknown; position: "center" }): void };
-    };
-    type DockApi = {
-      getPanel(id: string): Panel | undefined;
-      addPanel(options: {
-        id: string;
-        component: string;
-        title: string;
-        position: { referencePanel: string; direction: "right" };
-      }): void;
-    };
-    const api = (window as Window & { __dockviewApi__?: DockApi }).__dockviewApi__;
-    if (!api?.getPanel(id)) throw new Error("The workload detail panel must be open");
-    if (!api.getPanel("files")) {
-      api.addPanel({
-        id: "files",
-        component: "files",
-        title: "Files",
-        position: { referencePanel: id, direction: "right" },
-      });
-    }
-    const files = api.getPanel("files");
-    if (!files) throw new Error("The right split did not open");
-    api.getPanel(id)!.api.moveTo({ group: files.group, position: "center" });
-  }, panelId);
-
-  await page.locator(`.dv-tab:has([data-workload-id="${workId}"])`).click();
-}
-
-async function measureCommandActions(detail: Locator) {
+async function measureOutputActions(detail: Locator) {
   return detail.evaluate((panel) => {
     const scroll = panel.querySelector<HTMLElement>(
       '[data-testid="background-work-detail-scroll"]',
     )!;
-    const show = panel.querySelector<HTMLElement>(
-      '[data-testid="background-work-command-toggle"]',
+    const autoScroll = panel.querySelector<HTMLElement>(
+      '[data-testid="background-work-output-auto-scroll"]',
     )!;
-    const copy = panel.querySelector<HTMLElement>('[data-testid="background-work-copy-command"]')!;
+    const clear = panel.querySelector<HTMLElement>('[data-testid="background-work-output-clear"]')!;
     const pane = scroll.getBoundingClientRect();
     const describe = (element: HTMLElement) => {
       const box = element.getBoundingClientRect();
       const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return {
+        left: box.left,
         right: box.right,
+        height: box.height,
         center: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
         centerReceivesPointer: target !== null && element.contains(target),
       };
     };
 
     return {
+      left: pane.left,
       right: pane.right,
-      innerWidth: scroll.clientWidth,
-      contentWidth: scroll.scrollWidth,
-      show: describe(show),
-      copy: describe(copy),
+      autoScroll: describe(autoScroll),
+      clear: describe(clear),
     };
   });
 }
@@ -361,6 +338,21 @@ test.describe("Background work viewer", () => {
           title: "timeout 65s sprite exec -- bash -lc 'echo second job'",
           state: "running",
         },
+        {
+          work_id: DISTINCT_BUILD_ID,
+          title: "timeout 60 npm run build",
+          state: "running",
+        },
+        {
+          work_id: DISTINCT_TEST_ID,
+          title: "timeout 60 npm run test",
+          state: "running",
+        },
+        {
+          work_id: FLAGGED_SUBCOMMAND_ID,
+          title: "timeout 30 git -C /repo status",
+          state: "running",
+        },
       ],
       ws,
     );
@@ -379,6 +371,42 @@ test.describe("Background work viewer", () => {
     await openRunningJob(COMPACT_35_ID);
     await openRunningJob(COMPACT_65_ID);
     await openRunningJob(COMPACT_35_ID);
+
+    await openRunningJob(DISTINCT_BUILD_ID);
+    await openRunningJob(DISTINCT_TEST_ID);
+    const buildTab = testPage.locator(`.dv-tab:has([data-workload-id="${DISTINCT_BUILD_ID}"])`);
+    const testTab = testPage.locator(`.dv-tab:has([data-workload-id="${DISTINCT_TEST_ID}"])`);
+    await expect(buildTab.locator(".dv-default-tab-content")).toHaveText(
+      "npm run build (60s limit)",
+    );
+    await expect(testTab.locator(".dv-default-tab-content")).toHaveText("npm run test (60s limit)");
+    await openRunningJob(FLAGGED_SUBCOMMAND_ID);
+    const flaggedTab = testPage.locator(
+      `.dv-tab:has([data-workload-id="${FLAGGED_SUBCOMMAND_ID}"])`,
+    );
+    await expect(flaggedTab.locator(".dv-default-tab-content")).toHaveText(
+      "git /repo status (30s limit)",
+    );
+    const flaggedTabBox = await flaggedTab.boundingBox();
+    expect(flaggedTabBox).not.toBeNull();
+    expect(flaggedTabBox!.width).toBeLessThanOrEqual(180);
+    await prCapture.screenshot("background-work-same-timeout-tab-labels", {
+      caption: "Same-timeout commands and a leading flag retain distinct compact tab names",
+    });
+    await flaggedTab.hover();
+    await flaggedTab.locator(".dv-default-tab-action").click();
+    const [buildTabBox, testTabBox] = await Promise.all([
+      buildTab.boundingBox(),
+      testTab.boundingBox(),
+    ]);
+    expect(buildTabBox).not.toBeNull();
+    expect(testTabBox).not.toBeNull();
+    expect(buildTabBox!.width).toBeLessThanOrEqual(180);
+    expect(testTabBox!.width).toBeLessThanOrEqual(180);
+    await buildTab.hover();
+    await buildTab.locator(".dv-default-tab-action").click();
+    await testTab.hover();
+    await testTab.locator(".dv-default-tab-action").click();
 
     const tab35 = testPage.locator(`.dv-tab:has([data-workload-id="${COMPACT_35_ID}"])`);
     const tab65 = testPage.locator(`.dv-tab:has([data-workload-id="${COMPACT_65_ID}"])`);
@@ -623,7 +651,12 @@ test.describe("Background work viewer", () => {
       apiClient,
       sessionId,
       [
-        { work_id: UNKNOWN_ID, title: LONG_COMMAND, state: "unknown" },
+        {
+          work_id: UNKNOWN_ID,
+          title: "Capture build output",
+          command: LONG_COMMAND,
+          state: "unknown",
+        },
         { work_id: COMPLETED_ID, title: "Finished job", state: "completed", exit_code: 0 },
       ],
       ws,
@@ -756,7 +789,8 @@ test.describe("Background work viewer", () => {
       work_id: UNKNOWN_ID,
       run_id: UNKNOWN_ID,
       kind: "shell",
-      title: LONG_DETAIL_COMMAND,
+      title: "Inspect the full build command",
+      command: LONG_DETAIL_COMMAND,
       state: "unknown",
       output: "OUTPUT-END-MARKER",
       capabilities: {
@@ -896,7 +930,8 @@ test.describe("Background work viewer", () => {
       work_id: UNKNOWN_ID,
       run_id: UNKNOWN_ID,
       kind: "shell",
-      title: RAW_COPY_COMMAND,
+      title: "Capture build output",
+      command: RAW_COPY_COMMAND,
       state: "unknown",
       revision: 10,
     });
@@ -922,6 +957,7 @@ test.describe("Background work viewer", () => {
     });
 
     await detail.getByRole("button", { name: "Show command" }).click();
+    await testPage.evaluate(async () => navigator.clipboard.writeText(""));
     expect(
       await testPage
         .getByTestId("background-work-detail-command")
@@ -964,7 +1000,8 @@ test.describe("Background work viewer", () => {
       work_id: NARROW_COPY_ID,
       run_id: NARROW_COPY_ID,
       kind: "shell",
-      title: RAW_COPY_COMMAND,
+      title: "Capture build output",
+      command: RAW_COPY_COMMAND,
       state: "running",
       output: "ready for inspection",
       capabilities: {
@@ -1014,6 +1051,133 @@ test.describe("Background work viewer", () => {
       .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
       .toBe(RAW_COPY_COMMAND);
     await testPage.mouse.click(after.show.center.x, after.show.center.y);
+    await expect(detail.getByTestId("background-work-detail-command")).toContainText("last line");
+  });
+
+  test("keeps command actions touch-sized in a coarse-pointer desktop dock", async ({
+    apiClient,
+    seedData,
+    coarseDesktopTestPage: page,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Coarse desktop background command",
+      seedData.agentProfileId,
+      {
+        description: "use command actions on a coarse desktop pointer",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    const ws = watchWs(page);
+    await page.goto(`/t/${task.id}`);
+    const session = new SessionPage(page);
+    await session.waitForLoad();
+    await session.waitForDockviewReady();
+    const sessionId = await firstSessionId(apiClient, task.id);
+    const workloadUpdate = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: "coarse-pointer-copy",
+      run_id: "coarse-pointer-copy",
+      kind: "shell",
+      title: "Capture build output",
+      command: RAW_COPY_COMMAND,
+      state: "running",
+      output: "ready for touch inspection",
+      capabilities: {
+        discovery: "snapshot",
+        output: "stream",
+        transcript: false,
+        parentage: false,
+        reasoning_summary: false,
+        attributable_usage: false,
+      },
+      revision: 10,
+    });
+    await workloadUpdate;
+
+    await openBackgroundWorkFromPanelMenu(page);
+    await page.getByTestId("background-workload-title-coarse-pointer-copy").click();
+    const detail = page.getByTestId("background-work-detail-coarse-pointer-copy");
+    await expect(detail).toBeVisible();
+    await moveWorkloadPanelToRightDock(
+      page,
+      `background-work:${sessionId}:coarse-pointer-copy`,
+      "coarse-pointer-copy",
+    );
+    expect(await resizeColumnViaSplitview(page, "right", 180)).toBe(180);
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+    const autoScroll = detail.getByTestId("background-work-output-auto-scroll");
+    const clear = detail.getByTestId("background-work-output-clear");
+    await expect(clear).toHaveText("Clear view");
+    const outputActions = await measureOutputActions(detail);
+    for (const action of [outputActions.autoScroll, outputActions.clear]) {
+      expect(action.height).toBeGreaterThanOrEqual(44);
+      expect(action.left).toBeGreaterThanOrEqual(outputActions.left - 1);
+      expect(action.right).toBeLessThanOrEqual(outputActions.right + 1);
+      expect(action.centerReceivesPointer).toBe(true);
+    }
+    await page.touchscreen.tap(
+      outputActions.autoScroll.center.x,
+      outputActions.autoScroll.center.y,
+    );
+    await expect(autoScroll).toHaveText("Auto-scroll: off");
+    const autoScrollOff = await measureOutputActions(detail);
+    expect(autoScrollOff.autoScroll.height).toBeGreaterThanOrEqual(44);
+    expect(autoScrollOff.autoScroll.right).toBeLessThanOrEqual(autoScrollOff.right + 1);
+    expect(autoScrollOff.autoScroll.centerReceivesPointer).toBe(true);
+    await page.touchscreen.tap(
+      autoScrollOff.autoScroll.center.x,
+      autoScrollOff.autoScroll.center.y,
+    );
+    await expect(autoScroll).toHaveText("Auto-scroll: on");
+    const beforeClear = await measureOutputActions(detail);
+    expect(beforeClear.clear.height).toBeGreaterThanOrEqual(44);
+    expect(beforeClear.clear.centerReceivesPointer).toBe(true);
+    await page.touchscreen.tap(beforeClear.clear.center.x, beforeClear.clear.center.y);
+    await expect(detail.getByText("ready for touch inspection", { exact: true })).toHaveCount(0);
+
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copy = detail.getByTestId("background-work-copy-command");
+    const initial = await measureCommandActions(detail);
+    expect(initial.copy.height).toBeGreaterThanOrEqual(44);
+    expect(initial.show.height).toBeGreaterThanOrEqual(44);
+    expect(initial.copy.centerReceivesPointer).toBe(true);
+    expect(initial.show.centerReceivesPointer).toBe(true);
+    const copyBounds = await copy.boundingBox();
+    expect(copyBounds).not.toBeNull();
+    await page.touchscreen.tap(
+      copyBounds!.x + copyBounds!.width / 2,
+      copyBounds!.y + copyBounds!.height / 2,
+    );
+    await expect(detail.getByRole("status")).toHaveText("Command copied");
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(RAW_COPY_COMMAND);
+
+    const afterFeedback = await measureCommandActions(detail);
+    expect(afterFeedback.copy.height).toBeGreaterThanOrEqual(44);
+    expect(afterFeedback.show.height).toBeGreaterThanOrEqual(44);
+    expect(afterFeedback.copy.right).toBeLessThanOrEqual(afterFeedback.right + 1);
+    expect(afterFeedback.show.right).toBeLessThanOrEqual(afterFeedback.right + 1);
+    expect(afterFeedback.copy.centerReceivesPointer).toBe(true);
+    expect(afterFeedback.show.centerReceivesPointer).toBe(true);
+    await prCapture.screenshot("background-work-coarse-pointer-copy-feedback", {
+      caption: "Copy and Show remain touch-sized and contained in a 180px desktop dock",
+      page,
+    });
+
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.touchscreen.tap(afterFeedback.copy.center.x, afterFeedback.copy.center.y);
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(RAW_COPY_COMMAND);
+    await page.touchscreen.tap(afterFeedback.show.center.x, afterFeedback.show.center.y);
     await expect(detail.getByTestId("background-work-detail-command")).toContainText("last line");
   });
 });

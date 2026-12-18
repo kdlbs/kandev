@@ -87,7 +87,7 @@ background-liveness requirements remain authoritative in their own scope.
 - **AC-AGENTS-BACKGROUND-WORK-005.8:** Workload updates shall refresh chip and tab state while preserving selection, search, open detail, and the composer draft. The summary shall dismiss when its last running job leaves and restore focus to a stable chat control if the chip disappears.
 - **AC-AGENTS-BACKGROUND-WORK-005.9:** In managed sessions, the desktop panel menu and phone Views menu shall open the overview independently of the chip. After loading, select Active if running or waiting work exists and History otherwise.
 - **AC-AGENTS-BACKGROUND-WORK-005.10:** The desktop overview shall use its dock tab for the title. The entire job row shall open detail by pointer, touch, or keyboard and disclose empty or unavailable output.
-- **AC-AGENTS-BACKGROUND-WORK-005.11:** Shell details shall offer verbatim command copy. Desktop shall start with a one-line command preview and let users expand it. Phone shall display the full wrapped command.
+- **AC-AGENTS-BACKGROUND-WORK-005.11:** Shell details shall offer verbatim command copy. Desktop shall start with a one-line command preview and let users expand it. Phone shall display the full wrapped command. A command shall remain associated with the invocation that established it; a replacement run without command evidence shall not inherit a prior run's command.
 
 ### REQ-AGENTS-BACKGROUND-WORK-006: Delivery and compatibility evidence
 
