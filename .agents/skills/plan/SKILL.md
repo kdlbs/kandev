@@ -30,6 +30,10 @@ synchronized implementation record: reconcile every affected task scope, E2E
 scenario matrix, status, and exact final verification results/counts before
 completion.
 
+For expensive checks on a shared host, follow the
+[CI ownership and permission rules](../feature-workflow/references/ci.md).
+Confirm coverage before deferring a check. Keep focused checks local.
+
 ## Outputs
 
 Create:

@@ -472,7 +472,7 @@ const journeys = [
       "tests/session/mobile-repeated-native-resume.spec.ts",
     ],
     pattern:
-      "Cancel persists Auto-run OFF|keeps mobile creation|keeps the composer focused|resolves matching duplicate fences",
+      "Cancel persists Auto-run OFF|keeps mobile creation|sends with the keyboard open|resolves matching duplicate fences",
   },
 ];
 

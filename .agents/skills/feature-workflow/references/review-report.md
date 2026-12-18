@@ -4,20 +4,41 @@ Use for assigned review and delivery of a complete versioned package. Keep
 the report and raw files in a private directory under
 `~/.cache/kdev-control/runs/`. Keep the reviewed files read-only.
 Replace the example package, baseline and report path with the assigned ones.
+Create a private directory per review. Run this implementation check once.
 
 ```bash
 python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --json
-python3 scripts/review-handoff.py docs/plans/verification-handoffs --base origin/main --report ~/.cache/kdev-control/runs/example/review.json --json
 ```
 
-Record the first command's identity before checking the candidate. A changed
+Reuse the full implementation check from Review entry when it still matches
+the candidate. Record its identity before checking the candidate. A changed
 identity needs fresh review. For every returned order and scenario, include
 the exact surface keys in layouts. Use an empty object for nonvisual work.
 Run a separate adversarial probe and name the changed action, input or
 observation. Use optional `input` text on both the scenario and probe when
 varying the data. Use a distinct reviewer artifact for each proof and capture,
-with its actual SHA-256. Use distinct visible synthetic data for each
-state so the captures can be distinguished.
+with its actual SHA-256.
+
+For a deterministic state, capture directly from the independently driven
+Playwright page using a fixed viewport. From a repository-root Node module,
+pass the implementation handoff identity and exact order, scenario and
+surface identifiers.
+
+```js
+import { reviewCapture } from "./scripts/review-capture.mjs";
+const capture = await reviewCapture(page, {
+  identity, order: "01-draft", scenario: "cancel", surface: "phone/overlay",
+});
+```
+
+Use the returned object as the layout's `capture`. Keep both files. The
+receipt binds a fresh run directory, browser, viewport and PNG digest to
+that candidate and state. Only the matching implementation layout may
+have identical pixels. Plain captures, other reviewer artifacts and the
+adversarial probe still require distinct hashes. Never manufacture a
+receipt from a saved file. The validator checks consistency. The reviewer
+must still drive the interaction independently and inspect the image.
+
 If every scenario is delivery-gated, submit empty `orders` and independently
 probe a local prerequisite of a named deferred scenario with a different
 action. Keep the delivery obligation open. Delivery requires matching proof
@@ -31,11 +52,25 @@ implement- and review-gated scenario, required judgments and a distinct
 adversarial probe. Hosted, staging and device scenarios require matching
 `proof_kind`. Keep the complete approved JSON output, including
 `reviewed_attempt_counts`, `outstanding_delivery_obligations` and
-`reviewed_scenarios`, for delivery:
+`reviewed_scenarios`, for delivery. After writing the review input, run the approval command once.
 
 ```bash
-python3 scripts/review-handoff.py docs/plans/verification-handoffs --base origin/main --report ~/.cache/kdev-control/runs/example/review.json --json > ~/.cache/kdev-control/runs/example/approved-review.json
-python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase delivery --base origin/main --report ~/.cache/kdev-control/runs/example/approved-review.json --json
+python3 scripts/review-handoff.py docs/plans/verification-handoffs --base origin/main --report ~/.cache/kdev-control/runs/example/review.json --save-approval ~/.cache/kdev-control/runs/example/approved-review.json
+```
+
+Require exit zero and `action=approved`. The command saves the full report
+outside the checkout. The compact response includes the base, identity,
+report path, digest and remaining obligations. Send these with the verdict
+through the authorized private handoff. Keep the report available for
+delivery. A changed report needs a new filename. On a blocked run, inspect the
+returned errors together and send one correction request for the candidate.
+An earlier report cannot authorize a blocked candidate.
+
+The delivery owner runs the following check and compares the returned
+`reviewed_identity` and `review_report_digest` to the reviewer’s handoff.
+
+```bash
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase delivery --base origin/main --report ~/.cache/kdev-control/runs/example/approved-review.json --summary
 ```
 
 The delivery command revalidates the full approved report and reviewed inputs,
