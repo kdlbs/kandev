@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
@@ -35,6 +36,16 @@ func (s *Service) validateMoveEntryOptions(
 	if !options.HasSessionOverrides() {
 		return nil
 	}
+	return s.validateMoveSessionOverrides(ctx, task, recipientTask, targetStep, options, session)
+}
+
+// validateMoveSessionOverrides checks the session overrides of a move: an
+// Office task takes none, the profile override must be usable, and model,
+// option, and mode changes need a recipient that accepts them.
+func (s *Service) validateMoveSessionOverrides(
+	ctx context.Context, task, recipientTask *models.Task, targetStep *wfmodels.WorkflowStep,
+	options *workflowmove.EntryOptions, session *models.TaskSession,
+) error {
 	if task.IsFromOffice {
 		return fmt.Errorf("%w: Office tasks take their agent and settings from the assignee",
 			workflowmove.ErrEntryOptionsUnsupported)
@@ -42,6 +53,11 @@ func (s *Service) validateMoveEntryOptions(
 	if options.SessionMode != "" && session == nil {
 		return fmt.Errorf("%w: session_mode needs an existing agent session",
 			workflowmove.ErrEntryOptionsUnsupported)
+	}
+	if options.AgentProfileID != "" {
+		if err := s.ValidateMoveOverrideProfile(ctx, recipientTask, options.AgentProfileID); err != nil {
+			return err
+		}
 	}
 	recipientStep := workflowmove.OverlayStep(targetStep, options)
 	recipientPassthrough, err := s.moveRecipientPassthrough(ctx, recipientTask, recipientStep, options, session)
@@ -87,7 +103,7 @@ func (s *Service) moveRecipientPassthrough(
 	options *workflowmove.EntryOptions, session *models.TaskSession,
 ) (bool, error) {
 	if options.AgentProfileID != "" {
-		return s.moveOverrideProfilePassthrough(ctx, options.AgentProfileID)
+		return s.moveOverrideProfilePassthrough(ctx, task.WorkspaceID, options.AgentProfileID)
 	}
 	if resolver, ok := s.workflowMovePreflight.(MoveRecipientResolver); ok {
 		if passthrough, err := resolver.MoveRecipientPassthrough(ctx, task, session, step); err == nil {
@@ -95,7 +111,7 @@ func (s *Service) moveRecipientPassthrough(
 		}
 	}
 	if profileID := routedStepProfileID(task, step); profileID != "" {
-		if passthrough, err := s.moveOverrideProfilePassthrough(ctx, profileID); err == nil {
+		if passthrough, err := s.moveOverrideProfilePassthrough(ctx, task.WorkspaceID, profileID); err == nil {
 			return passthrough, nil
 		}
 	}
@@ -118,18 +134,57 @@ func routedStepProfileID(task *models.Task, step *wfmodels.WorkflowStep) string 
 
 // moveOverrideProfilePassthrough loads a recipient profile and reports
 // whether it runs as a CLI passthrough session.
-func (s *Service) moveOverrideProfilePassthrough(ctx context.Context, profileID string) (bool, error) {
+func (s *Service) moveOverrideProfilePassthrough(ctx context.Context, workspaceID, profileID string) (bool, error) {
+	profile, err := s.loadMoveProfile(ctx, workspaceID, profileID)
+	if err != nil {
+		return false, err
+	}
+	return profile.CLIPassthrough, nil
+}
+
+// ValidateMoveOverrideProfile checks a one-off agent profile override the
+// way a workflow change checks a replacement profile: the profile must be
+// enabled, global or in the task's workspace, and able to run on the task's
+// launch executor.
+func (s *Service) ValidateMoveOverrideProfile(ctx context.Context, task *models.Task, profileID string) error {
+	profile, err := s.loadMoveProfile(ctx, task.WorkspaceID, profileID)
+	if err != nil {
+		return err
+	}
+	if s.agentProfileExecutorValidator == nil || s.executors == nil {
+		return nil
+	}
+	executor, executorProfile, err := s.workflowChangeExecutor(ctx, task)
+	if err != nil {
+		return fmt.Errorf("%w: %v", workflowmove.ErrEntryProfileUnavailable, err)
+	}
+	ctx, err = s.authorizeWorkflowChangeExecutor(ctx, executor, executorProfile)
+	if err != nil {
+		return fmt.Errorf("%w: %v", workflowmove.ErrEntryProfileUnavailable, err)
+	}
+	ctx = models.WithExecutorWorkspace(ctx, task.WorkspaceID)
+	if err := s.agentProfileExecutorValidator.ValidateAgentProfileForExecutor(ctx, profile, executor, executorProfile); err != nil {
+		return fmt.Errorf("%w: profile %q cannot run on the task's executor: %v",
+			workflowmove.ErrEntryProfileUnavailable, profileID, err)
+	}
+	return nil
+}
+
+// loadMoveProfile returns an enabled profile that is global or belongs to
+// workspaceID. A store failure other than a missing row is returned as is.
+func (s *Service) loadMoveProfile(ctx context.Context, workspaceID, profileID string) (*settingsmodels.AgentProfile, error) {
 	if s.agentProfiles == nil {
-		return false, workflowmove.ErrEntryProfileUnavailable
+		return nil, workflowmove.ErrEntryProfileUnavailable
 	}
 	profile, err := s.agentProfiles.GetAgentProfile(ctx, profileID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("look up move agent profile %q: %w", profileID, err)
+		return nil, fmt.Errorf("look up move agent profile %q: %w", profileID, err)
 	}
-	if err != nil || profile == nil || !profile.Enabled {
-		return false, workflowmove.ErrEntryProfileUnavailable
+	if err != nil || profile == nil || profile.DeletedAt != nil || !profile.Enabled ||
+		(profile.WorkspaceID != "" && profile.WorkspaceID != workspaceID) {
+		return nil, workflowmove.ErrEntryProfileUnavailable
 	}
-	return profile.CLIPassthrough, nil
+	return profile, nil
 }
 
 func entryOptionsConfigureSession(options *workflowmove.EntryOptions) bool {

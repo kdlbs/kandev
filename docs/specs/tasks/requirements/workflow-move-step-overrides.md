@@ -89,11 +89,14 @@ editing the workflow.
   persist after the move, like a session created by a fixed-profile step. Later
   steps shall route by their own settings.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.4:** An unknown or disabled
-  profile shall reject the move before the task changes. The destination
-  credential and executor preflight shall check the overridden profile. When
-  the task has no session and the entry will start one, the executor admission
-  and managed credential checks shall run for the task's launch executor
-  before the task changes.
+  profile, or one scoped to a workspace other than the task's, shall reject the
+  move before the task changes, and the move preview shall reject it the same
+  way. The overridden profile shall also be checked against the task's launch
+  executor before the task changes, as a workflow change checks a replacement
+  profile. The destination credential and executor preflight shall check the
+  overridden profile. When the task has no session and the entry will start
+  one, the executor admission and managed credential checks shall run for the
+  task's launch executor before the task changes.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-002.5:** If Kandev cannot prepare the
   overridden profile's session at entry, it shall not run the step on another
   profile. The previous session shall stay recoverable, matching
@@ -119,15 +122,16 @@ prompt runs.
   rule or the user changes them.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.4:** When a model or option cannot
   be applied, the step shall still enter. The session shall show the existing
-  session-configuration warning that names the setting. Kandev shall not roll
+  session-configuration warning that names the setting, including when the
+  step or session cannot be read before launch. Kandev shall not roll
   back the move or redeliver the prompt.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5:** Kandev shall reject `model`,
   `config_options`, and `session_mode` before the task changes when the
   recipient is a CLI passthrough session. Kandev shall reject every field in
   AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-001.1 except the existing three for an
   Office task, whose agent and settings come from its assignee. The recipient
-  follows routing: a step session target that names an existing session,
-  then the profile override, then the task's workflow agent replacement, then
+  follows routing: the profile override, then a step session target that
+  names an existing session, then the task's workflow agent replacement, then
   the step's own profile, then the current session. Kandev shall also reject
   `session_mode` when the task has no agent session, because a first start
   uses the profile's mode.
@@ -179,7 +183,11 @@ advance.
   when the deferred start launches. A deferred start shall use only the options
   of the move that was pending when it began, and a failed launch shall restore
   them unless a later move replaced them. A move whose entry starts no agent
-  shall cancel the deferred start when the task unblocks.
+  shall cancel the deferred start when the task unblocks, including when the
+  unblocked entry resumes through a pending WIP queue promotion. When a later
+  move commits after a deferred start began, that start shall neither return
+  the task to its earlier step nor create a session. It shall hand the start to
+  the current entry.
 
 ### REQ-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-005: Human-only surfaces
 
@@ -220,8 +228,10 @@ before they submit.
   recipient profile. The model, options, and mode show the recipient session's
   predicted settings after entry, including a model chosen earlier in the chat
   and the step's own session rule. Plan mode and Start agent show whether the
-  entry would turn plan mode on and send the step prompt. When the preview
-  cannot predict a value, the control shall show **Step default**.
+  entry would turn plan mode on and send the step prompt. When **Start agent**
+  is forced On for a task with no session, the profile and model show what
+  that start uses. When the preview cannot predict a value, the control shall
+  show **Step default**.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.2:** The model, agent-option, and
   mode choices shall come from the capability data of the agent that will
   receive the entry. That is the overridden profile when one is selected and
@@ -239,7 +249,9 @@ before they submit.
   values that differ from the displayed default. Choosing the default value
   shall send no override, including when another choice later changes the
   default to the chosen value. A form with no overrides selected shall submit the
-  same payload as today. The direct **Move here** and
+  same payload as today. A move requested before changed settings settle with
+  the preview, from any surface and whether or not the section is expanded,
+  shall wait and send the settled values. The direct **Move here** and
   next-step actions shall stay available without opening the form.
 - **AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.5:** On touch devices, the section
   shall open in the existing Drawer as one column, with 44-pixel touch targets

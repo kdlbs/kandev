@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
@@ -34,6 +34,7 @@ import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 import {
   EMPTY_STEP_SETTINGS,
   stepSettingsPayload,
+  stepSettingsReconcilePatch,
   stepSettingsSettled,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
@@ -43,6 +44,7 @@ import {
 } from "./workflow-move-preview-footer";
 import { WorkflowMovePreviewDisclosure } from "./workflow-move-preview";
 import { WorkflowMoveStepSettings } from "./workflow-move-step-settings";
+import { useSettled } from "./use-settled-value";
 
 export type WorkflowMoveOptionsDraft = {
   resetContext: boolean;
@@ -87,6 +89,31 @@ export function useWorkflowMoveOptionsForm() {
     patchDraft,
     resetDraft,
   };
+}
+
+/**
+ * Keeps drafted step settings relative to the preview's defaults in the
+ * draft's owner, so they settle even while the step settings section is
+ * collapsed or unmounted: it clears On/Off choices a default change made equal
+ * to the default, rebases model, options, and mode on new defaults, and drops
+ * a mode a first start cannot apply. Defaults never depend on their own
+ * control, so this settles.
+ */
+export function useWorkflowMoveDraftReconciliation(
+  draft: WorkflowMoveOptionsDraft,
+  patchDraft: (patch: Partial<WorkflowMoveOptionsDraft>) => void,
+  state: Pick<WorkflowMovePreviewState, "status" | "preview"> | undefined,
+) {
+  const settings = draft.stepSettings;
+  const defaults = useSettled(state?.preview?.defaults, state?.status !== "success");
+  const fresh = state?.status === "success" ? !state.preview?.source_session_id : undefined;
+  const sessionless = Boolean(useSettled(fresh, fresh === undefined));
+  const previewed = state !== undefined;
+  useEffect(() => {
+    if (!settings || !previewed) return;
+    const patch = stepSettingsReconcilePatch(settings, defaults, sessionless);
+    if (patch) patchDraft({ stepSettings: { ...settings, ...patch } });
+  }, [settings, previewed, defaults, sessionless, patchDraft]);
 }
 
 /** Task and predicted defaults that scope the one-off step settings. */
@@ -345,6 +372,7 @@ function WorkflowMoveOptionsFormBody({
   onCancel,
 }: WorkflowMoveOptionsFormBodyProps) {
   const entryOptions = workflowMoveOptionsPayload(draft);
+  useWorkflowMoveDraftReconciliation(draft, patchDraft, previewState);
   const { busy, submit, onKeyDown } = useWorkflowMoveSubmit(
     isMoving,
     async () => {

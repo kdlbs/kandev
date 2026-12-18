@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -23,12 +23,12 @@ import {
   STEP_DEFAULT_VALUE,
   ToggleField,
 } from "./workflow-move-step-settings-fields";
+import { useSettled } from "./use-settled-value";
 import {
   STEP_SETTINGS_RESET,
   stepSettingsChangesModel,
   stepSettingsOverrideCount,
   stepSettingsProfilePatch,
-  stepSettingsReconcilePatch,
   type WorkflowMoveStepSettingsDraft,
 } from "./workflow-move-step-settings-model";
 
@@ -61,7 +61,6 @@ export function WorkflowMoveStepSettings(props: StepSettingsProps) {
   const isOffice = useAppStore((s) => s.taskOverview.byId[props.taskId]?.isFromOffice === true);
   const defaults = useSettled(props.defaults, Boolean(props.pending));
   const sessionless = Boolean(useSettled(props.sessionless, props.sessionless === undefined));
-  useReconcileWithDefaults(props.settings, defaults, sessionless, props.onChange);
   if (isOffice) return null;
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid="workflow-move-step-settings">
@@ -133,33 +132,6 @@ function StepSettingsHeader({
       )}
     </div>
   );
-}
-
-/** Keeps the last settled value while the preview reloads or fails. */
-function useSettled<T>(value: T, pending: boolean): T {
-  const [settled, setSettled] = useState(value);
-  if (!pending && value !== settled) {
-    setSettled(value);
-  }
-  return pending ? settled : value;
-}
-
-/**
- * Keeps choices relative to the current defaults: clears On/Off choices a
- * default change made equal to the default, rebases model, options, and mode
- * on new defaults, and drops a mode a first start cannot apply. Defaults never
- * depend on their own control, so this settles.
- */
-function useReconcileWithDefaults(
-  settings: WorkflowMoveStepSettingsDraft,
-  defaults: WorkflowMovePreviewDefaults | undefined,
-  sessionless: boolean,
-  onChange: OnChange,
-) {
-  useEffect(() => {
-    const patch = stepSettingsReconcilePatch(settings, defaults, sessionless);
-    if (patch) onChange(patch);
-  }, [settings, defaults, sessionless, onChange]);
 }
 
 function StepSettingsFields({

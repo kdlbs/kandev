@@ -30,7 +30,7 @@ const { moveTaskMock, previewWorkflowMoveMock, appStoreState } = vi.hoisted(() =
     setActiveDocument: vi.fn(),
   },
 }));
-const mocks = vi.hoisted(() => ({ touchDrawer: false, forceMountDrawer: false }));
+const mocks = vi.hoisted(() => ({ touchDrawer: false, forceMountDrawer: false, draftReady: true }));
 
 function Passthrough({ children }: { children: ReactNode }) {
   return <>{children}</>;
@@ -69,7 +69,8 @@ vi.mock("./workflow-move-options", () => ({
   WorkflowMoveOptionsFields: () => null,
   workflowMoveOptionsPayload: () => undefined,
   workflowMoveStepSettingsContext: () => undefined,
-  workflowMoveDraftReady: () => true,
+  workflowMoveDraftReady: () => mocks.draftReady,
+  useWorkflowMoveDraftReconciliation: () => undefined,
 }));
 
 vi.mock("@/hooks/use-compact-task-chrome", () => ({
@@ -747,5 +748,30 @@ describe("WorkflowStepper fallback states", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Move here" })[0]);
 
     expect(onMoveStart).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("WorkflowStepper move readiness", () => {
+  afterEach(() => {
+    mocks.draftReady = true;
+  });
+
+  it("holds a full-stepper move until the step settings settle", async () => {
+    collapsedMock.mockReturnValue(false);
+    moveTaskMock.mockResolvedValue(undefined);
+    mocks.draftReady = false;
+    const { rerender } = render(
+      <WorkflowStepper steps={STEPS} currentStepId="b" taskId={TASK_ID} workflowId={WORKFLOW_ID} />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Move here" })[0]);
+    await act(async () => {});
+    expect(moveTaskMock).not.toHaveBeenCalled();
+
+    mocks.draftReady = true;
+    rerender(
+      <WorkflowStepper steps={STEPS} currentStepId="b" taskId={TASK_ID} workflowId={WORKFLOW_ID} />,
+    );
+    await waitFor(() => expect(moveTaskMock).toHaveBeenCalledTimes(1));
   });
 });

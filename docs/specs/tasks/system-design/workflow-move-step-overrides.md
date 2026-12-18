@@ -179,23 +179,24 @@ configuration snapshot.
 `resolveWorkflowSessionConfigTarget` returns the override target whenever
 `step.EntryOverride()` carries a model or options, so the existing on-enter and
 before-launch paths apply it. `applyWorkflowSessionConfigBeforeLaunchForStep`
-overlays the loaded step with the launch's `EntryOptions` first.
+overlays the loaded step with the launch's `EntryOptions` first. When it cannot
+read the step or the session and the move carries a model or options, it
+raises the session-configuration warning (`warnMoveSessionConfigUnavailable`).
 
 ## Validation
 
 All validation runs before the task changes.
 
-| Check                                                                     | Owner                                                                                                                                                                                                                                                                                                                                       | Error                                                                                                                                                          |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any `HumanOnlyFields()` on `move_task_kandev`                             | `mcp/handlers/config_task_handlers.go`, after normalization                                                                                                                                                                                                                                                                                 | New `move.ErrEntryOptionsHumanOnly`, with a validation message listing the fields                                                                              |
-| Effective auto-start or existing session                                  | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                                                                                                                     | Uses `move.ShouldAutoStartAgent(targetStep, entryOptions)`, so a skipped prompt without instructions counts as no start, and keeps `ErrEntryTargetUnavailable` |
-| `AgentProfileID` names an existing, enabled profile                       | `task/service.validateMoveEntryOptions`, through the service's `AgentProfileReader`                                                                                                                                                                                                                                                         | New `move.ErrEntryProfileUnavailable`                                                                                                                          |
-| Any session override on an Office task                                    | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                                                                                                                     | `ErrEntryOptionsUnsupported`                                                                                                                                   |
-| `model`, `config_options`, or `session_mode` with a passthrough recipient | `task/service.validateMoveEntryOptions`. A one-off profile decides first. Otherwise the orchestrator's `MoveRecipientPassthrough` routes the overlaid step like the entry: an explicit step session target uses that session; a completing step with no agent work, or a routed profile equal to the current session's under the reuse policy, keeps the current session; any other routed profile (fixed-step replacement, step profile, workflow default) starts a new session. A workspace-only prepared primary waiting for its start-when-unblocked launch counts as no session (`MoveEntryAwaitsFirstStart`), in validation and preview alike | `ErrEntryOptionsUnsupported`                                                                                                                                   |
-| `session_mode` on a task without an agent session                         | `task/service.validateMoveEntryOptions`                                                                                                                                                                                                                                                                                                     | `ErrEntryOptionsUnsupported`                                                                                                                                   |
-| Destination credentials, executor admission, and profile readiness        | The orchestrator `workflowMovePreflight`, called with `move.OverlayStep(targetStep, entryOptions)`. With no session, a step override, and an effective auto-start, it checks executor admission and managed git credentials for the task's launch executor from task metadata                                                               | The existing preflight error mapping                                                                                                                           |
+- Any `HumanOnlyFields()` on `move_task_kandev`. Owner: `mcp/handlers/config_task_handlers.go`, after normalization. Error: New `move.ErrEntryOptionsHumanOnly`, with a validation message listing the fields.
+- Effective auto-start or existing session. Owner: `task/service.validateMoveEntryOptions`. Error: Uses `move.ShouldAutoStartAgent(targetStep, entryOptions)`, so a skipped prompt without instructions counts as no start, and keeps `ErrEntryTargetUnavailable`.
+- `AgentProfileID` names an existing, enabled profile that is global or in the task's workspace and runs on the task's launch executor. Owner: `task/service.ValidateMoveOverrideProfile`, called by `validateMoveEntryOptions` and by the move preview handler. It loads the profile through the service's `AgentProfileReader`, resolves the executor with `workflowChangeExecutor`, authorizes it with `authorizeWorkflowChangeExecutor`, and runs `AgentProfileExecutorValidator`, as a workflow change does for a replacement profile. Without a validator or executor store, the executor check is skipped. Error: New `move.ErrEntryProfileUnavailable`; a store error other than a missing row is returned as is.
+- Any session override on an Office task. Owner: `task/service.validateMoveEntryOptions`. Error: `ErrEntryOptionsUnsupported`.
+- `model`, `config_options`, or `session_mode` with a passthrough recipient. Owner: `task/service.validateMoveEntryOptions`. A one-off profile decides first. Otherwise the orchestrator's `MoveRecipientPassthrough` routes the overlaid step like the entry: an explicit step session target uses that session; a completing step with no agent work, or a routed profile equal to the current session's under the reuse policy, keeps the current session; any other routed profile (fixed-step replacement, step profile, workflow default) starts a new session. A workspace-only prepared primary waiting for its start-when-unblocked launch counts as no session (`MoveEntryAwaitsFirstStart`), in validation and preview alike. Error: `ErrEntryOptionsUnsupported`.
+- `session_mode` on a task without an agent session. Owner: `task/service.validateMoveEntryOptions`. Error: `ErrEntryOptionsUnsupported`.
+- Destination credentials, executor admission, and profile readiness. Owner: The orchestrator `workflowMovePreflight`, called with `move.OverlayStep(targetStep, entryOptions)`. With no session, a step override, and an effective auto-start, it checks executor admission and managed git credentials for the task's launch executor from task metadata. Error: The existing preflight error mapping.
 
-Agent profiles are not workspace-scoped, so no workspace check applies.
+A workspace-scoped profile from another workspace is rejected like a missing
+one, so a move or preview never reveals or runs it.
 
 The HTTP and WebSocket handlers already pass `EntryOptions` unchanged and map
 these sentinels through `task/handlers/errors.go`. They only need tests.
@@ -249,10 +250,12 @@ The preview response gains `defaults` and `plan_mode`:
 }
 ```
 
-- `defaults.profile_id` comes from a pass without any session override.
+- `defaults.profile_id` comes from a pass that keeps only `auto_start`.
 - `defaults.model` and `defaults.plan_mode` come from a pass that keeps only
-  `agent_profile_id`. A control's default therefore reflects the chosen
-  profile but not its own override.
+  `agent_profile_id` and `auto_start`. A control's default therefore reflects
+  the chosen profile but not its own override. Keeping `auto_start` keeps a
+  forced first start eligible, so a task with no session still shows the
+  profile and model that start uses.
 - `defaults.auto_start` comes from a pass that keeps every session override
   except `auto_start`. Plan mode can turn an otherwise empty entry into a
   turn, so Start agent's default follows the other chosen settings.
@@ -275,7 +278,11 @@ The preview response gains `defaults` and `plan_mode`:
   when the step has no prompt and the move no instructions, the workflow has no
   prompt, the description fallback is spent (`HasUserPromptHistory`) or the
   task has no description, and neither plan mode nor config mode adds a
-  preamble. `resolveWorkflowMovePreviewPromptSources` reads these inputs.
+  preamble. `resolveWorkflowMovePreviewPromptSources` reads these inputs after
+  the recipient is routed. It reads prompt history only when the task has a
+  description, and only for the target and source sessions. A per-request
+  cache on `WorkflowMovePreviewRequest` serves every defaults pass, so a
+  preview reads each session's history at most once.
 - `defaults.auto_start.reason` is `session_switch` when the default is on but
   the destination has no `auto_start_agent` action, so only the session switch
   starts the agent. The frontend explains the default with that reason.
@@ -309,11 +316,27 @@ exists and the latest step transition is still the claimed one
 (`RestoreTaskDeferredEntry`), so a newer move wins and a task that left and
 re-entered the step does not revive the old move.
 
+The claim travels with the launch as a private
+`LaunchSessionRequest.deferredEntryClaim`. Before scheduling or creating a
+session, `startTask` checks that the task is still on the claimed step and
+that the latest step transition is the claimed one
+(`requireDeferredEntryCurrent`); a claimed start never calls
+`moveTaskToWorkflowStep`. A mismatch returns `ErrDeferredEntrySuperseded`.
+`launchDeferredTask` then restores the claim, which returns the launch keys
+but not the old marker, restores its lifecycle tokens, and hands the start to
+the current entry (`handOffSupersededDeferredStart`): a task without an
+active session, or with only a workspace-only prepared primary, re-enters its
+current step as a `task.moved` entry. A task the current entry already
+started keeps that session.
+
 When a blocked task unblocks, `consumeIdleWorkflowMove` runs before
 `launchDeferredTask`. A pending move whose entry stays idle
 (`move.EntryStaysIdle`: `auto_start` false, or a skipped prompt without
 instructions) consumes its marker and the deferred record, so the task does
-not start. A later optioned move on a task
+not start. When the unblocked entry resumes through a pending WIP queue
+promotion, `autoStartTaskForLoadedStep` applies the same cancellation to a
+start-when-unblocked record; a WIP-held start without that intent stays for a
+later eligible entry. A later optioned move on a task
 that still waits for a start-when-unblocked launch replaces the marker instead
 of returning `ErrMoveConflict`, and the task service accepts options for such a
 task without a session. On a move, an explicit `auto_start` decides whether the
@@ -336,7 +359,11 @@ step, and on launches it even on a step that normally waits.
   mode: it keeps only values that differ from the new defaults and records
   the new defaults as `modelBaseline`; without a baseline every drafted
   value counts as the user's own. `stepSettingsReconcilePatch` combines these
-  patches. Defaults never depend on their own control's value, so this
+  patches. The draft's owner applies them through
+  `useWorkflowMoveDraftReconciliation`: the shared form, the full stepper
+  popover, and the compact step disclosure. Reconciliation therefore runs
+  while the section is collapsed or unmounted, and every surface passes
+  `workflowMoveDraftReady` to `useWorkflowMoveSubmit`. Defaults never depend on their own control's value, so this
   settles after one pass. A Move click or shortcut while changed step
   settings wait for the preview or this reconciliation stays busy and submits
   the reconciled draft once `stepSettingsSettled` holds
@@ -401,6 +428,12 @@ step, and on launches it even on a step that normally waits.
 - Backend restart between move commit and entry: existing behavior applies.
   The direct-move marker is not re-overlaid at boot (ADR amendment
   2026-08-29), and a WIP-queued marker is honored at promotion.
+- A later move commits while a deferred start is launching: the start stops
+  before scheduling with `ErrDeferredEntrySuperseded`, leaves the task where
+  the later move put it, and hands the start to the current entry.
+- The step or session cannot be read before a launch that carries a move's
+  model or options: the agent starts on the profile's settings and the session
+  shows the session-configuration warning.
 - An old frontend sends no new fields: the behavior matches today.
 - A new frontend talks to an old backend: strict decoding rejects the unknown
   fields with a validation error rather than silently ignoring them.
@@ -415,6 +448,12 @@ step, and on launches it even on a step that normally waits.
   persistence after leaving the step.
 - Task service tests for the effective auto-start recipient rule. MCP handler
   tests for the human-only rejection. HTTP and WebSocket round-trip tests.
-- Preview tests for the overridden profile and model.
+- Preview tests for the overridden profile and model, the forced first-start
+  defaults, and one prompt-history read per recipient.
+- Task service and preview handler tests for workspace-scoped and
+  executor-incompatible override profiles.
+- Orchestrator tests for an idle move resumed through queue promotion and for
+  a move committed after a deferred start's claim, including leaving and
+  re-entering the step.
 - Vitest tests for the payload builder and the step-settings section. A
   Playwright scenario on desktop and on mobile.

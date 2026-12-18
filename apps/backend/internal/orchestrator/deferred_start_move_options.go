@@ -2,8 +2,12 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/events"
 
 	"github.com/kandev/kandev/internal/task/models"
 	workflowmove "github.com/kandev/kandev/internal/workflow/move"
@@ -96,4 +100,61 @@ func (s *Service) cancelDeferredStartForIdleMove(ctx context.Context, task *mode
 	if !claimed {
 		s.clearWorkflowMovePending(ctx, task)
 	}
+}
+
+// ErrDeferredEntrySuperseded reports a deferred start whose claimed step entry
+// is no longer the task's latest one because a later move committed.
+var ErrDeferredEntrySuperseded = errors.New("deferred start superseded by a later workflow entry")
+
+// requireDeferredEntryCurrent checks that the task is still on the claimed
+// step and that no step transition was recorded after the claim.
+func (s *Service) requireDeferredEntryCurrent(
+	ctx context.Context, taskID, stepID string, claim *models.DeferredEntryClaim,
+) error {
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("load task for deferred start: %w", err)
+	}
+	if stepID != "" && task.WorkflowStepID != stepID {
+		return ErrDeferredEntrySuperseded
+	}
+	reader, ok := s.repo.(workflowStepTransitionReader)
+	if !ok {
+		return nil
+	}
+	latest, err := reader.GetLatestTaskStepTransitionID(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("read latest step transition for deferred start: %w", err)
+	}
+	if latest != claim.TransitionID {
+		return ErrDeferredEntrySuperseded
+	}
+	return nil
+}
+
+// handOffSupersededDeferredStart gives a superseded deferred start to the
+// task's current entry: the claim's launch keys are already back, so a
+// sessionless task re-enters its current step as a move would. A task the
+// current entry already started keeps that session.
+func (s *Service) handOffSupersededDeferredStart(ctx context.Context, taskID, eventName string) {
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil || task == nil {
+		s.logger.Warn(eventName+": failed to reload task for superseded deferred start",
+			zap.String("task_id", taskID), zap.Error(err))
+		return
+	}
+	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, taskID)
+	if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
+		s.logger.Warn(eventName+": failed to check sessions for superseded deferred start",
+			zap.String("task_id", taskID), zap.Error(err))
+		return
+	}
+	if session != nil && !s.isWorkspaceOnlyPreparedPrimary(ctx, session) {
+		return
+	}
+	var transitionID int64
+	if reader, ok := s.repo.(workflowStepTransitionReader); ok {
+		transitionID, _ = reader.GetLatestTaskStepTransitionID(ctx, taskID)
+	}
+	s.autoStartTaskForStep(ctx, taskID, task.WorkflowStepID, events.TaskMoved, transitionID, false)
 }

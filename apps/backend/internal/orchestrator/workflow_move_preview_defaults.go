@@ -22,9 +22,9 @@ const WorkflowMovePreviewToggleReasonSessionSwitch = "session_switch"
 
 // WorkflowMovePreviewDefaults are the values each step-settings control shows
 // before the user overrides it: what the entry would use if that control were
-// not overridden. Model and plan mode keep only the chosen profile; Start agent
-// keeps every other chosen setting, because plan mode can turn an otherwise
-// empty entry into a turn.
+// not overridden. Model and plan mode keep only the chosen profile and the
+// Start agent choice; Start agent keeps every other chosen setting, because
+// plan mode can turn an otherwise empty entry into a turn.
 type WorkflowMovePreviewDefaults struct {
 	ProfileID string                        `json:"profile_id,omitempty"`
 	Model     WorkflowMovePreviewModelValue `json:"model"`
@@ -33,9 +33,10 @@ type WorkflowMovePreviewDefaults struct {
 }
 
 // previewMoveDefaults projects the entry without the session overrides that
-// the step-settings controls own. The profile default comes from a pass with
-// no session override, Start agent from a pass with every override except its
-// own, and the rest from a pass that keeps only the chosen profile.
+// the step-settings controls own. The profile default comes from a pass that
+// keeps only the Start agent choice, Start agent from a pass with every
+// override except its own, and the rest from a pass that keeps the chosen
+// profile and the Start agent choice.
 func (s *Service) previewMoveDefaults(
 	ctx context.Context, request WorkflowMovePreviewRequest, task *models.Task,
 	destination *wfmodels.WorkflowStep, preview *WorkflowMovePreview,
@@ -77,12 +78,14 @@ func (s *Service) previewMovePass(
 }
 
 // previewDefaultsBase keeps the prompt, skip, and reset options, which are not
-// step settings, and at most the given profile override.
+// step settings, the Start agent choice, which decides whether a sessionless
+// entry starts at all, and at most the given profile override.
 func previewDefaultsBase(options *workflowmove.EntryOptions, profileID string) *workflowmove.EntryOptions {
 	base := &workflowmove.EntryOptions{
 		ResetContext:   options.ResetContext,
 		Instructions:   options.Instructions,
 		SkipStepPrompt: options.SkipStepPrompt,
+		AutoStart:      options.AutoStart,
 		AgentProfileID: profileID,
 	}
 	if !workflowmove.HasOverrides(base) {

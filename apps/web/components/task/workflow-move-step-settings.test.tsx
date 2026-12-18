@@ -75,7 +75,7 @@ function renderSettings(
 
 describe("WorkflowMoveStepSettings for a first start", () => {
   // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-003.5
-  it("hides Mode and drops a drafted mode for a first start", () => {
+  it("hides Mode for a first start", () => {
     state.agentProfiles.items = [CLAUDE_PROFILE];
     const onChange = vi.fn();
     render(
@@ -91,7 +91,6 @@ describe("WorkflowMoveStepSettings for a first start", () => {
     fireEvent.click(screen.getByTestId(SETTINGS_TOGGLE));
     expect(screen.getByTestId(MODEL_SELECTOR)).toBeTruthy();
     expect(screen.queryByTestId(MODE_SELECT)).toBeNull();
-    expect(onChange).toHaveBeenCalledWith({ sessionMode: "" });
   });
 });
 
@@ -182,12 +181,6 @@ describe("WorkflowMoveStepSettings", () => {
     expect(
       screen.getByTestId("workflow-move-start-agent").closest("[data-changed]")?.textContent,
     ).toContain("Step default");
-  });
-
-  // AC-TASKS-WORKFLOW-MOVE-STEP-OVERRIDES-006.4
-  it("clears an On/Off choice once the default changes to the chosen value", () => {
-    const onChange = renderSettings({ ...EMPTY_STEP_SETTINGS, autoStart: true, planMode: true });
-    expect(onChange).toHaveBeenCalledWith({ autoStart: undefined });
   });
 });
 

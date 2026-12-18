@@ -2415,6 +2415,17 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		}
 		return
 	}
+	// An entry that resumes after its dependencies resolved, such as a queue
+	// promotion, cancels the start-when-unblocked start when its move asked to
+	// stay idle, as the direct unblock does. Other deferred starts wait for a
+	// later eligible entry.
+	if eventName != events.TaskMoved && models.HasStartWhenUnblockedIntent(task) &&
+		s.consumeIdleWorkflowMove(ctx, task, eventName, true) {
+		if autoStartOnCreateClaimed {
+			s.discardAutoStartOnCreate(ctx, task.ID, eventName)
+		}
+		return
+	}
 	// One-shot move options can keep this entry idle. Such a move consumes its
 	// marker and retains the deferred start for a later eligible entry. Any
 	// other marker stays for launchDeferredTask, which applies the overrides
@@ -2796,19 +2807,28 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 		}
 		if launchIntent == IntentStart {
 			applyDeferredEntryOptions(launchReq, entry.options)
+			launchReq.deferredEntryClaim = claim
 		}
 		launchResp, launchErr := s.LaunchSession(launchCtx, launchReq)
 		if launchErr != nil || launchResp == nil || !launchResp.Success {
 			if launchErr == nil {
 				launchErr = errors.New("deferred launch returned an unsuccessful response")
 			}
-			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
+			superseded := errors.Is(launchErr, ErrDeferredEntrySuperseded)
+			if superseded {
+				s.logger.Info(eventName+": deferred start superseded by a later move", zap.String("task_id", task.ID))
+			} else {
+				s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
+			}
 			s.restoreDeferredEntry(launchCtx, task.ID, claim, eventName)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)
 			}
 			if createClaimed {
 				s.restoreAutoStartOnCreate(launchCtx, task.ID, eventName)
+			}
+			if superseded {
+				s.handOffSupersededDeferredStart(launchCtx, task.ID, eventName)
 			}
 			return
 		}

@@ -209,7 +209,9 @@ type LaunchSessionRequest struct {
 	reusePreparedPrimary bool
 	// entryOptions carries a pending move's one-shot options into a deferred
 	// start.
-	entryOptions           *workflowmove.EntryOptions
+	entryOptions *workflowmove.EntryOptions
+	// deferredEntryClaim binds a deferred start to the step entry it claimed.
+	deferredEntryClaim     *models.DeferredEntryClaim
 	transientLaunchFailure *transientLaunchFailureIdentity
 	TaskID                 string                        `json:"task_id"`
 	Intent                 SessionIntent                 `json:"intent,omitempty"`
@@ -1161,6 +1163,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
 			EntryOptions:                  req.entryOptions,
+			deferredEntryClaim:            req.deferredEntryClaim,
 		},
 	)
 	if errors.Is(err, ErrCeilingLaunchDeferred) {

@@ -5,6 +5,7 @@ import { useWorkflowMoveSubmit } from "./use-workflow-move-submit";
 import { StepDisclosureRowActions } from "./workflow-step-disclosure-actions";
 import {
   WorkflowMoveOptionsFields,
+  useWorkflowMoveDraftReconciliation,
   workflowMoveDraftReady,
   workflowMoveStepSettingsContext,
   useWorkflowMoveOptionsForm,
@@ -50,6 +51,7 @@ export function StepDisclosureMoveControls({
     enabled: previewEnabled,
     invalidationKey,
   });
+  useWorkflowMoveDraftReconciliation(draft, patchDraft, previewState);
   const submission = useWorkflowMoveSubmit(
     movePending,
     () => onMove(stepId, entryOptions),

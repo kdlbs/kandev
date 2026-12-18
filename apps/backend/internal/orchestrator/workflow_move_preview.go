@@ -27,6 +27,9 @@ type WorkflowMovePreviewRequest struct {
 	EntryOptions               *workflowmove.EntryOptions
 	WorkflowChange             *models.WorkflowChangeRequest
 	CandidateWorkflowOverrides *models.WorkflowAgentOverrides
+	// promptHistory caches each session's prompt history for one preview
+	// request, across the passes its defaults take.
+	promptHistory map[string]bool
 }
 
 type WorkflowMovePreviewOutcome string
@@ -213,6 +216,7 @@ func (s *Service) PreviewWorkflowMove(ctx context.Context, request WorkflowMoveP
 		return nil, fmt.Errorf("target workflow step does not belong to target workflow")
 	}
 
+	request.promptHistory = make(map[string]bool)
 	input, err := s.resolveWorkflowMovePreviewInput(ctx, request, task, previewMoveDestination(destination, request.EntryOptions))
 	if err != nil {
 		return nil, err
@@ -276,9 +280,6 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 	if source != nil {
 		input.SourceEndPolicy = s.resolveStepProfileSessionEndPolicy(source)
 	}
-	if err := s.resolveWorkflowMovePreviewPromptSources(ctx, task, destination, &input); err != nil {
-		return workflowMovePreviewInput{}, err
-	}
 	if _, ok := configureSessionAction(destination); ok {
 		input.OriginalSession = previewOriginalTaskSessionFromTask(task, sessions)
 	}
@@ -292,14 +293,21 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 		profileTask = &candidate
 	}
 	s.resolveWorkflowMovePreviewRecipient(ctx, request.TaskID, profileTask, destination, &input)
+	if err := s.resolveWorkflowMovePreviewPromptSources(ctx, request, task, destination, &input); err != nil {
+		return workflowMovePreviewInput{}, err
+	}
 	return input, nil
 }
 
 // resolveWorkflowMovePreviewPromptSources reads the inputs that decide whether
 // an entry with no step prompt still composes text for a reused session. A
 // workflow meta read failure counts as no workflow prompt, as the runtime does.
+// Prompt history matters only for the description fallback, so it is read only
+// when the task has a description, and only for the sessions that can receive
+// the entry.
 func (s *Service) resolveWorkflowMovePreviewPromptSources(
 	ctx context.Context,
+	request WorkflowMovePreviewRequest,
 	task *models.Task,
 	destination *wfmodels.WorkflowStep,
 	input *workflowMovePreviewInput,
@@ -308,14 +316,23 @@ func (s *Service) resolveWorkflowMovePreviewPromptSources(
 	if meta, err := s.getWorkflowMeta(ctx, destination.WorkflowID); err == nil {
 		input.WorkflowHasPrompt = strings.TrimSpace(meta.Prompt) != ""
 	}
-	input.PromptedSessionIDs = make(map[string]bool, len(input.Sessions))
-	for _, session := range input.Sessions {
+	input.PromptedSessionIDs = make(map[string]bool, 2)
+	if !input.TaskHasDescription {
+		return nil
+	}
+	for _, session := range []*models.TaskSession{input.TargetSession, input.SourceSession} {
 		if session == nil || session.State == models.TaskSessionStateCreated {
 			continue
 		}
-		prompted, err := s.repo.HasUserPromptHistory(ctx, session.ID)
-		if err != nil {
-			return fmt.Errorf("failed to read session prompt history: %w", err)
+		prompted, cached := request.promptHistory[session.ID]
+		if !cached {
+			var err error
+			if prompted, err = s.repo.HasUserPromptHistory(ctx, session.ID); err != nil {
+				return fmt.Errorf("failed to read session prompt history: %w", err)
+			}
+			if request.promptHistory != nil {
+				request.promptHistory[session.ID] = prompted
+			}
 		}
 		input.PromptedSessionIDs[session.ID] = prompted
 	}

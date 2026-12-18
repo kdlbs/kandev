@@ -21,7 +21,9 @@ import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 import {
   WorkflowMoveOptionsFields,
   workflowMoveStepSettingsContext,
+  useWorkflowMoveDraftReconciliation,
   useWorkflowMoveOptionsForm,
+  workflowMoveDraftReady,
   workflowMoveOptionsPayload,
 } from "./workflow-move-options";
 import { StepCapabilityIcons } from "@/components/step-capability-icons";
@@ -421,7 +423,12 @@ function StepMoveControls({
     enabled: previewEnabled,
     invalidationKey,
   });
-  const submission = useWorkflowMoveSubmit(isMoving, () => onMove(step.id, entryOptions));
+  useWorkflowMoveDraftReconciliation(draft, patchDraft, previewState);
+  const submission = useWorkflowMoveSubmit(
+    isMoving,
+    () => onMove(step.id, entryOptions),
+    workflowMoveDraftReady(draft, previewState),
+  );
 
   return (
     <div className="flex w-full flex-col items-stretch gap-1.5">
