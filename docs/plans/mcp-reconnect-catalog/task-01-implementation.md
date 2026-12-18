@@ -1,7 +1,7 @@
 ---
 id: "01-implementation"
-title: "fix(mcp): refresh agentctl catalog on stream reconnect"
-status: done
+title: "fix(mcp): release pending requests and refresh catalog"
+status: in_progress
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -10,6 +10,7 @@ requirements:
 acceptance_criteria:
   - AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.5
   - AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.9
+  - AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.10
 system_design:
   - ../../specs/agents/system-design/mcp-bridge-reliability.md
 ---
@@ -18,45 +19,77 @@ system_design:
 
 ## Outcome and scope
 
-Refresh the agentctl MCP catalog before streams reconnect so the agent receives
-the current `kandev` catalog, and report a failed stream write as a closed agent
-stream connection.
+Fail pending MCP requests only when the closed backend stream owns them. Keep
+unbound requests available to a replacement writer. Refresh the agentctl MCP
+catalog after the replacement stream is attached, including idle socket
+reattachment and retained remote recovery. Keep failed stream writes
+identifiable as closed agent stream connections.
 
-Out of scope: the common response deadline, request ownership across stream
-cuts, and tool definition changes.
+Out of scope: the common response deadline, MCP transport re-dial, and tool
+definition changes.
 
 ## Implementation acceptance
 
-1. The affected MCP bridge entrypoints follow the linked requirement and design
-   while preserving unrelated behavior and history.
-2. Rejected, stale and failed operations retain their existing refusal or
-   rollback semantics.
-3. The focused implementation checks and linked documentation coverage have
+1. A disconnected writer fails only its bound pending calls. Unbound and other
+   stream calls keep their existing wait and retry behavior.
+2. Recovery refreshes the live Core and selected package registries after the
+   replacement stream is attached. An MCP client can list and call a Kandev
+   tool after the authenticated refresh route runs.
+3. Focused bridge, route, reattachment and documentation coverage checks have
    honest recorded results.
 
 ## Files and dependencies
 
-- `apps/backend/internal/mcp/server/server.go` — `RefreshCatalog()` rebuilds
-  the current registry; `SetTools` emits one `tools/list_changed` to
-  initialized clients only.
+- `apps/backend/internal/mcp/server/backend_client.go` — `FailStreamRequests`
+  fails only calls bound to the ended stream; unbound calls remain eligible for
+  a replacement writer.
+- `apps/backend/internal/mcp/server/backend_client_attach_test.go` — the
+  unbound-call regression test confirms a disconnect does not end a call while
+  the replacement stream can still handle it.
+- `apps/backend/internal/mcp/server/server.go` — `RefreshCatalog()` sends
+  `tools/list_changed` from the live Core and selected package registries.
+- `apps/backend/internal/mcp/server/builtin_packages_test.go` — verifies each
+  selected registry is notified and remains the same live registry.
 - `apps/backend/internal/agentctl/server/api/server.go` — new
-  `POST /api/v1/mcp/refresh-catalog` endpoint.
+  `POST /api/v1/mcp/refresh-catalog` endpoint remains under instance auth.
+- `apps/backend/internal/agentctl/server/api/mcp_catalog_refresh_test.go` —
+  checks the route auth, then uses a real MCP client and WebSocket writer to
+  list and call `get_task_plan_kandev` after stream attachment.
 - `apps/backend/internal/agent/runtime/agentctl/client.go` — new
-  `RefreshMCPCatalog` client method.
-- `apps/backend/internal/agent/runtime/lifecycle/streams.go` — `ReconnectAll`
-  calls `RefreshMCPCatalog` before reconnecting streams.
-- `apps/backend/internal/agent/runtime/agentctl/agent.go` — `StreamUpdatesFrom`
-  write failures are wrapped as `agent stream connection is closed: ...`.
+  `RefreshMCPCatalog` client method. It treats a missing route on an older
+  agentctl as an unsupported optional refresh.
+- `apps/backend/internal/agent/runtime/lifecycle/streams.go` — backend recovery
+  waits for stream attachment before catalog refresh. If health is not
+  confirmed, it keeps the best-effort stream reconnect and skips refresh.
+- `apps/backend/internal/agent/runtime/lifecycle/streams_reattach.go` — idle
+  durable socket reattachment refreshes the catalog after a successful dial;
+  the reattachment test checks this order.
+- `apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go` — retained
+  remote recovery uses the same attach-then-refresh boundary.
+- `apps/backend/internal/agent/runtime/agentctl/agent_session_test.go` — removes
+  a test that built the production error string itself.
 
 ## Verification and results
 
-Checked against upstream `main` `5c7be37b6617`:
+Previous PR checks used head `808b1be125e8aad22d3baa27b655f4325f64b353` and
+base `5c7be37b66178ccabd1a47f7455308feb98ef9f6`:
 
 - `go build ./...`
-- `go test ./internal/mcp/server/ -run TestChannelBackendClient` — ok
+- `go test ./internal/mcp/server/ -run TestChannelBackendClient` — reported ok,
+  but this filter omitted `TestUnboundCallIsNotFailedByStreamEnd` and did not
+  cover the ownership regression.
 - `go test ./internal/agent/runtime/agentctl/ -run 'TestStreamWrite|TestDispatchMCPRequest|TestStreamUpdates'` — ok
 - `go test ./internal/agent/runtime/lifecycle/ -run TestReconnect` — ok
 
-Documentation coverage is verified with the existing
-`.github/scripts/pr-docs.cjs` `validateCoverage` entrypoint using the changed
-paths and the candidate documents.
+Current correction was tested from contributor head
+`0ecc8baca5e29c1c2e83f29a38410b10609eedb1` after its base merge:
+
+- `go test ./internal/mcp/server ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TestUnboundCallIsNotFailedByStreamEnd|TestRefreshCatalogNotifiesEachSelectedRegistryWithoutReplacingIt|TestReattachRefreshesMCPCatalogAfterStreamConnect|TestRefreshCatalogRouteAndMCPClientRecoverAfterStreamAttach|TestDispatchMCPRequest_WritesAnErrorFrameOnHandlerFailure' -count=1` — passed for all four packages.
+- `git diff --check` — passed.
+
+The route test rejects an unauthenticated refresh request, accepts the
+authenticated request, then lists and calls a Kandev tool through the real MCP
+HTTP endpoint after the authenticated WebSocket writer is ready. The lifecycle
+test verifies that idle stream reattachment refreshes only after the replacement
+connect callback succeeds. Retained remote recovery uses the same tested
+connect-and-refresh helper.

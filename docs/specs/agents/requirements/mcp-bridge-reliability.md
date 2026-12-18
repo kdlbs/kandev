@@ -61,11 +61,17 @@ client timeout without diagnostic evidence.
   shall not fail solely because backend handler registration is still pending.
   Failed initialization shall prevent those consumers from starting and shall
   preserve unsuccessful readiness.
-- **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.9:** When Kandev reconnects agent
-  streams after a backend restart or connection cut, it shall refresh the
-  agent's MCP catalog before reconnecting the streams so that the agent's tool
-  list reflects the current backend tools. A write failure on a stream
-  connection shall be reported as a closed agent stream connection.
+- **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.9:** When a backend stream closes,
+  agentctl shall fail only pending requests bound to that stream. Unbound
+  requests shall remain eligible for a replacement writer. Requests bound to
+  another live stream shall remain unaffected.
+- **AC-AGENTS-MCP-BRIDGE-RELIABILITY-001.10:** When Kandev restores an agent
+  stream after a backend restart or connection cut, it shall refresh the
+  agent's MCP catalog after the replacement stream is attached. The refresh
+  shall notify initialized clients from the current Core and selected package
+  registries. Calls made before the replacement writer is ready shall keep
+  waiting for a writer-ready stream. A write failure on a stream connection
+  shall be reported as a closed agent stream connection.
 
 ### REQ-AGENTS-MCP-BRIDGE-RELIABILITY-002: Empty response payload reporting
 

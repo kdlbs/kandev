@@ -105,8 +105,9 @@ can inspect the pending requests.
 
 If the write fails, the writer completes that request with a delivery error.
 When the stream ends, the API server completes only requests bound to that
-stream. A replacement stream can overlap with an old stream without losing its
-requests.
+stream. Unbound requests remain pending so a replacement writer can bind and
+send them. Requests bound to another live stream remain unaffected. A
+replacement stream can overlap with an old stream without losing its requests.
 
 Session reset still completes all pending requests with the existing reset
 error. Client close still rejects new requests and releases all current waits.
@@ -114,11 +115,14 @@ error. Client close still rejects new requests and releases all current waits.
 ## Catalog refresh on reconnect
 
 An agent runtime reconnects streams after a backend restart or a socket cut.
-Before the streams are reconnected, the lifecycle calls the agentctl client to
-refresh the MCP catalog (`POST /api/v1/mcp/refresh-catalog`). Agentctl rebuilds
-the registry from the current tool list and emits a single `tools/list_changed`
-notification to initialized MCP clients, so the agent receives the current
-`kandev` tool catalog after the reconnect instead of a stale or empty one.
+After the replacement updates stream is attached, the lifecycle calls the
+agentctl client to refresh the MCP catalog
+(`POST /api/v1/mcp/refresh-catalog`). This includes full recovery, retained
+remote recovery, and idle durable socket reattachment. Agentctl emits
+`tools/list_changed` from the existing Core and selected package registries.
+It does not replace those registries during refresh. If a client requests its
+catalog before the backend writer is ready, the MCP bridge keeps the request
+waiting for writer readiness.
 
 `StreamUpdatesFrom` reports a failed stream write as a closed agent stream
 connection so the disconnecting socket is identifiable in logs instead of
@@ -201,7 +205,8 @@ Unit tests cover these cases:
 - A dispatcher with no response returns a correlated error frame.
 - A request without a stream consumer cannot enter the request channel.
 - A stream write error releases the matching request.
-- A stream disconnect releases only requests owned by that stream.
+- A stream disconnect releases only requests bound to that stream; unbound
+  requests remain eligible for a replacement writer.
 - Successful responses, context cancellation, reset, close, and clarification
   waits keep their current behavior.
 - Both clients return an error for a zero-byte success payload when a result
@@ -210,6 +215,10 @@ Unit tests cover these cases:
 
 Race-enabled tests cover concurrent dispatcher updates, request completion,
 stream replacement, reset, and close.
+
+Recovery tests cover full backend recovery, retained remote recovery, and idle
+durable socket reattachment. An authenticated refresh route test uses an MCP
+client to list and call a Kandev tool after the replacement stream is ready.
 
 Backend composition tests dispatch `mcp.list_plugin_tools` from the first
 recovery and first launch callbacks, verify execution scope, and assert that a

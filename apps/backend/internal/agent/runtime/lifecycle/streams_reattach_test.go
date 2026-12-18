@@ -58,6 +58,40 @@ func TestReattachUpdatesStreamSucceedsAfterTransientAgentctlFailure(t *testing.T
 	require.EqualValues(t, 2, statusCalls.Load())
 }
 
+func TestReattachRefreshesMCPCatalogAfterStreamConnect(t *testing.T) {
+	var events []string
+	connected := false
+	client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/status":
+			events = append(events, "ready")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"agent_status":"running"}`))
+		case "/api/v1/mcp/refresh-catalog":
+			if !connected {
+				t.Error("catalog refresh ran before the replacement stream connected")
+			}
+			events = append(events, "refresh")
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	t.Cleanup(client.Close)
+	execution := &AgentExecution{ID: "exec", SessionID: "session", DeliveryMode: DurableDeliveryV1, agentctl: client}
+	manager := newReattachTestManager()
+	t.Cleanup(manager.Wait)
+
+	connectedOK := manager.reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
+		connected = true
+		events = append(events, "connect")
+		return true
+	})
+
+	require.True(t, connectedOK)
+	require.Equal(t, []string{"ready", "connect", "refresh"}, events)
+}
+
 func TestReattachUpdatesStreamFailsWhenAgentNotRunning(t *testing.T) {
 	execution, _ := newReattachTestExecution(t, func(int) (string, int) { return "stopped", http.StatusOK })
 	ok := newReattachTestManager().reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {

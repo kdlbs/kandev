@@ -752,7 +752,7 @@ func (m *Manager) trackRecoveredRemoteExecution(
 			m.removeFailedRemoteReplay(entry, execution)
 			return errors.New("stream manager is unavailable for recovered remote availability")
 		}
-		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+		if err := m.streamManager.connectAllAndRefreshMCPCatalog(ctx, execution); err != nil {
 			m.removeFailedRemoteReplay(entry, execution)
 			return fmt.Errorf("connect recovered remote updates stream: %w", err)
 		}

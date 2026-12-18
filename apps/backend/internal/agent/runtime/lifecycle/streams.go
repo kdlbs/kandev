@@ -270,6 +270,36 @@ func (sm *StreamManager) ConnectAllAndWait(ctx context.Context, execution *Agent
 	return nil
 }
 
+func (sm *StreamManager) connectAllAndRefreshMCPCatalog(ctx context.Context, execution *AgentExecution) error {
+	if err := sm.ConnectAllAndWait(ctx, execution); err != nil {
+		return err
+	}
+	sm.refreshMCPCatalogAfterRecovery(execution)
+	return nil
+}
+
+func (sm *StreamManager) refreshMCPCatalogAfterRecovery(execution *AgentExecution) {
+	if execution == nil {
+		return
+	}
+	client, releaseClient := execution.AcquireAgentCtlClient()
+	if client == nil {
+		return
+	}
+	defer releaseClient()
+	ctx, cancel := context.WithTimeout(sm.streamContext(execution), 10*time.Second)
+	defer cancel()
+	if err := client.RefreshMCPCatalog(ctx); err != nil {
+		if errors.Is(err, agentctl.ErrMCPCatalogRefreshUnsupported) {
+			sm.logger.Debug("agentctl does not support MCP catalog refresh",
+				zap.String("instance_id", execution.ID), zap.Error(err))
+			return
+		}
+		sm.logger.Warn("failed to refresh MCP catalog after stream recovery",
+			zap.String("instance_id", execution.ID), zap.Error(err))
+	}
+}
+
 func (sm *StreamManager) connectUpdatesStreamAsync(execution *AgentExecution, ready chan<- struct{}) {
 	if !sm.start(func() {
 		sm.connectUpdatesStream(execution, ready)
@@ -356,40 +386,34 @@ func (sm *StreamManager) ReconnectAll(execution *AgentExecution) {
 		return
 	}
 
-	// Check if agentctl is responsive
+	// Check if agentctl is responsive before attempting to reconnect.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	if client == nil {
+		cancel()
 		sm.logger.Warn("agentctl unavailable for stream reconnection", zap.String("instance_id", execution.ID))
 		return
 	}
 	err := client.WaitForReady(ctx, 10*time.Second)
-	// The stream reconnect re-dials /agent/stream but does not re-inject
-	// the kandev MCP servers: injectKandevMcpServers only runs on
-	// session/new and session/load (agentctl API boundary) and the ACP
-	// adapter only forwards MCP servers on those transitions. A mere
-	// stream reconnect therefore leaves an opencode client holding a
-	// stale MCP view (empty kandev namespace). Make the catalog refresh
-	// explicit before reconnecting so the agent re-lists its tools.
-	refreshErr := client.RefreshMCPCatalog(ctx)
 	releaseClient()
+	cancel()
 	if err != nil {
 		sm.logger.Warn("agentctl not ready for stream reconnection",
 			zap.String("instance_id", execution.ID),
 			zap.Error(err))
-		// Don't return - still try to connect to streams
+		// Keep the existing best-effort stream reconnect if agentctl health
+		// could not be confirmed, but do not notify MCP clients before a writer
+		// is available.
+		sm.ConnectAll(execution, nil)
+	} else {
+		connectCtx, cancelConnect := context.WithTimeout(context.Background(), 10*time.Second)
+		if connectErr := sm.connectAllAndRefreshMCPCatalog(connectCtx, execution); connectErr != nil {
+			sm.logger.Warn("failed to reconnect agent streams after recovery",
+				zap.String("instance_id", execution.ID), zap.Error(connectErr))
+		}
+		cancelConnect()
 	}
-	if refreshErr != nil {
-		sm.logger.Warn("failed to refresh MCP catalog before stream reconnection",
-			zap.String("instance_id", execution.ID),
-			zap.Error(refreshErr))
-		// Don't return - the reconnect below can still recover the stream.
-	}
-
-	// Reconnect to WebSocket streams
-	sm.ConnectAll(execution, nil)
 
 	sm.logger.Debug("agent streams reconnected",
 		zap.String("instance_id", execution.ID),

@@ -1036,22 +1036,17 @@ func (s *Server) Profile() mcpprofile.Context {
 	return mcpprofile.Normalize(s.profile)
 }
 
-// RefreshCatalog re-emits the current tool catalog to initialized
-// clients. A transport reconnect (backend restart, socket cut) re-dials
-// the agent stream but never re-runs injectKandevMcpServers on
-// session/new or session/load, and only SetMode/SetProviders rebuild
-// the registry (SetTools emits one tools/list_changed). Without an
-// explicit refresh the agent keeps its stale view and the kandev
-// namespace can stay empty. Rebuilding the current catalog is a
-// no-op for the registry itself; only initialized clients see the one
-// notification, which is exactly the recovery signal they need.
+// RefreshCatalog notifies clients that the current tool catalogs changed.
 func (s *Server) RefreshCatalog() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.mcpServer == nil {
 		return
 	}
-	s.rebuildTools()
+	s.mcpServer.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	for _, packageServer := range s.builtinPackages {
+		packageServer.registry.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	}
 }
 
 // SetProfile replaces the complete profile and rebuilds the tool registry in
