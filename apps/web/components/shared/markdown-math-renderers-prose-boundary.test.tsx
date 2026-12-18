@@ -144,3 +144,40 @@ describe("currency review regressions", () => {
     expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
   });
 });
+
+describe("currency fraction and unit label boundaries", () => {
+  it("keeps fractional TeX, relative links, and unit labels rendering", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,1/2]$).",
+          "Cost: ($100 and $200, and $2 [f](0,1/2]$ ).",
+          "Compare ($100 and $200 [pricing](archive]$).",
+          "Compare ($100 and $200 [pricing](#archive]$).",
+          "Cost: $100 and $200. **Rate (%)**:$x^2$.",
+          "Cost: $100 and $200. Rate (%):$x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(6);
+
+    for (const paragraph of paragraphs.slice(0, 2)) {
+      expect(paragraph.querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraph.querySelector(texAnnotationSelector)?.textContent).toBe("2 [f](0,1/2]");
+      expect(paragraph.querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[2].querySelector('a[href="archive%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[2].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[3].querySelector('a[href="#archive%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
+
+    expect(paragraphs[4].querySelector("strong")?.textContent).toBe("Rate (%)");
+    expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+    expect(paragraphs[5].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

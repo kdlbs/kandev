@@ -243,11 +243,27 @@ function resourceDestinationToken(events: MathTokenizerContext["events"]): MathT
   return undefined;
 }
 
+function looksLikeLinkDestination(destination: string): boolean {
+  if (/^(?:\/|#|\?|\.{1,2}\/)/u.test(destination)) return true;
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(destination)) return true;
+  if (/[A-Za-z]{2}/u.test(destination)) return true;
+  for (let index = 0; index < destination.length; index++) {
+    if (destination[index] !== "/") continue;
+    const before = destination[index - 1];
+    const after = destination[index + 1];
+    if (!(before && after && /[0-9]/u.test(before) && /[0-9]/u.test(after))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isTeXFactorDestination(source: string): boolean {
-  if (source.includes("/")) return false;
+  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
+  if (looksLikeLinkDestination(destination)) return false;
   let depth = 0;
   let escaped = false;
-  for (const character of source) {
+  for (const character of destination) {
     if (escaped) {
       escaped = false;
     } else if (character === "\\") {

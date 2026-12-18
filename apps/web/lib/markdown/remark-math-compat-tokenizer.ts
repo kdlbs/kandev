@@ -1,4 +1,9 @@
-import { unmatchedProseParenthesisDepth } from "./remark-math-compat-prose-context";
+import {
+  isProseLabelColonOpener,
+  isPunctuationOrSymbol,
+  isWhitespaceCharacter,
+  unmatchedProseParenthesisDepth,
+} from "./remark-math-compat-prose-context";
 import { configuredTextConstructs, numericBracketLinkProbe } from "./remark-math-compat-link-probe";
 
 type TokenPoint = {
@@ -93,8 +98,6 @@ export type MathExtension = {
   text?: Record<number, MathTextConstruct | MathTextConstruct[] | undefined>;
 };
 
-const whitespaceCharacter = /^\s$/u;
-const punctuationOrSymbolCharacter = /^[\p{P}\p{S}]$/u;
 const openingPunctuationCharacter = /^[\p{Ps}\p{Pi}]$/u;
 
 function hasWhitespaceAtMathBoundary(raw: string): boolean {
@@ -332,14 +335,6 @@ function isMathCloserBeforeLinkEnd(retry: RetryTokenizer, offset: number): boole
   );
 }
 
-function isWhitespaceCharacter(value: string | undefined): boolean {
-  return value !== undefined && whitespaceCharacter.test(value);
-}
-
-function isPunctuationOrSymbol(value: string | undefined): boolean {
-  return value !== undefined && punctuationOrSymbolCharacter.test(value);
-}
-
 function isLeftFlankingDelimiterRun(
   before: string | undefined,
   after: string | undefined,
@@ -362,26 +357,6 @@ function isRightFlankingDelimiterRun(
     !isWhitespaceCharacter(before) &&
     (!isPunctuationOrSymbol(before) || isWhitespaceCharacter(after) || isPunctuationOrSymbol(after))
   );
-}
-
-function isProseLabelColonOpener(beforeDollar: string[], afterDollar: string | undefined): boolean {
-  if (beforeDollar.at(-1) !== ":" || afterDollar === undefined) return false;
-  if (
-    isWhitespaceCharacter(afterDollar) ||
-    (isPunctuationOrSymbol(afterDollar) &&
-      afterDollar !== "\\" &&
-      !openingPunctuationCharacter.test(afterDollar))
-  ) {
-    return false;
-  }
-  let index = beforeDollar.length - 2;
-  while (
-    index >= 0 &&
-    (beforeDollar[index] === "*" || beforeDollar[index] === "_" || beforeDollar[index] === "~")
-  ) {
-    index--;
-  }
-  return index >= 0 && /[\p{L}\p{N}]/u.test(beforeDollar[index]);
 }
 
 function isSimpleInlineOpener(

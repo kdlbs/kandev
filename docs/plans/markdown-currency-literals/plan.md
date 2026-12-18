@@ -439,3 +439,23 @@ lint, Prettier, specification and public-document checks, desktop Chromium
 acceptance criterion is replaced. Review approval for identity
 `1d03d0610af2df72f6cfc38048ba908b9fd4580183845481b57537fb92d0beb5` is stale;
 the corrected candidate requires renewed approval.
+
+## Third PR delivery review correction
+
+The next independent Review of PR #6000 head
+`5a490f64c8046247af0889c9ddc6a208e6432094` found regressions from the slash
+and colon heuristics. A slash-containing fractional TeX interval
+`$2 [f](0,1/2]$` was treated as a path, while relative `archive]$` and
+fragment `#archive]$` destinations were treated as TeX. Parenthesized unit
+labels such as `**Rate (%)**:$x^2$` and `Rate (%):$x^2$` also failed the colon
+lookback, including task-mention protection. The destination classifier now
+separates path, fragment, URL, and word-like destinations from non-path
+fractions, and the colon lookback skips emphasis markers, whitespace, and
+parenthesized unit groups. Parser, ReactMarkdown, and task-mention
+regressions cover the reported cases and prior controls. Attempt 24 passes
+230 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`1b043f726b63f7a0bd686b44e41d3a3159f123f494f43e0bb6dd3a3f2aa97432` is stale;
+the corrected candidate requires renewed approval.
