@@ -31,6 +31,7 @@ import {
 import { scheduleClampedScrollRestore } from "./clamped-scroll-restore";
 import { useTranscriptViewportResize } from "./transcript-viewport-resize";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
+import type { ScrollToMessageOptions } from "./message-list-types";
 
 const paginationDebug = createDebugLogger("messages:pagination");
 const placementDebug = createDebugLogger("messages:scroll-placement");
@@ -996,6 +997,7 @@ type AutoScrollParams = {
   isProgrammaticScrollLocked: () => boolean;
   isVisible?: boolean;
   initialPlacementPending?: boolean;
+  preserveLatestResponseOnResize?: boolean;
   onUserScrollIntent?: () => void;
   isInternalScroll?: (scrollTop: number) => boolean;
 };
@@ -1013,6 +1015,7 @@ function useTranscriptFollowMotion(params: {
   initialPlacementPending: boolean;
   isProgrammaticScrollLockedRef: React.MutableRefObject<() => boolean>;
   markUpwardScrollIntent: () => void;
+  preserveLatestResponseOnResize: boolean;
 }) {
   const {
     scrollRef,
@@ -1027,6 +1030,7 @@ function useTranscriptFollowMotion(params: {
     initialPlacementPending,
     isProgrammaticScrollLockedRef,
     markUpwardScrollIntent,
+    preserveLatestResponseOnResize,
   } = params;
   const isVisibleRef = useRef(isVisible);
   const sessionIdRef = useRef(sessionId);
@@ -1045,6 +1049,7 @@ function useTranscriptFollowMotion(params: {
     isVisible,
     sessionId,
     isNearBottomRef,
+    preserveLatestResponseOnResize,
     instant: scrollNativeToBottom,
     onUserScrollIntent: markUpwardScrollIntent,
     isBlocked: () =>
@@ -1128,6 +1133,7 @@ export function useAutoScroll(params: AutoScrollParams) {
     initialPlacementPending,
     isProgrammaticScrollLockedRef,
     markUpwardScrollIntent,
+    preserveLatestResponseOnResize: params.preserveLatestResponseOnResize ?? false,
   });
   useTranscriptViewportResize({
     ...params,
@@ -1704,11 +1710,21 @@ function getScrollAlignmentDelta(
   );
 }
 
+function findScrollTarget(
+  scrollElement: HTMLDivElement | null,
+  messageId: string,
+  target: ScrollToMessageOptions["target"],
+) {
+  const row = scrollElement?.querySelector<HTMLElement>(`[id="msg-${CSS.escape(messageId)}"]`);
+  return target === "agent-response"
+    ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
+    : row;
+}
+
 /**
  * Returns a `scrollToMessage(messageId, options?)` callback and its cancel
- * operation. The callback scrolls the message's row into view (start- or
- * center-aligned) under the programmatic scroll guard, then watches the
- * animation and force-lands the alignment if the browser settles misaligned.
+ * operation. The callback scrolls the message row or agent response into view
+ * under the programmatic scroll guard, then verifies the requested alignment.
  * It returns false when the row isn't rendered yet; a superseding request
  * invalidates in-flight verification. When the requested alignment exceeds
  * the scroll range, the nearest reachable position is accepted.
@@ -1740,14 +1756,20 @@ export function useScrollToMessage(
   }, [cancel, motionEnabled, scrollRef]);
   useEffect(() => () => cancel(), [cancel]);
   const scrollToMessage = useCallback(
-    (messageId: string, options?: { align?: "start" | "center"; behavior?: "smooth" | "auto" }) => {
+    (
+      messageId: string,
+      options?: {
+        align?: "start" | "center";
+        behavior?: "smooth" | "auto";
+        target?: "message" | "agent-response";
+      },
+    ) => {
       // Advance the generation BEFORE the lookup: a superseding request whose
       // row is not rendered yet still returns false, but must invalidate any
       // in-flight verifier so it can never force-land on a stale prompt.
       const generation = ++generationRef.current;
       if (startAlignedTargetRef) startAlignedTargetRef.current = null;
-      const selector = `[id="msg-${CSS.escape(messageId)}"]`;
-      const el = scrollRef.current?.querySelector<HTMLElement>(selector);
+      const el = findScrollTarget(scrollRef.current, messageId, options?.target);
       if (!el) return false;
       onPositionClaim?.();
       const alignStart = options?.align === "start";

@@ -15,6 +15,14 @@ export type VisualViewportOffset = {
 
 const KEYBOARD_THRESHOLD_PX = 80;
 
+export function isVisualViewportKeyboardOpen(
+  layoutHeight: number,
+  viewportHeight: number,
+  scale: number,
+): boolean {
+  return layoutHeight - viewportHeight * scale > KEYBOARD_THRESHOLD_PX;
+}
+
 export function resolveVisualViewportPosition({
   keyboardOpen,
   viewportBottom,
@@ -48,10 +56,9 @@ function readOffset(): VisualViewportOffset {
   }
   const vv = window.visualViewport;
   const bottomOffset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-  const viewportReduction = window.innerHeight - vv.height * vv.scale;
   return {
     bottomOffset,
-    keyboardOpen: viewportReduction > KEYBOARD_THRESHOLD_PX,
+    keyboardOpen: isVisualViewportKeyboardOpen(window.innerHeight, vv.height, vv.scale),
     viewportBottom: vv.offsetTop + vv.height,
     viewportTop: vv.offsetTop,
     viewportHeight: vv.height,

@@ -68,19 +68,51 @@ export async function waitForTwoFrames(page: Page) {
   );
 }
 
-export async function stabilizeTranscriptLayout(page: Page, list: Locator) {
-  await list.evaluate(async (element) => {
-    const read = () => `${element.scrollTop}:${element.scrollHeight}:${element.clientHeight}`;
+export async function stabilizeTranscriptLayout(page: Page, list: Locator, quietWindowMs = 0) {
+  await list.evaluate(async (element, quietWindowMs) => {
+    const read = () => {
+      const bounds = element.getBoundingClientRect();
+      const responses = element.querySelectorAll<HTMLElement>(
+        "[data-agent-message-body][data-message-id]",
+      );
+      const response = responses[responses.length - 1];
+      const responseBounds = response?.getBoundingClientRect();
+      return [
+        element.scrollTop,
+        element.scrollHeight,
+        element.clientHeight,
+        bounds.top,
+        bounds.bottom,
+        responseBounds?.top,
+        responseBounds?.bottom,
+      ]
+        .map((value) => (typeof value === "number" ? value.toFixed(2) : ""))
+        .join(":");
+    };
     let previous = read();
+    const startedAt = performance.now();
+    let lastChangeAt = startedAt;
     let stableFrames = 0;
-    for (let frame = 0; frame < 45; frame += 1) {
+    for (let frame = 0; frame < 120; frame += 1) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const now = performance.now();
       const current = read();
-      stableFrames = current === previous ? stableFrames + 1 : 0;
+      if (current === previous) {
+        stableFrames += 1;
+      } else {
+        stableFrames = 0;
+        lastChangeAt = now;
+      }
       previous = current;
-      if (stableFrames >= 3) return;
+      if (
+        stableFrames >= 3 &&
+        now - startedAt >= quietWindowMs &&
+        now - lastChangeAt >= quietWindowMs
+      ) {
+        return;
+      }
     }
-  });
+  }, quietWindowMs);
   await waitForTwoFrames(page);
 }
 

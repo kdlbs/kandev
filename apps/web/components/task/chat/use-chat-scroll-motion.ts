@@ -11,6 +11,7 @@ export type ChatScrollMotionOptions = {
   isVisible: boolean;
   sessionId: string | null;
   isNearBottomRef: RefObject<boolean>;
+  preserveLatestResponseOnResize?: boolean;
   isBlocked: () => boolean;
   instant: (element: HTMLElement) => void;
   onUserScrollIntent?: () => void;
@@ -29,6 +30,10 @@ export function useChatScrollMotion(options: ChatScrollMotionOptions) {
     const value = latest.current;
     const element = value.scrollRef.current;
     if (!element || !pendingResize.current) return;
+    if (value.preserveLatestResponseOnResize) {
+      pendingResize.current = false;
+      return;
+    }
     if (!value.enabled || !value.isVisible || !value.isNearBottomRef.current) {
       pendingResize.current = false;
       return;

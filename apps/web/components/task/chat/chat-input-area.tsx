@@ -44,6 +44,7 @@ import {
   useComposerDisclosureContext,
 } from "./composer-disclosure";
 import { buildSubmitMessage, pickInputPlaceholder } from "./chat-input-area-text";
+import { resolveDockedChatInputLayout } from "./chat-input-area-docked-layout";
 export { buildSubmitMessage, resolveInputPlaceholder } from "./chat-input-area-text";
 
 const PLAN_CONTEXT_PATH = "plan:context";
@@ -382,6 +383,8 @@ type ChatInputAreaProps = {
    * auto-start the agent" hint above the composer while the agent is
    * stopped. */
   showAgentStartHint?: boolean;
+  keyboardDockedMaxHeight?: number;
+  keyboardBottomReservation?: number;
 };
 
 /** Resolves whether this session's executor environment is unavailable, and why. */
@@ -508,16 +511,19 @@ function blocksQueueAutoDelivery(
   );
 }
 
-/**
- * The chat composer: input box, submit/cancel handling, plan-mode toggle,
- * clarification banner, and the {@link ChatStatusBar} above it.
- */
-export function ChatInputArea(props: ChatInputAreaProps) {
+function ChatInputAreaContents({
+  props,
+  derived,
+  keyboardDocked,
+}: {
+  props: ChatInputAreaProps;
+  derived: ReturnType<typeof useChatInputDerived>;
+  keyboardDocked: boolean;
+}) {
   const {
     chatInputRef,
     clarificationKey,
     panelState,
-    surfaceClassName,
     showScrollToLastPrompt,
     onScrollToLastPrompt,
     showJumpToLatest,
@@ -529,81 +535,119 @@ export function ChatInputArea(props: ChatInputAreaProps) {
     showAgentStartHint = false,
   } = props;
   const { resolvedSessionId, taskId, isAgentBusy } = panelState;
+  const disclosure = useComposerDisclosureContext();
+  const { planActions, executor, composerProps } = derived;
+  const { proceedStepName, proceed, isMoving } = planActions;
+  const disclosureRegionClassName = cn(
+    disclosure?.enabled && "px-2",
+    disclosure?.enabled && !keyboardDocked && "pb-2 pt-1",
+  );
+  return (
+    <>
+      {disclosure?.enabled && (
+        <ComposerCIStatus
+          taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
+          sessionId={resolvedSessionId}
+          standalone
+        />
+      )}
+      <ComposerDisclosureRegion className={disclosureRegionClassName}>
+        <ComposerStatusNotices
+          panelState={panelState}
+          showAgentStartHint={showAgentStartHint}
+          executorUnavailable={executor.unavailable}
+          isRestarting={composerProps.isRestarting}
+        />
+        <QueueAffordance
+          sessionId={resolvedSessionId}
+          detailActive={panelState.detailActive}
+          autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
+          renderStatusBar={(queueChip) => (
+            <ChatStatusBar
+              todoItems={panelState.todoItems}
+              taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
+              sessionId={resolvedSessionId}
+              detailActive={panelState.detailActive}
+              sessionState={panelState.session?.state ?? null}
+              previewTarget={planActions.proceedPreviewTarget}
+              nextStepName={proceedStepName}
+              onProceed={proceed}
+              isAgentBusy={isAgentBusy}
+              hasPendingClarification={panelState.hasPendingClarification}
+              isMoving={isMoving}
+              queueChip={queueChip}
+              showScrollToLastPrompt={showScrollToLastPrompt}
+              onScrollToLastPrompt={onScrollToLastPrompt}
+              showJumpToLatest={showJumpToLatest}
+              onJumpToLatest={onJumpToLatest}
+              lastPromptScrollDirection={lastPromptScrollDirection}
+              showScrollToStart={showScrollToStart}
+              onScrollToStart={onScrollToStart}
+              onFocusComposer={() => chatInputRef.current?.focusInput()}
+              compactKeyboardDocked={keyboardDocked}
+            />
+          )}
+        >
+          <ChatInputContainer
+            ref={chatInputRef}
+            key={clarificationKey}
+            keyboardDocked={keyboardDocked}
+            {...composerProps}
+          />
+        </QueueAffordance>
+        {!keyboardDocked && <ComposerCollapseButton />}
+      </ComposerDisclosureRegion>
+      <PreviewFeedbackFallbackSurface
+        panelState={panelState}
+        taskId={taskId}
+        executorUnavailable={executor.unavailable}
+        launchErrorOwned={props.launchErrorOwned}
+      />
+    </>
+  );
+}
+
+export function ChatInputArea(props: ChatInputAreaProps) {
+  const { panelState, surfaceClassName, keyboardDockedMaxHeight, keyboardBottomReservation } =
+    props;
   const keyboardDockStyle = useMobileKeyboardDockStyle();
   const [inputAreaRef, inputAreaHeight] = useMeasuredHeight<HTMLDivElement>();
   const disclosure = useComposerDisclosureContext();
   const derived = useChatInputDerived(props);
-  const { planActions, executor, composerProps } = derived;
-  const { proceedStepName, proceed, isMoving } = planActions;
+  const dockedLayout = resolveDockedChatInputLayout({
+    dockStyle: keyboardDockStyle,
+    taskId: panelState.taskId,
+    maxHeight: keyboardDockedMaxHeight,
+    bottomReservation: keyboardBottomReservation,
+    areaHeight: inputAreaHeight,
+  });
   return (
     <>
       <div
         ref={inputAreaRef}
         data-testid="chat-input-area"
         data-input-mode={panelState.inputMode}
-        style={keyboardDockStyle}
+        data-keyboard-docked-task-chat={dockedLayout.dataAttribute}
+        style={dockedLayout.style}
         className={cn(
           "bg-card flex-shrink-0",
-          !disclosure?.enabled && "px-2 pb-2 pt-1",
+          dockedLayout.className,
+          !disclosure?.enabled && (dockedLayout.taskChatDocked ? "px-2" : "px-2 pb-2 pt-1"),
           surfaceClassName,
         )}
       >
-        {disclosure?.enabled && (
-          <ComposerCIStatus
-            taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
-            sessionId={resolvedSessionId}
-            standalone
-          />
-        )}
-        <ComposerDisclosureRegion className={disclosure?.enabled ? "px-2 pb-2 pt-1" : undefined}>
-          <ComposerStatusNotices
-            panelState={panelState}
-            showAgentStartHint={showAgentStartHint}
-            executorUnavailable={executor.unavailable}
-            isRestarting={composerProps.isRestarting}
-          />
-          <QueueAffordance
-            sessionId={resolvedSessionId}
-            detailActive={panelState.detailActive}
-            autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
-            renderStatusBar={(queueChip) => (
-              <ChatStatusBar
-                todoItems={panelState.todoItems}
-                taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
-                sessionId={resolvedSessionId}
-                detailActive={panelState.detailActive}
-                sessionState={panelState.session?.state ?? null}
-                previewTarget={planActions.proceedPreviewTarget}
-                nextStepName={proceedStepName}
-                onProceed={proceed}
-                isAgentBusy={isAgentBusy}
-                hasPendingClarification={panelState.hasPendingClarification}
-                isMoving={isMoving}
-                queueChip={queueChip}
-                showScrollToLastPrompt={showScrollToLastPrompt}
-                onScrollToLastPrompt={onScrollToLastPrompt}
-                showJumpToLatest={showJumpToLatest}
-                onJumpToLatest={onJumpToLatest}
-                lastPromptScrollDirection={lastPromptScrollDirection}
-                showScrollToStart={showScrollToStart}
-                onScrollToStart={onScrollToStart}
-                onFocusComposer={() => chatInputRef.current?.focusInput()}
-              />
-            )}
-          >
-            <ChatInputContainer ref={chatInputRef} key={clarificationKey} {...composerProps} />
-          </QueueAffordance>
-          <ComposerCollapseButton />
-        </ComposerDisclosureRegion>
-        <PreviewFeedbackFallbackSurface
-          panelState={panelState}
-          taskId={taskId}
-          executorUnavailable={executor.unavailable}
-          launchErrorOwned={props.launchErrorOwned}
+        <ChatInputAreaContents
+          props={props}
+          derived={derived}
+          keyboardDocked={dockedLayout.taskChatDocked}
         />
       </div>
       {keyboardDockStyle && inputAreaHeight > 0 && (
-        <div aria-hidden="true" className="shrink-0" style={{ height: inputAreaHeight }} />
+        <div
+          aria-hidden="true"
+          className="shrink-0"
+          style={{ height: dockedLayout.spacerHeight }}
+        />
       )}
     </>
   );

@@ -109,11 +109,31 @@ Grouping and containment are required. Labels and widths illustrate existing loc
     "apps/web/components/task-create-dialog-viewport.test.ts",
     "apps/web/components/task-create-dialog-viewport.ts",
     "apps/web/components/task-create-dialog.tsx",
+    "apps/web/components/task/chat/chat-input-area-docked-layout.test.ts",
+    "apps/web/components/task/chat/chat-input-area-docked-layout.ts",
     "apps/web/components/task/chat/chat-input-area-text.ts",
     "apps/web/components/task/chat/chat-input-area.tsx",
+    "apps/web/components/task/chat/chat-input-body-classes.test.ts",
+    "apps/web/components/task/chat/chat-input-body-classes.ts",
     "apps/web/components/task/chat/chat-input-body.tsx",
+    "apps/web/components/task/chat/chat-input-container.tsx",
     "apps/web/components/task/chat/chat-input-toolbar-mobile.tsx",
+    "apps/web/components/task/chat/chat-input-toolbar.tsx",
+    "apps/web/components/task/chat/chat-status-bar.tsx",
     "apps/web/components/task/chat/message-list-native-scroll.ts",
+    "apps/web/components/task/chat/message-list-native.tsx",
+    "apps/web/components/task/chat/message-list-shared.tsx",
+    "apps/web/components/task/chat/message-list-types.ts",
+    "apps/web/components/task/chat/phone-composer-tools.tsx",
+    "apps/web/components/task/chat/transcript-response-alignment.test.ts",
+    "apps/web/components/task/chat/transcript-response-alignment.ts",
+    "apps/web/components/task/chat/transcript-viewport-resize.test.ts",
+    "apps/web/components/task/chat/transcript-viewport-resize.ts",
+    "apps/web/components/task/chat/use-chat-input-container.ts",
+    "apps/web/components/task/chat/use-chat-scroll-motion.test.tsx",
+    "apps/web/components/task/chat/use-chat-scroll-motion.ts",
+    "apps/web/components/task/chat/use-composer-caret-visibility.test.ts",
+    "apps/web/components/task/chat/use-composer-caret-visibility.ts",
     "apps/web/components/task/sidebar-filter/sidebar-view-chips.tsx",
     "apps/web/components/task/task-chat-panel.tsx",
     "apps/web/e2e/fixtures/test-base.ts",
@@ -124,6 +144,7 @@ Grouping and containment are required. Labels and widths illustrate existing loc
     "apps/web/e2e/tests/chat/mobile-chat-status-bar.spec.ts",
     "apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts",
     "apps/web/e2e/tests/chat/mobile-quick-chat-idle-dot.spec.ts",
+    "apps/web/e2e/tests/chat/reading-stability-helpers.ts",
     "apps/web/e2e/tests/task/mobile-list-saved-views.spec.ts",
     "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts",
     "apps/web/e2e/tests/task/mobile-task-create-recovery.spec.ts",
@@ -131,6 +152,7 @@ Grouping and containment are required. Labels and widths illustrate existing loc
     "apps/web/e2e/tests/task/task-create-composition.spec.ts",
     "apps/web/hooks/use-keep-focused-task-prompt-caret-visible.ts",
     "apps/web/hooks/use-mobile-keyboard-dock.ts",
+    "apps/web/hooks/use-resizable-input.ts",
     "apps/web/hooks/use-visual-viewport-offset.test.ts",
     "apps/web/hooks/use-visual-viewport-offset.ts",
     "docs/plans/mobile-task-layout/evidence/desktop/manifest.json",
@@ -141,11 +163,89 @@ Grouping and containment are required. Labels and widths illustrate existing loc
     "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-767.png",
     "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png",
     "docs/plans/mobile-task-layout/evidence/mobile/manifest.json",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--five-line-keyboard-growth-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--five-lines-before-keyboard-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--growth-recovered-two-lines-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-dismissed-response-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-dismissed-response-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-five-line-growth-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-overlay-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-overlay-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-resized-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-resized-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--keyboard-two-line-narrow-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v18.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v19.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-dismissed-response-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-dismissed-response-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-dismissed-response.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-lines-before-keyboard-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-lines-before-keyboard-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-lines-before-keyboard-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-growth-recovered-two-lines-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-growth-recovered-two-lines-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-growth-recovered-two-lines-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v18.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v19.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v21.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v22.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v18.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v22.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v12.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay-v17.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v20.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v22.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v20.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v22.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v12.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized-v17.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-sized.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v17.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v23.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-350-wide-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-350-wide-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-350-wide-v18.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-two-line-narrow-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-two-line-narrow-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-two-lines-keyboard-open-wide-v16.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-two-lines-keyboard-open-wide-v17.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send-v13.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send-v14.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send-v15.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send-v16.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--two-line-narrow-v14.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-prompt-mention-composer--keyboard-dismissed.png",
@@ -153,6 +253,7 @@ Grouping and containment are required. Labels and widths illustrate existing loc
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-prompt-mention-composer--overlay-keyboard.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-prompt-mention-composer--panned-keyboard.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-quick-chat-idle-dot--mobile-quick-chat-keyboard.png",
+    "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-419.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png",
     "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png",
@@ -196,15 +297,20 @@ Grouping and containment are required. Labels and widths illustrate existing loc
         "AC-UI-MOBILE-TASK-LAYOUT-001.2"
       ],
       "owner": "01-mobile-layout",
-      "setup": "Seed idle task with usage controls, a long transcript ending in a unique response, and minimum editor height. Scroll to the latest response.",
-      "action": "Type a multiline draft, keep the 393x727 layout viewport while simulating visual viewport heights of 415px, 500px and 415px again, verify the latest response, editor and actions after each resize, tap Send before dismissing the keyboard, restore the viewport, then type and send again.",
-      "expected": "The latest response remains readable above the composer after keyboard resize when the reader started at the end. Both action rows and one typing line fit, and the composer stays focused. One outgoing message occurs before keyboard dismissal; focus and the next draft survive restoration.",
-      "check": "Playwright chat/mobile-composer-focus-after-send.spec.ts with long seeded history, live response/composer bounds and hit tests, keyboard-active send, screenshots, computed styles and focus/persistence assertions",
+      "setup": "Seed idle task with usage controls, a long transcript ending in a unique response, and minimum editor height. Include a three-line response taller than the transcript at a 360px phone viewport and an oversized generated response after a five-line prompt.",
+      "action": "At 393x727 with usage controls and a multiline draft, simulate visual viewport heights of 415px, 500px and 415px at offsetTop 0. Cycle layout widths 360, 375, 390 and 393px, ending at 393px. Assert and sample 393x727 / offsetTop 0 / height 415 immediately before keyboard-active send and after the generated response. Dismiss and verify response reachability. Also pan to offsetTop 210px / height 350px and return to top 0 / height 415px before sending, then restore, type and send again.",
+      "expected": "The width and simulated visible viewport are recorded at each check; the final width before the keyboard-active send is 393px. Response, focused draft, usage row, one editable line and complete Send stay usable at the visible top and bottom, including while panned, and recover after pan and keyboard dismissal. The new response remains reachable during the active send and fully visible after dismissal; focus and the next draft remain available.",
+      "check": "Playwright chat/mobile-composer-focus-after-send.spec.ts with long seeded history, width assertions at 360/375/390/393px, 415-to-500-to-415px viewport changes, viewport-width/top/height values in transcript stability logs, 30 stability samples at 393x727 / offsetTop 0 / height 415 both before and after keyboard-active send, pan to offsetTop 210 / height 350 and recovery, response bounds/hit tests, complete Send center/lower-edge hits, focus/draft, keyboard dismissal, screenshots, computed styles, API persistence, follow-up send, and reload.",
       "surfaces": [
         "phone/usage",
+        "phone/two-line-narrow",
+        "phone/five-line-growth",
         "phone/keyboard-latest-response",
         "phone/keyboard-resized",
-        "phone/restored"
+        "phone/keyboard-dismissed-response",
+        "phone/restored",
+        "phone/keyboard-panned",
+        "phone/keyboard-pan-recovered"
       ]
     },
     {
@@ -250,7 +356,7 @@ Grouping and containment are required. Labels and widths illustrate existing loc
 ## Verification
 
 - AC-UI-MOBILE-TASK-LAYOUT-001.1 (create) Seed a workspace with repository and workflow. At 360x740, enter valid title and prompt, expand Advanced and focus the prompt. Simulate visual viewport 330px, then 260px, then top offset 380px with 330px height, then 419px and 420px. Cancel and Start task remain reachable while the body scrolls; the focused caret remains inside the body's clipping bounds. After settling at 330px, tap More options once at (321,291), wait 450ms, and verify zero POSTs and zero matching API tasks. Dismiss and reopen, choose Create without starting agent, and verify one POST and one persisted task. Restore the viewport and verify prompt and focus.
-- AC-UI-MOBILE-TASK-LAYOUT-001.2 (send) Seed a long transcript with a unique latest response and scroll to its end. Keep the layout viewport at 393x727 with usage controls and a multiline draft. Simulate visual viewport heights of 415px, 500px and 415px again at offsetTop 0. Verify the latest response remains readable above the composer after each resize, send while the overlay is active, restore, then type and send again. Usage, one editable line and Send stay inside the visible viewport; focus and the next draft remain available.
+- AC-UI-MOBILE-TASK-LAYOUT-001.2 (send) Seed a long transcript with a unique latest response and scroll to its end. Keep the layout viewport at 393x727 with usage controls and a multiline draft. Simulate visual viewport heights of 415px, 500px and 415px again at offsetTop 0, cycle widths 360, 375, 390 and 393px, ending at 393px. Assert and record 393x727 / offsetTop 0 / height 415 both immediately before keyboard-active send and after the generated reply, and verify stable response bounds and hit testing after each resize. Dismiss the keyboard and verify the same response is reachable, reopen the overlay, send while it is active, restore, then type and send again. Usage, one editable line and Send stay inside the visible viewport; focus and the next draft remain available.
 - AC-UI-MOBILE-TASK-LAYOUT-001.3 (views) Seed distinct All tasks and Archived results. Tap Archived then All tasks at the target edges. Open and close search. Correct rows return and painted tab bounds clear divider and first result by at least 8px at rest.
 - AC-UI-MOBILE-TASK-LAYOUT-001.4 (bounds) Use same fixtures at Pixel 5, 360, 639, 640, 767, 768 and 1280 CSS px, including narrow fine pointer. Resize with a draft, check all three surfaces and return to desktop. At 360x740 with simulated visualViewport 330px, open More options once, wait 2.5 seconds, verify no shortcut tooltip overlaps the Plan mode choice, and hit-test its center. Assert no create request or matching task before deliberately selecting Plan mode, then assert one plan-mode request and one task. Hover the empty phone submit and verify its disabled-reason text without shortcut keys. On desktop, hover the submit and verify Ctrl+Enter remains available. No page overflow or lost draft; phone targets at least 44px and unobstructed; desktop remains centered and bounded.
 
@@ -309,762 +415,37 @@ sequential
 
 ```json
 [
-  {
-    "id": "create",
-    "attempt": 1,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "First mobile run passed 7/10; the dialog extended left to about x=-115px, clipping its actions. Historical runner output was not retained; see the verification report.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "verdict": "fail",
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "create",
-    "attempt": 2,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "A later keyboard sample saw the old 855px bounds before the requested 520px visual-viewport transition settled; a tap at width-1 also hit the adjacent target. Historical runner output was not retained; see the verification report.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "verdict": "fail",
-    "resolution": "The dialog width was corrected after the clipped edge. The browser check now waits for the reduced visual viewport to settle and taps within the button hit area.",
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "views",
-    "attempt": 1,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "The first mobile run measured the List view chip at 40px, below the 44px target. Historical runner output was not retained; see the verification report.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "verdict": "fail",
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "bounds",
-    "attempt": 1,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "The responsive desktop test failed at exactly 768px because crossing the breakpoint unmounted the dialog. Historical runner output was not retained; see the verification report.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "verdict": "fail",
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "create",
-    "attempt": 3,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "The reviewer reproduced an unintended task creation twice at 360x740: one touch at (321,291), after settling at visualViewport 330px/top 0, opened More options and posted a task. At the 419px to 420px transition, the focused prompt caret left the body bounds.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/native-trigger.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/trace-0.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/trace-1.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/boundary-420.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/bounds.jpg",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/log"
-    ],
-    "verdict": "fail",
-    "resolution": "Defer compact-phone menu opening until the touch click has returned, keep the prompt caret visible during body resizes, and add request-count, API-readback and caret-bound checks.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/boundary-420.png": "360c14c92cdb3b3116c9b4ffa5711f73fa0c809073bcfc3e87111f1233649a0a",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/bounds.jpg": "08dc757cc168d7cfeaa50b8f2ea333e138276cabdffbf2411a8f51ccae3aac97",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/log": "2a25c471d6ca0bbd03bc181235d6c891e19939074468432b0183ba78e39408e9",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/native-trigger.png": "4c0063ee3d08892b02f6d3aef4d9a7b37e299412be98948acf8762c98620651c",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/trace-0.png": "194522f55a8de013da2d6cdcb274558501219e12b083aaa15a0023cf5e108fa6",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/trace-1.png": "8077510f4cc2ce97b849deec7e0c362dc847c36cab33b53dc6270db995581530",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "create",
-    "attempt": 4,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "The first local rerun after the review finding still measured the caret 6.84px below the form body at 260px after settling. Escape did not dismiss the dropdown in the modal flow.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "verdict": "fail",
-    "resolution": "Observe body and prompt size changes, apply the caret correction after layout frames, and dismiss the dropdown by tapping the title field while asserting the dialog remains open.",
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "create",
-    "attempt": 5,
-    "revision": "a238eeaed126-dirty",
-    "digest": "not-recorded",
-    "observed": "The next mobile rerun passed the focused-caret viewport cases and verified that opening the menu did not POST or persist a task. It failed only because the test expected start_agent:false, while the established no-agent request contract sends state:CREATED and prepare_session:true.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts"
-    ],
-    "verdict": "fail",
-    "resolution": "Assert the existing no-agent request contract and verify the resulting task through the API list.",
-    "sha256": {
-      "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts": "aa79cd34fb2fd26966c6c6205ef150f4d900a6f36ec7d67ef42002558f3d0790",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "bounds",
-    "attempt": 2,
-    "revision": "8bd12f0a08130445ce1e3f16b16327729caba53805442ed66e0959ec9c025179",
-    "digest": "not-recorded",
-    "observed": "The reviewer reproduced the delayed shortcut tooltip over the Plan mode choice at 360x740 and simulated visualViewport height 330px. After waiting 1.2–2.5 seconds, a tap at the item center hit the tooltip and dismissed the menu, leaving zero create requests. The first run of the delayed regression then observed two active shortcut key groups where zero were expected after 2.5 seconds.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/delay-0.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/trace-0.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/trace-1.png",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/tooltip.png",
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/delay-0.png": "27130c9f648bb77267f3404bc4d2c5b80649486d804a2f0e4289e541907a5df1",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/tooltip.png": "5fa20eafeefbcd4be5e0a1d3fda01d8038cfb93b01f06f8955e052fc1888b718",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/trace-0.png": "f822790581b267011b00afad35f1023186ce3c8af952ba0e3ead24e0bfc812e2",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/trace-1.png": "7c8c5d8c5c1ff687be7a32a2899ac5b72812c372757a786bc25efa5ce2d7bd39",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "fail",
-    "resolution": "The mobile submit footer still allowed the delayed Ctrl+Enter tooltip to render over the open menu; the new delayed hit-test regression failed on the active shortcut keys."
-  },
-  {
-    "id": "send",
-    "attempt": 1,
-    "revision": "5ae8ba25ee4b-before-chat-bottom-padding",
-    "digest": "not-recorded",
-    "observed": "The first integrated-base mobile run had 28 passes and one failure: with the simulated keyboard, the fixed composer bottom inset measured 9px while the padded MobileChatArea baseline was 17px.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "fail",
-    "resolution": "Added the matching 0.5rem dock spacing, rebuilt the web bundle, then reran the focused overlay check and full mobile suite."
-  },
-  {
-    "id": "send",
-    "attempt": 2,
-    "revision": "5ae8ba25ee4b-stale-no-build-bundle",
-    "digest": "not-recorded",
-    "observed": "The first source-only retry used --no-build and still served the old bundle, so the overlay assertion continued to report the 9px inset.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "fail",
-    "resolution": "Rebuilt the application before rerunning. The focused overlay check and final mobile suite passed with the 17px inset."
-  },
-  {
-    "id": "create",
-    "attempt": 6,
-    "revision": "5ae8ba25ee4b-before-prompt-caret-inset",
-    "digest": "not-recorded",
-    "observed": "The integrated mobile run exposed one panned prompt case: caret bottom was 188.84px while the form body clipped at 182px, a 6.84px overflow.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "fail",
-    "resolution": "Increased the caret inset from 4px to 8px and added geometry to assertion failures. The focused panned case and final 29-test mobile run passed."
-  },
-  {
-    "id": "bounds",
-    "attempt": 3,
-    "revision": "5ae8ba25ee4b-path-filtered-desktop-run",
-    "digest": "not-recorded",
-    "observed": "The first Chromium desktop command ran from a checkout path containing on-mobile and was filtered by the project ignore rule, producing No tests found.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "fail",
-    "resolution": "Ran the same suite from the workspace bind mount outside the matching path; all 9 desktop tests passed without changing Playwright configuration."
-  },
-  {
-    "id": "views",
-    "attempt": 2,
-    "revision": "69bbc29e-dirty-greptile-p1-correction",
-    "digest": "bb098d9aa78679203b2f851f1f2d9eb59d4ce8ffa28fd44124797adc21a1c6ca",
-    "observed": "After the hook-driven render extraction, the captured mobile suite passed 34/34, including saved-view switching, expected rows and search behavior.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-suite-capture.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-suite-capture.log": "5e71814cf59361439a63d191f4b4cc3c2c732355de4e1c6539c227e835494a32",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png": "ea396895d9261a5b15827880adf73cd42b02a53548b1c7d28ab1cc3c2b10e202",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png": "5715e0422e40fe045dbc04ad2df0c11e0fd5de497a52a8d50df4261827681355",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "pass",
-    "resolution": "Reran saved-view selection and result checks after current-base integration; both views and search remained correct.",
-    "review": {
-      "phone/list": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "All tasks is a direct saved-view choice.",
-        "visual_verdict": "pass",
-        "visual": "The active tab and first result remain clearly separated."
-      },
-      "phone/archived": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Archived is a separate, direct selection.",
-        "visual_verdict": "pass",
-        "visual": "The tab face and results remain legible on phone."
-      }
-    }
-  },
-  {
-    "id": "bounds",
-    "attempt": 4,
-    "revision": "69bbc29e-dirty-greptile-p1-correction",
-    "digest": "bb098d9aa78679203b2f851f1f2d9eb59d4ce8ffa28fd44124797adc21a1c6ca",
-    "observed": "After the hook-driven render extraction, the mobile suite passed 34/34 and desktop Create Task, Files and Changes passed 9/9; current captures retain phone and desktop controls.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-suite-capture.log",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/desktop-suite-capture.log",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-focus-capture.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/desktop-suite-capture.log": "8aa2442f391535ab98d52b4ec62afba5b11642b0c3e8938774b71404823463ee",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-focus-capture.log": "045548c5a6891dd0310cab94dd20e04ab410f8ca5b6a8255febbb50697eac8db",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-suite-capture.log": "5e71814cf59361439a63d191f4b4cc3c2c732355de4e1c6539c227e835494a32",
-      "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png": "e419c577b14e1860b2dcde251ce28684fe518ea6f31d6496858660a579f9f9a1",
-      "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png": "47ac64eabe03388551177b66603d3adc0bd6302bc146d6132a256849ce60a071",
-      "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png": "5efcf58ee060726ff150e706043db759313a8918e03810e8b6e6864ca53b6b73",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png": "e4cac8eea333ab3ab5c998171dd58d0e8ddbda25ef78bd5fb0cde8e798a2d2db",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png": "988c710cc68715b2d5e59974852203da9997c566602e306f44c195e3db985b0d",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png": "2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png": "dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "verdict": "pass",
-    "resolution": "Sample geometry until two consecutive animation frames are stable, then retain strict focus and caret bounds; rerun the shared desktop helper path.",
-    "review": {
-      "phone/narrow": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The primary action and alternate menu remain easy to distinguish on a short screen.",
-        "visual_verdict": "pass",
-        "visual": "The delayed Plan choice stays visible and unobstructed."
-      },
-      "phone/wide": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Expanded settings remain grouped and scrollable.",
-        "visual_verdict": "pass",
-        "visual": "The phone layout retains reachable controls at the wider viewport."
-      },
-      "desktop/boundary": {
-        "capture": "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The desktop dialog retains its familiar action order at the breakpoint.",
-        "visual_verdict": "pass",
-        "visual": "The footer fits inside the centered dialog at 768px."
-      },
-      "desktop/regular": {
-        "capture": "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The desktop form keeps its established primary-action hierarchy.",
-        "visual_verdict": "pass",
-        "visual": "The dialog remains centered and bounded at 1280px."
-      },
-      "phone/disabled-reason": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The disabled action explains the missing title.",
-        "visual_verdict": "pass",
-        "visual": "The reason is available without a shortcut overlay."
-      },
-      "phone/short-options-delayed": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Plan mode remains a separate, readable choice.",
-        "visual_verdict": "pass",
-        "visual": "The delayed shortcut tooltip does not cover the target."
-      },
-      "phone/plan-mode-created": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Plan mode is clear after deliberate selection.",
-        "visual_verdict": "pass",
-        "visual": "The selected mode is visible in the restored session."
-      },
-      "desktop/shortcut": {
-        "capture": "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Desktop retains its shortcut hint.",
-        "visual_verdict": "pass",
-        "visual": "Ctrl+Enter remains above the submit control."
-      }
-    }
-  },
-  {
-    "id": "create",
-    "attempt": 7,
-    "revision": "reviewer-c9a94d64-ebeb80d0",
-    "digest": "not-recorded",
-    "observed": "Reviewer exact repeat failed 1/5 before synchronization: focused caret bottom 188.84px exceeded the 182px body edge; reviewer frame capture shows scrollTop settling to 49 on the following frame.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v7/exact",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v7/frames"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v7/exact": "c0809b93b913f94d162f9a2b72ee5b05f090fb2345fd170fee9ae196f223e4b7",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v7/frames": "b0c85b6a2328dad29808e35f5f95659d8e50f9b3e60535fd8506cc92cac4e871"
-    },
-    "verdict": "fail",
-    "resolution": "The test now waits for settled frame geometry while retaining focus and strict clipping assertions; repeated current runs pass."
-  },
-  {
-    "id": "create",
-    "attempt": 8,
-    "revision": "69bbc29e-dirty-greptile-p1-correction",
-    "digest": "bb098d9aa78679203b2f851f1f2d9eb59d4ce8ffa28fd44124797adc21a1c6ca",
-    "observed": "After the hook-driven render extraction, the captured mobile suite passed 34/34, including all six Create Task cases; the focused keyboard/caret capture also passed 1/1.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-suite-capture.log",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-focus-capture.log"
-    ],
-    "verdict": "pass",
-    "review": {
-      "phone/empty": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Cancel and the disabled primary are clear before details are entered.",
-        "visual_verdict": "pass",
-        "visual": "The dialog footer and Cancel stay inside the phone viewport."
-      },
-      "phone/expanded-keyboard": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-330.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Advanced fields stay in the scrollable body while submit stays fixed.",
-        "visual_verdict": "pass",
-        "visual": "The focused prompt and primary remain visible in the reduced viewport."
-      },
-      "phone/short-options": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-open.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Alternate creation modes are grouped under More options.",
-        "visual_verdict": "pass",
-        "visual": "Both choices fit above the bottom edge and remain readable."
-      },
-      "phone/caret-boundary": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The prompt remains editable as the keyboard inset crosses the compact breakpoint.",
-        "visual_verdict": "pass",
-        "visual": "The focused caret stays within the body at the 420px viewport."
-      },
-      "phone/created": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-chosen.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The task is created only after an explicit alternate action.",
-        "visual_verdict": "pass",
-        "visual": "The created task is visible after viewport restoration."
-      }
-    },
-    "resolution": "Wait for two consecutive stable animation-frame geometry samples before retaining the original focus, caret and clipping assertions.",
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-focus-capture.log": "045548c5a6891dd0310cab94dd20e04ab410f8ca5b6a8255febbb50697eac8db",
-      "/root/.cache/kdev-control/runs/layout-review-1797422121075/v9/mobile-suite-capture.log": "5e71814cf59361439a63d191f4b4cc3c2c732355de4e1c6539c227e835494a32",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png": "bd649e2b38d9e1ff116f761450351191bf76238c07dac49328ca20061b66abbf",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png": "6438944849291b6e00d10ef82624e33b41905546a592b748de80b65f1d0f339b",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-330.png": "6c0d2743e4eb758c0933df2270afa3a8b7543c0441cd7e848413affef395fdd7",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-chosen.png": "863149f0e2e03c477544f8740a569045285c1c7e08adfb59e5e09fc0ebbe4131",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-open.png": "bc1bfd95bcca7dce03b3e726e70f7e34322393f53c9dedc8feb4daa908b6f43f",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "send",
-    "attempt": 3,
-    "revision": "69bbc29e-dirty-review-correction",
-    "digest": "pending",
-    "observed": "The first keyboard transcript reservation consumed the chat body; after measuring the composer height, the existing scroll offset still left the latest response outside the shortened list. A first auto-scroll alignment also placed the response above its clipping edge.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md"
-    ],
-    "verdict": "fail",
-    "resolution": "Reserve only the measured composer height and center the last rendered agent response inside the transcript only when the reader was already at the latest position. Do not steal focus from the editor.",
-    "sha256": {
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    }
-  },
-  {
-    "id": "send",
-    "attempt": 4,
-    "revision": "69bbc29e-dirty-greptile-p1-correction",
-    "digest": "bb098d9aa78679203b2f851f1f2d9eb59d4ce8ffa28fd44124797adc21a1c6ca",
-    "observed": "At 393x727 with simulated visualViewport 415->500->415, the latest response remained hit-testable above the composer. Focus, sends before and after keyboard dismissal, and reload persistence passed. The desktop check failed once to clear the follow-up draft, then passed 3/3 repeated runs (see verification report).",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json",
-      "/root/.cache/kdev-control/runs/layout-v10/desktop-chat-first.log",
-      "/root/.cache/kdev-control/runs/layout-v10/desktop-chat-repeat-3.log"
-    ],
-    "verdict": "pass",
-    "review": {
-      "phone/usage": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The latest response remains readable while the multiline draft, usage row and Send stay grouped.",
-        "visual_verdict": "pass",
-        "visual": "Send remains the clear primary action, with the usage controls and one editable line visible."
-      },
-      "phone/keyboard-latest-response": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The latest response stays visible above the focused composer without requiring a manual scroll.",
-        "visual_verdict": "pass",
-        "visual": "The response text is readable inside the transcript clipping bounds; the editor and actions remain below it."
-      },
-      "phone/keyboard-resized": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The newest response remains visible as the keyboard inset changes and returns.",
-        "visual_verdict": "pass",
-        "visual": "The response, usage row, draft and action controls remain in a clear vertical order."
-      },
-      "phone/restored": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Typing continues in the same composer after keyboard restoration.",
-        "visual_verdict": "pass",
-        "visual": "The restored composer remains aligned with the conversation and retains focus."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-v10/desktop-chat-first.log": "a424f50a28762555869fbf8ec73491d6a8d2e2e7699f6a3bcfb6e62304c4fc7a",
-      "/root/.cache/kdev-control/runs/layout-v10/desktop-chat-repeat-3.log": "0b4b080e4ccbb8f245a36d84ca8ef45da703979c0010978d7d10d0f0fc353504",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png": "64146be034b9fda7392964c57da73f2129dc6a45885ec5b251047013b424212d",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png": "5ea15dcae33d401fe359402e99c71135447c4c28355266ae8adc8f539bb64ee2",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored.png": "318bc72351c908ce6282b28be0037a040cb950c0814e4b352b7e70534bbaaa22",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send.png": "56b61eeaa31782a104e37df18d7a19abd3b2254a42af4f00ec416e59ce51513a",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "33b555e32a3b11826eb2290732d5724c21988ddb224a6b3ed551ef39a2fd875e"
-    },
-    "resolution": "Centered the latest agent response inside the transcript only when it was visible before the keyboard resize. The measured composer placeholder preserves footer allocation; the editor stays focused and can send before dismissal."
-  },
-  {
-    "observed": "At 360x740, the focused prompt caret and task controls remain visible at 330px, 260px and panned viewports; the 419px/420px boundary, delayed More options hit testing, no-submit-on-open, single deliberate Plan submission, recovery controls and restored draft all pass.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/create-focus-capture.raw.log",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/recovery-settled-repeat.raw.log",
-      "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts",
-      "apps/web/e2e/tests/task/mobile-task-create-recovery.spec.ts",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-330.png",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-panned.png",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-restored.png"
-    ],
-    "resolution": "The current mobile run passed the focused viewport, caret, delayed-menu and API persistence checks; the recovery test waits for stable frames while retaining strict bounds and hit-test assertions.",
-    "commands": [
-      "E2E_PORT_OFFSET=21 CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 tests/task/mobile-task-create-composition.spec.ts tests/task/mobile-task-create-recovery.spec.ts tests/chat/mobile-composer-focus-after-send.spec.ts tests/chat/mobile-quick-chat-idle-dot.spec.ts tests/task/mobile-list-saved-views.spec.ts tests/task/mobile-large-file-tree-virtualization.spec.ts tests/task/mobile-changes-panel.spec.ts tests/git/mobile-large-changes-virtualization.spec.ts tests/task/mobile-file-tree-chat-context.spec.ts tests/task/mobile-file-tree-path-copy.spec.ts tests/task/mobile-file-confirmations.spec.ts",
-      "E2E_PORT_OFFSET=21 CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 tests/task/mobile-task-create-composition.spec.ts -- --grep keeps-focused"
-    ],
-    "id": "create",
-    "attempt": 9,
-    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
-    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
-    "verdict": "pass",
-    "review": {
-      "phone/empty": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One form keeps the draft, prompt, and primary actions together.",
-        "visual_verdict": "pass",
-        "visual": "The empty state keeps Cancel and the disabled primary action visible."
-      },
-      "phone/expanded-keyboard": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The prompt stays editable while footer actions remain available.",
-        "visual_verdict": "pass",
-        "visual": "Prompt and Cancel/Create controls fit the 260px simulated visual viewport."
-      },
-      "phone/short-options": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Alternate submit choices remain grouped in one touch menu.",
-        "visual_verdict": "pass",
-        "visual": "The delayed menu stays unobstructed and its Plan row is readable."
-      },
-      "phone/caret-boundary": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The compact form preserves a visible prompt caret at its breakpoint.",
-        "visual_verdict": "pass",
-        "visual": "The focused prompt remains visible at the compact-height boundary."
-      },
-      "phone/created": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Plan selection produces one intentional task creation.",
-        "visual_verdict": "pass",
-        "visual": "The selected Plan action completes and returns to the created task."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/create-focus-capture.raw.log": "cbc3e4a513ce2e4dc09aa8f4e92e6c1e1ef598e2781f8908234aed4ea224caa5",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log": "61469ed39fc1d35de9a0f185521a3a8ee5cf5a0ad2384c9970bf31a6999a3e41",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/recovery-settled-repeat.raw.log": "952c62a9cba8eb337505355d432eca0a69411bf923a8306fa64e57a2bcdcdaf1",
-      "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts": "aa79cd34fb2fd26966c6c6205ef150f4d900a6f36ec7d67ef42002558f3d0790",
-      "apps/web/e2e/tests/task/mobile-task-create-recovery.spec.ts": "09a5aec86574b6551ad5317e742619b04839c37bc512d5cbe590c2f84aaae27f",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png": "bd649e2b38d9e1ff116f761450351191bf76238c07dac49328ca20061b66abbf",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png": "6438944849291b6e00d10ef82624e33b41905546a592b748de80b65f1d0f339b",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png": "57d1484758d8f43440e38e72c12f194a91341330f68c91df445cf2b799ecf76e",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-330.png": "6c0d2743e4eb758c0933df2270afa3a8b7543c0441cd7e848413affef395fdd7",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-panned.png": "d7152d3b70321a678743171a3cad55fcfbdf04c916d524121d497fa783e0d466",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-restored.png": "2c89af7969cf5c48c74daebf6257d146bc82ecd8276dc1d9b37d4dcb62b0a043",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png": "2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png": "dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
-    }
-  },
-  {
-    "observed": "At 393x727 with simulated visualViewport heights 415 and 500, usage controls, multiline draft, toolbar and Send remain inside the visible viewport; the latest response stays readable, sending works before dismissal, and focus survives restoration for another send.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log",
-      "apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts",
-      "apps/web/e2e/tests/chat/composer-focus-after-send-helpers.ts",
-      "apps/web/components/task/chat/chat-input-area.tsx",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json"
-    ],
-    "resolution": "The captured full mobile suite passed; focused transcript, viewport-resize, hit-test and consecutive-send checks remain enabled.",
-    "commands": [
-      "E2E_PORT_OFFSET=21 CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 tests/chat/mobile-composer-focus-after-send.spec.ts"
-    ],
-    "id": "send",
-    "attempt": 5,
-    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
-    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
-    "verdict": "pass",
-    "review": {
-      "phone/usage": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Usage and composition stay in one ordered chat footer.",
-        "visual_verdict": "pass",
-        "visual": "Usage, toolbar and primary Send target remain visible."
-      },
-      "phone/keyboard-latest-response": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The latest response remains part of the readable transcript.",
-        "visual_verdict": "pass",
-        "visual": "Latest response and composer actions fit above the simulated keyboard."
-      },
-      "phone/keyboard-resized": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The composer keeps one measured reservation as the viewport changes.",
-        "visual_verdict": "pass",
-        "visual": "The editor line and action rows remain inside the resized viewport."
-      },
-      "phone/restored": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The same editor continues the conversation after viewport recovery.",
-        "visual_verdict": "pass",
-        "visual": "Focus and follow-up typing remain available after recovery."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log": "61469ed39fc1d35de9a0f185521a3a8ee5cf5a0ad2384c9970bf31a6999a3e41",
-      "apps/web/components/task/chat/chat-input-area.tsx": "f914035bbebe0fc973a37c56203eb3bd3bef235f59b5b4070c76558debd44714",
-      "apps/web/e2e/tests/chat/composer-focus-after-send-helpers.ts": "0127541dd5dbff9a1bc74c6ab102156df6d1ca3d4e1b0af8012644ac4c9e2a7d",
-      "apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts": "23f86fa175c9a5c66f8749fb84624cf22e5afee970c0d9c25aa3ace73be52914",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png": "64146be034b9fda7392964c57da73f2129dc6a45885ec5b251047013b424212d",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png": "5ea15dcae33d401fe359402e99c71135447c4c28355266ae8adc8f539bb64ee2",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored.png": "318bc72351c908ce6282b28be0037a040cb950c0814e4b352b7e70534bbaaa22",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-send.png": "56b61eeaa31782a104e37df18d7a19abd3b2254a42af4f00ec416e59ce51513a",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
-    }
-  },
-  {
-    "observed": "Phone List keeps All tasks and Archived selectable with adequate spacing and correct results; the saved-view suite passes at phone widths and the 768px desktop picker boundary.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/saved-view-standalone.raw.log",
-      "apps/web/e2e/tests/task/mobile-list-saved-views.spec.ts",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png"
-    ],
-    "resolution": "The standalone saved-view suite and the full captured mobile suite passed with edge-tap, result and breakpoint assertions.",
-    "commands": [
-      "E2E_PORT_OFFSET=21 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome --retries=0 tests/task/mobile-list-saved-views.spec.ts"
-    ],
-    "id": "views",
-    "attempt": 3,
-    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
-    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
-    "verdict": "pass",
-    "review": {
-      "phone/list": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The active saved view is selected above the task results.",
-        "visual_verdict": "pass",
-        "visual": "The selected All tasks chip and its results are visible."
-      },
-      "phone/archived": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The alternate saved view remains a direct tab choice.",
-        "visual_verdict": "pass",
-        "visual": "Archived selection and the view header remain clear on phone."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log": "61469ed39fc1d35de9a0f185521a3a8ee5cf5a0ad2384c9970bf31a6999a3e41",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/saved-view-standalone.raw.log": "4c7ab77aeeeeba425b5e4f46728a214850d28f044292d1c8983dfcdd5e30690d",
-      "apps/web/e2e/tests/task/mobile-list-saved-views.spec.ts": "567e33bd6cea3be9258ea26c32fb753ffc64a97ae0b3a07b6010be3642502228",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png": "ea396895d9261a5b15827880adf73cd42b02a53548b1c7d28ab1cc3c2b10e202",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png": "5715e0422e40fe045dbc04ad2df0c11e0fd5de497a52a8d50df4261827681355",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
-    }
-  },
-  {
-    "observed": "Phone widths, delayed More options hit testing and deliberate Plan selection pass; desktop Create Task controls and Ctrl+Enter shortcut remain available at 768px and 1280px.",
-    "evidence": [
-      "docs/plans/mobile-task-layout/evidence/verification.md",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/desktop-suite-capture-pass.raw.log",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/create-focus-capture.raw.log",
-      "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts",
-      "apps/web/e2e/tests/task/task-create-composition.spec.ts",
-      "apps/web/components/task-create-dialog-footer.test.ts",
-      "apps/web/components/keyboard-shortcut-tooltip.tsx",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json",
-      "docs/plans/mobile-task-layout/evidence/desktop/manifest.json"
-    ],
-    "resolution": "The mobile and desktop suites passed with delayed menu, disabled-reason, viewport-boundary and shortcut checks; phone tooltip content is suppressed while desktop behavior is retained.",
-    "commands": [
-      "E2E_PORT_OFFSET=21 CAPTURE_PR_ASSETS=true scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium --retries=0 tests/task/task-create-composition.spec.ts tests/task/large-file-tree-virtualization.spec.ts tests/git/large-changes-virtualization.spec.ts"
-    ],
-    "id": "bounds",
-    "attempt": 5,
-    "revision": "d60f31e58c2f0a130aa77e9f7756f8d5226938b6",
-    "digest": "8f6244e5ad5010d40a36455ddb46fc30c58ccb5b9fec8ae0de7f18caa1745aad",
-    "verdict": "pass",
-    "review": {
-      "phone/narrow": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The phone form uses the available viewport and retains primary actions.",
-        "visual_verdict": "pass",
-        "visual": "Phone controls fit without horizontal clipping."
-      },
-      "phone/wide": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The normal phone task flow remains a compact single-column layout.",
-        "visual_verdict": "pass",
-        "visual": "The phone form remains readable at its wider responsive size."
-      },
-      "desktop/boundary": {
-        "capture": "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The dialog remains centered at the desktop breakpoint.",
-        "visual_verdict": "pass",
-        "visual": "At 768px the desktop dialog is visible and centered."
-      },
-      "desktop/regular": {
-        "capture": "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Desktop task creation retains its centered dialog geometry.",
-        "visual_verdict": "pass",
-        "visual": "At 1280px the desktop dialog preserves its expected spacing."
-      },
-      "phone/disabled-reason": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The disabled primary action continues to explain its reason.",
-        "visual_verdict": "pass",
-        "visual": "The disabled reason is legible and the button remains visible."
-      },
-      "phone/short-options-delayed": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Alternative actions stay grouped and usable after a delay.",
-        "visual_verdict": "pass",
-        "visual": "After 2.5 seconds the menu choice is unobstructed and hit-testable."
-      },
-      "phone/plan-mode-created": {
-        "capture": "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "One intentional Plan selection leads to the created task.",
-        "visual_verdict": "pass",
-        "visual": "The selected Plan action completes successfully."
-      },
-      "desktop/shortcut": {
-        "capture": "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The desktop primary action retains its Ctrl+Enter hint.",
-        "visual_verdict": "pass",
-        "visual": "The desktop tooltip remains readable and does not cover the action."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/create-focus-capture.raw.log": "cbc3e4a513ce2e4dc09aa8f4e92e6c1e1ef598e2781f8908234aed4ea224caa5",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/desktop-suite-capture-pass.raw.log": "1d3d2c9efe71d5945209d1087bab450c02e963504fdb7a75119355e15c1c10b8",
-      "/root/.cache/kdev-control/runs/layout-delivery-20261217/mobile-suite-capture-pass.raw.log": "61469ed39fc1d35de9a0f185521a3a8ee5cf5a0ad2384c9970bf31a6999a3e41",
-      "apps/web/components/keyboard-shortcut-tooltip.tsx": "278e04fc12d0826e21b46f64cff957ef8f2586eb8d9c2f617d63432cdb0eb1ce",
-      "apps/web/components/task-create-dialog-footer.test.ts": "94e67ae9d6cbfee7e65a1d365fcb74d1e39a50dd7eb77723e65fa9fe7aff9f0d",
-      "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts": "aa79cd34fb2fd26966c6c6205ef150f4d900a6f36ec7d67ef42002558f3d0790",
-      "apps/web/e2e/tests/task/task-create-composition.spec.ts": "de74b96dd5296d543beb587513aa189d34dbaf86a1903c73bb81405bf65a293e",
-      "docs/plans/mobile-task-layout/evidence/desktop/manifest.json": "92780510350d7955ca5ccdfb9226f72af78c5c7b73b77c4c6cedb715edd4cf2f",
-      "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png": "e419c577b14e1860b2dcde251ce28684fe518ea6f31d6496858660a579f9f9a1",
-      "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png": "47ac64eabe03388551177b66603d3adc0bd6302bc146d6132a256849ce60a071",
-      "docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png": "5efcf58ee060726ff150e706043db759313a8918e03810e8b6e6864ca53b6b73",
-      "docs/plans/mobile-task-layout/evidence/mobile/manifest.json": "9c512ca3b9b46eb04e785e4072ee7da84a59472cbab9a6cdc35c5602cf2085da",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png": "e4cac8eea333ab3ab5c998171dd58d0e8ddbda25ef78bd5fb0cde8e798a2d2db",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png": "988c710cc68715b2d5e59974852203da9997c566602e306f44c195e3db985b0d",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png": "2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e",
-      "docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png": "dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e",
-      "docs/plans/mobile-task-layout/evidence/verification.md": "d71d10cff048b46715dbe1fd925f806d7a3b2bf975df563e706136a7d9e5b0cc"
-    }
-  }
+  {"id":"create","attempt":1,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"First mobile run passed 7/10; the dialog extended left to about x=-115px, clipping its actions. Historical runner output was not retained; see the verification report.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","sha256":{}},
+  {"id":"create","attempt":2,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"A later keyboard sample saw the old 855px bounds before the requested 520px visual-viewport transition settled; a tap at width-1 also hit the adjacent target. Historical runner output was not retained; see the verification report.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","resolution":"The dialog width was corrected after the clipped edge. The browser check now waits for the reduced visual viewport to settle and taps within the button hit area.","sha256":{}},
+  {"id":"create","attempt":3,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"The reviewer reproduced an unintended task creation twice at 360x740: one touch at (321,291), after settling at visualViewport 330px/top 0, opened More options and posted a task. At the 419px to 420px transition, the focused prompt caret left the body bounds.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/native-trigger.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/trace-0.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/trace-1.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/boundary-420.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/bounds.jpg","/root/.cache/kdev-control/runs/layout-review-1797422121075/v2/log"],"verdict":"fail","resolution":"Defer compact-phone menu opening until the touch click has returned, keep the prompt caret visible during body resizes, and add request-count, API-readback and caret-bound checks.","sha256":{}},
+  {"id":"create","attempt":4,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"The first local rerun after the review finding still measured the caret 6.84px below the form body at 260px after settling. Escape did not dismiss the dropdown in the modal flow.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","resolution":"Observe body and prompt size changes, apply the caret correction after layout frames, and dismiss the dropdown by tapping the title field while asserting the dialog remains open.","sha256":{}},
+  {"id":"create","attempt":5,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"The next mobile rerun passed the focused-caret viewport cases and verified that opening the menu did not POST or persist a task. It failed only because the test expected start_agent:false, while the established no-agent request contract sends state:CREATED and prepare_session:true.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md","apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts"],"verdict":"fail","resolution":"Assert the existing no-agent request contract and verify the resulting task through the API list.","sha256":{}},
+  {"id":"create","attempt":6,"revision":"5ae8ba25ee4b-before-prompt-caret-inset","digest":"not-recorded","observed":"The integrated mobile run exposed one panned prompt case: caret bottom was 188.84px while the form body clipped at 182px, a 6.84px overflow.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"sha256":{},"verdict":"fail","resolution":"Increased the caret inset from 4px to 8px and added geometry to assertion failures. The focused panned case and final 29-test mobile run passed."},
+  {"id":"create","attempt":7,"revision":"reviewer-c9a94d64-ebeb80d0","digest":"not-recorded","observed":"Reviewer exact repeat failed 1/5 before synchronization: focused caret bottom 188.84px exceeded the 182px body edge; reviewer frame capture shows scrollTop settling to 49 on the following frame.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v7/exact","/root/.cache/kdev-control/runs/layout-review-1797422121075/v7/frames"],"sha256":{},"verdict":"fail","resolution":"The test now waits for settled frame geometry while retaining focus and strict clipping assertions; repeated current runs pass."},
+  {"id":"send","attempt":1,"revision":"5ae8ba25ee4b-before-chat-bottom-padding","digest":"not-recorded","observed":"The first integrated-base mobile run had 28 passes and one failure: with the simulated keyboard, the fixed composer bottom inset measured 9px while the padded MobileChatArea baseline was 17px.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"sha256":{},"verdict":"fail","resolution":"Added the matching 0.5rem dock spacing, rebuilt the web bundle, then reran the focused overlay check and full mobile suite."},
+  {"id":"send","attempt":2,"revision":"5ae8ba25ee4b-stale-no-build-bundle","digest":"not-recorded","observed":"The first source-only retry used --no-build and still served the old bundle, so the overlay assertion continued to report the 9px inset.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"sha256":{},"verdict":"fail","resolution":"Rebuilt the application before rerunning. The focused overlay check and final mobile suite passed with the 17px inset."},
+  {"id":"send","attempt":3,"revision":"69bbc29e-dirty-review-correction","digest":"pending","observed":"The first keyboard transcript reservation consumed the chat body; after measuring the composer height, the existing scroll offset still left the latest response outside the shortened list. A first auto-scroll alignment also placed the response above its clipping edge.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","resolution":"Reserve only the measured composer height and center the last rendered agent response inside the transcript only when the reader was already at the latest position. Do not steal focus from the editor.","sha256":{}},
+  {"id":"send","attempt":4,"revision":"reviewer-v11-composer-overlap","digest":"pending-refresh","observed":"Independent review reproduced a settled latest-response clip at 360x727: response bottom 155.375px exceeded the transcript bottom at 133px after width and simulated keyboard viewport changes.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","resolution":"Keep the latest response aligned after final transcript resize measurements while the reader was at latest; synchronize width and viewport regression checks to stable geometry, assert transcript/viewport/composer bounds and hit testing, and verify recovery after keyboard dismissal.","sha256":{}},
+  {"id":"views","attempt":1,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"The first mobile run measured the List view chip at 40px, below the 44px target. Historical runner output was not retained; see the verification report.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","sha256":{}},
+  {"id":"bounds","attempt":1,"revision":"a238eeaed126-dirty","digest":"not-recorded","observed":"The responsive desktop test failed at exactly 768px because crossing the breakpoint unmounted the dialog. Historical runner output was not retained; see the verification report.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"fail","sha256":{}},
+  {"id":"bounds","attempt":2,"revision":"8bd12f0a08130445ce1e3f16b16327729caba53805442ed66e0959ec9c025179","digest":"not-recorded","observed":"The reviewer reproduced the delayed shortcut tooltip over the Plan mode choice at 360x740 and simulated visualViewport height 330px. After waiting 1.2–2.5 seconds, a tap at the item center hit the tooltip and dismissed the menu, leaving zero create requests. The first run of the delayed regression then observed two active shortcut key groups where zero were expected after 2.5 seconds.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/delay-0.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/trace-0.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/trace-1.png","/root/.cache/kdev-control/runs/layout-review-1797422121075/v3/tooltip.png","docs/plans/mobile-task-layout/evidence/verification.md"],"sha256":{},"verdict":"fail","resolution":"The mobile submit footer still allowed the delayed Ctrl+Enter tooltip to render over the open menu; the new delayed hit-test regression failed on the active shortcut keys."},
+  {"id":"bounds","attempt":3,"revision":"5ae8ba25ee4b-path-filtered-desktop-run","digest":"not-recorded","observed":"The first Chromium desktop command ran from a checkout path containing on-mobile and was filtered by the project ignore rule, producing No tests found.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"sha256":{},"verdict":"fail","resolution":"Ran the same suite from the workspace bind mount outside the matching path; all 9 desktop tests passed without changing Playwright configuration."},
+  {"observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/mobile/manifest.json","docs/plans/mobile-task-layout/evidence/verification.md"],"resolution":"See verification.md.","id":"create","attempt":8,"revision":"827da651-working-tree-v20-panned-viewport","digest":"b696d24bc585285e18938efa399fa6cca05e10e118ce0b0b06b160f770833a94","verdict":"pass","review":{"phone/empty":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png","simplicity_verdict":"pass","simplicity":"One form keeps the draft, prompt, and primary actions together.","visual_verdict":"pass","visual":"The empty state keeps Cancel and the disabled primary action visible."},"phone/expanded-keyboard":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png","simplicity_verdict":"pass","simplicity":"The prompt stays editable while footer actions remain available.","visual_verdict":"pass","visual":"Prompt and Cancel/Create controls fit the 260px simulated visual viewport."},"phone/short-options":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"Alternate submit choices remain grouped in one touch menu.","visual_verdict":"pass","visual":"The delayed menu stays unobstructed and its Plan row is readable."},"phone/caret-boundary":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png","simplicity_verdict":"pass","simplicity":"The compact form preserves a visible prompt caret at its breakpoint.","visual_verdict":"pass","visual":"The focused prompt remains visible at the compact-height boundary."},"phone/created":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png","simplicity_verdict":"pass","simplicity":"Plan selection produces one intentional task creation.","visual_verdict":"pass","visual":"The selected Plan action completes and returns to the created task."}},"sha256":{"docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"78825937c0e6a42a722d1a5c6d279dff27770daa76c25511736304ef1091b47d","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png":"bd649e2b38d9e1ff116f761450351191bf76238c07dac49328ca20061b66abbf","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png":"6438944849291b6e00d10ef82624e33b41905546a592b748de80b65f1d0f339b","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png":"57d1484758d8f43440e38e72c12f194a91341330f68c91df445cf2b799ecf76e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png":"2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png":"dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e","docs/plans/mobile-task-layout/evidence/verification.md":"bc335b93e57d56adf614740313969a0704c28e07eb7c6306f431c40eee208eff"},"revalidation_note":"The record restores the package digest after the v18 evidence manifest/report refresh. Earlier surface captures remain applicable because this scenario’s implementation and behavior checks did not change; this record is not a renewed independent review."},
+  {"id":"send","attempt":5,"revision":"827da651-working-tree-v20-panned-viewport","digest":"b696d24bc585285e18938efa399fa6cca05e10e118ce0b0b06b160f770833a94","observed":"Pass; see verification.md.","verdict":"pass","resolution":"See verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"revalidation_note":"The 393px active-send claim from this run was not supported by a recorded viewport width. Independent reviewer instrumentation later confirmed the submitted send states were 360x727 / 415px; see v20-review/mobile. A fresh explicit 393px ready and after-send check is recorded in the latest pass.","sha256":{"docs/plans/mobile-task-layout/evidence/verification.md":"bc335b93e57d56adf614740313969a0704c28e07eb7c6306f431c40eee208eff"}},
+  {"observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/mobile/manifest.json","docs/plans/mobile-task-layout/evidence/verification.md"],"resolution":"See verification.md.","id":"views","attempt":2,"revision":"827da651-working-tree-v20-panned-viewport","digest":"b696d24bc585285e18938efa399fa6cca05e10e118ce0b0b06b160f770833a94","verdict":"pass","review":{"phone/list":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png","simplicity_verdict":"pass","simplicity":"The active saved view is selected above the task results.","visual_verdict":"pass","visual":"The selected All tasks chip and its results are visible."},"phone/archived":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png","simplicity_verdict":"pass","simplicity":"The alternate saved view remains a direct tab choice.","visual_verdict":"pass","visual":"Archived selection and the view header remain clear on phone."}},"sha256":{"docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"78825937c0e6a42a722d1a5c6d279dff27770daa76c25511736304ef1091b47d","docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png":"ea396895d9261a5b15827880adf73cd42b02a53548b1c7d28ab1cc3c2b10e202","docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png":"5715e0422e40fe045dbc04ad2df0c11e0fd5de497a52a8d50df4261827681355","docs/plans/mobile-task-layout/evidence/verification.md":"bc335b93e57d56adf614740313969a0704c28e07eb7c6306f431c40eee208eff"},"revalidation_note":"The record restores the package digest after the v18 evidence manifest/report refresh. Earlier surface captures remain applicable because this scenario’s implementation and behavior checks did not change; this record is not a renewed independent review."},
+  {"observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/mobile/manifest.json","docs/plans/mobile-task-layout/evidence/verification.md"],"resolution":"See verification.md.","id":"bounds","attempt":4,"revision":"827da651-working-tree-v20-panned-viewport","digest":"b696d24bc585285e18938efa399fa6cca05e10e118ce0b0b06b160f770833a94","verdict":"pass","review":{"phone/narrow":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"The phone form uses the available viewport and retains primary actions.","visual_verdict":"pass","visual":"Phone controls fit without horizontal clipping."},"phone/wide":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png","simplicity_verdict":"pass","simplicity":"The normal phone task flow remains a compact single-column layout.","visual_verdict":"pass","visual":"The phone form remains readable at its wider responsive size."},"desktop/boundary":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png","simplicity_verdict":"pass","simplicity":"The dialog remains centered at the desktop breakpoint.","visual_verdict":"pass","visual":"At 768px the desktop dialog is visible and centered."},"desktop/regular":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png","simplicity_verdict":"pass","simplicity":"Desktop task creation retains its centered dialog geometry.","visual_verdict":"pass","visual":"At 1280px the desktop dialog preserves its expected spacing."},"phone/disabled-reason":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png","simplicity_verdict":"pass","simplicity":"The disabled primary action continues to explain its reason.","visual_verdict":"pass","visual":"The disabled reason is legible and the button remains visible."},"phone/short-options-delayed":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"Alternative actions stay grouped and usable after a delay.","visual_verdict":"pass","visual":"After 2.5 seconds the menu choice is unobstructed and hit-testable."},"phone/plan-mode-created":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png","simplicity_verdict":"pass","simplicity":"One intentional Plan selection leads to the created task.","visual_verdict":"pass","visual":"The selected Plan action completes successfully."},"desktop/shortcut":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png","simplicity_verdict":"pass","simplicity":"The desktop primary action retains its Ctrl+Enter hint.","visual_verdict":"pass","visual":"The desktop tooltip remains readable and does not cover the action."}},"sha256":{"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png":"e419c577b14e1860b2dcde251ce28684fe518ea6f31d6496858660a579f9f9a1","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png":"47ac64eabe03388551177b66603d3adc0bd6302bc146d6132a256849ce60a071","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png":"5efcf58ee060726ff150e706043db759313a8918e03810e8b6e6864ca53b6b73","docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"78825937c0e6a42a722d1a5c6d279dff27770daa76c25511736304ef1091b47d","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png":"e4cac8eea333ab3ab5c998171dd58d0e8ddbda25ef78bd5fb0cde8e798a2d2db","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png":"988c710cc68715b2d5e59974852203da9997c566602e306f44c195e3db985b0d","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png":"2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png":"dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e","docs/plans/mobile-task-layout/evidence/verification.md":"bc335b93e57d56adf614740313969a0704c28e07eb7c6306f431c40eee208eff"},"revalidation_note":"The record restores the package digest after the v18 evidence manifest/report refresh. Earlier surface captures remain applicable because this scenario’s implementation and behavior checks did not change; this record is not a renewed independent review."},
+  {"observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/mobile/manifest.json","docs/plans/mobile-task-layout/evidence/verification.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-selection-red.log"],"resolution":"See verification.md.","id":"create","attempt":9,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-integrated-worktree","digest":"1dc62b6bd7a4880393eb863ff0d02b761c312188e55180bfcf0a33886453b921","verdict":"pass","review":{"phone/empty":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png","simplicity_verdict":"pass","simplicity":"One form keeps the draft, prompt, and primary actions together.","visual_verdict":"pass","visual":"The empty state keeps Cancel and the disabled primary action visible."},"phone/expanded-keyboard":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png","simplicity_verdict":"pass","simplicity":"The prompt stays editable while footer actions remain available.","visual_verdict":"pass","visual":"Prompt and Cancel/Create controls fit the 260px simulated visual viewport."},"phone/short-options":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"Alternate submit choices remain grouped in one touch menu.","visual_verdict":"pass","visual":"The delayed menu stays unobstructed and its Plan row is readable."},"phone/caret-boundary":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png","simplicity_verdict":"pass","simplicity":"The compact form preserves a visible prompt caret at its breakpoint.","visual_verdict":"pass","visual":"The focused prompt remains visible at the compact-height boundary."},"phone/created":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png","simplicity_verdict":"pass","simplicity":"Plan selection produces one intentional task creation.","visual_verdict":"pass","visual":"The selected Plan action completes and returns to the created task."}},"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log":"7d47d73d54b0f8d3a3d6d71efecafcf17ec8fcf1028c29800ec76ca8f968fa58","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-selection-red.log":"708b2d8cbbed257273790cf64cf3e7c74fda663b8ebd3f6570b23145e0826e6c","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"cd9cd27b8b3d40a406cc07db2b8e199b02ba8fee4ba833ccead3371b7e1ee3ed","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png":"bd649e2b38d9e1ff116f761450351191bf76238c07dac49328ca20061b66abbf","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png":"6438944849291b6e00d10ef82624e33b41905546a592b748de80b65f1d0f339b","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png":"57d1484758d8f43440e38e72c12f194a91341330f68c91df445cf2b799ecf76e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png":"2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png":"dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e","docs/plans/mobile-task-layout/evidence/verification.md":"3149266f9b7116e50a4f7ff138b1d6c0cb41b7cc02e9f02c80de318a4214e062"},"revalidation_note":"Fingerprint includes the merged origin/main base and refreshed evidence. Independent review of the integrated candidate remains open.","commands":["python3 -B scripts/plan.py handoff docs/plans/mobile-task-layout --phase implement --base origin/main --json"]},
+  {"id":"send","attempt":6,"revision":"827da651-working-tree-v20-panned-viewport","digest":"b696d24bc585285e18938efa399fa6cca05e10e118ce0b0b06b160f770833a94","observed":"Pass; see verification.md.","verdict":"pass","resolution":"See verification.md.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v19/e2e-captured-final.log","docs/plans/mobile-task-layout/evidence/verification.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v20-review/mobile"],"revalidation_note":"The 393px attribution in this old pass was incorrect. Reviewer measurement of both submitted keyboard-active states was 360x727 / 415px; the exact measurement is preserved in v20-review/mobile. This earlier pass remains as 360px evidence and is superseded for 393px by the current explicit ready-to-send and after-send assertions.","sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v19/e2e-captured-final.log":"6a06c9af3c77e8aa55d89e2fcc3c803b6ce6d5685fa266f28f9ab44a4c64cf8d","docs/plans/mobile-task-layout/evidence/verification.md":"bc335b93e57d56adf614740313969a0704c28e07eb7c6306f431c40eee208eff","/root/.cache/kdev-control/runs/layout-review-1797422121075/v20-review/mobile":"f3e6c689ebce31c47686716c27b465d8a545e3b3cfb7ef613f8f9f8da678c21e"}},
+  {"observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/mobile/manifest.json","docs/plans/mobile-task-layout/evidence/verification.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log"],"resolution":"See verification.md.","id":"views","attempt":3,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-integrated-worktree","digest":"1dc62b6bd7a4880393eb863ff0d02b761c312188e55180bfcf0a33886453b921","verdict":"pass","review":{"phone/list":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png","simplicity_verdict":"pass","simplicity":"The active saved view is selected above the task results.","visual_verdict":"pass","visual":"The selected All tasks chip and its results are visible."},"phone/archived":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png","simplicity_verdict":"pass","simplicity":"The alternate saved view remains a direct tab choice.","visual_verdict":"pass","visual":"Archived selection and the view header remain clear on phone."}},"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"cd9cd27b8b3d40a406cc07db2b8e199b02ba8fee4ba833ccead3371b7e1ee3ed","docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png":"ea396895d9261a5b15827880adf73cd42b02a53548b1c7d28ab1cc3c2b10e202","docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png":"5715e0422e40fe045dbc04ad2df0c11e0fd5de497a52a8d50df4261827681355","docs/plans/mobile-task-layout/evidence/verification.md":"3149266f9b7116e50a4f7ff138b1d6c0cb41b7cc02e9f02c80de318a4214e062"},"revalidation_note":"Fingerprint includes the merged origin/main base and refreshed evidence. Independent review of the integrated candidate remains open.","commands":["python3 -B scripts/plan.py handoff docs/plans/mobile-task-layout --phase implement --base origin/main --json"]},
+  {"observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/mobile/manifest.json","docs/plans/mobile-task-layout/evidence/verification.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-selection-red.log"],"resolution":"See verification.md.","id":"bounds","attempt":5,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-integrated-worktree","digest":"1dc62b6bd7a4880393eb863ff0d02b761c312188e55180bfcf0a33886453b921","verdict":"pass","review":{"phone/narrow":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"The phone form uses the available viewport and retains primary actions.","visual_verdict":"pass","visual":"Phone controls fit without horizontal clipping."},"phone/wide":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png","simplicity_verdict":"pass","simplicity":"The normal phone task flow remains a compact single-column layout.","visual_verdict":"pass","visual":"The phone form remains readable at its wider responsive size."},"desktop/boundary":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png","simplicity_verdict":"pass","simplicity":"The dialog remains centered at the desktop breakpoint.","visual_verdict":"pass","visual":"At 768px the desktop dialog is visible and centered."},"desktop/regular":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png","simplicity_verdict":"pass","simplicity":"Desktop task creation retains its centered dialog geometry.","visual_verdict":"pass","visual":"At 1280px the desktop dialog preserves its expected spacing."},"phone/disabled-reason":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png","simplicity_verdict":"pass","simplicity":"The disabled primary action continues to explain its reason.","visual_verdict":"pass","visual":"The disabled reason is legible and the button remains visible."},"phone/short-options-delayed":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"Alternative actions stay grouped and usable after a delay.","visual_verdict":"pass","visual":"After 2.5 seconds the menu choice is unobstructed and hit-testable."},"phone/plan-mode-created":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png","simplicity_verdict":"pass","simplicity":"One intentional Plan selection leads to the created task.","visual_verdict":"pass","visual":"The selected Plan action completes successfully."},"desktop/shortcut":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png","simplicity_verdict":"pass","simplicity":"The desktop primary action retains its Ctrl+Enter hint.","visual_verdict":"pass","visual":"The desktop tooltip remains readable and does not cover the action."}},"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log":"7d47d73d54b0f8d3a3d6d71efecafcf17ec8fcf1028c29800ec76ca8f968fa58","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-selection-red.log":"708b2d8cbbed257273790cf64cf3e7c74fda663b8ebd3f6570b23145e0826e6c","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png":"e419c577b14e1860b2dcde251ce28684fe518ea6f31d6496858660a579f9f9a1","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png":"47ac64eabe03388551177b66603d3adc0bd6302bc146d6132a256849ce60a071","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png":"5efcf58ee060726ff150e706043db759313a8918e03810e8b6e6864ca53b6b73","docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"cd9cd27b8b3d40a406cc07db2b8e199b02ba8fee4ba833ccead3371b7e1ee3ed","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png":"e4cac8eea333ab3ab5c998171dd58d0e8ddbda25ef78bd5fb0cde8e798a2d2db","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png":"988c710cc68715b2d5e59974852203da9997c566602e306f44c195e3db985b0d","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png":"2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png":"dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e","docs/plans/mobile-task-layout/evidence/verification.md":"3149266f9b7116e50a4f7ff138b1d6c0cb41b7cc02e9f02c80de318a4214e062"},"revalidation_note":"Fingerprint includes the merged origin/main base and refreshed evidence. Independent review of the integrated candidate remains open.","commands":["python3 -B scripts/plan.py handoff docs/plans/mobile-task-layout --phase implement --base origin/main --json"]},
+  {"id":"send","attempt":7,"revision":"reviewer-48468bdd-ebeb80d0","digest":"pending-refresh","observed":"The reviewer found that at 393x727, after panning the simulated viewport from top 0/height 415px to top 210/height 350px, the transcript remained at y104-200 and the latest response at y171.25-192.375, above the visible top. The initial local allocation unit and browser regressions failed on the same condition.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v18-review/review.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v18-review/mobile-review-panned.spec.ts","/root/.cache/kdev-control/runs/layout-review-1797422121075/v20/pan-e2e-red.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v20/docked-layout-red.log"],"verdict":"fail","resolution":"Allocate transcript space against both visible viewport edges and add settled pan, Send hit-test, focus/draft, recovery and dismissal checks.","sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v18-review/review.md":"184ea38d1207c3620b7ec59035161443d33f21d48a2e11dfe5efd6bd51a2fbbe","/root/.cache/kdev-control/runs/layout-review-1797422121075/v18-review/mobile-review-panned.spec.ts":"e137d23dd96366adde8acfbb6a9c56d01b97ffac76482815ab1ba592b0cc8da3","/root/.cache/kdev-control/runs/layout-review-1797422121075/v20/pan-e2e-red.log":"577fc76503e1da378bd5715f0818a2e36f11f744b86875f82cfd832e916e3131","/root/.cache/kdev-control/runs/layout-review-1797422121075/v20/docked-layout-red.log":"1930ff017f07deba841171ce7eb2238a2bbd4f70f9655593c71f128ab822658c"}},
+  {"id":"send","attempt":8,"revision":"827da651-working-tree-v20-panned-viewport","digest":"b696d24bc585285e18938efa399fa6cca05e10e118ce0b0b06b160f770833a94","observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md"],"verdict":"pass","resolution":"See verification.md."},
+  {"id":"send","attempt":9,"revision":"827da651-width-assertion-red","digest":"e27e4821a5c1c2f06aab4526f509592456c242a54fe44565212fbf8939286e26","observed":"The independent panning report is for candidate e06373fd. In the current test, a new width guard exposed that the preceding width loop ended at 360px: the active-send assertion expected 393 and received 360. The current 393px panning regression itself passes.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v19-review/review.md","/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/width-red.log"],"verdict":"fail","resolution":"End the responsive width loop at 393px, assert the width before keyboard-active send, and include layout width plus visualViewport top/height in the stability evidence.","sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v19-review/review.md":"b853941a966c2c9518b229344faf992de55b6e25b882d1e80c99eee4ad1a2b6c","/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/width-red.log":"874321ce3a069a66ee9f98ea484d644648d544ac9a5f0ff5dc3141832ecf444a"}},
+  {"id":"send","attempt":10,"revision":"827da651-working-tree-v22-explicit-ready-send-width","digest":"e27e4821a5c1c2f06aab4526f509592456c242a54fe44565212fbf8939286e26","observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md","docs/plans/mobile-task-layout/evidence/mobile/manifest.json","/root/.cache/kdev-control/runs/layout-review-1797422121075/v22/mobile-captured-pre-send-width.log"],"verdict":"pass","review":{"phone/usage":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v22.png","simplicity_verdict":"pass","simplicity":"Usage controls remain grouped with Send.","visual_verdict":"pass","visual":"Before sending at 393x727 and visualViewport offsetTop 0 / height 415px, the focused draft, usage row and complete Send remain usable."},"phone/two-line-narrow":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v19.png","simplicity_verdict":"pass","simplicity":"The short transcript remains scrollable.","visual_verdict":"pass","visual":"At 360px the reply slice is stable and Send fits."},"phone/five-line-growth":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v17.png","simplicity_verdict":"pass","simplicity":"Long drafts scroll inside the editor.","visual_verdict":"pass","visual":"Five-line editing retains transcript space and visible Send."},"phone/keyboard-latest-response":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v22.png","simplicity_verdict":"pass","simplicity":"Keyboard-open send retains focus.","visual_verdict":"pass","visual":"After keyboard-active send at 393x727 and visualViewport offsetTop 0 / height 415px, the sent response and complete composer remain visible."},"phone/keyboard-resized":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v18.png","simplicity_verdict":"pass","simplicity":"Primary composer controls remain grouped.","visual_verdict":"pass","visual":"Short viewports retain a readable reply slice and full Send."},"phone/keyboard-dismissed-response":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v18.png","simplicity_verdict":"pass","simplicity":"Dismissal restores transcript access.","visual_verdict":"pass","visual":"The complete latest response returns into view."},"phone/restored":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v17.png","simplicity_verdict":"pass","simplicity":"The focused draft remains after resize.","visual_verdict":"pass","visual":"Standard layout returns cleanly after keyboard dismissal."},"phone/keyboard-panned":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v22.png","simplicity_verdict":"pass","simplicity":"The existing transcript and composer grouping follows the panned visible viewport without extra controls.","visual_verdict":"pass","visual":"The latest response, focused draft and Send remain inside the panned viewport."},"phone/keyboard-pan-recovered":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v22.png","simplicity_verdict":"pass","simplicity":"The same transcript and composer grouping returns with the viewport.","visual_verdict":"pass","visual":"Response, draft and Send return to visible positions after panning resets."}},"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/lint-final.log":"54e388afabd866e6f61805f27e15bab03c5d807e7f33309a6ffb4c997b8b09df","/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/mobile-captured-final.log":"43dae0978a7c7ef3710d2a74b51fa26ad6d080f3ecbdead7b5af7f04cf7ecbad","/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/prettier-final-corrected.log":"17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20","/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/typecheck-final-rerun.log":"3fe8d1d3c974885e31a67f997c21017e939240820aa89b92168f45ef287e60a4","/root/.cache/kdev-control/runs/layout-review-1797422121075/v21/unit-final.log":"e61168d3c5958417f1d7e871794cb479e0c5bfb0646415c384e4c20a63eedc4c","docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"31b5d75676989d6598b2bdef6345e05e1525fdbc13897492b842792c093ec4cf","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v19.png":"92361de458c552608a2d34627afa549e6c458d32838aa56c1055e2bc28d7f837","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v17.png":"03e710038997c533398b806e2f78d360f43f5d24ba796a3317e49e2c732ef1c7","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v21.png":"07c51aaa839b70b1f9fe0c3a087ac039de7fe89bbf46392ecc4680fecc3c5bb7","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v18.png":"bbbc872ef0c4a4e59741d7c6b7ce3f67e195e38f8ac47910d3acc3f858e9b3b5","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v18.png":"dd09ba691a6bcd2d2e003197edec20c91b3eebaac87d1d8497408ce9fe514c44","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v20.png":"46cd7e082b04e658b0c41190613ed7961d81b6eb3eebfef2ab03872d11522125","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v20.png":"02bcceaa9ee119e02edd8d938e694ea8a8c83ff733f20769530c2a8715b3281c","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v17.png":"5938126b6ed1648cffb263641bc68b864f383271f7d5f0e57df5b80dcedb1089","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v18.png":"e0abbcc015d2f38a80ddc353f6ee14be9077c0c8278bdcbdb5eac1e2b22d3e82","docs/plans/mobile-task-layout/evidence/verification.md":"ed289a7e3e580d5297def570365bdaf1479bdee186587b693ecc762315ce83f5"},"resolution":"See verification.md.","revalidation_note":"The previous v20 send-flow width claim is corrected: the reviewer measured 360x727 for both ready and after-send. This v22 run directly asserts and records both states at 393x727 / 415px. The test uses simulated visualViewport geometry; independent review remains open.","commands":["CAPTURE_PR_ASSETS=true E2E_PORT_OFFSET=25 pnpm e2e:run --host --no-build --shards 1 --project mobile-chrome tests/chat/mobile-composer-focus-after-send.spec.ts -- --retries=0","pnpm exec vitest run components/task/chat/chat-input-area-docked-layout.test.ts components/task/chat/transcript-viewport-resize.test.ts components/task/chat/transcript-response-alignment.test.ts components/task/chat/use-chat-scroll-motion.test.tsx components/task/chat/use-composer-caret-visibility.test.ts hooks/use-visual-viewport-offset.test.ts --maxWorkers=1"]},
+  {"id":"send","attempt":11,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-integrated-worktree","digest":"1dc62b6bd7a4880393eb863ff0d02b761c312188e55180bfcf0a33886453b921","observed":"Pass; see verification.md.","evidence":["docs/plans/mobile-task-layout/evidence/verification.md","docs/plans/mobile-task-layout/evidence/mobile/manifest.json","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-integrated-captured-final.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/compact-webkit-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/focused-vitest-integrated-final.log"],"verdict":"pass","review":{"phone/usage":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v23.png","simplicity_verdict":"pass","simplicity":"Controls stay grouped.","visual_verdict":"pass","visual":"At 393px, response, focused draft and Send are visible before tapping."},"phone/two-line-narrow":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v23.png","simplicity_verdict":"pass","simplicity":"The short transcript stays scrollable.","visual_verdict":"pass","visual":"Direct keyboard opening retains the response and complete Send."},"phone/five-line-growth":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v23.png","simplicity_verdict":"pass","simplicity":"Long drafts scroll inside the editor.","visual_verdict":"pass","visual":"Five-line editing retains transcript space and full Send."},"phone/keyboard-latest-response":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v23.png","simplicity_verdict":"pass","simplicity":"Keyboard-active send retains focus.","visual_verdict":"pass","visual":"The generated response and composer remain visible before dismissal."},"phone/keyboard-resized":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v23.png","simplicity_verdict":"pass","simplicity":"Primary controls stay grouped.","visual_verdict":"pass","visual":"The reply slice and full Send remain available at 330px."},"phone/keyboard-dismissed-response":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v23.png","simplicity_verdict":"pass","simplicity":"Dismissal restores transcript access.","visual_verdict":"pass","visual":"The completed response stays visible and composer reachable."},"phone/restored":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v23.png","simplicity_verdict":"pass","simplicity":"The standard layout returns.","visual_verdict":"pass","visual":"The focused draft and transcript recover after dismissal."},"phone/keyboard-panned":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v23.png","simplicity_verdict":"pass","simplicity":"The layout follows the panned viewport.","visual_verdict":"pass","visual":"Response, draft and Send remain visible at offsetTop 210px."},"phone/keyboard-pan-recovered":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v23.png","simplicity_verdict":"pass","simplicity":"The same layout returns with the viewport.","visual_verdict":"pass","visual":"Response, draft and Send return after panning resets."}},"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/compact-webkit-integrated.log":"d103a6d308611a93713ab2ecbb41abccbaa169027dc2facb3911cefa827dbc42","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log":"7d47d73d54b0f8d3a3d6d71efecafcf17ec8fcf1028c29800ec76ca8f968fa58","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/focused-vitest-integrated-final.log":"e44fd012320318629fb08bbf245aaef66efefc474d88c27aa56b641a29fc5214","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-integrated-captured-final.log":"38cd830d61647e3575fa99c0ecdf0e2f29072e20434923c8caf6e760226af701","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","docs/plans/mobile-task-layout/evidence/mobile/manifest.json":"cd9cd27b8b3d40a406cc07db2b8e199b02ba8fee4ba833ccead3371b7e1ee3ed","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v23.png":"92361de458c552608a2d34627afa549e6c458d32838aa56c1055e2bc28d7f837","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v23.png":"096fb54da1cd1b79714f22ed08b37edd2c3f5af0f942ca731ff7f49943016a4f","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v23.png":"a72c39afbd58d41651db178920e5352ef955727fa7cdef37d53689677cce0e0a","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v23.png":"5e90578f88a8b6f94140626533478c104776ae590208e237dc692397a5342dc7","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v23.png":"de975451e8a2bd38764ecc5af5391832741f1d0847a1e0b6efbb817d5d719671","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v23.png":"8a11b14b51f4e36c5030508f7f2cb4955d436e45d679f94527762ccb3b200769","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v23.png":"02bcceaa9ee119e02edd8d938e694ea8a8c83ff733f20769530c2a8715b3281c","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v23.png":"de975451e8a2bd38764ecc5af5391832741f1d0847a1e0b6efbb817d5d719671","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v23.png":"7d57ef26e659d51a80c20852b4e6db5da1b2539c04ed3ebb6178913b01843dd4","docs/plans/mobile-task-layout/evidence/verification.md":"3149266f9b7116e50a4f7ff138b1d6c0cb41b7cc02e9f02c80de318a4214e062"},"resolution":"See verification.md.","revalidation_note":"Keyboard behavior used simulated visualViewport; no physical phone was available."},
+  {"id":"create","attempt":10,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-documentation-correction","digest":"91eaeb00f6eb64cdabfb459930c1b0b4435a1917440756b27ee6765643ce8a21","observed":"No code changed; prior result remains applicable after report cleanup.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log"],"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log":"7d47d73d54b0f8d3a3d6d71efecafcf17ec8fcf1028c29800ec76ca8f968fa58","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png":"57d1484758d8f43440e38e72c12f194a91341330f68c91df445cf2b799ecf76e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png":"dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png":"2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png":"6438944849291b6e00d10ef82624e33b41905546a592b748de80b65f1d0f339b","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png":"bd649e2b38d9e1ff116f761450351191bf76238c07dac49328ca20061b66abbf"},"verdict":"pass","review":{"phone/empty":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-empty.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/expanded-keyboard":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-keyboard-260.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/short-options":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/caret-boundary":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-compact-boundary-420.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/created":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."}},"resolution":"Refreshed proof hash after report cleanup."},
+  {"id":"send","attempt":12,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-documentation-correction","digest":"91eaeb00f6eb64cdabfb459930c1b0b4435a1917440756b27ee6765643ce8a21","observed":"No code changed; prior result remains applicable after report cleanup.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-integrated-captured-final.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log"],"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-integrated-captured-final.log":"38cd830d61647e3575fa99c0ecdf0e2f29072e20434923c8caf6e760226af701","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log":"7d47d73d54b0f8d3a3d6d71efecafcf17ec8fcf1028c29800ec76ca8f968fa58","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v23.png":"92361de458c552608a2d34627afa549e6c458d32838aa56c1055e2bc28d7f837","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v23.png":"096fb54da1cd1b79714f22ed08b37edd2c3f5af0f942ca731ff7f49943016a4f","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v23.png":"de975451e8a2bd38764ecc5af5391832741f1d0847a1e0b6efbb817d5d719671","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v23.png":"8a11b14b51f4e36c5030508f7f2cb4955d436e45d679f94527762ccb3b200769","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v23.png":"02bcceaa9ee119e02edd8d938e694ea8a8c83ff733f20769530c2a8715b3281c","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v23.png":"a72c39afbd58d41651db178920e5352ef955727fa7cdef37d53689677cce0e0a","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v23.png":"7d57ef26e659d51a80c20852b4e6db5da1b2539c04ed3ebb6178913b01843dd4","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v23.png":"de975451e8a2bd38764ecc5af5391832741f1d0847a1e0b6efbb817d5d719671","docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v23.png":"5e90578f88a8b6f94140626533478c104776ae590208e237dc692397a5342dc7"},"verdict":"pass","review":{"phone/usage":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-ready-to-send-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/two-line-narrow":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-direct-open-350-narrow-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/five-line-growth":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-five-line-keyboard-growth-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/keyboard-latest-response":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-active-after-send-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/keyboard-resized":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-short-height-330-wide-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/keyboard-dismissed-response":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-dismissed-after-send-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/restored":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-restored-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/keyboard-panned":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-panned-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/keyboard-pan-recovered":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-composer-focus-after-send--mobile-composer-keyboard-pan-recovered-v23.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."}},"resolution":"Refreshed proof hash after report cleanup."},
+  {"id":"views","attempt":4,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-documentation-correction","digest":"91eaeb00f6eb64cdabfb459930c1b0b4435a1917440756b27ee6765643ce8a21","observed":"No code changed; prior result remains applicable after report cleanup.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log"],"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png":"ea396895d9261a5b15827880adf73cd42b02a53548b1c7d28ab1cc3c2b10e202","docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png":"5715e0422e40fe045dbc04ad2df0c11e0fd5de497a52a8d50df4261827681355"},"verdict":"pass","review":{"phone/list":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-all-tasks.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/archived":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-list-saved-views--mobile-list-views-before.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."}},"resolution":"Refreshed proof hash after report cleanup."},
+  {"id":"bounds","attempt":6,"revision":"022294239df329fb2bec565ba019709a3dabe396+v23-documentation-correction","digest":"91eaeb00f6eb64cdabfb459930c1b0b4435a1917440756b27ee6765643ce8a21","observed":"No code changed; prior result remains applicable after report cleanup.","evidence":["/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log"],"sha256":{"/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/mobile-scope-integrated.log":"7c22101b0ee401212bac4543d19e7811ef24e9e55110649a1ae694fcf67d14a5","/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/desktop-scope-integrated.log":"7d47d73d54b0f8d3a3d6d71efecafcf17ec8fcf1028c29800ec76ca8f968fa58","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png":"e419c577b14e1860b2dcde251ce28684fe518ea6f31d6496858660a579f9f9a1","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png":"dacee171da19f0a83f2e24d6503cdb33c369abb1e0920e399ae54f1ff42b2f1e","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png":"e4cac8eea333ab3ab5c998171dd58d0e8ddbda25ef78bd5fb0cde8e798a2d2db","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png":"988c710cc68715b2d5e59974852203da9997c566602e306f44c195e3db985b0d","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png":"47ac64eabe03388551177b66603d3adc0bd6302bc146d6132a256849ce60a071","docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png":"5efcf58ee060726ff150e706043db759313a8918e03810e8b6e6864ca53b6b73","docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png":"2a4889dba77cce90f1c443cc947d3e77b2772f1c1fc488faf8ae26f65478fc0e"},"verdict":"pass","review":{"phone/narrow":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/wide":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--composition-phone.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"desktop/boundary":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-768.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"desktop/regular":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-responsive-1280.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/disabled-reason":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-disabled-reason.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/short-options-delayed":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-options-delayed.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"phone/plan-mode-created":{"capture":"docs/plans/mobile-task-layout/evidence/mobile/mobile-task-create-composition--mobile-create-plan-mode-chosen.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."},"desktop/shortcut":{"capture":"docs/plans/mobile-task-layout/evidence/desktop/task-create-composition--task-create-desktop-shortcut.png","simplicity_verdict":"pass","simplicity":"UI unchanged.","visual_verdict":"pass","visual":"Capture unchanged."}},"resolution":"Refreshed proof hash after report cleanup."}
 ]
 ```

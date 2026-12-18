@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import {
+  isVisualViewportKeyboardOpen,
   resolveVisualViewportPosition,
   useVisualViewportOffset,
 } from "./use-visual-viewport-offset";
@@ -50,6 +51,12 @@ describe("useVisualViewportOffset geometry", () => {
   });
 
   afterEach(() => restoreViewport());
+
+  it("identifies a keyboard overlay using the same zoom-aware threshold as the layout hook", () => {
+    expect(isVisualViewportKeyboardOpen(727, 415, 1)).toBe(true);
+    expect(isVisualViewportKeyboardOpen(800, 400, 2)).toBe(false);
+    expect(isVisualViewportKeyboardOpen(800, 720, 1)).toBe(false);
+  });
 
   it("returns zero offset when no keyboard is open", () => {
     const { result } = renderHook(() => useVisualViewportOffset());
