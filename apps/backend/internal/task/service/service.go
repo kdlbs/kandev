@@ -50,6 +50,10 @@ type WorkspaceSecretDeleter interface {
 	DeleteWorkspaceSecrets(ctx context.Context, workspaceID string) error
 }
 
+type WorkspaceRepositoryRecentUseDeleter interface {
+	DeleteRepositoryRecentUseByWorkspace(ctx context.Context, workspaceID string) error
+}
+
 // MCPSelectionWriter persists task-scope MCP additions after the task row has
 // been created and validated by the task service.
 type MCPSelectionWriter interface {
@@ -617,29 +621,30 @@ type Service struct {
 	// set (terminal, healed, or a live execution reappeared), which clears
 	// its entry so a later stall on the same session reports again. Accessed
 	// only from the reconciliation sweep's single goroutine.
-	stallNotifiedSessions          map[string]map[string]struct{}
-	remoteBranchLister             RemoteBranchLister
-	remoteOriginBranchLister       RemoteOriginBranchLister
-	repositorySelectionResolver    RepositorySelectionResolver
-	pluginInsecureHTTPPolicy       func(string) bool
-	gitLabRepositoryOriginVerifier GitLabRepositoryOriginVerifier
-	gitHubRepositoryOriginVerifier GitHubRepositoryOriginVerifier
-	repoCloneLocation              RepoCloneLocation
-	blockers                       BlockerRepository
-	relations                      RelationRepository
-	comments                       CommentRepository
-	taskStateActivity              TaskStateActivityLogger
-	secretStore                    secrets.SecretStore
-	orgSecrets                     OrgSecretAuthority
-	profileSlotSecrets             workspaceSlotSecretAuthority
-	taskSecretUse                  TaskSecretUseChecker
-	workspaceSecretDeleter         WorkspaceSecretDeleter
-	baseBranchPusher               AgentBaseBranchPusher
-	comparisonTargetPusher         AgentComparisonTargetPusher
-	backgroundWorkActionDispatcher BackgroundWorkActionDispatcher
-	runtimeOverridesMu             sync.Mutex
-	mcpSelectionWriter             MCPSelectionWriter
-	builtinCreationWriter          BuiltinCreationWriter
+	stallNotifiedSessions               map[string]map[string]struct{}
+	remoteBranchLister                  RemoteBranchLister
+	remoteOriginBranchLister            RemoteOriginBranchLister
+	repositorySelectionResolver         RepositorySelectionResolver
+	pluginInsecureHTTPPolicy            func(string) bool
+	gitLabRepositoryOriginVerifier      GitLabRepositoryOriginVerifier
+	gitHubRepositoryOriginVerifier      GitHubRepositoryOriginVerifier
+	repoCloneLocation                   RepoCloneLocation
+	blockers                            BlockerRepository
+	relations                           RelationRepository
+	comments                            CommentRepository
+	taskStateActivity                   TaskStateActivityLogger
+	secretStore                         secrets.SecretStore
+	orgSecrets                          OrgSecretAuthority
+	profileSlotSecrets                  workspaceSlotSecretAuthority
+	taskSecretUse                       TaskSecretUseChecker
+	workspaceSecretDeleter              WorkspaceSecretDeleter
+	workspaceRepositoryRecentUseDeleter WorkspaceRepositoryRecentUseDeleter
+	baseBranchPusher                    AgentBaseBranchPusher
+	comparisonTargetPusher              AgentComparisonTargetPusher
+	backgroundWorkActionDispatcher      BackgroundWorkActionDispatcher
+	runtimeOverridesMu                  sync.Mutex
+	mcpSelectionWriter                  MCPSelectionWriter
+	builtinCreationWriter               BuiltinCreationWriter
 
 	workspaceSourceProviderRefresher WorkspaceSourceProviderRefresher
 	agentProjectsEnabled             bool
@@ -903,6 +908,10 @@ func (s *Service) SetWorkspaceSecretDeleter(deleter WorkspaceSecretDeleter) {
 	s.workspaceSecretDeleter = deleter
 }
 
+func (s *Service) SetWorkspaceRepositoryRecentUseDeleter(deleter WorkspaceRepositoryRecentUseDeleter) {
+	s.workspaceRepositoryRecentUseDeleter = deleter
+}
+
 // SetWorkspacePolicyAttacher installs the canonical child-workspace
 // coordinator used by every CreateTask caller.
 func (s *Service) SetWorkspacePolicyAttacher(attacher WorkspacePolicyAttacher) {
@@ -1015,7 +1024,6 @@ func NewService(repos Repos, eventBus bus.EventBus, log *logger.Logger, discover
 		discoveryRootCache:            make(map[string]discoveryRootCacheEntry),
 		discoveryFlights:              make(map[string]*discoveryFlight),
 		discoveryNow:                  time.Now,
-		discoveryScanRoot:             scanRootForRepos,
 		filesystemWarnings:            fsdiagnostics.NewWarningLimiter(0),
 		branchFetcher:                 newBranchFetcher(log.Zap()),
 		lastTaskActivity:              make(map[string]v1.ForegroundActivity),

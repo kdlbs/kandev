@@ -438,6 +438,7 @@ const (
 	ActionUserSettingsUpdate               = "user.settings.update"
 	ActionUserSettingsUpdated              = "user.settings.updated"
 	ActionUserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
+	ActionUserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
 	ActionSessionHostnameResolved          = "auth.session.hostname.resolved"
 
 	// ActionPluginUserStateUpdated notifies the writing user's other WS

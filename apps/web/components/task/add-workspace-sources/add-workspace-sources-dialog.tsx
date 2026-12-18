@@ -333,7 +333,7 @@ function AddWorkspaceSourcesSurface({
       <DialogContent
         ref={setPopoverContainer}
         data-testid="add-workspace-sources-dialog"
-        className="flex max-h-[calc(100dvh-2rem)] max-w-[960px] sm:max-w-[960px] flex-col overflow-hidden"
+        className="flex max-h-[calc(100dvh-2rem)] max-w-[960px] sm:max-w-[960px] flex-col overflow-visible"
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="shrink-0">

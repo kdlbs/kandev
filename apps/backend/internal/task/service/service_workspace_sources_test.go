@@ -759,17 +759,28 @@ func TestAttachWorkspaceSourcesPersistsMixedSourcesInRequestOrder(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	got, err := svc.AttachWorkspaceSources(ctx, AttachWorkspaceSourcesRequest{TaskID: task.ID, Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "docs"}, {Kind: WorkspaceSourceRepository, RepositoryID: "repo-sources", BaseBranch: "release", CheckoutBranch: "feature/x"}}})
+	request := AttachWorkspaceSourcesRequest{TaskID: task.ID, Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "docs"}, {Kind: WorkspaceSourceRepository, RepositoryID: "repo-sources", BaseBranch: "release", CheckoutBranch: "feature/x"}}}
+	got, err := svc.AttachWorkspaceSources(ctx, request)
 	if err != nil {
 		t.Fatalf("AttachWorkspaceSources: %v", err)
 	}
 	if len(got.Task.WorkspaceFolders) != 1 || len(got.Task.Repositories) != 2 {
 		t.Fatalf("sources = folders %d repos %d", len(got.Task.WorkspaceFolders), len(got.Task.Repositories))
 	}
+	if !got.Changed || len(got.AddedRepositoryIDs) != 1 || got.AddedRepositoryIDs[0] != "repo-sources" {
+		t.Fatalf("changed attachment = %v, added repositories = %v, want repo-sources", got.Changed, got.AddedRepositoryIDs)
+	}
 	if got.Task.WorkspaceFolders[0].Position != 1 || got.Task.Repositories[1].Position != 2 {
 		t.Fatalf("positions = folder %d repo %d, want 1,2", got.Task.WorkspaceFolders[0].Position, got.Task.Repositories[1].Position)
 	}
 	if got.WorkspacePath != "/workspace/task" || len(got.SessionIDs) != 0 {
 		t.Fatalf("result workspace/session projection = %#v", got)
+	}
+	retry, err := svc.AttachWorkspaceSources(ctx, request)
+	if err != nil {
+		t.Fatalf("retry AttachWorkspaceSources: %v", err)
+	}
+	if retry.Changed || len(retry.AddedRepositoryIDs) != 0 {
+		t.Fatalf("unchanged retry = changed %v, added repositories %v, want no recording inputs", retry.Changed, retry.AddedRepositoryIDs)
 	}
 }
