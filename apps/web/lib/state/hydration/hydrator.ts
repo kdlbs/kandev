@@ -21,6 +21,7 @@ import {
 import { getQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
+import { mergeRepositoryRecentUseState } from "@/lib/repository-recent-use";
 import { mergeRuntimeStorageHealth } from "@/lib/session-delivery-storage";
 import { mergeRecoverySummary } from "@/lib/session-recovery-summary";
 import type { RuntimeStorageHealth, TaskSession } from "@/lib/types/http";
@@ -323,6 +324,12 @@ function hydrateSettings(draft: Draft<AppState>, state: HydrationState): void {
       draft.agentProfileRecentUse as unknown as AppState["agentProfileRecentUse"],
       state.agentProfileRecentUse,
     ) as unknown as Draft<AppState["agentProfileRecentUse"]>;
+  }
+  if (state.repositoryRecentUse) {
+    draft.repositoryRecentUse = mergeRepositoryRecentUseState(
+      draft.repositoryRecentUse as unknown as AppState["repositoryRecentUse"],
+      state.repositoryRecentUse,
+    ) as unknown as Draft<AppState["repositoryRecentUse"]>;
   }
   if (state.userSettings && shouldHydrateUserSettings(draft.userSettings, state.userSettings)) {
     deepMerge(draft.userSettings, state.userSettings);

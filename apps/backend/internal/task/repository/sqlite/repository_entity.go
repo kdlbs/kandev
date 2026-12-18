@@ -497,10 +497,82 @@ func (r *Repository) ListRepositories(ctx context.Context, workspaceID string) (
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := r.attachRepositoryLastUsedBatch(ctx, workspaceID, result); err != nil {
+		return nil, err
+	}
 	if err := r.attachRepositorySecretBindingsBatch(ctx, result); err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+func (r *Repository) attachRepositoryLastUsedBatch(ctx context.Context, workspaceID string, repositories []*models.Repository) error {
+	if len(repositories) == 0 {
+		return nil
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT tr.repository_id, MAX(tr.created_at)
+		FROM task_repositories tr
+		INNER JOIN tasks t ON t.id = tr.task_id
+		WHERE t.workspace_id = ?
+		GROUP BY tr.repository_id
+	`), workspaceID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+
+	lastUsedByRepository := make(map[string]time.Time, len(repositories))
+	postgres := dialect.IsPostgres(r.ro.DriverName())
+	for rows.Next() {
+		repositoryID, lastUsed, err := scanRepositoryLastUsed(rows, postgres)
+		if err != nil {
+			return err
+		}
+		if !lastUsed.IsZero() {
+			lastUsedByRepository[repositoryID] = lastUsed
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, repository := range repositories {
+		if lastUsed, ok := lastUsedByRepository[repository.ID]; ok {
+			repository.LastUsedAt = &lastUsed
+		}
+	}
+	return nil
+}
+
+func scanRepositoryLastUsed(rows *sql.Rows, postgres bool) (string, time.Time, error) {
+	if postgres {
+		return scanPostgresRepositoryLastUsed(rows)
+	}
+	return scanSQLiteRepositoryLastUsed(rows)
+}
+
+func scanPostgresRepositoryLastUsed(rows *sql.Rows) (string, time.Time, error) {
+	var repositoryID string
+	var lastUsed sql.NullTime
+	if err := rows.Scan(&repositoryID, &lastUsed); err != nil {
+		return "", time.Time{}, err
+	}
+	if !lastUsed.Valid {
+		return repositoryID, time.Time{}, nil
+	}
+	return repositoryID, lastUsed.Time.UTC(), nil
+}
+
+func scanSQLiteRepositoryLastUsed(rows *sql.Rows) (string, time.Time, error) {
+	var repositoryID string
+	var lastUsed sql.NullString
+	if err := rows.Scan(&repositoryID, &lastUsed); err != nil {
+		return "", time.Time{}, err
+	}
+	if !lastUsed.Valid {
+		return repositoryID, time.Time{}, nil
+	}
+	return repositoryID, parseLegacyTimestamp(lastUsed.String), nil
 }
 
 // GetRepositoryByProviderIdentity finds a repository by its durable provider

@@ -39,6 +39,7 @@ import type {
   TaskPR,
 } from "../../lib/types/github";
 import type { TaskStatusSummary } from "../../lib/types/task-status-summary";
+import type { WorkloadCapabilities } from "../../lib/types/background-work";
 import type { SecretListItem, SecretScope } from "../../lib/types/http-secrets";
 import type {
   MCPDefinitionInput,
@@ -1964,9 +1965,11 @@ export class ApiClient {
       run_id?: string;
       kind: string;
       title: string;
+      command?: string;
       state: string;
       exit_code?: number;
       output?: string;
+      capabilities?: WorkloadCapabilities;
       revision?: number;
     },
   ): Promise<void> {

@@ -28,6 +28,19 @@ function mergeWorkloadCapabilities(
   return applyWorkloadActionAvailability(declaration, incoming.state);
 }
 
+function mergeWorkloadCommand(
+  existing: WorkloadRunObservation,
+  incoming: WorkloadRunObservation,
+): WorkloadRunObservation["command"] {
+  if (incoming.command !== undefined) {
+    return incoming.command;
+  }
+  if (incoming.run_id && incoming.run_id !== existing.run_id) {
+    return undefined;
+  }
+  return existing.command;
+}
+
 function buildBackgroundWorkLoadActions(set: ImmerSet) {
   return {
     beginBackgroundWorkRead: (sessionId: string) => {
@@ -60,6 +73,7 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
           if (isTerminalRunState(existing.state) && !isTerminalRunState(incoming.state)) {
             return {
               ...incoming,
+              command: mergeWorkloadCommand(existing, incoming),
               state: existing.state,
               exit_code: existing.exit_code,
               finished_at: existing.finished_at,
@@ -67,7 +81,11 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
               capabilities: mergeWorkloadCapabilities(existing, incoming),
             };
           }
-          return { ...incoming, capabilities: mergeWorkloadCapabilities(existing, incoming) };
+          return {
+            ...incoming,
+            command: mergeWorkloadCommand(existing, incoming),
+            capabilities: mergeWorkloadCapabilities(existing, incoming),
+          };
         });
         reconcileOutputWindows(draft.backgroundWork, sessionId, existingList, merged);
         draft.backgroundWork.workloadsBySessionId[sessionId] = merged;
@@ -92,6 +110,7 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
           list[idx] = {
             ...existing,
             ...workload,
+            command: mergeWorkloadCommand(existing, workload),
             capabilities: mergeWorkloadCapabilities(existing, workload),
             output: workload.output !== undefined ? workload.output : existing.output,
           };

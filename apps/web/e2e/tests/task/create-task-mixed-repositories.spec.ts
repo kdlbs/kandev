@@ -8,6 +8,11 @@ import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
 import { useRegularMode } from "../../helpers/regular-mode";
+import {
+  getWorkspaceRepositoryRecentUse,
+  registerManagedProviderRepository,
+  registerTaskWorktreeRepository,
+} from "../../helpers/repository-picker-recency";
 import { KanbanPage } from "../../pages/kanban-page";
 
 useRegularMode();
@@ -29,6 +34,13 @@ async function seedRemoteRepository(apiClient: ApiClient): Promise<void> {
   await apiClient.mockGitHubReset();
   await apiClient.mockGitHubAddRepos("mock-user", [
     { full_name: "mock-user/mixed-alpha", owner: "mock-user", name: "mixed-alpha", private: false },
+    { full_name: "mock-user/kandev", owner: "mock-user", name: "kandev", private: false },
+    {
+      full_name: "mock-user/kandev-plugin-voice",
+      owner: "mock-user",
+      name: "kandev-plugin-voice",
+      private: false,
+    },
   ]);
   await apiClient.mockGitHubAddBranches("mock-user", "mixed-alpha", [
     { name: "main" },
@@ -40,15 +52,17 @@ async function createLocalTarget(
   apiClient: ApiClient,
   backendTmpDir: string,
   workspaceId: string,
+  name = "Mixed Local Target",
+  directory = "mixed-local-target",
 ): Promise<{ id: string }> {
-  const repositoryPath = path.join(backendTmpDir, "repos", "mixed-local-target");
+  const repositoryPath = path.join(backendTmpDir, "repos", directory);
   fs.mkdirSync(repositoryPath, { recursive: true });
   const gitEnv = makeGitEnv(backendTmpDir);
   execSync("git init -b main", { cwd: repositoryPath, env: gitEnv });
   execSync('git commit --allow-empty -m "init"', { cwd: repositoryPath, env: gitEnv });
   execSync("git checkout -b develop", { cwd: repositoryPath, env: gitEnv });
   return apiClient.createRepository(workspaceId, repositoryPath, "main", {
-    name: "Mixed Local Target",
+    name,
   });
 }
 
@@ -74,6 +88,7 @@ async function getRepository(
 test.describe("Create task mixed repository selection", () => {
   test.describe.configure({ retries: 1 });
 
+  // @covers AC-TASKS-REPO-PICKER-RANKING-001.1, AC-TASKS-REPO-PICKER-RANKING-001.2, AC-TASKS-REPO-PICKER-RANKING-002.1, AC-TASKS-REPO-PICKER-RANKING-002.2, AC-TASKS-REPO-PICKER-RANKING-003.1, AC-TASKS-REPO-PICKER-RANKING-003.2, AC-TASKS-REPO-PICKER-RANKING-004.3, AC-TASKS-REPO-PICKER-RANKING-004.4
   test("submits local, remote, and local rows in insertion order", async ({
     testPage,
     apiClient,
@@ -84,6 +99,25 @@ test.describe("Create task mixed repository selection", () => {
     test.setTimeout(90_000);
     await seedRemoteRepository(apiClient);
     const secondLocal = await createLocalTarget(apiClient, backend.tmpDir, seedData.workspaceId);
+    const pathOnlyLocal = await createLocalTarget(
+      apiClient,
+      backend.tmpDir,
+      seedData.workspaceId,
+      "Path Only Local",
+      path.join("kandev", "path-only-local"),
+    );
+    const managedClone = await registerManagedProviderRepository(apiClient, backend.tmpDir, {
+      workspaceId: seedData.workspaceId,
+      provider: "github",
+      providerHost: "github.com",
+      owner: "mock-user",
+      name: "mixed-alpha",
+    });
+    const taskWorktree = await registerTaskWorktreeRepository(
+      apiClient,
+      backend.tmpDir,
+      seedData.workspaceId,
+    );
 
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
@@ -147,11 +181,123 @@ test.describe("Create task mixed repository selection", () => {
     expect(rows[2].repository_id).toBe(secondLocal.id);
     expect(rows[2].base_branch).toBe("main");
     const remote = await getRepository(apiClient, rows[1].repository_id);
+    expect(rows[1].repository_id).toBe(managedClone.id);
     expect(remote).toMatchObject({
       provider: "github",
       provider_owner: "mock-user",
       provider_name: "mixed-alpha",
     });
+
+    const listedRepositories = (await apiClient.listRepositories(seedData.workspaceId))
+      .repositories;
+    expect(
+      listedRepositories.find((repository) => repository.id === managedClone.id),
+    ).toMatchObject({
+      local_path: managedClone.localPath,
+      managed_clone: true,
+    });
+    expect(
+      listedRepositories.find((repository) => repository.id === taskWorktree.id),
+    ).toMatchObject({
+      local_path: taskWorktree.localPath,
+      task_worktree: true,
+    });
+
+    await expect
+      .poll(
+        async () =>
+          (await getWorkspaceRepositoryRecentUse(apiClient, seedData.workspaceId))?.repository_ids,
+      )
+      .toContain(managedClone.id);
+    const recentBeforeCancelledDraft = await getWorkspaceRepositoryRecentUse(
+      apiClient,
+      seedData.workspaceId,
+    );
+
+    await testPage.reload();
+    await expect(kanban.createTaskButton.first()).toBeVisible();
+    await kanban.createTaskButton.first().click();
+    const reopenedDialog = testPage.getByTestId("create-task-dialog");
+    await expect(reopenedDialog).toBeVisible();
+    await openTaskRepositoryPicker(testPage);
+    const results = testPage.getByTestId("task-repository-picker-results");
+    const resultButtons = results.locator("button");
+    const initialChoices = await resultButtons.evaluateAll((buttons) =>
+      buttons.map((button) => ({
+        testId: button.getAttribute("data-testid"),
+        text: button.textContent ?? "",
+      })),
+    );
+    const recentRemoteIndex = initialChoices.findIndex(
+      (choice) =>
+        choice.testId === "task-repository-remote-option" &&
+        choice.text.includes("mock-user/mixed-alpha"),
+    );
+    const unusedLocalIndex = initialChoices.findIndex(
+      (choice) =>
+        choice.testId === "task-repository-local-option" && choice.text.includes("Path Only Local"),
+    );
+    expect(recentRemoteIndex).toBeGreaterThanOrEqual(0);
+    expect(unusedLocalIndex).toBeGreaterThan(recentRemoteIndex);
+    await expect(
+      results
+        .getByTestId("task-repository-local-option")
+        .filter({ hasText: "mock-user/mixed-alpha" }),
+    ).toHaveCount(0);
+    const managedFlags = listedRepositories.find((repository) => repository.id === managedClone.id);
+    expect(
+      initialChoices.some((choice) => choice.text.includes(managedFlags?.local_path ?? "")),
+    ).toBe(false);
+    await waitForFiniteAnimations(testPage.getByTestId("workspace-source-menu"));
+    await prCapture.screenshot("desktop-repository-picker-ranked-after-reload", {
+      caption: "Recent remote and local repository choices after reloading the workspace.",
+    });
+
+    const searchInput = testPage.getByTestId("task-repository-picker-input");
+    await searchInput.fill("kandev");
+    const searchChoices = await resultButtons.allTextContents();
+    const exactNameIndex = searchChoices.findIndex((text) => text.includes("mock-user/kandev"));
+    const prefixNameIndex = searchChoices.findIndex((text) =>
+      text.includes("mock-user/kandev-plugin-voice"),
+    );
+    const pathOnlyIndex = searchChoices.findIndex((text) => text.includes("Path Only Local"));
+    expect(exactNameIndex).toBe(0);
+    expect(prefixNameIndex).toBeGreaterThan(exactNameIndex);
+    expect(pathOnlyIndex).toBeGreaterThan(prefixNameIndex);
+    const searchText = (await results.innerText()).toLowerCase();
+    expect(searchText).not.toContain(managedClone.localPath.toLowerCase());
+    expect(searchText).not.toContain(taskWorktree.localPath.toLowerCase());
+    await prCapture.screenshot("desktop-repository-picker-kandev-search", {
+      caption: "Repository name matches precede path-only results in the picker search.",
+    });
+
+    await testPage.getByTestId("task-repository-source-filter").selectOption("local");
+    await expect(
+      results.getByTestId("task-repository-local-option").filter({ hasText: "Path Only Local" }),
+    ).toBeVisible();
+    await expect(results.getByTestId("task-repository-remote-option")).toHaveCount(0);
+    await searchInput.fill("");
+    await testPage.getByTestId("task-repository-source-filter").selectOption("github");
+    await expect(results.getByTestId("task-repository-remote-option").first()).toContainText(
+      "mock-user/mixed-alpha",
+    );
+    expect(await resultButtons.first().getAttribute("data-testid")).toBe(
+      "task-repository-remote-option",
+    );
+
+    const pathOnlyChoice = results
+      .getByTestId("task-repository-local-option")
+      .filter({ hasText: "Path Only Local" });
+    await testPage.getByTestId("task-repository-source-filter").selectOption("local");
+    await pathOnlyChoice.click();
+    await reopenedDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(reopenedDialog).not.toBeVisible();
+    await expect
+      .poll(async () => getWorkspaceRepositoryRecentUse(apiClient, seedData.workspaceId))
+      .toEqual(recentBeforeCancelledDraft);
+    expect(
+      (await getWorkspaceRepositoryRecentUse(apiClient, seedData.workspaceId))?.repository_ids,
+    ).not.toContain(pathOnlyLocal.id);
   });
 
   test("removing the last row leaves an explicit empty draft", async ({ testPage }) => {

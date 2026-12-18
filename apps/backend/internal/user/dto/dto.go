@@ -133,6 +133,25 @@ func FromAgentProfileRecentUse(record *models.AgentProfileRecentUse) AgentProfil
 	}
 }
 
+type RepositoryRecentUseDTO struct {
+	WorkspaceID   string   `json:"workspace_id"`
+	RepositoryIDs []string `json:"repository_ids"`
+	Revision      int64    `json:"revision"`
+	UpdatedAt     string   `json:"updated_at"`
+}
+
+func FromRepositoryRecentUse(record *models.RepositoryRecentUse) RepositoryRecentUseDTO {
+	if record == nil {
+		return RepositoryRecentUseDTO{}
+	}
+	return RepositoryRecentUseDTO{
+		WorkspaceID:   record.WorkspaceID,
+		RepositoryIDs: append([]string{}, record.RepositoryIDs...),
+		Revision:      record.Revision,
+		UpdatedAt:     record.UpdatedAt.Format(time.RFC3339),
+	}
+}
+
 type RecordAgentProfileRecentUseRequest struct {
 	AgentProfileID string `json:"agent_profile_id"`
 }
