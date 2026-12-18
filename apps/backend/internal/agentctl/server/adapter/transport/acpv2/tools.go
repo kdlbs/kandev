@@ -435,7 +435,7 @@ func resolveV2ToolName(kind, name string, meta map[string]any) string {
 
 func statusFailedV2(status string) bool {
 	switch status {
-	case "failed", "error", "errored", toolStatusCancelled, "interrupted":
+	case "failed", toolStatusError, "errored", toolStatusCancelled, "interrupted":
 		return true
 	default:
 		return false

@@ -127,7 +127,7 @@ The implementation package passed its focused checks and the PR review correctio
 - ACP focused tests (`task-01`): ok.
 - Five-package file-tool/retention tests (`task-02`): acp, acpv2, streams, models and focused sqlite cases all ok; full affected package suites (acp, acpv2, shared, streams, models) also passed. Regressions cover split replacement fields and explicit empties, conflicting read bounds, move endpoint matching, v2 evidence retention through live and replay including explicit clear and conflict invalidation, conflicting alias omission, pathless multi-target omission, totals withholding across merges, trailing-newline diff counts, Codex creation evidence, partial retention cleanup repair, and bounded actionable paths.
 - Frontend focused tests: 3 files, 33 tests passed; Prettier check on changed coordinator files, `pnpm run typecheck`, `pnpm run i18n:check`, and `pnpm run lint` exited 0.
-- Go lint (`scripts/lint-go-changed`): 0 issues.
+- Go lint (`scripts/lint-go-changed`): 0 issues; CI's `goconst` catch on the ACP v2 failed-status switch was resolved by reusing `toolStatusError` and rechecked locally.
 - E2E: rebuilt `build:e2e` assets; normal desktop Chromium 3/3 and mobile-chrome 3/3 chat journeys passed without changing evidence hashes; desktop coordinator activity-display passed 2/2 and mobile coordinator activity-display passed 1/1 after targeting the stable chip toggle. Existing captures remain visually valid because the displayed states are unchanged.
 - `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` pass after the documentation updates.
 

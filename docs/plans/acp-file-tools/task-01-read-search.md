@@ -318,6 +318,36 @@ The focused ACP Go test command passed. Both verification scenarios rely on the 
       "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "56c3dcbe53c7a8c4ecb256f0a34a3630da624b6db0cd1d571a0a557b1d49ff4d"
     },
     "resolution": "PR review found split replacement fields lost their counterpart, conflicting path bounds applied to the retained target, and Codex treated insertion hunks as full writes; renewal review also caught replay losing selected evidence. Corrected field retention, bound target checks, creation evidence and v2 replay evidence capture, added focused regressions, and reran the focused command plus affected package suites."
+  },
+  {
+    "id": "ranges",
+    "attempt": 7,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused ACP Go command after the static-check constant cleanup (ok). Golden provider cases and read/search regressions remain unchanged; scoped Go lint reports 0 issues and full affected suites pass.",
+    "digest": "91b3e2c4233a9191412801d960c9f84b7ad1292ade23ec3875cf9333e13387b3",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "8f8cb93b3e36552470e7fbb454f9f759ca41573aa26ba3e2ea3d6a02df46256d"
+    },
+    "resolution": "CI Backend Static Checks reported goconst on the ACP v2 failed-status switch literal after the replay correction. Reused the existing toolStatusError constant, reran the focused and full affected Go suites plus scoped lint, and refreshed proof."
+  },
+  {
+    "id": "filters",
+    "attempt": 7,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused ACP Go command after the static-check constant cleanup (ok). Golden provider cases and read/search regressions remain unchanged; scoped Go lint reports 0 issues and full affected suites pass.",
+    "digest": "91b3e2c4233a9191412801d960c9f84b7ad1292ade23ec3875cf9333e13387b3",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "8f8cb93b3e36552470e7fbb454f9f759ca41573aa26ba3e2ea3d6a02df46256d"
+    },
+    "resolution": "CI Backend Static Checks reported goconst on the ACP v2 failed-status switch literal after the replay correction. Reused the existing toolStatusError constant, reran the focused and full affected Go suites plus scoped lint, and refreshed proof."
   }
 ]
 ```

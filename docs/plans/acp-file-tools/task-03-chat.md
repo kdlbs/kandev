@@ -643,6 +643,61 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
       "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
       "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
     },
+    "resolution": "Renewal review found replay staged updates lost selected file evidence before live completion. Captured selected per-file evidence during replay without publishing, preserved explicit clear and conflict invalidation, added replay regressions, and reran the full frontend, build and browser proof set."
+  },
+  {
+    "id": "chat-files",
+    "attempt": 8,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "After the CI static-check constant cleanup, reran focused and full affected Go suites and scoped Go lint (0 issues), refreshing task-01/task-02 Go evidence. Frontend, build:e2e and desktop/mobile chat journey proof outputs and captures are unchanged from attempt 7 because only the Go status constant changed.",
+    "digest": "3226e6157c5fa73fa6a13137b40b12165cbf55c3e86508c54255791434d98989",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt",
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt",
+      "docs/plans/acp-file-tools/evidence/web-unit-tests.txt",
+      "docs/plans/acp-file-tools/evidence/web-typecheck.txt",
+      "docs/plans/acp-file-tools/evidence/web-i18n-check.txt",
+      "docs/plans/acp-file-tools/evidence/web-lint.txt",
+      "docs/plans/acp-file-tools/evidence/web-e2e-build.txt",
+      "docs/plans/acp-file-tools/evidence/e2e-desktop.txt",
+      "docs/plans/acp-file-tools/evidence/e2e-mobile.txt",
+      "docs/plans/acp-file-tools/evidence/desktop-pending.png",
+      "docs/plans/acp-file-tools/evidence/desktop-summary.png",
+      "docs/plans/acp-file-tools/evidence/desktop-expanded.png",
+      "docs/plans/acp-file-tools/evidence/desktop-failed.png",
+      "docs/plans/acp-file-tools/evidence/desktop-reloaded.png",
+      "docs/plans/acp-file-tools/evidence/desktop-removed.png",
+      "docs/plans/acp-file-tools/evidence/phone-pending.png",
+      "docs/plans/acp-file-tools/evidence/phone-summary.png",
+      "docs/plans/acp-file-tools/evidence/phone-expanded.png",
+      "docs/plans/acp-file-tools/evidence/phone-failed.png",
+      "docs/plans/acp-file-tools/evidence/phone-reloaded.png",
+      "docs/plans/acp-file-tools/evidence/phone-removed.png"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-01-go-tests.txt": "8f8cb93b3e36552470e7fbb454f9f759ca41573aa26ba3e2ea3d6a02df46256d",
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "3a5d87b620be8f2605399c58b5351ded4b58a3b3e1e8b73138d0a9ff102476b2",
+      "docs/plans/acp-file-tools/evidence/web-unit-tests.txt": "9b5455a0727259e57eac0b933846216042c35294c4e45121cb011e3f70365ca4",
+      "docs/plans/acp-file-tools/evidence/web-typecheck.txt": "73375ff3a1c823dae690316ad9aebdf233ac2d2543e278e81ff2d8c50c985b4c",
+      "docs/plans/acp-file-tools/evidence/web-i18n-check.txt": "870d52dfa48a811947216f863e23d320a56aea6d066e220ffeb4803d7805335d",
+      "docs/plans/acp-file-tools/evidence/web-lint.txt": "df6adbb844c871b838f4786583eeccef4a28934cc5f602bc3cac9e9d2df7dc84",
+      "docs/plans/acp-file-tools/evidence/web-e2e-build.txt": "48366cf91a0ca3175e130ea07111f1bcc2f32b35dd2865640c469b2938e95d38",
+      "docs/plans/acp-file-tools/evidence/e2e-desktop.txt": "516941ab144dddb2ddf3a5e20a9a4e18807dc6d1263452507713d233f64b7c51",
+      "docs/plans/acp-file-tools/evidence/e2e-mobile.txt": "c5ccad44a59f7e0236e6d8dcd990f862e933baf3c32c76b80186e632fd630e15",
+      "docs/plans/acp-file-tools/evidence/desktop-pending.png": "ba8d9d884c938df7d5c26521862959664ab78f2faf56d4988b41fe775691a5bf",
+      "docs/plans/acp-file-tools/evidence/desktop-summary.png": "096778c8c266e806df58e03ff3afae853cd8457b653b21523b616399973379db",
+      "docs/plans/acp-file-tools/evidence/desktop-expanded.png": "397f1bda3085aa2dac04a495d75ceec33be30728fd5dfadc65849fb57e587075",
+      "docs/plans/acp-file-tools/evidence/desktop-failed.png": "5a2be03d99d7590e9da8ab3f998e89a0836f693681116b8052509d2f59050d14",
+      "docs/plans/acp-file-tools/evidence/desktop-reloaded.png": "24aa3fb9e3aca30a29ac14b66302cb04ba6fbf81a7070ce4e21ae556216a42bb",
+      "docs/plans/acp-file-tools/evidence/desktop-removed.png": "ad384248969af7b5fcf1636882901538c5cd0dae999771487aebb825c3a59d23",
+      "docs/plans/acp-file-tools/evidence/phone-pending.png": "5f697193874c8c586a9bcb7fd6c5ee467d3913806d60a0f67c25e7d0c3d8123c",
+      "docs/plans/acp-file-tools/evidence/phone-summary.png": "005b82cdbe1bda47e9a7eb6bfdccbf901eae14726cd29a1db5f8136cf1273d0a",
+      "docs/plans/acp-file-tools/evidence/phone-expanded.png": "6cee71de9e9f16d607ede4c825a1efeddc4b337c997b31c8f61b6e48fdf66ae2",
+      "docs/plans/acp-file-tools/evidence/phone-failed.png": "946917dabc46fdccb3d11f8339db90f0b6ae06d9d822d63c4fafbb54e67584da",
+      "docs/plans/acp-file-tools/evidence/phone-reloaded.png": "bf16d60b775b2179f75989ec11bd20d2439f6c251c1432912d10393355551a45",
+      "docs/plans/acp-file-tools/evidence/phone-removed.png": "60a0d00d6c673a691b309342821bf192ee2a07941a005ba67f221b16a2db36ae"
+    },
     "simplicity_verdict": "pass",
     "visual_verdict": "pass",
     "observations": "Desktop and phone summaries remain unchanged and compact in call order.",
@@ -732,7 +787,7 @@ The frontend summary tests, build, typecheck, i18n, lint and both managed Playwr
         "visual": "Unchanged layout and wrapping for this state."
       }
     },
-    "resolution": "Renewal review found replay staged updates lost selected file evidence before live completion. Captured selected per-file evidence during replay without publishing, preserved explicit clear and conflict invalidation, added replay regressions, and reran the full frontend, build and browser proof set."
+    "resolution": "CI Backend Static Checks found a goconst violation on the ACP v2 failed-status switch literal. Reused the existing toolStatusError constant, re-ran affected Go proof and scoped lint, and refreshed the plan evidence."
   }
 ]
 ```

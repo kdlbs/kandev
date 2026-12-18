@@ -454,6 +454,51 @@ The focused five-package Go test command passed, covering both transports, share
       "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "66d62dcf5a02d884391365108caa0dc99d1b7b6c80873777bdb450d4b3a787da"
     },
     "resolution": "PR review found later v2 frames and replay lost selected richer diffs/totals, split edit fields lost counterparts, conflicting bounds attached to retained targets, retargets kept old content, conflicting path aliases projected bodies, move sections matched one endpoint, pathless bodies bound to the first multi-target group, verified totals counted phantom lines, Codex insertion hunks became complete writes, and retained totals could survive ambiguous multi-mutation merges or partial cleanup; renewal review caught replay evidence capture missing. Corrected all findings with focused regressions and reran focused and full affected Go suites."
+  },
+  {
+    "id": "progressive",
+    "attempt": 7,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the static-check constant cleanup; all passed. Replay and live sparse evidence retention, explicit clear/retarget invalidation, and all prior file-tool regressions remain covered; scoped Go lint reports 0 issues.",
+    "digest": "44177fe26e9c1d8ec67eaa4f3f2c92dfdd8e510557ef297dc27d66889ae5ab9d",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "3a5d87b620be8f2605399c58b5351ded4b58a3b3e1e8b73138d0a9ff102476b2"
+    },
+    "resolution": "CI Backend Static Checks reported goconst on the ACP v2 failed-status switch literal after the replay correction. Reused the existing toolStatusError constant, reran the focused and full affected Go suites plus scoped lint, and refreshed proof."
+  },
+  {
+    "id": "ownership",
+    "attempt": 7,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the static-check constant cleanup; all passed. Replay and live sparse evidence retention, explicit clear/retarget invalidation, and all prior file-tool regressions remain covered; scoped Go lint reports 0 issues.",
+    "digest": "44177fe26e9c1d8ec67eaa4f3f2c92dfdd8e510557ef297dc27d66889ae5ab9d",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "3a5d87b620be8f2605399c58b5351ded4b58a3b3e1e8b73138d0a9ff102476b2"
+    },
+    "resolution": "CI Backend Static Checks reported goconst on the ACP v2 failed-status switch literal after the replay correction. Reused the existing toolStatusError constant, reran the focused and full affected Go suites plus scoped lint, and refreshed proof."
+  },
+  {
+    "id": "retention",
+    "attempt": 7,
+    "revision": "3044a5a369ead91bd3e58923c4125f862b760a8e",
+    "observed": "Reran the focused five-package Go command and full affected package suites after the static-check constant cleanup; all passed. Replay and live sparse evidence retention, explicit clear/retarget invalidation, and all prior file-tool regressions remain covered; scoped Go lint reports 0 issues.",
+    "digest": "44177fe26e9c1d8ec67eaa4f3f2c92dfdd8e510557ef297dc27d66889ae5ab9d",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt"
+    ],
+    "sha256": {
+      "docs/plans/acp-file-tools/evidence/task-02-go-tests.txt": "3a5d87b620be8f2605399c58b5351ded4b58a3b3e1e8b73138d0a9ff102476b2"
+    },
+    "resolution": "CI Backend Static Checks reported goconst on the ACP v2 failed-status switch literal after the replay correction. Reused the existing toolStatusError constant, reran the focused and full affected Go suites plus scoped lint, and refreshed proof."
   }
 ]
 ```
