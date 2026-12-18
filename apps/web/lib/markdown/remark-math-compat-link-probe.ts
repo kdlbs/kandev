@@ -113,10 +113,33 @@ function isYearLikeEndpoint(endpoint: string): boolean {
   return /^\d{4,}$/u.test(endpoint.trim());
 }
 
+function endpointWithoutCommands(endpoint: string): string {
+  return endpoint.replace(/\\[A-Za-z]+/gu, "");
+}
+
+function hasWordRun(endpoint: string): boolean {
+  return /\p{L}{2,}/u.test(endpointWithoutCommands(endpoint));
+}
+
 function hasWordPathSegment(endpoint: string): boolean {
   if (!endpoint.includes("/")) return false;
-  const withoutCommands = endpoint.replace(/\\[A-Za-z]+/gu, "");
-  return withoutCommands.split("/").some((segment) => /[A-Za-z]{2,}/u.test(segment));
+  return endpointWithoutCommands(endpoint)
+    .split("/")
+    .some((segment) => /\p{L}{2,}/u.test(segment));
+}
+
+function hasWordToNumericPathSegment(endpoint: string): boolean {
+  if (!endpoint.includes("/")) return false;
+  return /\p{L}[^/{}\\()]*\/\d/u.test(endpointWithoutCommands(endpoint));
+}
+
+function hasDottedWordSegment(endpoint: string): boolean {
+  return /\p{L}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\p{L}/u.test(endpointWithoutCommands(endpoint));
+}
+
+function hasLeadingPathSyntax(body: string): boolean {
+  const trimmed = body.trim();
+  return /^(?:\/|#|\?|\.{1,2}\/)/u.test(trimmed) || /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(trimmed);
 }
 
 function hasValidBracesAndCommas(value: string): boolean {
@@ -142,7 +165,6 @@ function isTeXFactorEndpoint(endpoint: string): boolean {
   if (/\\[A-Za-z]/u.test(trimmed)) return true;
   if (trimmed.includes("\\")) return false;
   if (trimmed.startsWith("/") || trimmed.endsWith("/")) return false;
-  if (hasWordPathSegment(trimmed)) return false;
   return texFactorEndpointPattern.test(trimmed) && hasValidBracesAndCommas(trimmed);
 }
 
@@ -165,21 +187,44 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
-function isTeXFactorDestination(source: string, hasTitle: boolean): boolean {
+function hasClearPathShape(left: string, right: string): boolean {
+  return (
+    hasDottedWordSegment(left) ||
+    hasDottedWordSegment(right) ||
+    hasWordToNumericPathSegment(left) ||
+    hasWordToNumericPathSegment(right) ||
+    hasWordPathSegment(left) ||
+    (isYearLikeEndpoint(left) && (right.includes("/") || hasWordRun(right)))
+  );
+}
+
+function isAmbiguousPathShape(left: string, right: string): boolean {
+  return isYearLikeEndpoint(left) || hasWordPathSegment(right);
+}
+
+function isTeXFactorDestination(
+  source: string,
+  hasTitle: boolean,
+  formulaOpener: boolean,
+): boolean {
   if (hasTitle) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
+  if (hasLeadingPathSyntax(body)) return false;
   const separator = findIntervalSeparator(body);
   if (separator <= 0 || separator >= body.length - 1) return false;
   const left = body.slice(0, separator);
   const right = body.slice(separator + 1);
-  if (isYearLikeEndpoint(left)) return false;
-  return isTeXFactorEndpoint(left) && isTeXFactorEndpoint(right);
+  if (hasClearPathShape(left, right)) return false;
+  if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
+  if (isAmbiguousPathShape(left, right)) return formulaOpener;
+  return true;
 }
 
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
+  formulaOpener: boolean,
   setLinkEnd: (
     endOffset: number,
     destinationEndOffset: number | undefined,
@@ -206,7 +251,7 @@ export function numericBracketLinkProbe(
           this.now().offset,
           destination?.end.offset,
           destination !== undefined &&
-            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle),
+            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle, formulaOpener),
         );
         return ok(code);
       };

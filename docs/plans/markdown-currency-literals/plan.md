@@ -594,3 +594,26 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `d88521c42431b878df735577a826cfc1cc444057498c3bb9cf5bb906c892b8d7` is stale;
 the corrected candidate requires renewed approval.
+
+## Tenth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`e4494b6275d50223b2ef6fae3c40004d97be0e43` found that shape-only
+destination rules still misclassified large numeric intervals and symbolic
+product fractions as links, and dotted filename or localized-directory
+relative paths as math. Four-digit year guards and word-slash checks rejected
+`2025,2030`, `1000,2500`, and `0,ab/cd`; dotted `export.csv,archive` and
+localized `資料/2025,料金` paths slipped through. Rejection tracking now
+records nested rejected candidates again. Clear path markers (leading path
+syntax, dotted word filenames, and multi-letter or localized path segments)
+stay links; ambiguous year-like numeric intervals and right word-slash
+endpoints follow parse provenance: nested formula openers after connector
+text keep math, while link boundaries adjacent to the first rejected price
+preserve links. Parser, ReactMarkdown, and task-mention regressions cover the
+paired cases and prior controls. Attempt 31 passes 305 focused tests; all 209
+historical renderer probe inputs pass locally; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`2759c4dd6b168b967ebaea33b05479f0bf067f961f16447c0a59d619c01aa17a` is stale;
+the corrected candidate requires renewed approval.

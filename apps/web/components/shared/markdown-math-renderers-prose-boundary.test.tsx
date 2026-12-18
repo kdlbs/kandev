@@ -388,3 +388,41 @@ describe("currency destination ownership boundaries", () => {
     }
   });
 });
+
+describe("currency source context boundaries", () => {
+  it("uses formula and link context for ambiguous numeric and path destinations", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Timeline ($100 and $200, and $2 [f](2025,2030]$).",
+          "Cost: ($100 and $200, and $2 [f](1000,2500]$).",
+          "Cost: ($100 and $200, and $2 [f](0,ab/cd]$).",
+          "Compare ($100 and $200 [pricing](export.csv,archive]$)).",
+          "Compare ($100 and $200 [pricing](資料/2025,料金]$)).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    for (const [index, annotation] of [
+      [0, "2 [f](2025,2030]"],
+      [1, "2 [f](1000,2500]"],
+      [2, "2 [f](0,ab/cd]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[3].querySelector('a[href="export.csv,archive%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
+    expect(
+      paragraphs[4].querySelector('a[href="%E8%B3%87%E6%96%99/2025,%E6%96%99%E9%87%91%5D$"]')
+        ?.textContent,
+    ).toBe("pricing");
+    expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(0);
+  });
+});
