@@ -94,7 +94,8 @@ hand-off it is designed to protect.
   the viewport. The header stays within one CSS pixel of its starting screen
   position on every frame through expansion, subsequent output below it and
   collapse, while that position remains reachable and the viewport and reader
-  stay still. This applies with animations enabled, disabled or reduced and
+  stay still. Highlighting unchanged code in the expanded block must preserve
+  the position of the text below it within one CSS pixel. This applies with animations enabled, disabled or reduced and
   with auto-scroll off. A shortened transcript may clamp at its end. Returning
   to the bottom resumes following only if enabled. The saved preference is unchanged.
 

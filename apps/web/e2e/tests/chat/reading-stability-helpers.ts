@@ -371,7 +371,15 @@ async function seedThinkingTask(page: Page, api: ApiClient, seed: SeedData) {
   if (!id) throw new Error("Missing session");
   await waitForSessionDone(api, task.id, id, "Thinking session should finish");
   await api.seedAgentMessages(id, 30, "History");
-  const content = Array.from({ length: 40 }, (_, i) => "Reasoning step " + (i + 1)).join("\n\n");
+  const steps = Array.from({ length: 40 }, (_, i) => "Reasoning step " + (i + 1));
+  steps[1] = [
+    "```ts",
+    "function verify() {",
+    '  return "' + "x".repeat(150) + '";',
+    "}",
+    "```",
+  ].join("\n");
+  const content = steps.join("\n\n");
   await api.seedSessionMessage(id, { type: "thinking", content });
   await api.seedSessionMessage(id, { type: "message", content: "Short reply" });
   await page.goto("/t/" + task.id);
@@ -384,6 +392,43 @@ async function seedThinkingTask(page: Page, api: ApiClient, seed: SeedData) {
     await expect(chat.getByText(text, { exact: true })).toBeVisible();
   };
   return { chat, list, session, append };
+}
+
+async function expandWithCode(
+  chat: Locator,
+  header: Locator,
+  activate: (target: Locator) => Promise<void>,
+) {
+  const probe = await header.evaluateHandle((element) => {
+    const row = element.closest('[id^="msg-"]')!;
+    const positions: number[] = [];
+    let sawPlainCode = false;
+    const sample = () => {
+      const after = Array.from(row.querySelectorAll("p")).find(
+        (p) => p.textContent === "Reasoning step 3",
+      );
+      if (!after) return;
+      if (!row.querySelector("pre.shiki")) sawPlainCode = true;
+      positions.push(after.getBoundingClientRect().top);
+    };
+    const observer = new MutationObserver(sample);
+    observer.observe(row, { childList: true, subtree: true });
+    return { observer, positions, sample, sawPlainCode: () => sawPlainCode };
+  });
+  await activate(header);
+  await expect(chat.locator("pre.shiki .line").first()).toBeVisible();
+  const { positions, sawPlainCode } = await probe.evaluate(async (state) => {
+    await document.fonts.ready;
+    state.observer.disconnect();
+    state.sample();
+    return { positions: state.positions, sawPlainCode: state.sawPlainCode() };
+  });
+  await probe.dispose();
+  expect(sawPlainCode).toBe(true);
+  expect(
+    Math.max(...positions) - Math.min(...positions),
+    JSON.stringify(positions),
+  ).toBeLessThanOrEqual(1);
 }
 
 export async function checkThinkingPosition(
@@ -417,7 +462,7 @@ export async function checkThinkingPosition(
   };
   const row = await header.evaluate((el) => el.closest('[id^="msg-"]')!.id);
   await startRowFrameProbe(list, row);
-  await activate(header);
+  await expandWithCode(chat, header, activate);
   await expect(chat.getByText("Reasoning step 40", { exact: true })).toBeVisible();
   await checkFrames("expand");
   await capture("expanded");

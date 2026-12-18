@@ -461,6 +461,9 @@ for later returns. Clear local state on root or session replacement and
 cleanup. Preserve navigation and restore priority. Avoid repeated offset
 writes or timers. Desktop and phone keep one native scroll owner.
 
+Use identical padding, wrapping and type metrics for plain code and the
+highlighted Shiki result so that loading syntax colors preserves line layout.
+
 Test the header's screen coordinate frame by frame through multiline expansion,
 delayed rendering and collapse. Verify reduced motion with browser anchoring
 available and verify fresh output after returning to latest.

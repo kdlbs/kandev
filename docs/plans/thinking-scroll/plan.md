@@ -115,3 +115,18 @@ resumes following. Both managed suites passed 13 tests each, including 36
 frame traces with zero displacement. All 186 related unit tests and web type
 checking passed. An interactive check held a visible header at 352.75px
 through open, disable, enable, close and reopen over 250 frames.
+
+## Decisions
+
+2026-12-18. A second reproduction held the header steady but five snippets
+grew by a combined 60px during highlighting. Include code height in the
+expansion check and share layout rules across both Shiki rendering states.
+
+## Code rendering verification
+
+The wrapped TypeScript browser case moved the following paragraph by 15px.
+Matching the padding and line height alone still allowed a 5px shift on font
+load. Giving the code its own block avoids mixing font baselines. On a cold
+reload, five six-line snippets held at 124px each on desktop and 340px each
+at a 390px viewport through all 90 sampled frames per run in which they were
+visible. Ten more toggles held the phone header steady over 240 frames.
