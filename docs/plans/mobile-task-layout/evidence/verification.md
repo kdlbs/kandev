@@ -141,7 +141,6 @@ All keyboard sizes are simulated through Chromium's `visualViewport`; no physica
 
 Earlier session history also records a chat fixture setup correction; its exact failure text was not retained. The final combined composer test passes.
 
-
 ## Completion check failures and fixes
 
 - The first final `python3 scripts/plan.py validate docs/plans/mobile-task-layout` run failed with `missing resolution`. Two retained follow-on attempts lacked their resolution fields. Those fields were added; validation then passed for both work orders.
@@ -277,7 +276,6 @@ Retained correction attempts:
 - An earlier default E2E attempt ended during fixture compilation with `make: wait: No child processes`, before Playwright. Log: `/tmp/kandev-run.e2e.jPU7kz2n.log`.
 
 Before final verification, `origin/main` advanced seven commits from `754bd756046be063af071afd2b78d68de628eb61` to `ebeb80d0720df1bc15dc5aa5c51f25f0804c3a66`. The branch was fast-forwarded after preserving the complete local work in `stash@{0}`; applying it merged without conflict. The only overlapping file is `apps/web/components/task/changes-panel-body.tsx`: the upstream layout-key extraction and this work's mobile insets are both present in separate hunks. The base change invalidates the previous review identity; renewed review is required before publication.
-
 
 ## v6 current-base implementation verification (2026-12-17)
 
@@ -724,3 +722,15 @@ The current review remains open. Browser keyboard behavior is simulated with Chr
 The first staged diff check found an extra blank line at the end of this report; the failed check is preserved at `/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/git-diff-check-final-red.log`. The trailing blank line was removed, and the staged diff check passed on retry.
 
 The first post-correction plan validation found Task 01 Results exceeded the 65,536-character parser limit after appending the revalidation attempts; the failure is preserved at `/root/.cache/kdev-control/runs/layout-review-1797422121075/v23/plan-validate-oversize-red.json`. The work order retains every failed attempt, revision, digest, proof hash, capture, and review verdict. Repeated successful-result prose and duplicate capture references were compacted; the full measurements remain in this report and the linked run logs.
+
+## v24 CI failure correction and final local checks (2026-12-18)
+
+The first PR CI run on `11a3616df745a53900fb0fc023719b336650ffec` failed E2E shards 12/28, 19/28, and 9/28. It also failed the E2E aggregate. The desktop workflow-option case exposed the desktop Create Task dialog clipping its popover; `task-create-dialog.tsx` now restores `overflow-visible` from the `md` breakpoint while retaining mobile clipping. The exact scrolling case then passed, and `task-create-workflow-step-previews.spec.ts` passed 3/3. The other shard failures were the prompt-composer check comparing a pre-keyboard 17px inset with the docked 9px inset, plus three unrelated cases under shard load. The prompt test now checks the behavior contract—composer fits and Send is reachable—without requiring an identical pixel inset; its exact case and complete spec passed 1/1 and 3/3. The long mobile composer case, sidebar automation indicator case, desktop agent-goal case, and plugin grouping case each passed isolated local reruns; the full mobile composer file passed 2/2. Current fresh logs from the focused runs are in the local test runner output and the prior CI job logs are retained at `/tmp/kandev-e2e-shard12.zip`, `/tmp/kandev-pr-5971-shard9`, `/tmp/kandev-pr-5971-shard19`, `/tmp/pr-job-154995052095.log`, `/tmp/pr-job-154995052059.log`, and `/tmp/pr-job-154995051985.log`.
+
+The same PR run's preview deployment failed while creating a temporary archive under `/tmp` (`Permission denied`); this was a runner filesystem failure, not an application test. It is recorded at `/tmp/kandev-run.gh-run.eP2OnXy4.log`. All these CI results are for the previous head and must be replaced by fresh checks on the reviewed and pushed candidate.
+
+The final local checks for this correction passed: E2E production build, `pnpm run typecheck`, `pnpm run lint`, targeted Prettier, E2E sleep lint, task creation E2E 7/7, prompt-composer E2E 3/3, workflow-preview E2E 3/3, and mobile composer focus/recovery E2E 2/2. The source change is limited to the desktop dialog overflow breakpoint; the prompt-composer change removes an obsolete pixel-equality assertion and retains bounds and hit-target checks. `git diff --check` passed. The previous v23 review does not cover these changes; the candidate needs renewed independent review before push.
+
+The optional verification-map maintenance run is not green because the repository inventory reports missing `panel:environment`; its aggregate smoke also found no Chromium tests for its current filtered route, while its three matched mobile journeys passed. `node --test scripts/kdev-control.test.mjs` passed 13/15; the two maintenance tests stop on the same inventory drift before reaching their intended dirty-checkout and smoke-error branches. The private smoke report is `/root/.cache/kdev-control/runs/run-MN0CwC/summary.json`. The mapping is unrelated to the mobile layout change, so it was left unchanged and remains a repository verification limitation.
+
+The v23 integrated review remains valid evidence for unchanged mobile behavior only. This correction was tested with Mobile and Desktop Chromium; keyboard changes use simulated `visualViewport`, not a physical phone or native keyboard. The next verification must use the final pushed head and include the required CI and automated reviews.
