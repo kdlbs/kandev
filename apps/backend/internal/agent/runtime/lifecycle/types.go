@@ -177,19 +177,25 @@ type AgentExecution struct {
 	// adoption. It is used to reconcile the descriptor's bounded high-water
 	// mark before a live stream is attached.
 	DeliveryReplayCursor uint64
-	AgentCommand         string             // Command to start the agent subprocess
-	ContinueCommand      string             // Command for follow-up prompts (one-shot agents)
-	LaunchWrapper        launchwrapper.Spec `json:"-"`
-	OpenCodeRuntime      opencode.Runtime
-	preferACPV2          bool
-	AgentArgs            []string             // Structured argv for AgentCommand
-	ContinueArgs         []string             // Structured argv for ContinueCommand
-	RuntimeName          agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
-	Status               v1.AgentStatus
-	StartedAt            time.Time
-	FinishedAt           *time.Time
-	ExitCode             *int
-	ErrorMessage         string
+	// deliveryOwnershipMu guards the generation-zero sequence evidence that
+	// keeps a delayed or replayed unowned completion from settling a later
+	// native turn on the same delivery stream.
+	deliveryOwnershipMu     sync.Mutex
+	generationZeroSequences map[string]uint64
+	completedAsyncSequences map[string]uint64
+	AgentCommand            string             // Command to start the agent subprocess
+	ContinueCommand         string             // Command for follow-up prompts (one-shot agents)
+	LaunchWrapper           launchwrapper.Spec `json:"-"`
+	OpenCodeRuntime         opencode.Runtime
+	preferACPV2             bool
+	AgentArgs               []string             // Structured argv for AgentCommand
+	ContinueArgs            []string             // Structured argv for ContinueCommand
+	RuntimeName             agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
+	Status                  v1.AgentStatus
+	StartedAt               time.Time
+	FinishedAt              *time.Time
+	ExitCode                *int
+	ErrorMessage            string
 	// OriginalWorkspacePath is the first agent-visible CWD for this native
 	// session. It is retained separately from the current target so restore
 	// policy can classify relocation before touching native state.

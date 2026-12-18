@@ -54,9 +54,11 @@ func TestBackgroundWorkCapabilitiesColumnMigratesLegacyTable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initialize schema over legacy table: %v", err)
 	}
-	exists, err := db.ColumnExists(database, "task_session_background_work", "capabilities")
-	if err != nil || !exists {
-		t.Fatalf("capabilities column missing after migration: exists=%v err=%v", exists, err)
+	for _, column := range []string{"capabilities", "source_provenance"} {
+		exists, err := db.ColumnExists(database, "task_session_background_work", column)
+		if err != nil || !exists {
+			t.Fatalf("%s column missing after migration: exists=%v err=%v", column, exists, err)
+		}
 	}
 	if err := repo.initBackgroundWorkSchema(); err != nil {
 		t.Fatalf("replay background schema: %v", err)

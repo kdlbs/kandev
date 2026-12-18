@@ -27,6 +27,7 @@ const (
 		origin_turn_id TEXT NOT NULL DEFAULT '',
 		source_message_id TEXT NOT NULL DEFAULT '',
 		source_call_id TEXT NOT NULL DEFAULT '',
+		source_provenance TEXT NOT NULL DEFAULT '',
 		capabilities TEXT NOT NULL DEFAULT '',
 		exit_code INTEGER,
 		output TEXT NOT NULL DEFAULT '',
@@ -89,6 +90,7 @@ const (
 		origin_turn_id TEXT NOT NULL DEFAULT '',
 		source_message_id TEXT NOT NULL DEFAULT '',
 		source_call_id TEXT NOT NULL DEFAULT '',
+		source_provenance TEXT NOT NULL DEFAULT '',
 		capabilities TEXT NOT NULL DEFAULT '',
 		exit_code INTEGER,
 		output TEXT NOT NULL DEFAULT '',
@@ -254,6 +256,87 @@ func backgroundWorkRevisionMatches(current *models.BackgroundWorkload, expected 
 	}
 }
 
+// ReconcileBackgroundWorkloadAlias atomically moves one retained duplicate
+// workload into its canonical identity. The target, source revision, runs and
+// action receipts commit together; any stale revision or failed reference
+// update leaves both rows unchanged.
+func (r *Repository) ReconcileBackgroundWorkloadAlias(
+	ctx context.Context,
+	target *models.BackgroundWorkload,
+	sourceID string,
+	expectedTargetRevision *int64,
+	expectedSourceRevision int64,
+) (*models.BackgroundWorkload, error) {
+	if !backgroundWorkloadAliasTargetValid(target, sourceID) {
+		return nil, errors.New("background workload alias identity is invalid")
+	}
+	tx, err := r.beginBackgroundWorkTx(ctx, target.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	currentTarget, err := backgroundWorkloadTx(ctx, tx, target.SessionID, target.ID, true)
+	if err != nil {
+		return nil, err
+	}
+	if !backgroundWorkRevisionMatches(currentTarget, expectedTargetRevision) {
+		return nil, repoerrors.ErrBackgroundWorkVersionConflict
+	}
+	source, err := backgroundWorkloadTx(ctx, tx, target.SessionID, sourceID, true)
+	if err != nil {
+		return nil, err
+	}
+	if source == nil || source.Revision != expectedSourceRevision {
+		return nil, repoerrors.ErrBackgroundWorkVersionConflict
+	}
+	if err := upsertBackgroundWorkloadTx(ctx, tx, target); err != nil {
+		return nil, err
+	}
+	if err := repointBackgroundWorkloadAliasReferencesTx(
+		ctx, tx, target.SessionID, target.ID, sourceID,
+	); err != nil {
+		return nil, err
+	}
+	committed, err := backgroundWorkloadTx(ctx, tx, target.SessionID, target.ID, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return committed, nil
+}
+
+func backgroundWorkloadAliasTargetValid(
+	target *models.BackgroundWorkload,
+	sourceID string,
+) bool {
+	return target != nil && target.SessionID != "" && target.ID != "" &&
+		sourceID != "" && sourceID != target.ID
+}
+
+func repointBackgroundWorkloadAliasReferencesTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	sessionID, targetID, sourceID string,
+) error {
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE task_session_background_runs
+   SET workload_id = ?, updated_at = ? WHERE session_id = ? AND workload_id = ?`),
+		targetID, now, sessionID, sourceID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE task_session_background_action_receipts
+   SET workload_id = ?, updated_at = ? WHERE session_id = ? AND workload_id = ?`),
+		targetID, now, sessionID, sourceID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM task_session_background_work
+   WHERE session_id = ? AND id = ?`), sessionID, sourceID)
+	return err
+}
+
 func backgroundWorkloadTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -261,7 +344,7 @@ func backgroundWorkloadTx(
 	lock bool,
 ) (*models.BackgroundWorkload, error) {
 	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
-				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
+				origin_turn_id, source_message_id, source_call_id, source_provenance, capabilities, exit_code,
 				output, output_truncated, output_offset, started_at, finished_at,
 				revision, created_at, updated_at
 	   FROM task_session_background_work WHERE session_id = ? AND id = ?`
@@ -312,11 +395,11 @@ func upsertBackgroundWorkloadTx(
 
 	query := `INSERT INTO task_session_background_work (
 			id, task_id, session_id, kind, title, state, parent_work_id,
-			origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
+			origin_turn_id, source_message_id, source_call_id, source_provenance, capabilities, exit_code,
 			output, output_truncated, output_offset, started_at, finished_at,
 			revision, created_at, updated_at
 		) VALUES (
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		) ON CONFLICT (session_id, id) DO UPDATE SET
 			title = excluded.title,
 			state = CASE WHEN task_session_background_work.state IN (?) AND excluded.state NOT IN (?)
@@ -325,6 +408,7 @@ func upsertBackgroundWorkloadTx(
 			origin_turn_id = CASE WHEN task_session_background_work.origin_turn_id = '' THEN excluded.origin_turn_id ELSE task_session_background_work.origin_turn_id END,
 			source_message_id = CASE WHEN excluded.source_message_id = '' THEN task_session_background_work.source_message_id ELSE excluded.source_message_id END,
 			source_call_id = CASE WHEN excluded.source_call_id = '' THEN task_session_background_work.source_call_id ELSE excluded.source_call_id END,
+			source_provenance = CASE WHEN task_session_background_work.source_provenance = '' THEN excluded.source_provenance ELSE task_session_background_work.source_provenance END,
 			capabilities = CASE WHEN excluded.capabilities = '' THEN task_session_background_work.capabilities ELSE excluded.capabilities END,
 			exit_code = CASE WHEN task_session_background_work.state IN (?) AND excluded.state NOT IN (?)
   THEN task_session_background_work.exit_code ELSE excluded.exit_code END,
@@ -341,7 +425,7 @@ func upsertBackgroundWorkloadTx(
 	query, args, err := sqlx.In(query,
 		workload.ID, workload.TaskID, workload.SessionID, workload.Kind, workload.Title, workload.State,
 		workload.ParentWorkID, workload.OriginTurnID, workload.SourceMessageID, workload.SourceCallID,
-		workload.Capabilities, workload.ExitCode, workload.Output, workload.OutputTruncated, workload.OutputOffset,
+		workload.SourceProvenance, workload.Capabilities, workload.ExitCode, workload.Output, workload.OutputTruncated, workload.OutputOffset,
 		workload.StartedAt, workload.FinishedAt, workload.Revision, workload.CreatedAt, workload.UpdatedAt,
 		streams.TerminalRunStates, streams.TerminalRunStates,
 		streams.TerminalRunStates, streams.TerminalRunStates,
@@ -356,7 +440,7 @@ func upsertBackgroundWorkloadTx(
 
 func (r *Repository) GetBackgroundWorkload(ctx context.Context, sessionID, id string) (*models.BackgroundWorkload, error) {
 	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
-				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
+				origin_turn_id, source_message_id, source_call_id, source_provenance, capabilities, exit_code,
 				output, output_truncated, output_offset, started_at, finished_at,
 				revision, created_at, updated_at
 	   FROM task_session_background_work WHERE session_id = ? AND id = ?`
@@ -373,7 +457,7 @@ func (r *Repository) GetBackgroundWorkload(ctx context.Context, sessionID, id st
 
 func (r *Repository) ListBackgroundWorkloadsBySession(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error) {
 	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
-				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
+				origin_turn_id, source_message_id, source_call_id, source_provenance, capabilities, exit_code,
 				output, output_truncated, output_offset, started_at, finished_at,
 				revision, created_at, updated_at
 	   FROM task_session_background_work WHERE session_id = ? ORDER BY created_at ASC`

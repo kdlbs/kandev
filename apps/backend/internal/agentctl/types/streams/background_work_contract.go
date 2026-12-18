@@ -116,6 +116,12 @@ type WorkloadRunObservation struct {
 	// the durable row records the resulting Unknown state and the adapter's
 	// Unverified marker in its source transcript.
 	LaunchOnly bool `json:"-"`
+	// SourceAgentID, SourceNativeSessionID, and SourceVerified carry the
+	// enclosing stream event's provider evidence to the in-process persistence
+	// boundary. They are never serialized or persisted.
+	SourceAgentID         string `json:"-"`
+	SourceNativeSessionID string `json:"-"`
+	SourceVerified        bool   `json:"-"`
 }
 
 func (o WorkloadRunObservation) GetSessionID() string {
