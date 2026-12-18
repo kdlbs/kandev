@@ -63,7 +63,8 @@ definition changes.
   confirmed, it keeps the best-effort stream reconnect and skips refresh.
 - `apps/backend/internal/agent/runtime/lifecycle/streams_reattach.go` — idle
   durable socket reattachment refreshes the catalog after a successful dial;
-  the reattachment test checks this order.
+  the reattachment test checks this order. A lifecycle test also verifies
+  `ReconnectAll` refreshes only after the agent stream attaches.
 - `apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go` — retained
   remote recovery uses the same attach-then-refresh boundary.
 - `apps/backend/internal/agent/runtime/agentctl/agent_session_test.go` — removes
@@ -84,12 +85,13 @@ base `5c7be37b66178ccabd1a47f7455308feb98ef9f6`:
 Current correction was tested from contributor head
 `0ecc8baca5e29c1c2e83f29a38410b10609eedb1` after its base merge:
 
-- `go test ./internal/mcp/server ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TestUnboundCallIsNotFailedByStreamEnd|TestRefreshCatalogNotifiesEachSelectedRegistryWithoutReplacingIt|TestReattachRefreshesMCPCatalogAfterStreamConnect|TestRefreshCatalogRouteAndMCPClientRecoverAfterStreamAttach|TestDispatchMCPRequest_WritesAnErrorFrameOnHandlerFailure' -count=1` — passed for all four packages.
+- `go test ./internal/mcp/server ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TestUnboundCallIsNotFailedByStreamEnd|TestRefreshCatalogNotifiesEachSelectedRegistryWithoutReplacingIt|TestReconnectAllRefreshesCatalogAfterWriterAttaches|TestReattachRefreshesMCPCatalogAfterStreamConnect|TestRefreshCatalogRouteAndMCPClientRecoverAfterStreamAttach|TestDispatchMCPRequest_WritesAnErrorFrameOnHandlerFailure' -count=1` — passed for all four packages.
 - `git diff --check` — passed.
 
 The route test rejects an unauthenticated refresh request, accepts the
 authenticated request, then lists and calls a Kandev tool through the real MCP
-HTTP endpoint after the authenticated WebSocket writer is ready. The lifecycle
-test verifies that idle stream reattachment refreshes only after the replacement
-connect callback succeeds. Retained remote recovery uses the same tested
-connect-and-refresh helper.
+HTTP endpoint after the authenticated WebSocket writer is ready. One lifecycle
+test verifies that `ReconnectAll` refreshes after the stream attaches. Another
+verifies that idle reattachment refreshes only after the replacement connect
+succeeds. Retained remote recovery uses the same tested connect-and-refresh
+helper.

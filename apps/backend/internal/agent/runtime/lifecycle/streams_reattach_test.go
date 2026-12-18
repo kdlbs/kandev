@@ -92,6 +92,49 @@ func TestReattachRefreshesMCPCatalogAfterStreamConnect(t *testing.T) {
 	require.Equal(t, []string{"ready", "connect", "refresh"}, events)
 }
 
+func TestReconnectAllRefreshesCatalogAfterWriterAttaches(t *testing.T) {
+	var streamAttached atomic.Bool
+	var refreshCalls atomic.Int32
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	client := ackTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(http.StatusOK)
+		case "/api/v1/mcp/refresh-catalog":
+			if !streamAttached.Load() {
+				t.Error("catalog refresh ran before the replacement stream attached")
+			}
+			refreshCalls.Add(1)
+			w.WriteHeader(http.StatusOK)
+		case "/api/v1/agent/stream", "/api/v1/workspace/stream":
+			conn, err := upgrader.Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			if r.URL.Path == "/api/v1/agent/stream" {
+				streamAttached.Store(true)
+			}
+			defer func() { _ = conn.Close() }()
+			for {
+				if _, _, err := conn.ReadMessage(); err != nil {
+					return
+				}
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	t.Cleanup(client.Close)
+	execution := &AgentExecution{ID: "exec", SessionID: "session", DeliveryMode: DurableDeliveryLegacy, agentctl: client}
+	manager := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
+	t.Cleanup(manager.Wait)
+
+	manager.ReconnectAll(execution)
+
+	require.True(t, streamAttached.Load())
+	require.EqualValues(t, 1, refreshCalls.Load())
+}
+
 func TestReattachUpdatesStreamFailsWhenAgentNotRunning(t *testing.T) {
 	execution, _ := newReattachTestExecution(t, func(int) (string, int) { return "stopped", http.StatusOK })
 	ok := newReattachTestManager().reattachUpdatesStream(execution, 0, errStreamDrop, func() bool {
