@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchAccessibleRepos, fetchGitHubScopeEditorRepos } from "@/lib/api/domains/github-api";
 import { listUserProjects } from "@/lib/api/domains/gitlab-api";
+import type { AccessibleRepo } from "@/lib/api/domains/github-api";
+import type { GitLabProject } from "@/lib/types/gitlab";
 import type { PluginRepositoryProviderRegistration } from "@/lib/plugins/registry";
 import type {
   BuiltInRepositoryEligibility,
@@ -41,37 +43,14 @@ async function loadBuiltInRepositories(
         : fetchAccessibleRepos;
     requests.push({
       provider: "github",
-      load: fetchRepos(request).then((repos) =>
-        repos.map((repo) => ({
-          provider: "github" as const,
-          id: `${repo.github_host ?? "github.com"}/${repo.full_name}`,
-          providerHost: `https://${repo.github_host ?? "github.com"}`,
-          owner: repo.owner,
-          name: repo.name,
-          fullName: repo.full_name,
-          url:
-            repo.html_url ||
-            `https://${repo.github_host ?? "github.com"}/${repo.owner}/${repo.name}`,
-          defaultBranch: repo.default_branch,
-          private: repo.private,
-        })),
-      ),
+      load: fetchRepos(request).then((repos) => repos.map(toGitHubRemoteRepository)),
     });
   }
   if (eligibleProviders.has("gitlab")) {
     requests.push({
       provider: "gitlab",
       load: listUserProjects(workspaceId).then(({ projects = [] }) =>
-        projects.map((project) => ({
-          provider: "gitlab" as const,
-          id: String(project.id),
-          owner: project.namespace,
-          name: project.path,
-          fullName: project.path_with_namespace,
-          url: project.web_url || `https://gitlab.com/${project.path_with_namespace}.git`,
-          defaultBranch: project.default_branch || "main",
-          private: project.visibility === "private",
-        })),
+        projects.map(toGitLabRemoteRepository),
       ),
     });
   }
@@ -131,7 +110,9 @@ async function listAllPluginRepositories(
     });
     const page = Array.isArray(result) ? { repositories: result } : result;
     repositories.push(
-      ...page.repositories.flatMap((repository) => toRemoteRepository(provider.id, repository)),
+      ...page.repositories.flatMap((repository) =>
+        toPluginRemoteRepositories(provider.id, repository),
+      ),
     );
     cursor = page.nextCursor;
     if (cursor) {
@@ -143,7 +124,37 @@ async function listAllPluginRepositories(
   return repositories;
 }
 
-function toRemoteRepository(provider: string, value: unknown): RemoteRepository[] {
+export function toGitHubRemoteRepository(repository: AccessibleRepo): RemoteRepository {
+  const host = repository.github_host ?? "github.com";
+  return {
+    provider: "github",
+    id: `${host}/${repository.full_name}`,
+    providerHost: `https://${host}`,
+    owner: repository.owner,
+    name: repository.name,
+    fullName: repository.full_name,
+    url: repository.html_url || `https://${host}/${repository.owner}/${repository.name}`,
+    activityAt: repository.pushed_at,
+    defaultBranch: repository.default_branch,
+    private: repository.private,
+  };
+}
+
+export function toGitLabRemoteRepository(project: GitLabProject): RemoteRepository {
+  return {
+    provider: "gitlab",
+    id: String(project.id),
+    owner: project.namespace,
+    name: project.path,
+    fullName: project.path_with_namespace,
+    url: project.web_url || `https://gitlab.com/${project.path_with_namespace}.git`,
+    activityAt: project.last_activity_at,
+    defaultBranch: project.default_branch || "main",
+    private: project.visibility === "private",
+  };
+}
+
+export function toPluginRemoteRepositories(provider: string, value: unknown): RemoteRepository[] {
   if (!value || typeof value !== "object") return [];
   const repository = value as Record<string, unknown>;
   const repositoryId = readString(repository.repositoryId) ?? readString(repository.id);
@@ -161,10 +172,22 @@ function toRemoteRepository(provider: string, value: unknown): RemoteRepository[
       url,
       providerHost: readString(repository.providerHost),
       providerScope: readString(repository.providerScope),
+      activityAt: readPluginActivity(repository),
       defaultBranch: readString(repository.defaultBranch) ?? "",
       private: repository.private === true,
     },
   ];
+}
+
+function readPluginActivity(repository: Record<string, unknown>): string | undefined {
+  return (
+    readString(repository.activityAt) ??
+    readString(repository.activity_at) ??
+    readString(repository.pushedAt) ??
+    readString(repository.pushed_at) ??
+    readString(repository.lastActivityAt) ??
+    readString(repository.last_activity_at)
+  );
 }
 
 function readString(value: unknown): string | undefined {

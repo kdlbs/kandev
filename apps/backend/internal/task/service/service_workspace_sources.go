@@ -60,7 +60,8 @@ type AttachWorkspaceSourcesResult struct {
 	SessionIDs    []string
 	// Changed reports whether this request made a durable mutation. Exact
 	// normalized retries return the same projection without runtime side effects.
-	Changed bool
+	Changed            bool
+	AddedRepositoryIDs []string
 }
 
 // WorkspaceSourceMaterializationResult is returned by the runtime boundary
@@ -719,7 +720,21 @@ func (s *Service) commitWorkspaceSourceBatch(ctx context.Context, task *models.T
 	}
 	succeeded = true
 	result.Changed = true
+	result.AddedRepositoryIDs = addedWorkspaceSourceRepositoryIDs(batch)
 	return result, nil
+}
+
+func addedWorkspaceSourceRepositoryIDs(batch *models.WorkspaceSourceBatch) []string {
+	if batch == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(batch.Sources))
+	for _, source := range batch.Sources {
+		if source.Repository != nil && source.Repository.RepositoryID != "" {
+			ids = append(ids, source.Repository.RepositoryID)
+		}
+	}
+	return ids
 }
 
 func (s *Service) refreshWorkspaceSourceProviders(ctx context.Context, taskID string) error {

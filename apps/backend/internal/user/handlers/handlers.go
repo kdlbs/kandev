@@ -39,6 +39,7 @@ func (h *Handlers) registerHTTP(router *gin.Engine) {
 	api.GET("/user/settings", h.httpGetUserSettings)
 	api.PATCH("/user/settings", h.httpUpdateUserSettings)
 	api.GET("/user/agent-profile-recent-use", h.httpGetAgentProfileRecentUse)
+	api.GET("/user/repository-recent-use", h.httpGetRepositoryRecentUse)
 	api.PUT("/user/agent-profile-recent-use/:context", h.httpRecordAgentProfileRecentUse)
 }
 
@@ -72,6 +73,16 @@ func (h *Handlers) httpGetAgentProfileRecentUse(c *gin.Context) {
 	if err != nil {
 		h.logger.Error("failed to get agent profile recent use", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get agent profile recent use"})
+		return
+	}
+	c.JSON(http.StatusOK, records)
+}
+
+func (h *Handlers) httpGetRepositoryRecentUse(c *gin.Context) {
+	records, err := h.controller.GetRepositoryRecentUse(c.Request.Context())
+	if err != nil {
+		h.logger.Error("failed to get repository recent use", zap.Error(err))
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get repository recent use"})
 		return
 	}
 	c.JSON(http.StatusOK, records)

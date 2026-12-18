@@ -22,6 +22,7 @@ const (
 		session_id TEXT NOT NULL,
 		kind TEXT NOT NULL DEFAULT 'unknown',
 		title TEXT NOT NULL DEFAULT '',
+		command TEXT NOT NULL DEFAULT '',
 		state TEXT NOT NULL DEFAULT 'unknown',
 		parent_work_id TEXT,
 		origin_turn_id TEXT NOT NULL DEFAULT '',
@@ -84,6 +85,7 @@ const (
 		session_id TEXT NOT NULL,
 		kind TEXT NOT NULL DEFAULT 'unknown',
 		title TEXT NOT NULL DEFAULT '',
+		command TEXT NOT NULL DEFAULT '',
 		state TEXT NOT NULL DEFAULT 'unknown',
 		parent_work_id TEXT,
 		origin_turn_id TEXT NOT NULL DEFAULT '',
@@ -260,7 +262,7 @@ func backgroundWorkloadTx(
 	sessionID, id string,
 	lock bool,
 ) (*models.BackgroundWorkload, error) {
-	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
+	query := `SELECT id, task_id, session_id, kind, title, command, state, parent_work_id,
 				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
 				output, output_truncated, output_offset, started_at, finished_at,
 				revision, created_at, updated_at
@@ -311,14 +313,15 @@ func upsertBackgroundWorkloadTx(
 	workload.UpdatedAt = now
 
 	query := `INSERT INTO task_session_background_work (
-			id, task_id, session_id, kind, title, state, parent_work_id,
+			id, task_id, session_id, kind, title, command, state, parent_work_id,
 			origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
 			output, output_truncated, output_offset, started_at, finished_at,
 			revision, created_at, updated_at
 		) VALUES (
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		) ON CONFLICT (session_id, id) DO UPDATE SET
 			title = excluded.title,
+			command = CASE WHEN ? THEN '' WHEN excluded.command = '' THEN task_session_background_work.command ELSE excluded.command END,
 			state = CASE WHEN task_session_background_work.state IN (?) AND excluded.state NOT IN (?)
   THEN task_session_background_work.state ELSE excluded.state END,
 			parent_work_id = CASE WHEN excluded.parent_work_id IS NULL THEN task_session_background_work.parent_work_id ELSE excluded.parent_work_id END,
@@ -339,10 +342,11 @@ func upsertBackgroundWorkloadTx(
 		WHERE excluded.revision >= task_session_background_work.revision`
 
 	query, args, err := sqlx.In(query,
-		workload.ID, workload.TaskID, workload.SessionID, workload.Kind, workload.Title, workload.State,
+		workload.ID, workload.TaskID, workload.SessionID, workload.Kind, workload.Title, workload.Command, workload.State,
 		workload.ParentWorkID, workload.OriginTurnID, workload.SourceMessageID, workload.SourceCallID,
 		workload.Capabilities, workload.ExitCode, workload.Output, workload.OutputTruncated, workload.OutputOffset,
 		workload.StartedAt, workload.FinishedAt, workload.Revision, workload.CreatedAt, workload.UpdatedAt,
+		workload.ClearCommand,
 		streams.TerminalRunStates, streams.TerminalRunStates,
 		streams.TerminalRunStates, streams.TerminalRunStates,
 		streams.TerminalRunStates, streams.TerminalRunStates,
@@ -354,12 +358,21 @@ func upsertBackgroundWorkloadTx(
 	return err
 }
 
+const backgroundWorkProjectionQuery = `SELECT id, task_id, session_id, kind, title, command, state, parent_work_id,
+		origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
+		output, output_truncated, output_offset, started_at, finished_at,
+		revision, created_at, updated_at,
+		COALESCE((
+			SELECT run.id FROM task_session_background_runs AS run
+			WHERE run.session_id = task_session_background_work.session_id
+				AND run.workload_id = task_session_background_work.id
+			ORDER BY run.created_at DESC, run.id DESC
+			LIMIT 1
+		), '') AS run_id
+	   FROM task_session_background_work`
+
 func (r *Repository) GetBackgroundWorkload(ctx context.Context, sessionID, id string) (*models.BackgroundWorkload, error) {
-	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
-				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
-				output, output_truncated, output_offset, started_at, finished_at,
-				revision, created_at, updated_at
-	   FROM task_session_background_work WHERE session_id = ? AND id = ?`
+	query := backgroundWorkProjectionQuery + ` WHERE session_id = ? AND id = ?`
 	var work models.BackgroundWorkload
 	err := r.ro.GetContext(ctx, &work, r.ro.Rebind(query), sessionID, id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -372,11 +385,7 @@ func (r *Repository) GetBackgroundWorkload(ctx context.Context, sessionID, id st
 }
 
 func (r *Repository) ListBackgroundWorkloadsBySession(ctx context.Context, sessionID string) ([]*models.BackgroundWorkload, error) {
-	query := `SELECT id, task_id, session_id, kind, title, state, parent_work_id,
-				origin_turn_id, source_message_id, source_call_id, capabilities, exit_code,
-				output, output_truncated, output_offset, started_at, finished_at,
-				revision, created_at, updated_at
-	   FROM task_session_background_work WHERE session_id = ? ORDER BY created_at ASC`
+	query := backgroundWorkProjectionQuery + ` WHERE session_id = ? ORDER BY created_at ASC`
 	var workloads []*models.BackgroundWorkload
 	err := r.ro.SelectContext(ctx, &workloads, r.ro.Rebind(query), sessionID)
 	if err != nil {

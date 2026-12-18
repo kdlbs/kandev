@@ -48,6 +48,11 @@ it("animates allowed requests, settles on disable, and stops when hidden", () =>
   hook.rerender(options);
   act(() => hook.result.current.followBottom());
   step();
+  act(() => hook.result.current.pauseForInspection());
+  expect(frames.size).toBe(0);
+  expect(el.scrollTop).toBe(0);
+  act(() => hook.result.current.followBottom());
+  step();
   hook.rerender({ ...options, isVisible: false });
   step();
   expect(frames.size).toBe(0);
@@ -230,4 +235,30 @@ it("keeps response position instead of following the bottom during a mobile keyb
   act(() => hook.result.current.requestResizeFollow());
   expect(fixture.instant).not.toHaveBeenCalled();
   hook.unmount();
+});
+
+it("inspection interrupts queued resize follow and releases anchoring at the bottom", () => {
+  const fixture = createResizeFixture({ blocked: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  act(() => hook.result.current.pauseForInspection());
+  expect(fixture.el.style.overflowAnchor).toBe("none");
+  expect(fixture.isNearBottomRef.current).toBe(false);
+  fixture.setBlocked(false);
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  hook.rerender({ ...fixture.options, enabled: false });
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  expect(fixture.isNearBottomRef.current).toBe(false);
+  fixture.el.scrollTop = 800;
+  act(() => fixture.el.dispatchEvent(new Event("scroll")));
+  expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
+  expect(fixture.isNearBottomRef.current).toBe(true);
+  act(() => hook.result.current.pauseForInspection());
+  hook.rerender({ ...fixture.options, sessionId: "replacement" });
+  expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
+  expect(hook.result.current.userReading.current).toBe(false);
 });

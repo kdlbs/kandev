@@ -1039,6 +1039,7 @@ function useTranscriptFollowMotion(params: {
   const {
     followBottom,
     requestResizeFollow,
+    pauseForInspection: pauseMotion,
     cancel: cancelMotion,
     isAnimating,
     userReading,
@@ -1070,6 +1071,11 @@ function useTranscriptFollowMotion(params: {
     wheelBottomRef,
     cancelMotion,
   });
+  const pauseForInspection = useCallback(() => {
+    pauseMotion();
+    wheelBottomRef.current = null;
+    pendingUpwardScrollRef.current = null;
+  }, [pauseMotion, wheelBottomRef, pendingUpwardScrollRef]);
   const isReadingPaused = useCallback(
     () => userReading.current && !isNearBottomRef.current,
     [isNearBottomRef, userReading],
@@ -1080,8 +1086,30 @@ function useTranscriptFollowMotion(params: {
     userReading,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     isReadingPaused,
   };
+}
+
+function useAutoScrollFollowMotion(
+  params: AutoScrollParams,
+  refs: {
+    isNearBottomRef: React.MutableRefObject<boolean>;
+    pendingUpwardScrollRef: React.MutableRefObject<PendingUpwardScroll | null>;
+    wheelBottomRef: React.MutableRefObject<number | null>;
+    isProgrammaticScrollLockedRef: React.MutableRefObject<() => boolean>;
+    markUpwardScrollIntent: () => void;
+  },
+) {
+  return useTranscriptFollowMotion({
+    ...params,
+    ...refs,
+    motionEnabled: params.motionEnabled ?? false,
+    isVisible: params.isVisible ?? true,
+    motionBlocked: params.motionBlocked ?? false,
+    initialPlacementPending: params.initialPlacementPending ?? false,
+    preserveLatestResponseOnResize: params.preserveLatestResponseOnResize ?? false,
+  });
 }
 
 export function useAutoScroll(params: AutoScrollParams) {
@@ -1091,8 +1119,6 @@ export function useAutoScroll(params: AutoScrollParams) {
     isWorking,
     sessionId,
     enabled,
-    motionEnabled = false,
-    motionBlocked = false,
     hasUnreadDivider,
     isProgrammaticScrollLocked,
     isVisible = true,
@@ -1119,21 +1145,14 @@ export function useAutoScroll(params: AutoScrollParams) {
     requestResizeFollow,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     isReadingPaused,
-  } = useTranscriptFollowMotion({
-    scrollRef,
-    motionEnabled,
-    enabled,
-    isVisible,
-    sessionId,
+  } = useAutoScrollFollowMotion(params, {
     isNearBottomRef,
     pendingUpwardScrollRef,
     wheelBottomRef,
-    motionBlocked,
-    initialPlacementPending,
     isProgrammaticScrollLockedRef,
     markUpwardScrollIntent,
-    preserveLatestResponseOnResize: params.preserveLatestResponseOnResize ?? false,
   });
   useTranscriptViewportResize({
     ...params,
@@ -1183,6 +1202,7 @@ export function useAutoScroll(params: AutoScrollParams) {
     isNearBottomRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     syncOwnedScrollTop,
     isReadingPaused,
   };
@@ -2778,6 +2798,7 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     isNearBottomRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     syncOwnedScrollTop,
     isReadingPaused: autoPaused,
   } = useAutoScroll({
@@ -2837,6 +2858,7 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     sentinelRef,
     resyncIsNearBottom,
     markNotNearBottom,
+    pauseForInspection,
     isProgrammaticScrollLocked,
     isReadingPaused,
     noteInternalTranscriptScroll,

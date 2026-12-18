@@ -40,6 +40,7 @@ export type WorkloadRunObservation = {
   run_id?: string;
   kind: WorkloadKind;
   title: string;
+  command?: string;
   state: RunState;
   parent_work_id?: string;
   origin_turn_id?: string;

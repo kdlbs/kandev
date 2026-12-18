@@ -44,6 +44,11 @@ ambiguous even if both work. A clipped phone footer can hide the only exit.
 Explain the smallest useful correction. Keep personal polish preferences
 separate from defects.
 
+Check accessible names, keyboard focus, contrast and reachability alongside
+the visual inspection. Record `proof_environment` and `simulated_provider`
+for local runs. Simulated checks do not prove hosted, staging or physical
+device behavior; keep each required environment's result separate.
+
 Meaningful friction or a visual defect fails the affected check. A missing
 required view or interaction blocks that judgment. Neither permits overall
 success. After an in-scope fix, repeat the affected path and inspect fresh

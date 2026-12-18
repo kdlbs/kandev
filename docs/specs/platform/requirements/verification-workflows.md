@@ -126,6 +126,44 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-012.1:** The reviewer shall continue feasible authorized checks when another is blocked. Approval shall require current implementation proof, a separate reviewer record, a reviewer-designed adversarial probe and supported verdicts for correctness, acceptance coverage, regression protection and evidence.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-012.2:** Each required rendered layout and state shall have inspected evidence and separate simplicity and visual judgments. A failed or unverified required state shall prevent approval even when another layout or simulation passes. The reviewer shall distinguish simulation from actual device testing.
 
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-013: Separate behavior from phased verification evidence
+
+**Intent:** Keep product requirements focused on observable behavior while making every verification obligation, its prerequisites, and its blocking gate explicit in the plan.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-013.1:** Requirements shall define observable behavior, including unavailable-resource and failure outcomes, while each mandatory work-order scenario shall record its execution phase, required prerequisites, owner, verification kind and latest blocking gate, separating local implementation, independent QA and hosted, staging or device verification.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-013.2:** Unavailable external prerequisites shall be identified early. Deferring an external check past Implement shall require explicit approval recording the approver, rationale and target gate; silent waivers, reinterpreting failures as passes and introducing or requesting new credentials shall be rejected.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-014: Enforce phased gates, dependency diagnostics and review-safe proof addition
+
+**Intent:** Allow all safe local work and independent review to proceed without deadlocking on approved later-phase checks, while guaranteeing delivery cannot lose an obligation or bypass review.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-014.1:** Work orders shall model start prerequisites with `depends_on` and completion-only prerequisites with `finishes_after`, preferring `finishes_after` when local work can proceed. The plan reader shall diagnose unnecessary start chains and external verification bottlenecks with actionable advice without modifying files, while keeping existing plans strict by default.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-014.2:** The plan and review checks shall compute separate implementation, review and delivery readiness and evaluate phase-specific finish dependencies without deadlocking on explicitly approved carried obligations. Carried obligations shall be bound into handoff identity and enforced at their assigned gates so delivery cannot lose an obligation or authorize an unapproved rollout.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-014.3:** Appending fresh proof for an explicitly approved delivery-gated obligation after independent review shall not invalidate review of unchanged code, specifications, scenario definitions or reviewed attempts, while any change to those reviewed inputs or alteration of prior attempts shall invalidate review and block delivery. Missing, stale, failed, blocked, simulated-for-hosted/device or unassigned mandatory evidence shall block its assigned gate.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-015: Exhaust safe independent work and preserve gate authority
+
+**Intent:** Prevent premature pauses on isolated blockers while preserving planner ownership of dependencies, strict implementation gates and reviewer-only approval.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.1:** On a blocker, an agent shall record a Resume checkpoint and observed proof, recompute readiness across the entire authorized scope, continue every safe independent order without prompting and avoid repeatedly selecting blocked work. When diagnostics flag an unnecessary start dependency, the agent shall request dependency reconsideration from the original planner through an authorized existing channel and reconcile decisions across sessions.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.2:** A failed implementation gate shall never permit signaling step completion. Any correction requested during Review shall return exclusively to the assigned reviewer, who retains sole authority to approve Review.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.3:** Compact context shall expose eligible orders and evidence gaps without replaying logs or granting approval. High-risk checkpoints shall gate dependent work early. A shared journey shall run once per unchanged input set after its contributors pass, with independent package QA and renewed evidence for affected inputs.
+
+### REQ-PLATFORM-VERIFICATION-WORKFLOWS-016: Discover capabilities safely, recover from transient contention and label proof provenance
+
+**Intent:** Keep local QA and disposable controls reliable under transient build or runner contention without widening credentials or misrepresenting simulated checks as hosted or device proof.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.1:** Verification helpers and QA guidance shall discover host, tool, browser and isolation capabilities safely without reading user credentials or calling external providers, exhaust local alternatives before pausing and apply bounded recovery to transient build or runner contention while preserving the first failure observation.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.2:** Verification outputs and QA records shall distinguish local or simulated proof from real hosted, staging or physical device proof while preserving rendered UI simplicity, visual quality, accessibility and independent adversarial probes.
+
 ## Out of scope
 
 Product UI or backend changes, changes to provider behavior, blanket historical plan migration, enabling schedules by default or automatic external publication.
