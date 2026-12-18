@@ -32,15 +32,13 @@ function skipParenthesizedUnit(beforeDollar: string[], closingIndex: number): nu
   return -1;
 }
 
-function skipEmphasisOrWhitespace(beforeDollar: string[], startIndex: number): number {
+function isLabelSuffixCharacter(character: string): boolean {
+  return /^[*_~%‰°\s]$/u.test(character);
+}
+
+function skipLabelSuffixCharacters(beforeDollar: string[], startIndex: number): number {
   let index = startIndex;
-  while (
-    index >= 0 &&
-    (beforeDollar[index] === "*" ||
-      beforeDollar[index] === "_" ||
-      beforeDollar[index] === "~" ||
-      isWhitespaceCharacter(beforeDollar[index]))
-  ) {
+  while (index >= 0 && isLabelSuffixCharacter(beforeDollar[index])) {
     index--;
   }
   return index;
@@ -49,7 +47,7 @@ function skipEmphasisOrWhitespace(beforeDollar: string[], startIndex: number): n
 function skipLabelDecorations(beforeDollar: string[], startIndex: number): number {
   let index = startIndex;
   for (;;) {
-    const next = skipEmphasisOrWhitespace(beforeDollar, index);
+    const next = skipLabelSuffixCharacters(beforeDollar, index);
     if (next < 0 || beforeDollar[next] !== ")") return next;
     index = skipParenthesizedUnit(beforeDollar, next);
     if (index < 0) return -1;

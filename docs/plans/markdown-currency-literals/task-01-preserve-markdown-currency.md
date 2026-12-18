@@ -127,10 +127,10 @@ chat content width. Brackets annotate the sketch for `AC-UI-MARKDOWN-MATH-002.6`
         "AC-UI-MARKDOWN-MATH-002.2",
         "AC-UI-MARKDOWN-MATH-002.3"
       ],
-      "setup": "Use numeric and ordinary TeX, a compact currency range, escaped dollar text, code spans and fences, whitespace-adjacent pairs, and the existing display formulas. Parse each reviewer boundary as its own paragraph: plain currency before ($x^2$), formatted currency before ($x^2$), inline code `$HOME` after currency, and link `[$item](/manual)` after currency. Also cover whitespace-prefixed and signed prices, a padded dollar pair, `$2x$` immediately after a formatted price, three formatted prices before parenthesized math, plain or whitespace-prefixed currency before `*$x^2$*`, `_$x^2$_`, and `“$x^2$”`, plus GFM `~~$x^2$~~` and `~$x^2$~`. Include a bare GFM URL containing `$item` before a later formula. Include `$2[x+1]$`, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` after prices, including after `and` and `or` price connectors and after the formatted `and` example; retain the ordinary-prose `about` and `tends to` controls. Include the single-line `e2e:message` task description with escaped backslashes and literal `\\n` line breaks. Include `$2x$` followed by LF, CRLF, and tab boundaries in one paragraph; keep `$100$`, `$x$2`, the original currency source range, and both shared-plugin consumers covered. Include the exact single-line parser source `Cost: $100 and $200\\\\nCost: $100 and $200. Read `export V=$HOME` before proceeding.`; its separator is two literal characters. Run that parse-and-transform input in a child process with a timeout. Also protect a simple-title task mention inside `$2[x + @Review estimate]$` after currency and after the `and` connector. Also parse these separate paragraphs: `Cost: $100 and $200 [pricing guide](/docs/$item).`, `Cost: $100 and $200 [read `export V=$HOME`](/pricing).`, and `Cost: $100 and $200, and $2\\left[x+1\\right]$ is the multiplier.` Assert literal prices, complete link labels and destinations, inline code, and the complete sized TeX source. Include the same sized formula with `@Review estimate` inside for the task-mention consumer. Also parse `Cost: $100 and $200, and $2[0,1)$ is a scaled interval.` and the sized `\\left[0,1\\right)` variant. Parse immediate links with an escaped `\\)` destination and with `]$HOME` inside an inline-code label. Add spaced integer and decimal numeric brackets after currency, plus decimal-price links with an escaped destination parenthesis and `]$HOME` inside an inline-code label. Also parse separate paragraphs `$2 [f](x)$` and `$2 [0,1](x)$` after currency, a hyphenated link label with an escaped destination parenthesis and `$item`, and a reference link whose label contains `$`. Add decimal-price links with an angle destination containing `)` and `$item`, and a quoted title containing `)` and `$item`; verify their complete destinations and labels. Also parse `$2 [f](0,1]$` as a complete formula despite its unmatched parenthesis, and protect `@Review estimate` inside `$2 [f](0, @Review estimate]$` in the shared task-mention consumer. Include exact separate paragraphs `Cost: ($100 and $200, and $2 [f](0,1]$).` and `Cost: $100 and $200[read `export V=]$HOME`](/pricing).`; compare the boundary with the prose parenthesis retained and the code label attached directly to the second price. Include the same outer-parenthesized TeX with `@Review estimate` inside its source range. Also render these independent paragraphs: `Compare the plans ($100 and $200[pricing](/reports/[latest]$)).`, `Compare the plans ($100 and $200 [pricing](/reports/[latest]$)).`, and `Cost: \\($100 and $200, and $2 [f](0,1]$ ).`. Also parse `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) for details).` and `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) ).` so the complete link remains intact before the separate prose close. Count a `&#40;` opener around the same unmatched-factor formula. Keep code-span and link-destination parentheses out of the prose-group context. Also parse separate paragraphs with a bracketed-dollar link followed by an escaped prose close, literal `R&D` before the prose close, `R&D ` as a passing control, and `&#41;` as a decoded closer. Also parse `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0,1)$ for details.` and a balanced `$f(1)$` control after the same currency formula.  Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the real `$[0,1)$` lookahead control. Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the genuine `$[0,1)$` lookahead control. Also parse real link labels containing two prices before dollar-bearing destinations or titles, emphasized and underscore-emphasized prose labels followed immediately by a formula, and a path-like link destination ending in `]`; retain the simple-destination, balanced-bracket, ordinary-label, and formula controls. Also parse fractional TeX interval factors after currency, relative and fragment link destinations ending in an unmatched bracket, and formatted and plain labels with parenthesized units before a colon-adjacent formula.",
+      "setup": "Use numeric and ordinary TeX, a compact currency range, escaped dollar text, code spans and fences, whitespace-adjacent pairs, and the existing display formulas. Parse each reviewer boundary as its own paragraph: plain currency before ($x^2$), formatted currency before ($x^2$), inline code `$HOME` after currency, and link `[$item](/manual)` after currency. Also cover whitespace-prefixed and signed prices, a padded dollar pair, `$2x$` immediately after a formatted price, three formatted prices before parenthesized math, plain or whitespace-prefixed currency before `*$x^2$*`, `_$x^2$_`, and `“$x^2$”`, plus GFM `~~$x^2$~~` and `~$x^2$~`. Include a bare GFM URL containing `$item` before a later formula. Include `$2[x+1]$`, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` after prices, including after `and` and `or` price connectors and after the formatted `and` example; retain the ordinary-prose `about` and `tends to` controls. Include the single-line `e2e:message` task description with escaped backslashes and literal `\\n` line breaks. Include `$2x$` followed by LF, CRLF, and tab boundaries in one paragraph; keep `$100$`, `$x$2`, the original currency source range, and both shared-plugin consumers covered. Include the exact single-line parser source `Cost: $100 and $200\\\\nCost: $100 and $200. Read `export V=$HOME` before proceeding.`; its separator is two literal characters. Run that parse-and-transform input in a child process with a timeout. Also protect a simple-title task mention inside `$2[x + @Review estimate]$` after currency and after the `and` connector. Also parse these separate paragraphs: `Cost: $100 and $200 [pricing guide](/docs/$item).`, `Cost: $100 and $200 [read `export V=$HOME`](/pricing).`, and `Cost: $100 and $200, and $2\\left[x+1\\right]$ is the multiplier.` Assert literal prices, complete link labels and destinations, inline code, and the complete sized TeX source. Include the same sized formula with `@Review estimate` inside for the task-mention consumer. Also parse `Cost: $100 and $200, and $2[0,1)$ is a scaled interval.` and the sized `\\left[0,1\\right)` variant. Parse immediate links with an escaped `\\)` destination and with `]$HOME` inside an inline-code label. Add spaced integer and decimal numeric brackets after currency, plus decimal-price links with an escaped destination parenthesis and `]$HOME` inside an inline-code label. Also parse separate paragraphs `$2 [f](x)$` and `$2 [0,1](x)$` after currency, a hyphenated link label with an escaped destination parenthesis and `$item`, and a reference link whose label contains `$`. Add decimal-price links with an angle destination containing `)` and `$item`, and a quoted title containing `)` and `$item`; verify their complete destinations and labels. Also parse `$2 [f](0,1]$` as a complete formula despite its unmatched parenthesis, and protect `@Review estimate` inside `$2 [f](0, @Review estimate]$` in the shared task-mention consumer. Include exact separate paragraphs `Cost: ($100 and $200, and $2 [f](0,1]$).` and `Cost: $100 and $200[read `export V=]$HOME`](/pricing).`; compare the boundary with the prose parenthesis retained and the code label attached directly to the second price. Include the same outer-parenthesized TeX with `@Review estimate` inside its source range. Also render these independent paragraphs: `Compare the plans ($100 and $200[pricing](/reports/[latest]$)).`, `Compare the plans ($100 and $200 [pricing](/reports/[latest]$)).`, and `Cost: \\($100 and $200, and $2 [f](0,1]$ ).`. Also parse `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) for details).` and `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) ).` so the complete link remains intact before the separate prose close. Count a `&#40;` opener around the same unmatched-factor formula. Keep code-span and link-destination parentheses out of the prose-group context. Also parse separate paragraphs with a bracketed-dollar link followed by an escaped prose close, literal `R&D` before the prose close, `R&D ` as a passing control, and `&#41;` as a decoded closer. Also parse `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0,1)$ for details.` and a balanced `$f(1)$` control after the same currency formula.  Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the real `$[0,1)$` lookahead control. Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the genuine `$[0,1)$` lookahead control. Also parse real link labels containing two prices before dollar-bearing destinations or titles, emphasized and underscore-emphasized prose labels followed immediately by a formula, and a path-like link destination ending in `]`; retain the simple-destination, balanced-bracket, ordinary-label, and formula controls. Also parse fractional TeX interval factors after currency, relative and fragment link destinations ending in an unmatched bracket, and formatted and plain labels with parenthesized units before a colon-adjacent formula. Also parse symbolic TeX endpoints (`\\pi`, `\\infty`, `\\frac{1}{2}`, `1/n`), numeric and one-letter relative link destinations ending in `]`, and an ungrouped percent unit label before a formula.",
       "action": "Parse fixtures with the configured shared plugin and run the existing shared Markdown tests.",
-      "expected": "Valid math retains its node type and source slice after plain or formatted currency, including `$2x$`, `$2[x+1]$` after `and` and `or` connectors, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` at an ambiguous boundary. The exact numeric bracket formula remains math after a price comparison or a formatted price followed by `and`. A rejected currency boundary cannot reopen as math or consume a later formula, code span, link, bare GFM URL, or single- or double-tilde strikethrough opener. A failed construct probe advances the tokenizer once, so the single-line escaped task description terminates. Negative micromark line-ending and tab sentinels use whitespace flanking semantics and never reach `String.fromCodePoint`; LF, CRLF, and tab inputs render without exceptions. Currency, code, escapes, whitespace-adjacent single-dollar pairs, `$100$`, and `$x$2` retain their existing meaning and source positions. The literal backslash-n source parses and transforms before the bounded child timeout; the code span remains active. The simple-title task mention stays inside the numeric TeX range and is not substituted, including after a price connector. Immediate links after currency preserve their Markdown destinations and code labels without producing math. Sized `\\left[...\\right]` TeX remains one complete formula, and a task mention inside it remains protected. Half-open intervals with plain and sized TeX delimiters remain math despite the unmatched square bracket. Immediate links with escaped destination parentheses and bracket punctuation in code labels retain complete destinations, labels, and inline code, with no false math. `$2 [x+1]$` and `$2.5 [x+1]$` remain math under the same rule, and the decimal point alone does not choose Markdown syntax. Decimal-price links retain their complete destination, label, and code span. Spaced `$2 [f](x)$` and `$2 [0,1](x)$` remain math; the hyphenated escaped-destination link and `$`-bearing reference label remain complete links without false math. The outer prose `)` stays outside `$2 [f](0,1]$` even though it could close a Markdown link-like group, and the link without whitespace remains a complete `/pricing` link with inline code `export V=]$HOME` and no math. A complete `/reports/[latest]$` destination remains in its link, whether or not a space separates `$200` from the label, and the link close remains separate from the outer prose close. The escaped literal `\\(` and a decoded `&#40;` open prose grouping. `$2 [f](0,1]$` remains one formula with its trailing prose `)` outside the formula even though the TeX factor has an unmatched parenthesis. Parentheses inside code spans and link destinations do not affect prose grouping. Parser-confirmed character escapes and references contribute their decoded parenthesis to prose grouping; an invalid reference such as `&D` resumes at the current character so its following `)` is counted. A later valid inline formula is skipped as a complete native math range during the link-boundary scan, so its internal `)` cannot close an earlier prose group or create a false link. Both later-price paragraphs keep every amount as literal currency, retain the complete `/reports/%5Blatest%5D$` link, and produce no false math. A prospective math range rejected by the shared eligibility guard is scanned as prose so the outer `)` closes the group; genuine interval math remains a complete skipped range. Real link labels with dollar-bearing destinations or titles stay complete links with literal prices and no math. Emphasized prose labels keep formatting before a formula opened after a colon. A path-like destination ending in an unmatched `]` remains a link, while a TeX factor with an unmatched bracket and no path slash remains math. Fractional TeX interval factors remain complete formulas while absolute, relative, and fragment link destinations remain links. Formatted and plain labels with parenthesized units keep emphasis and the following formula.",
-      "check": "Assert real parsed nodes and source slices in remark-math-compat.test.ts and ReactMarkdown output in markdown-math-renderers-prose-boundary.test.tsx for both connector examples and the formatted-price conjunction. Run the exact one-line messageScript task-description probe with a timeout to verify it terminates. Reuse task-mention coverage for both shared consumers. Include a child-process timeout regression for the exact parser-only source and exact `Review estimate` task-mention assertions after ordinary prose and the `and` connector. Assert exact source slices and node shapes for the two immediate links, the nested code span, and sized TeX in both consumers. Assert exact math source for both interval variants and exact link/code nodes for escaped destinations and code labels in the configured parser and shared ReactMarkdown renderer. Assert both spaced numeric formulas, link-like TeX factors, the hyphenated escaped-destination link, the dollar-bearing reference link, decimal-price link/code cases, and exact angle-destination and quoted-title links in parser and ReactMarkdown tests. Assert `$2 [f](0,1]$` remains one formula and the exact `@Review estimate` source remains protected inside that range; exercise the rendered cases in desktop Chromium and Pixel 5 chat. Assert both exact outputs and source offsets in parser and ReactMarkdown tests, protect the task mention inside the outer-parenthesized formula, and render both exact cases in desktop Chromium and Pixel 5 chat. Assert the exact complete link destination and no formula for both parenthesized links, including when words or whitespace separate the link close from the prose close; assert the formula source slice and outside prose close for the escaped-opener case, plus the code/destination parenthesis control, in the configured parser and ReactMarkdown renderer. Exercise the exact chat paragraphs in desktop Chromium and Pixel 5 chat. Assert the exact link destination and visible trailing text for escaped, ampersand, spaced, and decoded-reference closes. Assert two separate math source slices for the unmatched-factor formula followed by `$[0,1)$`, no link, and a passing balanced `$f(1)$` control in the parser, renderer, desktop Chromium, and Pixel 5 chat cases. Add parser and ReactMarkdown assertions for both later-price paragraphs, the exact link destination, and zero math nodes; retain the genuine interval control. Exercise both exact paragraphs in desktop Chromium and Pixel 5 chat and assert the links remain and no KaTeX is emitted. Assert real priced link labels with dollar destinations and titles, emphasized colon labels, and path-like bracket destinations in parser and ReactMarkdown coverage; retain the simple-destination, balanced-bracket, plain-label, and formula controls. Assert fractional interval factors, relative and fragment bracket destinations, and unit-labelled colon paragraphs in parser and ReactMarkdown tests alongside absolute-path, slashless-interval, and balanced controls.",
+      "expected": "Valid math retains its node type and source slice after plain or formatted currency, including `$2x$`, `$2[x+1]$` after `and` and `or` connectors, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` at an ambiguous boundary. The exact numeric bracket formula remains math after a price comparison or a formatted price followed by `and`. A rejected currency boundary cannot reopen as math or consume a later formula, code span, link, bare GFM URL, or single- or double-tilde strikethrough opener. A failed construct probe advances the tokenizer once, so the single-line escaped task description terminates. Negative micromark line-ending and tab sentinels use whitespace flanking semantics and never reach `String.fromCodePoint`; LF, CRLF, and tab inputs render without exceptions. Currency, code, escapes, whitespace-adjacent single-dollar pairs, `$100$`, and `$x$2` retain their existing meaning and source positions. The literal backslash-n source parses and transforms before the bounded child timeout; the code span remains active. The simple-title task mention stays inside the numeric TeX range and is not substituted, including after a price connector. Immediate links after currency preserve their Markdown destinations and code labels without producing math. Sized `\\left[...\\right]` TeX remains one complete formula, and a task mention inside it remains protected. Half-open intervals with plain and sized TeX delimiters remain math despite the unmatched square bracket. Immediate links with escaped destination parentheses and bracket punctuation in code labels retain complete destinations, labels, and inline code, with no false math. `$2 [x+1]$` and `$2.5 [x+1]$` remain math under the same rule, and the decimal point alone does not choose Markdown syntax. Decimal-price links retain their complete destination, label, and code span. Spaced `$2 [f](x)$` and `$2 [0,1](x)$` remain math; the hyphenated escaped-destination link and `$`-bearing reference label remain complete links without false math. The outer prose `)` stays outside `$2 [f](0,1]$` even though it could close a Markdown link-like group, and the link without whitespace remains a complete `/pricing` link with inline code `export V=]$HOME` and no math. A complete `/reports/[latest]$` destination remains in its link, whether or not a space separates `$200` from the label, and the link close remains separate from the outer prose close. The escaped literal `\\(` and a decoded `&#40;` open prose grouping. `$2 [f](0,1]$` remains one formula with its trailing prose `)` outside the formula even though the TeX factor has an unmatched parenthesis. Parentheses inside code spans and link destinations do not affect prose grouping. Parser-confirmed character escapes and references contribute their decoded parenthesis to prose grouping; an invalid reference such as `&D` resumes at the current character so its following `)` is counted. A later valid inline formula is skipped as a complete native math range during the link-boundary scan, so its internal `)` cannot close an earlier prose group or create a false link. Both later-price paragraphs keep every amount as literal currency, retain the complete `/reports/%5Blatest%5D$` link, and produce no false math. A prospective math range rejected by the shared eligibility guard is scanned as prose so the outer `)` closes the group; genuine interval math remains a complete skipped range. Real link labels with dollar-bearing destinations or titles stay complete links with literal prices and no math. Emphasized prose labels keep formatting before a formula opened after a colon. A path-like destination ending in an unmatched `]` remains a link, while a TeX factor with an unmatched bracket and no path slash remains math. Fractional TeX interval factors remain complete formulas while absolute, relative, and fragment link destinations remain links. Formatted and plain labels with parenthesized units keep emphasis and the following formula. Symbolic and command TeX factors remain complete formulas, short numeric and one-letter relative destinations remain links, and formatted or plain labels with percent units keep formatting and the following formula.",
+      "check": "Assert real parsed nodes and source slices in remark-math-compat.test.ts and ReactMarkdown output in markdown-math-renderers-prose-boundary.test.tsx for both connector examples and the formatted-price conjunction. Run the exact one-line messageScript task-description probe with a timeout to verify it terminates. Reuse task-mention coverage for both shared consumers. Include a child-process timeout regression for the exact parser-only source and exact `Review estimate` task-mention assertions after ordinary prose and the `and` connector. Assert exact source slices and node shapes for the two immediate links, the nested code span, and sized TeX in both consumers. Assert exact math source for both interval variants and exact link/code nodes for escaped destinations and code labels in the configured parser and shared ReactMarkdown renderer. Assert both spaced numeric formulas, link-like TeX factors, the hyphenated escaped-destination link, the dollar-bearing reference link, decimal-price link/code cases, and exact angle-destination and quoted-title links in parser and ReactMarkdown tests. Assert `$2 [f](0,1]$` remains one formula and the exact `@Review estimate` source remains protected inside that range; exercise the rendered cases in desktop Chromium and Pixel 5 chat. Assert both exact outputs and source offsets in parser and ReactMarkdown tests, protect the task mention inside the outer-parenthesized formula, and render both exact cases in desktop Chromium and Pixel 5 chat. Assert the exact complete link destination and no formula for both parenthesized links, including when words or whitespace separate the link close from the prose close; assert the formula source slice and outside prose close for the escaped-opener case, plus the code/destination parenthesis control, in the configured parser and ReactMarkdown renderer. Exercise the exact chat paragraphs in desktop Chromium and Pixel 5 chat. Assert the exact link destination and visible trailing text for escaped, ampersand, spaced, and decoded-reference closes. Assert two separate math source slices for the unmatched-factor formula followed by `$[0,1)$`, no link, and a passing balanced `$f(1)$` control in the parser, renderer, desktop Chromium, and Pixel 5 chat cases. Add parser and ReactMarkdown assertions for both later-price paragraphs, the exact link destination, and zero math nodes; retain the genuine interval control. Exercise both exact paragraphs in desktop Chromium and Pixel 5 chat and assert the links remain and no KaTeX is emitted. Assert real priced link labels with dollar destinations and titles, emphasized colon labels, and path-like bracket destinations in parser and ReactMarkdown coverage; retain the simple-destination, balanced-bracket, plain-label, and formula controls. Assert fractional interval factors, relative and fragment bracket destinations, and unit-labelled colon paragraphs in parser and ReactMarkdown tests alongside absolute-path, slashless-interval, and balanced controls. Assert TeX control-sequence and symbolic fraction factors, numeric and one-letter relative destinations, and percent-unit labels in parser and ReactMarkdown tests alongside the absolute-path, balanced, and prior controls.",
       "surfaces": []
     },
     {
@@ -144,10 +144,10 @@ chat content width. Brackets annotate the sketch for `AC-UI-MARKDOWN-MATH-002.6`
         "AC-UI-MARKDOWN-MATH-002.5",
         "AC-UI-MARKDOWN-MATH-002.6"
       ],
-      "setup": "Put a resolvable task mention between two prices and the same mention inside genuine math after conventional, whitespace-prefixed, sign-prefixed, three-price, and connector-led ranges. Include `$2[x + @Review estimate]$` after the `and` connector. Use the existing display formula line and chat motion fixtures. Include `Cost: $100 and $200, and $2\\left[x + @Review estimate\\right]$ is the multiplier.` and assert that no task token appears inside its formula source. Include `Cost: $100 and $200, and $2[0, @Review estimate)$ is a scaled interval.` and the sized `\\left[0, @Review estimate\\right)` variant. Also protect `@Review estimate` inside `$2 [x + @Review estimate]$`, `$2.5 [x + @Review estimate]$`, and `$2 [f](x) + @Review estimate$` after the price connector. Also put a resolved `@Review estimate` inside `Cost: ($100 and $200, and $2 [f](0, @Review estimate]$).`. Also protect resolved `@Review estimate` inside `Cost: \\($100 and $200, and $2 [f](0, @Review estimate]$ ).` and `Cost: &#40;$100 and $200, and $2 [f](0, @Review estimate]$ ).`. Also protect a resolved `@Review estimate` inside `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0, @Review estimate)$ for details.`. Include real link labels containing `@Review estimate` and two prices before dollar-bearing destinations or titles, plus a simple-destination control. Include formatted and plain unit-labelled labels before formulas containing a resolved task mention.",
+      "setup": "Put a resolvable task mention between two prices and the same mention inside genuine math after conventional, whitespace-prefixed, sign-prefixed, three-price, and connector-led ranges. Include `$2[x + @Review estimate]$` after the `and` connector. Use the existing display formula line and chat motion fixtures. Include `Cost: $100 and $200, and $2\\left[x + @Review estimate\\right]$ is the multiplier.` and assert that no task token appears inside its formula source. Include `Cost: $100 and $200, and $2[0, @Review estimate)$ is a scaled interval.` and the sized `\\left[0, @Review estimate\\right)` variant. Also protect `@Review estimate` inside `$2 [x + @Review estimate]$`, `$2.5 [x + @Review estimate]$`, and `$2 [f](x) + @Review estimate$` after the price connector. Also put a resolved `@Review estimate` inside `Cost: ($100 and $200, and $2 [f](0, @Review estimate]$).`. Also protect resolved `@Review estimate` inside `Cost: \\($100 and $200, and $2 [f](0, @Review estimate]$ ).` and `Cost: &#40;$100 and $200, and $2 [f](0, @Review estimate]$ ).`. Also protect a resolved `@Review estimate` inside `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0, @Review estimate)$ for details.`. Include real link labels containing `@Review estimate` and two prices before dollar-bearing destinations or titles, plus a simple-destination control. Include formatted and plain unit-labelled labels before formulas containing a resolved task mention. Include an ungrouped percent unit label before a formula containing a resolved task mention.",
       "action": "Prepare task mentions, map a preview selection to source lines, and render the incoming formula with text animation enabled.",
-      "expected": "Only the prose mention is substituted. Formula source line anchors and surrounding-text animation retain their original boundaries. A resolved task mention inside either half-open interval remains part of the formula source and is not substituted. Both integer and decimal spaced bracket formulas retain the original task mention inside their source ranges, including after a parenthesized TeX factor. A closing prose parenthesis after the formula does not end its shared math source range; the resolved task mention remains within that formula and is not substituted. Escaped and decoded character-reference prose openers are counted while the task mention remains within the exact math source range and is not substituted. The complete later interval formula remains in its source range, and its resolved task mention is not substituted even though the interval contains a closing parenthesis. A task mention inside a complete link label remains protected when the label contains currency and the destination or title contains a dollar; the simple-destination control also remains protected. A task mention inside formulas following unit-labelled formatted or plain labels remains part of the formula source and is not substituted.",
-      "check": "Run task-mention-markdown.test.ts, markdown-preview-content.math.test.tsx, and the existing chat motion case in markdown-math-renderers.test.tsx. Assert zero task-reference tokens and unchanged source for both interval variants using the shared task-mention parser. Assert both spaced integer and decimal task-mention cases remain unsubstituted, including the parenthesized-factor case. Add the exact `$2 [f](x) + @Review estimate$` case to prove the mention remains inside the formula range. Assert zero task-reference tokens and unchanged formula source for the outer-parenthesized unmatched-factor case. Assert zero task-reference tokens and unchanged source for the mention inside the escaped-opener and decoded-character-reference formulas in the shared task-mention parser. Assert unchanged source and zero task-reference tokens for the later half-open interval formula after the unmatched-factor formula. Assert zero task-reference tokens for both real-link label cases and the simple control in task-mention-markdown.test.ts, alongside parser and renderer link preservation. Assert zero task-reference tokens for both unit-labelled formula cases in the shared task-mention parser.",
+      "expected": "Only the prose mention is substituted. Formula source line anchors and surrounding-text animation retain their original boundaries. A resolved task mention inside either half-open interval remains part of the formula source and is not substituted. Both integer and decimal spaced bracket formulas retain the original task mention inside their source ranges, including after a parenthesized TeX factor. A closing prose parenthesis after the formula does not end its shared math source range; the resolved task mention remains within that formula and is not substituted. Escaped and decoded character-reference prose openers are counted while the task mention remains within the exact math source range and is not substituted. The complete later interval formula remains in its source range, and its resolved task mention is not substituted even though the interval contains a closing parenthesis. A task mention inside a complete link label remains protected when the label contains currency and the destination or title contains a dollar; the simple-destination control also remains protected. A task mention inside formulas following unit-labelled formatted or plain labels remains part of the formula source and is not substituted. A task mention inside a formula following a percent-unit label remains part of the formula source and is not substituted.",
+      "check": "Run task-mention-markdown.test.ts, markdown-preview-content.math.test.tsx, and the existing chat motion case in markdown-math-renderers.test.tsx. Assert zero task-reference tokens and unchanged source for both interval variants using the shared task-mention parser. Assert both spaced integer and decimal task-mention cases remain unsubstituted, including the parenthesized-factor case. Add the exact `$2 [f](x) + @Review estimate$` case to prove the mention remains inside the formula range. Assert zero task-reference tokens and unchanged formula source for the outer-parenthesized unmatched-factor case. Assert zero task-reference tokens and unchanged source for the mention inside the escaped-opener and decoded-character-reference formulas in the shared task-mention parser. Assert unchanged source and zero task-reference tokens for the later half-open interval formula after the unmatched-factor formula. Assert zero task-reference tokens for both real-link label cases and the simple control in task-mention-markdown.test.ts, alongside parser and renderer link preservation. Assert zero task-reference tokens for both unit-labelled formula cases in the shared task-mention parser. Assert zero task-reference tokens for the percent-unit label mention case in the shared task-mention parser.",
       "surfaces": []
     }
   ]
@@ -650,6 +650,30 @@ Review approval for identity
 `1b043f726b63f7a0bd686b44e41d3a3159f123f494f43e0bb6dd3a3f2aa97432` is stale;
 the corrected candidate requires renewed approval.
 
+## Fourth PR delivery review correction
+
+The next independent Review of PR #6000 head
+`967c8a5136184294d661019e7d7b8ed5a3e291b1` found three compatibility
+regressions. TeX control sequences and symbolic fractions such as
+`$2 [f](0,\\pi]$`, `(0,\\infty]`, `(0,\\frac{1}{2}]`, and `(0,1/n]$` were read
+as link paths because their destination contains letters or a slash. Short
+relative destinations `2026]$` and `q]$` were read as TeX. A formatted label
+with an ungrouped percent unit, `**Rate %**:$x^2$`, failed the colon lookback
+and its mention consumer substituted inside the intended formula. The
+destination boundary now recognizes a comma-separated TeX interval factor
+ending in an unmatched closing bracket, preserving numeric, symbolic, and
+command fractions while retaining paths, fragments, and short relative links.
+The colon lookback also skips trailing percent and degree unit symbols. Parser,
+ReactMarkdown, and task-mention regressions cover all reported cases and prior
+controls. Attempt 25 passes 240 focused tests; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. The prior
+changelog CI failure was a runner promisor transport outage; its exact
+workflow validation passed locally and a fresh head run is required. No
+acceptance criterion is replaced. Review approval for identity
+`668741a628ac83e5a9564b54ca19cbc4099f051f4538dc3fcad8a5c85b2bf0fb` is stale;
+the corrected candidate requires renewed approval.
+
 ## Files likely touched
 
 - `apps/web/lib/markdown/remark-math-compat.ts`, `apps/web/lib/markdown/remark-math-compat-tokenizer.ts`, and tests.
@@ -687,7 +711,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
 `/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-33/full-results-before-compaction-attempt-19.json`
 (SHA-256 `1aa15bd3515fa87cf2e9590123ba94eae825519680481afd63ad40e88c606e51`). The pre-compaction Results JSON through attempt 20 is preserved at
 `/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-34/full-results-through-attempt-20.json`
-(SHA-256 `0b78b8785de8b64f23ab3958cde6ceed0e188766cfeddf3c734b6c6149ee3b60`). The compact history points to these archives; attempts 1–22 are archived in `full-results-through-attempt-22.json`, and attempt 23 records the renewed review correction.
+(SHA-256 `0b78b8785de8b64f23ab3958cde6ceed0e188766cfeddf3c734b6c6149ee3b60`). The compact history points to these archives; attempts 1–24 are archived in `full-results-through-attempt-24.json`, and attempt 25 records the current renewed review correction.
 
 ```json
 [
@@ -697,10 +721,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "07034b2e220f733477e16896c5392935066ad84953c97c0e36cf11e4c0c653a3",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -709,10 +733,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "07034b2e220f733477e16896c5392935066ad84953c97c0e36cf11e4c0c653a3",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -721,10 +745,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "07034b2e220f733477e16896c5392935066ad84953c97c0e36cf11e4c0c653a3",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -733,10 +757,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "ed9764a271d3b8b45f603146fceea231c4f99f098f713552243fd5a4166e5824",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -745,10 +769,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "ed9764a271d3b8b45f603146fceea231c4f99f098f713552243fd5a4166e5824",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -757,10 +781,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "ed9764a271d3b8b45f603146fceea231c4f99f098f713552243fd5a4166e5824",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -769,10 +793,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "095166afe38a2a96ee47d412722fc570a3c540b428fbda1060b73b2a14438a12",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -781,10 +805,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "095166afe38a2a96ee47d412722fc570a3c540b428fbda1060b73b2a14438a12",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -793,10 +817,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "095166afe38a2a96ee47d412722fc570a3c540b428fbda1060b73b2a14438a12",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -805,10 +829,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "c759ee120c8af5b53e86f61be09fd73c8f3d0f881ce8a44c822e674d01d78524",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -817,10 +841,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "c759ee120c8af5b53e86f61be09fd73c8f3d0f881ce8a44c822e674d01d78524",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -829,10 +853,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "c759ee120c8af5b53e86f61be09fd73c8f3d0f881ce8a44c822e674d01d78524",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -841,10 +865,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "39d31107d9e2151fec03261d654223be08e7d9351960cedbd50ed9d1c6cf3eb4",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -853,10 +877,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "39d31107d9e2151fec03261d654223be08e7d9351960cedbd50ed9d1c6cf3eb4",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -865,10 +889,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "39d31107d9e2151fec03261d654223be08e7d9351960cedbd50ed9d1c6cf3eb4",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -877,10 +901,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "94f11d4ba12b16bef5508f862b1211be728cb076768f8d28dac17ebed72e24a2",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -889,10 +913,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "94f11d4ba12b16bef5508f862b1211be728cb076768f8d28dac17ebed72e24a2",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -901,10 +925,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "94f11d4ba12b16bef5508f862b1211be728cb076768f8d28dac17ebed72e24a2",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -913,10 +937,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "24c35c922f6c8d1f4c6a2e1dd1511fef312d8ca6bfc46cac3eeb1fa334c56c31",
     "verdict": "blocked",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -925,10 +949,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "24c35c922f6c8d1f4c6a2e1dd1511fef312d8ca6bfc46cac3eeb1fa334c56c31",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -937,10 +961,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "24c35c922f6c8d1f4c6a2e1dd1511fef312d8ca6bfc46cac3eeb1fa334c56c31",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -949,10 +973,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "8bfd15bfec91b8357e7ea8bf5ec39a51d3dd95affa6106595bd1a2217397e032",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -961,10 +985,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "8bfd15bfec91b8357e7ea8bf5ec39a51d3dd95affa6106595bd1a2217397e032",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -973,10 +997,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "8bfd15bfec91b8357e7ea8bf5ec39a51d3dd95affa6106595bd1a2217397e032",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -985,10 +1009,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "f40871bc717b93a126a034d8c03982c33b4ef4e207dbf77bb812c1b0f5ce5abe",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -997,10 +1021,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "f40871bc717b93a126a034d8c03982c33b4ef4e207dbf77bb812c1b0f5ce5abe",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1009,10 +1033,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "f40871bc717b93a126a034d8c03982c33b4ef4e207dbf77bb812c1b0f5ce5abe",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1021,10 +1045,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "35356c807d0661ac0760f7d79bb687f3bc54a3137b6acaa56b2efaf5347fad0e",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1033,10 +1057,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "35356c807d0661ac0760f7d79bb687f3bc54a3137b6acaa56b2efaf5347fad0e",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1045,10 +1069,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "35356c807d0661ac0760f7d79bb687f3bc54a3137b6acaa56b2efaf5347fad0e",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1057,10 +1081,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "1aa15f056faaf805b813a3aac60d705c7ad42f416595a82a471dda62d9df8406",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1069,10 +1093,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "1aa15f056faaf805b813a3aac60d705c7ad42f416595a82a471dda62d9df8406",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1081,10 +1105,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "1aa15f056faaf805b813a3aac60d705c7ad42f416595a82a471dda62d9df8406",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1093,10 +1117,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "84d0d707be00896bf0727f30a0ed213efbb4e920fa30c52d54b9dc1ee7664771",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1105,10 +1129,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "84d0d707be00896bf0727f30a0ed213efbb4e920fa30c52d54b9dc1ee7664771",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1117,10 +1141,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "84d0d707be00896bf0727f30a0ed213efbb4e920fa30c52d54b9dc1ee7664771",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1129,10 +1153,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "4718b750fd63052e4ef0672925c5dd6b23213f4fa8381bbe99e60b1cabe404e7",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1141,10 +1165,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "4718b750fd63052e4ef0672925c5dd6b23213f4fa8381bbe99e60b1cabe404e7",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1153,10 +1177,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "4718b750fd63052e4ef0672925c5dd6b23213f4fa8381bbe99e60b1cabe404e7",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1165,10 +1189,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "b07f06f2d702cf707e6342a7bf4b804fc033c2c3ed1f1c3d3e515ed2d1da4b23",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1177,10 +1201,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "b07f06f2d702cf707e6342a7bf4b804fc033c2c3ed1f1c3d3e515ed2d1da4b23",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1189,10 +1213,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "b07f06f2d702cf707e6342a7bf4b804fc033c2c3ed1f1c3d3e515ed2d1da4b23",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1201,10 +1225,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "acd960ff890f99889066525609e1051915d4a124c9caad162f130359039bd887",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1213,10 +1237,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "acd960ff890f99889066525609e1051915d4a124c9caad162f130359039bd887",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1225,10 +1249,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "acd960ff890f99889066525609e1051915d4a124c9caad162f130359039bd887",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1237,10 +1261,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "e989f84a6bf36d06b743f2b65887b76545ca5f378b4e59814897c945ba18b0a5",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1249,10 +1273,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "e989f84a6bf36d06b743f2b65887b76545ca5f378b4e59814897c945ba18b0a5",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1261,10 +1285,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "e989f84a6bf36d06b743f2b65887b76545ca5f378b4e59814897c945ba18b0a5",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1273,10 +1297,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "4bee057efe9244a12d734ac4660cb47087db211094fbe64c5f5fd302b735c024",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1285,10 +1309,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "4bee057efe9244a12d734ac4660cb47087db211094fbe64c5f5fd302b735c024",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1297,10 +1321,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "4bee057efe9244a12d734ac4660cb47087db211094fbe64c5f5fd302b735c024",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1309,10 +1333,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "6affac9a1054a7fe4120702820912f83391db2b62f3fa510ffed9ff83c276980",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1321,10 +1345,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "6affac9a1054a7fe4120702820912f83391db2b62f3fa510ffed9ff83c276980",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1333,10 +1357,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "6affac9a1054a7fe4120702820912f83391db2b62f3fa510ffed9ff83c276980",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1345,10 +1369,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "571f4154d28f9c8c696288e46160da955d93202cf4e0fcecf1e3cc662c8198a0",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1357,10 +1381,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "571f4154d28f9c8c696288e46160da955d93202cf4e0fcecf1e3cc662c8198a0",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1369,10 +1393,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "571f4154d28f9c8c696288e46160da955d93202cf4e0fcecf1e3cc662c8198a0",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1381,10 +1405,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "14177b5f87075f58931860eb47380034e7a10c3635576353f013435df5c64a74",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1393,10 +1417,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "14177b5f87075f58931860eb47380034e7a10c3635576353f013435df5c64a74",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1405,10 +1429,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "14177b5f87075f58931860eb47380034e7a10c3635576353f013435df5c64a74",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1417,10 +1441,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "f2a309c402e7782680cafb19b1440df88ce72df55d1fbff82fa41f8ba80f8f29",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1429,10 +1453,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "f2a309c402e7782680cafb19b1440df88ce72df55d1fbff82fa41f8ba80f8f29",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1441,10 +1465,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "f2a309c402e7782680cafb19b1440df88ce72df55d1fbff82fa41f8ba80f8f29",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1453,10 +1477,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "52857624a6c0f79013ea4a427bfc885630abe2e4eadd11d8662221ce45827883",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1465,10 +1489,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "52857624a6c0f79013ea4a427bfc885630abe2e4eadd11d8662221ce45827883",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1477,10 +1501,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "52857624a6c0f79013ea4a427bfc885630abe2e4eadd11d8662221ce45827883",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1489,10 +1513,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "b44fdd1f5e19cc6b2997afb855e6192f15e4b210e1904e427b9db59d6e387af6",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1501,10 +1525,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "b44fdd1f5e19cc6b2997afb855e6192f15e4b210e1904e427b9db59d6e387af6",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1513,10 +1537,10 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "b44fdd1f5e19cc6b2997afb855e6192f15e4b210e1904e427b9db59d6e387af6",
     "verdict": "pass",
-    "observed": "Archived in full-results-through-attempt-23.json.",
+    "observed": "Archived in full-results-through-attempt-24.json.",
     "resolution": "Historical resolution archived.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/full-results-through-attempt-23.json"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
     ]
   },
   {
@@ -1524,6 +1548,42 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "attempt": 24,
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
     "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "verdict": "pass",
+    "observed": "Archived in full-results-through-attempt-24.json.",
+    "resolution": "Historical resolution archived.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 24,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "verdict": "pass",
+    "observed": "Archived in full-results-through-attempt-24.json.",
+    "resolution": "Historical resolution archived.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 24,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "verdict": "pass",
+    "observed": "Archived in full-results-through-attempt-24.json.",
+    "resolution": "Historical resolution archived.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/full-results-through-attempt-24.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 25,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bf4fff6d1c1a34f087bf194e32dee0829484c85e896ae057fce295c72e187694",
     "verdict": "pass",
     "criteria_replaced": [],
     "criteria_addressed": [
@@ -1534,30 +1594,30 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "AC-UI-MARKDOWN-MATH-002.5",
       "AC-UI-MARKDOWN-MATH-002.6"
     ],
-    "observed": "Third review findings addressed: fractional TeX interval factor stays math with spaced close, relative archive and fragment link destinations stay links without a path slash, and formatted and plain labels with parenthesized units keep emphasis plus the following formula. Focused suite passes 230 tests; typecheck, lint, Prettier, specification, public-doc, desktop Chromium (3/3), and Pixel 5 emulation (2/2) checks pass with fresh captures inspected.",
-    "resolution": "The destination classifier separates path, fragment, URL, and word-like links from non-path fractions; colon lookback skips emphasis markers, whitespace, and parenthesized unit groups in shared prose context.",
+    "observed": "Fourth review findings addressed: symbolic TeX interval endpoints stay math; numeric and one-letter relative links stay links; ungrouped percent unit labels keep formatting and the following formula. Focused suite passes 240 tests; typecheck, lint, Prettier, specification, public-doc, desktop Chromium (3/3), and Pixel 5 emulation (2/2) checks pass with fresh captures inspected.",
+    "resolution": "The destination boundary recognizes comma-separated TeX interval factors ending in an unmatched bracket; label suffix skipping includes percent and degree units, preserving links and formula ranges.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/targeted-oxlint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/spec-validation-lint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-tests.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-validation.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-capture-summary.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-e2e-full.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-capture-summary.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-e2e-full.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/manifest.json",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/manifest.json",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/targeted-oxlint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/spec-validation-lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-capture-summary.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-capture-summary.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/manifest.json",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/manifest.json",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
       "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
       "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
@@ -1571,21 +1631,21 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     ],
     "review": {
       "desktop/chat": {
-        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
         "simplicity_verdict": "pass",
         "simplicity": "No new controls or choices were added; the existing composer remains reachable.",
         "visual_verdict": "pass",
         "visual": "Bold prices, prose, and inline formulas remain readable in light and dark captures."
       },
       "phone/chat": {
-        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png",
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing phone chat Done action and composer remain reachable.",
         "visual_verdict": "pass",
         "visual": "Prices, wrapped inline math, links, and code remain readable. Pixel 5 is browser emulation."
       },
       "desktop/file-preview": {
-        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing preview controls are unchanged.",
         "visual_verdict": "pass",
@@ -1593,45 +1653,45 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md": "c178a33e719431442d392851cb6e012bffaedd8e84a9657415fee988f2314961",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log": "7e5ffe8d027c720f73772e8c03298c3157b44189f9d233130ba81da970cab706",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log": "067d6dc7982746b2f294cacab0114e8ef5257e895d87df3c5b5d58cb3ffe1b05",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log": "395ab4507a1604f1f1766b1d43db16faf78da4e0c5af67d7c5da248dd2db3837",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/targeted-oxlint.log": "1f86b449dfd9e9ffb16782cd24013fb35af5f91b0d19cd824a4d9272a0db91ce",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log": "dd32b5d4c4bac54d9e6ea2095116e251e49b7f5491a9c3fe25ebbaf35dd72042",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/spec-validation-lint.log": "354f88b81ec10e5d708f4c88009b85f50478fd6547e51d54870bfdd1390f3eee",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-tests.log": "176d1a8ebedd78ed55858b3b743c08bb319e34e491b13219b6425bbd8a8cb40b",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-validation.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-capture-summary.log": "a28dec71786d60674d8e5b612e858791ba84e56a8dc59a6dce3bf3a3ec39f528",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-e2e-full.log": "1ea9fe0edaf599704a039d7783c926547a1b973ae9d18df7e96221d04ff06191",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-capture-summary.log": "ed76488d2ce9927fd8bae345b3a34c7ecb996698e465ce462b6728f21abc2106",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-e2e-full.log": "985ac147d925cfc90f24111c90f3241b48ad61aa8566353ddf2b258f9d47277f",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/manifest.json": "4de50b26269f4e545d96bd212c8db7c44f287956a5a2f9fbd454d65a135f8093",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png": "b977419da90ff8d5f09001036e000ddef8239d95cddc568ecb053216e8949593",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png": "7a7ac2d6a1324af1cc5bdf0b7484ca399939ec64066320d70e72ffcd3bd4cfd6",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png": "ee845aa251aa0b3c29aecff189fcb48b6e2b2fe91c4d6d83a787ff285c60a510",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/manifest.json": "cf43869f6a7ff4679787743b4af7c1494d676ff70010218cc06713ede467ecb8",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png": "08718459ff2c600ff56f0393f6bab707051e4fb99eb275959b53a89dee6faeec",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md": "3000f2ce9b7c0257152a7c9c3ad5c06f27660130afe879e954c908b4d7eeeb41",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log": "b5b314517c1b5c3d57d9839e36b8e42dff13ea06afa5c530849cc320a9099f16",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log": "70b844c2663d0398d4a9ef9fdd0232c631ea4e9e1fb407be385e2950494a8bc0",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log": "395ab4507a1604f1f1766b1d43db16faf78da4e0c5af67d7c5da248dd2db3837",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/targeted-oxlint.log": "1f86b449dfd9e9ffb16782cd24013fb35af5f91b0d19cd824a4d9272a0db91ce",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log": "dd32b5d4c4bac54d9e6ea2095116e251e49b7f5491a9c3fe25ebbaf35dd72042",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/spec-validation-lint.log": "354f88b81ec10e5d708f4c88009b85f50478fd6547e51d54870bfdd1390f3eee",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-tests.log": "59c91f2e93a9d542396c2beef05b9bc69a8f26c9568a9300cb05ad1bc6917b7f",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-validation.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-capture-summary.log": "a7a3196a843eae78540c6710d0906015510ffff1d00ca8541f95f895019e04c5",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-e2e-full.log": "98cbd46ca7ae86559e9a8f5196211e16e7aad6f4ff2d793662fd928a01ef1652",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-capture-summary.log": "648f1022c570c61776882eb7ea2b262674ff7a7670140c7930e392c262b48e44",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-e2e-full.log": "3e7084e257ffbc511353bbc0a94d8c74bbb4db901f648a645c9e28def68d215a",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/manifest.json": "34e04caa51968257b2fb9649e0ddf2caf1b8f201bbe5e5abb03dc2af54044862",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png": "ce558a10d0d1a82ba69b5b748dc0d8c043c0ed6670875a5338dffccfcfbea6af",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png": "d80227b8a8affb5d614ba146740576273b320006fb25b7ca0dff69d3c8f4c0e7",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png": "4e158cec8ddb07450ae9ec010cb8dfe64df3813b7c98d74d5aaadd04b460b376",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/manifest.json": "60623858f0b92badaaea8def5708f8f521422cac78701774208bd65854c0bc54",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png": "08718459ff2c600ff56f0393f6bab707051e4fb99eb275959b53a89dee6faeec",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "9ee74dc645f03573fa603b172a026313dc52dcd6edc1989230cecf90bdfea00a",
-      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "9b726650106a18d585e53a6c9aefd2c451298d84e7d3b009e884a5725eeda1b5",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "4a22e3d8ef18785cb013fe0cdc5cd4849de36e51f5311937ba1201154c135f8b",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "40dcce9623c8aea421ffd8d50360b7510e58ea891a77b444ea09bfc7b199d9d6",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "cd41fa7301fb4c44d999a58ad4762679b18963ed252cc914ba0d6392e25359d1",
       "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts": "ba8a18f2f6aecc9ba0a597bcc2a04188f408b075377be5a5b76a275e2b5a31fa",
       "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts": "ca2bad75006674f0de8a11aee5cf3aaec9ce9053dd751d30c7c4c614aba69060",
-      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts": "6957b7f491a587b9db7727a01156b968f6d77701ca322e33a9ebaea14bd992f6",
-      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "4847fb27ec27513903ff2681e42226ea13fc2cbe45ac04bdfd606e80184c2166",
-      "apps/web/lib/tasks/task-mention-markdown.test.ts": "2adb229f30fc20f86fed24e5109bd91a48b9c5d0316083ab89f9d815a05f62cd",
+      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts": "7c9c1d7e161392079c8be5e25a7c3f7d79c600ff28b89536ed6eceddfbc8d354",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "95a91cfe08b973a92b546a436c16c4cb80d55b83478e080effbbd15644c2998a",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts": "51e69ba47560aea6ed5f069dc43289cbb341b917d03116a9bc2fc894ca4f942d",
       "apps/web/e2e/tests/chat/markdown-math.spec.ts": "e8f7a3f57f70a20bc569238ee0acfb25ee50d95026bf2d87e76d11a84d6203e4",
       "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts": "1000d5b6a7c2411889c3ef1c7ee9b2dd9b6f5098a5f95189982182e9a06b7b2d"
     },
-    "review_state": "Third PR #6000 review correction recorded; independent review approval for the previous identity is stale and renewed approval is required."
+    "review_state": "Fourth PR #6000 review correction recorded; independent review approval for the previous identity is stale and renewed approval is required."
   },
   {
     "id": "math-syntax-compatibility",
-    "attempt": 24,
+    "attempt": 25,
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
-    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "digest": "bf4fff6d1c1a34f087bf194e32dee0829484c85e896ae057fce295c72e187694",
     "verdict": "pass",
     "criteria_replaced": [],
     "criteria_addressed": [
@@ -1642,22 +1702,22 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "AC-UI-MARKDOWN-MATH-002.5",
       "AC-UI-MARKDOWN-MATH-002.6"
     ],
-    "observed": "All 230 focused tests pass, including fractional TeX factors, relative/fragment/absolute bracket destinations, emphasized/plain unit labels, and previous controls. Fresh desktop and phone browser runs pass.",
-    "resolution": "Fractional factors remain math while path, fragment, URL, and word-like destinations remain links; unit labels keep emphasis and following formulas.",
+    "observed": "All 240 focused tests pass, including symbolic TeX endpoints, fractions, TeX commands, numeric and one-letter relative links, ungrouped percent unit labels, and prior controls. Fresh desktop and phone browser runs pass.",
+    "resolution": "Comma-separated TeX interval factors remain math while absolute, relative, and fragment link destinations remain links; percent-unit label lookback keeps emphasis and formulas.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/targeted-oxlint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/spec-validation-lint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-tests.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-validation.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-e2e-full.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/targeted-oxlint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/spec-validation-lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-e2e-full.log",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
       "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
       "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
@@ -1670,37 +1730,37 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md": "c178a33e719431442d392851cb6e012bffaedd8e84a9657415fee988f2314961",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log": "7e5ffe8d027c720f73772e8c03298c3157b44189f9d233130ba81da970cab706",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log": "067d6dc7982746b2f294cacab0114e8ef5257e895d87df3c5b5d58cb3ffe1b05",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log": "395ab4507a1604f1f1766b1d43db16faf78da4e0c5af67d7c5da248dd2db3837",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/targeted-oxlint.log": "1f86b449dfd9e9ffb16782cd24013fb35af5f91b0d19cd824a4d9272a0db91ce",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log": "dd32b5d4c4bac54d9e6ea2095116e251e49b7f5491a9c3fe25ebbaf35dd72042",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/spec-validation-lint.log": "354f88b81ec10e5d708f4c88009b85f50478fd6547e51d54870bfdd1390f3eee",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-tests.log": "176d1a8ebedd78ed55858b3b743c08bb319e34e491b13219b6425bbd8a8cb40b",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-validation.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-e2e-full.log": "1ea9fe0edaf599704a039d7783c926547a1b973ae9d18df7e96221d04ff06191",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-e2e-full.log": "985ac147d925cfc90f24111c90f3241b48ad61aa8566353ddf2b258f9d47277f",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md": "3000f2ce9b7c0257152a7c9c3ad5c06f27660130afe879e954c908b4d7eeeb41",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log": "b5b314517c1b5c3d57d9839e36b8e42dff13ea06afa5c530849cc320a9099f16",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log": "70b844c2663d0398d4a9ef9fdd0232c631ea4e9e1fb407be385e2950494a8bc0",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log": "395ab4507a1604f1f1766b1d43db16faf78da4e0c5af67d7c5da248dd2db3837",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/targeted-oxlint.log": "1f86b449dfd9e9ffb16782cd24013fb35af5f91b0d19cd824a4d9272a0db91ce",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log": "dd32b5d4c4bac54d9e6ea2095116e251e49b7f5491a9c3fe25ebbaf35dd72042",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/spec-validation-lint.log": "354f88b81ec10e5d708f4c88009b85f50478fd6547e51d54870bfdd1390f3eee",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-tests.log": "59c91f2e93a9d542396c2beef05b9bc69a8f26c9568a9300cb05ad1bc6917b7f",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-validation.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-e2e-full.log": "98cbd46ca7ae86559e9a8f5196211e16e7aad6f4ff2d793662fd928a01ef1652",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-e2e-full.log": "3e7084e257ffbc511353bbc0a94d8c74bbb4db901f648a645c9e28def68d215a",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "9ee74dc645f03573fa603b172a026313dc52dcd6edc1989230cecf90bdfea00a",
-      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "9b726650106a18d585e53a6c9aefd2c451298d84e7d3b009e884a5725eeda1b5",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "4a22e3d8ef18785cb013fe0cdc5cd4849de36e51f5311937ba1201154c135f8b",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "40dcce9623c8aea421ffd8d50360b7510e58ea891a77b444ea09bfc7b199d9d6",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "cd41fa7301fb4c44d999a58ad4762679b18963ed252cc914ba0d6392e25359d1",
       "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts": "ba8a18f2f6aecc9ba0a597bcc2a04188f408b075377be5a5b76a275e2b5a31fa",
       "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts": "ca2bad75006674f0de8a11aee5cf3aaec9ce9053dd751d30c7c4c614aba69060",
-      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts": "6957b7f491a587b9db7727a01156b968f6d77701ca322e33a9ebaea14bd992f6",
-      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "4847fb27ec27513903ff2681e42226ea13fc2cbe45ac04bdfd606e80184c2166",
-      "apps/web/lib/tasks/task-mention-markdown.test.ts": "2adb229f30fc20f86fed24e5109bd91a48b9c5d0316083ab89f9d815a05f62cd",
+      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts": "7c9c1d7e161392079c8be5e25a7c3f7d79c600ff28b89536ed6eceddfbc8d354",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "95a91cfe08b973a92b546a436c16c4cb80d55b83478e080effbbd15644c2998a",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts": "51e69ba47560aea6ed5f069dc43289cbb341b917d03116a9bc2fc894ca4f942d",
       "apps/web/e2e/tests/chat/markdown-math.spec.ts": "e8f7a3f57f70a20bc569238ee0acfb25ee50d95026bf2d87e76d11a84d6203e4",
       "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts": "1000d5b6a7c2411889c3ef1c7ee9b2dd9b6f5098a5f95189982182e9a06b7b2d"
     },
-    "review_state": "Third PR #6000 review correction recorded; independent review approval for the previous identity is stale and renewed approval is required."
+    "review_state": "Fourth PR #6000 review correction recorded; independent review approval for the previous identity is stale and renewed approval is required."
   },
   {
     "id": "source-range-compatibility",
-    "attempt": 24,
+    "attempt": 25,
     "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
-    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "digest": "bf4fff6d1c1a34f087bf194e32dee0829484c85e896ae057fce295c72e187694",
     "verdict": "pass",
     "criteria_replaced": [],
     "criteria_addressed": [
@@ -1711,16 +1771,16 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "AC-UI-MARKDOWN-MATH-002.5",
       "AC-UI-MARKDOWN-MATH-002.6"
     ],
-    "observed": "All 230 focused tests pass, including zero-substitution task-mention protection inside formulas following formatted and plain unit-labelled labels, plus prior controls. Parser, renderer, and task-mention consumers preserve the same formula source ranges.",
-    "resolution": "Shared prose-context label lookback and tokenizer destination boundary keep unit-labelled formula ranges protected in both consumers.",
+    "observed": "All 240 focused tests pass, including zero-substitution task-mention protection in formulas following percent-unit labels, plus prior controls. Shared consumers retain the formula source range.",
+    "resolution": "Shared prose-context suffix skipping preserves percent-unit formula ranges in both consumers.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
       "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
       "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
@@ -1728,20 +1788,20 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md": "c178a33e719431442d392851cb6e012bffaedd8e84a9657415fee988f2314961",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log": "7e5ffe8d027c720f73772e8c03298c3157b44189f9d233130ba81da970cab706",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log": "067d6dc7982746b2f294cacab0114e8ef5257e895d87df3c5b5d58cb3ffe1b05",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log": "395ab4507a1604f1f1766b1d43db16faf78da4e0c5af67d7c5da248dd2db3837",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log": "dd32b5d4c4bac54d9e6ea2095116e251e49b7f5491a9c3fe25ebbaf35dd72042",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md": "3000f2ce9b7c0257152a7c9c3ad5c06f27660130afe879e954c908b4d7eeeb41",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log": "b5b314517c1b5c3d57d9839e36b8e42dff13ea06afa5c530849cc320a9099f16",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log": "70b844c2663d0398d4a9ef9fdd0232c631ea4e9e1fb407be385e2950494a8bc0",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log": "395ab4507a1604f1f1766b1d43db16faf78da4e0c5af67d7c5da248dd2db3837",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log": "dd32b5d4c4bac54d9e6ea2095116e251e49b7f5491a9c3fe25ebbaf35dd72042",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "9ee74dc645f03573fa603b172a026313dc52dcd6edc1989230cecf90bdfea00a",
-      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "9b726650106a18d585e53a6c9aefd2c451298d84e7d3b009e884a5725eeda1b5",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "4a22e3d8ef18785cb013fe0cdc5cd4849de36e51f5311937ba1201154c135f8b",
-      "apps/web/lib/tasks/task-mention-markdown.test.ts": "2adb229f30fc20f86fed24e5109bd91a48b9c5d0316083ab89f9d815a05f62cd",
-      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "4847fb27ec27513903ff2681e42226ea13fc2cbe45ac04bdfd606e80184c2166"
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "40dcce9623c8aea421ffd8d50360b7510e58ea891a77b444ea09bfc7b199d9d6",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "cd41fa7301fb4c44d999a58ad4762679b18963ed252cc914ba0d6392e25359d1",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts": "51e69ba47560aea6ed5f069dc43289cbb341b917d03116a9bc2fc894ca4f942d",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "95a91cfe08b973a92b546a436c16c4cb80d55b83478e080effbbd15644c2998a"
     },
-    "review_state": "Third PR #6000 review correction recorded; independent review approval for the previous identity is stale and renewed approval is required."
+    "review_state": "Fourth PR #6000 review correction recorded; independent review approval for the previous identity is stale and renewed approval is required."
   }
 ]
 ```
@@ -1750,7 +1810,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
 
 ```json
 {
-  "progress": "Attempt 24 corrects renewed PR #6000 findings: the destination classifier preserves fractional TeX factors and absolute/relative/fragment links; colon lookback handles parenthesized unit labels with emphasis, including task-mention protection. Focused suite passes 230 tests; typecheck, lint, Prettier, specification, public-doc, desktop Chromium (3/3), and Pixel 5 browser-emulation (2/2) checks pass with fresh captures inspected. Package validation/next complete; review approval for prior identity is stale.",
+  "progress": "Attempt 25 corrects renewed PR #6000 findings: symbolic/command TeX interval factors stay math; numeric and one-letter relative links stay links; ungrouped percent-unit labels keep formatting and formula/protection. Focused suite passes 240 tests; typecheck, lint, Prettier, specification, public-doc, desktop Chromium (3/3), and Pixel 5 browser-emulation (2/2) checks pass with fresh captures inspected. Package validation/next complete; review approval for prior identity is stale.",
   "files": [
     ".changelog/pr-6000.json",
     "apps/web/components/shared/markdown-components.tsx",
@@ -1775,32 +1835,32 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "docs/specs/ui/system-design/markdown-math.md"
   ],
   "evidence": [
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/verification-summary-attempt-24.md",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/red-review3.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/focused-vitest.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/typecheck.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/lint.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/targeted-oxlint.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/prettier.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/spec-validation-lint.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-tests.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/public-doc-validation.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/diff-check.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-capture-summary.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/desktop-e2e-full.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-capture-summary.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/mobile-e2e-full.log",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/manifest.json",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/manifest.json",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
-    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-3/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png"
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/verification-summary-attempt-25.md",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/red-review4.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/focused-vitest.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/typecheck.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/lint.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/targeted-oxlint.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/prettier.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/spec-validation-lint.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-tests.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/public-doc-validation.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/diff-check.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-capture-summary.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/desktop-e2e-full.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-capture-summary.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/mobile-e2e-full.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/manifest.json",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/manifest.json",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-4/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png"
   ],
-  "remaining": "Renewed independent review approval for the new package identity and fresh exact-head PR CI and review checks after push. Pixel 5 is browser emulation.",
+  "remaining": "Renewed independent review approval for the new package identity and fresh exact-head PR CI and review checks after push, including the changelog workflow rerun. Pixel 5 is browser emulation.",
   "next": "Commit the correction, push PR #6000, republish fresh captures, and request renewed approval."
 }
 ```

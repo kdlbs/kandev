@@ -181,3 +181,45 @@ describe("currency fraction and unit label boundaries", () => {
     expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency symbolic TeX and short relative links", () => {
+  it("keeps TeX commands, short relative links, and percent-unit labels", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,\\pi]$).",
+          "Cost: ($100 and $200, and $2 [f](0,\\frac{1}{2}]$).",
+          "Cost: ($100 and $200, and $2 [f](0,1/n]$).",
+          "Compare ($100 and $200 [pricing](2026]$).",
+          "Compare ($100 and $200 [pricing](q]$).",
+          "Cost: $100 and $200. **Rate %**:$x^2$.",
+          "Cost: $100 and $200. Rate %:$x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(7);
+
+    for (const [index, annotation] of [
+      [0, "2 [f](0,\\pi]"],
+      [1, "2 [f](0,\\frac{1}{2}]"],
+      [2, "2 [f](0,1/n]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[3].querySelector('a[href="2026%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[4].querySelector('a[href="q%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(0);
+
+    expect(paragraphs[5].querySelector("strong")?.textContent).toBe("Rate %");
+    expect(paragraphs[5].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+    expect(paragraphs[6].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

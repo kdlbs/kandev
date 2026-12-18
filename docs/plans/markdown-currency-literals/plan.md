@@ -459,3 +459,27 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `1b043f726b63f7a0bd686b44e41d3a3159f123f494f43e0bb6dd3a3f2aa97432` is stale;
 the corrected candidate requires renewed approval.
+
+## Fourth PR delivery review correction
+
+The next independent Review of PR #6000 head
+`967c8a5136184294d661019e7d7b8ed5a3e291b1` found three compatibility
+regressions. TeX control sequences and symbolic fractions such as
+`$2 [f](0,\\pi]$`, `(0,\\infty]`, `(0,\\frac{1}{2}]`, and `(0,1/n]$` were read
+as link paths because their destination contains letters or a slash. Short
+relative destinations `2026]$` and `q]$` were read as TeX. A formatted label
+with an ungrouped percent unit, `**Rate %**:$x^2$`, failed the colon lookback
+and its mention consumer substituted inside the intended formula. The
+destination boundary now recognizes a comma-separated TeX interval factor
+ending in an unmatched closing bracket, preserving numeric, symbolic, and
+command fractions while retaining paths, fragments, and short relative links.
+The colon lookback also skips trailing percent and degree unit symbols. Parser,
+ReactMarkdown, and task-mention regressions cover all reported cases and prior
+controls. Attempt 25 passes 240 focused tests; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. The prior
+changelog CI failure was a runner promisor transport outage; its exact
+workflow validation passed locally and a fresh head run is required. No
+acceptance criterion is replaced. Review approval for identity
+`668741a628ac83e5a9564b54ca19cbc4099f051f4538dc3fcad8a5c85b2bf0fb` is stale;
+the corrected candidate requires renewed approval.
