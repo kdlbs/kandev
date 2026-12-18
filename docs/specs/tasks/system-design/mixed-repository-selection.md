@@ -8,7 +8,7 @@ requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
   - REQ-TASKS-MIXED-REPOSITORIES-006
-updated: 2026-09-15
+updated: 2026-12-17
 ---
 
 # Mixed Repository Selection System Design
@@ -303,8 +303,31 @@ having no primary repository. One folder alone retains direct host CWD semantics
 Mixed inputs use named sibling links under a Kandev-owned root; repository worktrees
 retain existing preparation. Never place generated siblings inside user folders.
 Files and agent context must expose all sources before the first turn. Task cleanup
-removes owned links/root only, never the linked folders. Use existing ownership
+removes owned links/root only, never linked folders outside managed task
+worktrees. A legacy folder inside its task's live worktree follows that worktree's
+cleanup disposition and is disclosed by delete preflight. Use existing ownership
 markers and fail closed on conflicting entries.
+
+Before a folder source is persisted, the server resolves its canonical path,
+including symlinks, and rejects it if it equals or is beneath any configured
+Kandev-managed task-worktree root. The service returns a stable validation error;
+the web create flow maps that code to localized actionable copy and keeps the
+current draft. This prevents new attachments from pointing into files that task
+cleanup owns.
+
+Delete confirmations learn task sources from the delete preflight scope
+summary, not from client store fields (see the [task-delete-recovery
+design](task-delete-recovery.md#execution-context-and-keep-files-explanation)).
+Folders outside a live task worktree add a "folders are not deleted" note.
+Legacy folders whose resolved path equals or is beneath their live owning
+worktree's resolved path are reported with that worktree's removal instead,
+including when the stored paths use different symlinked names. Scope
+classification resolves both paths with `filepath.EvalSymlinks` and falls back
+to cleaned paths when resolution fails. These folders do not count as surviving
+folders or make a task folder-only. The existing keep-files choice retains the
+worktree and nested folder. A host task with surviving folders and no repositories never
+shows worktree or branch effects. One folder runs directly; multiple folders
+use a Kandev-owned root of links. Neither creates a worktree.
 
 Host folders remain Local/Worktree-only, consistent with attachment capability.
 Keep repository-count constraints separate from total source count. Container and

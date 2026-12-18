@@ -408,3 +408,18 @@ type AgentProfileRecentUse struct {
 	Revision   int64                        `json:"revision"`
 	UpdatedAt  time.Time                    `json:"updated_at"`
 }
+
+const (
+	RepositoryRecentUseMaxRepositories = 25
+	RepositoryRecentUseMaxIDBytes      = 255
+)
+
+// RepositoryRecentUse is the bounded move-to-front history for one user and
+// workspace.
+type RepositoryRecentUse struct {
+	UserID        string    `json:"user_id"`
+	WorkspaceID   string    `json:"workspace_id"`
+	RepositoryIDs []string  `json:"repository_ids"`
+	Revision      int64     `json:"revision"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}

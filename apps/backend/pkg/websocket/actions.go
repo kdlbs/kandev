@@ -438,6 +438,7 @@ const (
 	ActionUserSettingsUpdate               = "user.settings.update"
 	ActionUserSettingsUpdated              = "user.settings.updated"
 	ActionUserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
+	ActionUserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
 	ActionSessionHostnameResolved          = "auth.session.hostname.resolved"
 
 	// ActionPluginUserStateUpdated notifies the writing user's other WS
@@ -588,6 +589,8 @@ const (
 	ActionMCPUpdateSharedPrompt    = "mcp.update_shared_prompt"
 	ActionMCPListSharedPrompts     = "mcp.list_shared_prompts"
 	ActionMCPGetSharedPrompt       = "mcp.get_shared_prompt"
+	ActionMCPExportSharedPrompts   = "mcp.export_shared_prompts"
+	ActionMCPImportSharedPrompts   = "mcp.import_shared_prompts"
 	ActionMCPSearchSettings        = "mcp.search_settings"
 	ActionMCPDescribeSetting       = "mcp.describe_setting"
 	ActionMCPGetSettings           = "mcp.get_settings"

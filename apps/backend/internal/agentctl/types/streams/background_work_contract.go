@@ -98,6 +98,7 @@ type WorkloadRunObservation struct {
 	RunID           string               `json:"run_id,omitempty"`
 	Kind            WorkloadKind         `json:"kind"`
 	Title           string               `json:"title"`
+	Command         string               `json:"command,omitempty"`
 	State           RunState             `json:"state"`
 	ParentWorkID    string               `json:"parent_work_id,omitempty"`
 	OriginTurnID    string               `json:"origin_turn_id,omitempty"`

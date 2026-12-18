@@ -31,11 +31,32 @@ Mindset: you are not confirming it works — you are discovering where it breaks
 - **`/tdd`** — Use when unit or integration coverage is missing.
 - **`/e2e`** — Use when a user-facing flow lacks browser coverage.
 
+## Capabilities and proof provenance
+
+Before local controls, run
+`node scripts/kdev-control.mjs doctor --capabilities --json`. It checks local
+tools and installed Chromium without opening an app, reading credentials or
+contacting providers. Exhaust safe local alternatives before pausing. Record
+unavailable hosted, staging or device prerequisites as blockers; do not create
+or request credentials.
+
+Mark local control and synthetic provider results with
+`proof_environment: "local_simulated"` and `simulated_provider: true`.
+They cannot satisfy hosted, staging or physical-device checks. Preserve the
+first failure and allow at most two retries for recognized transient runner
+or build contention on idempotent steps. Stop on authentication, credential,
+product assertion or non-idempotent write failures. Never retry a write
+because its observer timed out.
+
 ---
 
-## Before starting: create the pipeline
+## Review checklist
 
-Create these tasks immediately (use your task/todo tracking tool if available):
+Run this checklist once per integrated candidate. Use the existing package
+as the tracker. After fixes recheck affected and adjacent paths, broadening
+when dependencies or uncertainty warrant it. The independent reviewer owns
+the final design assessment, including whether the original plan was simple
+enough for the user.
 
 1. **Understand the intent** — Read task/PR/commits to understand what was built
 2. **Trace the wiring** — Verify the feature is actually connected end-to-end
@@ -44,26 +65,20 @@ Create these tasks immediately (use your task/todo tracking tool if available):
 5. **Verify test coverage** — Check for missing tests and report gaps
 6. **Report** — Summarize findings with verdict
 
-Mark each task in_progress when you begin it and completed when you finish it.
+Keep one concise verdict with evidence pointers and any open limitations.
 
 ---
 
 ## Phase 1: Understand the intent
-
-Mark task 1 as in_progress.
 
 Read the task description, PR, or recent commits to understand what was built and what it should do. Identify:
 - The expected behavior (happy path)
 - System boundaries (user input, API endpoints, external data)
 - Integration points (what calls what, data flow end-to-end)
 
-Mark task 1 as completed.
-
 ---
 
 ## Phase 2: Trace the wiring
-
-Mark task 2 as in_progress.
 
 Before testing behavior, verify the feature is actually connected:
 - Exports are imported and used (not just defined)
@@ -73,8 +88,6 @@ Before testing behavior, verify the feature is actually connected:
 
 If something is orphaned or unwired, stop and report it — no point testing disconnected code.
 
-Mark task 2 as completed.
-
 ---
 
 ## Phase 3: Test the happy path
@@ -82,14 +95,10 @@ Mark task 2 as completed.
 Apply the [rendered UI review](references/ui-review.md) during this walk
 and again for affected recovery states in phase 4.
 
-Mark task 3 as in_progress.
-
 Run the feature as a user would. For backend changes, call the API. For frontend changes, trace the UI flow. For both, follow the full path:
 - Does the basic use case work?
 - Does the response/output match expectations?
 - Is the data persisted correctly?
-
-Mark task 3 as completed.
 
 ---
 
@@ -109,8 +118,6 @@ method before attributing the issue. Distinguish product, environment,
 harness and documentation failures. After remediation repeat the failing
 path and adjacent affected behavior. Report unexplained intermittency as
 unresolved even if a retry passes.
-
-Mark task 4 as in_progress.
 
 Systematically test these categories (skip what doesn't apply):
 
@@ -133,13 +140,9 @@ Systematically test these categories (skip what doesn't apply):
 - Can the feature be accessed without proper auth?
 - Does it respect permission boundaries?
 
-Mark task 4 as completed.
-
 ---
 
 ## Phase 5: Verify test coverage
-
-Mark task 5 as in_progress.
 
 Check that the implementation has tests covering the behaviors you just verified:
 - Are the happy path and key error paths tested?
@@ -150,13 +153,9 @@ Check that the implementation has tests covering the behaviors you just verified
   Leave implementation and regression fixes to the assigned implementer in Review.
 - Avoid snapshot tests unless the snapshot change will be deliberately reviewed.
 
-Mark task 5 as completed.
-
 ---
 
 ## Phase 6: Report
-
-Mark task 6 as in_progress.
 
 Summarize what was tested and what was found:
 
@@ -174,5 +173,3 @@ and evidence, or give the reason they do not apply.
 
 **Verdict:** Complete only when all required checks pass. Distinguish
 confirmed issues from blocked checks and list both when applicable.
-
-Mark task 6 as completed.

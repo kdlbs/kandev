@@ -6,6 +6,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { assertRepositoryPickerSurfaceUnclipped } from "../../helpers/workspace-source-picker";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { SessionPage } from "../../pages/session-page";
 
@@ -47,6 +48,7 @@ test.describe("New Subtask mixed repository selection on mobile", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(90_000);
     await seedRemoteRepository(apiClient);
@@ -81,6 +83,13 @@ test.describe("New Subtask mixed repository selection on mobile", () => {
     await dialog.getByTestId("subtask-workspace-mode-new").tap();
 
     await openTaskRepositoryPicker(testPage, { mobile: true, provider: "github" });
+    await prCapture.screenshot("mobile-new-subtask-repository-picker-unclipped", {
+      caption: "The repository picker fits inside the New Subtask phone sheet.",
+    });
+    await assertRepositoryPickerSurfaceUnclipped(
+      testPage,
+      testPage.getByTestId("mobile-repository-sheet-content"),
+    );
     await testPage
       .getByTestId("task-repository-remote-option")
       .filter({ hasText: "mock-user/mobile-subtask-mixed" })

@@ -531,6 +531,9 @@ func mergeClaudeShellWorkloadModels(
 	if merged.Title == "" {
 		merged.Title = provider.Title
 	}
+	if merged.Command == "" {
+		merged.Command = provider.Command
+	}
 	if merged.SourceCallID == "" {
 		merged.SourceCallID = provider.SourceCallID
 	}

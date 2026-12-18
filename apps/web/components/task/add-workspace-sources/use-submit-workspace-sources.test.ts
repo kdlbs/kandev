@@ -62,4 +62,22 @@ describe("useSubmitWorkspaceSources repository selection errors", () => {
       "This plugin repository requires HTTPS. Enable insecure HTTP for the plugin in Settings > Plugins to allow it.",
     );
   });
+
+  it("shows localized guidance for a managed task-worktree folder rejection", async () => {
+    attachTaskWorkspaceSources.mockRejectedValueOnce(
+      new ApiError("raw backend message", 400, {
+        error: "raw backend message",
+        error_code: "workspace_folder_managed_task_root",
+      }),
+    );
+    const { result, setSubmitError } = renderSubmit();
+
+    await act(async () => {
+      await result.current();
+    });
+
+    expect(setSubmitError).toHaveBeenCalledWith(
+      "This folder is inside a Kandev-managed task workspace, which is removed when that task is deleted. Choose a folder outside Kandev's workspace directory.",
+    );
+  });
 });

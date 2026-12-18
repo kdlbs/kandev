@@ -3,15 +3,52 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/models"
+	taskrepository "github.com/kandev/kandev/internal/task/repository"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/worktree"
 	"github.com/kandev/kandev/pkg/api/v1"
 )
+
+type taskDeletePreflightChildRaceRepo struct {
+	taskrepository.TaskRepository
+	calls     int
+	rootID    string
+	childID   string
+	workspace string
+	workflow  string
+}
+
+func (r *taskDeletePreflightChildRaceRepo) ListChildrenIncludingArchived(
+	ctx context.Context,
+	parentID string,
+) ([]*models.Task, error) {
+	children, err := r.TaskRepository.ListChildrenIncludingArchived(ctx, parentID)
+	if err != nil {
+		return nil, err
+	}
+	if parentID != r.rootID {
+		return children, nil
+	}
+	r.calls++
+	if r.calls == 2 {
+		child := &models.Task{
+			ID: r.childID, WorkspaceID: r.workspace, WorkflowID: r.workflow,
+			Title: r.childID, State: v1.TaskStateCreated, Priority: "medium",
+			ParentID: parentID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		}
+		if err := r.CreateTask(ctx, child); err != nil {
+			return nil, err
+		}
+		return r.TaskRepository.ListChildrenIncludingArchived(ctx, parentID)
+	}
+	return children, nil
+}
 
 type taskDeletePreflightCleanup struct {
 	worktreesByTaskID map[string][]*worktree.Worktree
@@ -201,6 +238,52 @@ func TestTaskDeleteConfirmationBindsHumanOptionsAndCurrentTree(t *testing.T) {
 	}
 }
 
+func TestTaskDeletePreflightRejectsTargetChangesBeforeTicketIssuance(t *testing.T) {
+	for _, cleanupMode := range []models.WorkspaceCleanupMode{
+		models.WorkspaceCleanupDelete,
+		models.WorkspaceCleanupRetain,
+	} {
+		t.Run(string(cleanupMode), func(t *testing.T) {
+			const rootID = "racing-root"
+			const childID = "racing-new-child"
+			const workspaceID = "ws-preflight"
+			const workflowID = "wf-preflight"
+			var racingRepo *taskDeletePreflightChildRaceRepo
+			svc, _, repo := createTestServiceWithTaskAndSessionRepos(
+				t,
+				func(repo *taskrepo.Repository) taskrepository.TaskRepository {
+					racingRepo = &taskDeletePreflightChildRaceRepo{
+						TaskRepository: repo, rootID: rootID, childID: childID,
+						workspace: workspaceID, workflow: workflowID,
+					}
+					return racingRepo
+				},
+				func(repo *taskrepo.Repository) taskrepository.SessionRepository { return repo },
+			)
+			seedTaskDeletePreflightTask(t, repo, rootID, "", false)
+			seedTaskDeletePreflightTask(t, repo, "racing-existing-child", rootID, false)
+			svc.SetWorktreeCleanup(&taskDeletePreflightCleanup{worktreesByTaskID: map[string][]*worktree.Worktree{}})
+
+			result, err := svc.TaskDeletePreflightWithOptions(
+				taskDeletePreflightHumanContext(), []string{rootID}, true,
+				DeleteTaskOptions{WorkspaceCleanup: cleanupMode},
+			)
+			if !errors.Is(err, ErrTaskDeleteConfirmationStale) {
+				t.Fatalf("preflight = %+v, %v; want stale scope error", result, err)
+			}
+			if result.ConfirmationID != "" {
+				t.Fatalf("preflight returned confirmation %q for changed scope", result.ConfirmationID)
+			}
+			if racingRepo.calls < 3 {
+				t.Fatalf("child-list reads = %d, want the scope, ticket, and verification reads", racingRepo.calls)
+			}
+			if len(svc.taskDeletePreviews) != 0 {
+				t.Fatalf("stale preview tickets remain: %d", len(svc.taskDeletePreviews))
+			}
+		})
+	}
+}
+
 func TestTaskDeletePreflightFailsClosedWhenInspectionIsUnavailable(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -265,7 +348,7 @@ func TestTaskDeletePreflightPreservesInspectionCause(t *testing.T) {
 				if !errors.Is(err, ErrTaskDeletePreflightUnavailable) || !errors.As(err, &got) || !errors.Is(err, cause) {
 					t.Fatalf("cancellation cause lost: %v", err)
 				}
-				if result != (TaskDeletePreflightResult{}) {
+				if !reflect.DeepEqual(result, TaskDeletePreflightResult{}) {
 					t.Fatalf("cancelled preflight issued result: %+v", result)
 				}
 			} else if err != nil || result.WorkspaceInspection != "unknown" || !result.RequiresDiscardConsent {

@@ -118,6 +118,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"agent_delivery_effects.outcome", `ALTER TABLE agent_delivery_effects ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.capabilities", `ALTER TABLE task_session_background_work ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.source_provenance", `ALTER TABLE task_session_background_work ADD COLUMN source_provenance TEXT NOT NULL DEFAULT ''`},
+		{"task_session_background_work.command", `ALTER TABLE task_session_background_work ADD COLUMN command TEXT NOT NULL DEFAULT ''`},
 		{"task_session_turns.usage_binding_id", `ALTER TABLE task_session_turns ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.usage_execution_binding_id", `ALTER TABLE task_sessions ADD COLUMN usage_execution_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_usage_events.usage_binding_id", `ALTER TABLE task_usage_events ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},

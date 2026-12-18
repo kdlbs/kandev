@@ -1,9 +1,34 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useOptionalAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
 import { useWebSocketClient } from "@/lib/ws/connection";
 import { themeReference } from "@/lib/theme/theme-resolver";
 import type { ThemeDefinition, ThemeSelection } from "@/lib/theme/theme-types";
-import { invalidateThemeRequests, loadThemeContent, refreshThemeInventory } from "./theme-loader";
+import {
+  invalidateThemeRequests,
+  loadThemeContent,
+  refreshThemeInventory,
+  selectInstalledTheme,
+} from "./theme-loader";
+
+function useInstalledThemeSelection(
+  store: ReturnType<typeof useOptionalAppStoreApi>,
+  owner: string,
+) {
+  const generation = useRef(0);
+  const cancelSelection = useCallback(() => {
+    generation.current++;
+  }, []);
+  useLayoutEffect(() => cancelSelection, [cancelSelection, store, owner]);
+  const selectInstalled = useCallback(
+    async (theme: ThemeSelection, commit: (theme: ThemeSelection) => void) => {
+      if (!store) return;
+      const request = ++generation.current;
+      await selectInstalledTheme(store, theme, () => generation.current === request, commit);
+    },
+    [store],
+  );
+  return { selectInstalled, cancelSelection };
+}
 
 const emptyDefinitions: Record<string, ThemeDefinition> = {};
 export function useThemeInventory(selection: ThemeSelection) {
@@ -17,6 +42,7 @@ export function useThemeInventory(selection: ThemeSelection) {
     "",
   );
   const authenticated = useOptionalAppStore((s) => s.auth.authenticated, false);
+  const actions = useInstalledThemeSelection(store, owner);
   const previousOwner = useRef(owner);
   const ownerChanged = previousOwner.current !== owner;
   const refresh = useCallback(() => {
@@ -49,6 +75,7 @@ export function useThemeInventory(selection: ThemeSelection) {
     if (descriptor) void loadThemeContent(store, descriptor);
   }, [store, inventory, selection, authenticated, owner]);
   return {
+    ...actions,
     inventory: authenticated && !ownerChanged ? inventory : null,
     definitions: authenticated && !ownerChanged ? definitions : emptyDefinitions,
     error,
