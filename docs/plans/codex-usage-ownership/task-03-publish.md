@@ -42,6 +42,7 @@ Release publication, changed attribution policy, layout changes and live databas
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_review_test.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish_test.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_winner_materialization_test.go",
@@ -384,6 +385,30 @@ Use the [ownership design](../../specs/costs/system-design/codex-usage-ownership
     },
     "verdict": "pass",
     "resolution": "Regenerated the merged protobuf and checked the additive SDK, required store catalog and public contract changes. The usage implementation and tested UI paths are unchanged."
+  },
+  {
+    "id": "publish",
+    "attempt": 9,
+    "revision": "Core ffc2ebbf1b0c7116167d9e125f9645039f265031 with Session Cost 9d7b825b91e7251b8e8ff29e57f4b1139898b047 and a private SDK override.",
+    "digest": "987bac5434e22f8896698b9683d92fe52d1d715897e6b471c5242a6ed32aad76",
+    "observed": "18 repository tests passed on SQLite and PostgreSQL 18.6, including a same-currency summary with one missing amount. The plugin recovered both final states and aborted unsealed staging. The SDK race suite and vet passed. The earlier installed and browser evidence predates this focused recheck.",
+    "commands": [
+      "go test -trimpath -tags fts5 -count=1 -v ./internal/analytics/repository/sqlite -run \"TestUsageHistoryMetricApplicabilityForNativeAndReportedCost|TestUsageOwnership(Postgres)?(Generation|SealRevalidates|PreserveUses|AggregateRepair|ReportTotals)|TestUsage(Postgres)?ReportTotals\" with disposable PostgreSQL 18.6",
+      "make -C pluginsdk test vet",
+      "go test -count=1 -v ./server -run \"Test(Cancel|ImportScopeChange|ImportRetriesDurable|GenericCollectionRetries|ReviewOnlyRequestedFreshSource|PendingOwnershipSeal)\" with paired SDK in isolated review checkout"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/ownership-3ff2/postgres-review-final.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/fixup-plugin.log",
+      "~/.cache/kdev-control/runs/ownership-3ff2/fixup-sdk.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/ownership-3ff2/postgres-review-final.log": "d85d430d14eb2da95b0b5cb395ab8607ff1f9825db8461c31457cd72048d6a0a",
+      "~/.cache/kdev-control/runs/ownership-3ff2/fixup-plugin.log": "3119965550245bd732dbf1d67d2a732285ea559d53c22e2cf9979cb6c86d55a1",
+      "~/.cache/kdev-control/runs/ownership-3ff2/fixup-sdk.log": "9c72c59ab7b1415763eaa88b8be00d0ae01c86d63ab49137e085a4634ce54086"
+    },
+    "verdict": "pass",
+    "resolution": "Reviewed collector isolation, trusted aggregate repair, partial costs and the sealed and committed cancellation responses. SDK validator helpers preserve the wire format."
   }
 ]
 ```
