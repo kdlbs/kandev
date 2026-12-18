@@ -1,0 +1,63 @@
+import type { CurrencyBoundaryCase } from "./remark-math-compat-currency-boundary-cases";
+
+export const currencyContextCases: CurrencyBoundaryCase[] = [
+  {
+    name: "a TeX fraction with a numeric denominator in the right endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](0,x/2]$).",
+    formulas: ["$2 [f](0,x/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a TeX fraction with a numeric denominator in the left endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](x/2,1]$).",
+    formulas: ["$2 [f](x/2,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "symbolic products in a TeX fraction in the left endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](ab/cd,1]$).",
+    formulas: ["$2 [f](ab/cd,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a four-digit TeX interval after one price and a connector",
+    source: "Timeline ($100, and $2 [f](2025,2030]$).",
+    formulas: ["$2 [f](2025,2030]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a relative link with a word path after three prices",
+    source: "Compare ($100 and $200, or $300 [pricing](25,report/summary]$)).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](25,report/summary]$)"],
+    linkUrls: ["25,report/summary]$"],
+  },
+  {
+    name: "a relative link with a localized right folder after three prices",
+    source: "Compare ($100 and $200, or $300 [pricing](25,資料/料金]$)).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](25,資料/料金]$)"],
+    linkUrls: ["25,資料/料金]$"],
+  },
+  {
+    name: "a relative word-path link after three prices followed by a formula",
+    source: "Compare ($100 and $200, or $300 [pricing](25,report/summary]$)). Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: ["[pricing](25,report/summary]$)"],
+    linkUrls: ["25,report/summary]$"],
+  },
+];

@@ -617,3 +617,25 @@ Pixel 5 browser emulation (2) pass with fresh captures inspected. No
 acceptance criterion is replaced. Review approval for identity
 `2759c4dd6b168b967ebaea33b05479f0bf067f961f16447c0a59d619c01aa17a` is stale;
 the corrected candidate requires renewed approval.
+
+## Eleventh PR delivery review correction
+
+The independent recheck of PR #6000 head
+`c38a294da14bfb6123ef623a3c20744f06383554` found retry-depth provenance and a
+numeric-denominator path predicate misclassified paired TeX and link cases.
+`25,report/summary` was treated as math after three prices while
+`0,x/2`, `x/2,1`, and `ab/cd,1` became links; localized right folders and
+single-price four-digit intervals also failed. Rejected-candidate provenance
+was removed from destination ownership, and no numeric denominator rule
+remains. TeX endpoints allow short symbolic fractions and pure large numeric
+intervals. Relative links are recognized by clear path syntax (leading path
+syntax, dotted filenames, prose-length or localized slash segments, and
+year-like left endpoints paired with path words or slashes), independent of
+retry depth or bracket labels. Parser, ReactMarkdown, and task-mention
+regressions cover all paired cases and prior controls. Attempt 32 passes 315
+focused tests; all 219 historical renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity `cbc00275d075358ee7e293beebca193c90f3acae08ebc2cd10d4e5814fa0655b`
+is stale; the corrected candidate requires renewed approval.

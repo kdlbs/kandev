@@ -159,6 +159,21 @@ describe("relative priced link mentions", () => {
     );
     expect([...prepared.tokens.values()]).toEqual([reviewTask]);
   });
+
+  it("substitutes a task mention after a three-price relative report link", () => {
+    const source = `Compare ($100 and $200, or $300 [pricing](25,report/summary]$)). See @Review estimate.`;
+    const prepared = protectTaskMentionMarkdown(
+      source,
+      splitMarkdownPromptMentionSegments(source, [reviewTask.title]),
+      [reviewTask],
+    );
+    const [token] = prepared.tokens.keys();
+
+    expect(prepared.content).toBe(
+      `Compare ($100 and $200, or $300 [pricing](25,report/summary]$)). See @${token}.`,
+    );
+    expect([...prepared.tokens.values()]).toEqual([reviewTask]);
+  });
 });
 
 describe("numeric task mention protection after currency", () => {
@@ -197,6 +212,7 @@ describe("numeric task mention protection after currency", () => {
     `Cost: ($100 and $200, and $2 [f + g](0, @Review estimate]$).`,
     `Compare ($100 and $200 [@Review estimate](reports/2025,archive]$)).`,
     `Compare ($100 and $200 [@Review estimate](資料/2025,料金]$)).`,
+    `Compare ($100 and $200, or $300 [@Review estimate pricing](25,report/summary]$)).`,
   ])("keeps a plain task mention inside bracketed numeric TeX protected", (source) => {
     const prepared = protectTaskMentionMarkdown(
       source,

@@ -117,20 +117,13 @@ function endpointWithoutCommands(endpoint: string): string {
   return endpoint.replace(/\\[A-Za-z]+/gu, "");
 }
 
-function hasWordRun(endpoint: string): boolean {
-  return /\p{L}{2,}/u.test(endpointWithoutCommands(endpoint));
+function hasPathWordText(value: string): boolean {
+  return /[A-Za-z]{3,}/u.test(value) || (value.match(/[^\x00-\x7f]/gu)?.length ?? 0) >= 2;
 }
 
 function hasWordPathSegment(endpoint: string): boolean {
   if (!endpoint.includes("/")) return false;
-  return endpointWithoutCommands(endpoint)
-    .split("/")
-    .some((segment) => /\p{L}{2,}/u.test(segment));
-}
-
-function hasWordToNumericPathSegment(endpoint: string): boolean {
-  if (!endpoint.includes("/")) return false;
-  return /\p{L}[^/{}\\()]*\/\d/u.test(endpointWithoutCommands(endpoint));
+  return endpointWithoutCommands(endpoint).split("/").some(hasPathWordText);
 }
 
 function hasDottedWordSegment(endpoint: string): boolean {
@@ -191,22 +184,13 @@ function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    hasWordToNumericPathSegment(left) ||
-    hasWordToNumericPathSegment(right) ||
     hasWordPathSegment(left) ||
-    (isYearLikeEndpoint(left) && (right.includes("/") || hasWordRun(right)))
+    hasWordPathSegment(right) ||
+    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right.trim())))
   );
 }
 
-function isAmbiguousPathShape(left: string, right: string): boolean {
-  return isYearLikeEndpoint(left) || hasWordPathSegment(right);
-}
-
-function isTeXFactorDestination(
-  source: string,
-  hasTitle: boolean,
-  formulaOpener: boolean,
-): boolean {
+function isTeXFactorDestination(source: string, hasTitle: boolean): boolean {
   if (hasTitle) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
@@ -217,14 +201,11 @@ function isTeXFactorDestination(
   const left = body.slice(0, separator);
   const right = body.slice(separator + 1);
   if (hasClearPathShape(left, right)) return false;
-  if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
-  if (isAmbiguousPathShape(left, right)) return formulaOpener;
-  return true;
+  return isTeXFactorEndpoint(left) && isTeXFactorEndpoint(right);
 }
 
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
-  formulaOpener: boolean,
   setLinkEnd: (
     endOffset: number,
     destinationEndOffset: number | undefined,
@@ -251,7 +232,7 @@ export function numericBracketLinkProbe(
           this.now().offset,
           destination?.end.offset,
           destination !== undefined &&
-            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle, formulaOpener),
+            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle),
         );
         return ok(code);
       };

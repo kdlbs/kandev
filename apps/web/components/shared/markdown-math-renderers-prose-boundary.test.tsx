@@ -426,3 +426,43 @@ describe("currency source context boundaries", () => {
     expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(0);
   });
 });
+
+describe("currency fraction and three-price link boundaries", () => {
+  it("preserves numeric denominator fractions and three-price relative links", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,x/2]$).",
+          "Cost: ($100 and $200, and $2 [f](x/2,1]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/cd,1]$).",
+          "Timeline ($100, and $2 [f](2025,2030]$).",
+          "Compare ($100 and $200, or $300 [pricing](25,report/summary]$)).",
+          "Compare ($100 and $200, or $300 [pricing](25,資料/料金]$)).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(6);
+    for (const [index, annotation] of [
+      [0, "2 [f](0,x/2]"],
+      [1, "2 [f](x/2,1]"],
+      [2, "2 [f](ab/cd,1]"],
+      [3, "2 [f](2025,2030]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[4].querySelector('a[href="25,report/summary%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[4].querySelectorAll(".katex")).toHaveLength(0);
+    expect(
+      paragraphs[5].querySelector('a[href="25,%E8%B3%87%E6%96%99/%E6%96%99%E9%87%91%5D$"]')
+        ?.textContent,
+    ).toBe("pricing");
+    expect(paragraphs[5].querySelectorAll(".katex")).toHaveLength(0);
+  });
+});
