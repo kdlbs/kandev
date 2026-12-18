@@ -28,6 +28,7 @@ const (
 
 	RecoveryConnectionConnected    = "connected"
 	RecoveryConnectionDisconnected = "disconnected"
+	RecoveryConnectionPreparing    = "preparing"
 	RecoveryConnectionReconnecting = "reconnecting"
 	RecoveryConnectionCatchingUp   = "catching_up"
 	RecoveryConnectionStopped      = "stopped"
@@ -66,6 +67,7 @@ type RecoveryEstimateDTO struct {
 type RecoverySummaryDTO struct {
 	TaskID               string     `json:"task_id"`
 	SessionID            string     `json:"session_id"`
+	LaunchAttemptID      string     `json:"launch_attempt_id,omitempty"`
 	Generation           uint64     `json:"generation"`
 	Revision             uint64     `json:"revision"`
 	WorkspaceLifetime    string     `json:"workspace_lifetime"`

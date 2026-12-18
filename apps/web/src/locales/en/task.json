@@ -3593,6 +3593,8 @@
   "recoveryOutputUnknown": "Message status is unknown",
   "recoveryEstimateOutputJournaled": "Missed messages can be restored",
   "recoveryEstimateOutputLimited": "Some messages may be lost if the connection drops",
+  "recoveryEstimateInfoLabel": "View recovery estimates",
+  "recoveryEstimateInfoTitle": "Recovery estimates",
   "recoveryEstimateOutputUnavailable": "Messages can't be saved right now",
   "recoveryConnectionConnected": "Connected",
   "recoveryConnectionDisconnected": "Disconnected",

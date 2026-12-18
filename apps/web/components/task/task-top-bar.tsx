@@ -20,6 +20,7 @@ import { useJiraAvailable } from "@/hooks/domains/jira/use-jira-availability";
 import { useLinearAvailable } from "@/hooks/domains/linear/use-linear-availability";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
+import { hasTaskCloudDisclosure } from "@/components/task/task-cloud-availability";
 import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { TaskAssigneeControl } from "@/components/task/task-assignee-control";
 import { WorkflowStepper, type WorkflowStepperStep } from "@/components/task/workflow-stepper";
@@ -144,7 +145,7 @@ const TaskTopBar = memo(function TaskTopBar({
     topbarRepository?.provider ?? "",
   );
   const showExecutorSettings =
-    !isArchived && shouldShowExecutorEnvironmentControls(remoteExecutorType);
+    !isArchived && hasTaskCloudDisclosure(remoteExecutorType);
   const repositoryAccessibleName = topbarRepository
     ? t("task:remoteRepositoryIdentity", {
         provider: repositoryProviderLabel,
@@ -556,20 +557,6 @@ function TopBarRight({
       )}
     </div>
   );
-}
-
-function shouldShowExecutorEnvironmentControls(executorType?: string | null): boolean {
-  switch (executorType) {
-    case "local_docker":
-    case "remote_docker":
-    case "sprites":
-    case "ssh":
-    case "k8s":
-    case "plugin_remote":
-      return true;
-    default:
-      return false;
-  }
 }
 
 export { TaskTopBar };

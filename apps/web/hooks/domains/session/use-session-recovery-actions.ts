@@ -14,6 +14,7 @@ import {
   deliveryRecoveryRequestIdentity,
   canResumeDeliveryBlock,
   isDeliveryRecoveryResultCurrent,
+  hasPersistedDeliveryResumeInProgress,
   persistedDeliveryRecoveryNotice,
 } from "./session-delivery-recovery-view";
 import {
@@ -116,6 +117,11 @@ export function useSessionRecoveryActions({
   const recoveryRevision = persistedDeliveryRecovery?.revision;
   const deliveryRecoveryBlock = selectedSession?.session_recovery_blocks?.find(
     (block) => block.consumer_reference === "agent_delivery",
+  );
+  const persistedResumeInProgress = hasPersistedDeliveryResumeInProgress(
+    selectedSession,
+    taskId,
+    sessionId,
   );
   const sharedBusyAction = usePendingSessionRecovery(pendingKey);
   const sessionKey = pendingKey;
@@ -562,7 +568,12 @@ export function useSessionRecoveryActions({
   );
 
   return {
-    busyAction: sharedBusyAction ?? busyAction,
+    busyAction: sharedBusyAction ?? busyAction ?? (persistedResumeInProgress ? "resume" : null),
+    resumeAvailable:
+      selectedSession?.state !== "FAILED" ||
+      Boolean(
+        selectedSession?.agent_execution_id || selectedSession?.metadata?.agent_start_attempt_id,
+      ),
     deliveryResumeAvailable: canResumeDeliveryBlock(
       persistedDeliveryRecovery,
       deliveryRecoveryBlock,

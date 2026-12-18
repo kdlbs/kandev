@@ -180,12 +180,14 @@ export function useRecoveryChoices({
     authenticationRequired,
     nativeIdentity,
   );
+  const availableKinds =
+    actions.resumeAvailable === false ? kinds.filter((kind) => kind !== "resume") : kinds;
   const inspectionBusy =
     model.kind === "recovery_inspection_busy" || actions.recoveryNoticeKind === "inspection_busy";
   if (inspectionBusy) {
-    const kind = authenticationRequired
-      ? kinds.find((candidate) => candidate === "resume")
-      : "resume";
+    let kind: (typeof availableKinds)[number] | undefined;
+    if (authenticationRequired) kind = availableKinds.find((candidate) => candidate === "resume");
+    else if (actions.resumeAvailable !== false) kind = "resume";
     if (!kind) return [];
     return [
       createRecoveryChoice({
@@ -202,7 +204,7 @@ export function useRecoveryChoices({
       }),
     ];
   }
-  const choices: RecoveryChoice[] = kinds.map((kind) =>
+  const choices: RecoveryChoice[] = availableKinds.map((kind) =>
     createRecoveryChoice({
       kind,
       model,

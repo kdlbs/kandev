@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -72,6 +73,115 @@ func TestServiceCollectExecutionsUsesContainerRootDiskPath(t *testing.T) {
 	}
 	if client.diskPath != "/" {
 		t.Fatalf("disk path=%q, want /", client.diskPath)
+	}
+}
+
+func TestExecutionCollectionFlag(t *testing.T) {
+	collector := NewCollector()
+	settings := DefaultSettings()
+	if got := collector.SampleWithTimestamp(context.Background(), settings).CollectExecution; got {
+		t.Fatal("CollectExecution = true with default settings, want false")
+	}
+	settings.CollectExecution = true
+	if got := collector.SampleWithTimestamp(context.Background(), settings).CollectExecution; !got {
+		t.Fatal("CollectExecution = false after enabling collection, want true")
+	}
+}
+
+func TestExecutionMetricsCacheIsScopedFreshAndPrivate(t *testing.T) {
+	svc := newTestService(t)
+	settings, err := svc.GetSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.CollectExecution = true
+	if _, err := svc.SaveSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	client := &snapshotMetricsClient{source: SourceSnapshot{
+		Metrics: []MetricSample{{ID: MetricCPUPercent, Label: "CPU", Value: floatPointer(0), Available: true}},
+		Machine: &MachineFacts{Architecture: "controlled-arch"},
+	}}
+	svc.SetExecutionProvider(staticExecutionProvider{sources: []ExecutionSource{{
+		ID: "execution-1", Label: "task execution", ExecutorType: "sprites",
+		TaskID: "task-1", SessionID: "session-1", Client: client,
+	}}})
+
+	broadcastSources := svc.collectExecutions(context.Background(), settings)
+	if len(broadcastSources) != 1 || broadcastSources[0].Machine != nil {
+		t.Fatalf("broadcast sources = %+v, want one source with no machine facts", broadcastSources)
+	}
+	remote, ok := svc.GetExecutionMetrics(context.Background(), "task-1", "session-1", "execution-1")
+	if !ok || remote.Source.Machine == nil || remote.Source.Machine.Architecture != "controlled-arch" {
+		t.Fatalf("scoped metrics = (%+v, %v), want cached machine facts", remote, ok)
+	}
+	if _, ok := svc.GetExecutionMetrics(context.Background(), "task-other", "session-1", "execution-1"); ok {
+		t.Fatal("returned metrics for a different task")
+	}
+	if _, ok := svc.GetExecutionMetrics(context.Background(), "task-1", "session-other", "execution-1"); ok {
+		t.Fatal("returned metrics for a different session")
+	}
+	if _, ok := svc.GetExecutionMetrics(context.Background(), "task-1", "session-1", "execution-other"); ok {
+		t.Fatal("returned metrics for a different execution")
+	}
+
+	key := executionMetricsKey{executionID: "execution-1", taskID: "task-1", sessionID: "session-1"}
+	svc.mu.Lock()
+	entry := svc.executionMetrics[key]
+	entry.observed = time.Now().Add(-3 * time.Second)
+	svc.executionMetrics[key] = entry
+	svc.mu.Unlock()
+	if _, ok := svc.GetExecutionMetrics(context.Background(), "task-1", "session-1", "execution-1"); ok {
+		t.Fatal("returned an expired sample")
+	}
+}
+
+func TestDisablingExecutionCollectionPublishesImmediately(t *testing.T) {
+	ctx := context.Background()
+	svc := newTestService(t)
+	settings, err := svc.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.CollectExecution = true
+	if _, err := svc.store.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	client := &snapshotMetricsClient{source: SourceSnapshot{
+		Metrics: []MetricSample{{ID: MetricCPUPercent, Label: "CPU", Value: floatPointer(12), Available: true}},
+	}}
+	svc.SetExecutionProvider(staticExecutionProvider{sources: []ExecutionSource{{
+		ID: "execution-1", TaskID: "task-1", SessionID: "session-1", Client: client,
+	}}})
+	messages := make(chan *ws.Message, 1)
+	svc.SetBroadcaster(func(message *ws.Message) { messages <- message })
+	svc.mu.Lock()
+	svc.interested["client-1"] = struct{}{}
+	svc.mu.Unlock()
+
+	svc.publish(ctx, settings)
+	<-messages
+	if _, ok := svc.GetExecutionMetrics(ctx, "task-1", "session-1", "execution-1"); !ok {
+		t.Fatal("initial remote sample was not cached")
+	}
+
+	settings.CollectExecution = false
+	if _, err := svc.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	message := <-messages
+	var snapshot Snapshot
+	if err := json.Unmarshal(message.Payload, &snapshot); err != nil {
+		t.Fatalf("decode settings update snapshot: %v", err)
+	}
+	if snapshot.CollectExecution {
+		t.Fatal("immediate settings snapshot still enables execution collection")
+	}
+	if len(snapshot.Sources) != 1 || snapshot.Sources[0].Kind != "backend" {
+		t.Fatalf("immediate settings sources = %+v, want host-only snapshot", snapshot.Sources)
+	}
+	if _, ok := svc.GetExecutionMetrics(ctx, "task-1", "session-1", "execution-1"); ok {
+		t.Fatal("execution cache remained available after collection was disabled")
 	}
 }
 
@@ -154,6 +264,16 @@ type recordingMetricsClient struct {
 	mu       sync.Mutex
 	diskPath string
 }
+
+type snapshotMetricsClient struct {
+	source SourceSnapshot
+}
+
+func (c *snapshotMetricsClient) SystemMetrics(context.Context, []string, string) (*SourceSnapshot, error) {
+	return &c.source, nil
+}
+
+func floatPointer(value float64) *float64 { return &value }
 
 func (c *recordingMetricsClient) SystemMetrics(_ context.Context, _ []string, diskPath string) (*SourceSnapshot, error) {
 	c.mu.Lock()

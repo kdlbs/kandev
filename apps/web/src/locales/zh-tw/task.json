@@ -3593,6 +3593,8 @@
   "recoveryOutputUnknown": "訊息狀態未知",
   "recoveryEstimateOutputJournaled": "可以恢復遺漏的訊息",
   "recoveryEstimateOutputLimited": "連線中斷後，部分訊息可能丟失",
+  "recoveryEstimateInfoLabel": "查看復原預估",
+  "recoveryEstimateInfoTitle": "復原預估",
   "recoveryEstimateOutputUnavailable": "暫時無法儲存訊息",
   "recoveryConnectionConnected": "已連線",
   "recoveryConnectionDisconnected": "已中斷連線",
