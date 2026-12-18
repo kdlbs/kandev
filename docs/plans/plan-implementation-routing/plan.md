@@ -65,13 +65,17 @@ the header accessible and touch targets unobstructed. No new layout.
 
 ## Tests
 
-Under `apps/web/hooks/domains/kanban/`, extend `use-plan-actions.test.ts`
-with “routes primary Implement using only task workflow metadata” (.1, .2)
-and “distinguishes unresolved steps from direct delivery” (.2, .4).
-Extend `apps/web/components/task/task-plan-panel-header.test.tsx` with
-“saves before moving and abandons a changed destination” (.1, .3).
-Exercise real routing and intercept the transport. Retain the existing
-`use-workflow-step-metadata-demand.test.tsx` stale response and workspace tests.
+The `usePlanActions` suite in `apps/web/hooks/domains/kanban/use-plan-actions.test.ts`
+covers “routes primary Implement using only task workflow metadata” (.1, .2)
+and “uses direct delivery for %s” (.4). The adjacent
+`use-workflow-step-metadata-demand.test.tsx` covers stale responses and workspace changes.
+
+In `apps/web/components/task/task-plan-panel-header.test.tsx`, the suite
+“PlanPanelHeader Implement routes through the guarded save entry point”
+covers “proceeds to implement once the guarded save succeeds” (.1, .3).
+The separate “abandons a changed %s during save” cases cover destination
+changes, session switches and unmounts (.3). “waits for workflow data before
+accepting a panel retry” covers unresolved steps (.2).
 
 ## E2E tests
 
