@@ -1,0 +1,21 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf055970a-c14e_f1pijuvy/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --no-build --host --project mobile-chrome tests/task/mobile-chat-tool-file-opening.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=mobile-chrome  strict=1  workers=1
+
+Running 3 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-biMBvz/repos/e2e-remote.git
+ * [new branch]      main -> main
+To file:///tmp/kandev-e2e-0-biMBvz/repos/empty-remote-tool-file-read-1797615393785-35758/origin.git
+ * [new branch]      HEAD -> main
+  ✓  1 [mobile-chrome] › e2e/tests/task/mobile-chat-tool-file-opening.spec.ts:12:7 › Mobile tool file references › opens an extensionless read at its requested line (4.0s)
+To file:///tmp/kandev-e2e-0-biMBvz/repos/empty-remote-tool-file-search-1797615397768-35758/origin.git
+ * [new branch]      HEAD -> main
+  ✓  2 [mobile-chrome] › e2e/tests/task/mobile-chat-tool-file-opening.spec.ts:44:7 › Mobile tool file references › opens an extensionless expanded search result (3.9s)
+To file:///tmp/kandev-e2e-0-biMBvz/repos/empty-remote-tool-file-journey-1797615401752-35758/origin.git
+ * [new branch]      HEAD -> main
+  ✓  3 [mobile-chrome] › e2e/tests/task/mobile-chat-tool-file-opening.spec.ts:72:7 › Mobile file and search tool summaries › streams file and search calls, opens distinct targets and survives reload (10.1s)
+
+  3 passed (20.5s)

@@ -244,6 +244,11 @@ func removeMutationPayloads(body rawPayloadObject, prefix string) ([]string, boo
 			return nil, false, nil
 		}
 		paths = append(paths, removed...)
+		countPaths, ok := removeMutationTotals(mutation, prefix+"mutations.*.")
+		if !ok {
+			return nil, false, nil
+		}
+		paths = append(paths, countPaths...)
 	}
 	encoded, err := json.Marshal(mutations)
 	if err != nil {
@@ -251,6 +256,23 @@ func removeMutationPayloads(body rawPayloadObject, prefix string) ([]string, boo
 	}
 	body["mutations"] = encoded
 	return paths, true, nil
+}
+
+func removeMutationTotals(mutation rawPayloadObject, prefix string) ([]string, bool) {
+	var paths []string
+	for _, key := range []string{"line_count", "additions", "deletions"} {
+		raw, exists := mutation[key]
+		if !exists {
+			continue
+		}
+		var number float64
+		if json.Unmarshal(raw, &number) != nil {
+			return nil, false
+		}
+		delete(mutation, key)
+		paths = append(paths, prefix+key)
+	}
+	return paths, true
 }
 
 func removeOutputPayloads(kind string, body rawPayloadObject, prefix string) ([]string, bool, error) {

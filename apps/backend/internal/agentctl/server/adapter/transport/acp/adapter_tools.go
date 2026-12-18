@@ -140,14 +140,23 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	}
 
 	toolKind := string(tc.Kind)
-	toolName := toolKind
-	normalizedPayload := a.normalizer.NormalizeToolCall(toolKind, args)
+	toolName := resolveToolCallIdentity(toolKind, tc.Name, tc.Meta)
+	normalizedPayload := a.normalizer.NormalizeToolCall(toolName, args)
 	if frame, ok := a.dialect.parseMCPToolCall(tc.Meta, tc.RawInput); ok {
 		toolName = frame.name
 		normalizedPayload = streams.NewMCPTool(frame.name, frame.arguments)
 	}
+	normalizedPayload.SetToolName(toolName)
+	mergeToolCallFileContents(normalizedPayload, tc.Content)
+	if statusFailed(tc.Status) && normalizedPayload != nil && normalizedPayload.ModifyFile() != nil {
+		streams.ClearModifyFileTotals(normalizedPayload.ModifyFile())
+		if text := toolErrorText(tc.RawOutput, a.convertToolCallContents(tc.Content)); text != "" {
+			normalizedPayload.ModifyFile().Error = text
+		}
+	}
 
 	toolCallID := string(tc.ToolCallId)
+	a.recordToolCallName(sessionID, toolCallID, toolName)
 	a.stampClaudeSubagentWorkID(normalizedPayload, toolCallID)
 	normalizedPayload, eventType, codexSignal, emittedToolCallID, codexParentToolCallID, suppress := a.trackToolCallPayload(
 		sessionID,
@@ -828,6 +837,10 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		}
 	}
 	canonicalMCPUpdate := payload != nil && payload.IsMCPTool() && payload.Generic() != nil
+	updateToolName := a.resolveUpdateToolNameLocked(sessionID, toolCallID, payload, tcu.Name, tcu.Meta)
+	if payload != nil && updateToolName != "" {
+		payload.SetToolName(updateToolName)
+	}
 	if payload != nil && !canonicalMCPUpdate && (tcu.RawInput != nil || len(tcu.Locations) > 0) {
 		a.normalizer.UpdatePayloadInput(payload, tcu.RawInput, supplemental)
 	}
@@ -986,11 +999,17 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		claudeMonitorObservation = a.settleTrackedMonitorFromACPUpdateLocked(sessionID, toolCallID, status, payload)
 	}
 
-	// Enrich modify_file payload from tool_call_contents.
-	// Claude ACP sends path and content in tool_call_update, not in the initial tool_call.
+	// Merge provider content diffs into modify_file after rawInput evidence so
+	// confirmed diffs can supersede previews and multiple targets stay separate.
 	if payload != nil && payload.Kind() == streams.ToolKindModifyFile {
 		if mf := payload.ModifyFile(); mf != nil {
-			enrichModifyFileFromContents(mf, tcu.Content)
+			mergeModifyFileContents(mf, tcu.Content)
+			if statusFailedStatus(status) {
+				streams.ClearModifyFileTotals(mf)
+				if text := toolErrorText(tcu.RawOutput, convertedContents); text != "" {
+					mf.Error = text
+				}
+			}
 		}
 	}
 
@@ -1015,6 +1034,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		})
 		if payload == nil || !payload.IsActiveBackgroundWork() {
 			delete(a.activeToolCalls, emittedToolCallID)
+			a.deleteToolCallNameLocked(sessionID, toolCallID)
 			a.forgetPromptHandoffToolLocked(emittedToolCallID)
 		}
 		// Also drop tracked Monitor: this terminal update is the
@@ -1198,36 +1218,249 @@ func (a *Adapter) markCodexSubagentTerminalLocked(sessionID, emittedToolCallID s
 	a.pruneCodexCompletedCorrelationsLocked()
 }
 
-// enrichModifyFileFromContents updates a ModifyFilePayload with data from
-// tool_call_contents. Claude ACP sends file path and content in tool_call_update
-// events rather than in the initial tool_call rawInput.
-func enrichModifyFileFromContents(mf *streams.ModifyFilePayload, contents []acp.ToolCallContent) {
-	for _, c := range contents {
-		if c.Diff == nil {
-			continue
-		}
-		if mf.FilePath == "" && c.Diff.Path != "" {
-			mf.FilePath = c.Diff.Path
-		}
-		if len(mf.Mutations) == 0 {
-			continue
-		}
-		mut := &mf.Mutations[0]
-		if mut.Diff != "" {
-			continue // Already has diff, don't overwrite
-		}
-		if c.Diff.OldText != nil {
-			diffPath := c.Diff.Path
-			if diffPath == "" {
-				diffPath = mf.FilePath
-			}
-			mut.Diff = shared.GenerateUnifiedDiff(*c.Diff.OldText, c.Diff.NewText, diffPath, mut.StartLine)
-		} else if c.Diff.NewText != "" {
-			mut.Type = streams.MutationCreate
-			mut.Content = c.Diff.NewText
-		}
-		break
+// resolveToolCallIdentity keeps the programmatic tool name across updates that
+// omit it, falling back to Claude metadata before the ACP kind.
+func resolveToolCallIdentity(kind string, name *string, meta map[string]any) string {
+	if name != nil && strings.TrimSpace(*name) != "" {
+		return strings.TrimSpace(*name)
 	}
+	if metaName := claudeMetaToolName(meta); metaName != "" {
+		return metaName
+	}
+	return kind
+}
+
+func claudeMetaToolName(meta map[string]any) string {
+	if meta == nil {
+		return ""
+	}
+	cc, _ := meta["claudeCode"].(map[string]any)
+	if cc == nil {
+		return ""
+	}
+	name, _ := cc["toolName"].(string)
+	return strings.TrimSpace(name)
+}
+
+func toolCallNameKey(sessionID, toolCallID string) string {
+	return sessionID + "\x00" + toolCallID
+}
+
+func (a *Adapter) recordToolCallName(sessionID, toolCallID, name string) {
+	if toolCallID == "" || name == "" {
+		return
+	}
+	a.mu.Lock()
+	if a.toolCallNames == nil {
+		a.toolCallNames = make(map[string]string)
+	}
+	a.toolCallNames[toolCallNameKey(sessionID, toolCallID)] = name
+	a.mu.Unlock()
+}
+
+func (a *Adapter) deleteToolCallNameLocked(sessionID, toolCallID string) {
+	delete(a.toolCallNames, toolCallNameKey(sessionID, toolCallID))
+}
+
+func (a *Adapter) resolveUpdateToolNameLocked(
+	sessionID, toolCallID string,
+	payload *streams.NormalizedPayload,
+	name *string,
+	meta map[string]any,
+) string {
+	resolved := ""
+	if name != nil && strings.TrimSpace(*name) != "" {
+		resolved = strings.TrimSpace(*name)
+	} else if metaName := claudeMetaToolName(meta); metaName != "" {
+		resolved = metaName
+	}
+	if resolved == "" {
+		resolved = a.toolCallNames[toolCallNameKey(sessionID, toolCallID)]
+	}
+	if resolved == "" && payload != nil {
+		resolved = payload.ToolName()
+	}
+	if resolved != "" {
+		if a.toolCallNames == nil {
+			a.toolCallNames = make(map[string]string)
+		}
+		a.toolCallNames[toolCallNameKey(sessionID, toolCallID)] = resolved
+	}
+	return resolved
+}
+
+func statusFailed(status acp.ToolCallStatus) bool {
+	switch string(status) {
+	case toolStatusError, toolStatusErrored, "failed":
+		return true
+	default:
+		return false
+	}
+}
+
+func toolErrorText(rawOutput any, contents []streams.ToolCallContentItem) string {
+	if rawOutput != nil {
+		if resultMap, ok := rawOutput.(map[string]any); ok {
+			if text, _ := resultMap["error"].(string); strings.TrimSpace(text) != "" {
+				return strings.TrimSpace(text)
+			}
+		}
+		if text := strings.TrimSpace(extractRawOutput(rawOutput)); text != "" {
+			return text
+		}
+	}
+	for _, item := range contents {
+		if item.Content != nil && item.Content.Type == contentTypeText && strings.TrimSpace(item.Content.Text) != "" {
+			return strings.TrimSpace(item.Content.Text)
+		}
+	}
+	return ""
+}
+
+func statusFailedStatus(status string) bool {
+	switch status {
+	case toolStatusError, toolStatusErrored, "failed", toolStatusCancelled, toolStatusInterrupted:
+		return true
+	default:
+		return false
+	}
+}
+
+func mergeToolCallFileContents(payload *streams.NormalizedPayload, contents []acp.ToolCallContent) {
+	if payload == nil || payload.Kind() != streams.ToolKindModifyFile {
+		return
+	}
+	if mf := payload.ModifyFile(); mf != nil {
+		mergeModifyFileContents(mf, contents)
+	}
+}
+
+// mergeModifyFileContents converts ACP content diffs into per-path mutation
+// groups and replaces matching snapshot entries without cross-file ownership.
+func mergeModifyFileContents(mf *streams.ModifyFilePayload, contents []acp.ToolCallContent) {
+	if mf == nil {
+		return
+	}
+	oldParent := mf.FilePath
+	order := make([]string, 0)
+	grouped := make(map[string][]streams.FileMutation)
+	explicitPaths := make(map[string]bool)
+	for _, content := range contents {
+		if content.Diff != nil && content.Diff.Path != "" {
+			explicitPaths[content.Diff.Path] = true
+		}
+	}
+	ambiguous := false
+	for _, content := range contents {
+		if content.Diff == nil {
+			continue
+		}
+		diff := content.Diff
+		path := diff.Path
+		if path == "" {
+			path = resolveUnscopedContentPath(mf, oldParent, explicitPaths)
+		}
+		if path == "" {
+			ambiguous = true
+			continue
+		}
+		mutation := acpDiffMutation(path, diff)
+		if _, seen := grouped[path]; !seen {
+			order = append(order, path)
+		}
+		grouped[path] = append(grouped[path], mutation)
+	}
+	groups := make([]streams.FileMutationGroup, 0, len(order))
+	for _, path := range order {
+		mutations := grouped[path]
+		if len(mutations) > 1 {
+			for index := range mutations {
+				mutations[index].ClearTotals()
+			}
+		}
+		groups = append(groups, streams.FileMutationGroup{Path: path, Mutations: mutations})
+	}
+	if ambiguous {
+		mf.Omitted = true
+	}
+	if len(groups) > 0 {
+		streams.ApplyModifyFileSnapshot(mf, groups)
+	}
+}
+
+func resolveUnscopedContentPath(mf *streams.ModifyFilePayload, parent string, explicitPaths map[string]bool) string {
+	var candidate string
+	switch {
+	case parent != "" && len(mf.Mutations) == 0:
+		candidate = parent
+	case parent != "":
+		targets := make(map[string]bool)
+		for _, mutation := range mf.Mutations {
+			target := mutation.FilePath
+			if target == "" {
+				target = parent
+			}
+			if target != "" {
+				targets[target] = true
+			}
+		}
+		if len(targets) == 1 && targets[parent] {
+			candidate = parent
+		}
+	case len(mf.Mutations) == 1 && mf.Mutations[0].FilePath != "":
+		candidate = mf.Mutations[0].FilePath
+	}
+	if candidate == "" {
+		return ""
+	}
+	if len(explicitPaths) == 0 {
+		return candidate
+	}
+	if len(explicitPaths) == 1 && explicitPaths[candidate] {
+		return candidate
+	}
+	return ""
+}
+
+func acpDiffMutation(path string, diff *acp.ToolCallContentDiff) streams.FileMutation {
+	if diff.OldText == nil {
+		return streams.FileMutation{
+			Type:      streams.MutationCreate,
+			FilePath:  path,
+			Content:   diff.NewText,
+			LineCount: lineCountPointer(diff.NewText),
+		}
+	}
+	mutation := streams.FileMutation{Type: streams.MutationPatch, FilePath: path}
+	unified, exact := shared.GenerateUnifiedDiffExact(*diff.OldText, diff.NewText, path, 1)
+	if unified == "" {
+		return mutation
+	}
+	quality := streams.DiffQualityGenerated
+	if exact {
+		quality = streams.DiffQualitySnippet
+		if streams.DiffContextLines(unified) > 0 {
+			quality = streams.DiffQualityConfirmed
+		}
+	}
+	mutation.SetDiff(unified, quality)
+	applyConfirmedACPCounts(&mutation, unified)
+	return mutation
+}
+
+func applyConfirmedACPCounts(mutation *streams.FileMutation, diff string) {
+	if mutation.DiffQuality() != streams.DiffQualityConfirmed {
+		return
+	}
+	if additions, deletions, ok := streams.CountDiffLines(diff); ok {
+		mutation.SetCounts(additions, deletions)
+	}
+}
+
+// enrichModifyFileFromContents updates a ModifyFilePayload with data from
+// tool_call_contents.
+func enrichModifyFileFromContents(mf *streams.ModifyFilePayload, contents []acp.ToolCallContent) {
+	mergeModifyFileContents(mf, contents)
 }
 
 func (a *Adapter) registerMonitorRegistrationLocked(

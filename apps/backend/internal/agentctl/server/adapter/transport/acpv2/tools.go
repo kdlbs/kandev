@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 
 	acp "github.com/coder/acp-go-sdk"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
@@ -16,6 +18,12 @@ const (
 	toolStatusCompleted = "completed"
 	toolStatusError     = "error"
 	toolLocationPathKey = "path"
+
+	v2OperationAdd    = "add"
+	v2OperationMove   = "move"
+	v2OperationDelete = "delete"
+	v2OperationModify = "modify"
+	v2OperationCopy   = "copy"
 )
 
 func applyPatch[T any](previous *acp.Optional[T], patch acp.Optional[T]) {
@@ -24,17 +32,179 @@ func applyPatch[T any](previous *acp.Optional[T], patch acp.Optional[T]) {
 	}
 }
 
-func applyToolPatch(previous *wire.ToolCallUpdate, patch wire.ToolCallUpdate) {
+func applyToolPatch(previous *wire.ToolCallUpdate, patch wire.ToolCallUpdate) bool {
 	applyPatch(&previous.Name, patch.Name)
 	applyPatch(&previous.Title, patch.Title)
 	applyPatch(&previous.Kind, patch.Kind)
 	applyPatch(&previous.Status, patch.Status)
 	applyPatch(&previous.Content, patch.Content)
-	applyPatch(&previous.Locations, patch.Locations)
-	applyPatch(&previous.RawInput, patch.RawInput)
 	applyPatch(&previous.RawOutput, patch.RawOutput)
 	applyPatch(&previous.Capabilities, patch.Capabilities)
 	applyPatch(&previous.Meta, patch.Meta)
+	incomingTargets := toolUpdateTargets(patch.RawInput, patch.Locations)
+	conflict := toolTargetsConflict(
+		toolUpdateTargets(previous.RawInput, previous.Locations),
+		incomingTargets,
+	)
+	if conflict {
+		replaceRawInputOnConflict(previous, patch)
+		if patch.Locations.IsSet() {
+			applyPatch(&previous.Locations, patch.Locations)
+		} else if !locationsMatchTargets(previous.Locations, incomingTargets) {
+			previous.Locations = acp.OptionalNull[[]wire.ToolCallLocation]()
+		}
+		return true
+	}
+	mergeToolRawInput(&previous.RawInput, patch.RawInput)
+	applyPatch(&previous.Locations, patch.Locations)
+	return false
+}
+
+var toolRawInputPathKeys = [...]string{
+	"Path", "path", "TargetFile", "target_file", "file_path", "filePath",
+}
+
+func toolUpdateTargets(
+	rawInput acp.Optional[json.RawMessage], locations acp.Optional[[]wire.ToolCallLocation],
+) map[string]struct{} {
+	targets := make(map[string]struct{})
+	for path := range rawInputTargets(rawInput) {
+		targets[path] = struct{}{}
+	}
+	for path := range locationTargets(locations) {
+		targets[path] = struct{}{}
+	}
+	return targets
+}
+
+func rawInputTargets(rawInput acp.Optional[json.RawMessage]) map[string]struct{} {
+	targets := make(map[string]struct{})
+	if !rawInput.IsSet() || rawInput.IsNull() {
+		return targets
+	}
+	raw, ok := rawInput.Get()
+	if !ok || len(raw) == 0 {
+		return targets
+	}
+	var input map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &input); err != nil || input == nil {
+		return targets
+	}
+	for _, key := range toolRawInputPathKeys {
+		value, exists := input[key]
+		if !exists || len(value) == 0 {
+			continue
+		}
+		var path string
+		if err := json.Unmarshal(value, &path); err == nil && path != "" {
+			targets[path] = struct{}{}
+		}
+	}
+	return targets
+}
+
+func locationTargets(locations acp.Optional[[]wire.ToolCallLocation]) map[string]struct{} {
+	targets := make(map[string]struct{})
+	if !locations.IsSet() || locations.IsNull() {
+		return targets
+	}
+	list, ok := locations.Get()
+	if !ok {
+		return targets
+	}
+	for _, location := range list {
+		if location.Path != "" {
+			targets[location.Path] = struct{}{}
+		}
+	}
+	return targets
+}
+
+func toolTargetsConflict(previous, incoming map[string]struct{}) bool {
+	if len(incoming) == 0 {
+		return false
+	}
+	if len(incoming) > 1 {
+		return true
+	}
+	if len(previous) == 0 {
+		return false
+	}
+	if len(previous) > 1 {
+		return true
+	}
+	for path := range incoming {
+		_, found := previous[path]
+		return !found
+	}
+	return true
+}
+
+func replaceRawInputOnConflict(previous *wire.ToolCallUpdate, patch wire.ToolCallUpdate) {
+	if patch.RawInput.IsSet() {
+		previous.RawInput = patch.RawInput
+		return
+	}
+	previous.RawInput = acp.OptionalValue(json.RawMessage("{}"))
+}
+
+func locationsMatchTargets(
+	locations acp.Optional[[]wire.ToolCallLocation], targets map[string]struct{},
+) bool {
+	if !locations.IsSet() || locations.IsNull() {
+		return true
+	}
+	list, ok := locations.Get()
+	if !ok {
+		return true
+	}
+	for _, location := range list {
+		if location.Path == "" {
+			continue
+		}
+		if _, found := targets[location.Path]; !found {
+			return false
+		}
+	}
+	return true
+}
+
+func mergeToolRawInput(previous *acp.Optional[json.RawMessage], patch acp.Optional[json.RawMessage]) {
+	if !patch.IsSet() {
+		return
+	}
+	if patch.IsNull() {
+		*previous = patch
+		return
+	}
+	incomingRaw, ok := patch.Get()
+	if !ok || len(incomingRaw) == 0 {
+		*previous = patch
+		return
+	}
+	var incoming map[string]json.RawMessage
+	if err := json.Unmarshal(incomingRaw, &incoming); err != nil || incoming == nil {
+		*previous = patch
+		return
+	}
+	merged := make(map[string]json.RawMessage)
+	if oldRaw, ok := previous.Get(); ok && len(oldRaw) > 0 {
+		var old map[string]json.RawMessage
+		if err := json.Unmarshal(oldRaw, &old); err == nil {
+			for key, value := range old {
+				merged[key] = value
+			}
+		}
+	}
+	for key, value := range incoming {
+		merged[key] = value
+	}
+	encoded, err := json.Marshal(merged)
+	if err != nil {
+		*previous = patch
+		return
+	}
+	*previous = acp.OptionalValue(json.RawMessage(encoded))
 }
 
 func (a *Adapter) projectTool(
@@ -46,7 +216,7 @@ func (a *Adapter) projectTool(
 	}
 	id := entityID(session, patch.ToolCallID)
 	old, known := state.tools[id]
-	applyToolPatch(&old, patch)
+	conflict := applyToolPatch(&old, patch)
 	old.ToolCallID = patch.ToolCallID
 	content, _ := old.Content.Get()
 	if chunk != nil {
@@ -55,6 +225,12 @@ func (a *Adapter) projectTool(
 	}
 	if state.tools == nil {
 		state.tools = make(map[string]wire.ToolCallUpdate)
+	}
+	if conflict {
+		if state.toolInputConflicts == nil {
+			state.toolInputConflicts = make(map[string]bool)
+		}
+		state.toolInputConflicts[id] = true
 	}
 	state.tools[id] = old
 	for _, item := range content {
@@ -68,12 +244,12 @@ func (a *Adapter) projectTool(
 	if !live {
 		return false
 	}
-	a.setToolEvent(event, old, content, id, known)
+	a.setToolEvent(event, old, content, id, known, state)
 	return true
 }
 
 func (a *Adapter) setToolEvent(
-	event *streams.AgentEvent, tool wire.ToolCallUpdate, content []wire.ToolCallContent, id string, known bool,
+	event *streams.AgentEvent, tool wire.ToolCallUpdate, content []wire.ToolCallContent, id string, known bool, state *projection,
 ) {
 	name, _ := tool.Name.Get()
 	title, _ := tool.Title.Get()
@@ -88,6 +264,7 @@ func (a *Adapter) setToolEvent(
 	_ = json.Unmarshal(rawInput, &input)
 	_ = json.Unmarshal(rawOutput, &output)
 	_ = json.Unmarshal(meta, &metadata)
+	toolName := resolveV2ToolName(kind, name, metadata)
 	args := map[string]any{
 		"title": title, "kind": kind, "raw_input": input, "_meta": metadata,
 	}
@@ -102,12 +279,22 @@ func (a *Adapter) setToolEvent(
 		args["locations"] = locationArgs
 	}
 	normalizer := legacy.NewNormalizer(a.cfg.AgentID)
-	payload := normalizer.NormalizeToolCall(name, args)
+	payload := normalizer.NormalizeToolCall(toolName, args)
+	payload.SetToolName(toolName)
+	applyV2ToolContents(payload, content, state, id)
+	if state != nil && state.toolInputConflicts[id] {
+		if mf := payload.ModifyFile(); mf != nil {
+			mf.Omitted = true
+		}
+	}
+	if statusFailedV2(status) {
+		streams.ClearModifyFileTotals(payload.ModifyFile())
+	}
 	if output != nil {
 		normalizer.NormalizeToolResult(payload, output)
 	}
 	event.Type = toolEventType(known)
-	event.ToolCallID, event.ToolName, event.ToolTitle = id, name, title
+	event.ToolCallID, event.ToolName, event.ToolTitle = id, toolName, title
 	event.ToolStatus, event.ToolStatusMissing = toolStatus(status), !hasStatus
 	event.NormalizedPayload = payload
 	for _, item := range content {
@@ -117,6 +304,438 @@ func (a *Adapter) setToolEvent(
 			})
 		}
 	}
+}
+
+func resolveV2ToolName(kind, name string, meta map[string]any) string {
+	if strings.TrimSpace(name) != "" {
+		return strings.TrimSpace(name)
+	}
+	if meta != nil {
+		if cc, ok := meta["claudeCode"].(map[string]any); ok {
+			if toolName, _ := cc["toolName"].(string); strings.TrimSpace(toolName) != "" {
+				return strings.TrimSpace(toolName)
+			}
+		}
+	}
+	return kind
+}
+
+func statusFailedV2(status string) bool {
+	switch status {
+	case "failed", "error", "errored", "cancelled", "interrupted":
+		return true
+	default:
+		return false
+	}
+}
+
+type v2DiffContent struct {
+	Changes []v2DiffChange `json:"changes"`
+	Patch   *v2DiffPatch   `json:"patch"`
+}
+
+type v2DiffChange struct {
+	Operation string `json:"operation"`
+	Path      string `json:"path"`
+	OldPath   string `json:"oldPath"`
+}
+
+type v2DiffPatch struct {
+	Format string `json:"format"`
+	Text   string `json:"text"`
+}
+
+func applyV2ToolContents(payload *streams.NormalizedPayload, content []wire.ToolCallContent, state *projection, toolID string) {
+	if payload == nil || payload.Kind() != streams.ToolKindModifyFile {
+		return
+	}
+	mf := payload.ModifyFile()
+	if mf == nil {
+		return
+	}
+	order, grouped, ambiguous := collectV2Mutations(content)
+	if state != nil && toolID != "" {
+		order = stableV2FileOrder(order, state, toolID)
+	}
+	groups := buildV2MutationGroups(order, grouped)
+	if ambiguous {
+		mf.Omitted = true
+	}
+	if len(groups) > 0 {
+		streams.ApplyModifyFileSnapshot(mf, groups)
+	}
+}
+
+func collectV2Mutations(
+	content []wire.ToolCallContent,
+) ([]string, map[string][]streams.FileMutation, bool) {
+	order := make([]string, 0)
+	grouped := make(map[string][]streams.FileMutation)
+	ambiguous := false
+	for _, item := range content {
+		appendV2DiffContent(item, &order, grouped, &ambiguous)
+	}
+	return order, grouped, ambiguous
+}
+
+func appendV2DiffContent(
+	item wire.ToolCallContent, order *[]string, grouped map[string][]streams.FileMutation, ambiguous *bool,
+) {
+	if item.Type != "diff" || len(item.Raw) == 0 {
+		return
+	}
+	var diff v2DiffContent
+	if err := json.Unmarshal(item.Raw, &diff); err != nil {
+		*ambiguous = true
+		return
+	}
+	sections := v2PatchSections(diff.Patch)
+	for _, change := range diff.Changes {
+		mutation, path, skip, bodyOmitted := v2ChangeMutation(change, diff.Patch, sections)
+		*ambiguous = *ambiguous || bodyOmitted
+		if skip {
+			continue
+		}
+		if _, seen := grouped[path]; !seen {
+			*order = append(*order, path)
+		}
+		grouped[path] = append(grouped[path], mutation)
+	}
+}
+
+func buildV2MutationGroups(order []string, grouped map[string][]streams.FileMutation) []streams.FileMutationGroup {
+	groups := make([]streams.FileMutationGroup, 0, len(order))
+	for _, path := range order {
+		mutations := grouped[path]
+		if len(mutations) > 1 {
+			for index := range mutations {
+				mutations[index].ClearTotals()
+			}
+		}
+		groups = append(groups, streams.FileMutationGroup{Path: path, Mutations: mutations})
+	}
+	return groups
+}
+
+func stableV2FileOrder(current []string, state *projection, toolID string) []string {
+	if state.toolFileOrders == nil {
+		state.toolFileOrders = make(map[string][]string)
+	}
+	present := make(map[string]bool, len(current))
+	for _, path := range current {
+		present[path] = true
+	}
+	order := make([]string, 0, len(current))
+	seen := make(map[string]bool, len(current))
+	for _, path := range state.toolFileOrders[toolID] {
+		if present[path] && !seen[path] {
+			seen[path] = true
+			order = append(order, path)
+		}
+	}
+	for _, path := range current {
+		if !seen[path] {
+			seen[path] = true
+			order = append(order, path)
+		}
+	}
+	state.toolFileOrders[toolID] = order
+	return order
+}
+
+func v2ChangeMutation(change v2DiffChange, patch *v2DiffPatch, sections map[string]string) (streams.FileMutation, string, bool, bool) {
+	mutation, source, ok := v2BaseMutation(change)
+	if !ok {
+		return streams.FileMutation{}, "", true, true
+	}
+	patchProvided := patch != nil && patch.Format == "git_patch" && strings.TrimSpace(patch.Text) != ""
+	section := v2SectionForChange(sections, change)
+	if patchProvided && section == "" {
+		return mutation, source, false, true
+	}
+	applyV2MutationSection(&mutation, section)
+	return mutation, source, false, false
+}
+
+func v2BaseMutation(change v2DiffChange) (streams.FileMutation, string, bool) {
+	if change.Path == "" || (change.Operation == v2OperationMove && change.OldPath == "") {
+		return streams.FileMutation{}, "", false
+	}
+	source := change.Path
+	if change.Operation == v2OperationMove {
+		source = change.OldPath
+	}
+	mutation := streams.FileMutation{FilePath: source}
+	switch change.Operation {
+	case v2OperationAdd:
+		mutation.Type = streams.MutationCreate
+	case v2OperationDelete:
+		mutation.Type = streams.MutationDelete
+	case v2OperationModify:
+		mutation.Type = streams.MutationPatch
+	case v2OperationMove:
+		mutation.Type = streams.MutationRename
+		mutation.NewPath = change.Path
+	case v2OperationCopy:
+		mutation.Type = streams.MutationCreate
+		mutation.FilePath = change.Path
+		source = change.Path
+	default:
+		return streams.FileMutation{}, "", false
+	}
+	return mutation, source, true
+}
+
+func applyV2MutationSection(mutation *streams.FileMutation, section string) {
+	if section == "" {
+		return
+	}
+	mutation.SetDiff(section, streams.ProviderDiffQuality(section))
+	if mutation.Type == streams.MutationCreate {
+		setV2AddedFileContent(mutation, section)
+	}
+	if mutation.DiffQuality() != streams.DiffQualityConfirmed {
+		return
+	}
+	if additions, deletions, ok := streams.CountDiffLines(section); ok {
+		mutation.SetCounts(additions, deletions)
+	}
+}
+
+func setV2AddedFileContent(mutation *streams.FileMutation, section string) {
+	content, ok := extractAddedFileContent(section)
+	if !ok {
+		return
+	}
+	mutation.Content = content
+	count := streams.CountContentLines(content)
+	mutation.LineCount = &count
+}
+
+func v2PatchSections(patch *v2DiffPatch) map[string]string {
+	if patch == nil || patch.Format != "git_patch" || strings.TrimSpace(patch.Text) == "" {
+		return nil
+	}
+	sections := make(map[string]string)
+	ambiguous := make(map[string]bool)
+	lines := strings.SplitAfter(strings.ReplaceAll(patch.Text, "\r\n", "\n"), "\n")
+	var current strings.Builder
+	var paths []string
+	flush := func() {
+		if current.Len() == 0 || len(paths) == 0 {
+			current.Reset()
+			paths = nil
+			return
+		}
+		text := strings.TrimRight(current.String(), "\n")
+		for _, path := range paths {
+			addV2Section(sections, ambiguous, path, text)
+		}
+		current.Reset()
+		paths = nil
+	}
+	for _, line := range lines {
+		if strings.HasPrefix(line, "diff --git ") {
+			flush()
+			paths = gitHeaderPaths(strings.TrimSpace(strings.TrimPrefix(line, "diff --git ")))
+		}
+		current.WriteString(line)
+	}
+	flush()
+	return sections
+}
+
+func addV2Section(sections map[string]string, ambiguous map[string]bool, path, text string) {
+	if path == "" || ambiguous[path] {
+		return
+	}
+	if existing, exists := sections[path]; exists {
+		if existing != text {
+			delete(sections, path)
+			ambiguous[path] = true
+		}
+		return
+	}
+	sections[path] = text
+}
+
+func gitHeaderPaths(rest string) []string {
+	rawPaths, ok := parseGitHeaderPaths(strings.TrimSpace(rest))
+	if !ok || len(rawPaths) != 2 {
+		return nil
+	}
+	paths := make([]string, 0, 2)
+	for _, raw := range rawPaths {
+		path := cleanGitHeaderPath(raw)
+		if path == "" || slices.Contains(paths, path) {
+			continue
+		}
+		paths = append(paths, path)
+	}
+	return paths
+}
+
+func parseGitHeaderPaths(rest string) ([]string, bool) {
+	if rest == "" {
+		return nil, false
+	}
+	switch {
+	case rest[0] == '"':
+		return parseQuotedFirstHeaderPaths(rest)
+	case strings.Contains(rest, "\""):
+		return parseQuotedSecondHeaderPaths(rest)
+	case strings.HasPrefix(rest, "a/") || strings.HasPrefix(rest, "b/"):
+		return splitPrefixedHeaderPaths(rest)
+	default:
+		return parsePlainHeaderPaths(rest)
+	}
+}
+
+func parseQuotedFirstHeaderPaths(rest string) ([]string, bool) {
+	first, remainder, ok := consumeQuotedHeaderPath(rest)
+	if !ok {
+		return nil, false
+	}
+	remainder = strings.TrimSpace(remainder)
+	if remainder == "" {
+		return nil, false
+	}
+	if remainder[0] == '"' {
+		second, tail, ok := consumeQuotedHeaderPath(remainder)
+		if !ok || strings.TrimSpace(tail) != "" {
+			return nil, false
+		}
+		return []string{first, second}, true
+	}
+	if strings.ContainsAny(remainder, "\" \t") {
+		return nil, false
+	}
+	return []string{first, remainder}, true
+}
+
+func parseQuotedSecondHeaderPaths(rest string) ([]string, bool) {
+	index := strings.Index(rest, " \"")
+	if index <= 0 {
+		return nil, false
+	}
+	first := rest[:index]
+	second, tail, ok := consumeQuotedHeaderPath(rest[index+1:])
+	if !ok || strings.TrimSpace(tail) != "" || strings.ContainsAny(first, "\" \t") {
+		return nil, false
+	}
+	return []string{first, second}, true
+}
+
+func parsePlainHeaderPaths(rest string) ([]string, bool) {
+	fields := strings.Fields(rest)
+	if len(fields) == 2 {
+		return fields, true
+	}
+	if len(fields) > 2 {
+		if half, ok := identicalSpaceSeparated(rest); ok {
+			return []string{half, half}, true
+		}
+	}
+	return nil, false
+}
+
+func consumeQuotedHeaderPath(input string) (string, string, bool) {
+	if input == "" || input[0] != '"' {
+		return "", input, false
+	}
+	for index := 1; index < len(input); index++ {
+		switch input[index] {
+		case '\\':
+			index++
+		case '"':
+			decoded, err := strconv.Unquote(input[:index+1])
+			if err != nil {
+				return "", input, false
+			}
+			return decoded, input[index+1:], true
+		}
+	}
+	return "", input, false
+}
+
+func splitPrefixedHeaderPaths(rest string) ([]string, bool) {
+	var matches [][2]string
+	for offset := 0; offset < len(rest); {
+		found := strings.Index(rest[offset:], " b/")
+		if found < 0 {
+			break
+		}
+		index := offset + found
+		oldRaw, newRaw := rest[:index], rest[index+1:]
+		if strings.HasPrefix(oldRaw, "a/") && strings.HasPrefix(newRaw, "b/") {
+			oldPath := strings.TrimPrefix(oldRaw, "a/")
+			newPath := strings.TrimPrefix(newRaw, "b/")
+			if oldPath != "" && newPath != "" {
+				matches = append(matches, [2]string{oldPath, newPath})
+			}
+		}
+		offset = index + 1
+	}
+	if len(matches) == 1 {
+		return []string{matches[0][0], matches[0][1]}, true
+	}
+	var equalMatches [][2]string
+	for _, match := range matches {
+		if match[0] == match[1] {
+			equalMatches = append(equalMatches, match)
+		}
+	}
+	if len(equalMatches) == 1 {
+		return []string{equalMatches[0][0], equalMatches[0][1]}, true
+	}
+	return nil, false
+}
+
+func identicalSpaceSeparated(rest string) (string, bool) {
+	if len(rest) < 3 || len(rest)%2 == 0 || rest[len(rest)/2] != ' ' {
+		return "", false
+	}
+	left := rest[:len(rest)/2]
+	right := rest[len(rest)/2+1:]
+	if left == "" || left != right {
+		return "", false
+	}
+	return left, true
+}
+
+func cleanGitHeaderPath(raw string) string {
+	if raw == "" || raw == "/dev/null" {
+		return ""
+	}
+	switch {
+	case strings.HasPrefix(raw, "a/"):
+		raw = raw[2:]
+	case strings.HasPrefix(raw, "b/"):
+		raw = raw[2:]
+	}
+	if raw == "" || raw == "/dev/null" {
+		return ""
+	}
+	return raw
+}
+
+func v2SectionForChange(sections map[string]string, change v2DiffChange) string {
+	if len(sections) == 0 {
+		return ""
+	}
+	if section, ok := sections[change.Path]; ok {
+		return section
+	}
+	if change.OldPath != "" {
+		if section, ok := sections[change.OldPath]; ok {
+			return section
+		}
+	}
+	return ""
+}
+
+func extractAddedFileContent(section string) (string, bool) {
+	return streams.CompleteAddedFileContent(section)
 }
 
 func projectedContent(block *wire.ContentBlock) *streams.ContentBlock {

@@ -103,15 +103,24 @@ export type CodeSearchPayload = {
 
 export type FileMutation = {
   type?: string;
+  file_path?: string;
   content?: string;
   old_content?: string;
   new_content?: string;
   diff?: string;
+  new_path?: string;
+  start_line?: number;
+  end_line?: number;
+  additions?: number;
+  deletions?: number;
+  line_count?: number;
 };
 
 export type ModifyFilePayload = {
   file_path?: string;
   mutations?: FileMutation[];
+  omitted?: boolean;
+  error?: string;
 };
 
 export type ShellExecOutputSummary = {

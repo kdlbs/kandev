@@ -1,0 +1,10 @@
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.033s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	0.019s
+ok  	github.com/kandev/kandev/internal/agentctl/types/streams	0.053s
+ok  	github.com/kandev/kandev/internal/task/models	0.080s
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	0.264s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	26.460s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	0.106s
+ok  	github.com/kandev/kandev/internal/agentctl/types/streams	0.649s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared	0.068s
+ok  	github.com/kandev/kandev/internal/task/models	0.105s

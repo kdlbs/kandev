@@ -3704,5 +3704,14 @@
   "envPanelNoEnvironment": "Ainda não foi provisionado um ambiente para esta sessão. O próximo arranque usará as definições atuais.",
   "envPanelChatFreshnessNotice": "O agente precisa de um novo ambiente. Ao retomar, pode manter os valores antigos; substituir o ambiente pode eliminar trabalho por confirmar.",
   "envPanelChatFreshnessUnverified": "O agente pode precisar de um novo ambiente. Não foi possível confirmar o aviso anterior. Substituir o ambiente pode eliminar trabalho por confirmar.",
-  "envPanelViewEnvironment": "Ver ambiente"
+  "envPanelViewEnvironment": "Ver ambiente",
+  "toolActionEdit": "Editar",
+  "toolActionWrite": "Escrever",
+  "toolActionSearch": "Pesquisar",
+  "toolSearchQuery": "Pesquisar \"{{query}}\"",
+  "toolFindGlob": "Localizar {{glob}}",
+  "toolSearchIn": "em",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "Detalhes indisponíveis",
+  "toolFileOpen": "Abrir"
 }
