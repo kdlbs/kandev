@@ -17,8 +17,8 @@ window from the visible conversation start. It keeps task opening bounded,
 loads older history only after upward navigation, and preserves prompt `#1` as
 the visible start even when older internal rows remain on the backend.
 
-The design changes no backend query, persistence rule, message order, or API
-field. It keeps transcript pagination separate from plugin prompt-review
+Session creation records a display hint in existing metadata. Queries,
+message ordering and pagination fields stay unchanged. It keeps transcript pagination separate from plugin prompt-review
 pagination: the plugin conversation facade can request user messages with the
 `author_type=user` filter, while transcript navigation can request an around
 window for a message that is not loaded. The plugin and transcript projections
@@ -89,6 +89,38 @@ are true:
 2. Raw history is exhausted.
 3. No visible stored user message exists.
 4. The task description is non-empty.
+5. The selected session has resolved, has no valid initial preview and was
+   not created as a workflow replacement.
+
+### Workflow session startup
+
+For AC-UI-TASK-PROMPT-TRANSCRIPT-VISIBILITY-001.4, .16 and .17, both
+`PrepareSessionForExistingEnvironment` variants set a session-only
+`workflow_replacement: true` through `PreparedSessionSeed` before insertion
+and publication. Apply it alongside the existing preview metadata, clearing
+any inherited task value before applying the seed. Keep the existing
+`origin` key reserved for initial-session detection. Session reuse performs
+no seed write. The task route can change and also targets existing sessions.
+
+Carry the hint through the existing session metadata projection on creation,
+reload and reconnect. Preserve it across partial updates to that same session.
+In `useSessionData`, withhold the task description from `useProcessedMessages`
+while the matching session snapshot is pending or the hint is true. Track
+authoritative resolution per session from full task-session snapshots and
+fetched-row provenance. Hydration establishes authority only from accepted
+full rows, preserving newer live rows and excluding rejected or removed rows;
+live partial rows appended to an older list response or reconciled after a
+failed read stay unresolved until a full read succeeds. A partial event alone
+cannot establish legacy eligibility. Use the existing full session read to
+resolve an unmarked legacy record. Scope this decision to the transcript,
+leaving composer context unchanged.
+
+Under the first three history guards a validated session preview takes
+precedence over the description. Keep the existing [attachment preview
+contract](../../tasks/system-design/prompt-attachments.md). Stored messages
+always take precedence. Startup status and failure rows remain independent
+of synthetic content, including when a step never submits a prompt.
+Desktop and phone share this path without timers or extra requests.
 
 A tool-only newest window with `has_more: true` does not satisfy this contract.
 It renders only the stored rows in that window until the user navigates upward.

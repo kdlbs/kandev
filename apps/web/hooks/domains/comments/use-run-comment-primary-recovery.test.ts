@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanComment } from "@/lib/state/slices/comments";
 import { WebSocketRequestError } from "@/lib/ws/request-error";
@@ -27,10 +27,12 @@ const mockSetTaskSession = vi.fn((next: MockSession) => {
   if (index >= 0) sessions[index] = next;
 });
 
-const mockSetTaskSessionsForTask = vi.fn((taskId: string, sessions: MockSession[]) => {
-  mockStoreState.taskSessionsByTask.itemsByTaskId[taskId] = sessions;
-  for (const session of sessions) mockStoreState.taskSessions.items[session.id] = session;
-});
+const mockSetTaskSessionsForTask = vi.fn(
+  (taskId: string, sessions: MockSession[], _epochs?: unknown, _fetched?: ReadonlySet<string>) => {
+    mockStoreState.taskSessionsByTask.itemsByTaskId[taskId] = sessions;
+    for (const session of sessions) mockStoreState.taskSessions.items[session.id] = session;
+  },
+);
 
 const mockSetState = vi.fn(
   (
@@ -255,6 +257,43 @@ describe("useRunComment primary-session recovery", () => {
 
     expect(mockStoreState.kanban.tasks[0].primarySessionId).toBeNull();
     expect(mockStoreState.taskSessions.items[PRIMARY_SESSION_ID].is_primary).toBe(false);
+  });
+});
+
+describe("useRunComment primary-session refresh provenance", () => {
+  beforeEach(setup);
+
+  it("excludes a live row added during refresh from the fetched session ids", async () => {
+    let resolveSessions!: (value: { sessions: MockSession[] }) => void;
+    const response = new Promise<{ sessions: MockSession[] }>((resolve) => {
+      resolveSessions = resolve;
+    });
+    mockListTaskSessions.mockReturnValueOnce(response);
+    mockSendMessageRequest.mockRejectedValueOnce(
+      primaryChangedError(NEW_PRIMARY_ID, WAITING_STATE),
+    );
+    const { result } = renderCommentHook();
+    const outcome = result.current.runComment(makePlanComment());
+    await waitFor(() => expect(mockListTaskSessions).toHaveBeenCalledTimes(1));
+
+    const livePartial = makeSession("live-during-load", WAITING_STATE, false, "inc-live");
+    mockStoreState.taskSessions.items[livePartial.id] = livePartial;
+    mockStoreState.taskSessionsByTask.itemsByTaskId[TASK_ID].push(livePartial);
+    resolveSessions({
+      sessions: [
+        { ...mockStoreState.taskSessions.items[PRIMARY_SESSION_ID], is_primary: false },
+        mockStoreState.taskSessions.items[SELECTED_SESSION_ID],
+      ],
+    });
+
+    await expect(outcome).rejects.toMatchObject({ code: PRIMARY_CHANGED_RUN_CODE });
+    const call = mockSetTaskSessionsForTask.mock.calls.at(-1);
+    expect(call?.[1]).toEqual([
+      expect.objectContaining({ id: PRIMARY_SESSION_ID }),
+      expect.objectContaining({ id: SELECTED_SESSION_ID }),
+      livePartial,
+    ]);
+    expect(call?.[3]).toEqual(new Set([PRIMARY_SESSION_ID, SELECTED_SESSION_ID]));
   });
 
   it("hydrates an uncached replacement primary before retry", async () => {

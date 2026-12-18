@@ -156,6 +156,8 @@ export type GroupedRenderOptions = {
 
 export type ProcessedMessagesOptions = {
   initialPromptPreview?: unknown;
+  /** Whether the raw task description may supply the legacy synthetic row. */
+  taskDescriptionEligible?: boolean;
   historyInitialized?: boolean;
   hasOlderMessages?: boolean;
   isPassthrough?: boolean;
@@ -513,11 +515,16 @@ function useVisibleMessages(
 export function shouldShowTaskDescriptionFallback(
   taskDescription: string | null,
   visibleMessages: Message[],
-  options: Pick<ProcessedMessagesOptions, "historyInitialized" | "hasOlderMessages"> = {},
+  options: Pick<
+    ProcessedMessagesOptions,
+    "historyInitialized" | "hasOlderMessages" | "taskDescriptionEligible"
+  > = {},
   hasInitialPreview = false,
 ): boolean {
+  const rawDescriptionEligible =
+    Boolean(taskDescription) && options.taskDescriptionEligible !== false;
   return (
-    (Boolean(taskDescription) || hasInitialPreview) &&
+    (rawDescriptionEligible || hasInitialPreview) &&
     options.historyInitialized === true &&
     options.hasOlderMessages === false &&
     !visibleMessages.some((message) => message.author_type === "user")
@@ -610,6 +617,7 @@ export function useProcessedMessages(
     taskId,
     resolvedSessionId,
     options.initialPromptPreview,
+    options.taskDescriptionEligible,
     taskDescription,
     visibleMessages,
     options.historyInitialized,
