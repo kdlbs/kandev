@@ -1,7 +1,7 @@
 const prIndex = /^<!-- kandev-prs:v1:([A-Za-z0-9+/=]+) -->$/m;
-const prLink = /\(\[#(\d+)\]\(https:\/\/github\.com\/kdlbs\/kandev\/pull\/\1\)\)/;
+const prLink = /\(\[#(\d+)\]\(https:\/\/github\.com\/kdlbs\/kandev\/pull\/\1\)\)$/;
 const releaseLink =
-  / \[Release\]\(https:\/\/github\.com\/kdlbs\/kandev\/releases\/tag\/v\d+\.\d+\.\d+\)(?= \(\[#)/;
+  / \[Release\]\(https:\/\/github\.com\/kdlbs\/kandev\/releases\/tag\/v\d+\.\d+(?:\.\d+)?\)(?= \(\[#)/;
 const credit = / by @([A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?)$/;
 
 function formatEntries(markdown, authors = new Map()) {
@@ -9,8 +9,9 @@ function formatEntries(markdown, authors = new Map()) {
     const author = credit.exec(line)?.[1] ?? authors.get(prLink.exec(line)?.[1]);
     const text = line.replace(releaseLink, "");
     if (!author) return text;
-    const label = author.replace(/([\[\]])/g, "\\$1");
-    return `${text.replace(credit, "")} by [@${label}](https://github.com/${encodeURIComponent(author)})`;
+    const label = author.replace("[bot]", "\\[bot\\]");
+    const profile = author.endsWith("[bot]") ? `apps/${author.slice(0, -5)}` : author;
+    return `${text.replace(credit, "")} by [@${label}](https://github.com/${profile})`;
   });
 }
 
@@ -19,7 +20,7 @@ function readAuthors(body) {
   const authors = new Map();
   if (!index) return authors;
   for (const row of Buffer.from(index, "base64").toString("utf8").split("\n")) {
-    const number = prLink.exec(row)?.[1];
+    const number = prLink.exec(row.replace(credit, ""))?.[1];
     const author = credit.exec(row)?.[1];
     if (number && author) authors.set(number, author);
   }

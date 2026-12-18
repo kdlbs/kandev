@@ -984,11 +984,13 @@ GitHub has the complete in-app PR review path. A linked PR detail panel shows ch
 ### Add an optional changelog entry
 
 Open **Changelog** in the selected GitHub PR. On a phone, open **Review** first.
-Write one line of up to 280 characters. Tell readers what they can now do and
-where to do it. For example, “You can now use Kandev in French by choosing
-Français in Settings > General > Appearance.” Use **Warning** for an advisory,
-such as a possible slowdown.
-Use **Breaking change** when an update breaks compatibility.
+Write one line of up to 280 characters. For a new feature, tell readers what
+they can now do and where to do it. For example, “You can now use Kandev in
+French by choosing Français in Settings > General > Appearance.”
+
+Use **Warning** to explain a risk, such as a possible slowdown. Use
+**Breaking change** to explain what stops working and what users must do.
+Include any security risks, data loss, or limits on who can use the feature.
 
 You can add a public GitHub-hosted screenshot or GIF with alternative text.
 Use a commit-pinned raw image URL or a GitHub attachment URL. **Save to PR**

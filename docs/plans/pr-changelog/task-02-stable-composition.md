@@ -52,6 +52,11 @@ have GitHub profile links and that entries keep their PR links. Generating
 in-app notes from the published v0.109.0 section linked all 12 authors and
 removed the repeated release links.
 
+Review fixtures cover titles with several PR links, legacy release tags,
+bot links, and different PR and commit authors. The release composer checks
+the squash SHA before assigning credit. The in-app commit list uses the
+last PR link to look up that credit.
+
 From the repository root, run `node --test scripts/release/pr-changelog.test.mjs
 scripts/release/user-changelog.test.mjs scripts/release/pr-changelog-consumers.test.mjs
 plugin-registry/*.test.mjs` with `git-cliff` and `gpg` on `PATH`. The release

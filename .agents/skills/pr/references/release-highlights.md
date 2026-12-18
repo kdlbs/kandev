@@ -10,8 +10,9 @@ Every merged PR is indexed automatically. No skip file is needed.
 1. Before opening the PR, write one short sentence in plain English
    (up to 280 characters). Speak directly to the reader. For a new capability,
    explain what they can now do and where to find it. For a fix, explain what
-   now works and when it matters. Avoid implementation details and title
-   repetition.
+   now works and when it matters. For warnings, explain the risk. For
+   breaking changes, state what stops working and how to adapt. Include
+   relevant security risks, data loss and eligibility limits.
 2. Once GitHub assigns a number, verify the base repository, head repository,
    branch and current head SHA. When a highlight is warranted and the branch
    is writable, add `.changelog/pr-<number>.json` on that same branch. For example:
