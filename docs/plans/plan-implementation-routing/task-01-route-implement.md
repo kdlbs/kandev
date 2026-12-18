@@ -96,6 +96,7 @@ See the [combined preview](plan.md#ascii-ui-preview).
     "apps/web/hooks/domains/kanban/use-workflow-step-metadata-demand.test.tsx",
     "apps/web/hooks/domains/kanban/use-implement-fresh.test.ts",
     "apps/web/components/task/task-plan-panel-header.test.tsx",
+    "apps/web/components/task/task-plan-panel.snapshot.test.tsx",
     "apps/web/e2e/tests/task/plan-implementation-helpers.ts",
     "apps/web/e2e/tests/task/plan-toolbar-implement.spec.ts",
     "apps/web/e2e/tests/task/mobile-plan-toolbar-implement.spec.ts",
@@ -282,6 +283,15 @@ lookup now ignores placeholder and failed snapshots. All 169 web tests,
 six desktop and five phone cases passed again. The phone run was interrupted
 after three cases and rerun in full with `--no-build`. Reviewed the new captures
 for both viewports. No visual or interaction changes were needed.
+
+The first frontend CI shard then exposed four Plan editor snapshot failures.
+The WebSocket mock now supplies the hook the panel uses for step metadata.
+The same four failures reproduced locally before that fixture change. Reran
+the focused Vitest command above with
+`components/task/task-plan-panel.{snapshot,save-ack,refresh}.test.tsx` added.
+All 91 cases passed, as did web type checking and changed-file lint.
+The browser captures remain applicable because this correction only changed
+the test fixture and documentation.
 
 ```json
 [
@@ -665,6 +675,199 @@ for both viewports. No visual or interaction changes were needed.
       "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-aa2d2-ains-disabled-after-refresh-mobile-chrome/direct.png": "1b71b0ba7c30c779eb36833828e052c39ab05644971b3ea432f2c429442f9fad"
     },
     "resolution": "Rejected partial workflow snapshots and repeated the affected verification."
+  },
+  {
+    "id": "step-resolution",
+    "attempt": 3,
+    "revision": "aecf34e88828b9f4aba5a5b285e56ec1fb86c12e",
+    "digest": "fdc018bb1579d568bee9dc52e6fff9fc2766e29c52ec2081ab867c6697195a0c",
+    "observed": "A step-created event left a nonempty placeholder. Approval used the complete metadata and moved once after retry.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/red2.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt": "2fa57e13ea9ed885581803134acf6ad3b6a5bb4b1f98efd8ea195c0b0886fa35",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/red2.txt": "c4397f53d35c044a6942d3684639c0a7b1bad6d6d8aa68f47b8ce93b610368db",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt": "69a162f3f82643a216c457ffc1c474647b569e035c8fb6b598b47dc2a3d1ce67"
+    },
+    "resolution": "Updated only the snapshot test transport. Reran the nine focused suites and retained browser evidence for unchanged production and E2E inputs."
+  },
+  {
+    "id": "save-race",
+    "attempt": 3,
+    "revision": "aecf34e88828b9f4aba5a5b285e56ec1fb86c12e",
+    "digest": "fdc018bb1579d568bee9dc52e6fff9fc2766e29c52ec2081ab867c6697195a0c",
+    "observed": "A rejected save, destination change, session switch or unmount prevented dispatch. A successful save produced one move and a marker for the initiating session.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapred.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt": "2fa57e13ea9ed885581803134acf6ad3b6a5bb4b1f98efd8ea195c0b0886fa35",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt": "69a162f3f82643a216c457ffc1c474647b569e035c8fb6b598b47dc2a3d1ce67",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapred.txt": "bc4ef238dacd30807eb61a70a29db881c32056e8a3556f19b826af34c58a8e96"
+    },
+    "resolution": "Updated only the snapshot test transport. Reran the nine focused suites and retained browser evidence for unchanged production and E2E inputs."
+  },
+  {
+    "id": "handoff",
+    "attempt": 3,
+    "revision": "aecf34e88828b9f4aba5a5b285e56ec1fb86c12e",
+    "digest": "fdc018bb1579d568bee9dc52e6fff9fc2766e29c52ec2081ab867c6697195a0c",
+    "observed": "One accepted move per task, one destination reply and one session. The stored step, saved plan edits, initiating session marker and disabled panel action survived reload. No extra instruction was sent. Chat retained its draft.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-a0da5--to-Implementation-via-chat-chromium/reload.png",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-f8b78--to-Implementation-via-chat-mobile-chrome/reload.png",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt"
+    ],
+    "review": {
+      "desktop/panel": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-9d20a-to-Implementation-via-panel-chromium/panel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Enter on the header action saved the edit without a second command.",
+        "visual_verdict": "pass",
+        "visual": "The violet action sits beside download and history with the edited line visible below."
+      },
+      "desktop/chat": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-a0da5--to-Implementation-via-chat-chromium/chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The composer action advanced the task while keeping the typed draft.",
+        "visual_verdict": "pass",
+        "visual": "The draft and primary action fit in the composer without overlapping Send."
+      },
+      "desktop/reload": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-9d20a-to-Implementation-via-panel-chromium/reload.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The stepper confirmed Implementation and the panel prevented a repeat send.",
+        "visual_verdict": "pass",
+        "visual": "The active step and destination reply are visible alongside the saved plan."
+      },
+      "phone/panel": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-b9bec-to-Implementation-via-panel-mobile-chrome/panel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A tap in Plan initiated the same save and move.",
+        "visual_verdict": "pass",
+        "visual": "The split button fits on one line beside the download and history icons."
+      },
+      "phone/chat": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-f8b78--to-Implementation-via-chat-mobile-chrome/chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The Plan row allowed approval without leaving chat or sending the draft.",
+        "visual_verdict": "pass",
+        "visual": "The Plan chip and Implement control fit side by side above the draft."
+      },
+      "phone/reload": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-b9bec-to-Implementation-via-panel-mobile-chrome/reload.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The workflow badge confirmed the step before reopening the saved plan.",
+        "visual_verdict": "pass",
+        "visual": "The edited text remains readable below the disabled toolbar control."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt": "2fa57e13ea9ed885581803134acf6ad3b6a5bb4b1f98efd8ea195c0b0886fa35",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new.txt": "7660604928c4c64b06d3fe7f8d2f947e48e4a5e21bd50f144e45b76fccb0de54",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-a0da5--to-Implementation-via-chat-chromium/reload.png": "0a3ea4424e63f35203776b5d64b2482a76c05ba7dbbad4dc4f20d7a51acdcf92",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new.txt": "3ceac825dc3f277b16769cdfc2092b97bbaf784d918cbdb59f5221ec945888b0",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-f8b78--to-Implementation-via-chat-mobile-chrome/reload.png": "d65f80d9ec8f289a15a23bcb499a07e4f2bfe1caaadc9a8f5f1b539a189ef1fd",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-9d20a-to-Implementation-via-panel-chromium/panel.png": "3a73fb1db43d5839c7dacdcf2d974b2a6740bba20f09fb32ea9a167e412973b0",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-a0da5--to-Implementation-via-chat-chromium/chat.png": "3787b581a075429b8899ae01c5bfbd7a88de17239dce8a5914e57cb376772c60",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-9d20a-to-Implementation-via-panel-chromium/reload.png": "13e84d75d5ec15ec643a0757322233cc017abe0c4e5bb20852c41577d30bb88c",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-b9bec-to-Implementation-via-panel-mobile-chrome/panel.png": "f470038825495a4abf557486d815de198c76c0043fe24dbe131bc6f2e120e030",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-f8b78--to-Implementation-via-chat-mobile-chrome/chat.png": "89a5990c407abfce71a30284399c9544a3aac0e3d7969e6c5c65a1b32af34c1c",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-b9bec-to-Implementation-via-panel-mobile-chrome/reload.png": "e5e78b72a1660e2e3e13fd7187cd7516ddc76f144efd79ba6263e8b4941d2af0",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt": "69a162f3f82643a216c457ffc1c474647b569e035c8fb6b598b47dc2a3d1ce67"
+    },
+    "resolution": "Updated only the snapshot test transport. Reran the nine focused suites and retained browser evidence for unchanged production and E2E inputs."
+  },
+  {
+    "id": "retry",
+    "attempt": 3,
+    "revision": "aecf34e88828b9f4aba5a5b285e56ec1fb86c12e",
+    "digest": "fdc018bb1579d568bee9dc52e6fff9fc2766e29c52ec2081ab867c6697195a0c",
+    "observed": "The first POST received a controlled WIP refusal. The task stayed on Plan with its edit and no marker. One retry reached Implementation.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt"
+    ],
+    "review": {
+      "desktop/refusal": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-9d20a-to-Implementation-via-panel-chromium/refusal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The error identified the WIP limit and Enter retried from the same panel.",
+        "visual_verdict": "pass",
+        "visual": "The lower-left toast leaves the plan and retry button visible."
+      },
+      "phone/refusal": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-b9bec-to-Implementation-via-panel-mobile-chrome/refusal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The refusal left the existing action available for a second tap.",
+        "visual_verdict": "pass",
+        "visual": "The error fits at the bottom, clear of the plan text and toolbar."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt": "2fa57e13ea9ed885581803134acf6ad3b6a5bb4b1f98efd8ea195c0b0886fa35",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new.txt": "7660604928c4c64b06d3fe7f8d2f947e48e4a5e21bd50f144e45b76fccb0de54",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new.txt": "3ceac825dc3f277b16769cdfc2092b97bbaf784d918cbdb59f5221ec945888b0",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-9d20a-to-Implementation-via-panel-chromium/refusal.png": "ee06beb47ea937fc29f25e3d58d3188edc5526ce6cb38d9d248390792c6fd008",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-b9bec-to-Implementation-via-panel-mobile-chrome/refusal.png": "60209543590fdd3e5a4b5f288cd47b619ded42b066d9c5902571749003ad173e",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt": "69a162f3f82643a216c457ffc1c474647b569e035c8fb6b598b47dc2a3d1ce67"
+    },
+    "resolution": "Updated only the snapshot test transport. Reran the nine focused suites and retained browser evidence for unchanged production and E2E inputs."
+  },
+  {
+    "id": "compatibility",
+    "attempt": 3,
+    "revision": "aecf34e88828b9f4aba5a5b285e56ec1fb86c12e",
+    "digest": "fdc018bb1579d568bee9dc52e6fff9fc2766e29c52ec2081ab867c6697195a0c",
+    "observed": "Direct delivery remained available with no eligible successor. Existing agent launch, upload and draft checks passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/adjacent.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new.txt",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt"
+    ],
+    "review": {
+      "desktop/direct": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-5c76e-tays-disabled-after-refresh-chromium/direct.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The current session received a single implementation message.",
+        "visual_verdict": "pass",
+        "visual": "The message and disabled toolbar action are visible in adjacent panes."
+      },
+      "phone/direct": {
+        "capture": "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-aa2d2-ains-disabled-after-refresh-mobile-chrome/direct.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reopening Plan showed the sent state without an extra confirmation.",
+        "visual_verdict": "pass",
+        "visual": "The plan and disabled split button fit the phone width."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/unit2.txt": "2fa57e13ea9ed885581803134acf6ad3b6a5bb4b1f98efd8ea195c0b0886fa35",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/adjacent.txt": "19fcb3b10441c7442573c96838ff94a46470f584edbe5bec02180f44dc476603",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new.txt": "7660604928c4c64b06d3fe7f8d2f947e48e4a5e21bd50f144e45b76fccb0de54",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new.txt": "3ceac825dc3f277b16769cdfc2092b97bbaf784d918cbdb59f5221ec945888b0",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/chromium-new/task-plan-toolbar-implemen-5c76e-tays-disabled-after-refresh-chromium/direct.png": "29104b39bec1b3e5dbc26d1c831b6b6bfc1a9b22e4b466df725e30496fd0a90e",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/mobile-chrome-new/task-mobile-plan-toolbar-i-aa2d2-ains-disabled-after-refresh-mobile-chrome/direct.png": "1b71b0ba7c30c779eb36833828e052c39ab05644971b3ea432f2c429442f9fad",
+      "~/.cache/kdev-control/runs/implement-c3d09b78/delivery/snapgreen.txt": "69a162f3f82643a216c457ffc1c474647b569e035c8fb6b598b47dc2a3d1ce67"
+    },
+    "resolution": "Updated only the snapshot test transport. Reran the nine focused suites and retained browser evidence for unchanged production and E2E inputs."
   }
 ]
 ```
