@@ -3735,5 +3735,14 @@
   "envPanelNoEnvironment": "このセッションにはまだ環境がありません。次回の起動では現在の設定が使われます。",
   "envPanelChatFreshnessNotice": "エージェントには新しい環境が必要です。再開すると古い値が残ることがあります。環境を置き換えると未コミットの作業が失われる可能性があります。",
   "envPanelChatFreshnessUnverified": "エージェントに新しい環境が必要な可能性があります。前回の警告を確認できませんでした。環境を置き換えると未コミットの作業が失われる可能性があります。",
-  "envPanelViewEnvironment": "環境を表示"
+  "envPanelViewEnvironment": "環境を表示",
+  "toolActionEdit": "編集",
+  "toolActionWrite": "書き込み",
+  "toolActionSearch": "検索",
+  "toolSearchQuery": "「{{query}}」を検索",
+  "toolFindGlob": "{{glob}} を検索",
+  "toolSearchIn": "内",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "詳細は利用できません",
+  "toolFileOpen": "開く"
 }

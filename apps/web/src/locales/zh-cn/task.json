@@ -3735,5 +3735,14 @@
   "envPanelNoEnvironment": "此会话尚未配置环境。下次启动时将使用当前设置。",
   "envPanelChatFreshnessNotice": "智能体需要一个新环境。恢复会话后可能仍保留旧值；替换环境可能会丢失未提交的工作。",
   "envPanelChatFreshnessUnverified": "智能体可能需要一个新环境。无法验证上次的提醒。替换环境可能会丢失未提交的工作。",
-  "envPanelViewEnvironment": "查看环境"
+  "envPanelViewEnvironment": "查看环境",
+  "toolActionEdit": "编辑",
+  "toolActionWrite": "写入",
+  "toolActionSearch": "搜索",
+  "toolSearchQuery": "搜索“{{query}}”",
+  "toolFindGlob": "查找 {{glob}}",
+  "toolSearchIn": "在",
+  "toolGlobFilter": "（{{glob}}）",
+  "toolFileDetailsUnavailable": "详情不可用",
+  "toolFileOpen": "打开"
 }

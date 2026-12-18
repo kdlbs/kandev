@@ -75,6 +75,9 @@ type NormalizedPayload struct {
 	// It stays internal because persistence should contain the canonical tool
 	// name, input, and result rather than transport-specific metadata.
 	mcpTool bool
+	// toolName is transient provider tool identity used for later enrichment
+	// when an update frame omits the programmatic name. It is never persisted.
+	toolName string
 }
 
 // --- Getters for NormalizedPayload ---
@@ -95,6 +98,21 @@ func (p *NormalizedPayload) ContextCompaction() *ContextCompactionPayload {
 	return p.contextCompaction
 }
 func (p *NormalizedPayload) IsMCPTool() bool { return p != nil && p.mcpTool }
+
+// ToolName returns the transient provider programmatic tool name for a payload.
+func (p *NormalizedPayload) ToolName() string {
+	if p == nil {
+		return ""
+	}
+	return p.toolName
+}
+
+// SetToolName records the provider programmatic tool name without serializing it.
+func (p *NormalizedPayload) SetToolName(name string) {
+	if p != nil {
+		p.toolName = name
+	}
+}
 
 // Snapshot returns a detached copy of the normalized payload. A snapshot owns
 // every pointer, slice, and JSON-compatible value reachable from the payload so
@@ -120,6 +138,7 @@ func (p *NormalizedPayload) Snapshot() *NormalizedPayload {
 		backgroundWork:    cloneBackgroundWorkPayload(p.backgroundWork),
 		monitor:           cloneMonitorPayload(p.monitor),
 		mcpTool:           p.mcpTool,
+		toolName:          p.toolName,
 	}
 }
 
@@ -140,8 +159,14 @@ func cloneModifyFilePayload(src *ModifyFilePayload) *ModifyFilePayload {
 		return nil
 	}
 	clone := *src
-	clone.Mutations = append([]FileMutation(nil), src.Mutations...)
+	clone.Mutations = cloneFileMutations(src.Mutations)
+	clone.replacementInputs = cloneReplacementInputState(src.replacementInputs)
 	return &clone
+}
+
+// CloneModifyFilePayload returns a detached copy of a modify-file payload.
+func CloneModifyFilePayload(src *ModifyFilePayload) *ModifyFilePayload {
+	return cloneModifyFilePayload(src)
 }
 
 func cloneShellExecPayload(src *ShellExecPayload) *ShellExecPayload {
@@ -416,12 +441,22 @@ type ReadFilePayload struct {
 	Offset   int             `json:"offset,omitempty"`
 	Limit    int             `json:"limit,omitempty"`
 	Output   *ReadFileOutput `json:"output,omitempty"`
+
+	pendingStartLine int
+	pendingEndLine   int
 }
 
 // ModifyFilePayload contains normalized data for file modification operations.
 type ModifyFilePayload struct {
 	FilePath  string         `json:"file_path"`
 	Mutations []FileMutation `json:"mutations"`
+	// Omitted reports that ambiguous or over-limit details were left out of
+	// the actionable entries.
+	Omitted bool `json:"omitted,omitempty"`
+	// Error retains the provider error text for a failed attempt.
+	Error string `json:"error,omitempty"`
+
+	replacementInputs map[string]replacementInputState
 }
 
 // MutationType describes the type of file mutation.
@@ -438,6 +473,7 @@ const (
 // FileMutation represents a single change to a file.
 type FileMutation struct {
 	Type       MutationType `json:"type"`
+	FilePath   string       `json:"file_path,omitempty"`   // explicit source path for multi-file entries
 	Content    string       `json:"content,omitempty"`     // for create/replace
 	OldContent string       `json:"old_content,omitempty"` // for patch
 	NewContent string       `json:"new_content,omitempty"` // for patch
@@ -445,6 +481,16 @@ type FileMutation struct {
 	NewPath    string       `json:"new_path,omitempty"`    // for rename
 	StartLine  int          `json:"start_line,omitempty"`
 	EndLine    int          `json:"end_line,omitempty"`
+	// Additions/Deletions/LineCount are optional verified totals. Pointers keep
+	// genuine zero totals distinct from unknown values.
+	Additions *int `json:"additions,omitempty"`
+	Deletions *int `json:"deletions,omitempty"`
+	LineCount *int `json:"line_count,omitempty"`
+
+	// diffQuality and totalsWithheld are transient merge provenance and are
+	// never persisted.
+	diffQuality    DiffQuality
+	totalsWithheld bool
 }
 
 // ShellExecPayload contains normalized data for shell command execution.
@@ -488,6 +534,11 @@ type CodeSearchPayload struct {
 	Path    string            `json:"path,omitempty"`
 	Glob    string            `json:"glob,omitempty"`
 	Output  *CodeSearchOutput `json:"output,omitempty"`
+
+	searchTool    string
+	queryFromHint bool
+	pathFromHint  bool
+	globFromHint  bool
 }
 
 // HttpRequestPayload contains normalized data for HTTP request operations.

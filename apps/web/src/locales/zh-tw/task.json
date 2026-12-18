@@ -3735,5 +3735,14 @@
   "envPanelNoEnvironment": "此工作階段尚未設定環境。下次啟動時將使用目前設定。",
   "envPanelChatFreshnessNotice": "代理程式需要一個新環境。恢復工作階段後可能仍保留舊值；替換環境可能會丟失未提交的工作。",
   "envPanelChatFreshnessUnverified": "代理程式可能需要一個新環境。無法驗證上次的提醒。替換環境可能會丟失未提交的工作。",
-  "envPanelViewEnvironment": "檢視環境"
+  "envPanelViewEnvironment": "檢視環境",
+  "toolActionEdit": "編輯",
+  "toolActionWrite": "寫入",
+  "toolActionSearch": "搜尋",
+  "toolSearchQuery": "搜尋「{{query}}」",
+  "toolFindGlob": "尋找 {{glob}}",
+  "toolSearchIn": "在",
+  "toolGlobFilter": "（{{glob}}）",
+  "toolFileDetailsUnavailable": "詳情無法使用",
+  "toolFileOpen": "開啟"
 }
