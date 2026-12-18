@@ -68,7 +68,6 @@ type RetryTokenizer = {
   effects: MathTokenizerEffects;
   nok: TokenizerState;
   openingOffset: number;
-  closingOffset?: number;
   bracketDepth: number;
   followingParenDepth: number;
   afterNumericBracketGroup: boolean;
@@ -79,6 +78,9 @@ type RetryTokenizer = {
   markdownLinkEndOffset?: number;
   markdownLinkDestinationEndOffset?: number;
   markdownLinkHasOuterProseClose?: boolean;
+  markdownLinkDestinationHasUnmatchedClosingBracket?: boolean;
+  openingRunLength: number;
+  closingRunLength: number;
   proseParenthesisDepth: number;
   mathTextConstruct: MarkdownTextConstruct;
 };
@@ -319,6 +321,7 @@ function isMathCloserBeforeLinkEnd(retry: RetryTokenizer, offset: number): boole
     retry.proseParenthesisDepth > 0 &&
     !retry.markdownLinkHasOuterProseClose &&
     retry.markdownLinkDestinationEndOffset === offset + 1 &&
+    retry.markdownLinkDestinationHasUnmatchedClosingBracket === true &&
     retry.followingParenDepth > 0 &&
     retry.recentCharacters.endsWith("]")
   );
@@ -356,6 +359,21 @@ function isRightFlankingDelimiterRun(
   );
 }
 
+function isProseLabelColonOpener(
+  marker: string | undefined,
+  beforeMarker: string | undefined,
+  afterDollar: string | undefined,
+): boolean {
+  if (marker !== ":" || beforeMarker === undefined || afterDollar === undefined) return false;
+  if (!/[\p{L}\p{N}]/u.test(beforeMarker)) return false;
+  return (
+    !isWhitespaceCharacter(afterDollar) &&
+    (!isPunctuationOrSymbol(afterDollar) ||
+      afterDollar === "\\" ||
+      openingPunctuationCharacter.test(afterDollar))
+  );
+}
+
 function isSimpleInlineOpener(
   marker: string | undefined,
   beforeMarker: string | undefined,
@@ -364,6 +382,7 @@ function isSimpleInlineOpener(
   if (marker === "`" || (marker !== undefined && openingPunctuationCharacter.test(marker))) {
     return true;
   }
+  if (isProseLabelColonOpener(marker, beforeMarker, afterDollar)) return true;
 
   return (
     (marker === "'" || marker === '"') && isLeftFlankingDelimiterRun(beforeMarker, afterDollar)
@@ -397,6 +416,63 @@ function endsAtInlineOpener(raw: string, nextCode: number | null): boolean {
   return isDelimiterRunOpener(beforeDollar, marker, afterDollar);
 }
 
+function continueGuardedMath(
+  state: TokenizerState,
+  retry: RetryTokenizer,
+  code: number,
+  offset: number,
+): TokenizerState | undefined {
+  if (returnsToMarkdown(retry, code, offset)) return retry.nok(code);
+
+  const nextRetry = advanceRetryPosition(retry, code);
+  const startsNumericBracket = isNumericBracketOpener(retry.numericBracketPrefix, code);
+  if (startsNumericBracket) {
+    let markdownLinkEndOffset: number | undefined;
+    let markdownLinkDestinationEndOffset: number | undefined;
+    let markdownLinkHasOuterProseClose = false;
+    let markdownLinkDestinationHasUnmatchedClosingBracket = false;
+    const linkProbe = numericBracketLinkProbe(
+      retry.context,
+      retry.proseParenthesisDepth,
+      retry.mathTextConstruct,
+      (endOffset, destinationEndOffset, hasOuterProseClose, hasUnmatchedClosingBracket) => {
+        markdownLinkEndOffset = endOffset;
+        markdownLinkDestinationEndOffset = destinationEndOffset;
+        markdownLinkHasOuterProseClose = hasOuterProseClose;
+        markdownLinkDestinationHasUnmatchedClosingBracket = hasUnmatchedClosingBracket;
+      },
+    );
+    if (linkProbe) {
+      return retry.effects.check(
+        [linkProbe],
+        (nextCode) =>
+          guardRetryState(state(nextCode), {
+            ...nextRetry,
+            markdownLinkEndOffset,
+            markdownLinkDestinationEndOffset,
+            markdownLinkHasOuterProseClose,
+            markdownLinkDestinationHasUnmatchedClosingBracket,
+          }),
+        (nextCode) => guardRetryState(state(nextCode), nextRetry),
+      )(code);
+    }
+  }
+
+  // Keep configured Markdown constructs out of numeric TeX bracket and parenthesis groups.
+  if (!isInsideNumericGroup(retry, nextRetry)) {
+    const constructs = configuredTextConstructs(retry.context, code);
+    if (constructs.length > 0) {
+      return retry.effects.check(
+        constructs,
+        (nextCode) => retry.nok(nextCode),
+        (nextCode) => guardRetryState(state(nextCode), nextRetry),
+      )(code);
+    }
+  }
+
+  return guardRetryState(state(code), nextRetry);
+}
+
 function guardRetryState(
   state: TokenizerState | undefined,
   retry: RetryTokenizer,
@@ -407,67 +483,30 @@ function guardRetryState(
     if (code === null) return state(code);
 
     const offset = retry.context.now().offset;
-    if (retry.closingOffset !== undefined && offset > retry.closingOffset) {
-      return state(code);
+    if (code === 36 && offset === retry.openingOffset + retry.openingRunLength) {
+      return guardRetryState(state(code), {
+        ...retry,
+        openingRunLength: retry.openingRunLength + 1,
+      });
     }
 
-    if (code === 36 && offset === retry.openingOffset) {
-      return guardRetryState(state(code), retry);
-    }
-
-    if (returnsToMarkdown(retry, code, offset)) return retry.nok(code);
-
-    const isClosingDollar = code === 36 && offset > retry.openingOffset;
-    if (isClosingDollar) {
-      const next = state(code);
-      return guardRetryState(next, { ...retry, closingOffset: offset });
-    }
-
-    const nextRetry = advanceRetryPosition(retry, code);
-
-    const startsNumericBracket = isNumericBracketOpener(retry.numericBracketPrefix, code);
-    if (startsNumericBracket) {
-      let markdownLinkEndOffset: number | undefined;
-      let markdownLinkDestinationEndOffset: number | undefined;
-      let markdownLinkHasOuterProseClose = false;
-      const linkProbe = numericBracketLinkProbe(
-        retry.context,
-        retry.proseParenthesisDepth,
-        retry.mathTextConstruct,
-        (endOffset, destinationEndOffset, hasOuterProseClose) => {
-          markdownLinkEndOffset = endOffset;
-          markdownLinkDestinationEndOffset = destinationEndOffset;
-          markdownLinkHasOuterProseClose = hasOuterProseClose;
-        },
-      );
-      if (linkProbe) {
-        return retry.effects.check(
-          [linkProbe],
-          (code) =>
-            guardRetryState(state(code), {
-              ...nextRetry,
-              markdownLinkEndOffset,
-              markdownLinkDestinationEndOffset,
-              markdownLinkHasOuterProseClose,
-            }),
-          (code) => guardRetryState(state(code), nextRetry),
-        )(code);
+    if (retry.closingRunLength > 0) {
+      if (code === 36) {
+        return guardRetryState(state(code), {
+          ...retry,
+          closingRunLength: retry.closingRunLength + 1,
+        });
       }
+      if (retry.closingRunLength === retry.openingRunLength) return state(code);
+      return continueGuardedMath(state, { ...retry, closingRunLength: 0 }, code, offset);
     }
 
-    // Keep configured Markdown constructs out of numeric TeX bracket and parenthesis groups.
-    if (!isInsideNumericGroup(retry, nextRetry)) {
-      const constructs = configuredTextConstructs(retry.context, code);
-      if (constructs.length > 0) {
-        return retry.effects.check(
-          constructs,
-          (code) => retry.nok(code),
-          (code) => guardRetryState(state(code), nextRetry),
-        )(code);
-      }
+    if (code === 36 && offset > retry.openingOffset) {
+      if (returnsToMarkdown(retry, code, offset)) return retry.nok(code);
+      return guardRetryState(state(code), { ...retry, closingRunLength: 1 });
     }
 
-    return guardRetryState(state(code), nextRetry);
+    return continueGuardedMath(state, retry, code, offset);
   };
 }
 
@@ -522,6 +561,8 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       effects: effects as MathTokenizerEffects,
       nok,
       openingOffset,
+      openingRunLength: 0,
+      closingRunLength: 0,
       bracketDepth: 0,
       followingParenDepth: 0,
       afterNumericBracketGroup: false,

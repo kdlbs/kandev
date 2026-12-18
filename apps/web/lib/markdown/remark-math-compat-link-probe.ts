@@ -79,6 +79,7 @@ export function configuredTextConstructs(
       construct.name !== "attention" &&
       construct.name !== "characterEscape" &&
       construct.name !== "emailAutolink" &&
+      construct.name !== "labelEnd" &&
       (!construct.previous || construct.previous.call(context, context.previous)),
   );
 }
@@ -226,7 +227,7 @@ function registeredTextConstruct(
   return constructs.find((construct) => construct.name === name);
 }
 
-function resourceDestinationEndOffset(events: MathTokenizerContext["events"]): number | undefined {
+function resourceDestinationToken(events: MathTokenizerContext["events"]): MathToken | undefined {
   let resourceStart = -1;
   for (let index = events.length - 1; index >= 0; index--) {
     const [kind, token] = events[index];
@@ -238,9 +239,27 @@ function resourceDestinationEndOffset(events: MathTokenizerContext["events"]): n
 
   for (let index = events.length - 1; index > resourceStart; index--) {
     const [kind, token] = events[index];
-    if (kind === "exit" && token.type === "resourceDestination") return token.end.offset;
+    if (kind === "exit" && token.type === "resourceDestination") return token;
   }
   return undefined;
+}
+
+function hasUnmatchedClosingBracket(source: string): boolean {
+  let depth = 0;
+  let escaped = false;
+  for (const character of source) {
+    if (escaped) {
+      escaped = false;
+    } else if (character === "\\") {
+      escaped = true;
+    } else if (character === "[") {
+      depth++;
+    } else if (character === "]") {
+      depth--;
+      if (depth < 0) return true;
+    }
+  }
+  return false;
 }
 
 export function numericBracketLinkProbe(
@@ -251,6 +270,7 @@ export function numericBracketLinkProbe(
     endOffset: number,
     destinationEndOffset: number | undefined,
     hasOuterProseClose: boolean,
+    destinationHasUnmatchedClosingBracket: boolean,
   ) => void,
 ): MarkdownTextConstruct | undefined {
   const labelStart = registeredTextConstruct(context, 91, "labelStartLink");
@@ -269,9 +289,17 @@ export function numericBracketLinkProbe(
       let labelText: MathToken | undefined;
       const linkEnd: TokenizerState = (code) => {
         const endOffset = this.now().offset;
-        const destinationEndOffset = resourceDestinationEndOffset(this.events);
+        const destination = resourceDestinationToken(this.events);
+        const destinationEndOffset = destination?.end.offset;
+        const destinationHasUnmatchedClosingBracket =
+          destination !== undefined && hasUnmatchedClosingBracket(this.sliceSerialize(destination));
         const finish = (nextCode: TokenizerCode, hasOuterProseClose: boolean) => {
-          setLinkEnd(endOffset, destinationEndOffset, hasOuterProseClose);
+          setLinkEnd(
+            endOffset,
+            destinationEndOffset,
+            hasOuterProseClose,
+            destinationHasUnmatchedClosingBracket,
+          );
           return ok(nextCode);
         };
 

@@ -141,4 +141,22 @@ export const parenthesizedLinkBoundaryCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [],
   },
+  {
+    name: "a bracketed-dollar link destination inside an unclosed prose group",
+    source: `Compare ($100 and $200 ${bracketDollarPriceLink}.`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [bracketDollarPriceLink],
+    linkUrls: [bracketDollarDestination],
+  },
+  {
+    name: "a bracketed-dollar link destination inside a closed prose group",
+    source: `Compare ($100 and $200 ${bracketDollarPriceLink}).`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [bracketDollarPriceLink],
+    linkUrls: [bracketDollarDestination],
+  },
 ];

@@ -397,3 +397,23 @@ Typecheck, lint, formatting, specification, public-document, and implementation
 package checks pass. Work Order Results attempt 21 records the proof, hashes,
 and inspected desktop and phone captures. No acceptance criterion is replaced.
 Independent Review remains open for the same reviewer.
+
+## PR delivery review correction
+
+The PR #6000 review found four bounded parser regressions after the initial
+delivery commit: a formula immediately after a colon prose label could be
+consumed by a retried price, an apparent link destination inside an unclosed
+prose group could lose its link, a mismatched dollar run disabled later
+boundary checks and swallowed a display formula and code span, and a speculative
+`labelEnd` probe could balance an outer link label. The shared tokenizer now
+tracks opening and closing dollar run lengths, treats a prose-label colon as an
+opener boundary when formula content follows, requires an unmatched closing
+bracket in the link-probe destination before allowing a math close, and excludes
+`labelEnd` from generic construct probes. Parser and shared-renderer cases cover
+all four regressions plus punctuation and closed-group controls. The focused
+suite passes 213 tests; typecheck, full lint, Prettier, specification checks,
+desktop Chromium, and Pixel 5 browser-emulation checks pass with fresh captures.
+The minor repeated-price scan note remains accepted because work stays bounded
+by paragraph length. No acceptance criterion is replaced. The parser behavior
+changed materially, so independent review approval for the previous candidate is
+stale and the corrected inputs require renewed approval before delivery.

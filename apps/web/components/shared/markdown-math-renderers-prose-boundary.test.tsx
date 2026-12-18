@@ -65,4 +65,45 @@ describe("decoded prose boundaries after currency", () => {
       expect(paragraph.querySelector("a")).toBeNull();
     }
   });
+
+  it("preserves prose labels, links, display money, and code labels around currency", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "That leaves **$123.45**, or about **$67/day**. Formula:$E = mc^2$.",
+          "Compare ($100 and $200 [pricing](/reports/[latest]$).",
+          "Compare ($100 and $200 [pricing](/reports/[latest]$)).",
+          "Cost: $100 and $200. Display $$x$$. Read `V=$HOME`.",
+          "[Cost $1 and $2, and $2x]$](/pricing)",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+
+    const colonParagraph = paragraphs[0];
+    expect(
+      Array.from(colonParagraph.querySelectorAll("strong"), (node) => node.textContent),
+    ).toEqual(["$123.45", "$67/day"]);
+    expect(colonParagraph.querySelectorAll(".katex")).toHaveLength(1);
+    expect(colonParagraph.querySelector(texAnnotationSelector)?.textContent).toBe("E = mc^2");
+
+    for (const paragraph of paragraphs.slice(1, 3)) {
+      expect(paragraph.querySelector(`a[href="${bracketDollarLinkHref}"]`)?.textContent).toBe(
+        "pricing",
+      );
+      expect(paragraph.querySelectorAll(".katex")).toHaveLength(0);
+    }
+
+    const displayMoneyParagraph = paragraphs[3];
+    expect(displayMoneyParagraph.querySelector("code")?.textContent).toBe("V=$HOME");
+    expect(displayMoneyParagraph.querySelectorAll(".katex")).toHaveLength(1);
+    expect(displayMoneyParagraph.querySelector(texAnnotationSelector)?.textContent).toBe("x");
+
+    const formulaLink = paragraphs[4].querySelector('a[href="/pricing"]');
+    expect(formulaLink?.textContent).toContain("Cost $1 and $2, and");
+    expect(formulaLink?.querySelector(texAnnotationSelector)?.textContent).toBe("2x]");
+  });
 });
