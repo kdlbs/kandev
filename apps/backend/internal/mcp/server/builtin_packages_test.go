@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
+	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -84,6 +85,37 @@ func TestBuiltinPackageRouteIsolation(t *testing.T) {
 	require.Equal(t, "show_rich_output_kandev", reply.Result.Tools[0].Name)
 	denied := builtinPackageRequest(t, router, "/mcp/packages/walkthroughs", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	require.Equal(t, 404, denied.Code)
+}
+
+func TestRefreshCatalogNotifiesEachSelectedRegistryWithoutReplacingIt(t *testing.T) {
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	t.Cleanup(backend.Close)
+	s := NewWithProfile(backend, "session", "task", 10005, log, "", false,
+		packageTestProfile(mcpprofile.PackageCore, mcpprofile.PackageDiagnostics))
+	t.Cleanup(func() { require.NoError(t, s.Close(context.Background())) })
+
+	coreSession := &providerRefreshTestSession{id: "refresh-core", notifications: make(chan mcplib.JSONRPCNotification, 4)}
+	packageSession := &providerRefreshTestSession{id: "refresh-diagnostics", notifications: make(chan mcplib.JSONRPCNotification, 4)}
+	require.NoError(t, s.mcpServer.RegisterSession(context.Background(), coreSession))
+	diagnostics := s.builtinPackages[mcpprofile.PackageDiagnostics]
+	require.NotNil(t, diagnostics)
+	require.NoError(t, diagnostics.registry.RegisterSession(context.Background(), packageSession))
+	coreRegistry, packageRegistry := s.mcpServer, diagnostics.registry
+
+	s.RefreshCatalog()
+
+	require.Same(t, coreRegistry, s.mcpServer)
+	require.Same(t, packageRegistry, diagnostics.registry)
+	require.Len(t, s.builtinPackages, 1, "refresh must preserve the selected package set")
+	for _, session := range []*providerRefreshTestSession{coreSession, packageSession} {
+		select {
+		case notification := <-session.notifications:
+			require.Equal(t, mcplib.MethodNotificationToolsListChanged, notification.Method)
+		default:
+			t.Fatalf("session %q did not receive tools/list_changed", session.id)
+		}
+	}
 }
 
 // @covers AC-AGENTS-BUILTIN-MCP-002.5

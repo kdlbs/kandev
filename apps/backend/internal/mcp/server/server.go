@@ -1036,6 +1036,19 @@ func (s *Server) Profile() mcpprofile.Context {
 	return mcpprofile.Normalize(s.profile)
 }
 
+// RefreshCatalog notifies clients that the current tool catalogs changed.
+func (s *Server) RefreshCatalog() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.mcpServer == nil {
+		return
+	}
+	s.mcpServer.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	for _, packageServer := range s.builtinPackages {
+		packageServer.registry.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	}
+}
+
 // SetProfile replaces the complete profile and rebuilds the tool registry in
 // one atomic operation. This is the preferred runtime update seam. Legacy
 // SetMode and SetProviders remain available for older agentctl callers.

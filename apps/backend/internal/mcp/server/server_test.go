@@ -909,6 +909,40 @@ drained:
 	}
 }
 
+func TestServerRefreshCatalogNotifiesInitializedSessionOnce(t *testing.T) {
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	defer backend.Close()
+
+	s := New(backend, "test-session", "test-task", 10005, log, "", false, ModeTask, []string{"github"})
+	session := &providerRefreshTestSession{
+		id:            "initialized-refresh-catalog",
+		notifications: make(chan mcplib.JSONRPCNotification, 128),
+	}
+	require.NoError(t, s.mcpServer.RegisterSession(context.Background(), session))
+
+	// A reconnect re-emits the same catalog; the notification is the
+	// recovery signal for an opencode client holding a stale empty view.
+	before := len(getRegisteredToolNames(s))
+	s.RefreshCatalog()
+	after := len(getRegisteredToolNames(s))
+
+	require.Equal(t, before, after, "refresh must not change the registered catalog")
+	var notifications []mcplib.JSONRPCNotification
+	for {
+		select {
+		case notification := <-session.notifications:
+			notifications = append(notifications, notification)
+		default:
+			goto drained
+		}
+	}
+
+drained:
+	require.Len(t, notifications, 1, "a refresh must emit one tools/list_changed notification")
+	require.Equal(t, mcplib.MethodNotificationToolsListChanged, notifications[0].Method)
+}
+
 func TestServerSetProvidersAndModeSkipNormalizedNoOps(t *testing.T) {
 	log := newTestLogger(t)
 	backend := NewChannelBackendClient(log)

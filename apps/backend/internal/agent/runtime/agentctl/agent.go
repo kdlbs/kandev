@@ -841,11 +841,17 @@ func (c *Client) StreamUpdatesFromWithOwner(
 		onConnected(attempt.ownerID)
 	}
 
-	// writeMessage uses the shared stream write mutex for thread-safe writes
+	// writeMessage uses the shared stream write mutex for thread-safe writes.
+	// A write on a closed connection surfaces a closed-network-connection
+	// error: make it obvious which stream went away instead of letting
+	// callers misread it as an application error.
 	writeMessage := func(data []byte) error {
 		c.streamWriteMu.Lock()
 		defer c.streamWriteMu.Unlock()
-		return conn.WriteMessage(websocket.TextMessage, data)
+		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
+			return fmt.Errorf("agent stream connection is closed: %w", err)
+		}
+		return nil
 	}
 
 	go func() {
