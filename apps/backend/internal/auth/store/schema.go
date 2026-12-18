@@ -31,6 +31,7 @@ func (s *Store) initSchema() error {
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
 			token_sha256 TEXT NOT NULL UNIQUE,
+			credential_provenance TEXT NOT NULL DEFAULT 'legacy',
 			created_at %s NOT NULL,
 			expires_at %s NOT NULL,
 			last_seen_at %s NOT NULL,
@@ -94,6 +95,9 @@ func (s *Store) initSchema() error {
 	}
 	if err := s.migrateInlineExternalAgentGrants(); err != nil {
 		return fmt.Errorf("auth external grant migration: %w", err)
+	}
+	if err := s.migrateSSOSchema(); err != nil {
+		return fmt.Errorf("auth SSO schema migration: %w", err)
 	}
 	return nil
 }

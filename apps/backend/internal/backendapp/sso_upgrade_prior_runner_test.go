@@ -1,8 +1,11 @@
 package backendapp
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -36,7 +39,7 @@ func TestSSOPriorUpgradeBaselineRunner(t *testing.T) {
 		target.seed(t, cell)
 	}
 	harness := &ssoUpgradeHarness{}
-	runtime, err := harness.boot(t.Context(), ssoUpgradeBuild{Name: "prior", Revision: ssoUpgradePriorRevision}, target, cell)
+	runtime, err := harness.boot(t.Context(), ssoUpgradeBuild{Name: "prior", Revision: ssoUpgradeSelectedPriorRevision()}, target, cell)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, runtime.close()) }()
 	if request.Action == "seed-snapshot" && request.Mode.Auth {
@@ -44,6 +47,40 @@ func TestSSOPriorUpgradeBaselineRunner(t *testing.T) {
 	}
 	if request.Action == "snapshot" || request.Action == "seed-snapshot" {
 		return
+	}
+	if request.Action == "hold-writer" {
+		require.Equal(t, "postgres", request.Engine)
+		connection, err := runtime.pool.Writer().Connx(t.Context())
+		require.NoError(t, err)
+		defer func() { require.NoError(t, connection.Close()) }()
+		result, err := connection.ExecContext(t.Context(),
+			`UPDATE recovery_writer_sentinel SET value = 'prior-backend-write' WHERE id = 1`)
+		require.NoError(t, err)
+		rows, err := result.RowsAffected()
+		require.NoError(t, err)
+		require.EqualValues(t, 1, rows)
+		var backendPID int
+		require.NoError(t, connection.GetContext(t.Context(), &backendPID, `SELECT pg_backend_pid()`))
+		_, err = fmt.Fprintf(os.Stdout, "PRIOR_BACKEND_READY %d\n", backendPID)
+		require.NoError(t, err)
+		reader := bufio.NewReader(os.Stdin)
+		for {
+			line, err := reader.ReadString('\n')
+			require.NoError(t, err)
+			switch strings.TrimSpace(line) {
+			case "PING":
+				var observedPID int
+				var value string
+				require.NoError(t, connection.QueryRowxContext(t.Context(),
+					`SELECT pg_backend_pid(), value FROM recovery_writer_sentinel WHERE id = 1`).Scan(&observedPID, &value))
+				_, err = fmt.Fprintf(os.Stdout, "PRIOR_BACKEND_PING %d %s\n", observedPID, value)
+				require.NoError(t, err)
+			case "STOP":
+				return
+			default:
+				t.Fatalf("unknown pinned-backend command %q", strings.TrimSpace(line))
+			}
+		}
 	}
 	require.Equal(t, "probe", request.Action)
 	probes := runtime.probes(t, cell)

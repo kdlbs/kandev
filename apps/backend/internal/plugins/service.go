@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/mcp/plugintools"
@@ -232,10 +233,14 @@ type Service struct {
 	// wires it (only when the auth service exists); a nil bridge means the SSO
 	// login directive is rejected.
 	authLogin AuthLoginBridge
+	// ssoControlGuard checks persisted local authority before shared plugin
+	// configuration can change during active SSO.
+	ssoControlGuard func(context.Context, authn.Identity) (bool, bool, error)
 
 	// Only the private exchange tests supply a current approval. An attempt
 	// cannot establish its own authority, and production leaves this nil.
-	currentSSOV2Binding func() (SSOV2Binding, bool)
+	currentSSOV2Binding      func() (SSOV2Binding, bool)
+	currentSSOV2BindingCheck func(context.Context, SSOV2Binding) bool
 
 	// kandevVersion is the currently running kandev build version, used to
 	// enforce a package's manifest.min_kandev_version at Install (see
@@ -808,6 +813,18 @@ func (s *Service) SetAuthLoginBridge(b AuthLoginBridge) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.authLogin = b
+}
+
+func (s *Service) SetSSOControlGuard(guard func(context.Context, authn.Identity) (bool, bool, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ssoControlGuard = guard
+}
+
+func (s *Service) ssoControlAuthorityGuard() func(context.Context, authn.Identity) (bool, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ssoControlGuard
 }
 
 // authLoginBridge returns the wired SSO login bridge, or nil when auth is not

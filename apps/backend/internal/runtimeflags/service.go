@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/org"
 )
 
@@ -17,6 +18,8 @@ var (
 	ErrCoordinatorLevelKey     = errors.New("coordinator flags are managed as one level; use PUT /api/v1/runtime-flags/coordinator-level")
 	ErrInvalidCoordinatorLevel = errors.New("invalid coordinator level")
 	ErrBatchStoreUnsupported   = errors.New("runtime flag store does not support atomic override batches")
+	ErrSSOControlDenied        = errors.New("runtime flag change requires independent local SSO authority")
+	ErrSSOControlUnavailable   = errors.New("SSO authority check unavailable")
 )
 
 type Options struct {
@@ -27,8 +30,9 @@ type Options struct {
 }
 
 type Service struct {
-	store Store
-	opts  Options
+	store           Store
+	opts            Options
+	ssoControlGuard func(context.Context, authn.Identity) (bool, bool, error)
 }
 
 func NewService(store Store, opts Options) *Service {
@@ -36,6 +40,10 @@ func NewService(store Store, opts Options) *Service {
 		opts.IsExplicitEnv = func(string) bool { return false }
 	}
 	return &Service{store: store, opts: opts}
+}
+
+func (s *Service) SetSSOControlGuard(guard func(context.Context, authn.Identity) (bool, bool, error)) {
+	s.ssoControlGuard = guard
 }
 
 func (s *Service) ListStates(ctx context.Context) ([]RuntimeFlagState, error) {
@@ -104,6 +112,16 @@ func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]R
 	if isCoordinatorFlagKey(key) {
 		return nil, CoordinatorLevelState{}, ErrCoordinatorLevelKey
 	}
+	if isAuthBoundaryRuntimeFlag(key) && s.ssoControlGuard != nil {
+		identity, _ := authn.IdentityFromContext(ctx)
+		active, allowed, err := s.ssoControlGuard(ctx, identity)
+		if err != nil {
+			return nil, CoordinatorLevelState{}, errors.Join(ErrSSOControlUnavailable, err)
+		}
+		if active && !allowed {
+			return nil, CoordinatorLevelState{}, ErrSSOControlDenied
+		}
+	}
 	if s.isEnvLocked(def) {
 		return nil, CoordinatorLevelState{}, ErrEnvLocked
 	}
@@ -114,6 +132,10 @@ func (s *Service) SetOverride(ctx context.Context, key string, value *bool) ([]R
 		return nil, CoordinatorLevelState{}, err
 	}
 	return s.Snapshot(ctx)
+}
+
+func isAuthBoundaryRuntimeFlag(key string) bool {
+	return key == "features.auth" || key == "features.multiTenancy"
 }
 
 // SetCoordinatorLevel writes the canonical compatibility prefix for one

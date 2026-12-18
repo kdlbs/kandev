@@ -33,6 +33,7 @@ import (
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/hostnames"
+	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 )
@@ -79,6 +80,12 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	users.GET("", h.listUsers)
 	users.POST("", h.createUser)
 	users.PATCH("/:id", h.updateUser)
+
+	router.GET("/api/v1/sso/:binding/start", h.ssoStart)
+	router.POST("/api/v1/sso/:binding/connect", h.ssoConnect)
+	router.GET("/api/v1/sso/:binding/callback", h.ssoCallback)
+	router.GET("/api/v1/sso/admin/bindings", authn.RequireRealIdentity(), h.ssoControlBindings)
+	router.PUT("/api/v1/sso/admin/bindings/:binding/policy", authn.RequireRealIdentity(), h.updateSSOPolicy)
 }
 
 type credentialsRequest struct {
@@ -108,12 +115,19 @@ func (h *Handlers) login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
-	user, token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent(), c.ClientIP())
+	browserCookieName := h.svc.SSOBrowserCookieNameForRequest(c.Request)
+	browserSecret, _ := c.Cookie(browserCookieName)
+	user, token, browserSecret, generation, err := h.svc.LoginWithBrowser(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent(), c.ClientIP(), browserSecret)
 	if err != nil {
 		h.writeAuthError(c, err)
 		return
 	}
-	setSessionCookie(c, h.svc.CookieNameForRequest(c.Request), token, h.svc.SessionTTL())
+	cookieName := h.svc.CookieNameForRequest(c.Request)
+	if h.svc.SSOMode() == store.SSOModeActive {
+		cookieName = h.svc.SessionCookieNameForGeneration(c.Request, generation)
+		setSSOBrowserCookie(c, browserCookieName, browserSecret, h.svc.SessionTTL())
+	}
+	setSessionCookie(c, cookieName, token, h.svc.SessionTTL())
 	c.JSON(http.StatusOK, gin.H{"user": user})
 }
 
@@ -123,8 +137,16 @@ func (h *Handlers) login(c *gin.Context) {
 // session cookie (see spec: no proactive legacy scrubbing).
 func (h *Handlers) logout(c *gin.Context) {
 	identity, ok := authn.FromGin(c)
+	browserCookieName := h.svc.SSOBrowserCookieNameForRequest(c.Request)
+	browserSecret, _ := c.Cookie(browserCookieName)
+	cookieName := h.svc.CookieNameForRequest(c.Request)
+	if h.svc.SSOMode() == store.SSOModeActive && browserSecret != "" {
+		if generationName, err := h.svc.SessionCookieNameForBrowser(c.Request.Context(), c.Request, browserSecret); err == nil {
+			cookieName = generationName
+		}
+	}
 	if ok && identity.SessionID != "" {
-		if err := h.svc.Logout(c.Request.Context(), identity.SessionID, identity.UserID); err != nil {
+		if err := h.svc.LogoutWithBrowser(c.Request.Context(), identity.SessionID, identity.UserID, browserSecret); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "logout failed"})
 			return
 		}
@@ -135,7 +157,10 @@ func (h *Handlers) logout(c *gin.Context) {
 	// inert legacy jar — expiring it would log the other instance out (see
 	// docs/specs/auth/requirements/fix-multi-instance-cookie-isolation.md: the upgraded
 	// instance does not proactively delete the legacy cookie).
-	clearSessionCookie(c, h.svc.CookieNameForRequest(c.Request))
+	clearSessionCookie(c, cookieName)
+	if h.svc.SSOMode() == store.SSOModeActive {
+		clearSSOBrowserCookie(c, browserCookieName)
+	}
 	c.Status(http.StatusNoContent)
 }
 

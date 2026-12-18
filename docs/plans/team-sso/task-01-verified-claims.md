@@ -233,6 +233,8 @@ Attempt 3 covers the review corrections to PR #5950. The independent probes and 
 
 Attempt 4 rechecks the contract and upgrade after integrating the theme manifest changes from main. The PR adds an explicit test decision that theme packages cannot declare the native auth contract.
 
+The shared-input proof was reopened after order 02 changed hashed contract files. Current attempt 7 below revalidates claims, incomplete results, and the complete #5931 compatibility matrix against digest `2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c` and candidate `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty`. All prior attempts, including the earlier timeout and unchanged office/routines fixture failure, remain preserved.
+
 ```json
 [
   {
@@ -561,6 +563,214 @@ Attempt 4 rechecks the contract and upgrade after integrating the theme manifest
       "~/.cache/kdev-control/runs/pr5950-fixup/report.json": "a33d85b343e5db675a116083d72d468fffaed08862d622eb42c4485c3a4608db"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "claims",
+    "attempt": 5,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "fb01a5e0f5d682262d5f04d9be04e30f10402fd89087abe42dde397325b44465",
+    "observed": "The refreshed Plugin SDK race tests and the plugin contract, manifest, package digest, runtime and fixture race suites passed. TestSSOV2Contract confirmed that only the approved v2 fixture returned validated facts, incomplete and malformed claims failed closed, and v1 compatibility remained intact. No skips.",
+    "commands": [
+      "make -C pluginsdk test GOFLAGS='-toolexec=/usr/local/libexec/kandev-go-lock -trimpath -p=1 -parallel=1'",
+      "(cd apps/backend && go test -p 1 -parallel 1 -trimpath -race -tags fts5 -count=1 ./internal/plugins ./internal/plugins/manifest ./internal/plugins/pkgtar ./internal/plugins/runtime ./cmd/plugin-fixture)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-sdk-ZbBhKU/pluginsdk.log",
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-contract-11WxKm/contract.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-sdk-ZbBhKU/pluginsdk.log": "53a6fb9d4f63145a5bdf999e86723398935ed1e0f020ae3f8238a955c40ad5af",
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-contract-11WxKm/contract.log": "535829fb42140a657b12c1b96addd087fd6c2e5c68b78af6c5a0b9941481b097"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated the shared order 01 inputs against the current candidate source and recorded fresh passing proof for this scenario."
+  },
+  {
+    "id": "incomplete",
+    "attempt": 5,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "fb01a5e0f5d682262d5f04d9be04e30f10402fd89087abe42dde397325b44465",
+    "observed": "The refreshed TestSSOV2Contract incomplete-claims vectors passed under the race detector. Complete empty and non-empty group sets remained distinguishable; invalid, missing, oversized or partial results failed closed with zero facts. No skips.",
+    "commands": [
+      "(cd apps/backend && go test -p 1 -parallel 1 -trimpath -race -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-contract-11WxKm/contract.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-contract-11WxKm/contract.log": "535829fb42140a657b12c1b96addd087fd6c2e5c68b78af6c5a0b9941481b097"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated the shared order 01 inputs against the current candidate source and recorded fresh passing proof for this scenario."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 5,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "fb01a5e0f5d682262d5f04d9be04e30f10402fd89087abe42dde397325b44465",
+    "observed": "The refreshed populated compatibility matrix passed all ten SQLite and PostgreSQL cells with zero skips against the pinned #5931 predecessor a56c3eea74571fd69b15190db39f349849bee6da. The report includes both engine versions and the restart, unsupported opt-in, interruption, retry and matched prior-build restore checkpoints; baseline compatibility probes matched.",
+    "commands": [
+      "(cd apps/backend && KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5931 source> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p 1 -parallel 1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)",
+      "ten-cell report and transcript assertion for the pinned predecessor, all checkpoints, zero skips and baseline matches"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/prior-source.tar"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/upgrade-01.jsonl": "7d5917cb59131b3151e83d75d83b4dd875c1b083828068aff98aace477f14a3d",
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/upgrade-01.json": "21ec41c4f740ca89fc0dab62d3eb124da34743ba34465f326d973388c425a7e0",
+      "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/prior-source.tar": "0e18b0900d985af744289fd1ce4c571df8fc37db5a5bb0d2daf2523305b301e6"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated the shared order 01 inputs against the current candidate source and recorded fresh passing proof for this scenario."
+  },
+  {
+    "id": "claims",
+    "attempt": 6,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "33ec74e9b68f390e868802acd6ff6c8da525fee067d5cff061be4bbd77b7dc7e",
+    "observed": "The current candidate's Plugin SDK checks, plugin contract, manifest, package digest, runtime and fixture race suites passed. TestSSOV2Contract and legacy-public-default reported 147 passing test events, including the complete approved v2 contract and v1 compatibility vectors, with zero skips or failures.",
+    "commands": [
+      "make -C pluginsdk test GOFLAGS='-trimpath -p=1 -parallel=1 -toolexec=/usr/local/libexec/kandev-go-lock'",
+      "(cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 ./internal/plugins ./internal/plugins/manifest ./internal/plugins/pkgtar ./internal/plugins/runtime ./cmd/plugin-fixture)",
+      "(cd apps/backend && go test -race -json -count=1 -parallel=1 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/pluginsdk.log",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/contract.log",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/pluginsdk.log": "a381b81fb86733e604f2b11c5f59f6107a46d72954ff079f0eb9a229a32809f4",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/contract.log": "3f8280a1550269c8bc969ccaf9bef12b0311e6a323bdbcde9591a3fed22832b9",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl": "b9e9185efb50c57a0880ec8d2788f24ce22801d59bb877d083d3d34e87db613b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the shared order 01 contract and package proof against the current candidate; earlier attempts remain preserved."
+  },
+  {
+    "id": "incomplete",
+    "attempt": 6,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "33ec74e9b68f390e868802acd6ff6c8da525fee067d5cff061be4bbd77b7dc7e",
+    "observed": "The current race JSON transcript contains all 147 TestSSOV2Contract and legacy-default events with no skips or failures. Complete-empty and populated groups passed; incomplete, malformed, oversized and changed-approval results failed closed with zero identity facts.",
+    "commands": [
+      "(cd apps/backend && go test -race -json -count=1 -parallel=1 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl": "b9e9185efb50c57a0880ec8d2788f24ce22801d59bb877d083d3d34e87db613b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed current incomplete-claims proof; earlier attempts remain preserved."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 6,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "33ec74e9b68f390e868802acd6ff6c8da525fee067d5cff061be4bbd77b7dc7e",
+    "observed": "The pinned #5931 prior source a56c3eea74571fd69b15190db39f349849bee6da passed all ten SQLite and PostgreSQL cells on the current candidate, with eleven expected JSON pass events and zero skips. Engine versions were SQLite 3.51.1 and PostgreSQL 16.16. Restart, unsupported opt-in, data/access probes, and matched prior restore matched baseline. The explicit pre-commit fault cells verified the version-zero sentinel and rollback left all additive SSO tables absent; retries created the reviewed schema and legacy mode once without changing original sessions or access.",
+    "commands": [
+      "(cd apps/backend && KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5931 source> KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT=<attempt-6 prior-binary dir> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)",
+      "ten-cell report and transcript assertion for the pinned predecessor, all checkpoints, zero skips, baseline access probes, exact additive schema, and explicit pre-commit rollback"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/prior-source.tar"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/upgrade-01.jsonl": "f7b7bb019f09cca457b781b256ee6b75a81a270c3b0237850810daa701ab3170",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/upgrade-01.json": "1fcc4925081043c8e09e79e2036aee583f1b63b8e5607c428be32fa5728abc3e",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/prior-source.tar": "0e18b0900d985af744289fd1ce4c571df8fc37db5a5bb0d2daf2523305b301e6"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated shared compatibility inputs against the current candidate and restored order 01 to done after the complete matrix passed."
+  },
+  {
+    "id": "claims",
+    "attempt": 7,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c",
+    "observed": "The current candidate Plugin SDK tests, private verified-claims contract, package/manifest/runtime and fixture race suites passed. TestSSOV2Contract and the legacy-public-default control produced 147 passing JSON test events with zero skips or failures. The pinned source-to-candidate input manifest covers all 48 declared order 01 inputs.",
+    "commands": [
+      "make -C pluginsdk test",
+      "(cd apps/backend && go test -race -json -count=1 -parallel=1 -p=1 -trimpath -tags fts5 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins)",
+      "(cd apps/backend && go test -race -json -count=1 -parallel=1 -p=1 -trimpath -tags fts5 ./internal/plugins/manifest ./internal/plugins/pkgtar ./internal/plugins/runtime ./cmd/plugin-fixture)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/pluginsdk.stdout.log",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/private-contract.stdout.log",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/packaging-fixture.stdout.log",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/candidate-files.sha256",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/summary.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/pluginsdk.stdout.log": "e0372bcfee831dc8faa92e665e76fcf9508458c5b61437941f3f4ca89797035d",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/private-contract.stdout.log": "9f369598b786c52121ea27880c51277c91d4c92958173312361f85eb1e274505",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/packaging-fixture.stdout.log": "e29cf5dc09b32ec62b2657f1ee20b34452f748dadbc0ec1ac99b157d5b47e087",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl": "b9e9185efb50c57a0880ec8d2788f24ce22801d59bb877d083d3d34e87db613b",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/candidate-files.sha256": "3c9ea92aa9022c0be240752940b2e3e1592d92363fec04e720ddf63e95fe4f9e",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/summary.txt": "dc2cbc6f79d313196b28b0ec6a0b1949ded79c16857aa05e0cf05621cd1ca9d0"
+    },
+    "verdict": "pass",
+    "resolution": "Reopened order 01 after order 02 changed shared contract inputs. This attempt uses the current source digest and candidate revision; previous attempts and their limitations remain recorded."
+  },
+  {
+    "id": "incomplete",
+    "attempt": 7,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c",
+    "observed": "The current race JSON transcript records 147 passing contract/default test events with no skips or failures. Complete empty and populated groups, exact duplicate handling, malformed or partial claims, oversize boundaries, transport failures and approval revision changes remained fail-closed with zero identity facts.",
+    "commands": [
+      "(cd apps/backend && go test -race -json -count=1 -parallel=1 -p=1 -trimpath -tags fts5 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/private-contract.stdout.log",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/summary.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/private-contract.stdout.log": "9f369598b786c52121ea27880c51277c91d4c92958173312361f85eb1e274505",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl": "b9e9185efb50c57a0880ec8d2788f24ce22801d59bb877d083d3d34e87db613b",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/summary.txt": "07f51819bd185cf184990160ae5b7b2f79c8f5b4fe00ac6e39d9ad1d9ac5b202"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the current complete/partial/negative contract vectors and legacy public-default control; earlier results are retained."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 7,
+    "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
+    "digest": "2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c",
+    "observed": "The pinned #5931 prior source a56c3eea74571fd69b15190db39f349849bee6da passed all ten cells on SQLite 3.51.1 and PostgreSQL 16.16 using the current candidate. The JSON transcript contains eleven test pass events and zero skips/failures. All baseline, upgrade, restart, unsupported-opt-in, pre-commit interruption/retry, post-commit/pre-version-ack retry and matched prior-restore checkpoints are present; the two injected pre-commit interruptions are recorded separately. Candidate revision and prior source are pinned in the report.",
+    "commands": [
+      "KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5931 source> KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT=<task-owned prior-binary directory> KANDEV_SSO_UPGRADE_REPORT=<attempt report> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
+      "Validate report and JSON action events: ten named cells, eleven test passes, zero skips/failures, all named checkpoints and original baseline probes."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/summary.txt",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/prior-source.txt",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/preflight-pg16.txt",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/candidate-files.sha256"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/upgrade-01.jsonl": "b843f3b160e9ae28332d64def9ce1bdb4a9accc560b3e229d852b47c5410da33",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/upgrade-01.json": "76b1e0c1d6e6fbf90168b9f618cebaa64f130e4768bc9354f5e7fa8ebd6ebc36",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/summary.txt": "01bbf1d1cd31c6e97f47c02710547e93787ab936f3ae709de1889adf7a2b79af",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/prior-source.txt": "6ced2ea0dddf6ff61a56ac001ddf6604782a36fb85786cd4169f72f8dc8ed491",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-refreshed/preflight-pg16.txt": "fc2bba60209a1a6e9a1bc033e8c437b0b55751edb97f8b5a311af2daa2731905",
+      "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/candidate-files.sha256": "3c9ea92aa9022c0be240752940b2e3e1592d92363fec04e720ddf63e95fe4f9e"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated every shared order 01 input against the current candidate and pinned #5931 baseline. All ten cells and applicable checkpoints pass without skips."
   }
 ]
 ```

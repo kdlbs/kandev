@@ -134,7 +134,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 ## Work orders
 
 - [x] [Task 01: Negotiate verified claims](task-01-verified-claims.md)
-- [ ] [Task 02: Enforce admission, linking and recovery](task-02-account-lifecycle.md)
+- [x] [Task 02: Enforce admission, linking and recovery](task-02-account-lifecycle.md)
 - [ ] [Task 03: Preserve independent membership sources](task-03-unit-sources.md)
 - [ ] [Task 04: Reconcile each successful login atomically](task-04-refresh.md)
 - [ ] [Task 05: Configure and inspect team access](task-05-access-ui.md)
@@ -143,7 +143,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Verification results
 
-Order 01 passed the SDK race tests, focused plugin checks and all ten SQLite and PostgreSQL upgrade cases on 2026-12-16. [Task 01](task-01-verified-claims.md#results) records the approval and restart rechecks, prior-build comparison, recovery timing limitation and incomplete full backend run. Orders 02–07 remain pending.
+Order 01 shared-input revalidation is complete at the current candidate digest; all ten #5931 compatibility cells passed. Order 02 implementation is complete and handed to independent Review with refreshed SQLite/PostgreSQL lifecycle, PostgreSQL 16/18 recovery, and ten-cell #5950 compatibility evidence. Review remains open. Orders 03–07 remain pending.
 
 ## Risks
 

@@ -60,6 +60,15 @@ func (s *Store) GetLocalIdentity(ctx context.Context, userID string) (*LoginIden
 	return &identity, err
 }
 
+func GetLocalIdentityInTransaction(ctx context.Context, tx *sqlx.Tx, userID string) (*LoginIdentity, error) {
+	var identity LoginIdentity
+	err := tx.GetContext(ctx, &identity, tx.Rebind(`SELECT * FROM auth_identities WHERE user_id = ? AND provider = ?`), userID, ProviderLocal)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &identity, err
+}
+
 // GetIdentityByProviderSubject returns the identity for an external provider's
 // subject claim (an OIDC issuer / SAML entity as provider, the IdP subject as
 // subject). ErrNotFound when no row matches. The (provider, subject) pair is
@@ -94,6 +103,22 @@ func (s *Store) UpdatePasswordHash(ctx context.Context, userID, passwordHash str
 	return nil
 }
 
+func UpdatePasswordHashInTransaction(ctx context.Context, tx *sqlx.Tx, userID, passwordHash string) error {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_identities SET password_hash = ?, updated_at = ?
+		WHERE user_id = ? AND provider = ?`), passwordHash, time.Now().UTC(), userID, ProviderLocal)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // DeleteIdentity removes one persisted login identity by its stable ID.
 func (s *Store) DeleteIdentity(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_identities WHERE id = ?`), id)
@@ -120,10 +145,14 @@ func (s *Store) CreateSession(ctx context.Context, session *Session) error {
 	if session.ID == "" {
 		session.ID = uuid.New().String()
 	}
+	if session.CredentialProvenance == "" {
+		session.CredentialProvenance = CredentialProvenanceLegacy
+	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO auth_sessions (id, user_id, token_sha256, created_at, expires_at, last_seen_at, user_agent, ip)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`), session.ID, session.UserID, session.TokenHash, session.CreatedAt, session.ExpiresAt, session.LastSeenAt, session.UserAgent, session.IP)
+		INSERT INTO auth_sessions (id, user_id, token_sha256, sso_browser_sha256, sso_generation, credential_provenance, created_at, expires_at, last_seen_at, user_agent, ip)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), session.ID, session.UserID, session.TokenHash, session.SSOBrowserSHA256, session.SSOGeneration, session.CredentialProvenance,
+		session.CreatedAt, session.ExpiresAt, session.LastSeenAt, session.UserAgent, session.IP)
 	return err
 }
 

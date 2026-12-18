@@ -1,0 +1,16 @@
+{
+  "fixture_revision": "upgrade-02-predecessor-1",
+  "source_revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713",
+  "basis": "The order 01 prior schema inputs were checked against the pinned #5950 build; order 01 added no database schema, so these populated SQL baselines remain valid for order 02.",
+  "engines": {
+    "sqlite": {
+      "fixture": "../upgrade-01/prior-sqlite.sql",
+      "sha256": "6c2606a998f18be8b3d65cfc47c1fcfee0773bc0709169084b75a349f4b0263a"
+    },
+    "postgres": {
+      "fixture": "../upgrade-01/prior-postgres.sql",
+      "sha256": "0bbffc00237b88139608266b448d4036fd8f7e6a46fabc83a94726767e792114",
+      "dumped_with": "PostgreSQL 17.12"
+    }
+  }
+}

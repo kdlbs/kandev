@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
 )
 
@@ -87,6 +88,26 @@ func TestServiceOverrideWinsOverProfileDefault(t *testing.T) {
 	}
 	if !office.RequiresRestartToApply {
 		t.Fatal("RequiresRestartToApply = false, want true")
+	}
+}
+
+func TestServiceSetOverrideRequiresLocalSSOAuthorityForAuthBoundaries(t *testing.T) {
+	store := &memoryStore{values: map[string]bool{"features.auth": true, "features.multiTenancy": false}}
+	svc := NewService(store, Options{})
+	svc.SetSSOControlGuard(func(context.Context, authn.Identity) (bool, bool, error) {
+		return true, false, nil
+	})
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{
+		UserID: "mapped-admin", Role: authn.RoleAdmin, MappedOrgAdmin: true,
+	})
+	for _, key := range []string{"features.auth", "features.multiTenancy"} {
+		value := false
+		if _, _, err := svc.SetOverride(ctx, key, &value); err != ErrSSOControlDenied {
+			t.Errorf("SetOverride(%q) = %v, want ErrSSOControlDenied", key, err)
+		}
+	}
+	if !store.values["features.auth"] || store.values["features.multiTenancy"] {
+		t.Fatalf("denied auth-boundary override changed persisted state: %v", store.values)
 	}
 }
 

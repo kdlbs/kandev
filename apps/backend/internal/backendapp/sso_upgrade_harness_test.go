@@ -29,19 +29,56 @@ import (
 )
 
 const (
-	ssoUpgradePriorRevision   = "a56c3eea74571fd69b15190db39f349849bee6da"
-	ssoUpgradeFixtureRevision = "upgrade-01-prior-1"
-	ssoUpgradeSQLiteFixture   = "testdata/team-sso/upgrade-01/prior-sqlite.sql"
-	ssoUpgradePostgresFixture = "testdata/team-sso/upgrade-01/prior-postgres.sql"
-	ssoUpgradeManifestFixture = "testdata/team-sso/upgrade-01/manifest.json"
-	ssoUpgradeSeedPassword    = "correct-horse-battery"
-	ssoUpgradePriorSourceEnv  = "KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+	ssoUpgradePriorRevision          = "a56c3eea74571fd69b15190db39f349849bee6da"
+	ssoUpgradeFixtureRevision        = "upgrade-01-prior-1"
+	ssoUpgradeOrderEnv               = "KANDEV_SSO_UPGRADE_ORDER"
+	ssoUpgradeSQLiteFixture          = "testdata/team-sso/upgrade-01/prior-sqlite.sql"
+	ssoUpgradePostgresFixture        = "testdata/team-sso/upgrade-01/prior-postgres.sql"
+	ssoUpgradeManifestFixture        = "testdata/team-sso/upgrade-01/manifest.json"
+	ssoUpgradeOrder02ManifestFixture = "testdata/team-sso/upgrade-02/manifest.json"
+	ssoUpgradeSeedPassword           = "correct-horse-battery"
+	ssoUpgradePriorSourceEnv         = "KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+	ssoUpgradePriorBinaryOutputEnv   = "KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT"
 )
 
 var ssoUpgradePriorSourceDigests = map[string]string{
 	"apps/backend/internal/plugins/sso.go":               "93b9dcfaa285835ffaae2544fd0a544a2ebed52e269017885fe19d58b22a675b",
 	"apps/backend/internal/plugins/manifest/manifest.go": "1ec1100ae4d3fc792f67dc01d686624dc394202e099f97fddfa97ab68af22c7d",
 	"pluginsdk/plugin.go":                                "d59324f1694558ba7bd8869860e853c4db20a81365af35d460a626fdd1faed94",
+}
+
+var ssoUpgradeOrder02PriorSourceDigests = map[string]string{
+	"apps/backend/internal/plugins/sso.go":               "8d2b079bb75dae2af9a6c9dd53039fed8fb504f5317a3737a13804c2fd4aa182",
+	"apps/backend/internal/plugins/manifest/manifest.go": "a9f208508cf59cf8f2bf27aa4a34b1daeee61fd5650a8948fc85bdacb76da60f",
+	"pluginsdk/plugin.go":                                "cd81eddce5bedf414b7d49631d181053f2e34fc9615cecb613987dfe77c0bfdd",
+}
+
+func ssoUpgradeSelectedOrder() string {
+	order := strings.TrimSpace(os.Getenv(ssoUpgradeOrderEnv))
+	if order == "" {
+		return "01"
+	}
+	return order
+}
+
+func ssoUpgradeSelectedPriorRevision() string {
+	if ssoUpgradeSelectedOrder() == "02" {
+		return "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+	}
+	return ssoUpgradePriorRevision
+}
+
+func ssoUpgradeManifestForOrder(t *testing.T, order string) (string, string) {
+	t.Helper()
+	switch order {
+	case "01":
+		return ssoUpgradeManifestFixture, ssoUpgradeFixtureRevision
+	case "02":
+		return ssoUpgradeOrder02ManifestFixture, "upgrade-02-predecessor-1"
+	default:
+		t.Fatalf("unsupported SSO upgrade order %q", order)
+		return "", ""
+	}
 }
 
 type ssoUpgradeBuild struct {
@@ -63,6 +100,7 @@ type ssoUpgradeCell struct {
 }
 
 type ssoUpgradeHarness struct {
+	order           string
 	prior           ssoUpgradeBuild
 	candidate       ssoUpgradeBuild
 	fixtureRevision string
@@ -423,11 +461,15 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 	t.Helper()
 	sourceDir := strings.TrimSpace(os.Getenv(ssoUpgradePriorSourceEnv))
 	if sourceDir == "" {
-		t.Fatalf("pinned prior source is required; set %s to the extracted %s source tree", ssoUpgradePriorSourceEnv, ssoUpgradePriorRevision)
+		t.Fatalf("pinned prior source is required; set %s to the extracted %s source tree", ssoUpgradePriorSourceEnv, h.prior.Revision)
 	}
 	absSource, err := filepath.Abs(sourceDir)
 	require.NoError(t, err)
-	for relative, expected := range ssoUpgradePriorSourceDigests {
+	expectedDigests := ssoUpgradePriorSourceDigests
+	if h.order == "02" {
+		expectedDigests = ssoUpgradeOrder02PriorSourceDigests
+	}
+	for relative, expected := range expectedDigests {
 		data, err := os.ReadFile(filepath.Join(absSource, filepath.FromSlash(relative)))
 		require.NoError(t, err, "read pinned prior source %s", relative)
 		digest := sha256.Sum256(data)
@@ -441,6 +483,10 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 	}
 	h.prior.SourceDir = absSource
 	buildDir := t.TempDir()
+	if outputDir := strings.TrimSpace(os.Getenv(ssoUpgradePriorBinaryOutputEnv)); outputDir != "" {
+		require.NoError(t, os.MkdirAll(outputDir, 0o700))
+		buildDir = outputDir
+	}
 	packageDir, err := os.Getwd()
 	require.NoError(t, err)
 	packageDir, err = filepath.Abs(packageDir)
@@ -462,12 +508,12 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 	require.NoError(t, os.WriteFile(overlayPath, overlayBytes, 0o600))
 	h.priorBinary = filepath.Join(buildDir, "prior-backendapp.test")
 	t.Setenv("KANDEV_TEST_SSO_LEGACY_BINARY", h.priorBinary)
-	command := exec.Command("go", "test", "-trimpath", "-tags", "fts5", "-overlay", overlayPath,
+	command := exec.Command("go", "test", "-p=1", "-trimpath", "-tags", "fts5", "-overlay", overlayPath,
 		"-c", "-o", h.priorBinary, "./internal/backendapp")
 	command.Dir = filepath.Join(absSource, "apps/backend")
 	output, err := command.CombinedOutput()
 	if err != nil {
-		t.Fatalf("compile pinned prior backendapp test helper (%s): %v\n%s", ssoUpgradePriorRevision, err, output)
+		t.Fatalf("compile pinned prior backendapp test helper (%s): %v\n%s", h.prior.Revision, err, output)
 	}
 }
 func (h *ssoUpgradeHarness) runPriorAction(t *testing.T, target *ssoUpgradeTarget, cell ssoUpgradeCell, action string) *ssoCellProbes {
