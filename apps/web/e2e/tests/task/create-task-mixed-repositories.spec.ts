@@ -155,7 +155,8 @@ test.describe("Create task mixed repository selection", () => {
     await expect(dialog.getByTestId("repo-chip").nth(0)).toContainText("E2E Repo");
     await expect(dialog.getByTestId("remote-repo-chip")).toContainText("mixed-alpha");
     await expect(dialog.getByTestId("repo-chip").nth(1)).toContainText("Mixed Local Target");
-    await testPage.getByTestId("repo-chip-trigger").first().dispatchEvent("click");
+    await expect(testPage.getByTestId("workspace-source-menu")).toBeHidden();
+    await dialog.getByTestId("repo-chip-trigger").first().click();
     const option = testPage.getByRole("option").filter({ hasText: "Mixed Local Target" }).first();
     await expect(option).toBeVisible();
     await testPage.locator("[cmdk-input]:visible").last().fill("mixed");
