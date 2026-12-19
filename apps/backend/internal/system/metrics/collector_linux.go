@@ -25,18 +25,9 @@ func (c *Collector) memoryPercent() (float64, error) {
 
 func (c *Collector) memoryCapacity() (used, total uint64, err error) {
 	usage, usageErr := readUintFile(filepath.Join(c.cgroupRoot, "memory.current"))
-	maxRaw, maxErr := os.ReadFile(filepath.Join(c.cgroupRoot, "memory.max"))
-	if usageErr == nil && maxErr == nil {
-		maxText := strings.TrimSpace(string(maxRaw))
-		if maxText != "max" {
-			limit, parseErr := strconv.ParseUint(maxText, 10, 64)
-			if parseErr == nil && limit > 0 {
-				if usage > limit {
-					usage = limit
-				}
-				return usage, limit, nil
-			}
-		}
+	limit, limitErr := readUintFile(filepath.Join(c.cgroupRoot, "memory.max"))
+	if usageErr == nil && limitErr == nil && limit > 0 {
+		return min(usage, limit), limit, nil
 	}
 	return memInfoCapacity(filepath.Join(c.procRoot, "meminfo"))
 }

@@ -44,6 +44,8 @@ type Service struct {
 	store     *Store
 	collector *Collector
 
+	publishMu        sync.Mutex
+	settingsVersion  uint64
 	mu               sync.Mutex
 	interested       map[string]struct{}
 	cancel           context.CancelFunc
@@ -80,14 +82,26 @@ func (s *Service) GetSettings(ctx context.Context) (GlobalSettings, error) {
 }
 
 func (s *Service) SaveSettings(ctx context.Context, settings GlobalSettings) (GlobalSettings, error) {
+	s.publishMu.Lock()
 	saved, err := s.store.SaveSettings(ctx, settings)
-	if err == nil {
-		s.clearExecutionMetrics()
-		if !saved.CollectExecution {
-			s.publish(ctx, saved)
-		}
+	if err != nil {
+		s.publishMu.Unlock()
+		return saved, err
 	}
-	return saved, err
+	s.settingsVersion++
+	version := s.settingsVersion
+	s.clearExecutionMetrics()
+	s.publishMu.Unlock()
+	if !saved.CollectExecution {
+		s.publish(ctx, saved, version)
+	}
+	return saved, nil
+}
+
+func (s *Service) currentVersion() uint64 {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	return s.settingsVersion
 }
 
 func (s *Service) MetricsSubscribe(clientID string) {
@@ -144,9 +158,10 @@ func (s *Service) startLocked() {
 func (s *Service) run(ctx context.Context, done chan struct{}) {
 	defer close(done)
 	for {
+		version := s.currentVersion()
 		settings, err := s.store.GetSettings(ctx)
 		if err == nil {
-			s.publish(ctx, settings)
+			s.publish(ctx, settings, version)
 		}
 		interval := time.Duration(DefaultIntervalSeconds) * time.Second
 		if err == nil {
@@ -162,7 +177,7 @@ func (s *Service) run(ctx context.Context, done chan struct{}) {
 	}
 }
 
-func (s *Service) publish(ctx context.Context, settings GlobalSettings) {
+func (s *Service) publish(ctx context.Context, settings GlobalSettings, version uint64) {
 	s.mu.Lock()
 	broadcaster := s.broadcaster
 	hasInterest := len(s.interested) > 0
@@ -171,12 +186,23 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings) {
 		return
 	}
 	snapshot := s.collector.SampleWithTimestamp(ctx, settings)
+	var cache map[executionMetricsKey]executionMetricsCacheEntry
 	if settings.CollectExecution {
-		snapshot.Sources = append(snapshot.Sources, s.collectExecutions(ctx, settings)...)
+		sources, samples := s.collectExecutions(ctx, settings)
+		snapshot.Sources = append(snapshot.Sources, sources...)
 		snapshot.Timestamp = time.Now().UTC()
-	} else {
-		s.clearExecutionMetrics()
+		cache = samples
 	}
+
+	// Serialize delivery with settings changes, without holding a lock during remote reads.
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	if version != s.settingsVersion {
+		return
+	}
+	s.mu.Lock()
+	s.executionMetrics = cache
+	s.mu.Unlock()
 	msg, err := ws.NewNotification(ws.ActionSystemMetricsUpdated, snapshot)
 	if err != nil {
 		return
@@ -184,21 +210,19 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings) {
 	broadcaster(msg)
 }
 
-func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings) []SourceSnapshot {
+func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings) ([]SourceSnapshot, map[executionMetricsKey]executionMetricsCacheEntry) {
 	s.mu.Lock()
 	provider := s.executions
 	s.mu.Unlock()
 	if provider == nil {
-		return nil
+		return nil, nil
 	}
 	executions := provider.MetricExecutions()
 	sources := make([]SourceSnapshot, 0, len(executions))
-	current := make(map[executionMetricsKey]struct{}, len(executions))
+	cache := make(map[executionMetricsKey]executionMetricsCacheEntry, len(executions))
 	for _, execution := range executions {
 		key := executionMetricsKey{executionID: execution.ID, taskID: execution.TaskID, sessionID: execution.SessionID}
-		current[key] = struct{}{}
 		if execution.Client == nil {
-			s.deleteExecutionMetrics(key)
 			continue
 		}
 		source, err := execution.Client.SystemMetrics(ctx, settings.Metrics, executionMetricsDiskPath)
@@ -207,7 +231,6 @@ func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings
 			unavailable.ExecutorType = execution.ExecutorType
 			unavailable.SessionID = execution.SessionID
 			unavailable.TaskID = execution.TaskID
-			s.deleteExecutionMetrics(key)
 			sources = append(sources, unavailable)
 			continue
 		}
@@ -227,21 +250,12 @@ func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings
 			IntervalSeconds: settings.IntervalSeconds,
 			Source:          cloneSourceSnapshot(*source),
 		}
-		s.mu.Lock()
-		s.executionMetrics[key] = executionMetricsCacheEntry{snapshot: cached, observed: observed}
-		s.mu.Unlock()
+		cache[key] = executionMetricsCacheEntry{snapshot: cached, observed: observed}
 		broadcastSource := cloneSourceSnapshot(*source)
 		broadcastSource.Machine = nil
 		sources = append(sources, broadcastSource)
 	}
-	s.mu.Lock()
-	for key := range s.executionMetrics {
-		if _, ok := current[key]; !ok {
-			delete(s.executionMetrics, key)
-		}
-	}
-	s.mu.Unlock()
-	return sources
+	return sources, cache
 }
 
 // GetExecutionMetrics returns only a fresh sample for the exact active source
@@ -276,12 +290,6 @@ func (s *Service) GetExecutionMetrics(
 func (s *Service) clearExecutionMetrics() {
 	s.mu.Lock()
 	s.executionMetrics = make(map[executionMetricsKey]executionMetricsCacheEntry)
-	s.mu.Unlock()
-}
-
-func (s *Service) deleteExecutionMetrics(key executionMetricsKey) {
-	s.mu.Lock()
-	delete(s.executionMetrics, key)
 	s.mu.Unlock()
 }
 

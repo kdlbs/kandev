@@ -24,7 +24,6 @@ const REMOTE_RUNTIMES = new Set([
   "plugin_remote",
 ]);
 const HOST_RUNTIMES = new Set(["standalone", "local"]);
-const RESOURCE_METRICS = new Set(["cpu_percent", "memory_percent", "disk_percent"]);
 const DEFAULT_REMOTE_METRICS = ["cpu_percent", "memory_percent", "disk_percent"];
 
 export type RemoteMetricsUnavailableReason =
@@ -168,10 +167,12 @@ function selectRemoteMetrics(
 }
 
 export function selectScopedMachineFacts(
+  selection: StatusMetricsSelection,
   remoteSnapshot: ScopedRemoteMetricsSnapshot | null | undefined,
   identity: ScopedMachineFactsIdentity,
   now = Date.now(),
 ) {
+  if (selection.kind !== "remote" || !selection.source) return null;
   if (!remoteSnapshot || !matchesMachineFactsIdentity(remoteSnapshot, identity)) return null;
   if (!isFreshMachineFacts(remoteSnapshot, now)) return null;
   return remoteSnapshot.source.machine ?? null;
@@ -223,9 +224,7 @@ function freshHostSource(snapshot: SystemMetricsSnapshot | null, now?: number) {
 
 function enabledRemoteMetricIds(snapshot: SystemMetricsSnapshot | null): string[] {
   const host = snapshot?.sources.find((source) => source.kind === "backend");
-  if (!host) return DEFAULT_REMOTE_METRICS;
-  const ids = host.metrics.map((metric) => metric.id).filter((id) => RESOURCE_METRICS.has(id));
-  return ids.length > 0 ? ids : DEFAULT_REMOTE_METRICS;
+  return host?.metrics.map((metric) => metric.id) ?? DEFAULT_REMOTE_METRICS;
 }
 
 function placeholderMetrics(ids: string[]): SystemMetricSample[] {

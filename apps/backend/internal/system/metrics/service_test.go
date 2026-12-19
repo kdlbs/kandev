@@ -67,7 +67,7 @@ func TestServiceCollectExecutionsUsesContainerRootDiskPath(t *testing.T) {
 	settings.BackendDiskPath = "/mnt/backend-data"
 	settings.CollectExecution = true
 
-	sources := svc.collectExecutions(context.Background(), settings)
+	sources, _ := svc.collectExecutions(context.Background(), settings)
 	if len(sources) != 1 {
 		t.Fatalf("sources=%d, want 1", len(sources))
 	}
@@ -107,9 +107,16 @@ func TestExecutionMetricsCacheIsScopedFreshAndPrivate(t *testing.T) {
 		TaskID: "task-1", SessionID: "session-1", Client: client,
 	}}})
 
-	broadcastSources := svc.collectExecutions(context.Background(), settings)
-	if len(broadcastSources) != 1 || broadcastSources[0].Machine != nil {
-		t.Fatalf("broadcast sources = %+v, want one source with no machine facts", broadcastSources)
+	svc.interested["client"] = struct{}{}
+	var broadcast Snapshot
+	svc.SetBroadcaster(func(message *ws.Message) {
+		if err := json.Unmarshal(message.Payload, &broadcast); err != nil {
+			t.Fatal(err)
+		}
+	})
+	svc.publish(context.Background(), settings, svc.currentVersion())
+	if len(broadcast.Sources) != 2 || broadcast.Sources[1].Machine != nil {
+		t.Fatalf("broadcast sources = %+v, want host and execution with no machine facts", broadcast.Sources)
 	}
 	remote, ok := svc.GetExecutionMetrics(context.Background(), "task-1", "session-1", "execution-1")
 	if !ok || remote.Source.Machine == nil || remote.Source.Machine.Architecture != "controlled-arch" {
@@ -159,7 +166,7 @@ func TestDisablingExecutionCollectionPublishesImmediately(t *testing.T) {
 	svc.interested["client-1"] = struct{}{}
 	svc.mu.Unlock()
 
-	svc.publish(ctx, settings)
+	svc.publish(ctx, settings, svc.currentVersion())
 	<-messages
 	if _, ok := svc.GetExecutionMetrics(ctx, "task-1", "session-1", "execution-1"); !ok {
 		t.Fatal("initial remote sample was not cached")
@@ -182,6 +189,34 @@ func TestDisablingExecutionCollectionPublishesImmediately(t *testing.T) {
 	}
 	if _, ok := svc.GetExecutionMetrics(ctx, "task-1", "session-1", "execution-1"); ok {
 		t.Fatal("execution cache remained available after collection was disabled")
+	}
+}
+
+func TestDisableDuringExecutionSample(t *testing.T) {
+	ctx := context.Background()
+	svc := newTestService(t)
+	settings := DefaultSettings()
+	settings.CollectExecution = true
+	settings, err := svc.SaveSettings(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &snapshotMetricsClient{beforeReturn: func() {
+		disabled := settings
+		disabled.CollectExecution = false
+		if _, err := svc.SaveSettings(ctx, disabled); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	svc.SetExecutionProvider(staticExecutionProvider{sources: []ExecutionSource{{
+		ID: "exec", TaskID: "task", SessionID: "session", Client: client,
+	}}})
+	svc.interested["client"] = struct{}{}
+	var messages []*ws.Message
+	svc.SetBroadcaster(func(m *ws.Message) { messages = append(messages, m) })
+	svc.publish(ctx, settings, svc.currentVersion())
+	if len(messages) != 1 || len(svc.executionMetrics) != 0 {
+		t.Fatalf("got %d broadcasts and %d cached samples, want only the disabled broadcast", len(messages), len(svc.executionMetrics))
 	}
 }
 
@@ -266,10 +301,14 @@ type recordingMetricsClient struct {
 }
 
 type snapshotMetricsClient struct {
-	source SourceSnapshot
+	beforeReturn func()
+	source       SourceSnapshot
 }
 
 func (c *snapshotMetricsClient) SystemMetrics(context.Context, []string, string) (*SourceSnapshot, error) {
+	if c.beforeReturn != nil {
+		c.beforeReturn()
+	}
 	return &c.source, nil
 }
 

@@ -73,6 +73,16 @@ function selected(overrides: Partial<Parameters<typeof selectStatusMetrics>[0]> 
 }
 
 describe("selected remote session metrics", () => {
+  it("keeps a diagnostic-only selection without adding disabled percentages", () => {
+    const data = snapshot();
+    const metrics = [
+      { id: "cpu_temp", label: "Temperature", unit: "°C", value: 45, available: true },
+    ];
+    data.sources[0].metrics = metrics;
+    data.sources[1].metrics = metrics;
+    expect(selected({ snapshot: data })).toMatchObject({ metrics, unavailableReason: null });
+  });
+
   it("uses only the exact task, session, and execution source and preserves valid zero", () => {
     const result = selected();
     expect(result.kind).toBe("remote");
@@ -196,8 +206,18 @@ describe("scoped machine facts", () => {
       interval_seconds: 5,
       source: source({ machine }),
     };
+    const partial = selected({
+      snapshot: snapshot([source({ metrics: source().metrics.slice(0, 2) })]),
+    });
+    expect(partial).toMatchObject({ unavailableReason: "unavailable" });
+    const identity = { taskId: TASK_ID, sessionId: SESSION_ID, executionId: EXECUTION_ID };
+    expect(selectScopedMachineFacts(partial, live, identity, now)).toEqual(machine);
+    expect(
+      selectScopedMachineFacts(selected({ connectionStatus: "disconnected" }), live, identity, now),
+    ).toBeNull();
     expect(
       selectScopedMachineFacts(
+        selected(),
         live,
         {
           taskId: TASK_ID,
@@ -209,6 +229,7 @@ describe("scoped machine facts", () => {
     ).toEqual(machine);
     expect(
       selectScopedMachineFacts(
+        selected(),
         live,
         {
           taskId: "task-other",
@@ -232,6 +253,7 @@ describe("scoped machine facts", () => {
     };
     expect(
       selectScopedMachineFacts(
+        selected(),
         live,
         {
           taskId: TASK_ID,
@@ -255,6 +277,7 @@ describe("scoped machine facts", () => {
     };
     expect(
       selectScopedMachineFacts(
+        selected(),
         live,
         {
           taskId: TASK_ID,

@@ -74,7 +74,7 @@ func TestSpritesUploadAgentctlFilesystemPutAndExecutableCheck(t *testing.T) {
 			if err != nil {
 				return
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			_ = conn.WriteJSON(map[string]any{"type": "exit", "exit_code": 0})
 		})
 		api.mu.Unlock()

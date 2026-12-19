@@ -6,16 +6,11 @@ import { useSystemMetricsSubscription } from "@/hooks/use-system-metrics-subscri
 import { useMetricsFreshnessClock } from "@/hooks/use-metrics-freshness-clock";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { formatBinaryBytes } from "@/lib/format-binary-bytes";
-import {
-  selectScopedMachineFacts,
-  selectStatusMetrics,
-  type RemoteMetricsUnavailableReason,
-} from "@/lib/remote-session-metrics";
+import { selectScopedMachineFacts, selectStatusMetrics } from "@/lib/remote-session-metrics";
 import type { RemoteExecutionMetricsSnapshot } from "@/lib/api/domains/task-environment-api";
 import type { SystemMetricSample } from "@/lib/types/system";
+import { formatMetric, metricLabel, unavailableReasonText } from "@/lib/system-metric-display";
 import { cn } from "@/lib/utils";
-
-type MetricsSelection = ReturnType<typeof selectStatusMetrics>;
 
 export function RemoteResourceMetrics({
   taskId,
@@ -63,7 +58,7 @@ export function RemoteResourceMetrics({
     now,
   });
   if (selection.kind !== "remote") return null;
-  const machine = selectRemoteMachineFacts(
+  const machine = selectScopedMachineFacts(
     selection,
     remoteSnapshot,
     { taskId, sessionId, executionId: selectedSession?.agent_execution_id },
@@ -95,20 +90,6 @@ export function RemoteResourceMetrics({
   );
 }
 
-function selectRemoteMachineFacts(
-  selection: MetricsSelection,
-  remoteSnapshot: RemoteExecutionMetricsSnapshot | null | undefined,
-  identity: {
-    taskId: string;
-    sessionId: string | null | undefined;
-    executionId: string | undefined;
-  },
-  now: number,
-) {
-  if (selection.kind !== "remote" || selection.unavailableReason !== null) return null;
-  return selectScopedMachineFacts(remoteSnapshot, identity, now);
-}
-
 function ResourceMetricRow({
   metric,
   locale,
@@ -119,43 +100,31 @@ function ResourceMetricRow({
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   const label = metricLabel(t, metric.id);
-  const percentage =
-    metric.available && typeof metric.value === "number" ? `${Math.round(metric.value)}%` : "-";
+  const reading = formatMetric(metric);
   const capacity = formatCapacity(metric, locale);
   const width =
     typeof metric.value === "number" && metric.available
       ? `${Math.max(0, Math.min(100, metric.value))}%`
       : "0%";
   return (
-    <div className="space-y-1.5" aria-label={`${label} ${percentage}`}>
+    <div className="space-y-1.5" aria-label={`${label} ${reading}`}>
       <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
         <span className="min-w-0 truncate text-foreground">{label}</span>
         <span className="min-w-0 text-right tabular-nums text-muted-foreground [overflow-wrap:anywhere]">
           {capacity ? `${capacity} · ` : ""}
-          {percentage}
+          {reading}
         </span>
       </div>
-      <div className="h-1 overflow-hidden rounded-full bg-muted-foreground/20" aria-hidden="true">
-        <div
-          className={cn("h-full rounded-full bg-primary", !metric.available && "opacity-0")}
-          style={{ width }}
-        />
-      </div>
+      {metric.unit === "%" && (
+        <div className="h-1 overflow-hidden rounded-full bg-muted-foreground/20" aria-hidden="true">
+          <div
+            className={cn("h-full rounded-full bg-primary", !metric.available && "opacity-0")}
+            style={{ width }}
+          />
+        </div>
+      )}
     </div>
   );
-}
-
-function metricLabel(t: ReturnType<typeof useTranslation>["t"], id: string) {
-  switch (id) {
-    case "cpu_percent":
-      return t("system:metricCpuPercent");
-    case "memory_percent":
-      return t("system:metricMemoryPercent");
-    case "disk_percent":
-      return t("system:metricDiskPercent");
-    default:
-      return id;
-  }
 }
 
 function MachineSpecifications({
@@ -218,20 +187,4 @@ function MachineSpecifications({
 function formatCapacity(metric: SystemMetricSample, locale: string) {
   if (typeof metric.total_bytes !== "number" || typeof metric.used_bytes !== "number") return null;
   return `${formatBinaryBytes(metric.used_bytes, locale)} / ${formatBinaryBytes(metric.total_bytes, locale)}`;
-}
-
-function unavailableReasonText(
-  t: ReturnType<typeof useTranslation>["t"],
-  reason: RemoteMetricsUnavailableReason,
-) {
-  const keys: Record<RemoteMetricsUnavailableReason, string> = {
-    ambiguous: "remoteMetricsUnavailableAmbiguous",
-    "collection-disabled": "remoteMetricsUnavailableCollectionDisabled",
-    disconnected: "remoteMetricsUnavailableDisconnected",
-    "runtime-mismatch": "remoteMetricsUnavailableRuntimeMismatch",
-    stale: "remoteMetricsUnavailableStale",
-    unavailable: "remoteMetricsUnavailableUnavailable",
-    waiting: "remoteMetricsUnavailableWaiting",
-  };
-  return t(`system:${keys[reason]}`);
 }

@@ -127,8 +127,13 @@ function updateTimer(registry: Registry, entry: Entry): void {
     stopTimer(entry);
     return;
   }
+  const sampleSeconds = entry.snapshot.response?.remote_metrics?.interval_seconds;
+  const activeMs =
+    sampleSeconds && sampleSeconds >= 1
+      ? Math.min(ACTIVE_INTERVAL_MS, sampleSeconds * 1000)
+      : ACTIVE_INTERVAL_MS;
   const intervalMs = [...entry.consumers.values()].some(Boolean)
-    ? ACTIVE_INTERVAL_MS
+    ? activeMs
     : BACKGROUND_INTERVAL_MS;
   if (entry.intervalMs === intervalMs && entry.timer !== null) return;
   stopTimer(entry);
@@ -151,6 +156,7 @@ function loadEntry(registry: Registry, entry: Entry): Promise<void> {
       (response) => {
         if (generation === entry.generation) {
           setSnapshot(entry, { response, loading: false, notFound: false });
+          updateTimer(registry, entry);
         }
       },
       (error: unknown) => {
