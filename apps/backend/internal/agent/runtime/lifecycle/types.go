@@ -401,17 +401,23 @@ type AgentExecution struct {
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
 
-	// Buffers for accumulating agent response during a prompt
-	messageBuffer  strings.Builder
-	thinkingBuffer strings.Builder
-	messageMu      sync.Mutex
-	streamMu       sync.Mutex
-	stream         *streamCoalescer
+	// Buffers for accumulating agent response during a prompt. Each buffer
+	// carries the parent tool call that owns its current segment so fallback
+	// publications cannot lose child ownership across coalescing or append boundaries.
+	messageBuffer        strings.Builder
+	messageBufferParent  string
+	thinkingBuffer       strings.Builder
+	thinkingBufferParent string
+	messageMu            sync.Mutex
+	streamMu             sync.Mutex
+	stream               *streamCoalescer
 
 	// Legacy streaming message tracking for agents that omit protocol message IDs.
 	// These are set when we create a streaming message and cleared on tool_call/complete.
-	currentMessageID  string
-	currentThinkingID string
+	currentMessageID      string
+	currentMessageParent  string
+	currentThinkingID     string
+	currentThinkingParent string
 
 	// Protocol message correlation maps source-protocol IDs to Kandev message
 	// record IDs. Assistant and thought IDs use separate namespaces so an agent
@@ -1296,7 +1302,7 @@ func (e *AgentExecution) promptTurnIDSnapshot() string {
 // dispatch ownership or a prompt is pending. Native async activity has no such
 // owner; the orchestrator captures its active turn at the readiness boundary.
 func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string {
-	if event.TurnID != "" || e == nil {
+	if event.TurnID != "" || e == nil || event.ParentToolCallID != "" {
 		return event.TurnID
 	}
 	e.promptLifecycleMu.Lock()
