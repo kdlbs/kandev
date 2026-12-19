@@ -15,6 +15,8 @@ let mockQueuePopulated = false;
 const mockState = {
   system: { metrics: null },
   connection: { status: "connected" },
+  environmentFreshnessBySession: {},
+  environmentApplyPending: {},
   taskSessions: { items: {} },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
@@ -69,20 +71,13 @@ vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   }: {
     children: ReactNode;
     renderStatusBar?: (queueChip: ReactNode) => ReactNode;
-  }) =>
-    mockQueuePopulated ? (
-      <>
-        {renderStatusBar?.(null)}
-        <aside>Queued messages</aside>
-        {null}
-        {children}
-      </>
-    ) : (
-      <>
-        {renderStatusBar?.(null)}
-        {children}
-      </>
-    ),
+  }) => (
+    <>
+      {renderStatusBar?.(null)}
+      {mockQueuePopulated && <aside>Queued messages</aside>}
+      {children}
+    </>
+  ),
 }));
 
 vi.mock("./composer-agent-start-hint", () => ({

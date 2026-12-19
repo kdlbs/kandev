@@ -36,6 +36,10 @@ import type {
   AgentProfileRecentUseRecord,
   AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+import type {
+  RepositoryRecentUseRecord,
+  RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 import type { AgentProfileRecentUseContext } from "@/lib/types/http-agent-profile-recent-use";
 import type { TaskColor } from "@/lib/task-colors";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
@@ -47,6 +51,10 @@ export type {
   AgentProfileRecentUseRecord,
   AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+export type {
+  RepositoryRecentUseRecord,
+  RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 
 export type ExecutorsState = {
   items: Executor[];
@@ -546,6 +554,7 @@ export type SettingsSliceState = {
   sleepInhibition: SleepInhibitionStoreState;
   userSettings: UserSettingsState;
   agentProfileRecentUse: AgentProfileRecentUseState;
+  repositoryRecentUse: RepositoryRecentUseState;
   sshReachability: SSHReachabilityStoreState;
 };
 
@@ -611,6 +620,8 @@ export type SettingsSliceActions = {
     context: AgentProfileRecentUseContext,
     record: AgentProfileRecentUseRecord,
   ) => void;
+  setRepositoryRecentUse: (state: RepositoryRecentUseState) => void;
+  applyRepositoryRecentUse: (workspaceId: string, record: RepositoryRecentUseRecord) => void;
   bumpAgentProfilesVersion: () => void;
   /**
    * Applies a reachability record (a fetch response or a pushed

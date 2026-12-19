@@ -280,6 +280,7 @@ func (h *TaskHandlers) wsCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 			h.recordSuccessfulTaskCreateProfileAsync(ctx, launchResp.AgentProfileID)
 		}
 	}
+	h.recordTaskRepositoryRecentUseAsync(ctx, taskDTO.WorkspaceID, taskRepositoryIDs(taskDTO.Repositories))
 	h.recordTaskCreateLastUsed(ctx, httpCreateTaskRequest{
 		WorkspaceID:       req.WorkspaceID,
 		WorkflowID:        req.WorkflowID,

@@ -14,7 +14,6 @@ function record(overrides: Partial<PluginRecord> = {}): PluginRecord {
     capabilities: {},
     status: "active",
     install_path: "/home/user/.kandev/plugins/acme-tools/1.0.0",
-    signed: true,
     installed_at: "2026-01-01T00:00:00Z",
     restart_count: 0,
     ui: { bundle: "/ui/bundle.js" },

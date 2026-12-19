@@ -320,6 +320,7 @@ func (e *Executor) createOfficeSession(
 		return nil, fmt.Errorf("validate prepared session seed: %w", err)
 	}
 	metadata := cloneMetadata(task.Metadata)
+	delete(metadata, models.SessionMetaKeyWorkflowReplacement)
 	metadata = seed.ApplyToMetadata(metadata)
 	runnerResolvedFromTask, taskRunnerProfileID := taskRunnerResolution(
 		task, executorProfileID, taskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != ""),

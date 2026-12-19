@@ -13,6 +13,10 @@ type ciEventFixture struct {
 	ChecksPassing               int
 	MergeableState              string
 	ReviewState                 string
+	ReviewCount                 int
+	RequiredReviews             int
+	IsDraft                     *bool
+	ReviewDecisionRequired      *bool
 	HasMergeConflicts           *bool
 	WorkflowAttentionState      string
 	WorkflowAttentionHeadSHA    string
@@ -39,17 +43,25 @@ func (f ciEventFixture) checkDisplayHead() string {
 
 func ciEvent(number int, fixture ciEventFixture) map[string]interface{} {
 	event := map[string]interface{}{
-		"repository_id":   "repo-1",
-		"owner":           "acme",
-		"repo":            "widget",
-		"pr_number":       number,
-		"state":           fixture.State,
-		"head_sha":        fixture.HeadSHA,
-		"checks_state":    fixture.ChecksState,
-		"checks_total":    fixture.ChecksTotal,
-		"checks_passing":  fixture.ChecksPassing,
-		"mergeable_state": fixture.MergeableState,
-		"review_state":    fixture.ReviewState,
+		"repository_id":    "repo-1",
+		"owner":            "acme",
+		"repo":             "widget",
+		"pr_number":        number,
+		"state":            fixture.State,
+		"head_sha":         fixture.HeadSHA,
+		"checks_state":     fixture.ChecksState,
+		"checks_total":     fixture.ChecksTotal,
+		"checks_passing":   fixture.ChecksPassing,
+		"mergeable_state":  fixture.MergeableState,
+		"review_state":     fixture.ReviewState,
+		"review_count":     fixture.ReviewCount,
+		"required_reviews": fixture.RequiredReviews,
+	}
+	if fixture.IsDraft != nil {
+		event["is_draft"] = *fixture.IsDraft
+	}
+	if fixture.ReviewDecisionRequired != nil {
+		event["review_decision_required"] = *fixture.ReviewDecisionRequired
 	}
 	if fixture.HasMergeConflicts != nil {
 		event["has_merge_conflicts"] = *fixture.HasMergeConflicts
@@ -253,8 +265,8 @@ func TestCIStateProjectionAggregatesOpenPRsAndPrioritizes(t *testing.T) {
 			CheckDisplayState: "pending", CheckDisplayHeadSHA: "head-i",
 		}),
 	)
-	if idleConflict.CornerHasProgress {
-		t.Fatalf("idle conflict representative borrowed sibling progress: %+v", idleConflict)
+	if !idleConflict.CornerHasProgress || idleConflict.Number != 51 {
+		t.Fatalf("active conflict did not win with its own progress: %+v", idleConflict)
 	}
 	progressingConflict := summarizeCIEvent(t,
 		ciEvent(53, ciEventFixture{
@@ -347,7 +359,7 @@ func TestCIStateEventRebuildParity(t *testing.T) {
 	}
 }
 
-func TestCIStateConflictFailureIsLocal(t *testing.T) {
+func TestCIStateWinnerOwnsCIAndConflictCorner(t *testing.T) {
 	mixed := ciEventFixture{State: "open", HeadSHA: "head", CheckDisplayState: "failure",
 		CheckDisplaySource: "selected", CheckDisplayHasActiveChecks: true,
 		CheckDisplayObservedAt: "2026-12-04T12:00:00Z", CheckDisplayHeadSHA: "head"}
@@ -359,9 +371,33 @@ func TestCIStateConflictFailureIsLocal(t *testing.T) {
 			conflict.CheckDisplayHasActiveChecks = false
 		}
 		got := summarizeCIEvent(t, ciEvent(1, mixed), ciEvent(2, conflict))
-		if !got.CornerHasProgress || got.CornerHasFailure != failed || got.CIPRNumber != 1 {
+		wantCI := prCIStateInProgress
+		if failed {
+			wantCI = prCIStateFailed
+		}
+		if !got.CornerHasProgress || got.CornerHasFailure != failed ||
+			got.CIPRNumber != 2 || got.Number != 2 || got.CIState != wantCI {
 			t.Fatalf("conflict failure = %t, summary = %+v", failed, got)
 		}
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.2
+// @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3
+func TestCIStateProjectionRecognizesRequiredReviewShortfall(t *testing.T) {
+	got := summarizeCIEvent(t,
+		ciEvent(200, ciEventFixture{
+			State: prStateOpen, ReviewState: prStateApproved,
+			ChecksState: prStateSuccess, MergeableState: "clean",
+			ReviewCount: 1, RequiredReviews: 2,
+		}),
+		ciEvent(1, ciEventFixture{
+			State: prStateOpen, ChecksState: prStateSuccess, MergeableState: prStateBlocked,
+		}),
+	)
+	if got.Number != 200 || got.AggregateState != prStateAwaiting ||
+		got.CIState != prCIStateNone || got.HasMergeConflicts {
+		t.Fatalf("winner = %+v, want #200 awaiting review with no CI or conflict", got)
 	}
 }
 
@@ -381,11 +417,11 @@ func TestCIStateCornerHasProgress(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "conflict progress on a sibling does not move the idle conflict PR",
+			name: "lower-ranked sibling progress does not mark the selected idle conflict PR",
 			fixtures: []ciEventFixture{
 				{State: "open", HeadSHA: "head-a", MergeableState: "dirty"},
 				{
-					State: "open", HeadSHA: "head-b", MergeableState: "dirty",
+					State: "open", HeadSHA: "head-b",
 					CheckDisplayState: "pending", CheckDisplayHeadSHA: "head-b",
 				},
 			},
@@ -530,5 +566,81 @@ func TestCIStateSerializesExplicitNone(t *testing.T) {
 	}
 	if fields["ci_state"] != prCIStateNone {
 		t.Fatalf("serialized ci_state = %#v, want %q; payload=%s", fields["ci_state"], prCIStateNone, encoded)
+	}
+}
+
+func TestMultiPRApprovalShortfallTransitionEventAndRebuild(t *testing.T) {
+	reviewDecisionRequired, reviewDecisionSatisfied := true, false
+	blocked := ciEventFixture{
+		State: "open", HeadSHA: "head-b", ChecksState: prStateSuccess,
+		MergeableState: prStateBlocked,
+	}
+	shortfall := ciEventFixture{
+		State: "open", HeadSHA: "head-a", ChecksState: prStateSuccess,
+		ReviewState: prStateApproved, MergeableState: "clean",
+		ReviewCount: 1, RequiredReviews: 2,
+		ReviewDecisionRequired: &reviewDecisionRequired,
+	}
+	complete := shortfall
+	complete.ReviewCount = 2
+	complete.ReviewDecisionRequired = &reviewDecisionSatisfied
+
+	t.Run("event", func(t *testing.T) {
+		state := newProjectionState()
+		projector := &Projector{}
+		if !projector.applyPREventLocked(state, ciEvent(42, shortfall)) ||
+			!projector.applyPREventLocked(state, ciEvent(43, blocked)) {
+			t.Fatal("initial PR events were not applied")
+		}
+		if got := derivePullRequestSummary(state); got == nil || got.Number != 42 || got.AggregateState != prStateAwaiting {
+			t.Fatalf("initial summary = %+v, want #42 awaiting review", got)
+		}
+		if !projector.applyPREventLocked(state, ciEvent(42, complete)) {
+			t.Fatal("approval completion event was not applied")
+		}
+		if got := derivePullRequestSummary(state); got == nil || got.Number != 43 || got.AggregateState != prStateBlocked {
+			t.Fatalf("updated summary = %+v, want blocked sibling #43 after #42 reaches 2/2", got)
+		}
+	})
+
+	t.Run("rebuild", func(t *testing.T) {
+		build := func(reviewCount int) *PullRequestSummary {
+			candidate := PullRequestInput{
+				Key: "candidate", State: prStateOpen, Number: 42,
+				ChecksState: prStateSuccess, ReviewState: prStateApproved,
+				MergeableState: "clean", ReviewCount: reviewCount, RequiredReviews: 2,
+			}
+			other := PullRequestInput{Key: "blocked", State: prStateOpen, Number: 43, ChecksState: prStateSuccess, MergeableState: prStateBlocked}
+			return BuildFromAuthoritative(RebuildInput{PRObserved: true, PullRequests: []PullRequestInput{candidate, other}}).PullRequest
+		}
+		if got := build(1); got == nil || got.Number != 42 || got.AggregateState != prStateAwaiting {
+			t.Fatalf("initial rebuild = %+v, want #42 awaiting review", got)
+		}
+		if got := build(2); got == nil || got.Number != 43 || got.AggregateState != prStateBlocked {
+			t.Fatalf("updated rebuild = %+v, want blocked sibling #43 after #42 reaches 2/2", got)
+		}
+	})
+}
+
+func TestPRProjectionUsesDraftFlagFromTaskPREvent(t *testing.T) {
+	draft, active := true, false
+	conflict := true
+	got := summarizeCIEvent(t,
+		ciEvent(20, ciEventFixture{
+			State: prStateOpen, HeadSHA: "draft", IsDraft: &draft,
+			MergeableState: "clean", ChecksState: prStateFailure,
+			HasMergeConflicts: &conflict,
+		}),
+		ciEvent(10, ciEventFixture{
+			State: prStateOpen, HeadSHA: "active", IsDraft: &active,
+			MergeableState: "clean", ChecksState: prStateSuccess,
+			ReviewState: prStateApproved,
+		}),
+	)
+	if got == nil || got.Number != 10 {
+		t.Fatalf("summary = %+v, want explicit non-draft #10 to outrank conflicted draft #20", got)
+	}
+	if got.HasMergeConflicts || !got.HasAnyMergeConflicts {
+		t.Fatalf("winner and sibling conflict flags = %v/%v, want false/true", got.HasMergeConflicts, got.HasAnyMergeConflicts)
 	}
 }

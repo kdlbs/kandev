@@ -48,6 +48,10 @@ type PromptListItemProps = {
   onFormChange: (prompt: CustomPrompt, patch: Partial<PromptFormState>) => void;
   /** Discards the row's unsaved edit and closes it. */
   onCancel: (prompt: CustomPrompt) => void;
+  /** Exports this prompt's YAML document. */
+  onExport: (prompt: CustomPrompt) => void;
+  /** Prompt transfer stays disabled while a create, edit, or save is in flight. */
+  exportDisabled: boolean;
   onOpenDelete: (prompt: CustomPrompt) => void;
   onDeleteCancel: () => void;
   onDeleteConfirm: () => void;
@@ -170,6 +174,8 @@ export function PromptListItem(props: PromptListItemProps) {
             editable={editable}
             open={open}
             onToggleOpen={onToggleOpen}
+            onExport={props.onExport}
+            exportDisabled={props.exportDisabled}
             canDelete={!synced}
             onOpenDelete={onOpenDelete}
             isBusy={props.isBusy}

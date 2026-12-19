@@ -39,6 +39,7 @@ import type {
   TaskPR,
 } from "../../lib/types/github";
 import type { TaskStatusSummary } from "../../lib/types/task-status-summary";
+import type { WorkloadCapabilities } from "../../lib/types/background-work";
 import type { SecretListItem, SecretScope } from "../../lib/types/http-secrets";
 import type {
   MCPDefinitionInput,
@@ -78,6 +79,8 @@ import type {
 } from "../../lib/types/http-kubernetes";
 import { loadInterimSettingsInterlockToken } from "./interim-settings-interlock";
 import { dwell } from "./causal-waits";
+
+export type ExecutorProfileEnvVar = { key: string; value?: string; secret_id?: string };
 
 export type QueueSessionIdentityInput = {
   taskId: string;
@@ -1301,6 +1304,11 @@ export class ApiClient {
     });
   }
 
+  async updateSecretValue(secretId: string, value: string, workspaceId?: string): Promise<void> {
+    const suffix = workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : "";
+    await this.request("PUT", `/api/v1/secrets/${secretId}${suffix}`, { value });
+  }
+
   async listSecrets(options?: {
     scope?: SecretScope;
     workspaceId?: string;
@@ -1464,6 +1472,16 @@ export class ApiClient {
     await this.request("PATCH", `/api/v1/executors/${executorId}/profiles/${profileId}`, updates);
   }
 
+  async updateExecutorProfileEnvVars(
+    executorId: string,
+    profileId: string,
+    envVars: ExecutorProfileEnvVar[],
+  ): Promise<void> {
+    await this.request("PATCH", `/api/v1/executors/${executorId}/profiles/${profileId}`, {
+      env_vars: envVars,
+    });
+  }
+
   async deleteExecutorProfile(profileId: string): Promise<void> {
     await this.request("DELETE", `/api/v1/executor-profiles/${profileId}`);
   }
@@ -1475,6 +1493,7 @@ export class ApiClient {
     id: string;
     name: string;
     config?: Record<string, string>;
+    env_vars?: ExecutorProfileEnvVar[];
     prepare_script?: string;
     cleanup_script?: string;
   }> {
@@ -1946,9 +1965,11 @@ export class ApiClient {
       run_id?: string;
       kind: string;
       title: string;
+      command?: string;
       state: string;
       exit_code?: number;
       output?: string;
+      capabilities?: WorkloadCapabilities;
       revision?: number;
     },
   ): Promise<void> {
@@ -2003,8 +2024,12 @@ export class ApiClient {
     return { messageId: result.message_id, turnId: result.turn_id ?? null };
   }
 
-  async updateSessionMessage(messageId: string, content: string): Promise<void> {
-    await this.request("PATCH", `/api/v1/_test/messages/${messageId}`, { content });
+  async updateSessionMessage(
+    messageId: string,
+    update: string | { content?: string; metadata?: Record<string, unknown> },
+  ): Promise<void> {
+    const body = typeof update === "string" ? { content: update } : update;
+    await this.request("PATCH", `/api/v1/_test/messages/${messageId}`, body);
   }
 
   async deleteSessionMessage(messageId: string): Promise<void> {

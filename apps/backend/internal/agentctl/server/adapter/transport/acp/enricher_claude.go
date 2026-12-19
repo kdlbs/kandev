@@ -1,7 +1,8 @@
 package acp
 
 import (
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
+	"strings"
+
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -12,7 +13,7 @@ func enrichClaudePayload(payload *streams.NormalizedPayload, frame EnrichFrame) 
 	case streams.ToolKindReadFile:
 		enrichClaudeRead(payload.ReadFile(), frame, cc)
 	case streams.ToolKindModifyFile:
-		enrichClaudeModify(payload.ModifyFile(), frame)
+		enrichClaudeModify(payload.ModifyFile(), frame, cc)
 	case streams.ToolKindCodeSearch:
 		enrichClaudeSearch(payload.CodeSearch(), frame)
 	}
@@ -30,9 +31,22 @@ func enrichClaudeRead(rf *streams.ReadFilePayload, frame EnrichFrame, cc map[str
 			}
 		}
 	}
+	applyReadBoundsWithSupplemental(rf, frame.RawInput, frame.Supplemental)
 }
 
-func enrichClaudeModify(mf *streams.ModifyFilePayload, frame EnrichFrame) {
+func claudeRecognizedWrite(frame EnrichFrame, cc map[string]any) bool {
+	if recognizedWriteTool(frame.ToolName) {
+		return true
+	}
+	if cc != nil {
+		if name, _ := cc["toolName"].(string); strings.EqualFold(strings.TrimSpace(name), "write") {
+			return true
+		}
+	}
+	return false
+}
+
+func enrichClaudeModify(mf *streams.ModifyFilePayload, frame EnrichFrame, cc map[string]any) {
 	if mf == nil {
 		return
 	}
@@ -40,24 +54,28 @@ func enrichClaudeModify(mf *streams.ModifyFilePayload, frame EnrichFrame) {
 	if frame.RawInput == nil {
 		return
 	}
-	oldStr, _ := frame.RawInput["old_string"].(string)
-	newStr, _ := frame.RawInput["new_string"].(string)
-	if oldStr == "" && newStr == "" {
+	path := firstStructuredPath(frame.RawInput, frame.Supplemental)
+	if path == "" {
+		path = mf.FilePath
+	}
+	if content, ok := stringField(frame.RawInput, "content"); ok && claudeRecognizedWrite(frame, cc) {
+		mf.ClearReplacementInput(path)
+		upsertFullWrite(mf, path, content, false)
 		return
 	}
-	if len(mf.Mutations) == 0 {
-		mf.Mutations = []streams.FileMutation{{Type: streams.MutationPatch}}
+	oldStr, hasOld := stringField(frame.RawInput, "old_string")
+	newStr, hasNew := stringField(frame.RawInput, "new_string")
+	if !hasOld && !hasNew {
+		return
 	}
-	mut := &mf.Mutations[0]
-	if mut.Diff == "" && (oldStr != "" || newStr != "") {
-		mut.Diff = shared.GenerateUnifiedDiff(oldStr, newStr, mf.FilePath, mut.StartLine)
-	}
+	upsertMergedReplacementDiff(mf, path, oldStr, hasOld, newStr, hasNew)
 }
 
 func enrichClaudeSearch(cs *streams.CodeSearchPayload, frame EnrichFrame) {
 	if cs == nil || frame.RawInput == nil {
 		return
 	}
-	fillIfEmpty(&cs.Query, stringFromMap(frame.RawInput, "pattern", "query"))
-	fillIfEmpty(&cs.Path, pathFromStructuredInput(frame.RawInput))
+	cs.SetStructuredQuery(stringFromMap(frame.RawInput, "pattern", "query"))
+	cs.SetStructuredPath(pathFromStructuredInput(frame.RawInput))
+	cs.SetStructuredGlob(stringFromMap(frame.RawInput, "include", "glob"))
 }

@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Review masked environment sources, safely manage repository bindings, and see when a running session needs a fresh environment."
+}

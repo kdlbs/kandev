@@ -933,6 +933,12 @@ func (s *Service) startCreatedSession(
 		manualTaskID = taskID
 	}
 	ctx = models.WithExplicitManualCreation(ctx, manualTaskID)
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, sessionID); admitErr != nil {
+		return nil, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if options.requiredSessionState == nil {
 		if required, ok := workflowRequiredSessionStateFromContext(ctx); ok {
 			options.requiredSessionState = &required
@@ -3994,6 +4000,12 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	if err := validateSessionRecoverySettingsPolicyAction(recoveryActionResume, options.SettingsPolicy); err != nil {
 		return nil, err
 	}
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, sessionID); admitErr != nil {
+		return nil, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	entryBinding := ceilingEntryBindingFromContext(ctx)
 	s.logger.Debug("resuming task session",
 		zap.String("task_id", taskID),
@@ -4862,6 +4874,12 @@ func (s *Service) ensureSessionRunningWithAttemptAndBinding(
 			return nil, err
 		}
 	}
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, sessionID); admitErr != nil {
+		return nil, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
 	defer releaseLifecycleLock()
 
@@ -5536,6 +5554,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	resp.State = string(session.State)
 	resp.UpdatedAt = session.UpdatedAt.UTC().Format(time.RFC3339Nano)
 	resp.AgentProfileID = session.AgentProfileID
+	resp.ShutdownPending = s.sessionAdmissions.isShutdownPending(sessionID)
 	resp.AutoResumeAllowed, resp.AutoResumeBlockedReason = s.autoResumeEligibility(ctx, task, session)
 	if task.ArchivedAt != nil {
 		resp.AutoResumeAllowed = false
@@ -5544,6 +5563,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		return resp, nil
 	}
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	resp.ShutdownConfirmed = s.sessionShutdownConfirmed(ctx, sessionID, running, runErr)
 	s.populateExecutorStatusInfo(ctx, session, running, &resp)
 	resumeToken := ""
 	if runErr == nil && running != nil {
@@ -6400,9 +6420,25 @@ func (s *Service) deleteSessionAndPublishRemoval(ctx context.Context, taskID, se
 
 // DeleteSession deletes a session that is not currently running.
 func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
+	return s.DeleteSessionWithIdentity(ctx, sessionID, nil)
+}
+
+// DeleteSessionWithIdentity rejects a stale delete request whose captured
+// queue incarnation or execution identity no longer matches the session after
+// the deletion admission claim is held.
+func (s *Service) DeleteSessionWithIdentity(
+	ctx context.Context,
+	sessionID string,
+	expected *SessionShutdownIdentity,
+) error {
 	if err := s.authorizeSession(ctx, sessionID); err != nil {
 		return err
 	}
+	releaseDeletion, deletionToken, err := s.sessionAdmissions.claimDeletion(sessionID)
+	if err != nil {
+		return err
+	}
+	defer releaseDeletion()
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	defer release()
 	lock.Lock()
@@ -6410,35 +6446,31 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	if s.isSessionResetInProgress(sessionID) {
 		return ErrSessionResetInProgress
 	}
-
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	session, err := s.loadDeletableSessionForIdentity(ctx, sessionID, expected)
 	if err != nil {
-		return fmt.Errorf("session not found: %w", err)
+		return err
 	}
-
-	// Prevent deleting active sessions
-	switch session.State {
-	case models.TaskSessionStateRunning, models.TaskSessionStateStarting:
-		return fmt.Errorf("cannot delete session in %s state — stop it first", session.State)
+	running, err := s.loadDeletionRuntimeInventory(ctx, sessionID)
+	if err != nil {
+		return err
 	}
-
 	taskID := session.TaskID
 	wasPrimary := session.IsPrimary
-	running, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
-	if runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
-		return fmt.Errorf("load runtime inventory for session deletion: %w", runningErr)
-	}
-
 	// A settled DB state can still own a workspace execution or detached
 	// background work. Quiesce that runtime boundary before removing the row.
-	if err := s.quiesceSessionExecutionBeforeDeletion(ctx, taskID, sessionID); err != nil {
+	if err := s.quiesceSessionExecutionBeforeDeletion(
+		ctx, taskID, session, running, deletionToken, expected,
+	); err != nil {
+		s.logSessionShutdownFailure("session.delete", sessionID, "", time.Now(), "quiesce_failed", err)
 		return err
 	}
 	// Deletion ends the session incarnation even when no execution remains.
 	// Retire the retry loop before removing the row so a buffered provider
 	// failure cannot recreate notice state for a deleted session ID.
 	s.resetTransientRetryWithContext(ctx, sessionID, true)
-
+	if err := s.verifySessionDeletionOwnership(ctx, session, deletionToken); err != nil {
+		return err
+	}
 	s.logger.Info("deleting session",
 		zap.String("session_id", sessionID),
 		zap.String("task_id", taskID),
@@ -6448,6 +6480,57 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("failed to delete session: %w", err)
 	}
 	s.removeDeletedSessionDurableState(ctx, session, running)
+	if err := s.cleanupDeletedSessionState(ctx, taskID, sessionID, session); err != nil {
+		return err
+	}
+	if wasPrimary {
+		s.promoteNextPrimaryAfterRemoval(ctx, taskID, sessionID)
+	}
+	return nil
+}
+
+func (s *Service) loadDeletableSessionForIdentity(
+	ctx context.Context,
+	sessionID string,
+	expected *SessionShutdownIdentity,
+) (*models.TaskSession, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("session not found: %w", err)
+	}
+	if err := executor.ValidateSessionShutdownIdentity(session, expected); err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrSessionTargetChanged, sessionID)
+	}
+	// Prevent deleting active sessions
+	switch session.State {
+	case models.TaskSessionStateRunning, models.TaskSessionStateStarting:
+		return nil, fmt.Errorf("%w: cannot delete session in %s state — stop it first",
+			ErrSessionDeleteIneligible, session.State)
+	}
+	return session, nil
+}
+
+func (s *Service) loadDeletionRuntimeInventory(
+	ctx context.Context,
+	sessionID string,
+) (*models.ExecutorRunning, error) {
+	running, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
+		return nil, fmt.Errorf("%w: load runtime inventory for session deletion: %w",
+			ErrSessionShutdownUnconfirmed, runningErr)
+	}
+	if errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
+		return nil, nil
+	}
+	return running, nil
+}
+
+func (s *Service) cleanupDeletedSessionState(
+	ctx context.Context,
+	taskID string,
+	sessionID string,
+	session *models.TaskSession,
+) error {
 	// Remove ephemeral state only when it is still bound to the deleted
 	// incarnation. This purge includes reserved rows and cannot erase a
 	// replacement session that reuses the textual session ID.
@@ -6487,12 +6570,6 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	if !s.sessionQueuePurgeNotifierRegistered {
 		s.publishTaskQueueStatusEvent(ctx, taskID, "")
 	}
-
-	// Auto-promote another session if we deleted the primary
-	if wasPrimary {
-		s.promoteNextPrimaryAfterRemoval(ctx, taskID, sessionID)
-	}
-
 	return nil
 }
 
@@ -6740,42 +6817,6 @@ func (s *Service) cancelDeletedSessionQueue(ctx context.Context, taskID, session
 	if !s.sessionQueuePurgeNotifierRegistered {
 		s.publishTaskQueueStatusEvent(cleanupCtx, taskID, sessionID)
 	}
-}
-
-// quiesceSessionExecutionBeforeDeletion stops the in-memory lifecycle
-// execution, if one exists, before a session row is removed. A runtime that
-// explicitly reports the exact execution as absent is already quiesced; other
-// stop failures preserve the row because detaching a possibly-live execution
-// would let trailing frames recreate activity after deletion.
-func (s *Service) quiesceSessionExecutionBeforeDeletion(
-	ctx context.Context,
-	taskID, sessionID string,
-) error {
-	if s.lspLeases != nil {
-		s.lspLeases.StopLSPLeasesForSession(sessionID)
-	}
-	if s.agentManager == nil {
-		return nil
-	}
-	executionID, executionErr := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
-	if executionErr != nil || executionID == "" {
-		return nil
-	}
-	stopErr := s.executor.StopExecution(ctx, executionID, lifecycle.StopReasonSessionRemoved, true)
-	if stopErr != nil && !errors.Is(stopErr, agentruntime.ErrNotFound) {
-		return fmt.Errorf("failed to stop session execution before deletion: %w", stopErr)
-	}
-	if stopErr != nil {
-		s.logger.Debug("session execution already absent during deletion",
-			zap.String("session_id", sessionID),
-			zap.String("agent_execution_id", executionID),
-			zap.Error(stopErr))
-	}
-	s.markExecutionFailed(sessionID, executionID)
-	s.retireExecutionActivityAndPublish(
-		context.WithoutCancel(ctx), taskID, sessionID, executionID,
-	)
-	return nil
 }
 
 // promoteNextPrimaryAfterRemoval picks the best remaining session as primary
@@ -7740,6 +7781,9 @@ func (promptTaskOptions) failureContext(ctx context.Context) (context.Context, c
 // (clearQueuedDispatchInFlightIfCurrent), which is safe since none of them
 // block on an agent turn.
 func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prompt string, model string, planMode bool, attachments []v1.MessageAttachment, dispatchOnly bool, origin launchOrigin, options promptTaskOptions) (*PromptResult, error) {
+	if err := s.checkSessionNotDeleting(sessionID); err != nil {
+		return nil, err
+	}
 	if retryLaunchInContext(ctx) == nil && s.automationOwnsRetrySession(ctx, taskID, sessionID) {
 		return nil, automation.ErrRetryLaunchUncertain
 	}

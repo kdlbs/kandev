@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/coder/acp-go-sdk"
+	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
@@ -220,6 +221,8 @@ type Adapter struct {
 	// rather than re-read from `capabilities` because the untyped metadata map
 	// would race with concurrent readers.
 	promptSuggestionSupport bool
+	airGoals                bool
+	goalOrder               airGoalOrder
 
 	// Update channel
 	updatesCh chan AgentEvent
@@ -304,6 +307,7 @@ type Adapter struct {
 	// Tool call tracking for result normalization
 	// Maps toolCallId -> NormalizedPayload so we can update with results
 	activeToolCalls                map[string]*streams.NormalizedPayload
+	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
@@ -403,6 +407,7 @@ type Adapter struct {
 	// AuthenticationRequired error code so the frontend can surface a picker
 	// without re-running initialize.
 	availableAuthMethods []streams.AuthMethodInfo
+	credentialCheck      acp.AuthMethodId
 
 	// Available modes from the most recent session creation/load.
 	// Used by SetMode to include cached modes in the event so the
@@ -681,6 +686,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
 		openCodePluginClaims:              make(map[string]opencodeplugin.Claim),
@@ -848,8 +854,10 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	authMethods := convertAuthMethods(resp.AuthMethods)
 	a.mu.Lock()
 	a.availableAuthMethods = authMethods
+	a.credentialCheck = acpcompat.ZCodeCredentialCheckMethod(a.agentID, resp.AuthMethods)
 	a.promptQueueing = promptQueueing
 	a.promptSuggestionSupport = promptSuggestionSupport
+	a.airGoals = a.dialect.supportsAirGoals(a.agentInfo.Name, resp.Meta)
 	a.mu.Unlock()
 
 	// Emit agent capabilities event with prompt capabilities and auth methods.

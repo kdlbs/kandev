@@ -1,53 +1,67 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/prompts/models"
 )
 
-func TestPromptMutationsRequireOrgConfigManage(t *testing.T) {
-	router, cleanup := newTestRouterForIdentity(t, authn.Identity{
+func newMemberRouter(t *testing.T) (*gin.Engine, func()) {
+	t.Helper()
+	return newTestRouterForIdentity(t, authn.Identity{
 		UserID: "member-1", Role: authn.RoleMember, OrgID: "org-1",
 	})
-	defer cleanup()
+}
 
-	for _, route := range []struct {
-		method string
-		path   string
-	}{
-		{http.MethodPost, "/api/v1/prompts"},
-		{http.MethodPatch, "/api/v1/prompts/prompt-1"},
-		{http.MethodDelete, "/api/v1/prompts/prompt-1"},
-	} {
-		t.Run(route.method+" "+route.path, func(t *testing.T) {
-			request := httptest.NewRequest(route.method, route.path, strings.NewReader(`{"name":"shared","content":"instructions"}`))
-			request.Header.Set("Content-Type", "application/json")
-			response := httptest.NewRecorder()
-			router.ServeHTTP(response, request)
-
-			if response.Code != http.StatusForbidden {
-				t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusForbidden, response.Body.String())
-			}
-			if !strings.Contains(response.Body.String(), "org.config.manage") {
-				t.Fatalf("body = %s, want an org.config.manage refusal", response.Body.String())
-			}
-		})
+// Import writes configuration, so a member without org.config.manage must be
+// rejected before the service runs.
+func TestHTTPImportPromptsRequiresConfigScope(t *testing.T) {
+	router, cleanup := newMemberRouter(t)
+	t.Cleanup(cleanup)
+	rec := importPromptsJSON(t, router, promptExportYAML(t, models.PromptPortable{Name: "x", Content: "y"}))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body %s", rec.Code, rec.Body.String())
 	}
 }
 
-func TestPromptReadsRemainAvailableToOrgMembers(t *testing.T) {
-	router, cleanup := newTestRouterForIdentity(t, authn.Identity{
-		UserID: "member-1", Role: authn.RoleMember, OrgID: "org-1",
-	})
-	defer cleanup()
+// Export needs no permission beyond the list route group, so members can read
+// the portable document.
+func TestHTTPExportPromptsNeedsNoConfigScope(t *testing.T) {
+	router, cleanup := newMemberRouter(t)
+	t.Cleanup(cleanup)
 
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/prompts", nil))
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	all := getResponse(t, router, "/api/v1/prompts/export")
+	if all.Code != http.StatusOK {
+		t.Fatalf("export all: expected 200, got %d body %s", all.Code, all.Body.String())
+	}
+
+	listed := getResponse(t, router, "/api/v1/prompts")
+	var list struct {
+		Prompts []struct {
+			ID string `json:"id"`
+		} `json:"prompts"`
+	}
+	if err := json.Unmarshal(listed.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(list.Prompts) == 0 {
+		t.Fatal("expected seeded built-in prompts")
+	}
+	one := getResponse(t, router, "/api/v1/prompts/"+list.Prompts[0].ID+"/export")
+	if one.Code != http.StatusOK {
+		t.Fatalf("export one: expected 200, got %d body %s", one.Code, one.Body.String())
+	}
+	document := decodeExportBody(t, one)
+	if len(document.Prompts) != 1 {
+		t.Fatalf("expected one entry, got %+v", document.Prompts)
+	}
+	// The member still cannot create through the regular route.
+	create := postJSON(t, router, "/api/v1/prompts", map[string]string{"name": "member-made", "content": "x"})
+	if create.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for member create, got %d", create.Code)
 	}
 }

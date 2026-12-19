@@ -1901,6 +1901,7 @@ func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, hando
 	if p.services != nil && p.services.User != nil {
 		taskH.SetTaskCreateLastUsedRecorder(p.services.User)
 		taskH.SetAgentProfileRecentUseRecorder(p.services.User)
+		taskH.SetRepositoryRecentUseRecorder(p.services.User)
 		taskH.SetSidebarTaskSettingsReader(p.services.User)
 	}
 	if handoffSvc != nil {
@@ -2942,6 +2943,7 @@ func registerMCPAndDebugRoutes(
 	}
 	mcpHandlers.SetPromptReader(p.services.Prompts)
 	mcpHandlers.SetPromptWriter(p.services.Prompts, func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
+	mcpHandlers.SetPromptTransfer(p.services.Prompts)
 	mcpHandlers.SetTaskStopper(p.orchestratorSvc)
 	if p.orchestratorSvc != nil {
 		mcpHandlers.SetExternalSessionControl(p.orchestratorSvc)

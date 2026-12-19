@@ -163,7 +163,7 @@ function SidebarViewChip({
       data-active={active}
       aria-pressed={active}
       className={cn(
-        "flex h-10 shrink-0 cursor-pointer items-center rounded-md border px-2 text-left text-[11px] transition-colors active:cursor-grabbing md:h-6",
+        "phone-action flex h-11 shrink-0 cursor-pointer items-center rounded-md border px-2 text-left text-[11px] transition-colors active:cursor-grabbing md:h-6",
         active
           ? "border-primary/40 bg-primary/10 text-foreground"
           : "border-transparent text-muted-foreground hover:text-foreground",

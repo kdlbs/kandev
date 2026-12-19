@@ -128,6 +128,8 @@
   "datedAndUndatedCoverage": "有日期和无日期覆盖",
   "datedCoverageAvailable": "有日期覆盖",
   "effectiveRate": "有效成本 / 每百万 tokens",
+  "rateAboveNegativePrecision": "大于 -{{amount}}",
+  "rateBelowPrecision": "小于 {{amount}}",
   "estimatedCost": "估算成本",
   "failedToLoadTokenUsage": "无法加载 token 使用量",
   "inputOutput": "输入 / 输出",

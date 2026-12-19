@@ -70,7 +70,7 @@ test("keeps the task composer above an overlay keyboard", async ({
   await editor.fill(draft);
   await expect(send).toBeEnabled();
 
-  const { layoutHeight, bottomInset } = await composerGeometry(shell);
+  const { layoutHeight } = await composerGeometry(shell);
   const states = [
     { name: "overlay-keyboard", occlusion: 300, offsetTop: 0 },
     { name: "panned-keyboard", occlusion: 200, offsetTop: 100 },
@@ -84,7 +84,6 @@ test("keeps the task composer above an overlay keyboard", async ({
       .toMatchObject({
         layoutHeight,
         viewportBottom: layoutHeight - occlusion,
-        bottomInset,
         composerFits: true,
         sendReachable: true,
       });

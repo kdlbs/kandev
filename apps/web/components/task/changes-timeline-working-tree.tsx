@@ -310,7 +310,7 @@ const TOUCH_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
   section: 44,
   repository: 44,
   directory: 44,
-  file: 48,
+  file: 44,
   selection: 48,
   "history-section": 44,
   "history-repository": 44,

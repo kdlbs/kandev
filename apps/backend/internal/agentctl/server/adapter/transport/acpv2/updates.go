@@ -10,12 +10,15 @@ import (
 )
 
 type projection struct {
-	messages       map[messageKey][]wire.ContentBlock
-	tools          map[string]wire.ToolCallUpdate
-	terminals      map[string]terminalState
-	children       map[wire.SessionID]childReference
-	subagents      map[wire.SessionID]subagentProjection
-	backgroundWork map[backgroundWorkKey]backgroundWorkRecord
+	messages           map[messageKey][]wire.ContentBlock
+	tools              map[string]wire.ToolCallUpdate
+	toolFileOrders     map[string][]string
+	toolInputConflicts map[string]bool
+	toolFileEvidence   map[string]*streams.ModifyFilePayload
+	terminals          map[string]terminalState
+	children           map[wire.SessionID]childReference
+	subagents          map[wire.SessionID]subagentProjection
+	backgroundWork     map[backgroundWorkKey]backgroundWorkRecord
 }
 
 type promptIdentity struct {

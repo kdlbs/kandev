@@ -23,7 +23,10 @@ const fixture = vi.hoisted(() => ({
     usesDesktopWorkbench: true,
   } as ResponsiveBreakpoint,
 }));
-vi.mock("@/lib/ws/connection", () => ({ getWebSocketClient: () => fixture }));
+vi.mock("@/lib/ws/connection", () => ({
+  getWebSocketClient: () => fixture,
+  useWebSocketClient: () => null,
+}));
 vi.mock("@/hooks/use-responsive-breakpoint", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-responsive-breakpoint")>()),
   useResponsiveBreakpoint: () => fixture.breakpoint,

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -28,7 +29,6 @@ func testRecord(id string) *Record {
 		},
 		Status:      StatusRegistered,
 		InstallPath: "/home/user/.kandev/plugins/" + id + "/1.0.0",
-		Signed:      false,
 		InstalledAt: time.Now().UTC(),
 	}
 }
@@ -285,6 +285,24 @@ legacy_utility_agent_fallback: true
 	if got.ID != id {
 		t.Fatalf("Get().ID = %q, want %q", got.ID, id)
 	}
+	listed, err := s.List()
+	if err != nil {
+		t.Fatalf("List() legacy record: %v", err)
+	}
+	if len(listed) != 1 || listed[0].ID != id {
+		t.Fatalf("List() = %+v, want the legacy record %q", listed, id)
+	}
+	encoded, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("json.Marshal() legacy record: %v", err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatalf("json.Unmarshal() legacy record: %v", err)
+	}
+	if _, exists := fields["signed"]; exists {
+		t.Fatalf("JSON record retained legacy signed field: %s", encoded)
+	}
 	if err := s.Save(got); err != nil {
 		t.Fatalf("Save() migrated record: %v", err)
 	}
@@ -294,6 +312,9 @@ legacy_utility_agent_fallback: true
 	}
 	if strings.Contains(string(rewritten), "legacy_utility_agent_fallback") {
 		t.Fatalf("migrated record retained the retired utility marker: %s", rewritten)
+	}
+	if strings.Contains(string(rewritten), "signed:") {
+		t.Fatalf("migrated record retained legacy signed field: %s", rewritten)
 	}
 }
 

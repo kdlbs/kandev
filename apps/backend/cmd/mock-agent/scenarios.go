@@ -67,6 +67,8 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"steer-defer-setup":                    scenarioSteerDeferSetup,
 	"saved-prompt-delivery":                scenarioSavedPromptDelivery,
 	"response-retry":                       scenarioResponseRetry,
+	"goal-codex":                           scenarioGoalCodex,
+	"goal-claude":                          scenarioGoalClaude,
 	"goal-active":                          scenarioGoalActive,
 	"goal-complete":                        scenarioGoalComplete,
 	"goal-clear":                           scenarioGoalClear,

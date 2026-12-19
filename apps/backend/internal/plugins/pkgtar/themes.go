@@ -13,7 +13,7 @@ import (
 const MaxThemePackageBytes = 8 << 20
 
 func validateThemeFiles(m *manifest.Manifest, files map[string][]byte) error {
-	allowed := map[string]int{manifestFileName: 64 << 10, checksumsFileName: 64 << 10, checksumsSigFileName: 64 << 10}
+	allowed := map[string]int{manifestFileName: 64 << 10, checksumsFileName: 64 << 10}
 	for _, name := range []string{"README", "README.md", "README.txt", "LICENSE", "LICENSE.txt", "NOTICE", "NOTICE.txt"} {
 		allowed[name] = 64 << 10
 	}
@@ -55,7 +55,7 @@ func ReadThemeDirectory(dir string) (*manifest.Manifest, map[string]*themes.Defi
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err = verifyPackageIntegrity(files); err != nil {
+	if err = verifyPackageIntegrity(files); err != nil {
 		return nil, nil, err
 	}
 	m, err := validatePackageManifest(files, false)

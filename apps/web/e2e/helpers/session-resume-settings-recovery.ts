@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { closeModelConfigSheetIfOpen } from "./model-config-sheet";
+import { expectTouchControl } from "./control-sizing";
 import fs from "node:fs";
 import path from "node:path";
 import type { BackendContext } from "../fixtures/backend";
@@ -870,7 +871,7 @@ async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobil
   const modeSelector = page.getByTestId("session-mode-selector");
   await expect(modeSelector).toBeVisible();
   if (mobile) {
-    expect((await modeSelector.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectTouchControl(modeSelector, "recovered plan mode selector");
   }
   await activate(modeSelector, mobile);
   const planMode = mobile
@@ -878,7 +879,7 @@ async function selectRecoveredPlanMode(page: Page, modelSelector: Locator, mobil
     : page.getByRole("menuitem", { name: /Plan Mock/ });
   await expect(planMode).toBeVisible();
   if (mobile) {
-    expect((await planMode.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectTouchControl(planMode, "recovered plan mode option");
   }
   await activate(planMode, mobile);
   if (mobile) {

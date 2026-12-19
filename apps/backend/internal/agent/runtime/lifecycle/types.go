@@ -1939,6 +1939,9 @@ type LaunchRequest struct {
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
 	resolvedWorkspaceSlots        bool
+	// launchEnvironmentRecord fingerprints the user-manageable environment
+	// this launch resolved; it is persisted after the execution registers.
+	launchEnvironmentRecord *runtimeenv.LaunchRecord
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.

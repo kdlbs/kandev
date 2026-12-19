@@ -723,7 +723,9 @@
         "list_shared_prompts_kandev",
         "get_shared_prompt_kandev",
         "create_shared_prompt_kandev",
-        "update_shared_prompt_kandev"
+        "update_shared_prompt_kandev",
+        "export_shared_prompts_kandev",
+        "import_shared_prompts_kandev"
       ]
     },
     {

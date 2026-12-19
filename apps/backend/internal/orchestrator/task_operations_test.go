@@ -433,7 +433,7 @@ func newCoordinatorStopTestService(
 	}
 	exec.SetOnSessionStateTransition(svc.transitionTaskSessionState)
 	exec.SetOnExecutionCleanupClaim(svc.claimForcedExecutionCleanup)
-	exec.SetOnExecutionStopOwnerRegistration(svc.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(svc.registerExecutionStopOwnerWithRollback)
 	return svc
 }
 

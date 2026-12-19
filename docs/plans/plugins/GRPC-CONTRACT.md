@@ -419,6 +419,9 @@ message ListUsageCollectionTargetsV1Request {
   string snapshot_id = 3;
   string cursor = 4;
   UsageCollectionCurrentTargetQueryV1 current_target = 5;
+  bool validate_snapshot_only = 6;
+  string snapshot_retention_role = 7; // import_pending | import_current | reconciliation
+  bool release_snapshot_retention = 8; // release only the matching role+snapshot pin
 }
 message ListUsageCollectionTargetsV1Response {
   repeated UsageCollectionTargetV1 items = 1;
@@ -428,8 +431,17 @@ message ListUsageCollectionTargetsV1Response {
   bool has_more = 5;
   bool preparing = 6;
   bool current_target = 7;
+  bool snapshot_retention_applied = 8;
 }
 ```
+
+A fresh snapshot request can set a retention role to pin that snapshot in the
+same Host transaction. With an existing snapshot ID, the role query is
+metadata-only and retains or releases only the exact role/snapshot pair. The
+Host rechecks workspace, scope, current grants, and erasure fences. A successful
+retention operation sets `snapshot_retention_applied`; `Preparing` may precede
+the pin and leaves it false. Empty roles remain ephemeral and are subject to
+bounded cleanup.
 
 Target fields 7–10 add nullable `session_started_at`, `session_ended_at`,
 `coverage_start`, and `coverage_end` values from retained core evidence.
@@ -437,6 +449,20 @@ The Host captures available evidence before task or session cleanup.
 Unknown values stay absent. Session bounds do not prove dated consumption.
 Collection time does not establish consumption time. The retained DTO supplies
 no turn count; collector message counts do not establish Kandev turns.
+
+Usage ownership generations use an explicit legacy reconstruction signal. The
+Begin request's field 6, `reconstruct_legacy_observations`, is set only by an
+explicit historical import. An ordinary collector, toolbar refresh, or
+reconciliation request leaves it false. If scoped legacy v1 observations have
+no ownership source, the Host returns
+`legacy_reconstruction_required` without starting a generation when the flag
+is false. An accepted explicit reconstruction reports
+`legacy_reconstruction_required=true` in response field 14. The plugin may
+replace only bindings and inclusive source-day ranges already proven by its
+persisted import or collection checkpoints. If those sources cannot be
+verified, Seal returns `incomplete`, the Host keeps the legacy observations,
+and the plugin must expose the incomplete state and keep Import history
+available.
 
 Each observation has an immutable item ID within its authenticated collector.
 Its first revision is 1. Model and provider corrections keep that ID and
@@ -1727,8 +1753,7 @@ manifest.yaml                      # authoritative; read BEFORE any code runs
 server/plugin-<goos>-<goarch>[.exe]  # any subset; host platform key required at install
 ui/bundle.js                       # optional (frontend half)
 ui/*.css / assets/icon.svg         # optional
-checksums.txt                      # "sha256  path" for every other file
-checksums.txt.sig                  # OPTIONAL ed25519 signature (unsigned → warn)
+checksums.txt                      # SHA-256 entry for every other file
 ```
 
 Manifest additions (replaces base_url; endpoints block is REMOVED):

@@ -183,6 +183,11 @@ const (
 	TurnRemoved   = "turn.removed"
 )
 
+// SecretChanged is published after a secret write through the secrets API.
+// Its payload holds secret_id, workspace_id (Workspace secrets), and
+// actor_user_id; never a name, value, or policy.
+const SecretChanged = "secret.changed"
+
 // Event types for repositories
 const (
 	RepositoryCreated = "repository.created"
@@ -239,6 +244,7 @@ const (
 const (
 	UserSettingsUpdated              = "user.settings.updated"
 	UserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
+	UserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
 	AuthSessionHostnameResolved      = "auth.session.hostname.resolved"
 )
 
