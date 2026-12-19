@@ -213,6 +213,22 @@ describe("authentication recovery eligibility", () => {
     expect(card.textContent).not.toContain("released-execution");
   });
 
+  it("names the recorded executor and profile in authentication guidance", () => {
+    renderCardWithOptions(authenticationModel(), {
+      currentSession: {
+        ...session,
+        executor_name: "K8s",
+        executor_profile_name: "Dev",
+      },
+    });
+
+    const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
+    expect(card.textContent).toContain(
+      "Cursor authentication is required. Sign in on K8s · Dev before retrying.",
+    );
+    expect(card.textContent).toContain("Sign in to the provider on K8s · Dev, then retry.");
+  });
+
   it.each([
     ["downstream ACP session ID", { downstream_acp_session_id: NATIVE_SESSION_ID }],
     ["ACP metadata session ID", { metadata: { acp: { session_id: NATIVE_SESSION_ID } } }],

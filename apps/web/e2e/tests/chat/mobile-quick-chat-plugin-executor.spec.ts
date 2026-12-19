@@ -6,16 +6,16 @@ import { selectAgentIfNeeded } from "./quick-chat-helpers";
 import { openMobileQuickChatSetup } from "./quick-chat-saved-prompt-delivery-helpers";
 
 test.describe("Quick Chat plugin executor on mobile", () => {
-  test("rejects an ambiguous plugin profile and keeps the draft", async ({
+  test("asks for a plugin profile when the default is ambiguous", async ({
     testPage,
     apiClient,
     seedData,
   }) => {
     test.setTimeout(120_000);
     const { workspaces } = await apiClient.listWorkspaces();
-    const originalDefaultExecutor =
-      workspaces.find((workspace) => workspace.id === seedData.workspaceId)?.default_executor_id ??
-      "";
+    const originalWorkspace = workspaces.find((workspace) => workspace.id === seedData.workspaceId);
+    const originalDefaultExecutor = originalWorkspace?.default_executor_id ?? "";
+    const originalDefaultAgentProfile = originalWorkspace?.default_agent_profile_id ?? "";
     try {
       const executor = await installFixtureExecutorProvider(testPage, apiClient);
       await apiClient.updateWorkspace(seedData.workspaceId, {
@@ -37,15 +37,14 @@ test.describe("Quick Chat plugin executor on mobile", () => {
       await selectAgentIfNeeded(dialog, testPage);
       const draft = "Which profile should this phone chat use?";
       await dialog.getByTestId("task-description-input").fill(draft);
-      await dialog.getByTestId("quick-chat-send").tap();
-
-      const setupError = dialog.getByTestId("quick-chat-setup-error");
-      await expect(setupError).toContainText(
-        "Quick Chat needs one executor profile. Use New Task to choose a profile.",
+      await expect(dialog.getByTestId("quick-chat-environment-profile-required")).toContainText(
+        "Choose an executor profile to continue.",
       );
       await expect(dialog.getByTestId("task-description-input")).toHaveValue(draft);
+      await expect(dialog.getByTestId("quick-chat-send")).toBeDisabled();
       await assertNoDocumentHorizontalOverflow(testPage);
-      const errorBox = await setupError.boundingBox();
+      const notice = dialog.getByTestId("quick-chat-environment-profile-required");
+      const errorBox = await notice.boundingBox();
       const viewport = testPage.viewportSize();
       expect(errorBox).not.toBeNull();
       expect(viewport).not.toBeNull();
@@ -54,6 +53,7 @@ test.describe("Quick Chat plugin executor on mobile", () => {
     } finally {
       await apiClient.updateWorkspace(seedData.workspaceId, {
         default_executor_id: originalDefaultExecutor,
+        default_agent_profile_id: originalDefaultAgentProfile,
       });
       await uninstallFixturePlugin(apiClient);
     }

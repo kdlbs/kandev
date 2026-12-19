@@ -5153,6 +5153,7 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 			return true
 		}
 		s.preserveWorkflowStartPromptAfterFailure(ctx, taskID, sessionID, agentExecutionID)
+		s.releaseCeilingEntryDispatchCommit(taskID, ceilingEntryDispatchCommitFromContext(ctx))
 	}
 	if isManagedRuntimeStartupFailureCode(failureData.FailureCode) && !authFailure {
 		s.logger.Info("managed runtime startup failure is recoverable",
