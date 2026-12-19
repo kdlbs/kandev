@@ -113,33 +113,30 @@ function isYearLikeEndpoint(endpoint: string): boolean {
   return /^\d{4,}$/u.test(endpoint.trim());
 }
 
+function stripTeXGroups(value: string): string {
+  let current = value;
+  for (;;) {
+    const next = current.replace(/\{[^{}]*\}/gu, "");
+    if (next === current) return current;
+    current = next;
+  }
+}
+
 function hasTeXCommand(endpoint: string): boolean {
   return /\\[A-Za-z]/u.test(endpoint);
 }
 
-function endpointWithoutCommands(endpoint: string): string {
-  return endpoint.replace(/\\[A-Za-z]+/gu, "");
-}
-
-function hasLongPathWord(value: string): boolean {
-  return /[A-Za-z]{4,}/u.test(value) || (value.match(/[^\x00-\x7f]/gu)?.length ?? 0) >= 2;
-}
-
-function hasWordDigitPathSegment(endpoint: string): boolean {
-  if (!endpoint.includes("/")) return false;
-  return /\p{L}{2,}[^/{}\\()]*\/\d/u.test(endpointWithoutCommands(endpoint));
-}
-
-function hasSlashWordSegment(endpoint: string): boolean {
-  if (hasTeXCommand(endpoint)) return false;
-  if (!endpoint.includes("/")) return false;
-  return endpointWithoutCommands(endpoint)
-    .split("/")
-    .some((segment) => /[A-Za-z]|[^\x00-\x7f]/u.test(segment));
+function hasPathWordText(value: string): boolean {
+  if (hasTeXCommand(value)) return false;
+  const withoutGroups = stripTeXGroups(value);
+  return (
+    /[A-Za-z]{3,}/u.test(withoutGroups) || (withoutGroups.match(/[^\x00-\x7f]/gu)?.length ?? 0) >= 2
+  );
 }
 
 function hasDottedWordSegment(endpoint: string): boolean {
-  return /\p{L}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\p{L}/u.test(endpointWithoutCommands(endpoint));
+  if (hasTeXCommand(endpoint)) return false;
+  return /\p{L}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\p{L}/u.test(stripTeXGroups(endpoint));
 }
 
 function hasLeadingPathSyntax(body: string): boolean {
@@ -196,24 +193,16 @@ function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    hasWordDigitPathSegment(left) ||
-    hasWordDigitPathSegment(right) ||
-    (!hasTeXCommand(left) && hasLongPathWord(endpointWithoutCommands(left))) ||
-    (!hasTeXCommand(right) && hasLongPathWord(endpointWithoutCommands(right))) ||
-    (isYearLikeEndpoint(left) && (right.includes("/") || hasLongPathWord(right)))
+    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right)))
   );
-}
-
-function hasAmbiguousPathShape(left: string, right: string): boolean {
-  return hasSlashWordSegment(left) || hasSlashWordSegment(right);
 }
 
 function isTeXFactorDestination(
   source: string,
   hasTitle: boolean,
-  formulaOpener: boolean,
+  hasOuterProseClose: boolean,
 ): boolean {
-  if (hasTitle) return false;
+  if (hasTitle || hasOuterProseClose) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
@@ -223,14 +212,11 @@ function isTeXFactorDestination(
   const left = body.slice(0, separator);
   const right = body.slice(separator + 1);
   if (hasClearPathShape(left, right)) return false;
-  if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
-  if (hasAmbiguousPathShape(left, right)) return formulaOpener;
-  return true;
+  return isTeXFactorEndpoint(left) && isTeXFactorEndpoint(right);
 }
 
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
-  formulaOpener: boolean,
   setLinkEnd: (
     endOffset: number,
     destinationEndOffset: number | undefined,
@@ -252,12 +238,13 @@ export function numericBracketLinkProbe(
       let escapeNext = false;
       let labelText: MathToken | undefined;
       const linkEnd: TokenizerState = (code) => {
+        const hasOuterProseClose = code === 41;
         const { destination, hasTitle } = resourceProbeInfo(this.events);
         setLinkEnd(
           this.now().offset,
           destination?.end.offset,
           destination !== undefined &&
-            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle, formulaOpener),
+            isTeXFactorDestination(this.sliceSerialize(destination), hasTitle, hasOuterProseClose),
         );
         return ok(code);
       };

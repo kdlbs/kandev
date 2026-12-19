@@ -504,3 +504,35 @@ describe("currency path segment boundaries", () => {
     expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency subscript and short-segment boundaries", () => {
+  it("preserves TeX groups and fractions while keeping src/ui links", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,x_{peak}]$).",
+          "Cost: ($100 and $200, and $2 [f](0,ab/2]$).",
+          "Cost: ($100, and $2 [f](0,x/2]$).",
+          "Compare ($100 and $200, or $300 [pricing](25,src/ui]$)).",
+          "Compare ($100 and $200, or $300 [pricing](25,src/ui]$)). Later $x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    for (const [index, annotation] of [
+      [0, "2 [f](0,x_{peak}]"],
+      [1, "2 [f](0,ab/2]"],
+      [2, "2 [f](0,x/2]"],
+      [4, "x^2"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+    }
+    expect(paragraphs[3].querySelector('a[href="25,src/ui%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
+    expect(paragraphs[4].querySelector('a[href="25,src/ui%5D$"]')?.textContent).toBe("pricing");
+  });
+});

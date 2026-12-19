@@ -661,3 +661,27 @@ checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
 fresh captures inspected. No acceptance criterion is replaced. Review approval
 for identity `694742382c416da6e1ae789329724bf22dbc3e1adac5ade58e5605d62b16c11b`
 is stale; the corrected candidate requires renewed approval.
+
+## Thirteenth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`475ef67ab106b6c87de47b4bc9167aabe4f5f971` found that the four-letter path
+rule treated the TeX subscript `x_{peak}` as a link, the two-letter-plus-digit
+path rule treated `0,ab/2` as a link, the one-price formula `0,x/2` required
+more earlier prices, and the three-price relative link `25,src/ui` became
+math. Rejected-candidate retry provenance was removed again, along with the
+word-length and word-digit path predicates. TeX groups are stripped before
+path word checks. For ambiguous interval destinations, ownership now uses
+native link context: when the resource's closing parenthesis is immediately
+followed by a closing parenthesis for the enclosing prose group, the link owns
+the destination dollar; otherwise matching TeX endpoints keep math. Clear path
+syntax (leading path syntax, dotted filename words, and year-like left
+endpoints paired with slash or word segments) still preserves path links.
+Parser, ReactMarkdown, and task-mention regressions cover all paired cases and
+prior controls. Attempt 34 passes 328 focused tests; all 238 historical
+renderer probe inputs pass locally; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. No acceptance
+criterion is replaced. Review approval for identity
+`41f786240fc243de0b31023f75b6d4febbfa93121d8f3ca492e59694a820a1f0` is stale;
+the corrected candidate requires renewed approval.
