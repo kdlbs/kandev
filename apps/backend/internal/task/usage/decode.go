@@ -31,6 +31,9 @@ type usageEventPayload struct {
 	UsageBindingID   string                         `json:"usage_binding_id,omitempty"`
 	UsageEventID     string                         `json:"usage_event_id,omitempty"`
 	UsageObservation *nativeUsageObservationPayload `json:"usage_observation,omitempty"`
+	CorrelationID    string                         `json:"correlation_id,omitempty"`
+	Transport        string                         `json:"transport,omitempty"`
+	Lifecycle        string                         `json:"lifecycle,omitempty"`
 }
 
 type nativeUsageObservationPayload struct {
@@ -66,6 +69,19 @@ type promptUsagePayload struct {
 	ProviderReportedCostPresent  bool  `json:"provider_reported_cost_present,omitempty"`
 	Estimated                    bool  `json:"estimated,omitempty"`
 	PriceSuppressed              bool  `json:"price_suppressed,omitempty"`
+
+	ProviderReportedCostCumulativeSubcents int64  `json:"provider_reported_cost_cumulative_subcents,omitempty"`
+	ProviderReportedCostCumulativePresent  bool   `json:"provider_reported_cost_cumulative_present,omitempty"`
+	CostCurrency                           string `json:"cost_currency,omitempty"`
+	CounterKey                             string `json:"counter_key,omitempty"`
+	CounterMode                            string `json:"counter_mode,omitempty"`
+	CounterEpoch                           string `json:"counter_epoch,omitempty"`
+	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
+	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
+	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	UsageTransport                         string `json:"usage_transport,omitempty"`
+	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
+	CorrelationID                          string `json:"correlation_id,omitempty"`
 }
 
 // decodePayload extracts a typed usageEventPayload from a bus event via a

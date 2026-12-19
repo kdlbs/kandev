@@ -35,6 +35,13 @@ type Repository interface {
 	CreateTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) error
 }
 
+// AcceptanceRepository is the durable acceptance extension implemented by the
+// production SQLite/PostgreSQL repository. Legacy test repositories that only
+// implement Repository continue through CreateTaskUsageEvent.
+type AcceptanceRepository interface {
+	AcceptTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) (*models.TaskUsageAcceptance, error)
+}
+
 // Writer subscribes to the session-prompt-usage bus subject and records one
 // task_usage_events row per observed event. The bus callback only decodes
 // and hands off (AC-34); a single long-lived worker goroutine does the
@@ -162,13 +169,13 @@ func (w *Writer) run() {
 				return
 			}
 			if w.workCtx.Err() != nil {
-				w.recordDropped(dropReasonDrainTimeout, payload.TaskID)
+				w.recordDroppedForPayload(dropReasonDrainTimeout, payload)
 				continue
 			}
 			w.processEvent(w.workCtx, payload)
 		case <-w.workCtx.Done():
 			for payload := range w.events {
-				w.recordDropped(dropReasonDrainTimeout, payload.TaskID)
+				w.recordDroppedForPayload(dropReasonDrainTimeout, payload)
 			}
 			return
 		}
@@ -182,6 +189,7 @@ func (w *Writer) run() {
 func (w *Writer) handleBusEvent(_ context.Context, event *bus.Event) error {
 	payload, err := decodePayload(event)
 	if err != nil {
+		w.recordStageOutcome("decode", "dropped", dropReasonDecodeError, "", "")
 		w.recordDropped(dropReasonDecodeError, "")
 		return nil
 	}
@@ -198,7 +206,7 @@ func (w *Writer) admit(p *usageEventPayload) {
 	w.mu.Lock()
 	if w.draining {
 		w.mu.Unlock()
-		w.recordDropped(dropReasonShutdown, p.TaskID)
+		w.recordDroppedForPayload(dropReasonShutdown, p)
 		return
 	}
 	select {
@@ -206,7 +214,7 @@ func (w *Writer) admit(p *usageEventPayload) {
 		w.mu.Unlock()
 	default:
 		w.mu.Unlock()
-		w.recordDropped(dropReasonOverflow, p.TaskID)
+		w.recordDroppedForPayload(dropReasonOverflow, p)
 	}
 }
 
@@ -216,28 +224,80 @@ func (w *Writer) admit(p *usageEventPayload) {
 // repository's own AC-32 retries never re-acquire it.
 func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) {
 	if reason := validateStage(p); reason != "" {
-		w.recordDropped(reason, p.TaskID)
+		payload := &models.TaskUsageEvent{TaskID: p.TaskID, UsageEventID: p.UsageEventID, Transport: p.Transport}
+		if p.Usage != nil {
+			payload.CounterMode = p.Usage.CounterMode
+		}
+		w.recordStageOutcome("validation", "dropped", reason, p.usageTransport(), correlationForPayload(p))
+		w.recordDropped(reason, payload.TaskID)
 		return
 	}
 
 	occurredAt := time.Now().UTC()
 	event := w.buildRow(ctx, p, occurredAt)
 	if event == nil {
-		w.recordDropped(dropReasonOverflow, p.TaskID)
+		w.recordStageOutcome("build", "dropped", dropReasonOverflow, p.usageTransport(), correlationForPayload(p))
+		w.recordDroppedForPayload(dropReasonOverflow, p)
 		return
 	}
 
-	err := w.repo.CreateTaskUsageEvent(ctx, event)
+	var (
+		err        error
+		acceptance *models.TaskUsageAcceptance
+	)
+	if repo, ok := w.repo.(AcceptanceRepository); ok {
+		acceptance, err = repo.AcceptTaskUsageEvent(ctx, event)
+	} else {
+		err = w.repo.CreateTaskUsageEvent(ctx, event)
+	}
+	if err != nil && errors.Is(err, sqliterepo.ErrDuplicateUsageEvent) {
+		acceptance, err = &models.TaskUsageAcceptance{Status: models.UsageAcceptanceDuplicate, Reason: "duplicate"}, nil
+	}
 	switch {
-	case err == nil:
+	case err != nil:
+		w.recordStageOutcome("write", "failed", dropReasonError, event.Transport, event.CorrelationID)
+		w.recordDroppedForPayload(dropReasonError, p)
+	case acceptance != nil && acceptance.Status == models.UsageAcceptanceDuplicate:
+		w.recordStageOutcome("receipt", "duplicate", dropReasonDuplicate, event.Transport, event.CorrelationID)
+		w.recordDropped(dropReasonDuplicate, event.TaskID)
+	case acceptance != nil && acceptance.Status == models.UsageAcceptanceGap:
+		w.recordStageOutcome("receipt", "gap", acceptance.Reason, event.Transport, event.CorrelationID)
+		eventsGapTotal.Add(usageMetricLabel("reason", acceptance.Reason), 1)
+	case acceptance != nil && !acceptance.WasWritten:
+		w.recordStageOutcome("receipt", "duplicate", dropReasonDuplicate, event.Transport, event.CorrelationID)
+		w.recordDropped(dropReasonDuplicate, event.TaskID)
+	default:
+		w.recordStageOutcome("write", "accepted", "", event.Transport, event.CorrelationID)
 		w.recordWritten(event.CostSource, event.Provider)
 		w.publishUsageUpdated(ctx, event)
 		w.offerNotice(event.TaskID, event.SessionID)
-	case errors.Is(err, sqliterepo.ErrDuplicateUsageEvent):
-		w.recordDropped(dropReasonDuplicate, p.TaskID)
-	default:
-		w.recordDropped(dropReasonError, p.TaskID)
 	}
+}
+
+func correlationForPayload(p *usageEventPayload) string {
+	if p == nil {
+		return ""
+	}
+	if p.CorrelationID != "" {
+		return p.CorrelationID
+	}
+	if p.Usage != nil {
+		return p.Usage.CorrelationID
+	}
+	return ""
+}
+
+func (p *usageEventPayload) usageTransport() string {
+	if p == nil {
+		return ""
+	}
+	if p.Transport != "" {
+		return p.Transport
+	}
+	if p.Usage != nil && p.Usage.UsageTransport != "" {
+		return p.Usage.UsageTransport
+	}
+	return ""
 }
 
 func (w *Writer) publishUsageUpdated(ctx context.Context, event *models.TaskUsageEvent) {
@@ -259,8 +319,8 @@ func (w *Writer) publishUsageUpdated(ctx context.Context, event *models.TaskUsag
 	subject := events.BuildSessionUsageUpdatedSubject(event.SessionID)
 	if err := eb.Publish(ctx, subject, bus.NewEvent(events.SessionUsageUpdated, "task-usage-writer", data)); err != nil && w.log != nil {
 		w.log.Warn("failed to publish committed usage invalidation",
-			zap.String("task_id", event.TaskID),
-			zap.String("session_id", event.SessionID),
+			zap.String("stage", "invalidation"),
+			zap.String("correlation_id", event.CorrelationID),
 			zap.Error(err))
 	}
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
-	internaldb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -57,61 +56,32 @@ const maxUsageEventTransientAttempts = 3
 // either retry budget: it means the writer could not determine ownership at
 // all, not that a mismatch was found.
 func (r *Repository) CreateTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) error {
-	working := *event
-
-	if err := r.clearMismatchedUsageEventSession(ctx, &working); err != nil {
+	acceptance, err := r.AcceptTaskUsageEvent(ctx, event)
+	if err != nil {
 		return err
 	}
-
-	fkRetried := false
-	transientAttempts := 0
-
-	for {
-		err := r.insertUsageEventAndRollup(ctx, &working)
-		if err == nil {
-			return nil
-		}
-
-		switch {
-		case isUsageEventUniqueViolation(err):
-			return ErrDuplicateUsageEvent
-		case internaldb.IsForeignKeyViolation(err) && !fkRetried:
-			fkRetried = true
-			working.SessionID = ""
-			continue
-		case internaldb.IsTransientError(err):
-			transientAttempts++
-			if transientAttempts >= maxUsageEventTransientAttempts {
-				return err
-			}
-			if sleepErr := sleepOrDone(ctx, usageEventTransientBackoffs[transientAttempts-1]); sleepErr != nil {
-				return sleepErr
-			}
-			continue
-		default:
-			return err
-		}
+	if acceptance != nil && acceptance.Status == models.UsageAcceptanceDuplicate {
+		return ErrDuplicateUsageEvent
 	}
+	return nil
 }
 
 // clearMismatchedUsageEventSession implements AC-33's pre-insert ownership
-// check: if event.SessionID is set, it must belong to event.TaskID. A
-// same-task session (or a session that does not exist at all - the real
-// insert's foreign-key violation handles that case) is left unchanged; a
-// session belonging to a different task has its SessionID cleared, deliberately
-// the same terminal handling as the foreign-key retry in CreateTaskUsageEvent's
-// loop. A lookup error other than "no such session" is returned immediately,
-// uncounted against any retry budget: it means ownership could not be
-// determined at all, not that a mismatch was found.
-func (r *Repository) clearMismatchedUsageEventSession(ctx context.Context, event *models.TaskUsageEvent) error {
+// check. Legacy events keep the historical clear-and-record behavior; scoped
+// events report the mismatch so the acceptance boundary records a gap receipt
+// instead of detaching provider work into task-only spend.
+func (r *Repository) clearMismatchedUsageEventSession(ctx context.Context, event *models.TaskUsageEvent, scoped bool) (bool, error) {
 	if event.SessionID == "" {
-		return nil
+		return false, nil
 	}
 	ownerTaskID, err := r.taskIDForSession(ctx, event.SessionID)
 	switch {
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("verify usage event session ownership: %w", err)
+		return false, fmt.Errorf("verify usage event session ownership: %w", err)
 	case err == nil && ownerTaskID != event.TaskID:
+		if scoped {
+			return true, nil
+		}
 		if r.log != nil {
 			r.log.Warn("usage event session does not belong to its task; recording without session attribution",
 				zap.String("usage_event_id", event.UsageEventID),
@@ -120,13 +90,12 @@ func (r *Repository) clearMismatchedUsageEventSession(ctx context.Context, event
 				zap.String("session_owner_task_id", ownerTaskID))
 		}
 		event.SessionID = ""
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
-// sleepOrDone waits d, returning ctx.Err() early if ctx is cancelled first,
-// so a shutdown drain deadline (AC-34) can interrupt a queued backoff
-// instead of blocking the writer's worker goroutine past it.
+// sleepOrDone waits d, returning ctx.Err() early if ctx is cancelled first.
 func sleepOrDone(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
@@ -147,71 +116,18 @@ func (r *Repository) taskIDForSession(ctx context.Context, sessionID string) (st
 	return taskID, err
 }
 
-// insertUsageEventAndRollup is AC-11's atomic unit: the ledger insert and
-// the task_sessions rollup increment, applied in a single transaction so no
-// committed state exists in which one landed and the other did not. Returns
-// the raw, unclassified driver error on failure - classification and
-// reaction belong to CreateTaskUsageEvent.
+// insertUsageEventAndRollup preserves the legacy internal helper for package
+// tests; the production acceptance boundary calls insertUsageEventAndRollupResult
+// directly.
 func (r *Repository) insertUsageEventAndRollup(ctx context.Context, event *models.TaskUsageEvent) error {
-	if r.failUsageEventAttempts > 0 {
-		r.failUsageEventAttempts--
-		return r.failUsageEventErr
-	}
-
-	tx, err := r.db.BeginTxx(ctx, nil)
+	result, err := r.insertUsageEventAndRollupResult(ctx, event, false)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
-	if r.usageHistoryLifecycle != nil && r.usageHistoryIsEnabled() {
-		admissionSessionID := ""
-		if event.SessionID != "" {
-			var ownerTaskID string
-			lookupErr := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT task_id FROM task_sessions WHERE id = ?`), event.SessionID).Scan(&ownerTaskID)
-			switch {
-			case lookupErr == nil && ownerTaskID == event.TaskID:
-				admissionSessionID = event.SessionID
-			case lookupErr == nil:
-				event.SessionID = ""
-			case errors.Is(lookupErr, sql.ErrNoRows):
-				// Let the append's existing foreign-key retry clear a missing
-				// session reference after task-level admission succeeds.
-			case lookupErr != nil:
-				return fmt.Errorf("verify retained usage session admission: %w", lookupErr)
-			}
-		}
-		if err := r.usageHistoryLifecycle.AdmitUsageWriteTx(ctx, tx, event.TaskID, "", admissionSessionID); err != nil {
-			return err
-		}
+	if result != nil && result.Status == models.UsageAcceptanceDuplicate {
+		return ErrDuplicateUsageEvent
 	}
-
-	if err := r.insertUsageEventRowTx(ctx, tx, event); err != nil {
-		return err
-	}
-
-	if r.failUsageEventRollupAttempts > 0 {
-		r.failUsageEventRollupAttempts--
-		return r.failUsageEventRollupErr
-	}
-
-	if r.usageEventPreRollupHook != nil {
-		r.usageEventPreRollupHook()
-	}
-
-	if event.SessionID != "" {
-		cachedIn := coalesceInt64(event.TokensCachedRead) + coalesceInt64(event.TokensCachedWrite)
-		if err := r.IncrementTaskSessionUsageTx(ctx, tx, event.SessionID,
-			event.TokensIn, cachedIn, coalesceInt64(event.TokensOut), event.CostSubcents); err != nil {
-			return err
-		}
-	}
-	if r.usageHistoryRetainer != nil && r.usageHistoryIsEnabled() {
-		if err := r.usageHistoryRetainer.RetainNativeUsageTx(ctx, tx, nativeUsageFromTaskEvent(event)); err != nil {
-			return fmt.Errorf("retain native task usage event: %w", err)
-		}
-	}
-
-	return tx.Commit()
+	return nil
 }
 
 // coalesceInt64 treats a nil *int64 as zero (AC-12): a not-recorded token
@@ -296,7 +212,11 @@ func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, lim
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return events, nil
+	entries, err := r.loadActiveUsageCorrectionEntries(ctx, `task_id = ?`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	return applyUsageCorrectionOverlay(events, entries), nil
 }
 
 func (r *Repository) ListSessionUsageTurnCursors(ctx context.Context, sessionID string, afterID int64, limit int) ([]models.TaskUsageTurnCursor, error) {
@@ -363,7 +283,18 @@ func (r *Repository) ListSessionUsageEventsByTurn(ctx context.Context, sessionID
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return events, nil
+	entries, err := r.loadActiveUsageCorrectionEntries(ctx, `task_id = (SELECT task_id FROM task_sessions WHERE id = ?)`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	events = applyUsageCorrectionOverlay(events, entries)
+	filtered := events[:0]
+	for _, event := range events {
+		if event.SessionID == sessionID && event.TurnID == turnID {
+			filtered = append(filtered, event)
+		}
+	}
+	return filtered, nil
 }
 
 func scanTaskUsageEventRow(row *sqlx.Rows) (*models.TaskUsageEvent, error) {

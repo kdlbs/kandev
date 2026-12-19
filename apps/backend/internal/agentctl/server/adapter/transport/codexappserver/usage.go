@@ -20,20 +20,46 @@ func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 	if err != nil || json.Unmarshal(encoded, &notification) != nil || notification.ThreadID == "" || notification.TurnID == "" {
 		return
 	}
+	if !validTokenUsageBreakdown(notification.TokenUsage.Total) {
+		return
+	}
 	threadID := notification.ThreadID
-	key := nativeTurnKey(threadID, notification.TurnID)
+	turnID := notification.TurnID
+	key := nativeTurnKey(threadID, turnID)
+	total := notification.TokenUsage.Total
+
 	a.mu.Lock()
-	a.latestTokenTotals[threadID] = notification.TokenUsage.Total
 	if notification.TokenUsage.ModelContextWindow != nil && *notification.TokenUsage.ModelContextWindow > 0 {
 		a.latestContextWindows[threadID] = *notification.TokenUsage.ModelContextWindow
 	}
+	activeTurn, hasActive := a.threadActiveTurn[threadID]
+	if hasActive && activeTurn != turnID {
+		// A stale notification for an earlier or unrelated turn must not
+		// replace the active turn's cumulative high-water snapshot.
+		a.mu.Unlock()
+		return
+	}
+	if _, begun := a.turnModels[key]; !begun && !hasActive {
+		// Replayed pre-turn history seeds only the baseline cache, never an
+		// observed spend event.
+		a.latestTokenTotals[threadID] = total
+		a.mu.Unlock()
+		return
+	}
+	a.storeTurnSnapshotLocked(key, total)
+	a.latestTokenTotals[threadID] = total
 	shouldFallback := a.completedProviderTurns[key] && !a.turnResponseObserved[key] && !a.turnFallbackSelected[key]
-	current := notification.TokenUsage.Total
 	baseline, hasBaseline := a.turnTokenBaselines[key], a.turnHasTokenBaseline[key]
 	a.mu.Unlock()
 	if shouldFallback && hasBaseline {
-		a.emitFallbackObservation(threadID, notification.TurnID, baseline, current)
+		a.emitFallbackObservation(threadID, turnID, baseline, total)
 	}
+}
+
+func (a *Adapter) storeTurnSnapshotLocked(key string, total protocol.TokenUsageBreakdown) {
+	a.turnSnapshotSeq++
+	a.turnSnapshots[key] = total
+	a.turnSnapshotOrder[key] = a.turnSnapshotSeq
 }
 
 func (a *Adapter) beginProviderTurn(threadID, turnID string) {
@@ -54,6 +80,12 @@ func (a *Adapter) beginProviderTurn(threadID, turnID string) {
 	}
 	a.turnModels[key] = model
 	a.turnGenerations[key] = generation
+	a.threadActiveTurn[threadID] = turnID
+	if snapshot, ok := a.turnSnapshots[key]; ok {
+		// A snapshot that arrived before begin is the turn's own observation;
+		// it is not an eligible predecessor baseline.
+		_ = snapshot
+	}
 	if total, ok := a.latestTokenTotals[threadID]; ok {
 		a.turnTokenBaselines[key] = total
 		a.turnHasTokenBaseline[key] = true
@@ -81,15 +113,28 @@ func (a *Adapter) handleRawResponseCompleted(params map[string]any) {
 		a.mu.Unlock()
 		return
 	}
-	a.turnResponseObserved[key] = true
 	model := a.turnModels[key]
 	generation := a.turnGenerations[key]
-	a.mu.Unlock()
-
-	usage, observation, ok := normalizeRawResponseUsage(*notification.Usage, notification.ThreadID, notification.TurnID, notification.ResponseID, isChild, model)
-	if !ok {
+	if _, begun := a.turnModels[key]; !begun {
+		model = a.modelID
+		generation = a.activeGeneration
+	}
+	seenKey := key + "\x00" + notification.ResponseID
+	if a.responseSeen[seenKey] {
+		a.mu.Unlock()
 		return
 	}
+	usage, observation, ok := normalizeRawResponseUsage(*notification.Usage, notification.ThreadID, notification.TurnID, notification.ResponseID, isChild, model)
+	if !ok {
+		// Invalid candidates never latch response mode.
+		a.mu.Unlock()
+		return
+	}
+	a.responseSeen[seenKey] = true
+	a.turnResponseObserved[key] = true
+	a.mu.Unlock()
+
+	_ = generation
 	a.emit(streams.AgentEvent{
 		Type:             streams.EventTypeUsageObservation,
 		SessionID:        rootThreadID,
@@ -113,11 +158,31 @@ func (a *Adapter) finalizeProviderTurn(threadID, turnID string) {
 		return
 	}
 	baseline, hasBaseline := a.turnTokenBaselines[key], a.turnHasTokenBaseline[key]
-	current, hasCurrent := a.latestTokenTotals[threadID]
+	current, hasCurrent := a.resolveFinalTurnSnapshotLocked(threadID, key, baseline, hasBaseline)
 	a.mu.Unlock()
 	if hasBaseline && hasCurrent {
 		a.emitFallbackObservation(threadID, turnID, baseline, current)
 	}
+}
+
+func (a *Adapter) resolveFinalTurnSnapshotLocked(threadID, key string, baseline protocol.TokenUsageBreakdown, hasBaseline bool) (protocol.TokenUsageBreakdown, bool) {
+	if current, ok := a.turnSnapshots[key]; ok {
+		return current, true
+	}
+	// Package-level tests and older embedders can seed the thread cache
+	// directly before finalization. Accept that value only when it differs
+	// from the baseline, so finalizing before a new-turn snapshot arrives
+	// cannot emit a zero event.
+	if total, ok := a.latestTokenTotals[threadID]; ok && hasBaseline && !tokenUsageBreakdownEqual(total, baseline) {
+		return total, true
+	}
+	return protocol.TokenUsageBreakdown{}, false
+}
+
+func tokenUsageBreakdownEqual(a, b protocol.TokenUsageBreakdown) bool {
+	return a.InputTokens == b.InputTokens && a.CachedInputTokens == b.CachedInputTokens &&
+		a.CacheWriteInputTokens == b.CacheWriteInputTokens && a.OutputTokens == b.OutputTokens &&
+		a.ReasoningOutputTokens == b.ReasoningOutputTokens && a.TotalTokens == b.TotalTokens
 }
 
 func (a *Adapter) emitFallbackObservation(threadID, turnID string, baseline, current protocol.TokenUsageBreakdown) {
@@ -157,8 +222,28 @@ func (a *Adapter) emitFallbackObservation(threadID, turnID string, baseline, cur
 	})
 }
 
+func validTokenUsageBreakdown(raw protocol.TokenUsageBreakdown) bool {
+	if raw.InputTokens < 0 || raw.CachedInputTokens < 0 || raw.CacheWriteInputTokens < 0 ||
+		raw.OutputTokens < 0 || raw.ReasoningOutputTokens < 0 || raw.TotalTokens < 0 {
+		return false
+	}
+	if raw.CachedInputTokens > raw.InputTokens || raw.ReasoningOutputTokens > raw.OutputTokens {
+		return false
+	}
+	if raw.CacheWriteInputTokens > 0 && raw.CachedInputTokens+raw.CacheWriteInputTokens > raw.InputTokens {
+		return false
+	}
+	if raw.TotalTokens > 0 {
+		sum, ok := sumNativeTokens(raw.InputTokens, raw.OutputTokens)
+		if !ok || raw.TotalTokens != sum {
+			return false
+		}
+	}
+	return true
+}
+
 func normalizeRawResponseUsage(raw protocol.TokenUsageBreakdown, threadID, turnID, responseID string, child bool, model string) (*streams.PromptUsage, *streams.NativeUsageObservation, bool) {
-	if raw.InputTokens < 0 || raw.CachedInputTokens < 0 || raw.CacheWriteInputTokens < 0 || raw.OutputTokens < 0 || raw.ReasoningOutputTokens < 0 || raw.TotalTokens < 0 || raw.CachedInputTokens > raw.InputTokens || raw.ReasoningOutputTokens > raw.OutputTokens {
+	if !validTokenUsageBreakdown(raw) {
 		return nil, nil, false
 	}
 	input := raw.InputTokens - raw.CachedInputTokens

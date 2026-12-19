@@ -863,6 +863,11 @@ type Service struct {
 	// Turn service for managing session turns
 	turnService TurnService
 
+	// Native usage binding recovery: unresolved observations are bounded in
+	// memory and persisted through the task repository when available.
+	nativeUsagePendingMu sync.Mutex
+	nativeUsagePending   map[string]*pendingNativeUsageObservation
+
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
 	taskEvents                   TaskEventPublisher

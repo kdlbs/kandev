@@ -81,7 +81,7 @@ func (r *Repository) initTaskUsageEventsSchema() error {
 	CREATE INDEX IF NOT EXISTS idx_task_usage_events_session_turn
 		ON task_usage_events(session_id, turn_id);
 	DROP INDEX IF EXISTS idx_task_usage_events_occurred;
-	`)
+	`+taskUsageRecoveryDDL())
 	if err != nil {
 		return fmt.Errorf("init task usage events schema: %w", err)
 	}

@@ -3,6 +3,8 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 )
 
 const (
+	acpUSDCurrency                      = "USD"
 	acpAssistantRole                    = "assistant"
 	acpUserRole                         = "user"
 	availableCommandKindSkill           = "skill"
@@ -888,6 +891,11 @@ type usageTracker struct {
 	latestCostSubcents   int64
 	consumedCostSubcents int64
 	costObserved         bool
+	latestCostSample     bool
+	costCurrency         string
+	baselineCostPresent  bool
+	baselineCostSubcents int64
+	restored             bool
 	// maxSize is the largest context-window size reported for this session.
 	// claude-acp's default model emits a 200K turn-start frame and a 1M
 	// turn-end frame; sticky-max prevents the stale 200K from shrinking
@@ -904,6 +912,16 @@ func (a *Adapter) ensureUsageTracker(sessionID string) *usageTracker {
 		a.usageBySession[sessionID] = tr
 	}
 	return tr
+}
+
+func (a *Adapter) usageCounterKey(sessionID, currency string) string {
+	if strings.TrimSpace(sessionID) == "" {
+		return ""
+	}
+	if strings.TrimSpace(currency) == "" {
+		currency = acpUSDCurrency
+	}
+	return fmt.Sprintf("%s:acp:%s:usd_cost:%s", a.agentID, sessionID, currency)
 }
 
 func (a *Adapter) clearUsageTrackers() {
@@ -925,7 +943,13 @@ func (a *Adapter) retainConsumedUsageBaselineLocked(sessionID string) {
 	a.usageBySession[sessionID] = tracker
 	tracker.consumedUsed = tracker.latestUsed
 	tracker.consumedCostSubcents = tracker.latestCostSubcents
+	if tracker.costObserved || tracker.latestCostSample {
+		tracker.baselineCostPresent = true
+		tracker.baselineCostSubcents = tracker.latestCostSubcents
+	}
 	tracker.costObserved = false
+	tracker.latestCostSample = false
+	tracker.restored = false
 }
 
 // recordUsageAndMaxSize updates per-session usage/cost tracking and returns
@@ -944,15 +968,82 @@ func (a *Adapter) recordUsageAndMaxSize(sessionID string, size, used int64, cost
 		tr.consumedUsed = used
 	}
 	tr.latestUsed = used
-	if cost != nil && strings.EqualFold(cost.Currency, "USD") {
-		tr.costObserved = true
-		costSubcents := max(int64(cost.Amount*10000), 0)
-		if costSubcents < tr.latestCostSubcents {
-			tr.consumedCostSubcents = costSubcents
+	if cost != nil && strings.EqualFold(cost.Currency, acpUSDCurrency) {
+		if costSubcents, ok := quantizeAcpUSDSubcents(cost.Amount); ok {
+			tr.costObserved = true
+			tr.latestCostSample = true
+			tr.costCurrency = acpUSDCurrency
+			if costSubcents < tr.latestCostSubcents {
+				tr.consumedCostSubcents = costSubcents
+			}
+			tr.latestCostSubcents = costSubcents
 		}
-		tr.latestCostSubcents = costSubcents
 	}
 	return tr.maxSize
+}
+
+// quantizeAcpUSDSubcents converts a finite nonnegative USD amount to
+// subcents by truncating once (10000 subcents per USD) after checking the
+// finite range before conversion.
+func quantizeAcpUSDSubcents(amount float64) (int64, bool) {
+	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount < 0 {
+		return 0, false
+	}
+	const scale = 10000.0
+	if amount > float64(math.MaxInt64)/scale {
+		return 0, false
+	}
+	value := math.Trunc(amount * scale)
+	if value > float64(math.MaxInt64) {
+		return 0, false
+	}
+	return int64(value), true
+}
+
+type usageSample struct {
+	deltaUsed          int64
+	deltaCostSubcents  int64
+	costPresent        bool
+	cumulativePresent  bool
+	cumulativeSubcents int64
+	costCurrency       string
+	baselinePresent    bool
+	baselineSubcents   int64
+	startMode          string
+}
+
+// consumeUsageSample advances the local context baseline and returns both the
+// legacy delta and the original absolute cumulative USD reading. The absolute
+// reading is the durable counter input; the delta remains for callers that
+// have not migrated to the accepted counter.
+func (a *Adapter) consumeUsageSample(sessionID string) usageSample {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	tr := a.usageBySession[sessionID]
+	if tr == nil {
+		return usageSample{startMode: "fresh"}
+	}
+	sample := usageSample{
+		deltaUsed:          max(tr.latestUsed-tr.consumedUsed, 0),
+		deltaCostSubcents:  max(tr.latestCostSubcents-tr.consumedCostSubcents, 0),
+		costPresent:        tr.costObserved,
+		cumulativePresent:  tr.latestCostSample,
+		cumulativeSubcents: tr.latestCostSubcents,
+		costCurrency:       tr.costCurrency,
+		baselinePresent:    tr.baselineCostPresent,
+		baselineSubcents:   tr.baselineCostSubcents,
+		startMode:          "fresh",
+	}
+	if tr.restored {
+		sample.startMode = "restored"
+	}
+	tr.consumedUsed = tr.latestUsed
+	tr.consumedCostSubcents = tr.latestCostSubcents
+	tr.costObserved = false
+	tr.latestCostSample = false
+	tr.baselineCostPresent = false
+	tr.baselineCostSubcents = 0
+	return sample
 }
 
 // resetContextWindowMaxSize clears the sticky-max window for a session so the
@@ -1003,7 +1094,16 @@ func (a *Adapter) consumeUsageBaselineLocked(sessionID string) {
 	if tr := a.usageBySession[sessionID]; tr != nil {
 		tr.consumedUsed = tr.latestUsed
 		tr.consumedCostSubcents = tr.latestCostSubcents
+		if tr.costObserved || tr.latestCostSample {
+			tr.baselineCostPresent = true
+			tr.baselineCostSubcents = tr.latestCostSubcents
+		} else {
+			tr.baselineCostPresent = false
+			tr.baselineCostSubcents = 0
+		}
 		tr.costObserved = false
+		tr.latestCostSample = false
+		tr.restored = true
 	}
 }
 

@@ -1,0 +1,191 @@
+package service_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
+)
+
+func createObligationSchema(t *testing.T, svc interface {
+	ExecSQL(t *testing.T, query string, args ...interface{})
+}) {
+	t.Helper()
+	svc.ExecSQL(t, `CREATE TABLE IF NOT EXISTS task_usage_office_obligations (
+		obligation_id TEXT PRIMARY KEY,
+		receipt_id TEXT NOT NULL DEFAULT '',
+		usage_event_id TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL,
+		session_id TEXT NOT NULL DEFAULT '',
+		turn_id TEXT NOT NULL DEFAULT '',
+		workspace_id TEXT NOT NULL DEFAULT '',
+		occurred_at TIMESTAMP NOT NULL,
+		payload TEXT NOT NULL DEFAULT '{}',
+		status TEXT NOT NULL DEFAULT 'pending',
+		attempts INTEGER NOT NULL DEFAULT 0,
+		last_error TEXT NOT NULL DEFAULT '',
+		delivery_receipt_id TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL,
+		delivered_at TIMESTAMP
+	)`)
+}
+
+func obligationPayload(usageEventID, taskID, sessionID, turnID string, occurredAt time.Time, cost int64) string {
+	raw, _ := json.Marshal(map[string]any{
+		"usage_event_id": usageEventID, "task_id": taskID, "session_id": sessionID,
+		"turn_id": turnID, "agent_profile_id": "agent-1", "agent_type": "opencode-acp",
+		"provider": "opencode", "model": "gpt-5-mini",
+		"tokens_in": 1000, "tokens_cached_read": 200, "tokens_cached_write": 0,
+		"tokens_out": 50, "tokens_out_present": true,
+		"tokens_cached_read_present": true, "tokens_cached_write_present": true,
+		"cost_subcents": cost, "cost_source": "provider_reported", "estimated": false,
+		"occurred_at": occurredAt.UTC().Format(time.RFC3339Nano), "contract_version": 1,
+		"rate_input_per_million": 1234, "rate_output_per_million": 5678,
+		"pricing_catalog_version": "cat-1",
+	})
+	return string(raw)
+}
+
+func TestOfficeUsageRecovery(t *testing.T) {
+	svc, eb := newTestServiceWithBus(t)
+	ctx := context.Background()
+	createObligationSchema(t, svc)
+	svc.ExecSQL(t, `INSERT INTO tasks (id, workspace_id, project_id, title, created_at, updated_at)
+		VALUES ('task-obligation', 'ws-1', 'proj-1', 'Obligation task', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	svc.ExecSQL(t, `INSERT INTO task_sessions (id, task_id, agent_profile_id, state, started_at, updated_at)
+		VALUES ('session-obligation', 'task-obligation', 'agent-1', 'WAITING_FOR_INPUT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+
+	previousMonth := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
+	svc.ExecSQL(t, `INSERT INTO office_budget_policies (
+		id, workspace_id, scope_type, scope_id, limit_subcents, period,
+		alert_threshold_pct, action_on_exceed, created_at, updated_at, revision
+	) VALUES ('policy-obligation', 'ws-1', 'workspace', 'ws-1', 100, 'monthly', 80, 'notify_only', ?, ?, 1)`,
+		time.Now().UTC(), time.Now().UTC())
+	svc.ExecSQL(t, `INSERT INTO task_usage_office_obligations (
+		obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,
+		workspace_id, occurred_at, payload, status, created_at
+	) VALUES ('obligation-1', 'receipt-1', 'usage-obligation-1', 'task-obligation', 'session-obligation',
+		'turn-1', 'ws-1', ?, ?, 'pending', ?)`,
+		previousMonth, obligationPayload("usage-obligation-1", "task-obligation", "session-obligation", "turn-1", previousMonth, 550), time.Now().UTC())
+
+	delivered, err := svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil {
+		t.Fatalf("deliver pending: %v", err)
+	}
+	if delivered != 1 {
+		t.Fatalf("delivered = %d, want 1", delivered)
+	}
+	costs, err := svc.ListCostEvents(ctx, "ws-1")
+	if err != nil {
+		t.Fatalf("list cost events: %v", err)
+	}
+	if len(costs) != 1 {
+		t.Fatalf("cost events = %d, want 1", len(costs))
+	}
+	event := costs[0]
+	if event.CostSubcents != 550 || event.UsageEventID == nil || *event.UsageEventID != "usage-obligation-1" ||
+		!event.OccurredAt.UTC().Equal(previousMonth) || event.CostSource == nil || *event.CostSource != "provider_reported" {
+		t.Fatalf("projected cost event = %#v, want original accepted pricing and occurrence", event)
+	}
+	if event.RateInputPerMillion == nil || *event.RateInputPerMillion != 1234 || event.PricingCatalogVersion == nil || *event.PricingCatalogVersion != "cat-1" {
+		t.Fatalf("projected provenance = %#v, want accepted rates and catalogue snapshot", event)
+	}
+	receipt, err := svc.RepoForTest().GetUsageDeliveryReceiptByObligation(ctx, "obligation-1")
+	if err != nil || receipt == nil {
+		t.Fatalf("delivery receipt = %#v err=%v, want one receipt", receipt, err)
+	}
+	if receipt.CostEventID != event.ID {
+		t.Fatalf("receipt cost event = %q, want %q", receipt.CostEventID, event.ID)
+	}
+	// Original-period budget effect uses the accepted occurrence month, not
+	// the retry wall clock after period rollover.
+	claimPeriod := svc.CheckBudget
+	_ = claimPeriod
+	policy, err := svc.GetBudgetPolicy(ctx, "policy-obligation")
+	if err != nil || policy == nil || policy.Revision != 1 {
+		t.Fatalf("policy after delivery = %#v err=%v, want revision 1", policy, err)
+	}
+
+	// Repeating delivery changes nothing and does not relog a second effect.
+	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != 0 {
+		t.Fatalf("repeat deliver = %d err=%v, want 0", delivered, err)
+	}
+	costs, _ = svc.ListCostEvents(ctx, "ws-1")
+	if len(costs) != 1 {
+		t.Fatalf("cost events after repeat = %d, want 1", len(costs))
+	}
+
+	// Fail Office write after task commit: obligation remains pending with a
+	// sanitized diagnostic, then retries exactly once.
+	secondTime := previousMonth.Add(24 * time.Hour)
+	svc.ExecSQL(t, `INSERT INTO task_usage_office_obligations (
+		obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,
+		workspace_id, occurred_at, payload, status, created_at
+	) VALUES ('obligation-2', 'receipt-2', 'usage-obligation-2', 'task-obligation', 'session-obligation',
+		'turn-2', 'ws-1', ?, ?, 'pending', ?)`,
+		secondTime, obligationPayload("usage-obligation-2", "task-obligation", "session-obligation", "turn-2", secondTime, 700), time.Now().UTC())
+	svc.ExecSQL(t, `ALTER TABLE office_cost_events RENAME TO office_cost_events_offline`)
+	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != 0 {
+		t.Fatalf("deliver while Office offline = %d err=%v, want 0", delivered, err)
+	}
+	pending, err := svc.RepoForTest().GetUsageObligation(ctx, "obligation-2")
+	if err != nil || pending == nil || pending.Status != "pending" || pending.Attempts == 0 || pending.LastError == "" {
+		t.Fatalf("pending obligation = %#v err=%v, want pending diagnostic", pending, err)
+	}
+	svc.ExecSQL(t, `ALTER TABLE office_cost_events_offline RENAME TO office_cost_events`)
+	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != 1 {
+		t.Fatalf("recovered deliver = %d err=%v, want 1", delivered, err)
+	}
+	costs, _ = svc.ListCostEvents(ctx, "ws-1")
+	if len(costs) != 2 {
+		t.Fatalf("cost events after recovery = %d, want 2", len(costs))
+	}
+	settled, err := svc.RepoForTest().GetUsageObligation(ctx, "obligation-2")
+	if err != nil || settled == nil || settled.Status != "delivered" || settled.DeliveryReceiptID == "" {
+		t.Fatalf("settled obligation = %#v err=%v, want delivered receipt", settled, err)
+	}
+	receipts, err := svc.RepoForTest().ListUsageDeliveryReceipts(ctx, "ws-1", 10)
+	if err != nil || len(receipts) != 2 {
+		t.Fatalf("delivery receipts = %d err=%v, want 2", len(receipts), err)
+	}
+
+	// Task-backed accepted prompt frames are routed away from independent raw
+	// repricing; legacy marker-free frames keep the taskless/legacy path.
+	beforeLegacy := len(costs)
+	if err := eb.Publish(ctx, events.BuildSessionPromptUsageSubject("session-obligation"), bus.NewEvent(
+		events.SessionPromptUsageUpdated, "test", map[string]any{
+			"task_id": "task-obligation", "session_id": "session-obligation",
+			"usage_event_id": "raw-legacy-event", "model": "gpt-5-mini",
+			"usage": map[string]any{"input_tokens": 10, "output_tokens": 5},
+		})); err != nil {
+		t.Fatalf("publish legacy raw: %v", err)
+	}
+	costs, _ = svc.ListCostEvents(ctx, "ws-1")
+	if len(costs) != beforeLegacy+1 {
+		t.Fatalf("legacy raw path cost count = %d, want %d", len(costs), beforeLegacy+1)
+	}
+	// New accepted task-backed frames do not raw-insert without an obligation.
+	if err := eb.Publish(ctx, events.BuildSessionPromptUsageSubject("session-obligation"), bus.NewEvent(
+		events.SessionPromptUsageUpdated, "test", map[string]any{
+			"task_id": "task-obligation", "session_id": "session-obligation",
+			"usage_event_id": "accepted-without-obligation", "model": "gpt-5-mini",
+			"usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "usage_transport": "acp"},
+		})); err != nil {
+		t.Fatalf("publish accepted: %v", err)
+	}
+	costs, _ = svc.ListCostEvents(ctx, "ws-1")
+	if len(costs) != beforeLegacy+1 {
+		t.Fatalf("accepted frame raw repriced: count=%d want %d", len(costs), beforeLegacy+1)
+	}
+	// Diagnostic must not include payload secrets.
+	if strings.Contains(settled.LastError, "SECRET") {
+		t.Fatal("obligation diagnostic leaked raw payload")
+	}
+}

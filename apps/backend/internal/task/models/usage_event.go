@@ -50,6 +50,22 @@ type TaskUsageEvent struct {
 	ContractVersion int
 	OccurredAt      time.Time
 	CreatedAt       time.Time
+
+	// Transport accounting metadata used by the durable acceptance boundary.
+	// These fields are persisted on acceptance receipts and counter checkpoints,
+	// not added to task_usage_events' immutable contract columns.
+	CounterKey              string
+	CounterMode             string
+	CounterCurrency         string
+	CounterEpoch            string
+	CounterStartMode        string
+	CorrelationID           string
+	DedupeKey               string
+	Transport               string
+	Lifecycle               string
+	CumulativeCostCents     *int64
+	CounterBaselinePresent  bool
+	CounterBaselineSubcents int64
 }
 
 type TaskUsageTurnCursor struct {
@@ -69,4 +85,104 @@ type TaskUsageTurnEvents struct {
 type UsageSum struct {
 	CostSubcents int64
 	HasUnpriced  bool
+}
+
+// TaskUsageAcceptance is the outcome of one durable ledger acceptance
+// attempt. Status is accepted, duplicate, or gap.
+type TaskUsageAcceptance struct {
+	ReceiptID     string
+	Status        string
+	Reason        string
+	Mode          string
+	CounterKey    string
+	AcceptedCost  int64
+	HighWater     int64
+	WasWritten    bool
+	ObligationID  string
+	CorrelationID string
+}
+
+const (
+	UsageAcceptanceAccepted  = "accepted"
+	UsageAcceptanceDuplicate = "duplicate"
+	UsageAcceptanceGap       = "gap"
+)
+
+// TaskUsageCounter is one durable cumulative provider counter checkpoint.
+type TaskUsageCounter struct {
+	CounterKey       string
+	TaskID           string
+	SessionID        string
+	Provider         string
+	ProviderThreadID string
+	Currency         string
+	Epoch            string
+	HighWater        int64
+	Observed         bool
+	Revision         int64
+	UpdatedAt        time.Time
+}
+
+// TaskUsageReceipt is the immutable record of an accepted contribution or an
+// explicit accounting gap.
+type TaskUsageReceipt struct {
+	ReceiptID        string
+	DedupeKey        string
+	UsageEventID     string
+	TaskID           string
+	SessionID        string
+	TurnID           string
+	Mode             string
+	Status           string
+	Reason           string
+	CounterKey       string
+	CounterHighWater int64
+	AcceptedCost     int64
+	Transport        string
+	CorrelationID    string
+	OccurredAt       time.Time
+	CreatedAt        time.Time
+}
+
+// TaskUsageObligation is the durable task-to-Office delivery obligation
+// committed with an accepted ledger row.
+type TaskUsageObligation struct {
+	ObligationID      string
+	ReceiptID         string
+	UsageEventID      string
+	TaskID            string
+	SessionID         string
+	TurnID            string
+	WorkspaceID       string
+	OccurredAt        time.Time
+	Payload           string
+	Status            string
+	Attempts          int
+	LastError         string
+	DeliveryReceiptID string
+	CreatedAt         time.Time
+	DeliveredAt       *time.Time
+}
+
+// TaskUsageTurnBinding persists immutable attribution captured when a native
+// provider turn was bound to a Kandev turn.
+type TaskUsageTurnBinding struct {
+	BindingID          string
+	TaskID             string
+	SessionID          string
+	TurnID             string
+	UsageBindingID     string
+	Provider           string
+	ProviderThreadID   string
+	ProviderTurnID     string
+	ProviderResponseID string
+	Model              string
+	PromptGeneration   uint64
+	Scope              string
+	ParentToolCallID   string
+	WorkflowRunID      string
+	WorkflowStepID     string
+	AgentProfileID     string
+	ExecutionID        string
+	CreatedAt          time.Time
 }

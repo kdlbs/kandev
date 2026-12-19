@@ -8,9 +8,13 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kandev/kandev/internal/common/logger"
 	dbutil "github.com/kandev/kandev/internal/db"
@@ -88,5 +92,275 @@ func TestWriter_EndToEnd_RealRepoPreservesArrivalOrder(t *testing.T) {
 		if row.UsageEventID != want {
 			t.Errorf("row %d usage_event_id = %q, want %q (arrival order must survive the occurred_at+id ordering)", i, row.UsageEventID, want)
 		}
+	}
+}
+
+func openLiveAcceptanceRepo(t *testing.T) (*sqliterepo.Repository, *sqlx.DB) {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "live-acceptance.db")
+	dbConn, err := dbutil.OpenSQLite(dbPath)
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	db := sqlx.NewDb(dbConn, "sqlite3")
+	t.Cleanup(func() { _ = db.Close() })
+	repo, err := sqliterepo.NewWithDB(db, db, nil)
+	if err != nil {
+		t.Fatalf("init schema: %v", err)
+	}
+	return repo, db
+}
+
+func seedLiveAcceptanceScope(t *testing.T, repo *sqliterepo.Repository, taskID, sessionID string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := repo.CreateTask(ctx, &models.Task{
+		ID: taskID, WorkspaceID: "ws-live", Title: "live", Priority: "medium",
+	}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if err := repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: sessionID, TaskID: taskID, State: models.TaskSessionStateWaitingForInput,
+	}); err != nil {
+		t.Fatalf("CreateTaskSession: %v", err)
+	}
+}
+
+func liveAcceptanceEvent(taskID, sessionID, eventID, correlationID string) map[string]any {
+	return map[string]any{
+		"task_id":        taskID,
+		"session_id":     sessionID,
+		"usage_event_id": eventID,
+		"correlation_id": correlationID,
+		"transport":      "acp",
+		"model":          "gpt-5-mini",
+		"agent_type":     "opencode-acp",
+		"usage": map[string]any{
+			"input_tokens":          100,
+			"output_tokens":         30,
+			"output_tokens_present": true,
+			"cached_read_tokens":    25,
+		},
+	}
+}
+
+func counterAcceptanceEvent(taskID, sessionID, eventID, key string, amount int64, startMode string) map[string]any {
+	return map[string]any{
+		"task_id":        taskID,
+		"session_id":     sessionID,
+		"usage_event_id": eventID,
+		"model":          "gpt-5-mini",
+		"agent_type":     "opencode-acp",
+		"usage": map[string]any{
+			"input_tokens":          100,
+			"output_tokens":         30,
+			"output_tokens_present": true,
+			"provider_reported_cost_cumulative_subcents": amount,
+			"provider_reported_cost_cumulative_present":  true,
+			"cost_currency":      "USD",
+			"counter_key":        key,
+			"counter_mode":       "cumulative",
+			"counter_start_mode": startMode,
+			"usage_transport":    "acp",
+			"usage_lifecycle":    "live",
+		},
+	}
+}
+
+func publishLiveAcceptance(t *testing.T, eb bus.EventBus, sessionID string, payload any) {
+	t.Helper()
+	if err := eb.Publish(context.Background(), events.BuildSessionPromptUsageSubject(sessionID),
+		bus.NewEvent(events.SessionPromptUsageUpdated, "test", payload)); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+}
+
+func TestWriter_EndToEnd_LiveAcceptance(t *testing.T) {
+	repo, db := openLiveAcceptanceRepo(t)
+	ctx := context.Background()
+	seedLiveAcceptanceScope(t, repo, "task-live", "session-live")
+	observedCore, observedLogs := observer.New(zapcore.InfoLevel)
+	log, err := logger.NewFromZap(zap.New(observedCore))
+	if err != nil {
+		t.Fatalf("logger: %v", err)
+	}
+	w := NewWriter(repo, nil, log)
+	w.Start()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := w.Subscribe(eb); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+
+	beforeDecode := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "decode_error"))
+	_ = eb.Publish(ctx, events.BuildSessionPromptUsageSubject("session-live"),
+		&bus.Event{Data: map[string]any{"bad": make(chan int)}})
+	publishLiveAcceptance(t, eb, "session-live",
+		liveAcceptanceEvent("task-live", "session-live", "evt-live-1", "corr-live-1"))
+
+	// Injected transactional write failure must roll back everything and then
+	// accept the redelivered event exactly once.
+	if _, err := db.Exec(`CREATE TRIGGER fail_live_usage BEFORE INSERT ON task_usage_events
+		WHEN NEW.usage_event_id = 'evt-live-fail' BEGIN SELECT RAISE(ABORT, 'injected write failure'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	publishLiveAcceptance(t, eb, "session-live",
+		liveAcceptanceEvent("task-live", "session-live", "evt-live-fail", "corr-live-fail"))
+	publishLiveAcceptance(t, eb, "session-live",
+		liveAcceptanceEvent("task-live", "session-live", "evt-live-2", "corr-live-2"))
+	// Duplicate completion redelivery.
+	publishLiveAcceptance(t, eb, "session-live",
+		liveAcceptanceEvent("task-live", "session-live", "evt-live-2", "corr-live-2"))
+	w.Stop()
+
+	if _, err := db.Exec(`DROP TRIGGER fail_live_usage`); err != nil {
+		t.Fatalf("drop trigger: %v", err)
+	}
+	w2 := NewWriter(repo, nil, log)
+	w2.Start()
+	if err := w2.Subscribe(eb); err != nil {
+		t.Fatalf("subscribe second writer: %v", err)
+	}
+	publishLiveAcceptance(t, eb, "session-live",
+		liveAcceptanceEvent("task-live", "session-live", "evt-live-fail", "corr-live-fail"))
+	w2.Stop()
+
+	rows, err := repo.ListTaskUsageEvents(ctx, "task-live", 0)
+	if err != nil {
+		t.Fatalf("list live rows: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("accepted rows = %d, want 3 (evt-live-1, evt-live-2, recovered evt-live-fail)", len(rows))
+	}
+	var receiptCount, obligationCount int
+	if err := db.Get(&receiptCount, `SELECT COUNT(*) FROM task_usage_receipts WHERE task_id = 'task-live' AND status = 'accepted'`); err != nil {
+		t.Fatalf("receipts: %v", err)
+	}
+	if err := db.Get(&obligationCount, `SELECT COUNT(*) FROM task_usage_office_obligations WHERE task_id = 'task-live' AND status = 'pending'`); err != nil {
+		t.Fatalf("obligations: %v", err)
+	}
+	if receiptCount != 3 || obligationCount != 3 {
+		t.Fatalf("receipts/obligations = %d/%d, want 3/3", receiptCount, obligationCount)
+	}
+	var sessionCost int64
+	if err := db.Get(&sessionCost, `SELECT cost_subcents FROM task_sessions WHERE id = 'session-live'`); err != nil {
+		t.Fatalf("session rollup: %v", err)
+	}
+	if sessionCost != 0 {
+		t.Fatalf("unpriced session cost = %d, want 0", sessionCost)
+	}
+
+	// Queue overflow is an explicit dropped:overflow metric and never a write.
+	beforeOverflow := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "overflow"))
+	blocked := NewWriter(repo, nil, log)
+	for i := 0; i < eventQueueCapacity+1; i++ {
+		blocked.admit(&usageEventPayload{TaskID: "task-live", UsageEventID: fmt.Sprintf("overflow-%d", i),
+			Usage: &promptUsagePayload{}})
+	}
+	if got := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "overflow")) - beforeOverflow; got != 1 {
+		t.Fatalf("overflow drop delta = %d, want 1", got)
+	}
+	blocked.cancelWork()
+
+	afterDecode := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "decode_error"))
+	if afterDecode-beforeDecode != 1 {
+		t.Fatalf("decode drop delta = %d, want 1", afterDecode-beforeDecode)
+	}
+	logText := ""
+	var sawCorrelationWrite bool
+	for _, entry := range observedLogs.All() {
+		ctx := entry.ContextMap()
+		if ctx["correlation_id"] != nil {
+			logText += fmt.Sprint(ctx["correlation_id"], ctx["stage"], ctx["reason"])
+		}
+		if ctx["correlation_id"] == "corr-live-1" && ctx["stage"] == "write" {
+			sawCorrelationWrite = true
+		}
+	}
+	if !sawCorrelationWrite {
+		t.Fatalf("structured log missing correlation/stage outcome: %s", logText)
+	}
+	if strings.Contains(logText, "SECRET-RAW-PAYLOAD") {
+		t.Fatal("raw payload leaked into logs")
+	}
+}
+
+func TestWriter_EndToEnd_CounterBoundaries(t *testing.T) {
+	repo, db := openLiveAcceptanceRepo(t)
+	ctx := context.Background()
+	seedLiveAcceptanceScope(t, repo, "task-counter", "session-counter")
+	w := NewWriter(repo, nil, nil)
+	w.Start()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := w.Subscribe(eb); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	const key = "opencode-acp:acp:thread-1:usd_cost:USD"
+	steps := []struct {
+		id     string
+		amount int64
+		key    string
+		mode   string
+	}{
+		{"c1", 20000, key, "fresh"},
+		{"c2", 10000, key, "fresh"},                                         // stale decrease -> gap, no row
+		{"c3", 20000, key, "fresh"},                                         // equal -> measured zero row
+		{"c4", 25000, key, "fresh"},                                         // growth 5000
+		{"c5", 10000, "opencode-acp:acp:thread-2:usd_cost:USD", "restored"}, // missing baseline gap
+		{"c6", 12000, "opencode-acp:acp:thread-2:usd_cost:USD", "fresh"},    // accepted 2000 from baseline? gap restored recorded high water 10000, so 2000
+		{"c7", 5000, "opencode-acp:acp:thread-3:usd_cost:USD", "fresh"},     // new counter isolated
+	}
+	for _, step := range steps {
+		publishLiveAcceptance(t, eb, "session-counter",
+			counterAcceptanceEvent("task-counter", "session-counter", "evt-"+step.id, step.key, step.amount, step.mode))
+	}
+	// Unsupported currency is rejected, not converted to USD.
+	eur := counterAcceptanceEvent("task-counter", "session-counter", "evt-eur", "opencode-acp:acp:thread-4:usd_cost:EUR", 1000, "fresh")
+	usage := eur["usage"].(map[string]any)
+	usage["cost_currency"] = "EUR"
+	publishLiveAcceptance(t, eb, "session-counter", eur)
+	// Legacy incremental prompt usage stays unchanged and unpriced when no cost sample exists.
+	legacy := liveAcceptanceEvent("task-counter", "session-counter", "evt-legacy", "corr-legacy")
+	legacy["usage"].(map[string]any)["provider_reported_cost_present"] = true
+	legacy["usage"].(map[string]any)["provider_reported_cost_subcents"] = 0
+	publishLiveAcceptance(t, eb, "session-counter", legacy)
+	w.Stop()
+
+	rows, err := repo.ListTaskUsageEvents(ctx, "task-counter", 0)
+	if err != nil {
+		t.Fatalf("list rows: %v", err)
+	}
+	got := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		got = append(got, row.CostSubcents)
+	}
+	want := []int64{20000, 0, 5000, 2000, 5000, 0}
+	if len(got) != len(want) {
+		t.Fatalf("accepted costs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("accepted costs = %v, want %v", got, want)
+		}
+	}
+	var gapCount int
+	if err := db.Get(&gapCount, `SELECT COUNT(*) FROM task_usage_receipts WHERE task_id='task-counter' AND status='gap'`); err != nil {
+		t.Fatalf("gap receipts: %v", err)
+	}
+	if gapCount != 2 {
+		t.Fatalf("gap receipts = %d, want 2 (stale decrease and missing restored baseline)", gapCount)
+	}
+	var highWater int64
+	if err := db.Get(&highWater, `SELECT high_water FROM task_usage_counters WHERE counter_key = ?`, key); err != nil {
+		t.Fatalf("counter checkpoint: %v", err)
+	}
+	if highWater != 25000 {
+		t.Fatalf("counter high water = %d, want 25000", highWater)
+	}
+	var legacySource string
+	if err := db.Get(&legacySource, `SELECT cost_source FROM task_usage_events WHERE usage_event_id='evt-legacy'`); err != nil {
+		t.Fatalf("legacy row: %v", err)
+	}
+	if legacySource != CostSourceProviderReported {
+		t.Fatalf("legacy explicit zero cost source = %q, want provider_reported", legacySource)
 	}
 }

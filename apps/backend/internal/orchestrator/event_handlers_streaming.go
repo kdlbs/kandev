@@ -31,6 +31,7 @@ import (
 const (
 	sessionModelConfigKey   = "model"
 	codexAppServerAgentType = "codex-app-server"
+	usageLifecycleLive      = "live"
 )
 
 // usageEventIDNamespace seeds the deterministic UUID usageEventIDFor derives
@@ -362,6 +363,7 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			}
 			s.setSessionRunningForExecution(ctx, taskID, sessionID, payload.ExecutionID)
 		}
+		s.persistNativeUsageBinding(ctx, payload)
 		s.persistNativeCodexTurnID(ctx, payload)
 		s.retireCountedEmptyTurn(sessionID)
 		// D3: the single turn boundary for the whole feature. Clearing here,
@@ -416,13 +418,19 @@ func (s *Service) persistNativeCodexTurnID(ctx context.Context, payload *lifecyc
 		models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) != codexAppServerAgentType {
 		return
 	}
-	turn, err := s.turnService.GetActiveTurn(ctx, payload.SessionID)
+	var turn *models.Turn
+	if payload.Data.TurnID != "" {
+		turn, err = s.turnService.GetTurn(ctx, payload.Data.TurnID)
+	} else {
+		turn, err = s.turnService.GetActiveTurn(ctx, payload.SessionID)
+	}
 	if err != nil {
 		s.logger.Warn("failed to resolve active Kandev turn for native Codex turn",
 			zap.String("session_id", payload.SessionID), zap.Error(err))
 		return
 	}
-	if turn == nil {
+	if turn == nil || turn.TaskSessionID != payload.SessionID ||
+		(payload.TaskID != "" && turn.TaskID != payload.TaskID) {
 		return
 	}
 	if err := s.turnService.PatchTurnMetadata(ctx, payload.SessionID, turn.ID, map[string]interface{}{
@@ -4625,6 +4633,13 @@ func (s *Service) publishPromptUsage(
 		agentProfileID = session.AgentProfileID
 	}
 
+	usage := *payload.Data.Usage
+	if usage.UsageTransport == "" {
+		usage.UsageTransport = "acp"
+	}
+	if usage.UsageLifecycle == "" {
+		usage.UsageLifecycle = usageLifecycleLive
+	}
 	eventPayload := lifecycle.SessionPromptUsageEventPayload{
 		TaskID:         payload.TaskID,
 		SessionID:      sessionID,
@@ -4632,7 +4647,7 @@ func (s *Service) publishPromptUsage(
 		AgentProfileID: agentProfileID,
 		AgentType:      agentType,
 		Model:          model,
-		Usage:          payload.Data.Usage,
+		Usage:          &usage,
 		Timestamp:      time.Now().UTC().Format(time.RFC3339),
 		TurnID:         turnID,
 		UsageBindingID: s.usageBindingIDForTurn(ctx, sessionID, turnID),
@@ -4644,28 +4659,63 @@ func (s *Service) publishPromptUsage(
 	_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload))
 }
 
+func nativeUsageFrameFromPayload(payload *lifecycle.AgentStreamEventPayload) *nativeUsageStreamFrame {
+	if payload == nil {
+		return nil
+	}
+	frame := &nativeUsageStreamFrame{
+		TaskID: payload.TaskID, SessionID: payload.SessionID,
+		ExecutionID: payload.ExecutionID, AgentID: payload.AgentID, AgentType: payload.AgentType,
+	}
+	if payload.Data != nil {
+		frame.Data = &nativeUsageStreamData{
+			ACPSessionID: payload.Data.ACPSessionID, OperationID: payload.Data.OperationID,
+			TurnID: payload.Data.TurnID, CurrentModelID: payload.Data.CurrentModelID,
+			ParentToolCallID: payload.Data.ParentToolCallID,
+			PromptGeneration: payload.Data.PromptGeneration,
+			Usage:            payload.Data.Usage,
+			UsageObservation: payload.Data.UsageObservation,
+		}
+	}
+	return frame
+}
+
+func (s *Service) persistNativeUsageBinding(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
+	s.persistNativeUsageBindingFrame(ctx, nativeUsageFrameFromPayload(payload))
+}
+
 func (s *Service) publishNativeUsageObservation(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,
 ) {
-	if !nativeUsageObservationReady(s, payload) {
-		return
+	s.publishNativeUsageObservationFrame(ctx, nativeUsageFrameFromPayload(payload))
+}
+
+func (s *Service) publishNativeUsageObservationResolvedFrame(
+	ctx context.Context,
+	frame *nativeUsageStreamFrame,
+) bool {
+	if !nativeUsageObservationReadyFrame(s, frame) {
+		return false
 	}
-	observation := payload.Data.UsageObservation
-	turnID, session, agentType, ok := s.resolveNativeUsageObservation(ctx, payload)
+	observation := frame.Data.UsageObservation
+	turnID, session, agentType, binding, ok := s.resolveNativeUsageObservationBindingFrame(ctx, frame)
 	if !ok {
-		return
+		return false
 	}
-	usage := *payload.Data.Usage
+	usage := *frame.Data.Usage
 	usage.PriceSuppressed = usage.PriceSuppressed || observation.PriceSuppressed
 	model := observation.Model
+	if model == "" && binding != nil && binding.Model != "" {
+		model = binding.Model
+	}
 	if model == "" && observation.Scope != "child" {
-		model = payload.Data.CurrentModelID
+		model = frame.Data.CurrentModelID
 	}
 	eventPayload := lifecycle.SessionPromptUsageEventPayload{
-		TaskID:           payload.TaskID,
-		SessionID:        payload.SessionID,
-		AgentID:          payload.AgentID,
+		TaskID:           frame.TaskID,
+		SessionID:        frame.SessionID,
+		AgentID:          frame.AgentID,
 		AgentProfileID:   session.AgentProfileID,
 		AgentType:        agentType,
 		Model:            model,
@@ -4673,17 +4723,18 @@ func (s *Service) publishNativeUsageObservation(
 		UsageObservation: observation,
 		Timestamp:        time.Now().UTC().Format(time.RFC3339),
 		TurnID:           turnID,
-		UsageBindingID:   s.usageBindingIDForTurn(ctx, payload.SessionID, turnID),
-		UsageEventID:     nativeUsageEventIDFor(payload.SessionID, observation),
+		UsageBindingID:   s.usageBindingIDForTurn(ctx, frame.SessionID, turnID),
+		UsageEventID:     nativeUsageEventIDFor(frame.SessionID, observation),
 	}
-	subject := events.BuildSessionPromptUsageSubject(payload.SessionID)
+	subject := events.BuildSessionPromptUsageSubject(frame.SessionID)
 	if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload)); err != nil {
 		s.logger.Warn("failed to publish native usage observation",
-			zap.String("task_id", payload.TaskID),
-			zap.String("session_id", payload.SessionID),
-			zap.String("provider_thread_id", observation.ProviderThreadID),
+			zap.String("stage", "publish"),
+			zap.String("correlation_id", frame.ExecutionID),
 			zap.Error(err))
+		return false
 	}
+	return true
 }
 
 func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID string) string {
@@ -4695,35 +4746,6 @@ func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID s
 		return ""
 	}
 	return turn.UsageBindingID
-}
-
-func nativeUsageObservationReady(s *Service, payload *lifecycle.AgentStreamEventPayload) bool {
-	return s != nil && s.eventBus != nil && payload != nil && payload.Data != nil &&
-		payload.Data.UsageObservation != nil && payload.Data.Usage != nil && payload.SessionID != ""
-}
-
-func (s *Service) resolveNativeUsageObservation(
-	ctx context.Context,
-	payload *lifecycle.AgentStreamEventPayload,
-) (string, *models.TaskSession, string, bool) {
-	observation := payload.Data.UsageObservation
-	turnID := payload.Data.TurnID
-	if turnID == "" {
-		turnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
-	}
-	if turnID == "" || observation.ProviderThreadID == "" || observation.ProviderTurnID == "" {
-		return "", nil, "", false
-	}
-	session, err := s.repo.GetTaskSession(ctx, payload.SessionID)
-	if err != nil || session == nil || session.TaskID != payload.TaskID {
-		s.logger.Warn("skipping native usage observation with unresolved session ownership",
-			zap.String("task_id", payload.TaskID),
-			zap.String("session_id", payload.SessionID),
-			zap.Error(err))
-		return "", nil, "", false
-	}
-	_, agentType := resolvePromptUsageLabels(payload, session)
-	return turnID, session, agentType, true
 }
 
 func resolvePromptUsageLabels(

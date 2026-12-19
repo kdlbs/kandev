@@ -6,6 +6,8 @@ requirements:
   - REQ-COSTS-CONVERSATION-USAGE-002
   - REQ-COSTS-CONVERSATION-USAGE-003
   - REQ-COSTS-CONVERSATION-USAGE-004
+  - REQ-COSTS-CONVERSATION-USAGE-005
+  - REQ-COSTS-CONVERSATION-USAGE-006
 ---
 
 # Built-in conversation usage system design
@@ -35,6 +37,8 @@ No historical rows change meaning. The implementation must amend the legacy scop
 | REQ-COSTS-CONVERSATION-USAGE-002 | Prices and estimates |
 | REQ-COSTS-CONVERSATION-USAGE-003 | Read surface and presentation |
 | REQ-COSTS-CONVERSATION-USAGE-004 | Persistence, compatibility, validation |
+| REQ-COSTS-CONVERSATION-USAGE-005 | Live acceptance and recovery |
+| REQ-COSTS-CONVERSATION-USAGE-006 | Historical reconciliation |
 
 ## Verified protocol surface
 
@@ -105,7 +109,7 @@ On resume or fork, use restored snapshots as baselines only.
 When exact response observations exist, do not also record their cumulative totals or terminal prompt summary.
 
 If no response observations arrive during a turn, a complete monotonic baseline-to-final delta can produce one `turn_fallback` row.
-Use a deterministic session/native-thread/native-turn fallback key and label it estimated.
+Use a deterministic scoped provider-thread/epoch/native-turn fallback key and label it estimated.
 If boundaries are missing, counters reset, or history replays, leave the turn incomplete and do not invent a delta.
 If response observations cover only part of a turn, retain them as partial. Do not add an unproven remainder.
 Serialize fallback selection at terminal processing and persist the selected mode.
@@ -122,13 +126,13 @@ Extend the ledger with nullable native thread/turn/response/item identities, sco
 Add optional subset and attribution handling to the task writer and its mirrored wire decoder.
 Keep the existing bounded queue, integer arithmetic, append-only rows, ownership validation, and transactional session rollup.
 Preserve old columns and API fields for plugin compatibility.
-Add a small attribution/completeness record keyed by session and native turn for baseline, mode, terminal status, and recovery gaps.
+Add a small attribution/completeness record keyed by scoped provider thread, epoch and native turn for baseline, mode, terminal status, and recovery gaps.
 This record can change state; usage amounts remain immutable.
 
 Introduce one usage-observation publisher in the orchestrator that reuses the existing usage bus subject with versioned payloads.
 The existing `publishPromptUsage` path remains for ACP.
 Suppress native terminal-summary publication when native observation accounting owns the turn.
-Both task and Office consumers must accept the additive observation fields before native publication is enabled.
+For task-backed Office work consume the accepted projection described below. Keep the existing independent taskless path.
 Keep shared token/price arithmetic in `internal/common/costs`; task code must not import Office.
 Office deduplicates the same observation IDs and must not treat a child observation as a new agent run.
 No second task-ledger writer or plugin-side cost calculator is introduced.
@@ -188,3 +192,182 @@ Test exact zero, missing counts, unavailable prices, unknown currency, unknown t
 Test both Office and task consumers against the same observation, with the plugin absent and Office disabled in the UI scenario.
 Test authorization and stale response guards for every read route.
 Desktop and mobile E2E cover detail access, pending/error states, reload, background activity, and provenance labels.
+
+## Live acceptance and recovery
+
+REQ-COSTS-CONVERSATION-USAGE-005 extends the persistence contract under the
+[accepted usage decision](../../../decisions/2026-12-19-accepted-usage.md).
+
+### Observation and scope
+
+Carry an additive versioned envelope through agentctl streams, lifecycle and the
+task writer decoder. Tag each dimension independently with scope, presence, source,
+increment or cumulative, currency, precision, transport and lifecycle evidence
+(create, restore, live, terminal). Preserve old prompt deltas as increments. Never
+infer cumulative semantics from a rising value. For OpenCode ACP retain the
+original cumulative reading through prompt completion, bypass local cost
+subtraction and keep typed prompt tokens separate. Context growth is a gauge,
+never an input to token pricing. Codex ACP last-request counts remain estimates
+with partial turn coverage. Do not mix the two Codex transports.
+
+Use an opaque stable provider account namespace from verified connection identity,
+provider, native thread, counter family, currency and proved epoch. Scope access
+through server-authorized ownership. Store a unique counter across Kandev sessions,
+with a separate permission fence on lookup, transfer and erasure. Never expose
+another owner's totals. A profile name, mutable model, executor PID, new Kandev
+session or adapter restart cannot identify a fresh counter. Where stable identity
+or authorized continuity is unavailable, withhold ambiguous deltas and record a gap.
+A proved new empty thread or explicit provider reset with a distinct generation
+can start at zero. Fork inheritance requires a verified starting snapshot.
+
+Quantize each finite nonnegative USD sample once by truncating amount times 10000
+with checked range before conversion, retaining existing ACP precision. Reject
+invalid, overflowing or unrecognized units for USD accounting. Preserve presence
+through common pricing, including explicit zero. Unsupported amounts never become
+USD. Price independently measured tokens only when the monetary observation is
+absent and the model and rate are known. Never substitute a list price for a
+withheld cumulative interval. Retain the source and rate snapshot.
+
+### Counter boundaries
+
+Serialize each counter's dispatch and end observations by verified provider order.
+Bind the start to a counter revision. A valid restored predecessor, verified
+pre-prompt replay or contiguous accepted high water supplies the start. Historical
+frames never emit spend. Recheck continuity across disconnects, missed prompts,
+external activity and competing owners. A missing upgrade balance makes the first
+trusted endpoint baseline-only with a gap. Never sum old deltas to manufacture
+one. Replayed stale loads cannot replace a newer checkpoint.
+
+For a matching start and final observation subtract quantized integers. Equal
+observed readings produce present zero. An absent endpoint leaves the counter
+unchanged and breaks continuity until a verified boundary returns. Ignore proved
+stale frames. Quarantine unexplained decreases, preserve the high water and mark
+coverage incomplete. On rebound count at most proved growth above the high water.
+A later epoch cannot be changed by earlier frames. Buffer an out-of-order successor
+until its predecessor settles. If order or exclusive coverage cannot be proved,
+report the interval unresolved and anchor the next trustworthy boundary without
+charging the combined interval to the last turn.
+
+### Native attribution and selection
+
+At dispatch persist the execution, generation, immutable task/session/turn,
+workflow run, step, usage binding, profile and actual model. Attach native thread
+and turn on validated start. Capture child spawn with parent tool call, child
+thread, model and originating root before binding child turns. Preserve the first
+binding across repeat starts, interruption, terminal state and process restart.
+In resolveNativeUsageObservation verify all supplied IDs against that mapping,
+including task ownership. Never use an unrelated active turn. Hold unresolved
+typed observations by scope with a per-scope count, byte cap and expiry. Retry
+on binding and startup, expire to a reasoned gap and retain no raw frame.
+
+For app-server keep snapshots by native turn and order. Only an eligible predecessor
+can seed the next turn. Validate required field presence, subsets, totals,
+overflow and component-wise monotonicity before selection. Do not let zero-value
+decoding, stale totals or an invalid response claim a mode. Persist observations
+in flight. Serialize selection under the same turn lock as insertion. A first
+valid response commits response mode, deduplicated by native response identity.
+Missing responses leave partial coverage. At completion with no accepted response
+wait for a verified final same-turn snapshot and complete predecessor. A cached
+prior total or intermediate update cannot prove finality. Require transport
+ordering evidence or an authoritative final read. Timeout alone proves nothing.
+Retry on delayed evidence. Persist one estimated fallback if verified, including
+a genuinely measured zero. Ignore competing modes after commit and count conflicts.
+Never charge terminal summaries again. Separate child counters from parent totals
+and withhold ambiguous inclusive overlap.
+
+### Commit and delivery
+
+Add indexed counter, turn/binding, pending observation, acceptance receipt and
+Office delivery records via additive SQLite and PostgreSQL migrations. Keep
+legacy event IDs readable. Use a unique scoped contribution key independent of
+Kandev session for cumulative and native replay, with a separate exclusive mode
+per native turn. Bind ACP retries to the durable dispatch and endpoint revision.
+Reject conflicting evidence under one key. No random ID fallback for these paths.
+
+Keep the bounded writer queue as a wakeup. Stage validated typed work durably
+before acknowledging admission through the orchestrator, using the existing bus
+for notification. Retry pending keys in bounded pages on restart or lost wakeup.
+Cap outstanding bytes and age. Fail admission explicitly on exhaustion or storage
+failure, retry from the producer where possible and fence continuity on loss.
+Record sanitized stage, transport, reason and opaque correlation ID for decode,
+binding, publish, queue, shutdown, validation, duplicate, mode conflict, retention,
+write and delivery outcomes. Expose these outcomes through structured backend logs. Extend the writer's
+existing task_usage_events_dropped_total for actual drops with bounded reason
+labels. Keep correlation IDs out of metrics. Emit pending and settled Office
+delivery outcomes keyed by the same opaque receipt reference. The operator
+audit reads outstanding obligations after restart. Existing chat loading and
+partial pricing states remain separate from Office delivery. No payloads,
+paths, credentials or raw provider IDs.
+
+In insertUsageEventAndRollup acquire ownership and counter locks in stable order
+(SQLite write transaction, PostgreSQL unique upsert and row lock). Recheck
+revision, mode, session and erasure before applying. Never detach a mismatched
+scoped event into task-only spend. Commit receipt, checkpoint, event, rollup,
+native retention when enabled, pending disposition and eligible Office obligation
+together. Baseline-only observations commit a gap receipt without a charged row.
+Rollback all on failure and retry the entire decision on contention. Invalidate
+reads only after commit.
+
+Both engines use task/repository/sqlite and office/repository/sqlite. Extend
+usage_events_migrations.go for task checkpoints, obligations and correction
+receipts. Add the Office delivery receipt schema to base.go for fresh stores
+and base_migrations.go for upgrades alongside migrateCostEventContract.
+Use dialect-aware DDL and binding in both. Preserve office_budget_policies
+and revision-fenced office_budget_claims. Period spend comes from windowed
+office_cost_events sums in costs.go. Do not maintain a second period balance
+or replay historical threshold actions during corrections.
+
+Route task-backed Office consumption away from raw prompt pricing. Deliver the
+accepted ID, original execution fields, occurrence period, token breakdown,
+price and provenance through the existing Office service. Store CreateCostEvent,
+budget effects and deduplication receipt atomically. Retry until acknowledged,
+including crash after commit. Mark pending delivery observable and drain in order
+per budget. Keep taskless handling separate and prevent child run multiplication.
+Use existing retention and erasure fences for all new records. Expired checkpoints
+require fresh evidence. Preserve independent live recording and the
+[history import contract](usage-history-import.md), including source selection,
+[ownership publication](codex-usage-ownership.md) and independent flags.
+
+## Historical reconciliation
+
+REQ-COSTS-CONVERSATION-USAGE-006 uses a source-built cmd/usage-reconcile.
+The command wires internal/costs/reconcile to transaction-scoped interfaces
+implemented by task, Office and analytics repositories. Only the coordinator
+owns commit and rollback. Task code never imports Office. Use the same
+database handle and pass one transaction through all helpers, including
+analytics native retention and projection publication. Fail closed if stores
+cannot share that transaction.
+
+Require explicit
+authorized workspace, task/session or time bounds and a read-only evidence
+manifest. Audit and dry-run open read-only snapshots without service startup,
+migration, collector, checkpoint writes or provider mutation. Keyset-page indexed
+rows and stream allow-listed evidence within file, byte, row and deadline limits.
+Return an opaque scope and revision-bound cursor with incomplete counts. Do not
+follow arbitrary paths or rescan unchanged payloads. Redact output to opaque
+references, provenance, before/after components, coverage and reasons.
+
+Compare by owner, epoch, currency, model, period and coverage. Trace native rows
+to session counters, task and workflow reads, Office events and budgets. Compare
+optional retained native and imported winners separately using the existing
+Stats selector. No history access with the flag off. A thread total, time match,
+missing row alone or transcript aggregate cannot prove a turn. Require unique
+binding, complete ordered boundaries or validated response IDs, matching pricing
+evidence and complete affected dependencies. Report definite aggregate errors
+separately from repairable allocations. Missing, revoked, erased, overlapping or
+conflicting evidence blocks that group.
+
+Apply only an explicit reviewed digest after fresh evidence validation and backup.
+Lock the full connected correction group in deterministic order, recheck scope,
+revisions, retention and current effective values. Abort stale or oversized groups.
+Append a unique correction receipt with source digest, reason, previous version,
+old and new contribution and attribution. Overlay effective versions on ledger
+reads, including moves between owners and proved missing contributions. Never
+edit raw rows. Update both sides of materialized rollups, applicable Office
+events and budget periods and enabled native projections in one database
+transaction via transaction-scoped repository helpers. Fence pending deliveries
+and concurrent import publication. Leave imported winners and collector state
+untouched. Refuse application if any dependent effect cannot participate safely.
+Verify readback, resume by receipt after interruption and skip completed digests.
+Undo by reviewed inverse against the unchanged current version, never resurrect
+erased evidence or repeat past routing actions. Apply existing cleanup to receipts.
