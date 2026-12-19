@@ -87,7 +87,11 @@ Recurring policy changes.
     "apps/backend/internal/system/cleanup/review_admission_test.go",
     "apps/backend/internal/system/cleanup/runner_shrink.go",
     "apps/backend/internal/system/cleanup/service_loop.go",
-    "apps/backend/internal/system/cleanup/service_status.go"
+    "apps/backend/internal/system/cleanup/service_status.go",
+    "apps/backend/internal/task/changes/history_cleanup_expired.go",
+    "apps/backend/internal/system/cleanup/review_followups_test.go",
+    "apps/backend/internal/system/cleanup/goleak_test.go",
+    "apps/backend/internal/system/cleanup/runner_remove.go"
   ],
   "scenarios": [
     {
@@ -200,84 +204,6 @@ sequential
 ## Results
 
 ```json
-[
-  {
-    "id": "one-time-1",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestApprovalReplay plus TestMixedCategoryPagesApplyBothCategories and TestPreviewGenerationAndManifestGuards passed for approved/stale/duplicate requests, changed selection, concurrent writes, failed/unverified backups, generation-zero/restart invalidation, generation persistence failure and corrupt-sidecar boot invalidation, unwritable sidecar fail-closed behavior, stale manifest generation rejection, normal restart recovery, changed-approved-input manifest rejection, homogeneous pages, per-category cutoffs and both mixed tool/diff records verified after execution. TestEligibilityBudgetSkipPreventsCompletePreview verified that skipped eligibility work cannot look complete or authorize a run, and cleanup application reuses per-page task eligibility while history expiry uses the cleanup budget; package logs exited 0.",
-    "digest": "18645b35815abb6c2f2243ddeec6942a03d958885c39c6635e0efffbbca820b3",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log": "3d79dbd5c097856159fbaadfec38bbdd244840448c14b8498d9f5d52302435df",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log": "f060fa04ab46b794c129cfe8446c876d57584c6fb082b39d71959d7394217aad",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log": "00d738e6b93055ddf721f2e5f70ff2407c67c2c3cfd8787efa8aebc85db9a7d1"
-    }
-  },
-  {
-    "id": "one-time-2",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestShrinkRecovery passed for durable multi-batch progress, partial cancel, restart recovery, independent cleanup/shrink measurement, insufficient-space refusal and shrink-only retry without re-deletion. TestRetryShrinkRejectsStaleReceipt passed for same-generation retry, invalidated/restarted receipt conflict with stale status and zero Vacuum, and active-shrink generation recheck before Vacuum; TestStoppedServiceRejectsNewWork passed for Stop plus database invalidation rejecting Analyze/Run/Shrink/Schedule/Cancel/tick without changing the persisted operation, and normal restart recovery through a fresh service and preview; package logs exited 0.",
-    "digest": "18645b35815abb6c2f2243ddeec6942a03d958885c39c6635e0efffbbca820b3",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log": "3d79dbd5c097856159fbaadfec38bbdd244840448c14b8498d9f5d52302435df",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log": "f060fa04ab46b794c129cfe8446c876d57584c6fb082b39d71959d7394217aad",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log": "00d738e6b93055ddf721f2e5f70ff2407c67c2c3cfd8787efa8aebc85db9a7d1"
-    }
-  },
-  {
-    "id": "race-and-restore",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "Approval/restore race cases passed for sidecar rejection, space retry, version changes, candidate reactivation, reset/restore races and usage preservation on a separate fixture; package logs exited 0.",
-    "digest": "18645b35815abb6c2f2243ddeec6942a03d958885c39c6635e0efffbbca820b3",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log": "3d79dbd5c097856159fbaadfec38bbdd244840448c14b8498d9f5d52302435df",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log": "f060fa04ab46b794c129cfe8446c876d57584c6fb082b39d71959d7394217aad",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log": "00d738e6b93055ddf721f2e5f70ff2407c67c2c3cfd8787efa8aebc85db9a7d1"
-    }
-  }
-]
+[{"id":"one-time-1","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"TestApprovalReplay, TestMixedCategoryPagesApplyBothCategories, TestPreviewGenerationAndManifestGuards, TestStoppedServiceRejectsNewWork and new follow-up tests passed. Review fixes preserve verified backups through the first destructive commit (including resumed runs), recheck plan revision versions with content-sensitive same-length detection, delete newly unreferenced diff payloads before crediting freed bytes, and dispose preview manifests with retry after transient delete failures. Message updates publish ChangedMessageIDs after commit and history cleanup runs through the durable callback.","digest":"1674b58629eefcb592e4c07af491a74e024714572b7ebb366923b6d544aa1fe6","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-build.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-build.log":"007ebd03b4528f53fd3bbc93f08f2fbaad8b32d2777b3c8cb8adea47e88fa2aa","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"one-time-2","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"TestShrinkRecovery, TestRetryShrinkRejectsStaleReceipt and TestStoppedServiceRejectsNewWork passed with durable progress, partial cancel, restart recovery, independent deltas, stale-shrink 409 with zero VACUUM, active-shrink generation recheck and quiet shutdown admission. The standalone database VACUUM hook now advances cleanup generation, and manifest disposal retries after transient failures.","digest":"1674b58629eefcb592e4c07af491a74e024714572b7ebb366923b6d544aa1fe6","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-build.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-build.log":"007ebd03b4528f53fd3bbc93f08f2fbaad8b32d2777b3c8cb8adea47e88fa2aa","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"race-and-restore","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"Approval/restore race cases passed including occupied preview-cache release on Stop/Invalidate, generation invalidation, restored usage evidence and the goleak cleanup test. New review-followup tests cover manifest disposal retry and standalone VACUUM generation fencing while preserving validation data.","digest":"1674b58629eefcb592e4c07af491a74e024714572b7ebb366923b6d544aa1fe6","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-build.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-build.log":"007ebd03b4528f53fd3bbc93f08f2fbaad8b32d2777b3c8cb8adea47e88fa2aa","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}}]
 ```
+

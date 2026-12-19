@@ -84,7 +84,8 @@ Mutating source rows or dropping indexes.
     "apps/backend/internal/task/repository/sqlite/cleanup_preview_scanners.go",
     "apps/backend/internal/task/repository/sqlite/cleanup_preview_eligibility_test.go",
     "apps/backend/internal/system/cleanup/review_fixes_test.go",
-    "apps/backend/internal/system/cleanup/preview_cache.go"
+    "apps/backend/internal/system/cleanup/preview_cache.go",
+    "apps/backend/internal/system/cleanup/review_followups_test.go"
   ],
   "scenarios": [
     {
@@ -203,90 +204,6 @@ sequential
 ## Results
 
 ```json
-[
-  {
-    "id": "inventory-1",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestDistinctEstimate passed with synthetic SQLite data for 7/30/90-day and custom boundary cutoffs, verifying read-only analysis, deduplicated eligible counts, allocated/logical/external/unknown savings and selected estimate totals. TestAnalysisContinuationBeyondLegacyBudgets also passed with 200,001 items across 1,001 pages, visible in-progress updates, elapsed time beyond the old 30-second budget, bounded manifest pages and a full 1,001-page applied run; package logs exited 0.",
-    "digest": "5450a4ebb082c1f2088410e9a471087f7998370e2f4450a7fa3760774d948ef8",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log": "73936323a67c6abadb0f377ce5aad40462a3ef7a221a3ae7cf1e58a0b0ec8261",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log": "44371bb229a6713636e65b0e57554fe9d025781d3792f2f2b83d6dccddebfac6",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log": "3d79dbd5c097856159fbaadfec38bbdd244840448c14b8498d9f5d52302435df",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log": "f060fa04ab46b794c129cfe8446c876d57584c6fb082b39d71959d7394217aad"
-    }
-  },
-  {
-    "id": "inventory-2",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestIncompletePreview passed for bounded/paged scans, budget exhaustion, partial vs zero coverage, member authorization and rejection of incomplete/unsupported previews; TestPreviewGenerationAndManifestGuards also passed persistence across restart, generation-zero rejection and page/chain manifest tamper rejection; TestEligibilityBudgetSkipPreventsCompletePreview passed for marking an eligibility-budget skip partial and blocking application; TestCleanupEligibilityBudgetSupportsLargeTasks passed with a 700,000-message task, proving the default retention statement budget fails closed while cleanup eligibility completes under its larger bounded budget. Package logs exited 0. The explicit 1 GiB BenchmarkCleanupInventory smoke run completed 17476 rows and 39.68s of real analysis after the old 30s budget with a complete result (db 1099489280 bytes, WAL 13719632 bytes). The required 20 GiB BenchmarkCleanupInventory run on a disposable disk completed with complete coverage in 865.3s, checking 349525 rows with db 21973434368 bytes and WAL 67108864 bytes; both logs exited 0 and required full coverage with no partial result.",
-    "digest": "5450a4ebb082c1f2088410e9a471087f7998370e2f4450a7fa3760774d948ef8",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log": "73936323a67c6abadb0f377ce5aad40462a3ef7a221a3ae7cf1e58a0b0ec8261",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log": "44371bb229a6713636e65b0e57554fe9d025781d3792f2f2b83d6dccddebfac6",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log": "3d79dbd5c097856159fbaadfec38bbdd244840448c14b8498d9f5d52302435df",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log": "f060fa04ab46b794c129cfe8446c876d57584c6fb082b39d71959d7394217aad"
-    }
-  },
-  {
-    "id": "scope-and-storage",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestDistinctEstimate scope/member/cancel cases passed for explicit inactive-only eligibility, frozen manifest IDs, non-overlapping backup/recovery bytes, 403 member writes and 200 member status; package logs exited 0.",
-    "digest": "5450a4ebb082c1f2088410e9a471087f7998370e2f4450a7fa3760774d948ef8",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log": "73936323a67c6abadb0f377ce5aad40462a3ef7a221a3ae7cf1e58a0b0ec8261",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log": "44371bb229a6713636e65b0e57554fe9d025781d3792f2f2b83d6dccddebfac6",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/cleanup-eligibility-tests.log": "3d79dbd5c097856159fbaadfec38bbdd244840448c14b8498d9f5d52302435df",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/preview-guard-tests.log": "f060fa04ab46b794c129cfe8446c876d57584c6fb082b39d71959d7394217aad"
-    }
-  }
-]
+[{"id":"inventory-1","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"TestDistinctEstimate and TestAnalysisContinuationBeyondLegacyBudgets passed in the fresh cleanup suite: dated 7/30/90-day and custom cutoffs, read-only analysis, deduplicated eligible counts, logical/allocated/external/unknown savings and 200,001 items over 1,001 pages with visible progress and a complete applied run. The 1 GiB and 20 GiB benchmark logs remain the prior inventory-only runs used for scale evidence; inventory/benchmark code was not rewritten in this review-fix pass.","digest":"916807ffbd646a5c3ce97b8854ab184f18008fff824d9bb08f84396f43988500","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log","/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log"],"sha256":{"/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log":"73936323a67c6abadb0f377ce5aad40462a3ef7a221a3ae7cf1e58a0b0ec8261","/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log":"44371bb229a6713636e65b0e57554fe9d025781d3792f2f2b83d6dccddebfac6","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"inventory-2","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"TestIncompletePreview, TestPreviewGenerationAndManifestGuards, TestEligibilityBudgetSkipPreventsCompletePreview and TestCleanupEligibilityBudgetSupportsLargeTasks passed. Review fixes additionally verified plan scanning advances after slow eligibility checks (plan progress marker), targeted history cleanup, and stale/complete plan guards in TestPlanRevisionSameLengthRewriteSkipsApply and TestUnifiedApplyRechecksEligibility. The 20 GiB benchmark remains the earlier analysis-only scale run.","digest":"916807ffbd646a5c3ce97b8854ab184f18008fff824d9bb08f84396f43988500","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log","/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log","/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log"],"sha256":{"/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-1gib.log":"73936323a67c6abadb0f377ce5aad40462a3ef7a221a3ae7cf1e58a0b0ec8261","/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/benchmark-20gib.log":"44371bb229a6713636e65b0e57554fe9d025781d3792f2f2b83d6dccddebfac6","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"scope-and-storage","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"Scope, member authorization and storage tests passed: explicit inactive-only eligibility, frozen manifests, non-overlapping backup/recovery counts, 403 member mutations and 200 read status. TestHistoryOnlyAnalysisHonorsScope passed for the updated scope handling.","digest":"916807ffbd646a5c3ce97b8854ab184f18008fff824d9bb08f84396f43988500","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}}]
 ```
+

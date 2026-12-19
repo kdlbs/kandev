@@ -60,7 +60,9 @@ New retention categories or automatic vacuum.
     "apps/backend/internal/system/toolretention/operations.go",
     "apps/backend/internal/system/toolretention/service.go",
     "apps/backend/internal/system/cleanup/review_fixes_test.go",
-    "apps/backend/internal/system/cleanup/scheduled_run.go"
+    "apps/backend/internal/system/cleanup/scheduled_run.go",
+    "apps/backend/internal/system/dataretention/store.go",
+    "apps/backend/internal/system/toolretention/store.go"
   ],
   "scenarios": [
     {
@@ -140,50 +142,6 @@ sequential
 ## Results
 
 ```json
-[
-  {
-    "id": "schedule-1",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestScheduleAdoption plus schedule execution regressions passed for dual legacy scopes/choices, disabled installations, interrupted jobs, repeated upgrades, restart, overlapping due checks and explicit replacement. TestScheduleRunsNewRuleCleanupOnce, TestScheduleBackupApprovalRunsCleanupWithoutRecreatingBackup and TestMigratedRulesExecuteTheirOwnCleanup verified due passes actually execute cleanup exactly once, preserve per-rule backup/receipt behavior and record terminal outcomes. TestScheduledIncompleteScanBlocksMutation verified eligibility-budget skips on first or later pages accumulate coverage and block all mutation for both new and migrated schedules with an actionable failed scan outcome and unchanged data; TestStoppedServiceRejectsNewWork verified quiesced Analyze/Run/Shrink/Schedule/Cancel/tick reject new work after Stop and database invalidation without changing the persisted operation, and a fresh service/preview resumes after restart; package logs exited 0.",
-    "digest": "2a39e2eadf37e655714b06ca138f9ff9cb5da32098e55a723737b3728319c1e3",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log": "00d738e6b93055ddf721f2e5f70ff2407c67c2c3cfd8787efa8aebc85db9a7d1"
-    }
-  },
-  {
-    "id": "legacy-conflict",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "Adopted compatibility and scheduler tests passed for every retired mutation (including cancel) returning 409 cleanup_policy_adopted with no queued work, member requests returning 403, and sanitized status reads succeeding; package logs exited 0.",
-    "digest": "2a39e2eadf37e655714b06ca138f9ff9cb5da32098e55a723737b3728319c1e3",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-cleanup-full.log": "1692002b0532431f91fd5281597e3a6d924620b94a63d69e02ad0739a081983d",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/reviewer-regression-tests.log": "00d738e6b93055ddf721f2e5f70ff2407c67c2c3cfd8787efa8aebc85db9a7d1"
-    }
-  }
-]
+[{"id":"schedule-1","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"TestScheduleAdoption and scheduled-run suites passed for dual legacy scopes, disabled installs, interrupted jobs, repeated upgrades, restart, overlapping due checks and explicit replacement. Review fixes defer pending legacy preparation, apply legacy defaults before age validation, preserve first-mutation/aged-out receipt state, honor Replaced schedules, block analysis workers only when adoption blocks work, and poll schedule preparation to completion; regression tests in the cleanup and retention store suites passed.","digest":"1382537de2f77cef985a965831f6f880674d3d09d2b7c87a7c105868c6b0cf37","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"legacy-conflict","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"Adopted compatibility and scheduler tests passed for both retired retention endpoints returning 409 cleanup_policy_adopted with no queued work, member 403 responses and sanitized read status. Legacy ownership is now checked inside mutation transactions using the updated legacy store probes, and desktop E2E confirms legacy writes remain read-only after adoption.","digest":"1382537de2f77cef985a965831f6f880674d3d09d2b7c87a7c105868c6b0cf37","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/e2e-desktop-final.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/e2e-desktop-final.log":"f93d8491ffd97df3365161d2723afe09697101c430f65b896a2e555a4eabf9a2"}}]
 ```
+

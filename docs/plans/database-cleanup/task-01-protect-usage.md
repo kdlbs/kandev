@@ -65,7 +65,8 @@ Changing price rules or usage collection.
     "apps/backend/internal/task/models/turn_changes.go",
     "apps/backend/internal/task/changes/history_compaction_test.go",
     "apps/backend/internal/task/repository/turn_changes.go",
-    "apps/backend/internal/task/repository/sqlite/turn_change_preservation_test.go"
+    "apps/backend/internal/task/repository/sqlite/turn_change_preservation_test.go",
+    "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_accounting_shape_test.go"
   ],
   "scenarios": [
     {
@@ -158,60 +159,6 @@ sequential
 ## Results
 
 ```json
-[
-  {
-    "id": "protect-usage-1",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestAccountingParity passed in the cleanup suite with reopened SQLite state and exact before/after usage parity across native/imported usage, models, costs, cached/reasoning tokens, revisions and the no-retained-copy task; backend core, scenario and integration package logs exited 0.",
-    "digest": "f6fc00e28163c5c9312d6cff38312be6c16a045526478a17aa259a88d05ab618",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970"
-    }
-  },
-  {
-    "id": "protect-usage-2",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "TestProtectedCandidates passed in the cleanup suite with reopened SQLite state and exact before/after comparison for protected/ambiguous tasks, recent payloads, unrecognized accounting evidence and safe skip explanations; package logs exited 0.",
-    "digest": "f6fc00e28163c5c9312d6cff38312be6c16a045526478a17aa259a88d05ab618",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970"
-    }
-  },
-  {
-    "id": "protected-evidence",
-    "attempt": 1,
-    "revision": "a6c2b6791ab5cb43fc172650abf8a2f689d98cf9",
-    "observed": "The reducer and delivery-retirement preservation tests, including nested usage-bearing results, missing projection receipts and unrelated safe outputs, passed with history off and after backfill; package logs exited 0.",
-    "digest": "f6fc00e28163c5c9312d6cff38312be6c16a045526478a17aa259a88d05ab618",
-    "verdict": "pass",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-core-tests.log": "762c6985dd78ef6ff036f2b498fd9c0077f6d8c34e8fe39a8a63bf507687dcb8",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-integration-tests.log": "c51e6dc3294824ea563b7565bbd0ebad97885f90a8056baeb1ebed8e69ed0b87",
-      "/root/.cache/kdev-control/runs/20261218-cleanup-fix2-verification/backend-scenario-tests.log": "76de87b24d1809564d753147c5d770577c93f241d61fa70e688be52fd584f970"
-    }
-  }
-]
+[{"id":"protect-usage-1","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"Fresh full cleanup, model, delivery-retention and accounting-guard suites passed after the review fixes, including TestAccountingParity with reopened SQLite state and exact before/after usage parity across native/imported usage, mixed models, costs, cached/reasoning tokens, revisions and the no-retained-copy task. The new accounting shape and acronym handling checks also passed.","digest":"fa18c6c4f97d1e78f8fc05cd0bb7616c7486337f556061c2f2973056c1431b1c","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"protect-usage-2","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"TestProtectedCandidates and the delivery-retention suites passed with protection for active/ambiguous tasks, recent payloads, unrecognized accounting evidence and APIUsage-style nested evidence keys; accounting envelope-shape rejection returned explicit errors. Full cleanup and model suites exited 0.","digest":"fa18c6c4f97d1e78f8fc05cd0bb7616c7486337f556061c2f2973056c1431b1c","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}},{"id":"protected-evidence","attempt":1,"revision":"db48d4295eebc2f06f8dd5f001eadc91464488c3","observed":"Reducer and delivery-retirement preservation tests passed for nested usage-bearing results, missing projection receipts, APIUsage acronym keys and unrelated safe outputs, including the new accounting-envelope rejection cases and snapshot usage-evidence retention tests.","digest":"fa18c6c4f97d1e78f8fc05cd0bb7616c7486337f556061c2f2973056c1431b1c","verdict":"pass","evidence":["/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log"],"sha256":{"/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-cleanup-full.log":"dfcfc288e7ab899471822a9bb32d44ff3aeca71fbf00a14961398c986ce7e09a","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-followup-tests.log":"d9bdaaa4c39a4b8acbf58ba6900c8539a3c5a49a459636988e5cbb27e3db2a04","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-package-tests.log":"23eea11a7ff892d32769392390930b653db025ab461804127fbcd9c09eed9143","/root/.cache/kdev-control/runs/20261219-cleanup-fixup-verification/backend-sqlite-tests.log":"a4f0efd18bea729de4c072ec0e8533b2711298aaae99c13a3e97df34e4aa8a11"}}]
 ```
+
