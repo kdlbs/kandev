@@ -58,6 +58,7 @@ type SessionRecoveryActionsOptions = {
   taskId: string;
   sessionId: string;
   errorStamp?: string | null;
+  recoveryStateKey?: string | null;
   onDeliveryReconciled?: () => void;
 };
 
@@ -72,6 +73,7 @@ export function useSessionRecoveryActions({
   taskId,
   sessionId,
   errorStamp,
+  recoveryStateKey,
   onDeliveryReconciled,
 }: SessionRecoveryActionsOptions) {
   const { t } = useTranslation();
@@ -123,7 +125,7 @@ export function useSessionRecoveryActions({
     persistedDeliveryRecovery,
     deliveryRecoveryBlock,
   );
-  const requestKey = `${taskId}\u0000${sessionId}\u0000${deliveryRecoveryKey ?? errorStamp ?? ""}`;
+  const requestKey = `${taskId}\u0000${sessionId}\u0000${deliveryRecoveryKey ?? errorStamp ?? ""}${recoveryStateKey ? `\u0000${recoveryStateKey}` : ""}`;
   const requestKeyRef = useRef(requestKey);
   requestKeyRef.current = requestKey;
   const {
@@ -131,8 +133,13 @@ export function useSessionRecoveryActions({
     identityRef: guidanceIdentityRef,
     entry: continuationGuidance,
   } = useSessionRecoveryGuidance(taskId, sessionId, selectedSession, errorStamp);
-  const { beginOperation, isCurrentOperation, isCurrentSession, matchesLatestErrorStamp } =
-    useRecoveryOperationFence(requestKey, sessionKey, errorStamp);
+  const {
+    beginOperation,
+    isCurrentOperation,
+    isCurrentRecoveryState,
+    isCurrentSession,
+    matchesLatestErrorStamp,
+  } = useRecoveryOperationFence(requestKey, sessionKey, errorStamp, recoveryStateKey);
   const [busyAction, setBusyAction] = useState<SessionRecoveryBusyAction>(null);
   const [resumeError, setResumeError] = useState<Error | null>(null);
   const [restoreError, setRestoreError] = useState<Error | null>(null);
@@ -263,6 +270,7 @@ export function useSessionRecoveryActions({
         taskId,
         sessionId,
         isCurrentOperation,
+        isCurrentRecoveryState,
         isCurrentSession,
         matchesLatestErrorStamp,
       });
@@ -310,6 +318,7 @@ export function useSessionRecoveryActions({
     [
       errorStamp,
       isCurrentOperation,
+      isCurrentRecoveryState,
       isCurrentSession,
       matchesLatestErrorStamp,
       owner,
@@ -494,6 +503,7 @@ export function useSessionRecoveryActions({
         taskId,
         sessionId,
         isCurrentOperation,
+        isCurrentRecoveryState,
         isCurrentSession,
         matchesLatestErrorStamp,
       });
@@ -537,6 +547,7 @@ export function useSessionRecoveryActions({
     errorStamp,
     guardDetails,
     isCurrentOperation,
+    isCurrentRecoveryState,
     isCurrentSession,
     matchesLatestErrorStamp,
     owner,

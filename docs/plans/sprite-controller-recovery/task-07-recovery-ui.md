@@ -100,7 +100,9 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
     "apps/web/e2e/tests/session/mobile-durable-stream-recovery.spec.ts",
     "apps/web/hooks/domains/session/session-git-pressure.test.ts",
     "apps/web/hooks/domains/session/session-git-pressure.ts",
+    "apps/web/hooks/domains/session/session-recovery-operation-fence.ts",
     "apps/web/hooks/domains/session/use-session-recovery-actions.ts",
+    "apps/web/hooks/domains/session/use-session-recovery-actions-recovery-state.test.ts",
     "apps/web/lib/remote-runtime.ts",
     "apps/web/lib/services/session-recovery-service.ts",
     "apps/web/src/locales/en/task.json",
@@ -123,10 +125,10 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
         "AC-PLATFORM-REMOTE-CONTINUITY-005.3"
       ],
       "owner": "07-recovery-ui",
-      "setup": "Seed an interrupted session with a draft and exercise transient, stopped, unknown and deleted branches. Reject Resume, then allow Start fresh; separately withdraw workspace-loss eligibility while its confirmation is open.",
-      "action": "Reconnect, click Resume twice, reject it, confirm the currently allowed Start fresh action, change ownership/eligibility during confirmation, reload during recovery and open Details.",
-      "expected": "Live work reattaches automatically. Safe recovery offers one Resume and submits once. A failed Resume does not change the confirmed Start fresh action; stale confirmation closes and dispatches nothing. Unknown state never offers replacement. Confirmed deletion requires confirmation.",
-      "check": "Both Playwright suites assert focus, restored draft, next prompt exactly once, fresh-start action identity, stale-confirmation invalidation, sheet dismissal, Stop access, no overflow and disabled busy state.",
+      "setup": "Seed an interrupted session with a draft and exercise transient, stopped, unknown and deleted branches. Hold Resume across a newer healthy summary, then release the old failure; separately reject Resume in the current state before delivering a healthy summary. Also allow Start fresh and withdraw workspace-loss eligibility while its confirmation is open.",
+      "action": "Reconnect, click Resume twice, deliver a connected/verified/send-enabled summary while the first Resume is pending, then release its failure. Reject a second current Resume, verify feedback, deliver another healthy summary, confirm the currently allowed Start fresh action, change ownership/eligibility during confirmation, reload during recovery and open Details.",
+      "expected": "A newer healthy summary retires the prior error, and a late failure cannot restore it. A rejection for the current recovery state remains localized until that state advances. The draft stays intact and sending becomes available when connected. Safe recovery submits once. A failed Resume does not change the confirmed Start fresh action; stale confirmation closes and dispatches nothing. Unknown state never offers replacement. Confirmed deletion requires confirmation.",
+      "check": "Both Playwright suites assert both error orderings, localized current-failure feedback, Connected without a stale alert, retained draft, send availability, exactly one dispatch per action, fresh-start action identity, stale-confirmation invalidation, sheet dismissal, Stop access, no overflow and disabled busy state.",
       "surfaces": [
         "desktop/reconnecting",
         "desktop/resume",
@@ -134,6 +136,8 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
         "desktop/blocked",
         "desktop/deleted",
         "desktop/details",
+        "desktop/healthy-after-late-error",
+        "desktop/current-rejection",
         "phone/reconnecting",
         "phone/resume",
         "phone/busy",
@@ -141,7 +145,9 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
         "phone/deleted",
         "phone/details",
         "desktop/localized-zoom",
-        "phone/localized-zoom"
+        "phone/localized-zoom",
+        "phone/healthy-after-late-error",
+        "phone/current-rejection"
       ]
     },
     {
@@ -167,19 +173,15 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
 
 ## Verification
 
-Start with the failing resume case. Lose the response after successful Resume, double-click and reload. Correlate UI with frame counts, one native restore and no duplicate prompt. Capture both layouts at 200% zoom with long localized copy. Save the before and after results and the independent observations named in each scenario. Require executed assertions and record any skipped prerequisite as a gap.
+Start with the recovery-state unit regressions: verify a current rejection remains visible until a healthy summary arrives, then hold Resume through a healthy summary and release the late failure. Run both desktop and phone managed journeys with synthetic fixtures and capture fresh affected screens. Preserve reload, draft, ownership and no-replay assertions. Never use provider credentials for these local checks.
 
 ```bash
-(cd apps/web && pnpm exec vitest run components/task/chat/remote-continuity-summary.test.tsx)
-(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/chat/detached-episode.spec.ts)
-(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-detached-episode.spec.ts)
-(cd apps/web && pnpm exec vitest run components/task/chat/session-stopped-banner.test.tsx)
-(cd apps/web && pnpm run i18n:check && pnpm run typecheck)
-(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/session/durable-stream-recovery.spec.ts)
-(cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/session/mobile-durable-stream-recovery.spec.ts)
+(cd apps/web && pnpm exec vitest run components/task/chat/chat-input-area.test.tsx components/task/chat/remote-continuity-summary.test.tsx hooks/domains/session/use-session-recovery-actions-recovery-state.test.ts hooks/domains/session/use-session-recovery-actions.test.ts)
+(cd apps/web && pnpm run i18n:check && pnpm run typecheck && pnpm run lint)
+scripts/run-quiet e2e --summary -- env CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --project chromium tests/session/durable-stream-recovery.spec.ts tests/session/undelivered-prompt-recovery.spec.ts tests/session/native-resume-projection.spec.ts tests/chat/detached-episode.spec.ts
+scripts/run-quiet e2e --summary -- env CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/session/mobile-durable-stream-recovery.spec.ts tests/session/mobile-undelivered-prompt-recovery.spec.ts tests/session/mobile-native-resume-projection.spec.ts tests/chat/mobile-detached-episode.spec.ts
 git diff --check
 ```
-
 ## Files likely touched
 
 - `apps/web/components/task/chat/session-stopped-banner.tsx`

@@ -294,7 +294,7 @@ type TaskRecoveryRuntime = {
   triggerUpdate: (payload: RecoverySummary) => void;
   notifyMetrics: (payload: SystemMetricsSnapshot) => Promise<void>;
   waitForMetricsSubscription: () => Promise<void>;
-  waitForResumeRequest: () => Promise<void>;
+  waitForResumeRequest: (count?: number) => Promise<void>;
   waitForFreshStartRequest: () => Promise<void>;
   recoveryActions: () => string[];
   releaseResumeWithError: () => void;
@@ -451,17 +451,65 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   await prCapture.screenshot(`remote-continuity-busy-${testInfo.project.name}`, {
     caption: "Resume disables duplicate submissions while its request is pending.",
   });
+  await pushSummaryA({
+    connection: "connected",
+    history_integrity: "verified",
+    safe_action: "none",
+    workspace_lost: false,
+    send_blocked: false,
+  });
+  await expect(summaryRow).toHaveAttribute("data-state", "connected");
   releaseResumeWithError();
-  await expect(resumeButton).toBeEnabled();
+  await expect(summaryRow).toContainText("Connected");
+  await expect(page.getByTestId("remote-continuity-recovery-error")).toHaveCount(0);
+  await expect(page.getByTestId("submit-message-button")).toBeEnabled();
+  await expect(editor).toHaveText("Keep this remote continuity draft");
+  await waitForFiniteAnimations(summaryRow);
+  await prCapture.screenshot(`remote-continuity-recovered-${testInfo.project.name}`, {
+    caption:
+      "A healthy connection retires the late Resume failure and keeps the draft ready to send.",
+  });
+  await pushSummaryA({ last_confirmed_sync_at: new Date().toISOString() });
+  await expect(summaryRow).toContainText("Connected");
+  await expect(page.getByTestId("remote-continuity-recovery-error")).toHaveCount(0);
+
+  await pushSummaryA({
+    connection: "stopped",
+    history_integrity: "incomplete",
+    safe_action: "resume",
+    send_blocked: true,
+  });
+  const currentResumeButton = page.getByTestId("remote-continuity-resume");
+  if (mobile) await currentResumeButton.tap();
+  else await currentResumeButton.click();
+  await waitForResumeRequest(2);
+  await expect.poll(recoveryActions).toEqual(["resume", "resume"]);
+  releaseResumeWithError();
   await expect(page.getByTestId("remote-continuity-recovery-error")).toContainText(
     "The session could not be recovered.",
   );
+  await expect(editor).toHaveText("Keep this remote continuity draft");
+  await waitForFiniteAnimations(page.getByTestId("remote-continuity-recovery-error"));
+  await prCapture.screenshot(`remote-continuity-recovery-error-${testInfo.project.name}`, {
+    caption: "The current Resume rejection stays visible while preserving the draft.",
+  });
   await verifyTaskOverflowAtWidths(
     page,
     page.getByTestId("remote-continuity-recovery-error"),
     mobile ? [320, 390] : [768],
     "remote continuity recovery error",
   );
+  await pushSummaryA({
+    connection: "connected",
+    history_integrity: "verified",
+    safe_action: "none",
+    workspace_lost: false,
+    send_blocked: false,
+  });
+  await expect(summaryRow).toContainText("Connected");
+  await expect(page.getByTestId("remote-continuity-recovery-error")).toHaveCount(0);
+  await expect(page.getByTestId("submit-message-button")).toBeEnabled();
+  await expect(editor).toHaveText("Keep this remote continuity draft");
 
   await pushSummaryA({
     connection: "stopped",
@@ -516,7 +564,7 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   if (mobile) await confirmFresh.tap();
   else await confirmFresh.click();
   await waitForFreshStartRequest();
-  await expect.poll(recoveryActions).toEqual(["resume", "fresh_start"]);
+  await expect.poll(recoveryActions).toEqual(["resume", "resume", "fresh_start"]);
   releaseFreshStartWithError();
   await expect(page.getByTestId("remote-continuity-recovery-error")).toContainText(
     "The session could not be recovered.",
@@ -534,7 +582,7 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   await pushSummaryA({ safe_action: "none", workspace_lost: false });
   await expect(confirmation).toBeHidden();
   await expect(page.getByTestId("remote-continuity-start-fresh")).toHaveCount(0);
-  await expect.poll(recoveryActions).toEqual(["resume", "fresh_start"]);
+  await expect.poll(recoveryActions).toEqual(["resume", "resume", "fresh_start"]);
   await expect(editor).toHaveText("Keep this remote continuity draft");
 }
 
@@ -813,23 +861,29 @@ function parseRemoteContinuitySocketFrame(
 }
 
 function createRecoveryRequestGate(action: RemoteContinuityAction) {
-  let resolveSeen: (() => void) | undefined;
-  let seen = new Promise<void>((resolve) => {
-    resolveSeen = resolve;
-  });
-  let releaseResponse: (() => void) | undefined;
+  let seenCount = 0;
+  const waiters: Array<{ count: number; resolve: () => void }> = [];
+  const releaseResponses: Array<() => void> = [];
   return {
-    wait: () => seen,
+    wait: (count = 1) =>
+      seenCount >= count
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => waiters.push({ count, resolve })),
     markSeen: (release: () => void) => {
-      resolveSeen?.();
-      resolveSeen = undefined;
-      releaseResponse = release;
+      seenCount++;
+      releaseResponses.push(release);
+      for (let index = waiters.length - 1; index >= 0; index--) {
+        const waiter = waiters[index];
+        if (waiter && waiter.count <= seenCount) {
+          waiters.splice(index, 1);
+          waiter.resolve();
+        }
+      }
     },
     releaseWithError: () => {
-      if (!releaseResponse) throw new Error(`${action} request did not reach the E2E fixture`);
-      releaseResponse();
-      releaseResponse = undefined;
-      seen = Promise.resolve();
+      const release = releaseResponses.shift();
+      if (!release) throw new Error(`${action} request did not reach the E2E fixture`);
+      release();
     },
   };
 }
@@ -991,7 +1045,7 @@ async function installRemoteContinuityTransport(page: Page) {
       await expect.poll(() => state.metricsSubscriptionSeen).toBe(true);
     },
     recoveryActions: () => [...state.recoveryRequests],
-    waitForResumeRequest: () => state.requestGates.resume.wait(),
+    waitForResumeRequest: (count = 1) => state.requestGates.resume.wait(count),
     waitForFreshStartRequest: () => state.requestGates.fresh_start.wait(),
     releaseResumeWithError: () => state.requestGates.resume.releaseWithError(),
     releaseFreshStartWithError: () => state.requestGates.fresh_start.releaseWithError(),

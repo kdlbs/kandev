@@ -138,6 +138,7 @@ vi.mock("@/hooks/domains/session/use-executor-environment-availability", () => (
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ send: vi.fn() }),
+  useWebSocketClient: () => ({ subscribeSystemMetrics: () => () => {} }),
 }));
 
 import {

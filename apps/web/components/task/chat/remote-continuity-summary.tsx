@@ -476,6 +476,20 @@ function summarizeRecoveryView(
   };
 }
 
+function recoveryStateKeyForSummary(summary: RecoverySummary | null) {
+  if (!summary) return null;
+  return JSON.stringify({
+    generation: summary.generation,
+    revision: summary.revision,
+    connection: summary.connection,
+    historyIntegrity: summary.history_integrity,
+    turnDisposition: summary.turn_disposition,
+    safeAction: summary.safe_action,
+    sendBlocked: summary.send_blocked === true,
+    workspaceLost: summary.workspace_lost === true,
+  });
+}
+
 function dispatchCurrentRecoveryAction(
   recoveryActions: ReturnType<typeof useSessionRecoveryActions>,
   action: "resume" | "fresh_start",
@@ -529,9 +543,11 @@ function RemoteContinuitySummaryContent({
   summary: RecoverySummary | null;
 }) {
   const { t } = useTranslation();
+  const recoveryStateKey = recoveryStateKeyForSummary(summary);
   const recoveryActions = useSessionRecoveryActions({
     taskId: session.task_id,
     sessionId: session.id,
+    recoveryStateKey,
   });
   const metrics = useAppStore((state) => state.system.metrics);
   const connected = useAppStore((state) => state.connection.status === "connected");
