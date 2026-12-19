@@ -291,7 +291,7 @@ describe("dynamic profile automatic failed-route retry setting", () => {
     });
   });
 
-  it("publishes an invalid numeric draft so a parent save cannot accept it", () => {
+  it("blocks an invalid parent draft and restores a valid limit when retry is disabled", () => {
     const onDraftChange = vi.fn();
     const profile = normalizeAgentProfile({
       id: DYNAMIC_PROFILE_ID,
@@ -300,13 +300,21 @@ describe("dynamic profile automatic failed-route retry setting", () => {
       kind: "dynamic",
       dynamic: { version: 1, candidates: [candidate] },
     });
-    const { result } = renderHook(
-      () => useDynamicAgentProfileEditorDraft({ profile, onDraftChange }),
-      { wrapper: StateProvider },
+    const { result, rerender } = renderHook(
+      (draft) => useDynamicAgentProfileEditorDraft({ profile: draft, onDraftChange }),
+      { initialProps: profile, wrapper: StateProvider },
     );
     act(() => result.current.updateFailedRouteAutoRetry({ enabled: true, max: "2.0" }));
     const lastPatch = onDraftChange.mock.calls.at(-1)?.[0];
     expect(Number.isNaN(lastPatch.dynamic.failedRouteAutoRetryMax)).toBe(true);
+
+    rerender({ ...profile, ...lastPatch });
+    act(() => result.current.updateFailedRouteAutoRetry({ enabled: false }));
+    expect(result.current.failedRouteAutoRetry).toEqual({ enabled: false, max: "1" });
+    expect(onDraftChange.mock.calls.at(-1)?.[0].dynamic).toMatchObject({
+      failedRouteAutoRetryEnabled: false,
+      failedRouteAutoRetryMax: 1,
+    });
   });
 });
 

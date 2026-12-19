@@ -564,6 +564,22 @@ describe(SUITE_NAME, () => {
     await h.finishSave(saving, response);
     expect(h.editor.failedRouteAutoRetry.max).toBe("2.0");
     expect(h.editor.failedRouteAutoRetryMaxValid).toBe(false);
+
+    act(() => h.editor.updateFailedRouteAutoRetry({ max: "3" }));
+    vi.mocked(fetchJson).mockResolvedValueOnce({
+      ...response,
+      updated_at: liveRevision,
+      dynamic: { ...response.dynamic, version: 3, failed_route_auto_retry_max: 3 },
+    });
+    await act(async () => {
+      await h.coordinator.saveAll();
+    });
+    expect(patchCalls()).toHaveLength(2);
+    expect(JSON.parse(String(patchCalls()[1][1]?.init?.body)).dynamic).toMatchObject({
+      version: 2,
+      failed_route_auto_retry_max: 3,
+    });
+    expect(h.coordinator.hasDirty).toBe(false);
   });
 });
 

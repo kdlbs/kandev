@@ -329,7 +329,12 @@ export function useDynamicAgentProfileEditorDraft({
         return;
       }
       setSavedProfile(nextProfile);
-      if (sameEditableProfile(currentProfileRef.current, submitted)) applyProfile(nextProfile);
+      if (sameEditableProfile(currentProfileRef.current, submitted)) {
+        applyProfile(nextProfile);
+      } else if (nextProfile.dynamic) {
+        // Keep edits made during the request on the version acknowledged by this save.
+        setDynamicVersion(nextProfile.dynamic.version);
+      }
       setActivateTiers(false);
       setHasExternalConflict(false);
       submittedProfileRef.current = null;

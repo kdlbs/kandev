@@ -47,7 +47,9 @@ export function applyFailedRouteAutoRetryPatch(
 ): DynamicFailedRouteAutoRetryDraft {
   const next = { ...current, ...patch };
   if (patch.enabled === false && !isValidFailedRouteAutoRetryMax(next.max)) {
-    next.max = saved.max;
+    next.max = isValidFailedRouteAutoRetryMax(saved.max)
+      ? saved.max
+      : String(DEFAULT_FAILED_ROUTE_AUTO_RETRY_MAX);
   }
   return next;
 }
