@@ -693,5 +693,9 @@
   "activateSavedTiers": "保存された階層を有効化",
   "reviewSavedTiersTitle": "保存された階層を確認",
   "reviewSavedTiersDescription": "このプロファイルには以前の有効化状態を特定できない保存済みの階層ルールがあります。現在は候補のフラット順序を使用しています。確認して保存された階層を有効化してください。",
-  "reviewSavedTiersAction": "保存された階層を確認して有効化"
+  "reviewSavedTiersAction": "保存された階層を確認して有効化",
+  "dynamicFailedRouteAutoRetryEnabled": "失敗したルートを自動で再試行",
+  "dynamicFailedRouteAutoRetryDescription": "レート制限、クォータ切れ、プロバイダーの過負荷でルートがユーザーの操作待ちになった場合、プロバイダーの制限が解除された後（1 分以上経過後）に自動で再試行します。再試行は保存されたタスクのコンテキストから続行し、失敗したリクエストは再送信しません。同じ候補が同じコードで再び失敗した場合や回数の上限に達した場合、セッションはユーザーの操作を待ちます。オフの場合、セッションはユーザーの操作を待ちます。",
+  "dynamicFailedRouteAutoRetryMax": "ターンが成功するまでの自動再試行回数",
+  "dynamicFailedRouteAutoRetryMaxRange": "1 から 3 までの整数を入力してください。"
 }

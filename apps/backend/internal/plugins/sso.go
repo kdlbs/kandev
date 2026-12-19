@@ -72,6 +72,8 @@ var (
 type SSOV2Binding struct {
 	PluginID          string
 	PackageDigest     string
+	ConfigSHA256      string
+	ApprovedDigest    string
 	RuntimeGeneration uint64
 	Binding           string
 	Revision          uint64
@@ -116,7 +118,7 @@ func (s *Service) StartSSOV2(ctx context.Context, attempt SSOV2Attempt) (string,
 	if err != nil {
 		return "", ssoV2TransportError(ctx)
 	}
-	if _, err := s.verifySSOV2Dispatch(attempt.Binding, generation, remote); err != nil {
+	if _, err := s.verifySSOV2Dispatch(ctx, attempt.Binding, generation, remote); err != nil {
 		return "", err
 	}
 	if err := ctx.Err(); err != nil {
@@ -157,7 +159,7 @@ func (s *Service) FinishSSOV2(ctx context.Context, attempt SSOV2Attempt, code st
 	if err != nil {
 		return SSOV2Identity{}, ssoV2TransportError(ctx)
 	}
-	if _, err := s.verifySSOV2Dispatch(attempt.Binding, generation, remote); err != nil {
+	if _, err := s.verifySSOV2Dispatch(ctx, attempt.Binding, generation, remote); err != nil {
 		return SSOV2Identity{}, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -226,7 +228,7 @@ func (s *Service) acquireSSOV2Dispatch(
 		release()
 		return nil, pluginDispatchGeneration{}, nil, ErrSSOV2BindingRejected
 	}
-	remote, err := s.verifySSOV2Dispatch(binding, generation, nil)
+	remote, err := s.verifySSOV2Dispatch(ctx, binding, generation, nil)
 	if err != nil {
 		release()
 		return nil, pluginDispatchGeneration{}, nil, err
@@ -235,7 +237,7 @@ func (s *Service) acquireSSOV2Dispatch(
 }
 
 func (s *Service) verifySSOV2Dispatch(
-	binding SSOV2Binding, generation pluginDispatchGeneration, expectedRemote *pluginsdk.RemotePlugin,
+	ctx context.Context, binding SSOV2Binding, generation pluginDispatchGeneration, expectedRemote *pluginsdk.RemotePlugin,
 ) (*pluginsdk.RemotePlugin, error) {
 	if err := validateSSOV2Binding(binding); err != nil {
 		return nil, err
@@ -253,13 +255,58 @@ func (s *Service) verifySSOV2Dispatch(
 	}
 	// Read approval independently on both sides of the RPC. The process
 	// can stay unchanged while the host revokes or replaces its binding.
-	if s.currentSSOV2Binding == nil {
-		return nil, ErrSSOV2BindingRejected
-	}
-	if current, approved := s.currentSSOV2Binding(); !approved || current != binding {
+	switch {
+	case s.currentSSOV2BindingCheck != nil:
+		if !s.currentSSOV2BindingCheck(ctx, binding) {
+			return nil, ErrSSOV2BindingRejected
+		}
+	case s.currentSSOV2Binding != nil:
+		if current, approved := s.currentSSOV2Binding(); !approved || current != binding {
+			return nil, ErrSSOV2BindingRejected
+		}
+	default:
 		return nil, ErrSSOV2BindingRejected
 	}
 	return remote, nil
+}
+
+func (s *Service) SetSSOV2BindingCheck(check func(context.Context, SSOV2Binding) bool) {
+	s.currentSSOV2BindingCheck = check
+}
+
+// ResolveSSOV2Runtime fills the currently loaded generation for one stored
+// binding. The later dispatch still rechecks the digest and approval.
+func (s *Service) ResolveSSOV2Runtime(ctx context.Context, binding SSOV2Binding) (SSOV2Binding, error) {
+	if err := validateSSOV2BindingConfig(binding); err != nil {
+		return SSOV2Binding{}, err
+	}
+	record, err := s.Get(binding.PluginID)
+	if err != nil || !ssoV2RecordAdmissible(record) {
+		return SSOV2Binding{}, ErrSSOV2BindingRejected
+	}
+	provider, ok := s.runtime.(interface {
+		RemoteWithIdentity(string) (*pluginsdk.RemotePlugin, pluginruntime.LoadedIdentity, bool)
+	})
+	if !ok {
+		return SSOV2Binding{}, ErrSSOV2BindingRejected
+	}
+	remote, loaded, ok := provider.RemoteWithIdentity(binding.PluginID)
+	if !ok || remote == nil || loaded.PluginID != binding.PluginID || loaded.PackageDigest != binding.PackageDigest ||
+		!s.ssoV2DiskDigestMatches(record.InstallPath, binding.PackageDigest) {
+		return SSOV2Binding{}, ErrSSOV2BindingRejected
+	}
+	if err := ctx.Err(); err != nil {
+		return SSOV2Binding{}, err
+	}
+	binding.RuntimeGeneration = loaded.Generation
+	return binding, nil
+}
+
+// PinSSOV2Binding holds the plugin's dispatch fence across the host account
+// transaction so approval or runtime replacement cannot race the commit.
+func (s *Service) PinSSOV2Binding(ctx context.Context, binding SSOV2Binding) (func(), error) {
+	_, _, release, err := s.acquireSSOV2Dispatch(ctx, binding)
+	return release, err
 }
 
 func (s *Service) ssoV2DiskDigestMatches(installPath, approvedDigest string) bool {
@@ -298,8 +345,14 @@ func validateSSOV2Attempt(attempt SSOV2Attempt) error {
 }
 
 func validateSSOV2Binding(binding SSOV2Binding) error {
-	if binding.PluginID == "" || !validSSOV2Digest(binding.PackageDigest) ||
-		binding.RuntimeGeneration == 0 || binding.Binding == "" || binding.Revision == 0 ||
+	if binding.RuntimeGeneration == 0 {
+		return ErrSSOV2BindingRejected
+	}
+	return validateSSOV2BindingConfig(binding)
+}
+
+func validateSSOV2BindingConfig(binding SSOV2Binding) error {
+	if binding.PluginID == "" || !validSSOV2Digest(binding.PackageDigest) || binding.Binding == "" || binding.Revision == 0 ||
 		!validSSOV2Opaque(binding.ClientID) || !validSSOV2GroupClaim(binding.GroupClaim) {
 		return ErrSSOV2BindingRejected
 	}

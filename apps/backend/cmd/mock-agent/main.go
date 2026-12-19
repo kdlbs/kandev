@@ -157,7 +157,11 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 	a.copilotSkillBudgetSubscribed = copilotSkillBudgetSubscriptionRequested(req.ClientCapabilities)
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
-	if delay := parseInitializeDelay(); delay > 0 {
+	if marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE"); marker != "" {
+		if err := waitForScriptFile(ctx, marker); err != nil {
+			return acp.InitializeResponse{}, err
+		}
+	} else if delay := parseInitializeDelay(); delay > 0 {
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {

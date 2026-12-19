@@ -39,14 +39,20 @@ export function StatsNavigation({ className }: StatsNavigationProps) {
       className={className}
       aria-label={t("stats:statisticsSections")}
     >
-      <TabsList className="h-11 shrink-0 md:h-7" variant="line">
-        <TabsTrigger value="overview" className="h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2">
+      <TabsList
+        className="h-11 shrink-0 max-md:min-h-11 md:h-7 pointer-coarse:min-h-11"
+        variant="line"
+      >
+        <TabsTrigger
+          value="overview"
+          className="h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2 pointer-coarse:min-h-11"
+        >
           {t("stats:overview")}
         </TabsTrigger>
         {usageHistoryEnabled ? (
           <TabsTrigger
             value="token-usage"
-            className="h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2"
+            className="h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2 pointer-coarse:min-h-11"
           >
             {t("stats:tokenUsage")}
           </TabsTrigger>
@@ -72,14 +78,14 @@ export function StatsRangeToggle({ range, onChange, className }: StatsRangeToggl
         if (value) onChange(value as RangeKey);
       }}
       variant="outline"
-      className={cn("h-11 shrink-0 md:h-7", className)}
+      className={cn("shrink-0 max-md:items-stretch md:h-7 pointer-coarse:min-h-11", className)}
       aria-label={t("stats:dateRange")}
     >
       {RANGE_KEYS.map((key) => (
         <ToggleGroupItem
           key={key}
           value={key}
-          className="h-11 cursor-pointer px-3 text-xs data-[state=on]:bg-muted data-[state=on]:text-foreground md:h-7 md:px-2"
+          className="cursor-pointer px-3 text-xs data-[state=on]:bg-muted data-[state=on]:text-foreground max-md:h-auto max-md:min-h-11 max-md:min-w-11 max-md:shrink max-md:whitespace-normal md:h-7 md:px-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
           {t(RANGE_LABEL_KEYS[key])}
         </ToggleGroupItem>

@@ -37,6 +37,10 @@ func (target *ssoUpgradeTarget) rollbackRealAuthExpansionBeforeCommit(t *testing
 	inviteColumns, err := db.TableColumns(raw, "auth_invites")
 	require.NoError(t, err)
 	require.True(t, inviteColumns["org_id"], "prior fixture is missing the compatibility migration's target column")
+	_, err = authstore.New(raw, raw)
+	require.NoError(t, err, "pre-initialize the separately versioned SSO schema")
+	_, err = raw.Exec(`DROP TABLE auth_external_agent_grants`)
+	require.NoError(t, err, "restore the order 01 expansion precondition")
 
 	_, err = raw.Exec(`BEGIN`)
 	require.NoError(t, err)
