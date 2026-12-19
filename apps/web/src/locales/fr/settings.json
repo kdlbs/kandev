@@ -1,4 +1,10 @@
 {
+  "repositoryOrder": "Ordre des dépôts",
+  "repositoryOrderDescription": "Triez les listes de dépôts et les résultats de recherche quand vous ajoutez des dépôts aux tâches.",
+  "repositoryOrderRecent": "Utilisés récemment",
+  "repositoryOrderFrequent": "Les plus utilisés",
+  "repositoryOrderAlphabetical": "Ordre alphabétique",
+  "discoveryAliasesRepositoryOrder": "tri des dépôts, récents, fréquents, alphabétique",
   "notificationFormatterLabel": "Contenu des notifications",
   "notificationFormatterDefault": "Utiliser le contenu d'origine des notifications",
   "notificationFormatterUnavailable": "Le formateur n'est pas disponible. Les notifications utilisent leur contenu d'origine.",

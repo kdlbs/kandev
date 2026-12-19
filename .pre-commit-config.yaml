@@ -12,6 +12,12 @@ repos:
   # Harness guidance hooks
   - repo: local
     hooks:
+      - id: workflow-syntax
+        name: Validate GitHub Actions workflows and embedded scripts (requires PyYAML)
+        entry: python3 scripts/check-workflows.py
+        language: system
+        files: ^\.github/workflows/[^/]+\.ya?ml$
+
       - id: harness-lint
         name: Harness file lint
         entry: python3 .github/scripts/lint-harness-files.py

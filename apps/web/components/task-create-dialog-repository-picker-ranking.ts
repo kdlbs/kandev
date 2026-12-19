@@ -1,3 +1,4 @@
+import type { createRepositoryOrder } from "./task-create-dialog-repository-order";
 import type { RemoteRepository } from "@/hooks/domains/integrations/use-remote-repositories";
 import { normalizeRepoPath } from "@/components/task-create-dialog-repo-chip-utils";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
@@ -22,6 +23,7 @@ export type RepositoryPickerChoice =
   | { kind: "remote"; key: string; repository: RemoteRepository };
 
 type RankingInput = {
+  order?: ReturnType<typeof createRepositoryOrder> | null;
   repositories: Repository[];
   discoveredRepositories: LocalRepository[];
   remoteRepositories: RemoteRepository[];
@@ -93,7 +95,12 @@ export function rankRepositoryPickerChoices(input: RankingInput): RepositoryPick
   }
 
   ranked.sort(compareRanked);
-  return ranked.map(({ value }) => value);
+  const ordered = input.order?.sort(ranked, ({ value, relevance }) =>
+    value.kind === "local"
+      ? { relevance, label: value.label, ...value.choice }
+      : { relevance, label: value.repository.fullName, remote: value.repository },
+  );
+  return (ordered ?? ranked).map(({ value }) => value);
 }
 
 function buildLocalChoices(input: RankingInput): RankedLocalRepositoryChoice[] {
@@ -166,6 +173,14 @@ function remoteRelevance(repository: RemoteRepository, query: string): number {
     .some((value) => value.toLowerCase().includes(needle))
     ? 4
     : -1;
+}
+
+/** Already-filtered chip matches can also come from a path, URL or keyword. */
+export function repositoryMatchTier(name: string, query: string): number {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return 0;
+  const tier = nameRelevance(name, needle);
+  return tier < 0 ? 4 : tier;
 }
 
 function nameRelevance(name: string, needle: string): number {

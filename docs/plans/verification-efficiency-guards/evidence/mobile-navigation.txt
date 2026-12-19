@@ -1,0 +1,11 @@
+CI job https://github.com/kdlbs/kandev/actions/runs/50522945218/job/155909226842
+On a6fc45434418 the Task views sheet stayed visible after tapping Files on reload.
+The screenshot showed Chat still selected. A local baseline with tracing passed once.
+An isolated Chromium touch probe used an opening drawer with a stepped transform.
+The old helper tapped during the animation. The updated helper tapped after it finished.
+This demonstrates the timing risk. The CI artifact did not include a trace to confirm causation.
+
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/task/mobile-task-navigation-responsiveness.spec.ts --workers=1 --repeat-each=3)
+Exit 0. Three independent passes with retries disabled, using existing host
+artifacts because only the Playwright helper changed. No product behavior changed.
+The checks in review-checks.txt cover the unchanged tooling in this package.

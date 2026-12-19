@@ -28,12 +28,14 @@ export default function globalSetup() {
 }
 
 export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
+  const containerRun = isContainerRun(process.env);
+  const runtimeTarget = containerRun ? "build" : "build-dev";
   const customKandevBin = process.env.KANDEV_E2E_BIN;
   const kandevBin = customKandevBin ?? path.join(BACKEND_DIR, "bin", "kandev");
   const playwrightArgs = process.argv[2] === "test" ? process.argv.slice(3) : process.argv.slice(2);
   const fixtureTargets = new Set(resolveFixtureBuildTargets(playwrightArgs));
   const artifacts: BackendArtifact[] = [
-    { path: path.join(BACKEND_DIR, "bin", "mock-agent"), rebuildTarget: "build" },
+    { path: path.join(BACKEND_DIR, "bin", "mock-agent"), rebuildTarget: runtimeTarget },
     ...(fixtureTargets.has("build-e2e-delivery-fixture")
       ? [
           {
@@ -85,9 +87,9 @@ export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
   ];
 
   if (!customKandevBin) {
-    artifacts.unshift({ path: kandevBin, rebuildTarget: "build" });
+    artifacts.unshift({ path: kandevBin, rebuildTarget: runtimeTarget });
   }
-  if (isContainerRun(process.env)) {
+  if (containerRun) {
     artifacts.push(
       {
         path: path.join(BACKEND_DIR, "bin", "mock-agent-linux-amd64"),

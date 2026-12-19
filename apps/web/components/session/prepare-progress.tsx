@@ -1,16 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  IconX,
-  IconLoader2,
-  IconAlertTriangle,
-  IconTerminal2,
-  IconFolder,
-  IconGitBranch,
-} from "@tabler/icons-react";
+import { IconX, IconLoader2, IconAlertTriangle, IconTerminal2 } from "@tabler/icons-react";
 import type { TFunction } from "i18next";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { CursorMcpDiscoveryDetails } from "./cursor-mcp-discovery-details";
 import { ExpandableRow } from "@/components/task/chat/messages/expandable-row";
@@ -22,6 +15,8 @@ import type { Message } from "@/lib/types/http";
 import { AgentMcpPrepareActions } from "@/components/task/agent-mcp-prepare-actions";
 import { StepIcon } from "./prepare-step-icon";
 import { isAgentMcpAuthWarning } from "@/lib/prepare/agent-mcp-warning";
+import { formatEnvironmentLabel } from "@/lib/environment-label";
+import { SessionInfo } from "./prepare-progress-session-info";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import type {
   PrepareStepInfo,
@@ -376,19 +371,6 @@ function getHeaderLabel(
   return t("task:environmentPrepared");
 }
 
-function InfoLine({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="text-muted-foreground/70 flex items-center gap-2 text-xs">
-      <div className="flex-shrink-0">{icon}</div>
-      <span>{children}</span>
-    </div>
-  );
-}
-
-function Mono({ children }: { children: React.ReactNode }) {
-  return <code className="text-muted-foreground font-mono text-[11px]">{children}</code>;
-}
-
 function hasStepDetails(step: PrepareStepInfo): boolean {
   return Boolean(step.command || step.output || step.error || step.warning || step.warningDetail);
 }
@@ -471,52 +453,6 @@ function useSetupScriptSteps(sessionId: string): PrepareStepInfo[] {
   return messages.filter(isSetupScriptMessage).map((m) => setupScriptMessageToStep(t, m));
 }
 
-function SessionInfo({ sessionId }: { sessionId: string }) {
-  const session = useAppStore((state) => state.taskSessions.items[sessionId]);
-  if (!session) return null;
-
-  const { worktree_id, worktree_path, worktree_branch, base_branch } = session;
-  const isWorktree = Boolean(worktree_id);
-
-  // Nothing useful to show for sessions without workspace info.
-  if (!worktree_path && !worktree_branch) return null;
-
-  return (
-    <div className="border-muted mt-2 space-y-1 border-t pt-2">
-      {isWorktree && worktree_path && (
-        <InfoLine icon={<IconFolder className="h-3 w-3" />}>
-          <Trans i18nKey="task:isolatedWorktreeAt" values={{ path: worktree_path }}>
-            Isolated worktree at <Mono>{worktree_path}</Mono>
-          </Trans>
-        </InfoLine>
-      )}
-      {!isWorktree && worktree_path && (
-        <InfoLine icon={<IconFolder className="h-3 w-3" />}>
-          <Trans i18nKey="task:workingIn" values={{ path: worktree_path }}>
-            Working in <Mono>{worktree_path}</Mono>
-          </Trans>
-        </InfoLine>
-      )}
-      {worktree_branch && (
-        <InfoLine icon={<IconGitBranch className="h-3 w-3" />}>
-          {base_branch ? (
-            <Trans
-              i18nKey="task:branchBasedOn"
-              values={{ branch: worktree_branch, base: base_branch }}
-            >
-              Branch <Mono>{worktree_branch}</Mono>, based on <Mono>{base_branch}</Mono>
-            </Trans>
-          ) : (
-            <Trans i18nKey="task:onBranch" values={{ branch: worktree_branch }}>
-              On branch <Mono>{worktree_branch}</Mono>
-            </Trans>
-          )}
-        </InfoLine>
-      )}
-    </div>
-  );
-}
-
 type PrepareSnapshot = {
   status: string;
   autoExpand: boolean;
@@ -563,58 +499,111 @@ function hasPrepareDetails(
   return visibleStepCount > 0 || hasSessionInfo || hasFailureDetails;
 }
 
+type PrepareProgressViewProps = {
+  sessionId: string;
+  taskId?: string;
+  status: EffectiveStatus;
+  prepareState: NonNullable<ReturnType<typeof usePrepareStatus>["prepareState"]>;
+  visibleSteps: PrepareStepInfo[];
+  environmentLabel: string;
+  hasSessionInfo: boolean;
+  expanded: boolean;
+  setExpanded: (expanded: boolean) => void;
+};
+
 export function PrepareProgress({ sessionId }: PrepareProgressProps) {
-  const { t } = useTranslation();
   const { status, prepareState } = usePrepareStatus(sessionId);
   const session = useAppStore((state) => state.taskSessions.items[sessionId]);
   const setupScriptSteps = useSetupScriptSteps(sessionId);
-  // Keep active progress and warnings visible. Failure diagnostics remain
-  // secondary until the user explicitly asks to inspect them.
   const autoExpand = status === "preparing" || status === "completed_with_warnings";
   const [expanded, setExpanded] = useExpandedFlag(sessionId, autoExpand);
-
-  // Track status/expand transitions over the panel's lifetime — the
-  // remote-executor bug suspects the panel staying expanded (tall) while the
-  // env is still "preparing" combined with an initial-scroll race.
   const prevSnapshotRef = useRef<PrepareSnapshot | null>(null);
+
+  usePrepareProgressDebugSnapshot({
+    sessionId,
+    status,
+    autoExpand,
+    expanded,
+    prepareState,
+    sessionState: session?.state ?? "-",
+    previous: prevSnapshotRef,
+  });
+
+  if (!prepareState) return null;
+  const visibleSteps = [...prepareState.steps.filter(isVisibleStep), ...setupScriptSteps];
+  const environmentLabel = formatEnvironmentLabel(
+    session?.executor_name,
+    session?.executor_profile_name,
+  );
+  return (
+    <PrepareProgressView
+      sessionId={sessionId}
+      taskId={session?.task_id}
+      status={status}
+      prepareState={prepareState}
+      visibleSteps={visibleSteps}
+      environmentLabel={environmentLabel}
+      hasSessionInfo={Boolean(session?.worktree_path || session?.worktree_branch)}
+      expanded={expanded}
+      setExpanded={setExpanded}
+    />
+  );
+}
+
+function usePrepareProgressDebugSnapshot(args: {
+  sessionId: string;
+  status: EffectiveStatus;
+  autoExpand: boolean;
+  expanded: boolean;
+  prepareState: ReturnType<typeof usePrepareStatus>["prepareState"];
+  sessionState: string;
+  previous: React.MutableRefObject<PrepareSnapshot | null>;
+}) {
   useEffect(() => {
     if (!isDebug()) return;
     const snapshot: PrepareSnapshot = {
-      status,
-      autoExpand,
-      expanded,
-      visibleSteps: prepareState ? prepareState.steps.filter(isVisibleStep).length : 0,
-      hasPrepareState: Boolean(prepareState),
+      status: args.status,
+      autoExpand: args.autoExpand,
+      expanded: args.expanded,
+      visibleSteps: args.prepareState ? args.prepareState.steps.filter(isVisibleStep).length : 0,
+      hasPrepareState: Boolean(args.prepareState),
     };
-    const prev = prevSnapshotRef.current;
-    if (!prepareSnapshotChanged(prev, snapshot)) return;
+    const previous = args.previous.current;
+    if (!prepareSnapshotChanged(previous, snapshot)) return;
     logPrepareSnapshotChange(
-      prev,
+      previous,
       snapshot,
-      sessionId,
-      prepareState?.status ?? "-",
-      session?.state ?? "-",
+      args.sessionId,
+      args.prepareState?.status ?? "-",
+      args.sessionState,
     );
-    prevSnapshotRef.current = snapshot;
-  }, [sessionId, status, autoExpand, expanded, prepareState, session?.state]);
+    args.previous.current = snapshot;
+  }, [args]);
+}
 
-  if (!prepareState) return null;
-
-  const hasSessionInfo = Boolean(session?.worktree_path || session?.worktree_branch);
-  // Per-repo setup scripts run inside worktree.Manager.Create, so visually they
-  // belong after Create-worktree finishes. Appending keeps the existing prepare
-  // step order intact.
-  const visibleSteps = [...prepareState.steps.filter(isVisibleStep), ...setupScriptSteps];
-  const headerLabel = getHeaderLabel(t, status, prepareState);
+function PrepareProgressView({
+  sessionId,
+  taskId,
+  status,
+  prepareState,
+  visibleSteps,
+  environmentLabel,
+  hasSessionInfo,
+  expanded,
+  setExpanded,
+}: PrepareProgressViewProps) {
+  const { t } = useTranslation();
+  const baseHeaderLabel = getHeaderLabel(t, status, prepareState);
+  const headerLabel = environmentLabel
+    ? `${baseHeaderLabel} · ${environmentLabel}`
+    : baseHeaderLabel;
   const isErrorStatus = status === "failed" || status === "completed_with_error";
-  const headerClass = cn("text-xs", isErrorStatus ? "text-destructive" : "text-muted-foreground");
   const hasFailureDetails = isErrorStatus && Boolean(prepareState.errorMessage);
   const hasExpandableContent = hasPrepareDetails(
     visibleSteps.length,
     hasSessionInfo,
     hasFailureDetails,
   );
-
   return (
     <div
       data-testid="prepare-progress-panel"
@@ -628,7 +617,11 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <span
               data-testid="prepare-progress-toggle"
-              className={cn(headerClass, "min-w-0 break-words font-medium")}
+              className={cn(
+                "text-xs",
+                isErrorStatus ? "text-destructive" : "text-muted-foreground",
+                "min-w-0 break-words font-medium",
+              )}
             >
               {headerLabel}
             </span>
@@ -660,8 +653,8 @@ export function PrepareProgress({ sessionId }: PrepareProgressProps) {
           </pre>
         )}
         <div className="space-y-1">
-          {visibleSteps.map((step, i) => (
-            <StepRow key={i} step={step} sessionId={sessionId} taskId={session?.task_id} />
+          {visibleSteps.map((step, index) => (
+            <StepRow key={index} step={step} sessionId={sessionId} taskId={taskId} />
           ))}
         </div>
         <SessionInfo sessionId={sessionId} />

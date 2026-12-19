@@ -37,6 +37,7 @@
 #   --docker | --host     Force runner (default: auto-detect)
 #   --shards N            Run the project as N concurrent shards (local limit applies)
 #   --no-build           Skip the build step (reuse existing artifacts)
+#   --reuse-build        Verify and reuse compatible local host build groups
 #   --no-strict          Don't set KANDEV_E2E_WS_ASSERT=1 (it's on by default here, matching CI)
 #   --project NAME       Playwright project (default: chromium)
 #   Anything after `--` (or any unrecognized arg) is passed straight to Playwright,
@@ -219,6 +220,7 @@ SUBCMD=run
 MODE=auto
 SHARDS=1
 DO_BUILD=1
+REUSE_BUILD=0
 STRICT=1
 PROJECT=chromium
 PW_ARGS=()
@@ -236,6 +238,7 @@ while [[ $# -gt 0 ]]; do
     --host) MODE=host ;;
     --shards) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || die "--shards must be a positive integer (got '${2:-}')"; SHARDS="$2"; shift ;;
     --no-build) DO_BUILD=0 ;;
+    --reuse-build) REUSE_BUILD=1 ;;
     --no-strict) STRICT=0 ;;
     --project) [[ "${2:-}" =~ ^[a-zA-Z0-9_-]+$ ]] || die "invalid --project name: '${2:-}'"; PROJECT="$2"; shift ;;
     --project=*) PROJECT="${1#--project=}"; [[ "$PROJECT" =~ ^[a-zA-Z0-9_-]+$ ]] || die "invalid --project name: '$PROJECT'" ;;
@@ -289,6 +292,29 @@ if [[ "$MODE" == auto ]]; then
   fi
 fi
 log "mode=$MODE  shards=$SHARDS  project=$PROJECT  strict=$STRICT  workers=1"
+if [[ "$REUSE_BUILD" == 1 ]]; then
+  [[ "$DO_BUILD" == 1 && "$MODE" == host && "${CI:-}" != true ]] && ! is_container_project \
+    || die "--reuse-build requires a local non-container host project without --no-build"
+fi
+
+check_build_space() {
+  e2e_check_build_space "$REPO_ROOT" "${TMPDIR:-/tmp}" "${GOTMPDIR:-${TMPDIR:-/tmp}}" \
+    || die "build disk preflight failed"
+}
+
+checked_build() {
+  local group="$1" build="$2" key
+  key="$(python3 "$SCRIPT_DIR/host-build.py" "$group")" || die "cannot check $group build"
+  if [[ "$key" == reuse ]]; then
+    log "reusing verified $group artifacts"
+    return
+  fi
+  check_build_space
+  "$build"
+  python3 "$SCRIPT_DIR/host-build.py" "$group" "$key" || die "cannot record $group build"
+}
+
+if [[ "$DO_BUILD" == 1 && "$REUSE_BUILD" == 0 ]]; then check_build_space; fi
 
 STRICT_ENV=()
 [[ "$STRICT" == 1 ]] && STRICT_ENV=(KANDEV_E2E_WS_ASSERT=1)
@@ -300,7 +326,15 @@ is_container_project && CONTAINER_ENV=(KANDEV_E2E_CONTAINERS=1)
 # ---------------------------------------------------------------------------
 run_host() {
   prepare_pr_assets
-  [[ "$DO_BUILD" == 1 ]] && { build_backend_host; build_fe; build_plugin_package; }
+  if [[ "$REUSE_BUILD" == 1 ]]; then
+    checked_build backend build_backend_host
+    checked_build web build_fe
+    checked_build plugin build_plugin_package
+  elif [[ "$DO_BUILD" == 1 ]]; then
+    build_backend_host
+    build_fe
+    build_plugin_package
+  fi
   local base_args=(playwright test --config e2e/playwright.config.ts --project="$PROJECT" --workers=1)
   # `env FOO=bar cmd` inherits the rest of the parent shell's environment as-is,
   # so a KANDEV_E2E_CONTAINERS/KANDEV_E2E_DOCKER left over from an earlier

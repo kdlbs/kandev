@@ -41,6 +41,7 @@ func (h *RepositoryHandlers) registerHTTP(router *gin.Engine) {
 	api := router.Group("/api/v1")
 	api.POST("/workspaces/:id/repository-checkout-capabilities", h.httpRepositoryCheckoutCapabilities)
 	api.GET("/workspaces/:id/repositories", h.httpListRepositories)
+	api.GET("/workspaces/:id/repositories/usage", h.httpRepositoryUsage)
 	api.POST("/workspaces/:id/repositories", h.httpCreateRepository)
 	api.POST("/workspaces/:id/repositories/remote", h.httpRegisterRemoteRepository)
 	api.POST("/workspaces/:id/repositories/remote-selection/inspect", h.httpInspectRemoteRepositorySelection)

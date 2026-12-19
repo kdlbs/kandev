@@ -65,6 +65,11 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	}); err != nil {
 		t.Fatalf("create executor: %v", err)
 	}
+	if err := repo.CreateExecutorProfile(ctx, &models.ExecutorProfile{
+		ID: "executor-profile-summary", ExecutorID: "executor-summary", Name: "Dev",
+	}); err != nil {
+		t.Fatalf("create executor profile: %v", err)
+	}
 	startedAt := time.Date(2026, time.October, 9, 12, 0, 0, 0, time.UTC)
 	lastError := models.LastAgentError{
 		Message: "The runner could not start.", OccurredAt: startedAt,
@@ -165,6 +170,9 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	if got.AgentProfileName != "Agent label" || got.ExecutorType != "local" || got.ExecutorName != "Current local runner" || got.RepositoryPath != "/repo/summary" {
 		t.Fatalf("summary labels = %+v", got)
 	}
+	if got.ToTaskSession().ExecutorSnapshot["executor_profile_name"] != "Dev" {
+		t.Fatalf("summary executor profile label = %#v, want Dev", got.ToTaskSession().ExecutorSnapshot)
+	}
 	if raw, ok := got.Metadata[models.SessionMetaKeyLastAgentError]; !ok || raw == nil {
 		t.Fatalf("last-agent-error projection = %#v, want the typed visible error", got.Metadata)
 	}
@@ -247,6 +255,9 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	}
 	if len(full.Metadata["unrelated_blob"].(string)) != 1<<20 || len(full.AgentProfileSnapshot["irrelevant"].(string)) != 1<<20 {
 		t.Fatal("full selected-session read lost the complete metadata or configuration snapshots")
+	}
+	if full.ExecutorSnapshot["executor_profile_name"] != "Dev" {
+		t.Fatalf("full session executor profile label = %#v, want Dev", full.ExecutorSnapshot)
 	}
 }
 

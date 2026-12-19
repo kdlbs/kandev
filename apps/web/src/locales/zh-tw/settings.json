@@ -1,4 +1,10 @@
 {
+  "repositoryOrder": "儲存庫順序",
+  "repositoryOrderDescription": "將儲存庫新增到任務時，對儲存庫清單和搜尋結果進行排序。",
+  "repositoryOrderRecent": "最近使用",
+  "repositoryOrderFrequent": "最常使用",
+  "repositoryOrderAlphabetical": "按字母順序",
+  "discoveryAliasesRepositoryOrder": "儲存庫排序, 最近使用, 最常使用, 字母順序",
   "notificationFormatterLabel": "通知內容",
   "notificationFormatterDefault": "使用原始通知內容",
   "notificationFormatterUnavailable": "格式化程式不可用。通知將使用原始內容。",

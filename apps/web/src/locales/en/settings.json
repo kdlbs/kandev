@@ -1,4 +1,10 @@
 {
+  "repositoryOrder": "Repository order",
+  "repositoryOrderDescription": "Sort repository lists and search results when you add repositories to tasks.",
+  "repositoryOrderRecent": "Most recently used",
+  "repositoryOrderFrequent": "Most used",
+  "repositoryOrderAlphabetical": "Alphabetical",
+  "discoveryAliasesRepositoryOrder": "repo sort, repository order, most recently used, most used, alphabetical",
   "notificationFormatterLabel": "Notification content",
   "notificationFormatterDefault": "Use the original notification content",
   "notificationFormatterUnavailable": "The formatter is unavailable. Notifications use their original content.",

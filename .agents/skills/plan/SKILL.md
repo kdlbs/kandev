@@ -111,7 +111,10 @@ State the result, the implementation order, and the reason for that order.
 
 ### Out of scope
 
-- List explicit exclusions.
+- List explicit exclusions. When publication belongs to a later workflow
+  step, write “Publication is deferred to the assigned PR step.” Omit it
+  from exclusions. Record any user restriction separately with its scope
+  (for example, local-only or draft-only). Silence about PRs adds no restriction.
 
 ## Technical approach
 
@@ -285,6 +288,9 @@ Use [package verification](../../../docs/specs/guide/plans-and-work-orders.md#pa
 Assign focused regression, build and lint checks to contributors. Schedule
 high-risk checkpoints early. Assign each shared journey once to an integrated
 order after its contributors. Avoid repeating full suites across orders.
+Group compatible specs in one managed run per project and environment.
+For repeated local host checks use [checked build reuse](../e2e/references/resource-safety.md).
+For Actions changes include workflow syntax and the relevant contract tests.
 
 Every work order needs exact commands. Use repository `make` targets when they
 exist. Frontend work in a fresh worktree includes the workspace dependency
