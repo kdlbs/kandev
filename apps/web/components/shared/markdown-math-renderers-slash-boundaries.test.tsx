@@ -292,3 +292,49 @@ describe("currency digit-product and versioned report boundaries", () => {
     expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency multi-digit denominators and one-digit report IDs", () => {
+  it("keeps multi-digit denominator formulas as math and one-digit report links as anchors", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/12,1]$).",
+          "Cost: ($100 and $200, and $2 [f](x,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](0,ab/10]$).",
+          "Cost: ($100 and $200, and $2 [f](0,a/12]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/7,report]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/7,report]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report-2]$) for details. Later $x^2$.",
+          'Compare $100 and $200 [pricing](qa1/7,report]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(9);
+    for (const [index, annotation] of [
+      [0, "2 [f](0,ab/12]"],
+      [1, "2 [f](ab/12,1]"],
+      [2, "2 [f](x,ab/12]"],
+      [3, "2 [f](0,ab/10]"],
+      [4, "2 [f](0,a/12]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, href] of [
+      [5, "qa1/7,report%5D$"],
+      [8, "qa1/7,report%5D$"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[6].querySelector("a")?.getAttribute("href")).toBe("qa1/7,report%5D$");
+    expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+    expect(paragraphs[7].querySelector("a")?.getAttribute("href")).toBe("qa/7,report-2%5D$");
+    expect(paragraphs[7].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

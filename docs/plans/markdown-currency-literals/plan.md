@@ -973,3 +973,32 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `1867ea3d3abbb53c50e36365fca5a660c38d6866144e8005d00720942938bd2a` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-fourth PR delivery review correction
+
+The independent review of PR #6010 head
+`0dfe23a0ca1a24b4e3cb7640e6ca6907752d87bf` found that the multi-digit numeric
+ID branch rejected formulas with multi-digit denominators (`0,ab/12]`,
+`ab/12,1]`, `x,ab/12]`, `0,ab/10]`) and missed one-digit report IDs such as
+`qa1/7,report]` inside unfinished prose parentheses.
+
+The report path rule no longer depends on numeric width. It recognizes an
+alphanumeric directory segment starting with a letter and containing at least
+two letters plus a numeric ID segment of any width, paired with a word-like
+filename endpoint containing at least five ASCII letters or two non-ASCII
+letters. Algebraic quotients whose opposite endpoint is a variable, numeral,
+or short product, and coefficient-bearing numerators such as `2ab/cd`, remain
+math. The incremental prose-depth cache and zero-round linear TeX-group scan
+are unchanged.
+
+Parser and ReactMarkdown regressions cover multi-digit denominators in both
+endpoint positions, `x,ab/12]`, `0,ab/10]`, one-digit ID links with and without
+later formula, hyphenated `report-2` links, and titled controls alongside all
+prior cases. Attempt 45 passes 416 focused tests across 7 test files; all 303
+historical and new reviewer renderer probe inputs pass locally; typecheck,
+full/targeted lint, Prettier, specification and public-document checks,
+desktop Chromium (3), and Pixel 5 browser emulation (2) pass with fresh
+captures inspected. No acceptance criterion is replaced. Review approval for
+identity
+`70fdb2c163bc1d082b632d325bb2d3e5acef9a0eee6ae17ce7102547554da911` is stale;
+the corrected candidate requires renewed approval.

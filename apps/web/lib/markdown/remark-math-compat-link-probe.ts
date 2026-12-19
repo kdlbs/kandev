@@ -359,14 +359,16 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
-function hasWordDigitPathSegment(endpoint: string): boolean {
-  if (hasTeXCommand(endpoint)) return false;
-  const segments = stripTeXGroups(endpoint).split("/");
-  return (
-    segments.length > 1 &&
-    segments.some((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment)) &&
-    segments.some((segment) => /^\d{2,}$/u.test(segment))
+function hasReportPathSegment(slashEndpoint: string, otherEndpoint: string): boolean {
+  if (hasTeXCommand(slashEndpoint)) return false;
+  const segments = stripTeXGroups(slashEndpoint).split("/");
+  const hasDirectory = segments.some((segment) =>
+    /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment),
   );
+  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
+  if (!hasDirectory || !hasNumericId) return false;
+  const other = stripTeXGroups(otherEndpoint.trim());
+  return /[A-Za-z]{5,}/u.test(other) || (other.match(/[^\x00-\x7f]/gu)?.length ?? 0) >= 2;
 }
 
 function hasClearPathShape(left: string, right: string): boolean {
@@ -374,8 +376,8 @@ function hasClearPathShape(left: string, right: string): boolean {
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasWordDigitPathSegment(left) ||
-    hasWordDigitPathSegment(right)
+    hasReportPathSegment(left, right) ||
+    hasReportPathSegment(right, left)
   );
 }
 
