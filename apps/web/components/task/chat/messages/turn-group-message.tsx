@@ -204,7 +204,10 @@ export function compactTurnGroupMessages(messages: Message[]): TurnGroupContentE
   return entries;
 }
 
-type MessageRenderProps = Omit<TurnGroupContentProps, "group"> & { compact: boolean };
+type MessageRenderProps = Omit<TurnGroupContentProps, "group"> & {
+  compact: boolean;
+  single: boolean;
+};
 
 function renderMessageEntry(message: Message, props: MessageRenderProps) {
   const content = (
@@ -224,7 +227,7 @@ function renderMessageEntry(message: Message, props: MessageRenderProps) {
     />
   );
   return props.compact && message.type === "tool_execute" ? (
-    <CommandEntry key={message.id} message={message} content={content} />
+    <CommandEntry key={message.id} message={message} content={content} single={props.single} />
   ) : (
     <div key={message.id} data-activity-entry={message.id}>
       <ActivityEntryId.Provider value={message.id}>{content}</ActivityEntryId.Provider>
@@ -232,26 +235,36 @@ function renderMessageEntry(message: Message, props: MessageRenderProps) {
   );
 }
 
-function CommandEntry({ message, content }: { message: Message; content: React.ReactNode }) {
-  const [expanded, toggle] = useActivityDisclosure("command", message.id);
+function CommandEntry({
+  message,
+  content,
+  single,
+}: {
+  message: Message;
+  content: React.ReactNode;
+  single: boolean;
+}) {
+  const [expanded, toggle] = useActivityDisclosure("command", message.id, undefined, single);
   const { t } = useTranslation();
   const payload = (message.metadata as ToolCallMetadata | undefined)?.normalized?.shell_exec;
   const title = payload?.description || payload?.command || message.content || t("task:command");
   const Chevron = expanded ? IconChevronDown : IconChevronRight;
   return (
     <div data-activity-entry={message.id}>
-      <button
-        type="button"
-        className="flex items-center w-full min-w-0 gap-2 rounded cursor-pointer hover:bg-muted/30 text-muted-foreground text-xs font-mono h-7 max-md:h-11 [@media(pointer:coarse)]:h-11"
-        aria-expanded={expanded}
-        onClick={toggle}
-        data-testid="activity-command"
-      >
-        <Chevron className="size-3.5 shrink-0" />
-        <IconTerminal className="size-4 shrink-0" />
-        <span className="truncate">{title.split("\n")[0]}</span>
-      </button>
-      {expanded && content}
+      {!single && (
+        <button
+          type="button"
+          className="flex items-center w-full min-w-0 gap-2 rounded cursor-pointer hover:bg-muted/30 text-muted-foreground text-xs font-mono h-7 max-md:h-11 [@media(pointer:coarse)]:h-11"
+          aria-expanded={expanded}
+          onClick={toggle}
+          data-testid="activity-command"
+        >
+          <Chevron className="size-3.5 shrink-0" />
+          <IconTerminal className="size-4 shrink-0" />
+          <span className="truncate">{title.split("\n")[0]}</span>
+        </button>
+      )}
+      {(single || expanded) && content}
     </div>
   );
 }
@@ -312,6 +325,7 @@ export function TurnGroupContent({
   const compact = useContext(CompactHistory);
   const renderProps: MessageRenderProps = {
     compact,
+    single: group.messages.length === 1,
     sessionId,
     permissionsByToolCallId,
     childrenByParentToolCallId,
@@ -322,15 +336,6 @@ export function TurnGroupContent({
     streamingMessageId,
     onScrollToMessage,
   };
-  if (compact && group.messages.length === 1 && group.messages[0].type === "tool_execute")
-    return (
-      <MessageRenderer
-        {...renderProps}
-        comment={group.messages[0]}
-        sessionId={sessionId ?? undefined}
-        isTaskDescription={false}
-      />
-    );
   const compacted = compactTurnGroupMessages(group.messages);
   return (
     <div className="ml-2 pl-4 border-l-2 border-border/30 mt-1 space-y-2">

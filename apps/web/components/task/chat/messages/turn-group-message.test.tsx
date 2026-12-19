@@ -228,9 +228,14 @@ it("keeps the active title and manual history choice across streamed updates", (
   const header = view.getByTestId("activity-toggle");
   expect(header.textContent).toContain("Checking examples");
   expect(view.container.textContent).not.toContain("sensitive");
-  view.rerender(renderRun([call, done], true));
-  expect(header.textContent).toContain("Checking examples");
   fireEvent.click(header);
+  const command = view.getByTestId("tool-execute-command");
+  command.tabIndex = 0;
+  command.focus();
+  view.rerender(renderRun([call, done], true));
+  expect(document.activeElement === command).toBe(true);
+  expect(view.getByTestId("tool-execute-command")).toBe(command);
+  expect(header.textContent).toContain("Checking examples");
   expect(view.getAllByTestId("activity-command")).toHaveLength(2);
   view.rerender(renderRun([toolExecute("command"), done], false));
   expect(header.getAttribute("aria-expanded")).toBe("true");

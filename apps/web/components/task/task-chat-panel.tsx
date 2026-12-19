@@ -2,6 +2,7 @@
 
 /* eslint-disable max-lines -- this component composes the complete transcript surface. */
 
+import { findMessageRow } from "./chat/message-list-native-scroll";
 import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { SelectionActionSlotProvider } from "@/components/shared/selection-action-slot";
 import {
@@ -1854,11 +1855,8 @@ function SessionChatPanel({
   const navigateSearchHit = useCallback(
     (id: string) => {
       if (!messageListRef.current?.scrollToMessage(id, { align: "center" })) return null;
-      return (
-        panelRef.current?.querySelector<HTMLElement>(
-          `.chat-message-list [id="msg-${CSS.escape(id)}"]`,
-        ) ?? null
-      );
+      const transcript = panelRef.current?.querySelector<HTMLElement>(CHAT_MESSAGE_LIST_SELECTOR);
+      return transcript ? findMessageRow(transcript, id) : null;
     },
     [messageListRef],
   );

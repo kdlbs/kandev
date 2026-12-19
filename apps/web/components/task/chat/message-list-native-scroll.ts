@@ -451,15 +451,14 @@ export function findMessageRow(
   itemKey: string | null,
 ): HTMLElement | null {
   if (!itemKey) return null;
-  const expectedId = `msg-${itemKey}`;
-  for (const candidate of scrollRoot.querySelectorAll<HTMLElement>("[id^='msg-']")) {
-    if (candidate.id === expectedId) return candidate;
-  }
-  for (const row of scrollRoot.querySelectorAll<HTMLElement>("[data-activity-members]")) {
-    const ids = row.dataset.activityMembers?.split(" ");
-    if (ids?.includes(itemKey) || ids?.some((id) => "turn-group-" + id === itemKey)) return row;
-  }
-  return null;
+  const exact = scrollRoot.querySelector<HTMLElement>(`[id="msg-${CSS.escape(itemKey)}"]`);
+  if (exact) return exact;
+  const member = (id: string) =>
+    scrollRoot.querySelector<HTMLElement>(`[data-activity-members~="${CSS.escape(id)}"]`);
+  return (
+    member(itemKey) ??
+    (itemKey.startsWith("turn-group-") ? member(itemKey.slice("turn-group-".length)) : null)
+  );
 }
 
 export type ReadingAnchorSnapshot = {
@@ -1756,7 +1755,7 @@ function findScrollTarget(
   messageId: string,
   target: ScrollToMessageOptions["target"],
 ) {
-  const row = scrollElement?.querySelector<HTMLElement>(`[id="msg-${CSS.escape(messageId)}"]`);
+  const row = scrollElement && findMessageRow(scrollElement, messageId);
   return target === "agent-response"
     ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
     : row;

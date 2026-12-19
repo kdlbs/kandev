@@ -36,14 +36,22 @@ export function ActivityDisclosures({
 }
 
 // Member IDs let an inspected partial run survive a prepend that changes its first ID.
-export function useActivityDisclosure(kind: string, id: string, members?: Message[]) {
+export function useActivityDisclosure(
+  kind: string,
+  id: string,
+  members?: Message[],
+  initiallyOpen = false,
+) {
   const open = useContext(OpenActivity);
   const inspect = useContext(TranscriptInspectionContext);
   const keys = useMemo(
     () => members?.map((m) => kind + ":" + m.id) ?? [kind + ":" + id],
     [kind, id, members],
   );
-  const [local, toggleLocal] = useReducer((v: boolean) => !v, false);
+  const [local, toggleLocal] = useReducer((v: boolean) => !v, initiallyOpen);
+  useLayoutEffect(() => {
+    if (initiallyOpen) for (const key of keys) open?.add(key);
+  }, [open, keys, initiallyOpen]);
   const expanded = open ? keys.some((k) => open.has(k)) : local;
   const toggle = useCallback(() => {
     inspect?.();

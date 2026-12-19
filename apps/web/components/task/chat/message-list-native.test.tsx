@@ -3371,6 +3371,24 @@ describe("useScrollToMessage — root-scoped row lookup", () => {
     return handle;
   }
 
+  it("navigates to the owning disclosure for a folded tool hit", () => {
+    let scroll!: ScrollToMessageHandle;
+    const view = render(
+      <ScrollToMessageHarness
+        rows={["turn-group-a"]}
+        onHandle={(fn) => {
+          scroll = fn;
+        }}
+      />,
+    );
+    const row = view.container.querySelector<HTMLElement>("#msg-turn-group-a")!;
+    row.dataset.activityMembers = "a b";
+    act(() => {
+      expect(scroll("b")).toBe(true);
+    });
+    expect(scrollReceivers).toEqual([row]);
+  });
+
   it("returns false and does not scroll when the row is absent from the owning root", () => {
     const handle = renderHandle(["other"]);
 

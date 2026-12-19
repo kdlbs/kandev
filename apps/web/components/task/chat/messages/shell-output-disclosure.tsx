@@ -132,7 +132,11 @@ export function ShellOutputDisclosure({
   const label = formatOutputSize(summary);
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+    <Collapsible
+      data-pending-activity-output={isOpen && !output.snapshot && !output.error ? "" : undefined}
+      open={isOpen}
+      onOpenChange={setIsOpen}
+    >
       <CollapsibleTrigger asChild>
         <Button
           variant="ghost"

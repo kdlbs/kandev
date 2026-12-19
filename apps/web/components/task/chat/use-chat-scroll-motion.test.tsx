@@ -262,3 +262,30 @@ it("inspection interrupts queued resize follow and releases anchoring at the bot
   expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
   expect(hook.result.current.userReading.current).toBe(false);
 });
+
+it("does not release inspection on a fitting placeholder before the first output arrives", () => {
+  let resize!: ResizeObserverCallback;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(cb: ResizeObserverCallback) {
+        resize = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const fixture = createResizeFixture();
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  const placeholder = document.createElement("div");
+  placeholder.dataset.pendingActivityOutput = "";
+  fixture.el.append(placeholder);
+  fixture.el.scrollTop = 800;
+  act(() => hook.result.current.pauseForInspection());
+  act(() => resize([], {} as ResizeObserver));
+  placeholder.remove();
+  Object.defineProperty(fixture.el, "scrollHeight", { value: 1500 });
+  act(() => resize([], {} as ResizeObserver));
+  expect(fixture.instant).not.toHaveBeenCalled();
+  expect(fixture.isNearBottomRef.current).toBe(false);
+});
