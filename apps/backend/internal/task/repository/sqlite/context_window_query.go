@@ -185,16 +185,16 @@ func postgresContextWindowUpdateSQL(
 	usedNumber := "jsonb_typeof(" + base + " #> '{context_window,used}') = 'number'"
 	existingPlugin := "CASE WHEN COALESCE(" + base + " #>> '{context_window,plugin_observation}', '') IN ('true', '1') THEN 1 ELSE 0 END"
 	existingUsed := "(" + base + " #>> '{context_window,used}')::bigint"
-	existingDisabled := "CASE WHEN COALESCE(" + base + " #>> '{context_window,compaction_inference_disabled}', '') IN ('true', '1') THEN 1 ELSE 0 END"
+	existingDisabled := "COALESCE(" + base + " #>> '{context_window,compaction_inference_disabled}', '') IN ('true', '1')"
 	contextExists := "COALESCE(jsonb_typeof(" + base + " #> '{context_window}'), 'null') <> 'null'"
 	storedUsed := "CASE WHEN " + contextExists + " THEN (" + base + " #>> '{context_window_native_used}')::bigint END"
-	storedDisabled := "CASE WHEN " + contextExists + " THEN COALESCE((" + base + " #>> '{context_window_native_disabled}')::int, 0) ELSE 0 END"
+	storedDisabled := "CASE WHEN " + contextExists + " THEN COALESCE(" + base + " #>> '{context_window_native_disabled}', '') IN ('true', '1') ELSE false END"
 	count := "GREATEST(COALESCE(NULLIF((" + base + ") #>> '{context_compaction_count}', '')::bigint, 0), 0)"
 	prevUsed := "COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingUsed + " END)"
-	prevDisabled := "CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingDisabled + " ELSE 0 END"
+	prevDisabled := "CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingDisabled + " ELSE false END"
 	newNativeUsed := "CASE WHEN " + b.bind(pluginObservation) + "::boolean THEN COALESCE(" + storedUsed + ", CASE WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingUsed + " END) ELSE " + b.bind(used) + "::bigint END"
 	newNativeDisabled := "CASE WHEN " + b.bind(pluginObservation) + "::boolean THEN CASE WHEN " + storedUsed + " IS NOT NULL THEN " + storedDisabled + " WHEN " + existingPlugin + " = 0 AND " + usedNumber + " THEN " + existingDisabled + " ELSE NULL END ELSE " + b.bind(disabled) + "::boolean END"
-	increment := "CASE WHEN NOT " + b.bind(pluginObservation) + "::boolean AND NOT " + b.bind(disabled) + "::boolean AND " + prevUsed + " IS NOT NULL AND " + prevDisabled + " = 0 AND " + prevUsed + " > " + b.bind(used) + "::bigint THEN " + count + " + 1 ELSE " + count + " END"
+	increment := "CASE WHEN NOT " + b.bind(pluginObservation) + "::boolean AND NOT " + b.bind(disabled) + "::boolean AND " + prevUsed + " IS NOT NULL AND NOT (" + prevDisabled + ") AND " + prevUsed + " > " + b.bind(used) + "::bigint THEN " + count + " + 1 ELSE " + count + " END"
 	return `
 		UPDATE task_sessions
 		SET metadata = jsonb_set(

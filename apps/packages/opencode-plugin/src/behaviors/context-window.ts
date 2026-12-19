@@ -52,10 +52,25 @@ interface ContextSample {
 interface InflightLookup {
   readonly key: string;
   readonly epoch: number;
+  readonly token: number;
   readonly promise: Promise<number | undefined>;
 }
 
+interface PendingStep {
+  readonly binding: ContextWindowBinding;
+  readonly start: StepStart;
+  readonly used: number;
+}
+
+interface LookupFailure {
+  readonly attempts: number;
+  readonly retryAt: number;
+}
+
 const MAX_SAFE_TOKEN_COUNT = Number.MAX_SAFE_INTEGER;
+export const CONTEXT_MODEL_LOOKUP_TIMEOUT_MS = 5_000;
+export const CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS = 1_000;
+export const CONTEXT_MODEL_LOOKUP_RETRY_MAX_MS = 60_000;
 
 /**
  * Publishes the latest valid per-step context measurement for the bound
@@ -76,14 +91,21 @@ export class ContextWindowBehavior implements Behavior {
   private context: BehaviorContext | undefined;
   private binding: ContextWindowBinding | undefined;
   private disposed = false;
+  private startupBuffering = true;
   private readonly buffered: NativeEvent[] = [];
   private readonly stepStarts = new Map<string, StepStart>();
+  private readonly seenStepIds = new Set<string>();
   private nextStepOrdinal = 0;
   private latestEndedOrdinal = 0;
   private currentModelKey = "";
   private lookupEpoch = 0;
+  private nextLookupToken = 0;
   private readonly modelLimits = new Map<string, number>();
+  private readonly lookupFailures = new Map<string, LookupFailure>();
   private inflight: InflightLookup | undefined;
+  private pendingStep: PendingStep | undefined;
+  private lookupTimeout: unknown;
+  private lookupTimeoutScheduled = false;
   private candidate: ContextSample | undefined;
   private outstanding: ContextSample | undefined;
   private lastAccepted: ContextSample | undefined;
@@ -118,10 +140,14 @@ export class ContextWindowBehavior implements Behavior {
     }
     const previous = this.binding;
     if (sameBinding(previous, next)) return;
-    const replay = previous === undefined && next !== undefined ? this.buffered.slice() : [];
+    const replay =
+      previous === undefined && next !== undefined && this.startupBuffering
+        ? this.buffered.slice()
+        : [];
     this.buffered.length = 0;
     this.resetBindingState();
     this.binding = next;
+    if (next !== undefined) this.startupBuffering = false;
     for (const event of replay) this.handleBoundEvent(event);
   }
 
@@ -152,6 +178,7 @@ export class ContextWindowBehavior implements Behavior {
       ...(event.data === undefined ? {} : { data: event.data }),
     };
     if (!this.binding) {
+      if (!this.startupBuffering) return;
       if (this.buffered.length >= MAX_CONTEXT_BUFFER_EVENTS) {
         this.buffered.shift();
         this.context?.log("context_buffer_gap");
@@ -202,7 +229,9 @@ export class ContextWindowBehavior implements Behavior {
 
   dispose(): void {
     this.disposed = true;
+    this.startupBuffering = false;
     this.resetBindingState();
+    this.seenStepIds.clear();
     this.binding = undefined;
     this.buffered.length = 0;
     this.context = undefined;
@@ -210,9 +239,12 @@ export class ContextWindowBehavior implements Behavior {
 
   private resetBindingState(): void {
     this.clearTimer();
+    this.clearLookupTimeout();
     this.lookupEpoch += 1;
     this.inflight = undefined;
+    this.pendingStep = undefined;
     this.modelLimits.clear();
+    this.lookupFailures.clear();
     this.stepStarts.clear();
     this.nextStepOrdinal = 0;
     this.latestEndedOrdinal = 0;
@@ -263,13 +295,17 @@ export class ContextWindowBehavior implements Behavior {
     const providerId = stringValue(model?.providerID);
     const modelId = stringValue(model?.id);
     if (!stepId || !providerId || !modelId) return;
-    if (this.stepStarts.has(stepId)) return;
+    const binding = this.binding;
+    if (!binding) return;
+    const stepIdentity = `${binding.nativeSessionId}\u0000${stepId}`;
+    if (this.stepStarts.has(stepId) || this.seenStepIds.has(stepIdentity)) return;
     const ordinal = ++this.nextStepOrdinal;
     const modelKey = `${providerId}\u0000${modelId}`;
     if (this.currentModelKey && this.currentModelKey !== modelKey) {
       this.invalidateForModelChange();
     }
     this.currentModelKey = modelKey;
+    this.rememberStepId(stepIdentity);
     this.stepStarts.set(stepId, { stepId, ordinal, providerId, modelId, modelKey });
     while (this.stepStarts.size > MAX_CONTEXT_STEP_STARTS) {
       const oldest = this.stepStarts.keys().next().value;
@@ -278,12 +314,24 @@ export class ContextWindowBehavior implements Behavior {
     }
   }
 
+  private rememberStepId(stepId: string): void {
+    this.seenStepIds.add(stepId);
+    while (this.seenStepIds.size > MAX_CONTEXT_STEP_STARTS) {
+      const oldest = this.seenStepIds.values().next().value;
+      if (oldest === undefined) break;
+      this.seenStepIds.delete(oldest);
+    }
+  }
+
   private invalidateForModelChange(): void {
     this.candidate = undefined;
     this.clearTimer();
+    this.clearLookupTimeout();
     this.lookupEpoch += 1;
     this.inflight = undefined;
+    this.pendingStep = undefined;
     this.modelLimits.clear();
+    this.lookupFailures.clear();
   }
 
   private onStepEnded(data: Record<string, unknown>): void {
@@ -294,72 +342,154 @@ export class ContextWindowBehavior implements Behavior {
     const start = this.stepStarts.get(stepId);
     if (!start) return;
     this.stepStarts.delete(stepId);
-    this.latestEndedOrdinal = Math.max(this.latestEndedOrdinal, start.ordinal);
+    if (start.ordinal < this.latestEndedOrdinal) return;
+    this.latestEndedOrdinal = start.ordinal;
     if (start.modelKey !== this.currentModelKey) return;
     const used = totalTokens(data.tokens);
-    if (used === undefined) return;
-    const capturedBinding = binding;
-    const ordinal = start.ordinal;
-    void this.lookupLimit(start.providerId, start.modelId).then((limit) => {
-      if (this.disposed) return;
-      if (!sameBinding(this.binding, capturedBinding)) return;
-      if (this.latestEndedOrdinal !== ordinal) return;
-      if (this.currentModelKey !== start.modelKey) return;
-      if (limit === undefined || !isPositiveSafeInteger(limit) || used > limit) return;
-      this.acceptCandidate({
-        turnId: capturedBinding.turnId,
-        stepId: start.stepId,
-        stepOrdinal: ordinal,
-        providerId: start.providerId,
-        modelId: start.modelId,
-        size: limit,
-        used,
-      });
-    });
+    if (used === undefined) {
+      this.pendingStep = undefined;
+      return;
+    }
+    this.pendingStep = { binding, start, used };
+    this.requestModelLimit();
   }
 
-  private lookupLimit(providerId: string, modelId: string): Promise<number | undefined> {
-    const key = `${providerId}\u0000${modelId}`;
-    const cached = this.modelLimits.get(key);
-    if (cached !== undefined) return Promise.resolve(cached);
-    if (this.inflight && this.inflight.key === key && this.inflight.epoch === this.lookupEpoch) {
-      return this.inflight.promise;
+  private requestModelLimit(): void {
+    const pending = this.pendingStep;
+    if (!pending || !this.binding || this.disposed) return;
+    if (!sameBinding(this.binding, pending.binding)) {
+      this.pendingStep = undefined;
+      return;
     }
-    if (!this.lookup) return Promise.resolve(undefined);
+    if (this.currentModelKey !== pending.start.modelKey) {
+      this.pendingStep = undefined;
+      return;
+    }
+    if (this.latestEndedOrdinal !== pending.start.ordinal) {
+      this.pendingStep = undefined;
+      return;
+    }
+    const key = pending.start.modelKey;
+    const cached = this.modelLimits.get(key);
+    if (cached !== undefined) {
+      this.pendingStep = undefined;
+      this.publishIfValid(pending, cached);
+      return;
+    }
+    if (this.inflight && this.inflight.key === key && this.inflight.epoch === this.lookupEpoch) {
+      return;
+    }
+    const failure = this.lookupFailures.get(key);
+    if (failure && this.now() < failure.retryAt) return;
+    if (!this.lookup) {
+      this.pendingStep = undefined;
+      return;
+    }
+    this.startLookup(pending.start, key);
+  }
+
+  private startLookup(start: StepStart, key: string): void {
+    const lookup = this.lookup;
+    if (!lookup) return;
     const epoch = this.lookupEpoch;
+    const token = ++this.nextLookupToken;
     let raw: Promise<number | undefined>;
     try {
-      raw = Promise.resolve(this.lookup(providerId, modelId));
+      raw = Promise.resolve(lookup(start.providerId, start.modelId));
     } catch {
-      this.context?.log("context_model_lookup_failed");
-      return Promise.resolve(undefined);
+      this.recordLookupFailure(key, "context_model_lookup_failed");
+      return;
     }
     const promise = raw.then(
       (limit) => {
-        if (this.inflight?.promise === promise) this.inflight = undefined;
+        if (this.inflight?.token !== token) return undefined;
+        this.clearLookupTimeout();
+        this.inflight = undefined;
         if (this.disposed || epoch !== this.lookupEpoch) return undefined;
         if (limit === undefined || !isPositiveSafeInteger(limit)) {
-          this.context?.log("context_model_limit_invalid");
+          this.recordLookupFailure(key, "context_model_limit_invalid");
           return undefined;
         }
         this.modelLimits.set(key, limit);
+        this.lookupFailures.delete(key);
+        this.finishPendingWithLimit(key, limit);
         return limit;
       },
       () => {
-        if (this.inflight?.promise === promise) this.inflight = undefined;
+        if (this.inflight?.token !== token) return undefined;
+        this.clearLookupTimeout();
+        this.inflight = undefined;
         if (!this.disposed && epoch === this.lookupEpoch) {
-          this.context?.log("context_model_lookup_failed");
+          this.recordLookupFailure(key, "context_model_lookup_failed");
         }
         return undefined;
       },
     );
-    this.inflight = { key, epoch, promise };
-    return promise;
+    this.inflight = { key, epoch, token, promise };
+    this.scheduleLookupTimeout(token);
+  }
+
+  private scheduleLookupTimeout(token: number): void {
+    this.lookupTimeoutScheduled = true;
+    this.lookupTimeout = this.schedule(() => {
+      if (!this.lookupTimeoutScheduled) return;
+      this.lookupTimeoutScheduled = false;
+      this.lookupTimeout = undefined;
+      const inflight = this.inflight;
+      if (!inflight || inflight.token !== token || this.disposed) return;
+      this.inflight = undefined;
+      if (inflight.epoch === this.lookupEpoch) {
+        this.recordLookupFailure(inflight.key, "context_model_lookup_failed");
+      }
+    }, CONTEXT_MODEL_LOOKUP_TIMEOUT_MS);
+  }
+
+  private clearLookupTimeout(): void {
+    if (!this.lookupTimeoutScheduled) return;
+    this.lookupTimeoutScheduled = false;
+    const handle = this.lookupTimeout;
+    this.lookupTimeout = undefined;
+    this.cancel(handle);
+  }
+
+  private recordLookupFailure(key: string, event: string): void {
+    const attempts = (this.lookupFailures.get(key)?.attempts ?? 0) + 1;
+    const exponent = Math.min(attempts - 1, 10);
+    const delay = Math.min(
+      CONTEXT_MODEL_LOOKUP_RETRY_MAX_MS,
+      CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS * 2 ** exponent,
+    );
+    this.lookupFailures.set(key, { attempts, retryAt: this.now() + delay });
+    this.pendingStep = undefined;
+    this.context?.log(event);
+  }
+
+  private finishPendingWithLimit(key: string, limit: number): void {
+    const pending = this.pendingStep;
+    if (!pending || pending.start.modelKey !== key) return;
+    if (!sameBinding(this.binding, pending.binding)) return;
+    if (this.currentModelKey !== pending.start.modelKey) return;
+    if (this.latestEndedOrdinal !== pending.start.ordinal) return;
+    this.pendingStep = undefined;
+    this.publishIfValid(pending, limit);
+  }
+
+  private publishIfValid(pending: PendingStep, limit: number): void {
+    if (pending.used > limit) return;
+    this.acceptCandidate({
+      turnId: pending.binding.turnId,
+      stepId: pending.start.stepId,
+      stepOrdinal: pending.start.ordinal,
+      providerId: pending.start.providerId,
+      modelId: pending.start.modelId,
+      size: limit,
+      used: pending.used,
+    });
   }
 
   private acceptCandidate(sample: ContextSample): void {
     if (!this.binding) return;
-    if (this.lastAccepted && sameValue(sample, this.lastAccepted)) {
+    if (!this.outstanding && this.lastAccepted && sameValue(sample, this.lastAccepted)) {
       this.candidate = undefined;
       this.clearTimer();
       return;

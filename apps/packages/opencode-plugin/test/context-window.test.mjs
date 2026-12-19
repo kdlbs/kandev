@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ContextWindowBehavior } from "../src/behaviors/context-window.ts";
+import {
+  CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS,
+  CONTEXT_MODEL_LOOKUP_TIMEOUT_MS,
+  ContextWindowBehavior,
+} from "../src/behaviors/context-window.ts";
 import {
   CONTEXT_WINDOW_BEHAVIOR,
   CONTEXT_WINDOW_BUDGET_MS,
   CONTEXT_WINDOW_VERSION,
   MAX_CONTEXT_BUFFER_EVENTS,
+  MAX_CONTEXT_STEP_STARTS,
 } from "../src/protocol.ts";
 
 function fakeClock() {
@@ -206,6 +211,7 @@ test("invalid token evidence and limits publish nothing", async () => {
   recovery.step("first-invalid");
   await flush();
   assert.equal(recovery.emitted.length, 0);
+  recovery.clock.advance(CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS);
   recovery.step("second-valid");
   await flush();
   assert.equal(recovery.emitted.length, 1);
@@ -225,6 +231,7 @@ test("model lookup failure skips one sample and recovers on the next step", asyn
   await flush();
   assert.equal(h.emitted.length, 0);
   assert.equal(h.behavior.inflight, undefined);
+  h.clock.advance(CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS);
   h.step("recovered-lookup");
   await flush();
   assert.equal(h.emitted.length, 1);
@@ -624,10 +631,256 @@ test("missing model limit skips the sample and recovers on a later step", async 
   h.step("missing-limit");
   await flush();
   assert.equal(h.emitted.length, 0);
+  h.clock.advance(CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS);
   h.step("known-limit");
   await flush();
   assert.equal(h.emitted.length, 1);
   assert.equal(h.emitted[0].payload.stepId, "known-limit");
   assert.equal(h.emitted[0].payload.size, 1000);
   assert.equal(h.lookups.length, 0, "custom lookup records no internal calls");
+});
+
+test("revoked binding drops events and the next turn never replays old steps", async () => {
+  const h = harness();
+  h.step("turn1");
+  await flush();
+  assert.equal(h.emitted.length, 1);
+  h.behavior.configure({ version: CONTEXT_WINDOW_VERSION, data: {} });
+  h.step("after-revocation", { input: 666 });
+  await flush();
+  assert.equal(h.emitted.length, 1);
+  h.behavior.configure({
+    version: CONTEXT_WINDOW_VERSION,
+    data: binding({ turnId: "2" }),
+  });
+  await flush();
+  assert.equal(h.emitted.length, 1);
+  assert.equal(h.behavior.pendingStep, undefined);
+  assert.equal(h.behavior.candidate, undefined);
+  h.step("turn2-first", { input: 10, output: 0, reasoning: 0, read: 0, write: 0 });
+  await flush();
+  assert.equal(h.emitted.length, 2);
+  assert.equal(h.emitted[1].payload.turnId, "2");
+  assert.equal(h.emitted[1].payload.stepId, "turn2-first");
+  assert.equal(h.emitted[1].payload.stepOrdinal, 1);
+});
+
+test("completed native step replays never receive a fresh ordinal", async () => {
+  const h = harness();
+  for (const [id, input] of [
+    ["first", 100],
+    ["second", 300],
+    ["first", 100],
+  ]) {
+    h.step(id, { input });
+    await flush();
+    await flush();
+    h.clock.advance(10_000);
+  }
+  assert.deepEqual(
+    h.emitted.map((item) => [item.payload.stepId, item.payload.stepOrdinal, item.payload.used]),
+    [
+      ["first", 1, 227],
+      ["second", 2, 427],
+    ],
+  );
+});
+
+test("seen native step identities stay bounded", async () => {
+  const h = harness();
+  const total = MAX_CONTEXT_STEP_STARTS + 10;
+  for (let index = 0; index < total; index += 1) {
+    h.step(`bounded-${index}`, { input: 1, output: 0, reasoning: 0, read: 0, write: 0 });
+  }
+  await flush();
+  assert.equal(h.behavior.seenStepIds.size, MAX_CONTEXT_STEP_STARTS);
+  assert.equal(h.behavior.nextStepOrdinal, total);
+  const latest = `bounded-${total - 1}`;
+  h.step(latest, { input: 2, output: 0, reasoning: 0, read: 0, write: 0 });
+  await flush();
+  assert.equal(h.behavior.nextStepOrdinal, total);
+});
+
+test("latest value equal to the previous accepted sample restores after the outstanding observation is accepted", async () => {
+  const h = harness({ autoAccept: false });
+  h.step("A");
+  await flush();
+  assert.equal(h.emitted[0].payload.used, 137);
+  h.behavior.handleDeliveryAccepted(observationFrom(h.emitted, h.behavior, 0));
+  h.clock.advance(10_000);
+  h.step("B", { input: 500 });
+  await flush();
+  assert.equal(h.emitted.length, 2);
+  assert.equal(h.emitted[1].payload.used, 627);
+  h.step("A-again");
+  await flush();
+  h.behavior.handleDeliveryAccepted(observationFrom(h.emitted, h.behavior, 1));
+  assert.equal(h.emitted.length, 2);
+  h.clock.advance(20_000);
+  assert.deepEqual(
+    h.emitted.map((item) => [item.at, item.payload.used]),
+    [
+      [0, 137],
+      [10_000, 627],
+      [20_000, 137],
+    ],
+  );
+});
+
+test("latest value equal to the previous accepted sample is discarded after a delivery gap", async () => {
+  const h = harness({ autoAccept: false });
+  h.step("A");
+  await flush();
+  h.behavior.handleDeliveryAccepted(observationFrom(h.emitted, h.behavior, 0));
+  h.clock.advance(10_000);
+  h.step("B", { input: 500 });
+  await flush();
+  h.step("A-again");
+  await flush();
+  h.behavior.handleDeliveryGap(observationFrom(h.emitted, h.behavior, 1), "rejected");
+  assert.equal(h.behavior.outstanding, undefined);
+  assert.equal(h.behavior.candidate, undefined);
+  assert.equal(h.clock.pending().length, 0);
+  h.clock.advance(20_000);
+  assert.deepEqual(
+    h.emitted.map((item) => [item.at, item.payload.used]),
+    [
+      [0, 137],
+      [10_000, 627],
+    ],
+  );
+});
+
+test("missing model limits back off instead of retrying on every step", async () => {
+  let calls = 0;
+  const h = harness({
+    lookup: async () => {
+      calls += 1;
+      return undefined;
+    },
+  });
+  for (let index = 0; index < 100; index += 1) {
+    h.step(`missing-${index}`);
+    await flush();
+    h.clock.advance(100);
+  }
+  assert.ok(calls >= 1);
+  assert.ok(calls <= 5, `lookup calls = ${calls}`);
+  assert.ok(h.logs.length <= 5, `lookup logs = ${h.logs.length}`);
+  assert.equal(h.emitted.length, 0);
+  assert.equal(h.behavior.inflight, undefined);
+});
+
+test("hung model lookup times out, ignores late results, and recovers after backoff", async () => {
+  let completeHung;
+  let calls = 0;
+  const h = harness({
+    lookup: () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Promise((resolve) => {
+          completeHung = resolve;
+        });
+      }
+      return Promise.resolve(1000);
+    },
+  });
+  h.step("hung");
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal(h.emitted.length, 0);
+  assert.ok(h.behavior.inflight);
+  h.clock.advance(CONTEXT_MODEL_LOOKUP_TIMEOUT_MS);
+  assert.equal(h.behavior.inflight, undefined);
+  assert.equal(h.clock.pending().length, 0);
+  h.step("during-backoff");
+  await flush();
+  assert.equal(calls, 1, "steps during backoff do not invoke lookup");
+  completeHung(1000);
+  await flush();
+  assert.equal(h.emitted.length, 0, "late result from timed-out lookup is ignored");
+  h.clock.advance(CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS);
+  h.step("healthy", { input: 10, output: 0, reasoning: 0, read: 0, write: 0 });
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal(h.emitted.length, 1);
+  assert.equal(h.emitted[0].payload.stepId, "healthy");
+  assert.equal(h.emitted[0].payload.used, 10);
+  assert.equal(h.behavior.inflight, undefined);
+  assert.equal(h.clock.pending().length, 0);
+});
+
+test("disposing during a lookup clears timers and ignores late results", async () => {
+  let complete;
+  let calls = 0;
+  const h = harness({
+    lookup: () => {
+      calls += 1;
+      return new Promise((resolve) => {
+        complete = resolve;
+      });
+    },
+  });
+  h.step("pending");
+  await flush();
+  assert.equal(calls, 1);
+  assert.ok(h.clock.pending().length > 0);
+  h.behavior.dispose();
+  assert.equal(h.clock.pending().length, 0);
+  complete(1000);
+  await flush();
+  assert.equal(h.emitted.length, 0);
+  assert.equal(h.behavior.inflight, undefined);
+  h.clock.advance(CONTEXT_MODEL_LOOKUP_TIMEOUT_MS * 2);
+  assert.equal(calls, 1);
+});
+
+test("steps while a lookup is in flight retain only the latest pending work", async () => {
+  let resolveLookup;
+  let calls = 0;
+  const h = harness({
+    lookup: () => {
+      calls += 1;
+      return new Promise((resolve) => {
+        resolveLookup = resolve;
+      });
+    },
+  });
+  for (let index = 0; index < 20; index += 1) {
+    h.step(`pending-${index}`, { input: index + 1 });
+    await flush();
+    h.clock.advance(100);
+  }
+  assert.equal(calls, 1);
+  assert.equal(h.emitted.length, 0);
+  assert.equal(h.behavior.pendingStep.start.stepId, "pending-19");
+  resolveLookup(1000);
+  await flush();
+  assert.equal(h.emitted.length, 1);
+  assert.equal(h.emitted[0].payload.stepId, "pending-19");
+  assert.equal(h.emitted[0].payload.stepOrdinal, 20);
+});
+
+test("synchronous lookup failures also back off before retrying", async () => {
+  let calls = 0;
+  const h = harness({
+    lookup: () => {
+      calls += 1;
+      if (calls === 1) throw new Error("catalog unavailable");
+      return 1000;
+    },
+  });
+  h.step("sync-failure");
+  await flush();
+  assert.equal(h.emitted.length, 0);
+  assert.equal(h.logs.length, 1);
+  h.step("still-backoff");
+  await flush();
+  assert.equal(calls, 1);
+  h.clock.advance(CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS);
+  h.step("sync-recovered", { input: 10, output: 0, reasoning: 0, read: 0, write: 0 });
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal(h.emitted.length, 1);
+  assert.equal(h.emitted[0].payload.stepId, "sync-recovered");
 });

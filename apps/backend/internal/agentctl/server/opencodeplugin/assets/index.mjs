@@ -922,6 +922,9 @@ function sleep(ms, signal) {
 
 // src/behaviors/context-window.ts
 var MAX_SAFE_TOKEN_COUNT = Number.MAX_SAFE_INTEGER;
+var CONTEXT_MODEL_LOOKUP_TIMEOUT_MS = 5e3;
+var CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS = 1e3;
+var CONTEXT_MODEL_LOOKUP_RETRY_MAX_MS = 6e4;
 var ContextWindowBehavior = class {
   id = CONTEXT_WINDOW_BEHAVIOR;
   version = CONTEXT_WINDOW_VERSION;
@@ -934,14 +937,21 @@ var ContextWindowBehavior = class {
   context;
   binding;
   disposed = false;
+  startupBuffering = true;
   buffered = [];
   stepStarts = /* @__PURE__ */ new Map();
+  seenStepIds = /* @__PURE__ */ new Set();
   nextStepOrdinal = 0;
   latestEndedOrdinal = 0;
   currentModelKey = "";
   lookupEpoch = 0;
+  nextLookupToken = 0;
   modelLimits = /* @__PURE__ */ new Map();
+  lookupFailures = /* @__PURE__ */ new Map();
   inflight;
+  pendingStep;
+  lookupTimeout;
+  lookupTimeoutScheduled = false;
   candidate;
   outstanding;
   lastAccepted;
@@ -971,10 +981,11 @@ var ContextWindowBehavior = class {
     }
     const previous = this.binding;
     if (sameBinding(previous, next)) return;
-    const replay = previous === void 0 && next !== void 0 ? this.buffered.slice() : [];
+    const replay = previous === void 0 && next !== void 0 && this.startupBuffering ? this.buffered.slice() : [];
     this.buffered.length = 0;
     this.resetBindingState();
     this.binding = next;
+    if (next !== void 0) this.startupBuffering = false;
     for (const event of replay) this.handleBoundEvent(event);
   }
   observationKey(payload, nativeSessionId, nativeGeneration) {
@@ -994,6 +1005,7 @@ var ContextWindowBehavior = class {
       ...event.data === void 0 ? {} : { data: event.data }
     };
     if (!this.binding) {
+      if (!this.startupBuffering) return;
       if (this.buffered.length >= MAX_CONTEXT_BUFFER_EVENTS) {
         this.buffered.shift();
         this.context?.log("context_buffer_gap");
@@ -1031,16 +1043,21 @@ var ContextWindowBehavior = class {
   }
   dispose() {
     this.disposed = true;
+    this.startupBuffering = false;
     this.resetBindingState();
+    this.seenStepIds.clear();
     this.binding = void 0;
     this.buffered.length = 0;
     this.context = void 0;
   }
   resetBindingState() {
     this.clearTimer();
+    this.clearLookupTimeout();
     this.lookupEpoch += 1;
     this.inflight = void 0;
+    this.pendingStep = void 0;
     this.modelLimits.clear();
+    this.lookupFailures.clear();
     this.stepStarts.clear();
     this.nextStepOrdinal = 0;
     this.latestEndedOrdinal = 0;
@@ -1080,13 +1097,17 @@ var ContextWindowBehavior = class {
     const providerId = stringValue(model?.providerID);
     const modelId = stringValue(model?.id);
     if (!stepId || !providerId || !modelId) return;
-    if (this.stepStarts.has(stepId)) return;
+    const binding = this.binding;
+    if (!binding) return;
+    const stepIdentity = `${binding.nativeSessionId}\0${stepId}`;
+    if (this.stepStarts.has(stepId) || this.seenStepIds.has(stepIdentity)) return;
     const ordinal = ++this.nextStepOrdinal;
     const modelKey = `${providerId}\0${modelId}`;
     if (this.currentModelKey && this.currentModelKey !== modelKey) {
       this.invalidateForModelChange();
     }
     this.currentModelKey = modelKey;
+    this.rememberStepId(stepIdentity);
     this.stepStarts.set(stepId, { stepId, ordinal, providerId, modelId, modelKey });
     while (this.stepStarts.size > MAX_CONTEXT_STEP_STARTS) {
       const oldest = this.stepStarts.keys().next().value;
@@ -1094,12 +1115,23 @@ var ContextWindowBehavior = class {
       this.stepStarts.delete(oldest);
     }
   }
+  rememberStepId(stepId) {
+    this.seenStepIds.add(stepId);
+    while (this.seenStepIds.size > MAX_CONTEXT_STEP_STARTS) {
+      const oldest = this.seenStepIds.values().next().value;
+      if (oldest === void 0) break;
+      this.seenStepIds.delete(oldest);
+    }
+  }
   invalidateForModelChange() {
     this.candidate = void 0;
     this.clearTimer();
+    this.clearLookupTimeout();
     this.lookupEpoch += 1;
     this.inflight = void 0;
+    this.pendingStep = void 0;
     this.modelLimits.clear();
+    this.lookupFailures.clear();
   }
   onStepEnded(data) {
     const binding = this.binding;
@@ -1109,70 +1141,146 @@ var ContextWindowBehavior = class {
     const start = this.stepStarts.get(stepId);
     if (!start) return;
     this.stepStarts.delete(stepId);
-    this.latestEndedOrdinal = Math.max(this.latestEndedOrdinal, start.ordinal);
+    if (start.ordinal < this.latestEndedOrdinal) return;
+    this.latestEndedOrdinal = start.ordinal;
     if (start.modelKey !== this.currentModelKey) return;
     const used = totalTokens(data.tokens);
-    if (used === void 0) return;
-    const capturedBinding = binding;
-    const ordinal = start.ordinal;
-    void this.lookupLimit(start.providerId, start.modelId).then((limit) => {
-      if (this.disposed) return;
-      if (!sameBinding(this.binding, capturedBinding)) return;
-      if (this.latestEndedOrdinal !== ordinal) return;
-      if (this.currentModelKey !== start.modelKey) return;
-      if (limit === void 0 || !isPositiveSafeInteger(limit) || used > limit) return;
-      this.acceptCandidate({
-        turnId: capturedBinding.turnId,
-        stepId: start.stepId,
-        stepOrdinal: ordinal,
-        providerId: start.providerId,
-        modelId: start.modelId,
-        size: limit,
-        used
-      });
-    });
-  }
-  lookupLimit(providerId, modelId) {
-    const key = `${providerId}\0${modelId}`;
-    const cached = this.modelLimits.get(key);
-    if (cached !== void 0) return Promise.resolve(cached);
-    if (this.inflight && this.inflight.key === key && this.inflight.epoch === this.lookupEpoch) {
-      return this.inflight.promise;
+    if (used === void 0) {
+      this.pendingStep = void 0;
+      return;
     }
-    if (!this.lookup) return Promise.resolve(void 0);
+    this.pendingStep = { binding, start, used };
+    this.requestModelLimit();
+  }
+  requestModelLimit() {
+    const pending = this.pendingStep;
+    if (!pending || !this.binding || this.disposed) return;
+    if (!sameBinding(this.binding, pending.binding)) {
+      this.pendingStep = void 0;
+      return;
+    }
+    if (this.currentModelKey !== pending.start.modelKey) {
+      this.pendingStep = void 0;
+      return;
+    }
+    if (this.latestEndedOrdinal !== pending.start.ordinal) {
+      this.pendingStep = void 0;
+      return;
+    }
+    const key = pending.start.modelKey;
+    const cached = this.modelLimits.get(key);
+    if (cached !== void 0) {
+      this.pendingStep = void 0;
+      this.publishIfValid(pending, cached);
+      return;
+    }
+    if (this.inflight && this.inflight.key === key && this.inflight.epoch === this.lookupEpoch) {
+      return;
+    }
+    const failure = this.lookupFailures.get(key);
+    if (failure && this.now() < failure.retryAt) return;
+    if (!this.lookup) {
+      this.pendingStep = void 0;
+      return;
+    }
+    this.startLookup(pending.start, key);
+  }
+  startLookup(start, key) {
+    const lookup = this.lookup;
+    if (!lookup) return;
     const epoch = this.lookupEpoch;
+    const token = ++this.nextLookupToken;
     let raw;
     try {
-      raw = Promise.resolve(this.lookup(providerId, modelId));
+      raw = Promise.resolve(lookup(start.providerId, start.modelId));
     } catch {
-      this.context?.log("context_model_lookup_failed");
-      return Promise.resolve(void 0);
+      this.recordLookupFailure(key, "context_model_lookup_failed");
+      return;
     }
     const promise = raw.then(
       (limit) => {
-        if (this.inflight?.promise === promise) this.inflight = void 0;
+        if (this.inflight?.token !== token) return void 0;
+        this.clearLookupTimeout();
+        this.inflight = void 0;
         if (this.disposed || epoch !== this.lookupEpoch) return void 0;
         if (limit === void 0 || !isPositiveSafeInteger(limit)) {
-          this.context?.log("context_model_limit_invalid");
+          this.recordLookupFailure(key, "context_model_limit_invalid");
           return void 0;
         }
         this.modelLimits.set(key, limit);
+        this.lookupFailures.delete(key);
+        this.finishPendingWithLimit(key, limit);
         return limit;
       },
       () => {
-        if (this.inflight?.promise === promise) this.inflight = void 0;
+        if (this.inflight?.token !== token) return void 0;
+        this.clearLookupTimeout();
+        this.inflight = void 0;
         if (!this.disposed && epoch === this.lookupEpoch) {
-          this.context?.log("context_model_lookup_failed");
+          this.recordLookupFailure(key, "context_model_lookup_failed");
         }
         return void 0;
       }
     );
-    this.inflight = { key, epoch, promise };
-    return promise;
+    this.inflight = { key, epoch, token, promise };
+    this.scheduleLookupTimeout(token);
+  }
+  scheduleLookupTimeout(token) {
+    this.lookupTimeoutScheduled = true;
+    this.lookupTimeout = this.schedule(() => {
+      if (!this.lookupTimeoutScheduled) return;
+      this.lookupTimeoutScheduled = false;
+      this.lookupTimeout = void 0;
+      const inflight = this.inflight;
+      if (!inflight || inflight.token !== token || this.disposed) return;
+      this.inflight = void 0;
+      if (inflight.epoch === this.lookupEpoch) {
+        this.recordLookupFailure(inflight.key, "context_model_lookup_failed");
+      }
+    }, CONTEXT_MODEL_LOOKUP_TIMEOUT_MS);
+  }
+  clearLookupTimeout() {
+    if (!this.lookupTimeoutScheduled) return;
+    this.lookupTimeoutScheduled = false;
+    const handle = this.lookupTimeout;
+    this.lookupTimeout = void 0;
+    this.cancel(handle);
+  }
+  recordLookupFailure(key, event) {
+    const attempts = (this.lookupFailures.get(key)?.attempts ?? 0) + 1;
+    const exponent = Math.min(attempts - 1, 10);
+    const delay = Math.min(
+      CONTEXT_MODEL_LOOKUP_RETRY_MAX_MS,
+      CONTEXT_MODEL_LOOKUP_RETRY_INITIAL_MS * 2 ** exponent
+    );
+    this.lookupFailures.set(key, { attempts, retryAt: this.now() + delay });
+    this.pendingStep = void 0;
+    this.context?.log(event);
+  }
+  finishPendingWithLimit(key, limit) {
+    const pending = this.pendingStep;
+    if (!pending || pending.start.modelKey !== key) return;
+    if (!sameBinding(this.binding, pending.binding)) return;
+    if (this.currentModelKey !== pending.start.modelKey) return;
+    if (this.latestEndedOrdinal !== pending.start.ordinal) return;
+    this.pendingStep = void 0;
+    this.publishIfValid(pending, limit);
+  }
+  publishIfValid(pending, limit) {
+    if (pending.used > limit) return;
+    this.acceptCandidate({
+      turnId: pending.binding.turnId,
+      stepId: pending.start.stepId,
+      stepOrdinal: pending.start.ordinal,
+      providerId: pending.start.providerId,
+      modelId: pending.start.modelId,
+      size: limit,
+      used: pending.used
+    });
   }
   acceptCandidate(sample) {
     if (!this.binding) return;
-    if (this.lastAccepted && sameValue(sample, this.lastAccepted)) {
+    if (!this.outstanding && this.lastAccepted && sameValue(sample, this.lastAccepted)) {
       this.candidate = void 0;
       this.clearTimer();
       return;

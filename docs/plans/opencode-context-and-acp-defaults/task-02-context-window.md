@@ -81,6 +81,7 @@ reading until the next eligible update. No new control or text is required.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6036.json",
     "apps/backend/cmd/mock-agent/acp_preview.go",
     "apps/backend/cmd/mock-agent/acp_preview_script.go",
     "apps/backend/cmd/mock-agent/acp_preview_script_test.go",
@@ -160,6 +161,7 @@ reading until the next eligible update. No new control or text is required.
     "apps/backend/internal/runtimeflags/registry_test.go",
     "apps/backend/internal/runtimeflags/service_test.go",
     "apps/backend/internal/task/repository/sqlite/context_window_query.go",
+    "apps/backend/internal/task/repository/sqlite/postgres_context_window_test.go",
     "apps/backend/internal/task/repository/sqlite/session.go",
     "apps/backend/internal/task/repository/sqlite/session_context_window_test.go",
     "apps/packages/opencode-plugin/package.json",
@@ -388,62 +390,68 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "id": "native-step",
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
-    "observed": "The packaged real-CLI test passed on OpenCode 2.5.1: plugin context appeared at used=120 size=200000 before completion, refreshed to used=250 after 10.008s from the first sample while the turn stayed open, and native ACP delivered used=380 before complete. OpenCode 2.4.2 stayed on ordinary chat with no plugin context events, and the adapter unit tests passed.",
-    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "observed": "The packaged real-CLI test passed on the final rebuilt plugin artifact with OpenCode 2.5.1: plugin context appeared at used=120 size=200000 before completion, refreshed to used=250 after 10.001s from the first sample while the turn stayed open, and native ACP delivered used=380 before complete. OpenCode 2.4.2 stayed on ordinary chat with no plugin context events; adapter and real shell/scheduled runs passed.",
+    "digest": "0830a20ea875b76edc8c0728dbb0ebd90df2e6b78388aaaad06759916a5932f4",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt"
     ],
     "sha256": {
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "3c2db8b2ea36529ef08c9af789742983f34b3351ccd0bb0ca4f998781aae102c"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "3e213267c6b8c4f775ae9611440ee0ed2eb6922d7c4d71a93ea5345513a46bfc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "e2f833fea063e167a5fbf6aa0d9c4ecd0555dc40b1c77245f9101870bf2de8ab"
     }
   },
   {
     "id": "burst-budget",
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
-    "observed": "The opencode plugin suite passed 67/67 tests, covering fake-clock timestamps, cached model lookup, the 100-step burst emitting at 0 and 10s, duplicate suppression, continuous 60s emission count, independent session deadlines, stalled outbox pressure, cancellation, model change and native takeover. TestOpenCodeContextBudget passed with counting persistence and publication doubles: two plugin samples produced two metadata writes, two authoritative reads and two publications while preserving native compaction counts.",
-    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "observed": "The opencode plugin suite passed 77/77 tests, covering fake-clock timestamps, cached model lookup, the 100-step burst emitting at 0 and 10s, duplicate suppression, continuous 60s emission count, independent session deadlines, stalled outbox pressure, cancellation, model change, native takeover, revoked-binding stale attribution, completed-step replay, bounded seen step identities, backpressure acknowledgment/gap restoration, and bounded lookup failure/timeout/teardown recovery. TestOpenCodeContextBudget passed with counting persistence and publication doubles: two plugin samples produced two metadata writes, two authoritative reads and two publications while preserving native compaction counts.",
+    "digest": "0830a20ea875b76edc8c0728dbb0ebd90df2e6b78388aaaad06759916a5932f4",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-orchestrator-budget.txt",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt"
     ],
     "sha256": {
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "9a352a92e63d517e94ae74ac4c3e83d9ebbd6ddf3d445747c0bd1eed9ae9e49d",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-orchestrator-budget.txt": "28e5e9d08b22ea40b74541c6a3e778da482eff8d71ead99149b7752c6cdce19f"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "3e213267c6b8c4f775ae9611440ee0ed2eb6922d7c4d71a93ea5345513a46bfc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "1d2c2cfee028ca00a14857d8e66e2ad2477fda10783695497003f3ac20073956",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-orchestrator-budget.txt": "792f6356a5641feb1442fbf03536f48310c3213fb7da2d231dae9044fad12514",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt": "041c99b49a68d62505fc4d8ef5b9cc0d683eb2244fd88f9f38704893479277a8"
     }
   },
   {
     "id": "ordering",
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
-    "observed": "TestOpenCodeContextOrdering passed for both adapter protocols, rejecting stale generations, out-of-order and duplicate steps while native ACP took precedence immediately and terminal states revoked sampling. Plugin behavior ordering tests, repository SQLite compaction/persistence tests, watcher and mock-agent fixture tests all passed on the final tree.",
-    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "observed": "TestOpenCodeContextOrdering passed for both adapter protocols, rejecting stale generations, out-of-order and duplicate steps while native ACP took precedence immediately and terminal states revoked sampling. The actual PostgreSQL 16 parity test passed native/plugin/native updates, excluded baselines, reset and compaction counts alongside both PostgreSQL context tests; the reviewer probe confirmed stale rebind rejection and stable replay ordinals. Plugin ordering tests, SQLite compaction/persistence tests, watcher and mock-agent fixture tests all passed on the final tree.",
+    "digest": "0830a20ea875b76edc8c0728dbb0ebd90df2e6b78388aaaad06759916a5932f4",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-postgres-context-window.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt"
     ],
     "sha256": {
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "3e213267c6b8c4f775ae9611440ee0ed2eb6922d7c4d71a93ea5345513a46bfc",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt": "bc13e677aa303da3948749915db9c24fc9ba42cce7a59579178c309293057db0",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "9a352a92e63d517e94ae74ac4c3e83d9ebbd6ddf3d445747c0bd1eed9ae9e49d",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt": "dbc7d2da7f55eac99de5bcf00c8e779281caf74d520b4f6001ab2f2f76345eb7"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "1d2c2cfee028ca00a14857d8e66e2ad2477fda10783695497003f3ac20073956",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-postgres-context-window.txt": "2be37f74481242678c0b1898533917685857d346a6e06c119e0113883565734f",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt": "2d86edab6de7fc6a334abd351b476f0c52a6a9bedf28c2286d9669c8f2f259cc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt": "041c99b49a68d62505fc4d8ef5b9cc0d683eb2244fd88f9f38704893479277a8"
     }
   },
   {
     "id": "running-ring",
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
-    "observed": "The ordered event-driven browser specs passed 4/4 on desktop chromium and 4/4 on mobile-chrome: first evidence appeared during the held turn, burst values kept the ring steady, the existing details showed 120.0K of 1.0M tokens, the native ACP reading recovered to 180.0K immediately, and reload retained the value on both layouts. The real packaged trace and fixture tests passed alongside browser evidence; the 8 captured desktop and phone states were visually inspected and fit their viewports.",
-    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "observed": "The ordered event-driven browser specs passed 4/4 on desktop chromium and 4/4 on mobile-chrome: first evidence appeared during the held turn, burst values kept the ring steady, the existing details showed 120.0K of 1.0M tokens, the native ACP reading recovered to 180.0K immediately, and reload retained the value on both layouts. The rebuilt packaged plugin trace and fixture tests passed alongside browser evidence; the 8 captured desktop and phone states were visually inspected and fit their viewports.",
+    "digest": "0830a20ea875b76edc8c0728dbb0ebd90df2e6b78388aaaad06759916a5932f4",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt",
@@ -548,10 +556,10 @@ Implementation and verification checks passed on the final working tree. Evidenc
       "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt": "6cff96a10dc3880d028d92558ad274a20b4261c95231df13e5dee68d27968afc",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-mobile-context.txt": "6d78200300413b922c144bc9b4cab31b6d95e3122b29ad91e0a67fd9094fc7e5",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "3e213267c6b8c4f775ae9611440ee0ed2eb6922d7c4d71a93ea5345513a46bfc",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt": "bc13e677aa303da3948749915db9c24fc9ba42cce7a59579178c309293057db0",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "9a352a92e63d517e94ae74ac4c3e83d9ebbd6ddf3d445747c0bd1eed9ae9e49d",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "3c2db8b2ea36529ef08c9af789742983f34b3351ccd0bb0ca4f998781aae102c"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "1d2c2cfee028ca00a14857d8e66e2ad2477fda10783695497003f3ac20073956",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "e2f833fea063e167a5fbf6aa0d9c4ecd0555dc40b1c77245f9101870bf2de8ab"
     }
   }
 ]

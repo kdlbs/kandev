@@ -1,0 +1,7 @@
+$ cp <reviewer.mjs> apps/packages/opencode-plugin/test/reviewer.mjs
+$ (cd apps/packages/opencode-plugin && node --import tsx test/reviewer.mjs)
+rebind [ [ '1', 'turn1', 137 ] ]
+backpressure [ [ 0, 137 ], [ 10000, 627 ], [ 20000, 137 ] ]
+repeat [ [ 'first', 1, 227 ], [ 'second', 2, 427 ] ]
+hung lookup after 100 steps 2 1
+missing limit 4 0

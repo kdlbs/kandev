@@ -89,6 +89,7 @@ func TestUpdateSessionContextWindowQueryGuardsEligibility(t *testing.T) {
 	require.Contains(t, postgresQuery, "WHEN NOT ?::boolean")
 	require.Contains(t, postgresQuery, "jsonb_set")
 	require.NotContains(t, postgresQuery, "json_extract")
+	require.NotContains(t, postgresQuery, "context_window_native_disabled}')::int")
 }
 
 func TestUpdateSessionContextWindowCompactionEligibilitySurvivesReopen(t *testing.T) {

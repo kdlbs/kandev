@@ -86,6 +86,7 @@ scrolling list, order and controls. The neighboring label is illustrative.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6036.json",
     "apps/backend/cmd/mock-agent/acp_preview.go",
     "apps/backend/cmd/mock-agent/acp_preview_script.go",
     "apps/backend/cmd/mock-agent/acp_preview_script_test.go",
@@ -161,6 +162,7 @@ scrolling list, order and controls. The neighboring label is illustrative.
     "apps/backend/internal/runtimeflags/registry_test.go",
     "apps/backend/internal/runtimeflags/service_test.go",
     "apps/backend/internal/task/repository/sqlite/context_window_query.go",
+    "apps/backend/internal/task/repository/sqlite/postgres_context_window_test.go",
     "apps/backend/internal/task/repository/sqlite/session.go",
     "apps/backend/internal/task/repository/sqlite/session_context_window_test.go",
     "apps/packages/opencode-plugin/package.json",
@@ -358,7 +360,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
     "observed": "TestLocalACPSelection, TestLegacyRestart and TestRetainedACPAdmission passed on the final tree. Eligible local launches offered ACP v2, legacy peers kept one fresh v1 retry with the saved ID, ambiguity failed closed, and retained sessions accepted admission once.",
-    "digest": "f6cb60b1961e5ade2a742f2275b2ce0c5e4e81d16eadbd57302a18c8da5d931e",
+    "digest": "bbb45eb220acf85e78a93992f7f64bdd54ac4c10dde2e0169f451573b9e7a9c6",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt"
@@ -372,7 +374,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
     "observed": "Runtime eligibility, launch and lease replacement tests passed for managed and native versions, fallback and adoption. The real packaged run also passed OpenCode 2.2.0 and 2.4.2 shell outcomes plus the scheduled-turn case, preserving ordinary chat and existing shell/scheduled behavior.",
-    "digest": "f6cb60b1961e5ade2a742f2275b2ce0c5e4e81d16eadbd57302a18c8da5d931e",
+    "digest": "bbb45eb220acf85e78a93992f7f64bdd54ac4c10dde2e0169f451573b9e7a9c6",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt",
@@ -382,7 +384,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "sha256": {
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt": "17c0e28cedcae9abdd058548695126c95ce1401ca567aed543a1d976b688a744",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "3c2db8b2ea36529ef08c9af789742983f34b3351ccd0bb0ca4f998781aae102c"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "e2f833fea063e167a5fbf6aa0d9c4ecd0555dc40b1c77245f9101870bf2de8ab"
     }
   },
   {
@@ -390,7 +392,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
     "observed": "TestGraduatedAgentDefaults and the features contract test passed, confirming both retired identities are inert while unrelated live restart flags remain. Managed chromium passed 7/7 settings tests and mobile-chrome passed 3/3; desktop and phone captures were inspected and contain no retired ACP v2 or OpenCode plugin cards or restart notices.",
-    "digest": "f6cb60b1961e5ade2a742f2275b2ce0c5e4e81d16eadbd57302a18c8da5d931e",
+    "digest": "bbb45eb220acf85e78a93992f7f64bdd54ac4c10dde2e0169f451573b9e7a9c6",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
@@ -431,8 +433,8 @@ Implementation and verification checks passed on the final working tree. Evidenc
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt": "f34e31d39ab1ac56aad5c8735afff4c50d7f6f87edb8db678475388e57e3196d",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt": "4dc0ff251d6ab3d7da76bbb148340d7fe3657aa8836ed2fd7454f45158e7ee06",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "76323cceb91a0f5cbb4549c9d3f6578d2460edca8df9138fefedee8ec71c3e93",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt": "4cb38effcc6ec78cc7f13dabc8ec2bc1de29e9b824aeb007347893382afae47a"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "d02440bce5c7d66ef37a580087ff04e417494260ea51866fd05e2488b7df954e",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt": "37d8abb8ae3cbd07966efe266f2821fda5cfe9553dce47d1aaf3e1ef47459d84"
     }
   }
 ]
