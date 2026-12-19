@@ -915,3 +915,28 @@ fresh captures inspected. No acceptance criterion is replaced. Review approval
 for identity
 `d1fdfaabcbc8f0f1bdf9575f6bf6f2eb67dfb9908dc078532a90f4f71dc447ae` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-second PR delivery review correction
+
+The independent review of PR #6010 head
+`e95afe05b444d1658187f01b8568b62fabb656b2` found that the word-and-digit path
+override turned algebraic quotients `x,ab/2]`, `ab/2,x]`, and `x,2ab/cd]` into
+links, while the unfinished-prose report link with alphanumeric name
+`qa/12,report2]` still became math. The path shape now requires a slash path
+with a pure-letter segment of at least two letters and a pure-numeric segment,
+paired with an alphanumeric endpoint containing at least two letters. This
+keeps `qa/12,report]` and `qa/12,report2]` as links independently of opener
+provenance while single-letter variables, numerals, and coefficient-bearing
+numerators remain valid TeX quotients. The incremental prose-depth cache and
+linear TeX-group scan are unchanged.
+
+Parser and ReactMarkdown regressions cover all three algebraic quotient forms,
+the numeral endpoint control, unfinished-prose, closed-prose, unparenthesized,
+and titled `report2` links, and all prior units. Attempt 43 passes 394 focused
+tests across 7 test files; all 303 historical and new reviewer renderer probe
+inputs pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`4534dce9909e3702593179efd5d945fb17812fe2a926a1e3112077295a3a9634` is stale;
+the corrected candidate requires renewed approval.

@@ -203,3 +203,42 @@ describe("currency completed report path and unfinished prose boundaries", () =>
     expect(paragraphs[7].querySelector("a")).toBeNull();
   });
 });
+
+describe("currency coefficient quotient and alphanumeric report boundaries", () => {
+  it("keeps algebraic quotients as math and alphanumeric report links intact", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](x,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,x]$).",
+          "Cost: ($100 and $200, and $2 [f](x,2ab/cd]$).",
+          "Cost: ($100 and $200, and $2 [f](2,ab/2]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/12,report2]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa/12,report2]$) for details).",
+          "Compare $100 and $200, or $300 [pricing](qa/12,report2]$) for details.",
+          'Compare $100 and $200 [pricing](qa/12,report2]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(8);
+    for (const [index, annotation] of [
+      [0, "2 [f](x,ab/2]"],
+      [1, "2 [f](ab/2,x]"],
+      [2, "2 [f](x,2ab/cd]"],
+      [3, "2 [f](2,ab/2]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const index of [4, 5, 6, 7]) {
+      const link = paragraphs[index].querySelector("a");
+      expect(link?.getAttribute("href")).toBe("qa/12,report2%5D$");
+      expect(link?.textContent).toBe("pricing");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+  });
+});

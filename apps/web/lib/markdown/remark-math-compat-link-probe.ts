@@ -364,13 +364,13 @@ function hasWordDigitPathSegment(endpoint: string): boolean {
   const segments = stripTeXGroups(endpoint).split("/");
   return (
     segments.length > 1 &&
-    segments.some((segment) => /\p{L}{2,}/u.test(segment)) &&
-    segments.some((segment) => /\d/u.test(segment))
+    segments.some((segment) => /^\p{L}{2,}$/u.test(segment)) &&
+    segments.some((segment) => /^\d+$/u.test(segment))
   );
 }
 
 function hasLetterWordEndpoint(endpoint: string): boolean {
-  return /^\p{L}+$/u.test(stripTeXGroups(endpoint.trim()));
+  return /^(?=.*\p{L}{2})[\p{L}\p{N}]+$/u.test(stripTeXGroups(endpoint.trim()));
 }
 
 function hasWordDigitPathWithWordEndpoint(slashSide: string, other: string): boolean {
