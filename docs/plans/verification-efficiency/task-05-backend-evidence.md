@@ -120,15 +120,15 @@ Removed the duplicate static Go race conformance step; ordinary owning shard val
   {
     "id": "backend-contract",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "79d119a8a5128d90f0d25fd1918b75603d500d063fc923e9ee9c645ae8007421",
-    "observed": "Real static and full-shard JSONL (race + atomic coverage) both validate: four required tests pass once, all required SQLite children pass (307 events), no missing/skipped SQLite or changed outcomes; pgx no-DSN skips allowed. 29 contract tests passed including corruption/exit/owner/poisoned-skip/unrelated-case cases; retention test passed in 82.15s; 9 go-cache tests passed; cache policy unchanged.",
+    "revision": "post-push workflow indentation correction on 2026-12-19 audit implementation",
+    "digest": "9999bed2c56fcc1e18bc04cb5f2db20e0af848afc4d7f1e146049ae347f45615",
+    "observed": "Real static and full-shard JSONL (race + atomic coverage) both validate: four required tests pass once, all required SQLite children pass (307 events), no missing/skipped SQLite or changed outcomes; pgx no-DSN skips allowed. After correcting embedded YAML block-scalar indentation, 29 contract tests passed, YAML bash -n passed, both native JSONL proofs revalidated exit 0, 9 go-cache tests passed; retention test passed in 82.15s; cache policy unchanged.",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "12a0003a5fe68491781ed3621882151e61b9cbff1d931c7846481e8830ef77da"
+      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "1ecb6d1c02ad746290771dac9487f6be7eae98a29562d08ba581068a3780044c"
     }
   }
 ]

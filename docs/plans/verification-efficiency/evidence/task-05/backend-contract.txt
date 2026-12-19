@@ -24,3 +24,17 @@ Static duplicate removal and ordinary-shard evidence:
   and final gate requires test_shards and test_ambient_env.
 - Go cache identity/lint cache policy files unchanged: go-cache-identity.test.mjs 9 passed;
   no cache-policy change/no timing claim.
+
+Post-push CI workflow correction (2026-12-19):
+- Backend Tests run 50512649001 for pushed commit 88801314a0 exposed that GitHub
+  could not parse .github/workflows/backend-tests.yml: the inline
+  PY_STORECONFORMANCE Python body was not indented as a YAML block-scalar line.
+- Indented that embedded body by ten spaces inside the Run tests step; after YAML
+  scalar stripping the shell and Python text is unchanged (`git diff -w` empty).
+- YAML parse and `bash -n` of the parsed Run tests script passed. The contract test
+  now extracts the Run tests `run: |` body with the same ten-space scalar
+  indentation and checks the heredoc closing delimiter.
+- Re-ran .github/scripts/backend-tests-workflow-contract_test.py: 29/29 passed
+  (5.562s). Re-validated both existing native JSONL proofs (shard.jsonl and
+  static.jsonl) against the workflow validator: exit 0 for both.
+- Re-ran node --test .github/scripts/go-cache-identity.test.mjs: 9/9 passed.

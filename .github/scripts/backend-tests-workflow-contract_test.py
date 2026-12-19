@@ -100,12 +100,31 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.workflow = WORKFLOW.read_text(encoding="utf-8")
         self.base_image_workflow = BASE_IMAGE_WORKFLOW.read_text(encoding="utf-8")
 
-    def storeconformance_validator(self) -> str:
+    def run_tests_script(self) -> str:
         step = step_block(self.workflow, "Run tests")
-        marker = "<<'PY_STORECONFORMANCE'\n"
+        marker = "        run: |\n"
         self.assertIn(marker, step)
-        body = step.split(marker, 1)[1].split("\nPY_STORECONFORMANCE", 1)[0]
-        return textwrap.dedent(body)
+        raw = step.split(marker, 1)[1]
+        lines: list[str] = []
+        for line in raw.splitlines():
+            if not line.strip():
+                lines.append("")
+                continue
+            if not line.startswith("          "):
+                break
+            lines.append(line[10:])
+        while lines and not lines[-1].strip():
+            lines.pop()
+        return "\n".join(lines) + "\n"
+
+    def storeconformance_validator(self) -> str:
+        script = self.run_tests_script()
+        marker = "<<'PY_STORECONFORMANCE'\n"
+        self.assertIn(marker, script)
+        remainder = script.split(marker, 1)[1]
+        closing = "\nPY_STORECONFORMANCE"
+        self.assertIn(closing, remainder)
+        return remainder.split(closing, 1)[0]
 
     def storeconformance_events(self) -> list[dict]:
         tag = json.loads(
@@ -368,8 +387,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         source = self.workflow.split("  test_shards:\n", 1)[1].split("  repository_tests:\n", 1)[0]
         self.assertEqual(re.findall(r"- shard: (\d+)\n            index: (\d+)", source),
                          [(str(n + 1), str(n)) for n in range(4)])
-        step = step_block(self.workflow, "Run tests")
-        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        script = self.run_tests_script()
         script = script.split("# Keep complete JSON", 1)[0]
         script += "\nprintf '%s\\n' \"${shard_packages[@]}\"\n"
         packages = ["github.com/kandev/kandev/internal/future/part" + str(n) for n in range(40)]
@@ -399,8 +417,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             self.assertEqual(owners, [0])
 
     def test_duplicate_storeconformance_owner_is_rejected(self) -> None:
-        step = step_block(self.workflow, "Run tests")
-        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        script = self.run_tests_script()
         script = script.split("# Keep complete JSON", 1)[0]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -423,8 +440,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertIn("times", result.stderr)
 
     def test_ordinary_shard_preserves_pipeline_failures_and_validates_evidence(self) -> None:
-        step = step_block(self.workflow, "Run tests")
-        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        script = self.run_tests_script()
         events = self.storeconformance_events()
         fixture = "".join(f"{json.dumps(event)}\n" for event in events)
         with tempfile.TemporaryDirectory() as directory:
