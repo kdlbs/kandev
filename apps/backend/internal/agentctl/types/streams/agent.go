@@ -986,6 +986,24 @@ type PromptUsage struct {
 	// PriceSuppressed marks a native measurement whose input categories do
 	// not map to the ledger's reviewed pricing components.
 	PriceSuppressed bool `json:"price_suppressed,omitempty"`
+
+	// ProviderReportedCostCumulativeSubcents carries an absolute cumulative
+	// provider cost reading for a verified counter. It is only authoritative
+	// when ProviderReportedCostCumulativePresent is true; zero is a valid
+	// reading. The accepted ledger derives spend by subtracting the durable
+	// high-water checkpoint, never the adapter-local baseline.
+	ProviderReportedCostCumulativeSubcents int64  `json:"provider_reported_cost_cumulative_subcents,omitempty"`
+	ProviderReportedCostCumulativePresent  bool   `json:"provider_reported_cost_cumulative_present,omitempty"`
+	CostCurrency                           string `json:"cost_currency,omitempty"`
+	CounterKey                             string `json:"counter_key,omitempty"`
+	CounterMode                            string `json:"counter_mode,omitempty"`
+	CounterEpoch                           string `json:"counter_epoch,omitempty"`
+	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
+	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
+	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	UsageTransport                         string `json:"usage_transport,omitempty"`
+	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
+	CorrelationID                          string `json:"correlation_id,omitempty"`
 }
 
 // ToolCallContentItem represents a content item produced by a tool call.

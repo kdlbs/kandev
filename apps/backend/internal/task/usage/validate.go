@@ -16,9 +16,43 @@ func validateStage(p *usageEventPayload) string {
 		return dropReasonOverflow
 	case !validNativeUsageObservation(p):
 		return dropReasonInvalid
+	case !validCounterUsage(p):
+		return dropReasonInvalid
 	default:
 		return ""
 	}
+}
+
+func validCounterUsage(p *usageEventPayload) bool {
+	u := p.Usage
+	if u == nil {
+		return true
+	}
+	if u.ProviderReportedCostCumulativePresent && !validCumulativeUSDUsage(u) {
+		return false
+	}
+	if u.CounterMode != "" && u.CounterMode != "increment" && u.CounterMode != usageCounterModeCumulative {
+		return false
+	}
+	return true
+}
+
+func validCumulativeUSDUsage(u *promptUsagePayload) bool {
+	if u.CounterKey == "" || u.CounterMode != "" && u.CounterMode != usageCounterModeCumulative {
+		return false
+	}
+	if u.ProviderReportedCostCumulativeSubcents < 0 {
+		return false
+	}
+	currency := u.CostCurrency
+	if currency == "" {
+		currency = usageCurrencyUSD
+	}
+	if currency != usageCurrencyUSD {
+		return false
+	}
+	return !u.CounterBaselinePresent ||
+		(u.CounterBaselineSubcents >= 0 && u.CounterBaselineSubcents <= u.ProviderReportedCostCumulativeSubcents)
 }
 
 func validNativeUsageObservation(p *usageEventPayload) bool {

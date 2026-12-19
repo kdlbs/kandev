@@ -97,6 +97,11 @@ type Adapter struct {
 	backgroundCancel         context.CancelFunc
 	latestTokenTotals        map[string]protocol.TokenUsageBreakdown
 	latestContextWindows     map[string]int64
+	threadActiveTurn         map[string]string
+	turnSnapshots            map[string]protocol.TokenUsageBreakdown
+	turnSnapshotOrder        map[string]uint64
+	turnSnapshotSeq          uint64
+	responseSeen             map[string]bool
 	turnTokenBaselines       map[string]protocol.TokenUsageBreakdown
 	turnHasTokenBaseline     map[string]bool
 	turnModels               map[string]string
@@ -125,6 +130,10 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		backgrounds:            make(map[string]protocol.BackgroundTerminal),
 		latestTokenTotals:      make(map[string]protocol.TokenUsageBreakdown),
 		latestContextWindows:   make(map[string]int64),
+		threadActiveTurn:       make(map[string]string),
+		turnSnapshots:          make(map[string]protocol.TokenUsageBreakdown),
+		turnSnapshotOrder:      make(map[string]uint64),
+		responseSeen:           make(map[string]bool),
 		turnTokenBaselines:     make(map[string]protocol.TokenUsageBreakdown),
 		turnHasTokenBaseline:   make(map[string]bool),
 		turnModels:             make(map[string]string),

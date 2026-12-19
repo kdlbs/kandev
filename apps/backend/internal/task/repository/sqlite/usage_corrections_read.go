@@ -1,0 +1,199 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/kandev/kandev/internal/common/usagecorrection"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+func (r *Repository) loadActiveUsageCorrectionEntries(ctx context.Context, query string, args ...interface{}) ([]usagecorrection.Entry, error) {
+	rows, err := r.ro.QueryxContext(ctx, r.db.Rebind(`
+		SELECT payload FROM task_usage_corrections
+		 WHERE undone_at IS NULL AND `+query+`
+		 ORDER BY applied_at ASC, correction_id ASC
+	`), args...)
+	if err != nil {
+		if isMissingTableOrColumnError(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var entries []usagecorrection.Entry
+	for rows.Next() {
+		var payload string
+		if err := rows.Scan(&payload); err != nil {
+			return nil, err
+		}
+		var page []usagecorrection.Entry
+		if err := json.Unmarshal([]byte(payload), &page); err != nil {
+			continue
+		}
+		entries = append(entries, page...)
+	}
+	return entries, rows.Err()
+}
+
+func isMissingTableOrColumnError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	msg := err.Error()
+	return containsFold(msg, "no such table") || containsFold(msg, "no such column") ||
+		containsFold(msg, "does not exist")
+}
+
+func containsFold(value, needle string) bool {
+	if len(needle) == 0 || len(value) < len(needle) {
+		return false
+	}
+	lower := func(b byte) byte {
+		if b >= 'A' && b <= 'Z' {
+			return b + ('a' - 'A')
+		}
+		return b
+	}
+	for i := 0; i+len(needle) <= len(value); i++ {
+		match := true
+		for j := 0; j < len(needle); j++ {
+			if lower(value[i+j]) != lower(needle[j]) {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
+// applyUsageCorrectionOverlay applies active correction deltas to raw rows
+// and synthesizes proved missing contributions without mutating stored rows.
+func applyUsageCorrectionOverlay(events []*models.TaskUsageEvent, entries []usagecorrection.Entry) []*models.TaskUsageEvent {
+	if len(entries) == 0 {
+		return events
+	}
+	byTarget := make(map[string][]usagecorrection.Entry)
+	for _, entry := range entries {
+		if entry.TargetEventID == "" {
+			continue
+		}
+		byTarget[entry.TargetEventID] = append(byTarget[entry.TargetEventID], entry)
+	}
+	seen := make(map[string]bool)
+	for _, event := range events {
+		seen[event.UsageEventID] = true
+		applyEntryListToEvent(event, byTarget[event.UsageEventID])
+	}
+	for target, list := range byTarget {
+		if seen[target] {
+			continue
+		}
+		var beforePresent bool
+		for _, entry := range list {
+			if entry.Kind == "add" {
+				beforePresent = true
+			}
+		}
+		if !beforePresent {
+			continue
+		}
+		synthetic := synthesizeUsageEvent(target, list)
+		if synthetic != nil {
+			events = append(events, synthetic)
+		}
+	}
+	return events
+}
+
+func applyEntryListToEvent(event *models.TaskUsageEvent, list []usagecorrection.Entry) {
+	if event == nil || len(list) == 0 {
+		return
+	}
+	var delta usagecorrection.Values
+	for _, entry := range list {
+		if entry.Kind != "adjust" {
+			continue
+		}
+		d := entry.Delta()
+		delta.TokensIn += d.TokensIn
+		delta.TokensCachedRead += d.TokensCachedRead
+		delta.TokensCachedWrite += d.TokensCachedWrite
+		delta.TokensOut += d.TokensOut
+		delta.TokensTotal += d.TokensTotal
+		delta.CostSubcents += d.CostSubcents
+	}
+	if delta == (usagecorrection.Values{}) {
+		return
+	}
+	event.TokensIn += delta.TokensIn
+	if event.TokensCachedRead == nil && delta.TokensCachedRead != 0 {
+		zero := int64(0)
+		event.TokensCachedRead = &zero
+	}
+	if event.TokensCachedRead != nil {
+		*event.TokensCachedRead += delta.TokensCachedRead
+	}
+	if event.TokensCachedWrite == nil && delta.TokensCachedWrite != 0 {
+		zero := int64(0)
+		event.TokensCachedWrite = &zero
+	}
+	if event.TokensCachedWrite != nil {
+		*event.TokensCachedWrite += delta.TokensCachedWrite
+	}
+	if event.TokensOut == nil && delta.TokensOut != 0 {
+		zero := int64(0)
+		event.TokensOut = &zero
+	}
+	if event.TokensOut != nil {
+		*event.TokensOut += delta.TokensOut
+	}
+	event.TokensTotal += delta.TokensTotal
+	event.CostSubcents += delta.CostSubcents
+}
+
+func synthesizeUsageEvent(target string, list []usagecorrection.Entry) *models.TaskUsageEvent {
+	var values usagecorrection.Values
+	var latest usagecorrection.Entry
+	for _, entry := range list {
+		if entry.Kind != "add" {
+			continue
+		}
+		d := entry.Delta()
+		values.TokensIn += d.TokensIn
+		values.TokensCachedRead += d.TokensCachedRead
+		values.TokensCachedWrite += d.TokensCachedWrite
+		values.TokensOut += d.TokensOut
+		values.TokensTotal += d.TokensTotal
+		values.CostSubcents += d.CostSubcents
+		latest = entry
+	}
+	if latest.TargetEventID == "" {
+		return nil
+	}
+	cachedRead := values.TokensCachedRead
+	cachedWrite := values.TokensCachedWrite
+	out := values.TokensOut
+	event := &models.TaskUsageEvent{
+		UsageEventID: target, TaskID: latest.TaskID, SessionID: latest.SessionID,
+		TurnID: latest.TurnID, AgentProfileID: latest.AgentProfileID, AgentType: latest.AgentType,
+		Model: latest.Model, Provider: latest.Provider,
+		ProviderThreadID: latest.ProviderThreadID, ProviderTurnID: latest.ProviderTurnID,
+		ProviderResponseID: latest.ProviderResponseID, NativeScope: latest.NativeScope,
+		MeasurementSource: latest.MeasurementSource, UsageCompleteness: latest.UsageCompleteness,
+		UsageSchemaVersion: 1, TokensIn: values.TokensIn, TokensCachedRead: &cachedRead,
+		TokensCachedWrite: &cachedWrite, TokensOut: &out, TokensTotal: values.TokensTotal,
+		CostSubcents: values.CostSubcents, CostSource: latest.CostSource,
+		PricingCatalogVersion: latest.PricingCatalogVersion,
+		ContractVersion:       1, OccurredAt: latest.OccurredAt, CreatedAt: latest.OccurredAt,
+	}
+	return event
+}

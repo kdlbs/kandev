@@ -62,10 +62,27 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - **AC-COSTS-CONVERSATION-USAGE-004.2:** Turn and response reads shall enforce task/session ownership. Unknown ownership shall never attach usage to another session.
 - **AC-COSTS-CONVERSATION-USAGE-004.3:** Accounting shall preserve recorded work through restart, including interrupted turns. Incomplete recovery shall remain visible rather than invent missing measurements.
 
+### REQ-COSTS-CONVERSATION-USAGE-005: Recoverable live usage
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-005.1:** For one verified provider counter, spend shall equal growth between truncated cumulative USD readings at 10,000 units per dollar, once across concurrent sessions, resume, replay and restart. An unchanged reading shall record measured zero. Missing readings, unsupported currency and context occupancy shall never imply measured spend or billed tokens. Incremental providers shall retain their existing interpretation.
+- **AC-COSTS-CONVERSATION-USAGE-005.2:** Only proved fresh counters may start at zero. Unknown prior balances, ambiguous boundaries and unverified decreases shall leave explicit coverage gaps without assigning inherited work or charging a rebound twice. A verified replacement shall account independently.
+- **AC-COSTS-CONVERSATION-USAGE-005.3:** Each native turn shall retain validated responses or one estimated delta with verified complete boundaries. Invalid observations shall not preclude recovery. Partial responses shall remain partial without padding. A late observation shall retain the original task, session, workflow step and run, turn, model and child attribution or leave a bounded, diagnosable gap.
+- **AC-COSTS-CONVERSATION-USAGE-005.4:** Failure and retry shall preserve one accepted contribution across session, task, workflow and applicable Office budget totals. Accounting gaps shall be diagnosable without private payloads. An interrupted or duplicated delivery shall neither lose committed spend nor repeat a budget effect.
+- **AC-COSTS-CONVERSATION-USAGE-005.5:** After reload on desktop and phone, live usage shall remain available independently of optional Session Cost and history. Enabling collection, importing and reconciling overlapping history shall preserve single-source Stats totals, partial pricing and existing retention choices.
+
+### REQ-COSTS-CONVERSATION-USAGE-006: Historical reconciliation
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-006.1:** An authorized operator shall be able to compare bounded scopes of provider evidence, recorded work, dependent totals and available history without writes. Reports shall separate proved discrepancies from ambiguous, inaccessible or incomplete coverage and support continuation without a startup scan.
+- **AC-COSTS-CONVERSATION-USAGE-006.2:** Only explicit application of reviewed, still verifiable corrections may change amounts or ownership. Repeating a repair shall have no additional effect. Recovery and reversal shall preserve original evidence, reconcile affected totals and respect erasure. Unprovable cases shall remain unchanged and reported.
+
 ## Out of scope
 
 - Invoices, billing reconciliation, subscription purchase, and pricing claims for undocumented amounts.
-- Retroactive reconstruction of missing historical response measurements.
+- Inference of missing historical responses from aggregates or incomplete evidence.
 - Replacement of third-party cost plugins or their independent features.
 - Changes to permission approval actions or their desktop sizing.
 
@@ -73,3 +90,4 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 
 - [Native Codex support](../../../plans/codex-app-server/plan.md)
 - [Chat Usage control placement](../../../plans/conversation-usage-toolbar/plan.md)
+- [Live usage recovery](../../../plans/live-usage-recovery/plan.md)

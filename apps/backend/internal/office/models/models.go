@@ -801,3 +801,36 @@ type CostBreakdown struct {
 	TotalSubcents int64  `json:"total_subcents" db:"total_subcents"`
 	Count         int    `json:"count" db:"count"`
 }
+
+// UsageDeliveryReceipt is the immutable idempotency receipt for one accepted
+// task usage obligation projected into office_cost_events.
+type UsageDeliveryReceipt struct {
+	ReceiptID    string    `json:"receipt_id" db:"receipt_id"`
+	ObligationID string    `json:"obligation_id" db:"obligation_id"`
+	WorkspaceID  string    `json:"workspace_id" db:"workspace_id"`
+	TaskID       string    `json:"task_id" db:"task_id"`
+	CostEventID  string    `json:"cost_event_id" db:"cost_event_id"`
+	UsageEventID string    `json:"usage_event_id" db:"usage_event_id"`
+	OccurredAt   time.Time `json:"occurred_at" db:"occurred_at"`
+	CreatedAt    time.Time `json:"created_at" db:"created_at"`
+}
+
+// UsageObligation is the Office-readable view of a pending task usage
+// projection obligation.
+type UsageObligation struct {
+	ObligationID      string     `json:"obligation_id" db:"obligation_id"`
+	ReceiptID         string     `json:"receipt_id" db:"receipt_id"`
+	UsageEventID      string     `json:"usage_event_id" db:"usage_event_id"`
+	TaskID            string     `json:"task_id" db:"task_id"`
+	SessionID         string     `json:"session_id" db:"session_id"`
+	TurnID            string     `json:"turn_id" db:"turn_id"`
+	WorkspaceID       string     `json:"workspace_id" db:"workspace_id"`
+	OccurredAt        time.Time  `json:"occurred_at" db:"occurred_at"`
+	Payload           string     `json:"payload" db:"payload"`
+	Status            string     `json:"status" db:"status"`
+	Attempts          int        `json:"attempts" db:"attempts"`
+	LastError         string     `json:"last_error" db:"last_error"`
+	DeliveryReceiptID string     `json:"delivery_receipt_id" db:"delivery_receipt_id"`
+	CreatedAt         time.Time  `json:"created_at" db:"created_at"`
+	DeliveredAt       *time.Time `json:"delivered_at" db:"delivered_at"`
+}

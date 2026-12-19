@@ -45,4 +45,5 @@ func (r *Repository) migrateTaskUsageObservationColumns() {
 	} {
 		_ = r.migrate.Apply("task_usage_events."+column.name, column.sql)
 	}
+	_ = r.ensureTaskUsageRecoverySchema()
 }

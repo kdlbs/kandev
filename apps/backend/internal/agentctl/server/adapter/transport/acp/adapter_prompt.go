@@ -446,21 +446,31 @@ func (a *Adapter) sendPrompt(
 	// result.usage and no recognized _meta shape leaves usage nil here.
 	// usageBySession tracks cumulative context-window occupancy
 	// (usage_update frames) as a fallback signal for that case; see
-	// fallbackUsageForNilTypedUsage's doc comment. usage_update cost is
-	// cumulative session cost; consumeUsageDelta converts it to the
-	// current turn's nonnegative delta.
-	delta, costSubcents, costPresent := a.consumeUsageDeltaWithPresence(sessionID)
+	// fallbackUsageForNilTypedUsage's doc comment. The original cumulative
+	// USD reading is carried separately so the durable counter, not the
+	// process-local baseline, owns cumulative spend.
+	sample := a.consumeUsageSample(sessionID)
 	if usage == nil {
-		usage = fallbackUsageForNilTypedUsage(delta, costSubcents, costPresent)
-	} else if costPresent {
-		// claude-acp: usage_update.cost.amount carries authoritative cumulative
-		// USD cost — attach the derived turn delta so Layer A wins
-		// downstream and the office cost subscriber stores the row
-		// verbatim instead of falling back to models.dev. claude-acp's
-		// model id is a logical alias (sonnet / haiku) that won't match
-		// any pricing entry, so this is the only accurate cost path.
-		usage.ProviderReportedCostSubcents = costSubcents
+		usage = fallbackUsageForNilTypedUsage(sample.deltaUsed, sample.deltaCostSubcents, sample.costPresent)
+	} else if sample.costPresent {
+		usage.ProviderReportedCostSubcents = sample.deltaCostSubcents
 		usage.ProviderReportedCostPresent = true
+	}
+	if usage != nil && sample.cumulativePresent {
+		usage.ProviderReportedCostCumulativeSubcents = sample.cumulativeSubcents
+		usage.ProviderReportedCostCumulativePresent = true
+		usage.CostCurrency = sample.costCurrency
+		if usage.CostCurrency == "" {
+			usage.CostCurrency = acpUSDCurrency
+		}
+		usage.CounterKey = a.usageCounterKey(sessionID, usage.CostCurrency)
+		usage.CounterMode = "cumulative"
+		usage.CounterStartMode = sample.startMode
+		usage.CounterBaselinePresent = sample.baselinePresent
+		usage.CounterBaselineSubcents = sample.baselineSubcents
+		usage.UsageTransport = "acp"
+		usage.UsageLifecycle = a.usageLifecycleEvidence()
+		usage.CorrelationID = sessionID
 	}
 	var configurationResult *streams.ConfigurationCommandResult
 	if stopReason == string(acp.StopReasonEndTurn) {
@@ -477,6 +487,16 @@ func (a *Adapter) sendPrompt(
 	})
 
 	return nil
+}
+
+func (a *Adapter) usageLifecycleEvidence() string {
+	a.mu.RLock()
+	loading := a.isLoadingSession
+	a.mu.RUnlock()
+	if loading {
+		return "restore"
+	}
+	return "live"
 }
 
 // fallbackUsageForNilTypedUsage synthesizes a usage frame from

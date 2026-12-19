@@ -3,9 +3,14 @@
   "areas": [
     {
       "id": "retained-usage-reporting",
-      "audiences": ["user", "operator"],
+      "audiences": [
+        "user",
+        "operator"
+      ],
       "stability": "stable",
-      "docs": ["usage-history"],
+      "docs": [
+        "usage-history"
+      ],
       "sources": [
         "apps/backend/internal/analytics/repository/sqlite/usage_history_report.go",
         "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go",
@@ -1326,6 +1331,26 @@
         "apps/backend/internal/plugins/themes/sample_test.go",
         "apps/web/e2e/tests/settings/application-themes.spec.ts",
         "apps/web/e2e/tests/settings/mobile-application-themes.spec.ts"
+      ]
+    },
+    {
+      "id": "usage-reconciliation",
+      "audiences": [
+        "operator"
+      ],
+      "stability": "stable",
+      "docs": [
+        "usage-reconciliation"
+      ],
+      "sources": [
+        "apps/backend/cmd/usage-reconcile/main.go",
+        "apps/backend/internal/costs/reconcile/reconciliation.go",
+        "apps/backend/internal/costs/reconcile/apply.go",
+        "apps/backend/internal/common/usagecorrection/types.go"
+      ],
+      "tests": [
+        "apps/backend/internal/costs/reconcile/reconciliation_test.go",
+        "apps/backend/internal/task/usage/writer_integration_test.go"
       ]
     }
   ],

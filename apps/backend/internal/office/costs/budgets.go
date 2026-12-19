@@ -64,6 +64,14 @@ func (s *CostService) CheckBudget(
 	ctx context.Context,
 	workspaceID, agentInstanceID, projectID string,
 ) ([]BudgetCheckResult, error) {
+	return s.checkBudgetAt(ctx, workspaceID, agentInstanceID, projectID, time.Now())
+}
+
+func (s *CostService) checkBudgetAt(
+	ctx context.Context,
+	workspaceID, agentInstanceID, projectID string,
+	at time.Time,
+) ([]BudgetCheckResult, error) {
 	policies, err := s.repo.ListBudgetPolicies(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -76,7 +84,7 @@ func (s *CostService) CheckBudget(
 
 	var results []BudgetCheckResult
 	for _, policy := range applicable {
-		result, err := s.evaluatePolicy(ctx, workspaceID, policy)
+		result, err := s.evaluatePolicyAt(ctx, workspaceID, policy, at)
 		if err != nil {
 			s.logger.Error("budget check failed",
 				zap.String("policy_id", policy.ID),
@@ -115,7 +123,16 @@ func (s *CostService) evaluatePolicy(
 	workspaceID string,
 	policy *BudgetPolicy,
 ) (BudgetCheckResult, error) {
-	boundary := periodCutoff(string(policy.Period), time.Now())
+	return s.evaluatePolicyAt(ctx, workspaceID, policy, time.Now())
+}
+
+func (s *CostService) evaluatePolicyAt(
+	ctx context.Context,
+	workspaceID string,
+	policy *BudgetPolicy,
+	at time.Time,
+) (BudgetCheckResult, error) {
+	boundary := periodCutoff(string(policy.Period), at)
 	spent, err := s.getSpendForPolicy(ctx, workspaceID, policy, boundary)
 	if err != nil {
 		return BudgetCheckResult{}, err
@@ -290,6 +307,19 @@ func (s *CostService) EvaluateBudget(
 	ctx context.Context, workspaceID, agentInstanceID, projectID string,
 ) error {
 	_, err := s.CheckBudget(ctx, workspaceID, agentInstanceID, projectID)
+	return err
+}
+
+// EvaluateBudgetAt evaluates applicable policies in the period containing the
+// original accepted occurrence time, so a retried delivery after a period
+// rollover still records its effect in the original period.
+func (s *CostService) EvaluateBudgetAt(
+	ctx context.Context, workspaceID, agentInstanceID, projectID string, at time.Time,
+) error {
+	if at.IsZero() {
+		at = time.Now()
+	}
+	_, err := s.checkBudgetAt(ctx, workspaceID, agentInstanceID, projectID, at)
 	return err
 }
 

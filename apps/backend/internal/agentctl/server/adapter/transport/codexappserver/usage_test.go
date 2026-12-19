@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
@@ -250,4 +251,208 @@ func TestRawResponseUsageNotificationDecodesOptionalUsage(t *testing.T) {
 	if got.ResponseID != "response" || got.Usage != nil {
 		t.Fatalf("decoded raw response = %#v", got)
 	}
+}
+
+func tokenParams(threadID, turnID string, input, cached, output, reasoning int64) map[string]any {
+	total := input + output
+	return map[string]any{
+		"threadId": threadID, "turnId": turnID,
+		"tokenUsage": map[string]any{
+			"total": map[string]any{
+				"inputTokens": input, "cachedInputTokens": cached,
+				"cacheWriteInputTokens": 0, "outputTokens": output,
+				"reasoningOutputTokens": reasoning, "totalTokens": total,
+			},
+		},
+	}
+}
+
+func rawResponseParams(threadID, turnID, responseID string, input, cached, output, reasoning int64) map[string]any {
+	total := input + output
+	return map[string]any{
+		"threadId": threadID, "turnId": turnID, "responseId": responseID,
+		"usage": map[string]any{
+			"inputTokens": input, "cachedInputTokens": cached,
+			"cacheWriteInputTokens": 0, "outputTokens": output,
+			"reasoningOutputTokens": reasoning, "totalTokens": total,
+		},
+	}
+}
+
+func readOneObservation(t *testing.T, a *Adapter) streams.AgentEvent {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case event := <-a.Updates():
+			if event.Type == streams.EventTypeUsageObservation {
+				return event
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for usage observation")
+		}
+	}
+}
+
+func expectNoObservation(t *testing.T, a *Adapter) {
+	t.Helper()
+	deadline := time.After(100 * time.Millisecond)
+	for {
+		select {
+		case event := <-a.Updates():
+			if event.Type == streams.EventTypeUsageObservation {
+				t.Fatalf("unexpected usage observation: %#v", event.UsageObservation)
+			}
+		case <-deadline:
+			return
+		}
+	}
+}
+
+func TestNativeUsageRecovery(t *testing.T) {
+	t.Run("control verified final yields estimated forty once", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID, a.modelID, a.activeGeneration = "thread-1", "gpt-5", 3
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("thread-1", "new")
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		a.finalizeProviderTurn("thread-1", "new")
+		event := readOneObservation(t, a)
+		if event.UsageObservation.Source != nativeUsageSourceTurnFallback || !event.Usage.Estimated || event.Usage.InputTokens != 40 {
+			t.Fatalf("fallback = %#v usage=%#v, want estimated 40 input", event.UsageObservation, event.Usage)
+		}
+		expectNoObservation(t, a)
+	})
+
+	t.Run("omitting prior snapshot leaves gap not fabricated delta", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.beginProviderTurn("thread-1", "new")
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		a.finalizeProviderTurn("thread-1", "new")
+		expectNoObservation(t, a)
+	})
+
+	t.Run("finalize before new snapshot waits for late final", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("thread-1", "new")
+		a.finalizeProviderTurn("thread-1", "new")
+		expectNoObservation(t, a)
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		event := readOneObservation(t, a)
+		if event.Usage.InputTokens != 40 || event.UsageObservation.Source != nativeUsageSourceTurnFallback {
+			t.Fatalf("late fallback = %#v, want 40 input", event.Usage)
+		}
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		expectNoObservation(t, a)
+	})
+
+	t.Run("stale old turn notification cannot replace new high water", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("thread-1", "new")
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 110, 0, 0, 0))
+		a.finalizeProviderTurn("thread-1", "new")
+		event := readOneObservation(t, a)
+		if event.Usage.InputTokens != 40 {
+			t.Fatalf("fallback after stale old frame = %d, want 40", event.Usage.InputTokens)
+		}
+	})
+
+	t.Run("negative raw input before new turn does not suppress fallback", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 0, 0, 0))
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", -5, 0, 0, 0))
+		a.beginProviderTurn("thread-1", "new")
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		a.finalizeProviderTurn("thread-1", "new")
+		event := readOneObservation(t, a)
+		if event.Usage.InputTokens != 40 {
+			t.Fatalf("fallback after rejected negative = %d, want 40", event.Usage.InputTokens)
+		}
+	})
+
+	t.Run("invalid raw response never latches fallback mode", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("thread-1", "new")
+		a.handleRawResponseCompleted(map[string]any{
+			"threadId": "thread-1", "turnId": "new", "responseId": "bad",
+			"usage": map[string]any{"inputTokens": -1, "outputTokens": 2, "totalTokens": 1},
+		})
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		a.finalizeProviderTurn("thread-1", "new")
+		event := readOneObservation(t, a)
+		if event.UsageObservation.Source != nativeUsageSourceTurnFallback || event.Usage.InputTokens != 40 {
+			t.Fatalf("fallback after invalid response = %#v", event.UsageObservation)
+		}
+	})
+
+	t.Run("valid response is exclusive and suppresses fallback", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.beginProviderTurn("thread-1", "new")
+		a.handleRawResponseCompleted(rawResponseParams("thread-1", "new", "resp-1", 1000, 600, 200, 80))
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 1400, 600, 200, 80))
+		a.finalizeProviderTurn("thread-1", "new")
+		event := readOneObservation(t, a)
+		if event.UsageObservation.Source != "response" || event.Usage.InputTokens != 400 ||
+			event.Usage.CachedReadTokens != 600 || event.Usage.OutputTokens != 200 {
+			t.Fatalf("response usage = %#v", event.Usage)
+		}
+		expectNoObservation(t, a)
+	})
+
+	t.Run("genuinely measured zero emits one estimated fallback", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 20, 10, 2))
+		a.beginProviderTurn("thread-1", "new")
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 100, 20, 10, 2))
+		a.finalizeProviderTurn("thread-1", "new")
+		event := readOneObservation(t, a)
+		if event.Usage.InputTokens != 0 || event.Usage.OutputTokens != 0 || !event.Usage.Estimated ||
+			event.UsageObservation.Source != nativeUsageSourceTurnFallback {
+			t.Fatalf("zero fallback = %#v usage=%#v", event.UsageObservation, event.Usage)
+		}
+	})
+
+	t.Run("late response after selected fallback is ignored", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		t.Cleanup(func() { _ = a.Close() })
+		a.threadID = "thread-1"
+		a.handleTokenUsageNotification(tokenParams("thread-1", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("thread-1", "new")
+		a.handleTokenUsageNotification(tokenParams("thread-1", "new", 140, 0, 0, 0))
+		a.finalizeProviderTurn("thread-1", "new")
+		_ = readOneObservation(t, a)
+		a.handleRawResponseCompleted(rawResponseParams("thread-1", "new", "resp-late", 140, 0, 0, 0))
+		expectNoObservation(t, a)
+	})
+
+	t.Run("large native counts normalize disjoint components", func(t *testing.T) {
+		usage, observation, ok := normalizeRawResponseUsage(protocol.TokenUsageBreakdown{
+			InputTokens: 21856508, CachedInputTokens: 21622839, OutputTokens: 31950,
+			ReasoningOutputTokens: 1102, TotalTokens: 21888458,
+		}, "thread-1", "turn-1", "response-1", false, "gpt-5")
+		if !ok || usage.InputTokens != 233669 || usage.CachedReadTokens != 21622839 ||
+			usage.OutputTokens != 31950 || usage.TotalTokens != 21888458 ||
+			observation.ReasoningOutputTokens == nil || *observation.ReasoningOutputTokens != 1102 {
+			t.Fatalf("normalized large usage = %#v obs=%#v ok=%v", usage, observation, ok)
+		}
+	})
 }
