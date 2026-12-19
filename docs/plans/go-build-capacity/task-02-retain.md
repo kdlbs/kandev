@@ -159,7 +159,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "select",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "8b5989c982fc8b6f6e3edf7a0a9560e14529f7870e607cc0032fe1917be0d11e",
     "resolution": "Review corrections verified: prioritize cold candidates within the bounded window; use final BytesAfter measurement before selection fallback.",
     "observed": "TestCleanupRetention, capacity boundary, target bytes, cold-over-hot bounded-window selection and final-measurement target regressions pass: old entries disappear across bounded passes, recent entries remain, equality deletes nothing, cold candidates are not displaced by hot entries in one bucket, and a complete BytesAfter decides whether the target was met.",
@@ -174,7 +174,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "churn",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "8b5989c982fc8b6f6e3edf7a0a9560e14529f7870e607cc0032fe1917be0d11e",
     "resolution": "Review corrections verified: retire selection on path/mount invalidation, recheck cancellation after probe, budget resumable directory validation; heavy-lift pruning cursor disposition documented.",
     "observed": "Hot protection, capacity revalidation, retained-session replacement, symlink/mount safety and invalidation retirement tests pass. Changed path or mount identity retires the selection, cancellation is rechecked after a successful capacity probe, and resumable validation is budgeted across retained directories. The heavy-lift directory-pruning budget cursor remains a documented follow-up with no correctness failure.",

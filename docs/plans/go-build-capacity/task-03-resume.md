@@ -156,7 +156,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "resume",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "c56ed11b05a3dbd977a5e6ded9fb0b6a38c14657864ac2d6837e64bde95ac670",
     "resolution": "Review corrections verified: lease-captured continuation identity/progress and budget-only non-nil error admission with poisoned-token and genuine-failure regressions.",
     "observed": "TestSchedulerGoContinuation, TestGoCacheContinuationAdmission and backend composition TestStorageMaintenanceGoCacheContinuation pass: continuation token and progress are captured inside the run maintenance lease via ScheduledRunOutcome, the scheduler never re-reads legacy status after lease release, a poisoned replacement session token is not adopted, non-nil budget-only errors may continue, at most eight follow-ups arm, and persisted history records one Go-only continuation.",
@@ -171,7 +171,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "cancel",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "c56ed11b05a3dbd977a5e6ded9fb0b6a38c14657864ac2d6837e64bde95ac670",
     "resolution": "Review correction re-run: continuation admission rejects a live manual replacement session after the scheduled lease releases.",
     "observed": "Busy admission, policy disable, restart, duplicate wake, cancellation, manual-session ownership and genuine provider failures prevent stale unlink or unauthorized continuation. The manual owner completes, genuine failures stop follow-ups, and history retains failures.",

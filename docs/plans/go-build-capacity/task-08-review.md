@@ -120,6 +120,7 @@ confirmations and show recovery status after dismissal.
     "apps/web/components/settings/system/storage/storage-review-options.ts",
     "apps/web/components/settings/system/storage/storage-run-history.tsx",
     "apps/web/components/settings/system/storage/storage-run-summary.ts",
+    "apps/web/components/settings/system/storage/storage-setting-help.tsx",
     "apps/web/components/settings/system/storage/storage-workspace-dependency-settings.tsx",
     "apps/web/components/settings/system/storage/use-storage-policy-draft.ts",
     "apps/web/components/settings/system/storage/use-storage-review.ts",
@@ -134,11 +135,14 @@ confirmations and show recovery status after dismissal.
     "apps/web/e2e/tests/system/mobile-storage-database-footprint.spec.ts",
     "apps/web/e2e/tests/system/mobile-storage-maintenance.spec.ts",
     "apps/web/e2e/tests/system/mobile-storage-temporary-folders.spec.ts",
+    "apps/web/e2e/tests/system/mobile-workspace-storage-discovery.spec.ts",
     "apps/web/e2e/tests/system/storage-actions-layout.spec.ts",
     "apps/web/e2e/tests/system/storage-analysis-bars.spec.ts",
     "apps/web/e2e/tests/system/storage-database-footprint.spec.ts",
     "apps/web/e2e/tests/system/storage-maintenance.spec.ts",
     "apps/web/e2e/tests/system/storage-temporary-folders.spec.ts",
+    "apps/web/e2e/tests/system/workspace-storage-discovery.spec.ts",
+    "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts",
     "apps/web/hooks/domains/system/use-storage-maintenance-terminal-refresh.test.tsx",
     "apps/web/hooks/domains/system/use-storage-maintenance.test.tsx",
     "apps/web/hooks/domains/system/use-storage-maintenance.ts",
@@ -407,8 +411,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "no-dispatch",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "0e133664a64dc90db476f3c746b00bcfb5a49fb8fb7eb507cd6e7b553fbf44fa",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "0342ff7e49fb0d2d288dac75f6a146e0a0f232aab219c8214e3ba8fc8e69b147",
     "resolution": "Review corrections verified: stable Clean selected accessible name, dirty review actions disabled, focus suppression on View history and focus recovery; captures refreshed after final UI commit.",
     "observed": "Focused, browser and auth-gating no-dispatch scenarios pass: dirty policy disables Review cleanup with a clear reason, Reset restores it, empty selection disables Clean selected without dispatch, keyboard/touch cancel hides overlay and returns focus, member controls stay inert, pending/revoked authority blocks confirmation, and no run POST occurs.",
     "evidence": [
@@ -452,8 +456,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "scoped",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "0e133664a64dc90db476f3c746b00bcfb5a49fb8fb7eb507cd6e7b553fbf44fa",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "0342ff7e49fb0d2d288dac75f6a146e0a0f232aab219c8214e3ba8fc8e69b147",
     "resolution": "Review corrections verified: acceptedSelection/invalidation split, skipped-provider partial outcome, force eligibility matches handler, job metadata excluded from provider summary, phone force/cancel/retry helper. Captures refreshed after final UI commit.",
     "observed": "Focused and browser scoped scenarios pass: busy 409 preserves the immutable selection and force requires a matching busy selection, accepted selection is tracked independently from invalidation, skipped selected providers remain open as partial using job result metadata while job-only run_id/state keys are ignored, fresh confirmation sends exactly selected resources once, and recovery actions stay available.",
     "evidence": [
@@ -497,8 +501,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "storage-journey",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "0e133664a64dc90db476f3c746b00bcfb5a49fb8fb7eb507cd6e7b553fbf44fa",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "0342ff7e49fb0d2d288dac75f6a146e0a0f232aab219c8214e3ba8fc8e69b147",
     "resolution": "Review correction verified: phone journey now runs the real cleanup path with isolated cache readback instead of mocked job/history. Captures refreshed after final UI commit.",
     "observed": "Integrated journey passes on both desktop and phone against the real backend with isolated seeded Go cache readback: Balanced preset saves and reloads, analysis refreshes ownership, review preselected only Go, one scoped go_cache request removed the seeded artifact (16 GB reported), persisted history row and latest outcome strip agree, and phone history row expands to Removed: 16 GB. Docker container cleanup review also passes on the real container path.",
     "evidence": [

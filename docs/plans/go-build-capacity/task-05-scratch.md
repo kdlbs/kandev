@@ -143,7 +143,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "exit",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "7f15586e3bba30ff799f502ddf866b6978d54346ee0a54c20cd519b5f7e661bd",
     "resolution": "Review corrections verified: child status preserved on cleanup error, complete metadata writes, recursion handling, first-arg inner-run, bounded systemctl/prerequisite probes.",
     "observed": "ScratchTest passes all 7 unit and integration tests: GOTMPDIR is private to the child, GOCACHE is unchanged, stdin/stdout/stderr and exit status are preserved when cleanup also fails, --inner-run is accepted only as the first argument, metadata writes are complete, recursion-depth errors are contained, and a live descendant keeps scratch for later recovery.",
@@ -158,7 +158,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "abandon",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "7f15586e3bba30ff799f502ddf866b6978d54346ee0a54c20cd519b5f7e661bd",
     "resolution": "Review corrections verified: work_inode identity, retryable marker-only removal, canonical duplicate filtering before window selection; heavy-lift janitor index disposition documented.",
     "observed": "ScratchTest --integration passes all 7 tests with work-directory inode verification, marker-only interrupted-removal retry, canonical duplicate record filtering before the janitor window, and bounded systemctl/prerequisite checks. Active, ambiguous, unregistered, replaced and redirected roots survive; only proven inactive owned scratch older than 24h is reclaimed. The heavy-lift janitor budget-before-open index remains a documented follow-up.",

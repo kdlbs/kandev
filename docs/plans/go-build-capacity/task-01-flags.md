@@ -152,7 +152,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "flag-precedence",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "4d382ce78923002f77c712ccbcc99ca8c69fea6ff89776c21cda6942b43de7e8",
     "resolution": "Review correction re-run: reuse probe now preserves inherited GOFLAGS and encodes the tool wrapper path; lint-flag behavior rechecked unchanged.",
     "observed": "ChangedGoLintTest.test_effective_flags passes all 12 tests: process GOFLAGS win, go env GOFLAGS uses Go quoted-split parsing, explicit -trimpath=false is preserved, missing -trimpath and -p are appended once, and failing go env probes remain visible.",
@@ -167,7 +167,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "reuse",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "4d382ce78923002f77c712ccbcc99ca8c69fea6ff89776c21cda6942b43de7e8",
     "resolution": "Review corrections verified: inherited GOFLAGS and wrapper path encoding with a spaced TMPDIR.",
     "observed": "go-cache-reuse.test.sh passes with a spaced temporary path and inherited GOFLAGS: identical export paths and build IDs before editing, invalidation after editing, and the quoted -toolexec wrapper is invoked with -trimpath as a command flag.",

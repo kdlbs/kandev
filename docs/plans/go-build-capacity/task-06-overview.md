@@ -318,8 +318,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "health",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "c6ebf00c6690c1618ee0797d772e1a1f5521f8add482475c18f9205c8f55bcaf",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "1ecc059ce5eef95688b028d7d5e8762f45522d81c0728f5e1e76f7615146ce68",
     "resolution": "Review corrections verified: disk meter loading/unavailable/error states, schedule target discovery, unmatched timing selects Custom until reset, compact scheduling help with 44px switch/help hit targets. Captures refreshed after final UI commit.",
     "observed": "Focused desktop/mobile tests assert meters at 85/81% with failed cleanup, focused History, no Host tab when Office off, warnings retained and disk policy loading/error states. At 1440x900 all six collapsed rule summaries remain readable with Configuration Chat clearance. At 390x844 the mobile health fixture keeps scheduling switch, help, all four presets and schedule summary within the first viewport; shared switch/help hit areas reach 44px on phone/coarse pointers and captions show no clipping or horizontal overflow.",
     "evidence": [
@@ -365,8 +365,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "sources",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "c6ebf00c6690c1618ee0797d772e1a1f5521f8add482475c18f9205c8f55bcaf",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "1ecc059ce5eef95688b028d7d5e8762f45522d81c0728f5e1e76f7615146ce68",
     "resolution": "Review correction re-run: disk meters distinguish loading, unavailable and error states independently; sources remain contained.",
     "observed": "Focused and browser sources scenarios pass: aliases collapse to one temporary meter, Docker source failure stays Unavailable while other sources remain interactive, All disk usage expands with partial status and quarantine link, Analyze completes, no cleanup POST is made, and desktop/mobile layouts stay contained.",
     "evidence": [

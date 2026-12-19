@@ -144,7 +144,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "variants",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "5b0c57b149f8456015fd8e86d7cd0c7e46634615b7dcf9153bf642563daabd27",
     "resolution": "Review corrections verified: dependency-aware path_difference classification and sanitized failure output.",
     "observed": "VariantTest.test_compare passes all 3 tests: dependency input digests are checked before reporting path_difference, unavailable or differing dependency inputs report unknown, generic allowlisted failures avoid leaking paths or environment values, duplicate exports count once, and output contains import names, counts, sizes and hashed build IDs only.",
@@ -159,7 +159,7 @@ safety and cancellation tests alongside new coverage.
   {
     "id": "sample",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
     "digest": "5b0c57b149f8456015fd8e86d7cd0c7e46634615b7dcf9153bf642563daabd27",
     "resolution": "Fresh sample after review corrections; no private paths or flags emitted.",
     "observed": "Re-sampled current backend against an authorized disposable copy with matched metadata: orchestrator (991 graph variants, 2558885780 bytes), lifecycle (985, 1477235482 bytes) and task service (928, 1618566810 bytes) all report identical causes with hashed build IDs only. Free space stayed above 20 GiB (62539571200 bytes before; 61884456960 bytes after).",

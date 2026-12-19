@@ -357,8 +357,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "preset",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "48d21d3f17c12853b4238a2133503bca3aba69164e821a7f2924fb0f53c1fe96",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "5f89949b9fb11019f5417025114e01be09432e6f2ec356ff108c8a2cd3ebb820",
     "resolution": "Review corrections verified: manual timing edits persist Custom until reset/reload via resetRevision; scheduling target restored; captures refreshed after final UI commit.",
     "observed": "Focused and browser preset flows pass: presets change only four timing fields, Reset returns Custom, Balanced saves with GET readback and reload, manual timing edits keep Custom selected even when edited values match a named preset, reset/reload restores the saved-derived preset, and radio roving focus works by keyboard, pointer and touch.",
     "evidence": [
@@ -400,8 +400,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "rule",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "48d21d3f17c12853b4238a2133503bca3aba69164e821a7f2924fb0f53c1fe96",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "5f89949b9fb11019f5417025114e01be09432e6f2ec356ff108c8a2cd3ebb820",
     "resolution": "Review corrections verified: schedule/rule discovery targets, duplicate temporary summary removed, managed-container summary, Go enabled dirty comparison, switch hit targets, rule help preserved. Captures refreshed after final UI commit.",
     "observed": "Focused and browser rule tests pass: 60GB trigger, 84GB usage and 45GB goal are distinct, deletion risk stays visible, Advanced reveals adopted path, all six rules expand with existing controls reachable, switches provide 44px phone/coarse hit targets, Go enabled dirty comparison is correct and Go selected manual cleanup opens review.",
     "evidence": [
@@ -451,8 +451,8 @@ and localization guides. Preserve existing behavior outside this slice.
   {
     "id": "invalid",
     "attempt": 2,
-    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
-    "digest": "48d21d3f17c12853b4238a2133503bca3aba69164e821a7f2924fb0f53c1fe96",
+    "revision": "d4a197793cd34baa4a5a77fdb5922d9ba49576de",
+    "digest": "5f89949b9fb11019f5417025114e01be09432e6f2ec356ff108c8a2cd3ebb820",
     "resolution": "Review corrections verified: disabled-field focus recovery, Docker field validation independent of enable switches, Go dirty comparison; captures refreshed after final UI commit.",
     "observed": "Focused and browser invalid tests pass: custom interval 0 reveals the owning schedule row, focuses interval with aria-invalid and localized range message, keeps edited idle value, correction saves through settings GET readback, fields enabled by Go management switch remain validated independently, and phone Save stays reachable.",
     "evidence": [
