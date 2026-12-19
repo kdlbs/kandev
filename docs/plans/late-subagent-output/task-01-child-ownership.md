@@ -61,10 +61,14 @@ admission rules, workflow transitions, new schema and visual design.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/task/models/agent_delivery.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_projection.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_shell_start.go",
+    "apps/backend/internal/task/repository/sqlite/agent_delivery_shell_projection.go",
     "apps/backend/internal/task/repository/sqlite/subagent_context.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_subagent_test.go",
+    "apps/backend/internal/task/repository/sqlite/agent_delivery_subagent_ownership_test.go",
+    "apps/backend/internal/task/repository/sqlite/agent_delivery_shell_snapshot_postgres_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/streams_events.go",
     "apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
@@ -73,14 +77,21 @@ admission rules, workflow transitions, new schema and visual design.
     "apps/backend/internal/agent/runtime/lifecycle/types.go",
     "apps/backend/internal/agent/runtime/lifecycle/late_subagent_fallback_ownership_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
     "apps/backend/internal/orchestrator/native_async_step_completion_test.go",
     "apps/backend/internal/orchestrator/late_subagent_delivery_test.go",
+    "apps/backend/internal/orchestrator/task_operations_test.go",
+    "apps/backend/internal/orchestrator/dynamic_unclassified_stream_reset_test.go",
+    "apps/backend/internal/backendapp/adapters.go",
+    "apps/backend/internal/backendapp/adapters_parent_metadata_test.go",
+    "apps/backend/internal/integration/test_server_test.go",
     "apps/backend/cmd/mock-agent/scenarios.go",
     "apps/web/e2e/playwright.config.ts",
     "apps/web/e2e/tests/chat/subagent-background-work-helpers.ts",
     "apps/web/e2e/tests/chat/subagent.spec.ts",
-    "apps/web/e2e/tests/chat/mobile-subagent.spec.ts"
+    "apps/web/e2e/tests/chat/mobile-subagent.spec.ts",
+    ".changelog/pr-6013.json"
   ],
   "scenarios": [
     {
@@ -141,24 +152,27 @@ provider credentials are needed. Record failing baseline, exact commands,
 test counts and evidence per scenario in Results. Update inputs if files move.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'TestLateSubagentProjection|TestCanonicalConversationReceipt|TestReceiveAndProjectCanonicalBatchAtomic')
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run 'TestLateSubagentFallbackOwnership')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run 'TestLateSubagentProjection|TestLateSubagentRootProtocolUpdateAfterCompletion|TestLateSubagentChildProtocolIDStableAcrossRootToolCall|TestLateSubagentShellOwnershipValidation|TestIncrementalShell|TestCanonicalConversationReceipt|TestReceiveAndProjectCanonicalBatchAtomic')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run 'TestLateSubagentFallbackOwnership|TestIncrementalShellToolStartDoesNotDependOnSubscriber|TestIncrementalShellCommittedProjectionCallback|TestStreamCoalescer|TestHandleAgentEvent_DelayedCompletedPromptChunkDoesNotRearmExecution|TestStreamingResponseAttemptReset')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/backendapp -run 'TestMessageCreatorAdapter')
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestLateSubagentDelivery|TestLateTerminalToolUpdate|TestNativeAsyncStepCompletion|TestForegroundBusySignal_TerminalToolUpdate')
 (cd apps/backend && go run ./cmd/sqlguard ./internal && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
-bash scripts/lint-go-changed apps/backend/internal/task/repository/sqlite/agent_delivery_projection.go apps/backend/internal/task/repository/sqlite/agent_delivery_shell_start.go apps/backend/internal/task/repository/sqlite/subagent_context.go apps/backend/internal/task/repository/sqlite/agent_delivery_subagent_test.go apps/backend/internal/agent/runtime/lifecycle/streams_events.go apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go apps/backend/internal/agent/runtime/lifecycle/manager_events.go apps/backend/internal/agent/runtime/lifecycle/manager_streaming.go apps/backend/internal/agent/runtime/lifecycle/stream_coalescer.go apps/backend/internal/agent/runtime/lifecycle/types.go apps/backend/internal/agent/runtime/lifecycle/late_subagent_fallback_ownership_test.go apps/backend/internal/orchestrator/event_handlers_streaming.go apps/backend/internal/orchestrator/late_subagent_delivery_test.go apps/backend/cmd/mock-agent/scenarios.go
+bash scripts/lint-go-changed apps/backend/internal/task/models/agent_delivery.go apps/backend/internal/task/repository/sqlite/agent_delivery_projection.go apps/backend/internal/task/repository/sqlite/agent_delivery_shell_start.go apps/backend/internal/task/repository/sqlite/agent_delivery_shell_projection.go apps/backend/internal/task/repository/sqlite/subagent_context.go apps/backend/internal/task/repository/sqlite/agent_delivery_subagent_test.go apps/backend/internal/task/repository/sqlite/agent_delivery_subagent_ownership_test.go apps/backend/internal/task/repository/sqlite/agent_delivery_shell_snapshot_postgres_test.go apps/backend/internal/agent/runtime/lifecycle/streams_events.go apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go apps/backend/internal/agent/runtime/lifecycle/manager_events.go apps/backend/internal/agent/runtime/lifecycle/manager_streaming.go apps/backend/internal/agent/runtime/lifecycle/stream_coalescer.go apps/backend/internal/agent/runtime/lifecycle/types.go apps/backend/internal/agent/runtime/lifecycle/late_subagent_fallback_ownership_test.go apps/backend/internal/orchestrator/event_handlers_streaming.go apps/backend/internal/orchestrator/service.go apps/backend/internal/orchestrator/late_subagent_delivery_test.go apps/backend/internal/orchestrator/task_operations_test.go apps/backend/internal/orchestrator/dynamic_unclassified_stream_reset_test.go apps/backend/internal/backendapp/adapters.go apps/backend/internal/backendapp/adapters_parent_metadata_test.go apps/backend/internal/integration/test_server_test.go apps/backend/cmd/mock-agent/scenarios.go
 (cd apps && pnpm install --frozen-lockfile)
 make -C apps/backend build
-(cd apps/web && pnpm e2e:run --host --project chromium tests/chat/subagent.spec.ts --grep 'late subagent')
-(cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/chat/mobile-subagent.spec.ts --grep 'late subagent')
+(cd apps/web && E2E_PORT_OFFSET=28 pnpm e2e:run --host --project chromium tests/chat/subagent.spec.ts --grep 'late subagent')
+(cd apps/web && E2E_PORT_OFFSET=29 pnpm e2e:run --host --project mobile-chrome tests/chat/mobile-subagent.spec.ts --grep 'late subagent')
 git diff --check
 ```
 
 ## Files likely touched
 
 See Scenarios inputs for exact paths. Production changes center on
-agent_delivery_projection.go, agent_delivery_shell_start.go and
-event_handlers_streaming.go. Use subagent_context.go for scoped lookup.
-Keep the existing native async tests as controls.
+agent_delivery_projection.go, agent_delivery_shell_start.go,
+agent_delivery_shell_projection.go and event_handlers_streaming.go. Use
+subagent_context.go for scoped lookup and backendapp/adapters.go to persist
+parent metadata on fallback messages. Keep the existing native async tests as
+controls.
 
 ## Dependencies
 
@@ -181,7 +195,7 @@ Reuse the native async fixture and the existing late terminal regression.
 
 ## Results
 
-Review correction attempt 5 passed all required checks on the working tree at `c3e459f59b` with the implementation changes. Both review probes were reproduced failing first and then passed: fallback message streaming now preserves child ownership, and protocol-ID collisions preserve child and autonomous root rows in both orders and replay without phantom turns. The final SQLite repository, lifecycle fallback and race-enabled orchestrator checks passed, including a real manager emission into persistence with an active successor; SQL guard, race-enabled store-conformance, changed-Go lint, exact backend build and both desktop and phone Playwright scenarios passed. PostgreSQL repository cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is unset. The four refreshed Playwright captures were visually inspected and have separate simplicity and visual verdicts below. Earlier implementation and infrastructure failures and their resolutions remain listed.
+PR fixup attempt 6 passed all required checks on the working tree at `c3e459f59b` with the implementation changes. The PR CI run exposed a regression in foreground shell-tool callback projection (the queued callback lacked a canonical tool card); the failure is preserved in `review3-ci-backend-failure.txt` and the test now passes with the race detector. Review corrections added persisted parent metadata to production fallback writer APIs, stopped child durable frames from inheriting a pending successor turn, preserved root assistant anchors, validated child shell start/output ownership before reuse or mutation, kept child protocol IDs stable across root tool calls, fixed existing-message post-completion updates, and moved mock child tool-ID allocation before the async worker. Three lint attempts were preserved: two timed out under host load, and one found two cyclomatic-complexity violations; helpers were split and final changed-Go lint reported 0 issues. Reviewer probes, SQLite repository controls, lifecycle fallback/coalescer tests, backend adapter parent-metadata test, race-enabled orchestrator and lifecycle controls, SQL guard, race storeconformance, frozen install, backend build and fresh desktop/phone Playwright captures all passed. PostgreSQL repository cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is unset. Earlier attempts and failures remain listed below, and all four new browser captures were visually inspected with separate simplicity and visual verdicts.
 
 ```json
 [
@@ -441,6 +455,134 @@ Review correction attempt 5 passed all required checks on the working tree at `c
       },
       "phone/reloaded": {
         "capture": "docs/plans/late-subagent-output/evidence/review2-phone-reloaded.png",
+        "simplicity": "Reload restores the same single card, child marker, parent response and idle composer with no extra action or queued state.",
+        "simplicity_verdict": "pass",
+        "visual": "The stacked phone layout keeps stable card spacing, readable child command and output, and an unobscured bottom composer after reload.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "child-origin",
+    "attempt": 3,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "6b122e90f20a1e842037946033b7c8f28ada06aa485061d8f8022805ac83369f",
+    "resolution": "PR fixup from CI and review: existing canonical root updates reuse the row ownership after completion; child protocol IDs omit root tool-call boundaries; shell start and output validate child origin before reusing or mutating a card; existing incompatible shell starts stay unresolved; rollback assertions check derived rows; mock child tool IDs allocate before the async worker starts.",
+    "observed": "SQLite repository command passed all late-subagent projection, ownership, protocol-boundary, root post-completion update, shell validation, incremental shell, canonical receipt and atomic batch controls. Reviewer probes passed. Lint attempts exposed host-load timeouts and two cyclomatic-complexity violations, which were split into helpers; final changed-Go lint reported 0 issues. SQL guard, race storeconformance, frozen install, backend build, and desktop/phone Playwright also passed. PostgreSQL subtests were skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review3-child-origin.txt",
+      "docs/plans/late-subagent-output/evidence/review3-reviewer-probes-green.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt1-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt2-complexity.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt3-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review3-setup-checks.txt",
+      "docs/plans/late-subagent-output/evidence/review3-backend-build.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review3-child-origin.txt": "9ed839867f77d8ed034e3f35568172b7c47c13b75c115c7afaa44bac42842dae",
+      "docs/plans/late-subagent-output/evidence/review3-reviewer-probes-green.txt": "fbef91cee8bc94e658bfc029ad2dd0ce172ccb35ffdc135d634ceef66bb6d60c",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint.txt": "3f879dd858229a09845cc9acf1180b1f0e6ecced2f2dd0caece87c23f9b3f478",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt1-timeout.txt": "e4e5769c73f1b2556a5e8176c0fd6e8def19ef7780b4ee17c6b7f9c666eb83a7",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt2-complexity.txt": "ddfe870cd171bc01a68d294867a30536dde3ca60d9472e9ac0fad918e5b03d0f",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt3-timeout.txt": "e4e5769c73f1b2556a5e8176c0fd6e8def19ef7780b4ee17c6b7f9c666eb83a7",
+      "docs/plans/late-subagent-output/evidence/review3-setup-checks.txt": "f40099366f30475b479dd13e7efe1132745a0ce3f775281b43619d1de9e1042d",
+      "docs/plans/late-subagent-output/evidence/review3-backend-build.txt": "fb43a3689cf13b531b1d8bca05acff574a793e38aca5e149a9bc9e9fc50af236"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Go test/lint/build runner with SQLite and Playwright Chromium/mobile-chrome; PostgreSQL unavailable because env DSN is unset."
+  },
+  {
+    "id": "child-lifecycle",
+    "attempt": 3,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "6b122e90f20a1e842037946033b7c8f28ada06aa485061d8f8022805ac83369f",
+    "resolution": "PR fixup from CI and review: parent identity is persisted by production adapter APIs for fallback text, reasoning and accumulated text; child durable frames no longer inherit a pending successor turn; child fallback messages do not replace the root final-reply anchor; unresolved child shell start/output events are blocked without transcript mutation; shell copy helpers stay within complexity limits.",
+    "observed": "The previously failing CI test TestIncrementalShellToolStartDoesNotDependOnSubscriber reproduced 5/5 failures before correction and passed 5/5 with the race detector after correction. Lifecycle fallback ownership, coalescer and adjacent controls passed; real manager-to-SQLite fallback persistence asserted parent_tool_call_id for child text, reasoning and accumulated text while turn-b stayed unchanged; backend adapter tests asserted persisted parent metadata; race-enabled orchestrator controls and native async controls passed. Build, lint and setup controls passed. PostgreSQL subtests were skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review3-child-lifecycle.txt",
+      "docs/plans/late-subagent-output/evidence/review3-lifecycle-race.txt",
+      "docs/plans/late-subagent-output/evidence/review3-orchestrator-race.txt",
+      "docs/plans/late-subagent-output/evidence/review3-backendapp-adapter.txt",
+      "docs/plans/late-subagent-output/evidence/review3-reviewer-probes-green.txt",
+      "docs/plans/late-subagent-output/evidence/review3-ci-backend-failure.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt1-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt2-complexity.txt",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt3-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review3-setup-checks.txt",
+      "docs/plans/late-subagent-output/evidence/review3-backend-build.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review3-child-lifecycle.txt": "462fb94b35c55f47933ffb985852e5be2990f789507cd1408abe3fafcc8bbe28",
+      "docs/plans/late-subagent-output/evidence/review3-lifecycle-race.txt": "770e0429c8d597a37fe15d2c1c8b972c4f70c8f6b9aa45eb5b141e1f5f2fbcfa",
+      "docs/plans/late-subagent-output/evidence/review3-orchestrator-race.txt": "f17f588b6e73930264e5c43b7c995e563613443a9a2b55981354db635aa3580f",
+      "docs/plans/late-subagent-output/evidence/review3-backendapp-adapter.txt": "098a2963bfd3a4009618447d65fbc458080e80e83386b47f940b79ff93975df3",
+      "docs/plans/late-subagent-output/evidence/review3-reviewer-probes-green.txt": "fbef91cee8bc94e658bfc029ad2dd0ce172ccb35ffdc135d634ceef66bb6d60c",
+      "docs/plans/late-subagent-output/evidence/review3-ci-backend-failure.txt": "615d79ce7b4d4ca689a825d54d8356a7d6f0ececc59345c70e7f7c1429c2a7e7",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint.txt": "3f879dd858229a09845cc9acf1180b1f0e6ecced2f2dd0caece87c23f9b3f478",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt1-timeout.txt": "e4e5769c73f1b2556a5e8176c0fd6e8def19ef7780b4ee17c6b7f9c666eb83a7",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt2-complexity.txt": "ddfe870cd171bc01a68d294867a30536dde3ca60d9472e9ac0fad918e5b03d0f",
+      "docs/plans/late-subagent-output/evidence/review3-changed-go-lint-attempt3-timeout.txt": "e4e5769c73f1b2556a5e8176c0fd6e8def19ef7780b4ee17c6b7f9c666eb83a7",
+      "docs/plans/late-subagent-output/evidence/review3-setup-checks.txt": "f40099366f30475b479dd13e7efe1132745a0ce3f775281b43619d1de9e1042d",
+      "docs/plans/late-subagent-output/evidence/review3-backend-build.txt": "fb43a3689cf13b531b1d8bca05acff574a793e38aca5e149a9bc9e9fc50af236"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Go test runner with race detector, production adapter test, changed-Go lint and make build."
+  },
+  {
+    "id": "ready-after-child",
+    "attempt": 6,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "6b122e90f20a1e842037946033b7c8f28ada06aa485061d8f8022805ac83369f",
+    "resolution": "Refreshed desktop and mobile late-subagent runs on the corrected tree after backend shell/fallback fixes, using explicit free port offsets 28 and 29 to avoid concurrent E2E collisions; no rendered UI code changed.",
+    "observed": "Desktop Chromium passed 1/1 (16.0s) and mobile-chrome passed 1/1 (11.3s). The session stayed ready with one completed subagent card, displayed echo late-child-marker as the child marker, retained the parent response and idle composer with no queue chip, and accepted follow-up; the same single-card state persisted after reload. All four refreshed captures were visually inspected with separate simplicity and visual verdicts below.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review3-desktop-e2e.txt",
+      "docs/plans/late-subagent-output/evidence/review3-phone-e2e.txt",
+      "docs/plans/late-subagent-output/evidence/review3-desktop-ready.png",
+      "docs/plans/late-subagent-output/evidence/review3-desktop-reloaded.png",
+      "docs/plans/late-subagent-output/evidence/review3-phone-ready.png",
+      "docs/plans/late-subagent-output/evidence/review3-phone-reloaded.png",
+      "docs/plans/late-subagent-output/evidence/review3-backend-build.txt",
+      "docs/plans/late-subagent-output/evidence/review3-setup-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review3-desktop-e2e.txt": "f80f8fc9db15e2e218c060fe512c32ea965314828a6234c0ff62cb7dc2efb0ee",
+      "docs/plans/late-subagent-output/evidence/review3-phone-e2e.txt": "b847a67e6af6d47925933031a8dfa3a092f9b8136ccc924137e883b171614d27",
+      "docs/plans/late-subagent-output/evidence/review3-desktop-ready.png": "f60518a9fe008406d6e074a9e60498f02ee4cc10f0fc0dbc5d6dd8786b5827c0",
+      "docs/plans/late-subagent-output/evidence/review3-desktop-reloaded.png": "d911c5235c47e1ce277e8e79afec0ca293b1e03bcb76d04e207ea745a2e7bffc",
+      "docs/plans/late-subagent-output/evidence/review3-phone-ready.png": "84083aeb2f7efc63ddb5127498697dfb4d168d80ad6f9551235a5d35e2de3e16",
+      "docs/plans/late-subagent-output/evidence/review3-phone-reloaded.png": "e9a1a7ef1ae1ab7d30b6c352d734875908d7a00df867f848a7fa1ab69b55e811",
+      "docs/plans/late-subagent-output/evidence/review3-backend-build.txt": "fb43a3689cf13b531b1d8bca05acff574a793e38aca5e149a9bc9e9fc50af236",
+      "docs/plans/late-subagent-output/evidence/review3-setup-checks.txt": "f40099366f30475b479dd13e7efe1132745a0ce3f775281b43619d1de9e1042d"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Playwright Chromium desktop 1280x720 and mobile-chrome Pixel 5 against freshly built corrected backend/frontend/fixture artifacts.",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/late-subagent-output/evidence/review3-desktop-ready.png",
+        "simplicity": "The ready session keeps one completed subagent card with its child marker above the parent response and leaves the existing idle composer directly available; no extra dismissal, prompt or banner appears.",
+        "simplicity_verdict": "pass",
+        "visual": "At 1280x720 the expanded card, child command and parent response read in order above the occupied composer; sidebar, header and terminal pane remain aligned without clipping or overlap.",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "docs/plans/late-subagent-output/evidence/review3-desktop-reloaded.png",
+        "simplicity": "Reload restores the same single card, child marker, parent response and idle composer without a queue chip or extra action.",
+        "simplicity_verdict": "pass",
+        "visual": "Layout matches the pre-reload capture at 1280x720; no duplicate card, shifted pane or obscured composer is visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/ready": {
+        "capture": "docs/plans/late-subagent-output/evidence/review3-phone-ready.png",
+        "simplicity": "The phone ready state shows one completed card with the child command and output above the parent response, with the existing composer fixed at the bottom and no queue chip.",
+        "simplicity_verdict": "pass",
+        "visual": "At the Pixel 5 viewport the long header truncates while the card status, child command and output remain legible; the bottom composer and send control stay unobscured.",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "docs/plans/late-subagent-output/evidence/review3-phone-reloaded.png",
         "simplicity": "Reload restores the same single card, child marker, parent response and idle composer with no extra action or queued state.",
         "simplicity_verdict": "pass",
         "visual": "The stacked phone layout keeps stable card spacing, readable child command and output, and an unobscured bottom composer after reload.",

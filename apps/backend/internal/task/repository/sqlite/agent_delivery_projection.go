@@ -288,7 +288,7 @@ func canonicalDeliverySegmentMessageID(event streams.AgentEvent, executionID str
 	}
 	if event.ParentToolCallID != "" {
 		scope := baseID + ":" + normalizeSubagentExecutionID(executionID) + ":" + event.ParentToolCallID
-		if boundary > 0 {
+		if event.ProtocolMessageID == "" && boundary > 0 {
 			scope += ":" + fmt.Sprint(boundary)
 		}
 		digest := sha256.Sum256([]byte(scope))
@@ -322,10 +322,17 @@ func (r *Repository) projectCanonicalDeliveryBatchGroupTx(
 			if unresolved {
 				item.unresolved = true
 				results[item.index].CanonicalMessageID = ""
+				results[item.index].Unresolved = true
 			}
 		} else if item.agentEvent.ShellOutput != nil || item.agentEvent.Type == streams.EventTypeShellOutputUpdate {
-			if err := r.persistCanonicalShellOutputTx(ctx, tx, &item.stored, item.agentEvent); err != nil {
+			unresolved, err := r.persistCanonicalShellOutputTx(ctx, tx, &item.stored, item.agentEvent)
+			if err != nil {
 				return err
+			}
+			if unresolved {
+				item.unresolved = true
+				results[item.index].CanonicalMessageID = ""
+				results[item.index].Unresolved = true
 			}
 		}
 	}
@@ -360,6 +367,7 @@ func (r *Repository) projectCanonicalDeliveryBatchGroupTx(
 				}
 				item.unresolved = true
 				results[item.index].CanonicalMessageID = ""
+				results[item.index].Unresolved = true
 			}
 		} else {
 			setCanonicalDeliveryProjectionResults(group, results, firstContent, appended)
@@ -587,7 +595,7 @@ func (r *Repository) updateExistingCanonicalAgentMessageTx(
 	now time.Time,
 	changes *canonicalConversationChanges,
 ) (bool, bool, error) {
-	turnID, unresolved, err := r.resolveExistingCanonicalMessageTurnTx(ctx, tx, event, agentEvent)
+	turnID, unresolved, err := r.resolveExistingCanonicalMessageTurnTx(ctx, tx, event, agentEvent, existing)
 	if err != nil {
 		return false, false, err
 	}
@@ -613,6 +621,7 @@ func (r *Repository) resolveExistingCanonicalMessageTurnTx(
 	tx *sqlx.Tx,
 	event *models.AgentDeliveryEvent,
 	agentEvent streams.AgentEvent,
+	existing canonicalMessageState,
 ) (string, bool, error) {
 	if agentEvent.ParentToolCallID != "" {
 		turnID, resolved, err := r.resolveCanonicalDeliveryChildOriginTx(ctx, tx, event, agentEvent)
@@ -624,18 +633,7 @@ func (r *Repository) resolveExistingCanonicalMessageTurnTx(
 	if agentEvent.TurnID != "" {
 		return agentEvent.TurnID, false, nil
 	}
-	var turnID string
-	err := tx.QueryRowxContext(ctx, r.db.Rebind(`
-		SELECT id FROM task_session_turns
-		WHERE task_session_id = ? AND completed_at IS NULL
-		ORDER BY started_at DESC, id DESC LIMIT 1`), event.SessionID).Scan(&turnID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", true, nil
-	}
-	if err != nil {
-		return "", false, fmt.Errorf("load active canonical delivery turn: %w", err)
-	}
-	return turnID, false, nil
+	return existing.turnID, false, nil
 }
 
 func (r *Repository) resolveCanonicalMessageTurnTx(

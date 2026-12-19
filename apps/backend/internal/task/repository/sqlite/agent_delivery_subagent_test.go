@@ -660,6 +660,7 @@ func TestLateSubagentProjection(t *testing.T) {
 				require.Equal(t, 2, lateSubagentTurnCount(t, repo, sessionID))
 
 				// Lookup failure rolls back both the message write and cursor; retry succeeds.
+				messageCountBeforeFailure := lateSubagentSessionMessageCount(t, repo, sessionID)
 				failing := lateSubagentProjectionEvent(t, sessionID, "exec-a", streamID, 4, streams.AgentEvent{
 					Type: streams.EventTypeMessageChunk, Text: "retry after lookup error",
 					ParentToolCallID: "launch-a", CanonicalMessageID: "retry-message",
@@ -676,10 +677,12 @@ func TestLateSubagentProjection(t *testing.T) {
 				cursor, cursorErr := repo.GetAgentDeliveryCursor(ctx, streamID)
 				require.NoError(t, cursorErr)
 				require.EqualValues(t, 3, cursor.ProjectedSequence)
-				var retryCount int
-				require.NoError(t, repo.db.Get(&retryCount, repo.db.Rebind(`
-					SELECT COUNT(*) FROM task_session_messages WHERE id = ?`), "retry-message"))
-				require.Zero(t, retryCount)
+				require.Equal(t, messageCountBeforeFailure, lateSubagentSessionMessageCount(t, repo, sessionID))
+				var retryRows int
+				require.NoError(t, repo.db.Get(&retryRows, repo.db.Rebind(`
+					SELECT COUNT(*) FROM task_session_messages
+					WHERE task_session_id = ? AND content = ?`), sessionID, "retry after lookup error"))
+				require.Zero(t, retryRows)
 				_, err = repo.db.Exec(`ALTER TABLE task_session_subagents_lookup_failure RENAME TO task_session_subagents`)
 				require.NoError(t, err)
 				result, err := repo.ProjectCanonicalAgentDeliveryEvent(ctx, failing, nil)

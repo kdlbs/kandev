@@ -960,7 +960,7 @@ func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.A
 	}
 
 	if s.messageCreator != nil {
-		if err := s.messageCreator.CreateAgentMessage(ctx, payload.TaskID, payload.Data.Text, payload.SessionID, turnID); err != nil {
+		if err := s.messageCreator.CreateAgentMessage(ctx, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, payload.Data.ParentToolCallID); err != nil {
 			s.logger.Error("failed to create agent message",
 				zap.String("task_id", payload.TaskID),
 				zap.Error(err))
@@ -1023,7 +1023,7 @@ func (s *Service) handleStreamingEventKind(
 	payload *lifecycle.AgentStreamEventPayload,
 	kind string,
 	appendFn func(context.Context, string, string) error,
-	createFn func(context.Context, string, string, string, string, string) error,
+	createFn func(context.Context, string, string, string, string, string, string) error,
 ) {
 	if payload.SessionID == "" {
 		return
@@ -1056,7 +1056,10 @@ func (s *Service) handleStreamingEventKind(
 	} else {
 		turnID = s.getActiveTurnIDForStreamEvent(ctx, payload)
 	}
-	s.createStreamingChunk(ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID, turnID, createFn)
+	s.createStreamingChunk(
+		ctx, kind, messageID, payload.TaskID, payload.Data.Text, payload.SessionID,
+		turnID, payload.Data.ParentToolCallID, createFn,
+	)
 }
 
 type canonicalMessageEventPublisher interface {
@@ -6251,8 +6254,8 @@ func (s *Service) appendStreamingChunk(ctx context.Context, kind, messageID, tas
 }
 
 // createStreamingChunk creates a new streaming message for the first chunk.
-func (s *Service) createStreamingChunk(ctx context.Context, kind, messageID, taskID, text, sessionID, turnID string, createFn func(context.Context, string, string, string, string, string) error) {
-	if err := createFn(ctx, messageID, taskID, text, sessionID, turnID); err != nil {
+func (s *Service) createStreamingChunk(ctx context.Context, kind, messageID, taskID, text, sessionID, turnID, parentToolCallID string, createFn func(context.Context, string, string, string, string, string, string) error) {
+	if err := createFn(ctx, messageID, taskID, text, sessionID, turnID, parentToolCallID); err != nil {
 		s.logger.Error("failed to create streaming "+kind,
 			zap.String("task_id", taskID),
 			zap.String("message_id", messageID),

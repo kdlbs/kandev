@@ -55,16 +55,40 @@ func (m *lateDeliveryMessageCreator) CreateToolCallMessage(
 	return err
 }
 
+func (m *lateDeliveryMessageCreator) CreateAgentMessage(
+	ctx context.Context,
+	taskID, content, agentSessionID, turnID, parentToolCallID string,
+) error {
+	metadata := map[string]interface{}{}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
+	_, err := m.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
+		TaskSessionID: agentSessionID,
+		TaskID:        taskID,
+		TurnID:        turnID,
+		Content:       content,
+		AuthorType:    "agent",
+		Metadata:      metadata,
+	})
+	return err
+}
+
 func (m *lateDeliveryMessageCreator) CreateAgentMessageStreaming(
 	ctx context.Context,
-	messageID, taskID, content, agentSessionID, turnID string,
+	messageID, taskID, content, agentSessionID, turnID, parentToolCallID string,
 ) error {
+	metadata := map[string]interface{}{}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := m.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -75,8 +99,12 @@ func (m *lateDeliveryMessageCreator) AppendAgentMessage(ctx context.Context, mes
 
 func (m *lateDeliveryMessageCreator) CreateThinkingMessageStreaming(
 	ctx context.Context,
-	messageID, taskID, content, agentSessionID, turnID string,
+	messageID, taskID, content, agentSessionID, turnID, parentToolCallID string,
 ) error {
+	metadata := map[string]interface{}{"thinking": content}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
 	_, err := m.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
@@ -84,7 +112,7 @@ func (m *lateDeliveryMessageCreator) CreateThinkingMessageStreaming(
 		Content:       "",
 		AuthorType:    "agent",
 		Type:          "thinking",
-		Metadata:      map[string]interface{}{"thinking": content},
+		Metadata:      metadata,
 	})
 	return err
 }
@@ -527,13 +555,23 @@ func TestLateSubagentDelivery(t *testing.T) {
 		manager.HandleAgentEventForTesting(execution, streams.AgentEvent{
 			Type: streams.EventTypeReasoning, ReasoningText: "late child thought\n", ParentToolCallID: "launch-fallback",
 		})
+		svc.saveAgentTextIfPresent(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "task1", SessionID: "session1", ExecutionID: "exec-fallback",
+			Data: &lifecycle.AgentStreamEventData{
+				Type: streams.EventTypeMessageChunk, Text: "late child accumulated",
+				ParentToolCallID: "launch-fallback",
+			},
+		})
 
 		messages, err := repo.ListMessages(ctx, "session1")
 		require.NoError(t, err)
-		var childMessage, thinkingMessage *models.Message
+		var childMessage, thinkingMessage, accumulatedMessage *models.Message
 		for _, message := range messages {
 			if message.Content == "late child fallback\n" {
 				childMessage = message
+			}
+			if message.Content == "late child accumulated" {
+				accumulatedMessage = message
 			}
 			if message.Type == models.MessageTypeThinking && message.Metadata["thinking"] == "late child thought\n" {
 				thinkingMessage = message
@@ -541,9 +579,14 @@ func TestLateSubagentDelivery(t *testing.T) {
 		}
 		require.NotNil(t, childMessage, "fallback child text must persist")
 		require.Equal(t, "turn-a", childMessage.TurnID)
+		require.Equal(t, "launch-fallback", childMessage.Metadata["parent_tool_call_id"])
 		require.NotNil(t, thinkingMessage, "fallback child reasoning must persist")
 		require.Equal(t, "turn-a", thinkingMessage.TurnID)
-		require.Len(t, messages, 3)
+		require.Equal(t, "launch-fallback", thinkingMessage.Metadata["parent_tool_call_id"])
+		require.NotNil(t, accumulatedMessage, "accumulated fallback child text must persist")
+		require.Equal(t, "turn-a", accumulatedMessage.TurnID)
+		require.Equal(t, "launch-fallback", accumulatedMessage.Metadata["parent_tool_call_id"])
+		require.Len(t, messages, 4)
 		require.Equal(t, 2, len(mustListLateDeliveryTurns(t, repo, "session1")),
 			"fallback child output must not create or borrow a successor turn")
 		successor, err := repo.GetMessage(ctx, "successor-fallback-message")

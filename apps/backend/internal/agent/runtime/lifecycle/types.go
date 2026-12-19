@@ -1302,7 +1302,7 @@ func (e *AgentExecution) promptTurnIDSnapshot() string {
 // dispatch ownership or a prompt is pending. Native async activity has no such
 // owner; the orchestrator captures its active turn at the readiness boundary.
 func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string {
-	if event.TurnID != "" || e == nil {
+	if event.TurnID != "" || e == nil || event.ParentToolCallID != "" {
 		return event.TurnID
 	}
 	e.promptLifecycleMu.Lock()

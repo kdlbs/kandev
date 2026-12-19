@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -178,5 +179,56 @@ func TestLateSubagentFallbackOwnership(t *testing.T) {
 		lastThinking := thinking[len(thinking)-1]
 		require.Equal(t, "child flush reasoning", lastThinking.Data.Text)
 		require.Equal(t, "launch", lastThinking.Data.ParentToolCallID)
+	})
+
+	t.Run("child durable event does not inherit pending successor turn", func(t *testing.T) {
+		execution := createTestExecution("exec-durable-child", "task-child", "session-child")
+		execution.DeliveryStreamID = "stream-child"
+		execution.promptGeneration = 2
+		execution.setPromptTurnID("turn-successor")
+		execution.dispatchedPromptPending.Store(true)
+
+		stored := durableAgentEvent(execution, agentctl.AgentEvent{
+			Type: "message_chunk", Text: "late child\n", ParentToolCallID: "launch-a",
+			DeliveryStreamID: "stream-child", DeliverySequence: 1,
+		})
+		var payload agentctl.AgentEvent
+		require.NoError(t, json.Unmarshal(stored.Payload, &payload))
+		require.Empty(t, payload.TurnID)
+		require.Equal(t, "launch-a", payload.ParentToolCallID)
+
+		explicit := durableAgentEvent(execution, agentctl.AgentEvent{
+			Type: "message_chunk", Text: "explicit child\n", ParentToolCallID: "launch-a",
+			TurnID: "turn-origin", DeliveryStreamID: "stream-child", DeliverySequence: 2,
+		})
+		var explicitPayload agentctl.AgentEvent
+		require.NoError(t, json.Unmarshal(explicit.Payload, &explicitPayload))
+		require.Equal(t, "turn-origin", explicitPayload.TurnID)
+	})
+
+	t.Run("child fallback does not replace root assistant anchor", func(t *testing.T) {
+		mgr, eventBus := createTestManagerWithTracking()
+		execution := createTestExecution("exec-anchor-fallback", "task-anchor", "session-anchor")
+		execution.promptGeneration = 1
+		execution.setPromptTurnID("turn-root")
+		require.NoError(t, mgr.executionStore.Add(execution))
+		t.Cleanup(func() { mgr.closeStreamCoalescer(execution) })
+
+		mgr.handleAgentEvent(execution, agentctl.AgentEvent{
+			Type: "message_chunk", Text: "root line\n",
+		})
+		rootMessages := streamEventsOfType(eventBus, "message_streaming")
+		require.Len(t, rootMessages, 1)
+		rootID := rootMessages[0].Data.MessageID
+		require.Equal(t, rootID, execution.lastAssistantMessageIDByGeneration[1])
+
+		mgr.handleAgentEvent(execution, agentctl.AgentEvent{
+			Type: "message_chunk", Text: "child line\n", ParentToolCallID: "launch",
+		})
+		mgr.flushStreamCoalescer(execution)
+		messages := streamEventsOfType(eventBus, "message_streaming")
+		require.Len(t, messages, 2)
+		require.NotEqual(t, rootID, messages[1].Data.MessageID)
+		require.Equal(t, rootID, execution.lastAssistantMessageIDByGeneration[1])
 	})
 }

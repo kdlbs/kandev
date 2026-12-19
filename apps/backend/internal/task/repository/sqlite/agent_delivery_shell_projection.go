@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
@@ -12,14 +13,50 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-func (r *Repository) persistCanonicalShellOutputTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent) error {
+func (r *Repository) persistCanonicalShellOutputTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent) (bool, error) {
 	if agent.Type != streams.EventTypeShellOutputUpdate || agent.Role == authorKindUser || agent.ShellOutput == nil {
-		return streams.ErrShellOutputBaseline
+		return false, streams.ErrShellOutputBaseline
 	}
-	messageID, metadata, err := loadShellOutputMessageTx(ctx, tx, event.SessionID, agent.ToolCallID)
+	childTurnID, unresolved, err := r.canonicalShellOutputChildTurnTx(ctx, tx, event, agent)
+	if err != nil || unresolved {
+		return unresolved, err
+	}
+	messageID, metadata, existingTurnID, err := loadShellOutputMessageTx(ctx, tx, event.SessionID, agent.ToolCallID)
 	if err != nil {
-		return err
+		if agent.ParentToolCallID != "" && errors.Is(err, sql.ErrNoRows) {
+			return true, nil
+		}
+		return false, err
 	}
+	if !canonicalShellOutputReusesRow(agent, metadata, existingTurnID, childTurnID) {
+		return true, nil
+	}
+	return false, r.persistCanonicalShellOutputForMessageTx(ctx, tx, event, agent, messageID, metadata)
+}
+
+func (r *Repository) canonicalShellOutputChildTurnTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent) (string, bool, error) {
+	if agent.ParentToolCallID == "" {
+		return "", false, nil
+	}
+	turnID, resolved, err := r.resolveCanonicalDeliveryChildOriginTx(ctx, tx, event, agent)
+	if err != nil {
+		return "", false, err
+	}
+	if !resolved {
+		return "", true, nil
+	}
+	return turnID, false, nil
+}
+
+func canonicalShellOutputReusesRow(agent streams.AgentEvent, metadata map[string]any, existingTurnID, childTurnID string) bool {
+	if agent.ParentToolCallID == "" {
+		return true
+	}
+	existingParent, _ := metadata["parent_tool_call_id"].(string)
+	return existingTurnID == childTurnID && existingParent == agent.ParentToolCallID
+}
+
+func (r *Repository) persistCanonicalShellOutputForMessageTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, messageID string, metadata map[string]any) error {
 	if models.ToolPayloadRemoved(metadata) {
 		return nil
 	}
@@ -89,21 +126,21 @@ func (r *Repository) persistCanonicalShellChunksTx(ctx context.Context, tx *sqlx
 	return r.updateShellOutputSummaryTx(ctx, tx, messageID, metadata, agent, next.Output)
 }
 
-func loadShellOutputMessageTx(ctx context.Context, tx *sqlx.Tx, sessionID, toolID string) (string, map[string]any, error) {
+func loadShellOutputMessageTx(ctx context.Context, tx *sqlx.Tx, sessionID, toolID string) (string, map[string]any, string, error) {
 	if toolID == "" {
-		return "", nil, streams.ErrShellOutputBaseline
+		return "", nil, "", streams.ErrShellOutputBaseline
 	}
-	query := fmt.Sprintf(`SELECT id,metadata FROM task_session_messages WHERE task_session_id=? AND %s=? AND type!='permission_request' ORDER BY created_at ASC LIMIT 1`, dialect.JSONExtract(tx.DriverName(), "metadata", "tool_call_id"))
-	var messageID, raw string
-	err := tx.QueryRowContext(ctx, tx.Rebind(query), sessionID, toolID).Scan(&messageID, &raw)
+	query := fmt.Sprintf(`SELECT id,metadata,turn_id FROM task_session_messages WHERE task_session_id=? AND %s=? AND type!='permission_request' ORDER BY created_at ASC LIMIT 1`, dialect.JSONExtract(tx.DriverName(), "metadata", "tool_call_id"))
+	var messageID, raw, turnID string
+	err := tx.QueryRowContext(ctx, tx.Rebind(query), sessionID, toolID).Scan(&messageID, &raw, &turnID)
 	if err != nil {
-		return "", nil, err
+		return "", nil, "", err
 	}
 	var metadata map[string]any
 	if err := json.Unmarshal([]byte(raw), &metadata); err != nil {
-		return "", nil, err
+		return "", nil, "", err
 	}
-	return messageID, metadata, nil
+	return messageID, metadata, turnID, nil
 }
 
 func (r *Repository) updateShellOutputSummaryTx(ctx context.Context, tx *sqlx.Tx, messageID string, metadata map[string]any, agent streams.AgentEvent, output streams.ShellExecOutput) error {

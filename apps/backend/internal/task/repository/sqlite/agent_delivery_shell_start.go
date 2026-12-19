@@ -25,8 +25,15 @@ func (r *Repository) persistCanonicalShellStartTx(ctx context.Context, tx *sqlx.
 	if !isCanonicalForegroundShellStart(agent) {
 		return false, false, nil
 	}
-	_, _, err := loadShellOutputMessageTx(ctx, tx, event.SessionID, agent.ToolCallID)
+	childTurnID, unresolved, err := r.canonicalShellStartChildTurnTx(ctx, tx, event, agent)
+	if err != nil || unresolved {
+		return false, unresolved, err
+	}
+	_, metadata, existingTurnID, err := loadShellOutputMessageTx(ctx, tx, event.SessionID, agent.ToolCallID)
 	if err == nil {
+		if !canonicalShellStartReusesRow(agent, metadata, existingTurnID, childTurnID) {
+			return false, true, nil
+		}
 		return true, false, nil
 	}
 	if err != sql.ErrNoRows {
@@ -36,16 +43,45 @@ func (r *Repository) persistCanonicalShellStartTx(ctx context.Context, tx *sqlx.
 	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT task_id FROM task_sessions WHERE id=?`), event.SessionID).Scan(&taskID); err != nil {
 		return false, false, err
 	}
-	turnID, unresolved, err := r.canonicalShellStartTurnTx(ctx, tx, event, agent, taskID)
-	if err != nil {
+	turnID := childTurnID
+	if agent.ParentToolCallID == "" {
+		turnID, err = r.canonicalShellStartTurnTx(ctx, tx, event, agent, taskID)
+		if err != nil {
+			return false, false, err
+		}
+	}
+	if err := r.insertCanonicalShellStartTx(ctx, tx, event, agent, taskID, turnID); err != nil {
 		return false, false, err
 	}
-	if unresolved {
-		return false, true, nil
+	return false, false, nil
+}
+
+func (r *Repository) canonicalShellStartChildTurnTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent) (string, bool, error) {
+	if agent.ParentToolCallID == "" {
+		return "", false, nil
 	}
+	turnID, resolved, err := r.resolveCanonicalDeliveryChildOriginTx(ctx, tx, event, agent)
+	if err != nil {
+		return "", false, err
+	}
+	if !resolved {
+		return "", true, nil
+	}
+	return turnID, false, nil
+}
+
+func canonicalShellStartReusesRow(agent streams.AgentEvent, metadata map[string]any, existingTurnID, childTurnID string) bool {
+	if agent.ParentToolCallID != "" {
+		existingParent, _ := metadata["parent_tool_call_id"].(string)
+		return existingTurnID == childTurnID && existingParent == agent.ParentToolCallID
+	}
+	return agent.TurnID == "" || existingTurnID == agent.TurnID
+}
+
+func (r *Repository) insertCanonicalShellStartTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, taskID, turnID string) error {
 	identity, err := json.Marshal([]any{event.SessionID, event.StreamID, agent.ToolCallID, agent.ParentToolCallID, agent.PromptGeneration})
 	if err != nil {
-		return false, false, err
+		return err
 	}
 	digest := sha256.Sum256(identity)
 	messageID := fmt.Sprintf("agent-delivery-shell-%x", digest[:16])
@@ -55,13 +91,13 @@ func (r *Repository) persistCanonicalShellStartTx(ctx context.Context, tx *sqlx.
 	}
 	raw, err := json.Marshal(metadata)
 	if err != nil {
-		return false, false, err
+		return err
 	}
 	now := r.nowUTC()
 	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO task_session_messages
  (id,task_session_id,task_id,turn_id,author_type,author_id,content,requests_input,type,metadata,created_at,updated_at,prompt_seq)
  VALUES(?,?,?,?,?,?,?,0,?,?,?,?,0)`), messageID, event.SessionID, taskID, turnID, string(models.MessageAuthorAgent), "", agent.ToolTitle, string(models.MessageTypeToolExecute), string(raw), now, now)
-	return false, false, err
+	return err
 }
 
 func isCanonicalForegroundShellStart(agent streams.AgentEvent) bool {
@@ -73,28 +109,17 @@ func isCanonicalForegroundShellStart(agent streams.AgentEvent) bool {
 	return shell != nil && !shell.Background && agent.ToolCallID != ""
 }
 
-func (r *Repository) canonicalShellStartTurnTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, taskID string) (string, bool, error) {
-	if agent.ParentToolCallID != "" {
-		turnID, resolved, err := r.resolveCanonicalDeliveryChildOriginTx(ctx, tx, event, agent)
-		if err != nil {
-			return "", false, err
-		}
-		if !resolved {
-			return "", true, nil
-		}
-		return turnID, false, nil
-	}
+func (r *Repository) canonicalShellStartTurnTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, taskID string) (string, error) {
 	var turnID string
 	if agent.TurnID != "" {
 		err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT id FROM task_session_turns WHERE id=? AND task_session_id=?`), agent.TurnID, event.SessionID).Scan(&turnID)
-		return turnID, false, err
+		return turnID, err
 	}
 	switch agent.ToolStatus {
 	case shellToolStatusComplete, shellToolStatusCompleted, shellToolStatusSuccess, shellToolStatusError, shellToolStatusFailed, shellToolStatusCancelled:
 		err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT id FROM task_session_turns WHERE task_session_id=? AND completed_at IS NULL ORDER BY started_at DESC,id DESC LIMIT 1`), event.SessionID).Scan(&turnID)
-		return turnID, false, err
+		return turnID, err
 	default:
-		id, err := r.canonicalDeliveryTurnTx(ctx, tx, event.SessionID, taskID, "", event)
-		return id, false, err
+		return r.canonicalDeliveryTurnTx(ctx, tx, event.SessionID, taskID, "", event)
 	}
 }

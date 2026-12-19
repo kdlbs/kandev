@@ -238,7 +238,9 @@ func (m *Manager) publishProtocolMessageWithOwner(
 	if !isAppend {
 		execution.trackResponseAttemptMessageLocked(messageID)
 	}
-	execution.trackLastAssistantMessageLocked(messageID, promptGeneration)
+	if parentToolCallID == "" {
+		execution.trackLastAssistantMessageLocked(messageID, promptGeneration)
+	}
 	execution.messageMu.Unlock()
 
 	m.publishStreamingContent(execution, "message_streaming", messageID, content, isAppend, promptGeneration, attemptID, parentToolCallID)
@@ -571,7 +573,9 @@ func (m *Manager) publishStreamingMessageWithOwner(
 		execution.currentMessageParent = parentToolCallID
 		execution.trackResponseAttemptMessageLocked(messageID)
 	}
-	execution.trackLastAssistantMessageLocked(messageID, promptGeneration)
+	if parentToolCallID == "" {
+		execution.trackLastAssistantMessageLocked(messageID, promptGeneration)
+	}
 	execution.messageMu.Unlock()
 
 	m.logger.Debug("publishing streaming message",

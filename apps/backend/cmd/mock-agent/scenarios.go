@@ -466,6 +466,7 @@ func scenarioLateSubagent(e *emitter) {
 	if e.registerDetachedWork != nil {
 		release = e.registerDetachedWork(e.sid, cancel)
 	}
+	childToolID := nextToolID()
 	go func() {
 		defer release()
 		defer cancel()
@@ -473,7 +474,6 @@ func scenarioLateSubagent(e *emitter) {
 			return
 		}
 		background := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
-		childToolID := nextToolID()
 		background.startChildTool(childToolID, taskToolID, "Late child marker", acp.ToolKindExecute,
 			map[string]any{"command": "echo late-child-marker"})
 		fixedDelay(50)
