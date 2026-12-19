@@ -40,9 +40,11 @@ Push the already committed branch to its remote.
 1. **Uncommitted changes:** If there are dirty or staged changes, stop: a new
    commit and the affected task checks are required first.
 
-2. **Task-check evidence:** Require the task-defined unit, integration, and E2E
-   checks affected by this commit to pass. If the checkout or commit changed
-   afterward, rerun only the affected task checks.
+2. **Task-check evidence** — Require affected checks for this phase to pass.
+   An authorized [pre-review draft](../feature-workflow/references/ci.md#draft-pr-before-final-review)
+   requires all implementation gates. Carry explicitly approved hosted checks
+   forward. They block final delivery until verified. For other pushes require
+   all affected task checks. Rerun affected checks after changes.
 
 3. **Safety check:** Verify the current branch is NOT `main` or `master`. If it is, stop and ask the user — direct pushes to the default branch should go through a PR.
 

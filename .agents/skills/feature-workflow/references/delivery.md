@@ -65,8 +65,14 @@ approved commit. Missing state or an unknown `merge_state.isDraft` blocks comple
 
 - If explicitly draft-only, verify `isDraft == true`. Never downgrade an existing
   ready PR without authorization.
-- For authorized ready delivery, if still draft, run `gh pr ready <PR>` once after
-  approval and all pre-ready gates pass. Respect fork and maintainer boundaries.
+- For authorized ready delivery, respect fork permissions. After approval and
+  pre-ready checks, coordinate exclusive access to the branch through promotion,
+  including automated writers. GitHub has no conditional head check for
+  `gh pr ready`. Stop if exclusive access cannot be established. Immediately
+  before promotion, refetch the repository, PR URL, draft state and head SHA.
+  Only promote the intended open draft at the approved SHA. Run `gh pr ready <URL>`
+  once and immediately recheck the same PR and head. On a race, stop, report
+  the changed state and renew approval without automatically reverting to draft.
   If permission is missing or promotion fails, report the PR link and blocker.
   Keep Delivery open.
 - After promotion run `scripts/pr-await <PR> --after-ready` and follow the

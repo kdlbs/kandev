@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -23,8 +24,22 @@ class WorkflowLoader(yaml.BaseLoader):
 
 
 PYTHON_BLOCK = re.compile(
-    r"""(?m)^[^\n#]*?\bpython3?\b(?:\\\n|[^\n])*?<<[ \t]*['"]?(\w+)['"]?[ \t]*\n([\s\S]*?)^\1[ \t]*$"""
+    r"""(?m)^[^\n#]*?\bpython3?\b(?P<args>(?:\\\n|[^\n])*?)<<[ \t]*['"]?(?P<tag>\w+)['"]?[^\n]*\n"""
+    r"""(?P<body>[\s\S]*?)^(?P=tag)[ \t]*$"""
 )
+
+
+def reads_python_source(args):
+    # A script, module or -c command consumes the heredoc as data.
+    tokens = iter(shlex.split(args.replace("\\\n", " ")))
+    for token in tokens:
+        if token == "-":
+            return True
+        if not token.startswith("-") or token.startswith(("-c", "-m")):
+            return False
+        if token in ("-W", "-X"):
+            next(tokens, None)
+    return True
 
 
 def syntax_check(script, shell, location):
@@ -38,7 +53,8 @@ def syntax_check(script, shell, location):
         if result.returncode or "here-document" in result.stderr:
             raise ValueError(f"{location}: {result.stderr.strip()}")
         for match in PYTHON_BLOCK.finditer(script):
-            compile(match[2], location, "exec")
+            if reads_python_source(match["args"]):
+                compile(match["body"], location, "exec")
 
 
 def default_shell(config, fallback):

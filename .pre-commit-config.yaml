@@ -13,7 +13,7 @@ repos:
   - repo: local
     hooks:
       - id: workflow-syntax
-        name: Validate GitHub Actions workflows and embedded scripts
+        name: Validate GitHub Actions workflows and embedded scripts (requires PyYAML)
         entry: python3 scripts/check-workflows.py
         language: system
         files: ^\.github/workflows/[^/]+\.ya?ml$

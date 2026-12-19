@@ -35,8 +35,10 @@ Record missing actionlint coverage. Syntax checks alone cannot prove behavior.
 Batch compatible browser specs by project and environment. Follow
 [resource safety](../../e2e/references/resource-safety.md) for checked reuse.
 
-Before collecting final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
-Repeat after edits that can change formatting. Include new tests and helpers.
+Before expensive checks or final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
+Include new tests and helpers. After formatting, refresh any affected
+generated or embedded artifacts before capturing proof or hashing inputs.
+Repeat after relevant edits.
 
 Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
 
@@ -67,6 +69,7 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Continue other safe authorized ready orders.
 5. Immediately before handing off the versioned package, run the full
    [implementation check](evidence-handoff.md#implementation-check).
+   Include `--check-format` in trusted implementation environments.
    Require exit zero and `action=complete`. Neither `validate` nor `next`
    proves completion. If the check fails, keep Implement open. Include
    the command, action, base and identity in a successful handoff.

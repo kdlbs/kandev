@@ -474,15 +474,16 @@ esac
 PROJECT="${PROJECT_PATH%.git}"                     # team/repo
 SOURCE_BRANCH="$(git branch --show-current)"
 PROJECT_ENC="$(printf '%s' "$PROJECT" | jq -sRr @uri)"
-# Default branch via the GitLab API itself, not glab (avoids version drift
-# on glab's flag surface). Fall back to "main" only if the lookup fails.
+# Reuse an existing MR. For creation set DRAFT from the authorized publication mode.
+TITLE="type: description"
+case "${DRAFT:?Set true or false}" in true) TITLE="Draft: $TITLE";; false) ;; *) exit 1;; esac
 TARGET_BRANCH="$(curl --fail -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   "$HOST/api/v4/projects/$PROJECT_ENC" | jq -r '.default_branch // "main"')"
 
 PAYLOAD="$(jq -n \
   --arg source "$SOURCE_BRANCH" \
   --arg target "$TARGET_BRANCH" \
-  --arg title "type: description" \
+  --arg title "$TITLE" \
   --arg description "$(cat <<'EOF'
 <filled template>
 EOF
@@ -493,7 +494,7 @@ curl --fail -X POST \
   -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   -H "Content-Type: application/json" \
   --data "$PAYLOAD" \
-  "$HOST/api/v4/projects/$PROJECT_ENC/merge_requests"
+  "$HOST/api/v4/projects/$PROJECT_ENC/merge_requests" | jq -e --argjson draft "$DRAFT" 'select(.draft == $draft)'
 ```
 
 To address review comments on a GitLab MR, use the **discussions** API rather than individual review comments — discussions are GitLab's threading primitive. List with `GET /projects/:id/merge_requests/:iid/discussions`, reply with `POST /projects/:id/merge_requests/:iid/discussions/:discussion_id/notes`, and resolve a thread with `PUT /projects/:id/merge_requests/:iid/discussions/:discussion_id?resolved=true`. The `glab` equivalent for replies is `glab mr note create --reply <discussion_id>` — bare `glab mr note` opens a new thread instead of replying to an existing one.

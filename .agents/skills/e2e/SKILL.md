@@ -108,7 +108,7 @@ The runner solves the sharp edges hand-rolling would hit: in docker it builds th
 
 Prefer `--host --reuse-build` for repeated compatible local checks.
 `--no-build` skips build validation. Prefer normal managed builds
-after source/base changes. If intentional, rebuild both with `make -C apps/backend build`
+after source/base changes. If intentional, rebuild host artifacts with `make -C apps/backend build-dev` (containers use `build`)
 and `make -C apps/backend e2e-plugin-package`; global setup requires the plugin tarball.
 
 For raw Docker/SSH/container runs, `make build-backend` does not build the Linux

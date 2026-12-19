@@ -36,6 +36,7 @@ No product UI changes or hosted provider writes are required.
     ".agents/skills/e2e/references/resource-safety.md",
     ".agents/skills/feature-workflow/references/ci.md",
     ".agents/skills/feature-workflow/references/delivery.md",
+    ".agents/skills/feature-workflow/references/evidence-handoff.md",
     ".agents/skills/feature-workflow/references/implementation.md",
     ".agents/skills/plan/SKILL.md",
     ".agents/skills/pr-fixup/SKILL.md",
@@ -43,20 +44,28 @@ No product UI changes or hosted provider writes are required.
     ".agents/skills/pr/SKILL.md",
     ".agents/skills/push/SKILL.md",
     ".agents/skills/qa/references/ui-review.md",
+    ".github/scripts/lint-harness-files.py",
     ".github/workflows/lint-harness-files.yml",
     ".pre-commit-config.yaml",
     "apps/web/e2e/README.md",
+    "apps/web/e2e/global-setup.test.ts",
+    "apps/web/e2e/global-setup.ts",
     "apps/web/e2e/scripts/host-build.py",
     "apps/web/e2e/scripts/resource-guard.sh",
+    "apps/web/e2e/scripts/resource-guard.test.ts",
     "apps/web/e2e/scripts/run-e2e.sh",
+    "apps/web/e2e/scripts/run-e2e.test.ts",
     "scripts/check-workflows.py",
+    "scripts/git_fixture.py",
     "scripts/kdev-control.mjs",
     "scripts/kdev-control.test.mjs",
+    "scripts/lint-harness-files.test.py",
     "scripts/pr-await",
     "scripts/pr-await.test.sh",
     "scripts/pr-state",
     "scripts/pr-state.test.sh",
-    "scripts/verification-tools.test.py"
+    "scripts/verification-tools.test.py",
+    "scripts/verification_format.py"
   ],
   "scenarios": [
     {
@@ -82,7 +91,7 @@ No product UI changes or hosted provider writes are required.
 ```bash
 python3 scripts/verification-tools.test.py
 python3 scripts/check-workflows.py .github/workflows/lint-harness-files.yml
-(cd apps/web && pnpm exec vitest run e2e/scripts/run-e2e.test.ts e2e/scripts/resource-guard.test.ts)
+(cd apps/web && pnpm exec vitest run e2e/global-setup.test.ts e2e/scripts/run-e2e.test.ts e2e/scripts/resource-guard.test.ts)
 node --test scripts/kdev-control.test.mjs
 bash scripts/pr-state.test.sh
 bash scripts/pr-await.test.sh
@@ -92,6 +101,12 @@ python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
 ```
+
+## Verification history
+
+Before the first integrated pass, the isolated deadline check failed and
+then passed on retry. See the [original outcomes](evidence/strict-deadline.txt).
+The first integrated receipt below predates the review corrections.
 
 ## Results
 
@@ -110,6 +125,23 @@ git diff --check
     ],
     "sha256": {
       "docs/plans/verification-efficiency-guards/evidence/verification.txt": "f4a37380b4d9a596e558132779a24a57399a22851cbe2344a412473c13b29782"
+    }
+  },
+  {
+    "id": "checks",
+    "attempt": 2,
+    "verdict": "pass",
+    "revision": "a74a226dd546acfe7390f5425361340a425ccd05",
+    "digest": "756008a2618ff9f571245158f067f0526e0ec145870b28350e25d18294f604ad",
+    "observed": "An SDK edit rebuilt both Go outputs and reused the web build. Host setup recommended build-dev and containers kept build. Workflow checks distinguished Python source from input data. The integrated suites passed.",
+    "resolution": "Corrected the input sets, isolated Git fixtures, updated publication and formatting instructions and refreshed the evidence.",
+    "evidence": [
+      "docs/plans/verification-efficiency-guards/evidence/review-checks.txt",
+      "docs/plans/verification-efficiency-guards/evidence/strict-deadline.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-efficiency-guards/evidence/review-checks.txt": "4525bf2fcda26b6be6cc9411ea440823bb9382ae31dcb0ade9064b656c188925",
+      "docs/plans/verification-efficiency-guards/evidence/strict-deadline.txt": "f5d53f7c571210c163505492eb5b8e3ba95813f75fbc4d5fb1626f3d282cbb9f"
     }
   }
 ]

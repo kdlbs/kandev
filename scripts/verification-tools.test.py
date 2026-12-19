@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from git_fixture import git_fixture_env
+
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = Path("apps/web/e2e/scripts/run-e2e.sh")
 
@@ -17,12 +19,13 @@ class HostBuild(unittest.TestCase):
         for name in (RUNNER, RUNNER.with_name("resource-guard.sh"), RUNNER.with_name("host-build.py")):
             if (ROOT / name).exists():
                 self.write(name, (ROOT / name).read_text())
+        self.write("pluginsdk/sdk.go")
         self.write("apps/backend/server.go")
         self.write("apps/web/app.ts")
         self.write("apps/web/e2e/tests/example.spec.ts")
         self.write(".gitignore", "apps/backend/bin/\napps/backend/.build/\napps/web/dist/\n")
         for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=test", "-c", "user.email=t@example.org", "commit", "-qm", "base"]):
-            subprocess.run(["git", *cmd], cwd=self.root, check=True)
+            subprocess.run(["git", *cmd], cwd=self.root, check=True, env=git_fixture_env())
         self.tool("make", """cd "$2"
 case "$3" in
   build-dev)
@@ -59,7 +62,7 @@ esac""")
     def invoke(self, *args, fail=False, **env):
         log = self.write("calls", "")
         result = subprocess.run(["bash", RUNNER, "--host", *args], cwd=self.root, text=True,
-                                capture_output=True, env={**os.environ, "PATH": f"{self.root}/tools:{os.environ['PATH']}",
+                                capture_output=True, env={**git_fixture_env(), "PATH": f"{self.root}/tools:{os.environ['PATH']}",
                                 "LOG": str(log), "CI": "", **env})
         self.assertEqual(result.returncode != 0, fail, result.stderr)
         return log.read_text()
@@ -73,6 +76,8 @@ esac""")
         calls = self.invoke(*args)
         self.assertEqual(len(calls.splitlines()), 1)
         self.assertIn("tests/a tests/b", calls)
+        self.write("pluginsdk/sdk.go", "changed")
+        self.assertTrue(self.invoke(*args).startswith("backend\nplugin\nrun "))
         self.write("apps/web/app.ts", "changed")
         self.assertTrue(self.invoke(*args).startswith("web\nrun "))
         self.write("apps/backend/bin/kandev", "tampered")
@@ -104,12 +109,16 @@ class WorkflowChecks(unittest.TestCase):
                                 ("python - <<'PY'\nprint(\nPY", False),
                                 ("python3 - \\\n  arg <<'PY_CHECK'\ninvalid =\nPY_CHECK", False),
                                 ("python3 - <<'PY'\nprint(1)\nPY", True),
+                                ("python3 - <<'PY' # syntax\nprint(\nPY", False),
+                                ("python <<PY > out\nprint(\nPY", False),
+                                ("python3 -c 'print(input())' <<PY\nhello world\nPY", True),
+                                ("python script.py <<PY\nhello world\nPY", True),
                                 ("echo ok\n  broken: \nunindented", False)]:
                 path.write_text("on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          " +
                                 body.replace("\n", "\n          ") + "\n")
                 if "unindented" in body:
                     path.write_text(path.read_text().replace("          unindented", "unindented"))
-                check = subprocess.run(["python3", ROOT/"scripts/check-workflows.py", path], capture_output=True)
+                check = subprocess.run(["python3", ROOT/"scripts/check-workflows.py", path], capture_output=True, env=git_fixture_env())
                 self.assertEqual(check.returncode == 0, valid, check.stderr)
                 self.assertFalse(marker.exists())
 

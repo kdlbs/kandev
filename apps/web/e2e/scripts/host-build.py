@@ -41,7 +41,7 @@ def inputs(group):
                   ":(exclude)apps/web/e2e/tests/**", ":(exclude)apps/web/e2e/test-results/**"]
         prefixes += ("VITE_",)
     else:
-        paths += ["apps/backend", "go.work", "go.work.sum",
+        paths += ["apps/backend", "pluginsdk", "go.work", "go.work.sum",
                   ":(exclude)apps/backend/cmd/plugin-fixture/fixture-package/ui/**"]
         prefixes += ("GO", "CGO", "CC", "CXX", "VERSION", "LDFLAGS", "BUILD_TIME")
         context += [command("go", "version", cwd=BACKEND).decode(),
