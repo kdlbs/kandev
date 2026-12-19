@@ -102,18 +102,7 @@ func (s *Service) SSOControlAuthority(ctx context.Context, actor authn.Identity)
 	}
 	allowed := false
 	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
-		var mode store.SSOMode
-		if err := tx.GetContext(ctx, &mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
-			return err
-		}
-		if mode != store.SSOModeActive {
-			return ErrSSODenied
-		}
-		if err := s.checkSSOControlAuthority(ctx, tx, actor, "", false); err != nil {
-			return err
-		}
-		allowed = true
-		return nil
+		return s.checkActiveSSOControlAuthority(ctx, tx, actor, &allowed)
 	})
 	if errors.Is(err, ErrSSODenied) {
 		return true, false, nil
@@ -122,6 +111,46 @@ func (s *Service) SSOControlAuthority(ctx context.Context, actor authn.Identity)
 		return true, false, err
 	}
 	return true, allowed, nil
+}
+
+// SSOControlAuthorityInTransaction verifies the persisted local authority
+// predicate inside an already-open writer transaction so shared host controls
+// can authorize and commit atomically under the same auth mutation lock.
+func (s *Service) SSOControlAuthorityInTransaction(
+	ctx context.Context, tx *sqlx.Tx, actor authn.Identity,
+) (bool, bool, error) {
+	if s.SSOMode() != store.SSOModeActive {
+		return false, false, nil
+	}
+	if err := store.LockAuthMutation(ctx, tx); err != nil {
+		return true, false, err
+	}
+	allowed := false
+	err := s.checkActiveSSOControlAuthority(ctx, tx, actor, &allowed)
+	if errors.Is(err, ErrSSODenied) {
+		return true, false, nil
+	}
+	if err != nil {
+		return true, false, err
+	}
+	return true, allowed, nil
+}
+
+func (s *Service) checkActiveSSOControlAuthority(
+	ctx context.Context, tx *sqlx.Tx, actor authn.Identity, allowed *bool,
+) error {
+	var mode store.SSOMode
+	if err := tx.GetContext(ctx, &mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
+		return err
+	}
+	if mode != store.SSOModeActive {
+		return ErrSSODenied
+	}
+	if err := s.checkSSOControlAuthority(ctx, tx, actor, "", false); err != nil {
+		return err
+	}
+	*allowed = true
+	return nil
 }
 
 // UpdateSSOPolicy changes the admission policy under the local authority

@@ -102,7 +102,7 @@ func inspectOfflineRecoveryTarget(
 		return nil, ErrOfflineRecoveryDenied
 	}
 	account, err := getOfflineRecoveryAccount(ctx, tx, userID, lockUser)
-	if err != nil || !offlineRecoveryAccountEligible(account) {
+	if err != nil || !offlineRecoveryAccountEligible(account, organizationsEnabled) {
 		return nil, ErrOfflineRecoveryDenied
 	}
 	if organizationsEnabled && validateOfflineRecoveryHomeTenant(ctx, tx, account) != nil {
@@ -122,8 +122,14 @@ func inspectOfflineRecoveryTarget(
 	return &offlineRecoveryCandidate{identity: identity}, nil
 }
 
-func offlineRecoveryAccountEligible(account *offlineRecoveryAccount) bool {
-	return account != nil && account.Status == usermodels.StatusActive && account.Role == usermodels.RoleAdmin
+func offlineRecoveryAccountEligible(account *offlineRecoveryAccount, organizationsEnabled bool) bool {
+	if account == nil || account.Status != usermodels.StatusActive {
+		return false
+	}
+	if organizationsEnabled {
+		return account.IsOperator && account.OrgID != ""
+	}
+	return account.Role == usermodels.RoleAdmin
 }
 
 func validateOfflineRecoveryHomeTenant(ctx context.Context, tx *sqlx.Tx, account *offlineRecoveryAccount) error {
@@ -210,22 +216,24 @@ func requireLocalRecoveryAuthorityInBinding(
 ) error {
 	query := `SELECT EXISTS (
 		SELECT 1 FROM users u JOIN auth_identities i ON i.user_id = u.id AND i.provider = ?
-		WHERE u.role = ? AND u.status = ? AND i.password_hash <> ''
+		WHERE u.status = ? AND i.password_hash <> ''
 		AND NOT EXISTS (SELECT 1 FROM auth_sso_links l WHERE l.user_id = u.id)`
-	args := []any{store.ProviderLocal, usermodels.RoleAdmin, usermodels.StatusActive}
-	if organizationsEnabled {
-		if binding.ScopeKind == ssoScopeInstance {
-			query += ` AND u.is_operator <> 0 AND EXISTS (
-				SELECT 1 FROM orgs home WHERE home.id = u.org_id AND home.is_default <> 0 AND home.status = 'active'
-			)`
-		} else {
-			query += ` AND u.org_id = ? AND EXISTS (
-				SELECT 1 FROM orgs bound WHERE bound.id = u.org_id AND bound.status = 'active'
-			)`
-			args = append(args, binding.OrgID)
-		}
-	} else if binding.ScopeKind != ssoScopeInstance {
+	args := []any{store.ProviderLocal, usermodels.StatusActive}
+	switch {
+	case organizationsEnabled && binding.ScopeKind == ssoScopeInstance:
+		query += ` AND u.is_operator <> 0 AND EXISTS (
+			SELECT 1 FROM orgs home WHERE home.id = u.org_id AND home.is_default <> 0 AND home.status = 'active'
+		)`
+	case organizationsEnabled:
+		query += ` AND u.role = ? AND u.org_id = ? AND EXISTS (
+			SELECT 1 FROM orgs bound WHERE bound.id = u.org_id AND bound.status = 'active'
+		)`
+		args = append(args, usermodels.RoleAdmin, binding.OrgID)
+	case binding.ScopeKind != ssoScopeInstance:
 		return ErrOfflineRecoveryDenied
+	default:
+		query += ` AND u.role = ?`
+		args = append(args, usermodels.RoleAdmin)
 	}
 	query += `)`
 	var exists bool

@@ -197,6 +197,15 @@ func (s *Store) DeleteSession(ctx context.Context, id, userID string) error {
 	return err
 }
 
+// DeleteUnboundSessionByTokenHash deletes a pre-active generation-0 session
+// matching tokenHash without affecting generation-bound sessions.
+func (s *Store) DeleteUnboundSessionByTokenHash(ctx context.Context, tokenHash string) error {
+	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+		DELETE FROM auth_sessions WHERE token_sha256 = ? AND sso_generation = 0
+	`), tokenHash)
+	return err
+}
+
 // DeleteSessionsByUser removes all sessions for a user, optionally keeping one
 // (used by change-password to preserve the current session).
 func (s *Store) DeleteSessionsByUser(ctx context.Context, userID, keepSessionID string) error {

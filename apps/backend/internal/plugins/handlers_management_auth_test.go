@@ -106,6 +106,48 @@ func TestPluginManagementUsesIndependentSSOAuthority(t *testing.T) {
 	}
 }
 
+func TestUpdateConfigRechecksSSOAuthorityUnderPluginLock(t *testing.T) {
+	svc, _, _ := newTestService(t)
+	installTestPlugin(t, svc, "kandev-plugin-slack")
+	beforeRecord, err := svc.Get("kandev-plugin-slack")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	checks := 0
+	svc.SetSSOControlGuard(func(_ context.Context, _ authn.Identity) (bool, bool, error) {
+		checks++
+		// First check is requireNativeAdmin middleware; second check runs under
+		// UpdateConfig's plugin locks after simulated concurrent revocation.
+		return true, checks == 1, nil
+	})
+	operator := authn.Identity{
+		UserID: "operator", Role: authn.RoleMember, Instance: true, OrgID: "home-org",
+		SessionID: "local-operator", CredentialProvenance: "local_password",
+	}
+	router := registerPluginRoutesWithIdentity(t, svc, operator)
+	rec := doRequest(router, http.MethodPatch, "/api/plugins/kandev-plugin-slack", `{"config":{"default_channel":"#revoked"}}`, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("revoked UpdateConfig status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	if checks != 2 {
+		t.Fatalf("SSO authority guard checks = %d, want 2 (middleware + under lock)", checks)
+	}
+	afterRecord, err := svc.Get("kandev-plugin-slack")
+	if err != nil {
+		t.Fatalf("Get after denial: %v", err)
+	}
+	if afterRecord.AgentToolPolicyVersion != beforeRecord.AgentToolPolicyVersion {
+		t.Fatalf("denied UpdateConfig rotated policy version %q -> %q", beforeRecord.AgentToolPolicyVersion, afterRecord.AgentToolPolicyVersion)
+	}
+	cfg, err := svc.GetMaskedConfig("kandev-plugin-slack")
+	if err != nil {
+		t.Fatalf("GetMaskedConfig: %v", err)
+	}
+	if len(cfg) != 0 {
+		t.Fatalf("denied UpdateConfig persisted config: %v", cfg)
+	}
+}
+
 func TestUpdateConfigHandlerRejectsMemberBeforePersistenceOrRestart(t *testing.T) {
 	svc, _, runtime := newTestService(t)
 	router := registerMemberPluginRoutes(t, svc)

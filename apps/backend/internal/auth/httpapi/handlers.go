@@ -122,9 +122,15 @@ func (h *Handlers) login(c *gin.Context) {
 		h.writeAuthError(c, err)
 		return
 	}
-	cookieName := h.svc.CookieNameForRequest(c.Request)
+	baseName := h.svc.CookieNameForRequest(c.Request)
+	cookieName := baseName
 	if h.svc.SSOMode() == store.SSOModeActive {
 		cookieName = h.svc.SessionCookieNameForGeneration(c.Request, generation)
+		if baseToken, err := c.Cookie(baseName); err == nil && baseToken != "" {
+			_ = h.svc.RevokeLegacySessionToken(c.Request.Context(), baseToken)
+			clearSessionCookie(c, baseName)
+		}
+		clearSupersededGenerationCookies(c, baseName, generation)
 		setSSOBrowserCookie(c, browserCookieName, browserSecret, h.svc.SessionTTL())
 	}
 	setSessionCookie(c, cookieName, token, h.svc.SessionTTL())
@@ -139,26 +145,37 @@ func (h *Handlers) logout(c *gin.Context) {
 	identity, ok := authn.FromGin(c)
 	browserCookieName := h.svc.SSOBrowserCookieNameForRequest(c.Request)
 	browserSecret, _ := c.Cookie(browserCookieName)
-	cookieName := h.svc.CookieNameForRequest(c.Request)
-	if h.svc.SSOMode() == store.SSOModeActive && browserSecret != "" {
+	baseName := h.svc.CookieNameForRequest(c.Request)
+	cookieName := baseName
+	active := h.svc.SSOMode() == store.SSOModeActive
+	if active && browserSecret != "" {
 		if generationName, err := h.svc.SessionCookieNameForBrowser(c.Request.Context(), c.Request, browserSecret); err == nil {
 			cookieName = generationName
 		}
 	}
-	if ok && identity.SessionID != "" {
+	if (ok && identity.SessionID != "") || (active && browserSecret != "") {
 		if err := h.svc.LogoutWithBrowser(c.Request.Context(), identity.SessionID, identity.UserID, browserSecret); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "logout failed"})
 			return
 		}
 	}
-	// Clear only the effective (port-scoped) name. The unprefixed base name is
-	// deliberately left alone: on a host serving a default-port instance (or a
-	// not-yet-upgraded one), it is that instance's LIVE session cookie, not an
-	// inert legacy jar — expiring it would log the other instance out (see
-	// docs/specs/auth/requirements/fix-multi-instance-cookie-isolation.md: the upgraded
-	// instance does not proactively delete the legacy cookie).
+	if active && cookieName != baseName {
+		if baseToken, err := c.Cookie(baseName); err == nil && baseToken != "" {
+			if err := h.svc.RevokeLegacySessionToken(c.Request.Context(), baseToken); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "logout failed"})
+				return
+			}
+		}
+	}
+	// Clear only this instance's effective (port-scoped) cookies. The unprefixed
+	// base name on a non-default port belongs to another instance and is never
+	// touched (see docs/specs/auth/requirements/fix-multi-instance-cookie-isolation.md).
 	clearSessionCookie(c, cookieName)
-	if h.svc.SSOMode() == store.SSOModeActive {
+	if active {
+		if cookieName != baseName {
+			clearSessionCookie(c, baseName)
+		}
+		clearRequestGenerationCookies(c, baseName, cookieName)
 		clearSSOBrowserCookie(c, browserCookieName)
 	}
 	c.Status(http.StatusNoContent)

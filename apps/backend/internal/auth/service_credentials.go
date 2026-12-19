@@ -105,9 +105,14 @@ func (s *Service) Logout(ctx context.Context, sessionID, userID string) error {
 }
 
 // LogoutWithBrowser advances the active-mode browser generation and deletes
-// the current session in one serialized transaction.
+// the current session in one serialized transaction. Even when sessionID is
+// empty (for example, an unauthenticated browser logging out while an SSO
+// callback is in flight), a valid browser secret still advances the generation.
 func (s *Service) LogoutWithBrowser(ctx context.Context, sessionID, userID, browserSecret string) error {
-	if s.SSOMode() != store.SSOModeActive || sessionID == "" || !validSSOBrowserSecret(browserSecret) {
+	if s.SSOMode() != store.SSOModeActive || !validSSOBrowserSecret(browserSecret) {
+		if sessionID == "" {
+			return nil
+		}
 		return s.Logout(ctx, sessionID, userID)
 	}
 	browserHash := HashToken(browserSecret)
@@ -115,9 +120,22 @@ func (s *Service) LogoutWithBrowser(ctx context.Context, sessionID, userID, brow
 		if _, err := store.AdvanceSSOBrowserGeneration(ctx, tx, browserHash, "", time.Now().UTC()); err != nil {
 			return err
 		}
+		if sessionID == "" {
+			return nil
+		}
 		_, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sessions WHERE id = ? AND user_id = ?`), sessionID, userID)
 		return err
 	})
+}
+
+// RevokeLegacySessionToken deletes an unbound generation-0 session matching
+// rawToken so a superseded pre-active cookie cannot resurface after an
+// active-mode login or logout.
+func (s *Service) RevokeLegacySessionToken(ctx context.Context, rawToken string) error {
+	if rawToken == "" {
+		return nil
+	}
+	return s.store.DeleteUnboundSessionByTokenHash(ctx, HashToken(rawToken))
 }
 
 // ChangePassword verifies the current password, stores the new hash, and

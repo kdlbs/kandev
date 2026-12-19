@@ -437,7 +437,7 @@ func verifyPostgresNoPeers(ctx context.Context, conn *sqlx.Conn, info postgresRe
 	if err := conn.GetContext(ctx, &prepared, `SELECT COUNT(*) FROM pg_catalog.pg_prepared_xacts WHERE database = $1`, info.Database); err != nil || prepared != 0 {
 		return errors.New("target database has prepared transactions")
 	}
-	if err := conn.GetContext(ctx, &subscriptions, `SELECT COUNT(*) FROM pg_catalog.pg_subscription WHERE subenabled`); err != nil || subscriptions != 0 {
+	if err := conn.GetContext(ctx, &subscriptions, `SELECT COUNT(*) FROM pg_catalog.pg_subscription WHERE subdbid = $1 AND subenabled`, info.DatabaseOID); err != nil || subscriptions != 0 {
 		return errors.New("target database has enabled logical subscriptions")
 	}
 	return nil
@@ -590,7 +590,7 @@ func verifyPostgresNoPeersInTransaction(ctx context.Context, tx *sqlx.Tx, info p
 	if err := tx.GetContext(ctx, &prepared, `SELECT COUNT(*) FROM pg_catalog.pg_prepared_xacts WHERE database = $1`, info.Database); err != nil || prepared != 0 {
 		return errors.New("prepared target transaction is still present")
 	}
-	if err := tx.GetContext(ctx, &subscriptions, `SELECT COUNT(*) FROM pg_catalog.pg_subscription WHERE subenabled`); err != nil || subscriptions != 0 {
+	if err := tx.GetContext(ctx, &subscriptions, `SELECT COUNT(*) FROM pg_catalog.pg_subscription WHERE subdbid = $1 AND subenabled`, info.DatabaseOID); err != nil || subscriptions != 0 {
 		return errors.New("logical subscription can write to the target")
 	}
 	return nil

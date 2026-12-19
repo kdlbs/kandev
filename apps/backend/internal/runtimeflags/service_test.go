@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
 )
@@ -108,6 +110,43 @@ func TestServiceSetOverrideRequiresLocalSSOAuthorityForAuthBoundaries(t *testing
 	}
 	if !store.values["features.auth"] || store.values["features.multiTenancy"] {
 		t.Fatalf("denied auth-boundary override changed persisted state: %v", store.values)
+	}
+}
+
+func TestServiceSetOverrideUsesTransactionalSSOControlGuard(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	if err := store.SetOverride(ctx, "features.auth", true); err != nil {
+		t.Fatalf("seed features.auth: %v", err)
+	}
+	svc := NewService(store, Options{})
+	nonTxCalls := 0
+	svc.SetSSOControlGuard(func(context.Context, authn.Identity) (bool, bool, error) {
+		nonTxCalls++
+		return true, true, nil
+	})
+	txCalls := 0
+	svc.SetSSOControlTxGuard(func(_ context.Context, tx *sqlx.Tx, _ authn.Identity) (bool, bool, error) {
+		if tx == nil {
+			t.Fatal("expected active writer transaction in SSO control tx guard")
+		}
+		txCalls++
+		return true, false, nil
+	})
+	authCtx := authn.WithIdentity(ctx, authn.Identity{UserID: "operator-1", Role: authn.RoleAdmin})
+	disable := false
+	if _, _, err := svc.SetOverride(authCtx, "features.auth", &disable); !errors.Is(err, ErrSSOControlDenied) {
+		t.Fatalf("SetOverride with denied tx guard = %v, want ErrSSOControlDenied", err)
+	}
+	if txCalls != 1 || nonTxCalls != 0 {
+		t.Fatalf("guard calls tx=%d nonTx=%d, want 1/0", txCalls, nonTxCalls)
+	}
+	overrides, err := store.ListOverrides(ctx)
+	if err != nil {
+		t.Fatalf("ListOverrides: %v", err)
+	}
+	if !overrides["features.auth"] {
+		t.Fatalf("denied transactional override changed features.auth: %v", overrides)
 	}
 }
 

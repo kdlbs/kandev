@@ -434,6 +434,14 @@ func (c *Controller) setAllowInsecureHTTP(ctx *gin.Context) {
 // writeLookupError maps common Service errors to HTTP status codes shared
 // by most management handlers.
 func (c *Controller) writeLookupError(ctx *gin.Context, err error) {
+	if errors.Is(err, ErrSSOControlDenied) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+	if errors.Is(err, ErrSSOControlUnavailable) {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "authentication temporarily unavailable"})
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return

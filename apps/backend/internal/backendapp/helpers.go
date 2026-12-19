@@ -2402,6 +2402,7 @@ func registerSecondaryRoutes(
 	if p.runtimeFlagsSvc != nil {
 		if p.authSvc != nil {
 			p.runtimeFlagsSvc.SetSSOControlGuard(p.authSvc.SSOControlAuthority)
+			p.runtimeFlagsSvc.SetSSOControlTxGuard(p.authSvc.SSOControlAuthorityInTransaction)
 		}
 		runtimeflags.RegisterRoutes(p.router, p.runtimeFlagsSvc)
 	}
@@ -2656,7 +2657,7 @@ func registerRetentionRoutes(p routeParams) {
 		return
 	}
 	read := p.router.Group("/api/v1/system")
-	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
+	admin := read.Group("", authn.RequireAdmin())
 	retention.RegisterRoutes(read, admin, p.services.Retention.Handler)
 }
 

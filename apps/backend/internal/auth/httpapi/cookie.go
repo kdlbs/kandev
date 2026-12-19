@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,52 @@ func setSSOBrowserCookie(c *gin.Context, name, token string, ttl time.Duration) 
 func clearSSOBrowserCookie(c *gin.Context, name string) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(name, "", -1, "/", "", requestIsTLS(c), true)
+}
+
+// clearSupersededGenerationCookies expires older generation cookies
+// (<baseName>_g<M> with 0 <= M < keepGeneration) present on the request without
+// touching newer generations or other instances' cookie names.
+func clearSupersededGenerationCookies(c *gin.Context, baseName string, keepGeneration int64) {
+	prefix := baseName + "_g"
+	seen := make(map[string]struct{})
+	for _, cookie := range c.Request.Cookies() {
+		if !strings.HasPrefix(cookie.Name, prefix) {
+			continue
+		}
+		if _, done := seen[cookie.Name]; done {
+			continue
+		}
+		gen, err := strconv.ParseInt(strings.TrimPrefix(cookie.Name, prefix), 10, 64)
+		if err != nil || gen < 0 || gen >= keepGeneration {
+			continue
+		}
+		seen[cookie.Name] = struct{}{}
+		clearSessionCookie(c, cookie.Name)
+	}
+}
+
+// clearRequestGenerationCookies expires every generation cookie (<baseName>_g<M>)
+// carried on the request (skipping excludeName when already cleared).
+func clearRequestGenerationCookies(c *gin.Context, baseName, excludeName string) {
+	prefix := baseName + "_g"
+	seen := make(map[string]struct{})
+	if excludeName != "" {
+		seen[excludeName] = struct{}{}
+	}
+	for _, cookie := range c.Request.Cookies() {
+		if !strings.HasPrefix(cookie.Name, prefix) {
+			continue
+		}
+		if _, done := seen[cookie.Name]; done {
+			continue
+		}
+		gen, err := strconv.ParseInt(strings.TrimPrefix(cookie.Name, prefix), 10, 64)
+		if err != nil || gen < 0 {
+			continue
+		}
+		seen[cookie.Name] = struct{}{}
+		clearSessionCookie(c, cookie.Name)
+	}
 }
 
 func requestIsTLS(c *gin.Context) bool {

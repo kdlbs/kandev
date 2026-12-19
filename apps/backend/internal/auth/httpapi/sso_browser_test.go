@@ -103,6 +103,142 @@ func TestSSOBrowserRoutesPreserveAttemptAndCookieOwnership(t *testing.T) {
 	assertSSOAttemptStatus(t, db, state, "consumed")
 }
 
+func TestActiveModeLoginAndLogoutRetireBaseAndSupersededGenerationCookies(t *testing.T) {
+	router, db, adapter := newSSOBrowserFixture(t, browserAssertions())
+	api := &apiClient{t: t, router: router}
+	// Setup runs before active-mode logins and issues the base session cookie
+	// (generation 0), mirroring a browser carrying a pre-active session cookie.
+	setupRes := api.do(http.MethodPost, "/api/v1/auth/setup", map[string]string{
+		"email": "admin@x.dev", "password": "password123", "display_name": "Admin",
+	})
+	if setupRes.Code != http.StatusOK {
+		t.Fatalf("setup = %d body=%s", setupRes.Code, setupRes.Body.String())
+	}
+	baseCookie := cookieNamed(t, setupRes, "kandev_session")
+	if baseCookie.Value == "" {
+		t.Fatal("setup did not issue base session cookie")
+	}
+
+	server := newSSOBrowserTLSServer(t, router, nil)
+	client := newSSOBrowserClient(server)
+
+	// Active-mode local login with the pre-existing base cookie must revoke and
+	// clear the base cookie while issuing generation 1.
+	loginReq1 := newSSOBrowserRequest(t, server.URL, http.MethodPost, "https://kandev.example/api/v1/auth/login",
+		[]*http.Cookie{baseCookie}, map[string]string{"Content-Type": "application/json"})
+	loginReq1.Body = io.NopCloser(strings.NewReader(`{"email":"admin@x.dev","password":"password123"}`))
+	loginResp1, err := client.Do(loginReq1)
+	if err != nil {
+		t.Fatalf("first active login: %v", err)
+	}
+	loginRec1 := responseRecorder(t, loginResp1)
+	_ = loginResp1.Body.Close()
+	if loginRec1.Code != http.StatusOK {
+		t.Fatalf("first active login = %d body=%s", loginRec1.Code, loginRec1.Body.String())
+	}
+	browserCookie := cookieNamed(t, loginRec1, "kandev_sso_browser")
+	gen1Cookie := cookieNamed(t, loginRec1, "kandev_session_g1")
+	clearedBase := cookieNamed(t, loginRec1, "kandev_session")
+	if clearedBase.MaxAge >= 0 || clearedBase.Value != "" {
+		t.Fatalf("base cookie not cleared on active login: %+v", clearedBase)
+	}
+
+	// Second active-mode login carrying g1 must clear superseded g1 and issue g2.
+	loginReq2 := newSSOBrowserRequest(t, server.URL, http.MethodPost, "https://kandev.example/api/v1/auth/login",
+		[]*http.Cookie{browserCookie, gen1Cookie}, map[string]string{"Content-Type": "application/json"})
+	loginReq2.Body = io.NopCloser(strings.NewReader(`{"email":"admin@x.dev","password":"password123"}`))
+	loginResp2, err := client.Do(loginReq2)
+	if err != nil {
+		t.Fatalf("second active login: %v", err)
+	}
+	loginRec2 := responseRecorder(t, loginResp2)
+	_ = loginResp2.Body.Close()
+	if loginRec2.Code != http.StatusOK {
+		t.Fatalf("second active login = %d body=%s", loginRec2.Code, loginRec2.Body.String())
+	}
+	gen2Cookie := cookieNamed(t, loginRec2, "kandev_session_g2")
+	clearedGen1 := cookieNamed(t, loginRec2, "kandev_session_g1")
+	if clearedGen1.MaxAge >= 0 || clearedGen1.Value != "" {
+		t.Fatalf("superseded generation cookie not cleared on relogin: %+v", clearedGen1)
+	}
+
+	// Logout carrying g2 + stale base cookie must clear g2, base, and browser
+	// cookies, and retrying /me with the old base cookie must not re-authenticate.
+	logoutRec := browserRequest(t, client, server.URL, http.MethodPost, "https://kandev.example/api/v1/auth/logout",
+		[]*http.Cookie{browserCookie, gen2Cookie, baseCookie}, nil)
+	if logoutRec.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d body=%s", logoutRec.Code, logoutRec.Body.String())
+	}
+	for _, name := range []string{"kandev_session", "kandev_session_g2", "kandev_sso_browser"} {
+		cleared := cookieNamed(t, logoutRec, name)
+		if cleared.MaxAge >= 0 || cleared.Value != "" {
+			t.Fatalf("cookie %s not cleared on logout: %+v", name, cleared)
+		}
+	}
+	meAfterLogout := browserRequest(t, client, server.URL, http.MethodGet, "https://kandev.example/api/v1/auth/me",
+		[]*http.Cookie{baseCookie}, nil)
+	var state struct {
+		Authenticated bool `json:"authenticated"`
+	}
+	if err := json.Unmarshal(meAfterLogout.Body.Bytes(), &state); err != nil {
+		t.Fatalf("decode /me: %v", err)
+	}
+	if state.Authenticated {
+		t.Fatal("stale base session cookie re-authenticated after active-mode logout")
+	}
+
+	// Logout when authenticated without a browser session ID (for example via
+	// PAT, leaving identity.SessionID == "") while an SSO attempt is in flight
+	// must still advance the browser generation so the stale callback fails.
+	reloginReq := newSSOBrowserRequest(t, server.URL, http.MethodPost, "https://kandev.example/api/v1/auth/login",
+		nil, map[string]string{"Content-Type": "application/json"})
+	reloginReq.Body = io.NopCloser(strings.NewReader(`{"email":"admin@x.dev","password":"password123"}`))
+	reloginResp, err := client.Do(reloginReq)
+	if err != nil {
+		t.Fatalf("relogin for PAT mint: %v", err)
+	}
+	reloginRec := responseRecorder(t, reloginResp)
+	_ = reloginResp.Body.Close()
+	patBrowser := cookieNamed(t, reloginRec, "kandev_sso_browser")
+	patSession := cookieNamed(t, reloginRec, "kandev_session_g1")
+	mintReq := newSSOBrowserRequest(t, server.URL, http.MethodPost, "https://kandev.example/api/v1/auth/tokens",
+		[]*http.Cookie{patBrowser, patSession}, map[string]string{"Content-Type": "application/json"})
+	mintReq.Body = io.NopCloser(strings.NewReader(`{"name":"logout-test"}`))
+	mintResp, err := client.Do(mintReq)
+	if err != nil {
+		t.Fatalf("mint PAT: %v", err)
+	}
+	mintRec := responseRecorder(t, mintResp)
+	_ = mintResp.Body.Close()
+	if mintRec.Code != http.StatusCreated {
+		t.Fatalf("mint PAT = %d body=%s", mintRec.Code, mintRec.Body.String())
+	}
+	var minted struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(mintRec.Body.Bytes(), &minted); err != nil || minted.Token == "" {
+		t.Fatalf("decode PAT: %v body=%s", err, mintRec.Body.String())
+	}
+	anonStart := browserRequest(t, client, server.URL, http.MethodGet, ssoStartPath(), nil, sameOriginNavigationHeaders())
+	if anonStart.Code != http.StatusFound {
+		t.Fatalf("anonymous SSO start = %d", anonStart.Code)
+	}
+	anonBrowser := cookieNamed(t, anonStart, "kandev_sso_browser")
+	anonState := adapter.states[len(adapter.states)-1]
+	patLogout := browserRequest(t, client, server.URL, http.MethodPost, "https://kandev.example/api/v1/auth/logout",
+		[]*http.Cookie{anonBrowser}, map[string]string{"Authorization": "Bearer " + minted.Token})
+	if patLogout.Code != http.StatusNoContent {
+		t.Fatalf("PAT logout without session ID = %d", patLogout.Code)
+	}
+	assertBrowserGeneration(t, db, anonBrowser, 1)
+	staleCallback := browserRequest(t, client, server.URL, http.MethodGet, callbackPath("https://kandev.example", anonState, "first"),
+		[]*http.Cookie{anonBrowser}, nil)
+	if staleCallback.Code != http.StatusBadRequest {
+		t.Fatalf("callback after sessionless logout = %d, want 400", staleCallback.Code)
+	}
+	assertNoSessionCookie(t, staleCallback)
+}
+
 func TestSSOBrowserCallbackDeliveryUsesNewestGeneration(t *testing.T) {
 	router, db, adapter := newSSOBrowserFixture(t, browserAssertions())
 	setupOn(t, &apiClient{t: t, router: router}, "kandev.example")

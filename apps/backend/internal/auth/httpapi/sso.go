@@ -118,6 +118,12 @@ func (h *Handlers) ssoCallback(c *gin.Context) {
 		return
 	}
 	if !result.Connected {
+		baseName := h.svc.CookieNameForRequest(c.Request)
+		if baseToken, err := c.Cookie(baseName); err == nil && baseToken != "" {
+			_ = h.svc.RevokeLegacySessionToken(c.Request.Context(), baseToken)
+			clearSessionCookie(c, baseName)
+		}
+		clearSupersededGenerationCookies(c, baseName, result.SessionGeneration)
 		name := h.svc.SessionCookieNameForGeneration(c.Request, result.SessionGeneration)
 		setSessionCookie(c, name, result.SessionToken, h.svc.SessionTTL())
 	}

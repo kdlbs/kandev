@@ -323,6 +323,70 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 	}
 }
 
+func TestOfflineRecoveryAllowsTenancyLocalOperatorMember(t *testing.T) {
+	f := newServiceFixture(t, true)
+	ctx := context.Background()
+	setupEnabled(t, f)
+	seedOfflineRecoveryFeatures(t, f, true, true)
+	orgs := newOfflineRecoveryOrganizationStore(t, f)
+	home := createOfflineRecoveryOrganization(t, ctx, orgs, "Home", "home", true)
+	operatorMember, err := f.svc.AdminCreateUser(ctx, "op-member@x.dev", "operatorpass1", "Operator Member", usermodels.RoleMember)
+	if err != nil {
+		t.Fatalf("create operator member: %v", err)
+	}
+	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE users SET org_id = ?, is_operator = 1 WHERE id = ?`), home.ID, operatorMember.ID); err != nil {
+		t.Fatalf("promote home operator member: %v", err)
+	}
+	nonOperatorMember, err := f.svc.AdminCreateUser(ctx, "plain-member@x.dev", "memberpass123", "Plain Member", usermodels.RoleMember)
+	if err != nil {
+		t.Fatalf("create plain member: %v", err)
+	}
+	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE users SET org_id = ? WHERE id = ?`), home.ID, nonOperatorMember.ID); err != nil {
+		t.Fatalf("assign plain member org: %v", err)
+	}
+	// Remove the initial admin's operator flag so the local member-role operator
+	// is the sole instance-scope recovery authority in the active default org.
+	if _, err := f.authDB.ExecContext(ctx, `UPDATE users SET is_operator = 0 WHERE email = 'admin@x.dev'`); err != nil {
+		t.Fatalf("clear admin operator flag: %v", err)
+	}
+	seedSSOV2TestBinding(t, f, "binding-op-member", ssoScopeInstance, "", []string{"example.com"})
+	if _, err := f.authDB.ExecContext(ctx, `UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
+		t.Fatalf("activate sso mode: %v", err)
+	}
+	passwordHash, err := HashPassword("recovered-op-password")
+	if err != nil {
+		t.Fatalf("hash recovery password: %v", err)
+	}
+	tx, err := f.authDB.BeginTxx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin denied preflight tx: %v", err)
+	}
+	if err := ValidateOfflineRecoveryTargetInTransaction(ctx, tx, nonOperatorMember.ID, OfflineRecoveryFeatures{AuthValue: true, OrganizationsValue: true}); !errors.Is(err, ErrOfflineRecoveryDenied) {
+		_ = tx.Rollback()
+		t.Fatalf("non-operator member preflight = %v, want ErrOfflineRecoveryDenied", err)
+	}
+	_ = tx.Rollback()
+
+	tx, err = f.authDB.BeginTxx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin recovery tx: %v", err)
+	}
+	err = ResetLocalAccountCredentialInTransaction(ctx, tx, operatorMember.ID, passwordHash, "recovery-op-member", OfflineRecoveryFeatures{
+		AuthValue: true, OrganizationsValue: true,
+	})
+	if err == nil {
+		err = tx.Commit()
+	} else {
+		_ = tx.Rollback()
+	}
+	if err != nil {
+		t.Fatalf("reset member-role home operator credential: %v", err)
+	}
+	if _, token, err := f.svc.Login(ctx, operatorMember.Email, "recovered-op-password", "test", "127.0.0.1"); err != nil || token == "" {
+		t.Fatalf("login with recovered operator password token=%q err=%v", token, err)
+	}
+}
+
 func newOfflineRecoveryOrganizationStore(t *testing.T, f *serviceFixture) *org.Store {
 	t.Helper()
 	store, err := org.NewStore(db.NewPool(f.authDB, f.authDB))
