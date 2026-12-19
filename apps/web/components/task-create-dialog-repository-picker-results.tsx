@@ -82,6 +82,7 @@ function LocalChoiceButton({
       disabled={disabled}
       onClick={() => onSelect(selectedChoice)}
       data-testid="task-repository-local-option"
+      data-repository-id={choice.choice.repositoryId}
       className={cn(
         "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8",
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",

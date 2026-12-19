@@ -1536,6 +1536,7 @@ export class ApiClient {
       show_todo_list_panel?: boolean;
       show_todo_list_panel_only_when_not_empty?: boolean;
       agent_generated_task_titles?: boolean;
+      quick_chat_last_used_by_workspace?: UserSettingsResponse["settings"]["quick_chat_last_used_by_workspace"];
       [key: string]: unknown;
     };
   }> {
@@ -1611,6 +1612,7 @@ export class ApiClient {
     tasks_list_sort?: string;
     tasks_list_group?: string;
     task_create_last_used?: TaskCreateLastUsedApi;
+    quick_chat_last_used_by_workspace?: UserSettingsResponse["settings"]["quick_chat_last_used_by_workspace"];
     kanban_hidden_step_ids?: Record<string, string[]>;
     workflow_ids_with_auto_hide_empty_steps?: string[];
     sidebar_task_color_automation?: SidebarTaskColorAutomation;
@@ -3290,6 +3292,7 @@ export class ApiClient {
       task_id: string;
       local_path: string;
       display_name: string;
+      workspace_relative_path?: string;
       position: number;
     }>;
   }> {

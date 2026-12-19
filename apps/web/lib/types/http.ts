@@ -800,6 +800,8 @@ export type TaskSession = ActiveSubagentCountFields & {
    */
   execution_runtime?: string | null;
   executor_id?: string;
+  executor_name?: string;
+  executor_profile_name?: string;
   environment_id?: string;
   /** Current backend agent process execution identity for this session. */
   agent_execution_id?: string;

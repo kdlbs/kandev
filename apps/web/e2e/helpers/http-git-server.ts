@@ -75,6 +75,11 @@ export async function startHTTPGitFixture(
     const fixtureOrigin = `http://${options.bridgeGateway ?? dockerBridgeGateway()}:${port}/`;
     const remoteURL = `https://gitlab.com/fixture/${name}.git`;
     execFileSync("git", ["remote", "set-url", "origin", remoteURL], { cwd: checkout });
+    execFileSync(
+      "git",
+      ["config", "--local", `url.${fixtureOrigin}.insteadOf`, "https://gitlab.com/"],
+      { cwd: checkout },
+    );
     const backendGitConfigPath = path.join(root, "fixture", `${name}.gitconfig`);
     const config = `[url "${fixtureOrigin}fixture/${name}.git"]\n\tinsteadOf = ${remoteURL}\n`;
     (options.writeBackendGitConfig ?? fs.writeFileSync)(backendGitConfigPath, config);

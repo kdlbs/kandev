@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { getQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import type { QuickChatOpeningPayload } from "@/lib/state/slices/ui/types";
+import { readOpeningMessageHandoff } from "./opening-message-handoff";
 
 const getCreation = vi.hoisted(() => vi.fn());
 const deleteTask = vi.hoisted(() => vi.fn());
@@ -279,13 +280,24 @@ it("accepts status with a stable uploaded attachment identity and clears only th
     "chat",
     "task-1",
   );
-  expect(appState.setQuickChatInitialPrompt).toHaveBeenCalledWith(
-    "session-1",
-    expect.objectContaining({
-      message: "Captured opening",
-      clientMessageId: STABLE_MESSAGE_ID,
+  expect(appState.setQuickChatInitialPrompt).not.toHaveBeenCalled();
+  expect(
+    readOpeningMessageHandoff({
+      userId: USER_ID,
+      workspaceId: WORKSPACE_ID,
+      sessionId: "session-1",
     }),
-  );
+  ).toMatchObject({
+    text: "Captured opening",
+    clientMessageId: STABLE_MESSAGE_ID,
+    attachments: [
+      {
+        attachment_id: "uploaded-attachment",
+        name: ATTACHMENT_FILE_NAME,
+        mime_type: ATTACHMENT_MIME_TYPE,
+      },
+    ],
+  });
   expect(result.current.setupDraft.draft).toMatchObject({ message: "", attachments: [] });
   expect(result.current.setupDraft.pendingCreation).toBeNull();
 });

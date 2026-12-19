@@ -422,7 +422,9 @@ export function useExecutorProfileOptions(
                 )}
               </span>
               {description && (
-                <span className="truncate text-xs text-muted-foreground">{description}</span>
+                <span className="break-words whitespace-normal text-xs text-muted-foreground">
+                  {description}
+                </span>
               )}
             </span>
           </span>

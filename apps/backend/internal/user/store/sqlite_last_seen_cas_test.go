@@ -381,6 +381,61 @@ func TestPostgresRepositoryTaskCreateLastUsedRoundTrip(t *testing.T) {
 	}
 }
 
+func TestPostgresRepositoryPreservesQuickChatLastUsedOnSettingsUpsert(t *testing.T) {
+	conn := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	repo, err := newSQLiteRepositoryWithDB(conn, conn)
+	if err != nil {
+		t.Fatalf("new postgres repo: %v", err)
+	}
+	ctx := context.Background()
+	settings, err := repo.GetUserSettings(ctx, DefaultUserID)
+	if err != nil {
+		t.Fatalf("get defaults: %v", err)
+	}
+	settings.QuickChatLastUsedByWorkspace = map[string]models.QuickChatLastUsed{
+		"workspace-1": {
+			AgentProfileID:    "agent-before",
+			ExecutorID:        "executor-before",
+			ExecutorProfileID: "profile-before",
+			WorkspaceSources:  []models.TaskCreateLastUsedSource{},
+		},
+	}
+	if _, err := repo.UpsertUserSettingsPreservingTaskCreateLastUsed(ctx, settings, nil, settings.Revision); err != nil {
+		t.Fatalf("seed remembered setup: %v", err)
+	}
+
+	want := models.QuickChatLastUsed{
+		AgentProfileID:    "agent-after",
+		ExecutorID:        "executor-after",
+		ExecutorProfileID: "profile-after",
+		WorkspaceSources: []models.TaskCreateLastUsedSource{{
+			Kind: "repository", RepositoryID: "repo-1", BaseBranch: "release",
+		}},
+	}
+	if _, changed, err := repo.UpdateQuickChatLastUsedByWorkspace(ctx, DefaultUserID, "workspace-1", want); err != nil || !changed {
+		t.Fatalf("update remembered setup: changed=%v err=%v", changed, err)
+	}
+
+	current, err := repo.GetUserSettings(ctx, DefaultUserID)
+	if err != nil {
+		t.Fatalf("read remembered setup: %v", err)
+	}
+	current.QuickChatLastUsedByWorkspace = map[string]models.QuickChatLastUsed{}
+	current.SidebarActiveViewID = "changed-view"
+	got, err := repo.UpsertUserSettingsPreservingTaskCreateLastUsed(ctx, current, nil, current.Revision)
+	if err != nil {
+		t.Fatalf("upsert unrelated settings: %v", err)
+	}
+	if got.SidebarActiveViewID != "changed-view" {
+		t.Fatalf("unrelated setting = %q, want changed-view", got.SidebarActiveViewID)
+	}
+	if remembered := got.QuickChatLastUsedByWorkspace["workspace-1"]; remembered.AgentProfileID != want.AgentProfileID ||
+		remembered.ExecutorID != want.ExecutorID || remembered.ExecutorProfileID != want.ExecutorProfileID ||
+		len(remembered.WorkspaceSources) != 1 || remembered.WorkspaceSources[0].BaseBranch != "release" {
+		t.Fatalf("settings upsert lost Quick Chat setup: %+v", remembered)
+	}
+}
+
 // TestSQLiteRepositoryUpsertSettingsPreservesCurrentTaskCreateLastUsed is the
 // migrated stale-blob merge test: the caller re-reads the current revision
 // before its unrelated write so the task_create_last_used merge survives.

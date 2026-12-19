@@ -2854,6 +2854,7 @@ type httpStartQuickChatRequest struct {
 	Title             string                         `json:"title,omitempty"`
 	RepositoryID      string                         `json:"repository_id,omitempty"`
 	Repositories      []httpQuickChatRepositoryInput `json:"repositories,omitempty"`
+	WorkspaceSources  *[]json.RawMessage             `json:"workspace_sources,omitempty"`
 	AgentProfileID    string                         `json:"agent_profile_id,omitempty"`
 	ExecutorID        string                         `json:"executor_id,omitempty"`
 	Prompt            string                         `json:"prompt,omitempty"`
@@ -2874,6 +2875,9 @@ type httpQuickChatRepositoryInput struct {
 func (body *httpStartQuickChatRequest) validateRepositories() error {
 	hasLegacyRepository := body.RepositoryID != "" || body.LocalPath != "" ||
 		body.RepositoryName != "" || body.DefaultBranch != "" || body.BaseBranch != ""
+	if body.WorkspaceSources != nil && (len(body.Repositories) > 0 || hasLegacyRepository) {
+		return errors.New("workspace_sources cannot be combined with legacy repository fields")
+	}
 	if len(body.Repositories) > 0 && hasLegacyRepository {
 		return errors.New("repositories cannot be combined with legacy repository fields")
 	}
@@ -2921,6 +2925,7 @@ type quickChatParams struct {
 	executorProfileID string
 	title             string
 	repos             []service.TaskRepositoryInput
+	sources           []service.WorkspaceSourceInput
 	metadata          map[string]interface{}
 }
 
@@ -2946,6 +2951,65 @@ func (body *httpStartQuickChatRequest) buildRepositories() []service.TaskReposit
 		DefaultBranch: body.DefaultBranch,
 		BaseBranch:    body.BaseBranch,
 	}}
+}
+
+func (body *httpStartQuickChatRequest) buildWorkspaceSources() ([]service.WorkspaceSourceInput, error) {
+	if body.WorkspaceSources != nil {
+		return parseHTTPWorkspaceSources(*body.WorkspaceSources)
+	}
+	repositories := body.buildRepositories()
+	sources := make([]service.WorkspaceSourceInput, 0, len(repositories))
+	for _, repository := range repositories {
+		sources = append(sources, service.WorkspaceSourceInput{
+			Kind:           service.WorkspaceSourceRepository,
+			RepositoryID:   repository.RepositoryID,
+			LocalPath:      repository.LocalPath,
+			GitHubURL:      repository.GitHubURL,
+			RemoteURL:      repository.RemoteURL,
+			Provider:       repository.Provider,
+			ProviderHost:   repository.ProviderHost,
+			ProviderScope:  repository.ProviderScope,
+			ProviderRepoID: repository.ProviderRepoID,
+			ProviderOwner:  repository.ProviderOwner,
+			ProviderName:   repository.ProviderName,
+			BaseBranch:     repository.BaseBranch,
+			CheckoutBranch: repository.CheckoutBranch,
+			BranchPolicyID: repository.BranchPolicyID,
+			PRNumber:       repository.PRNumber,
+			DisplayName:    repository.Name,
+		})
+	}
+	return sources, nil
+}
+
+func quickChatRepositoryInputs(sources []service.WorkspaceSourceInput) []service.TaskRepositoryInput {
+	repositories := make([]service.TaskRepositoryInput, 0, len(sources))
+	for _, source := range sources {
+		if source.Kind != service.WorkspaceSourceRepository {
+			continue
+		}
+		repositories = append(repositories, service.TaskRepositoryInput{
+			CheckoutOptions: source.CheckoutOptions,
+			RepositoryID:    source.RepositoryID,
+			BaseBranch:      source.BaseBranch,
+			CheckoutBranch:  source.CheckoutBranch,
+			BranchPolicyID:  source.BranchPolicyID,
+			PRNumber:        source.PRNumber,
+			LocalPath:       source.LocalPath,
+			GitHubURL:       source.GitHubURL,
+			RemoteURL:       source.RemoteURL,
+			Provider:        source.Provider,
+			ProviderHost:    source.ProviderHost,
+			ProviderScope:   source.ProviderScope,
+			ProviderRepoID:  source.ProviderRepoID,
+			ProviderOwner:   source.ProviderOwner,
+			ProviderName:    source.ProviderName,
+			CheckoutSource:  source.CheckoutSource,
+			ExpectedOrigin:  source.ExpectedOrigin,
+			Name:            source.DisplayName,
+		})
+	}
+	return repositories
 }
 
 // resolveParams resolves agent/executor IDs and builds metadata for quick chat.
@@ -2987,7 +3051,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	workspaceID := c.Param("id")
 	var body httpStartQuickChatRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		h.writeQuickChatCreationRejected(c, errors.New("invalid payload"))
 		return
 	}
 	externalID, task, releaseCreationLock, handled := h.existingQuickChatCreation(c, workspaceID, body)
@@ -2997,9 +3061,16 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	if handled {
 		return
 	}
+	var requestSources []service.WorkspaceSourceInput
 	if task == nil {
 		if err := body.validateRepositories(); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			h.writeQuickChatCreationRejected(c, err)
+			return
+		}
+		var err error
+		requestSources, err = body.buildWorkspaceSources()
+		if err != nil {
+			h.writeQuickChatCreationRejected(c, err)
 			return
 		}
 	} else {
@@ -3036,6 +3107,8 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			return
 		}
 		params = body.resolveParams(workspace)
+		params.sources = requestSources
+		params.repos = quickChatRepositoryInputs(requestSources)
 		if params.agentProfileID == "" {
 			h.logger.Error("no agent profile configured for quick chat", zap.String("workspace_id", workspaceID))
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
@@ -3055,12 +3128,20 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 
 	existingTask := task != nil
 	if task == nil {
+		var workspaceSources *[]service.WorkspaceSourceInput
+		var repositories []service.TaskRepositoryInput
+		if body.WorkspaceSources != nil {
+			workspaceSources = &params.sources
+		} else {
+			repositories = params.repos
+		}
 		result, createErr := h.service.CreateTask(ctx, &service.CreateTaskRequest{
 			WorkspaceID:             workspaceID,
 			Title:                   params.title,
 			Description:             body.Prompt,
 			AutoTitle:               body.AutoTitle,
-			Repositories:            params.repos,
+			Repositories:            repositories,
+			WorkspaceSources:        workspaceSources,
 			IsEphemeral:             true,
 			Metadata:                params.metadata,
 			ExternalID:              externalID,
@@ -3178,6 +3259,9 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	if !h.settleQuickChatCreation(c, task.ID, externalID, body.CreationID) {
 		return
 	}
+	if !existingTask && isQuickChatCreationTask(task) {
+		h.recordQuickChatLastUsed(ctx, workspaceID, params)
+	}
 	h.logger.Info("quick chat session created",
 		zap.String("task_id", task.ID),
 		zap.String("session_id", prepareResp.SessionID),
@@ -3204,6 +3288,13 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			quickChatInitialStart: true,
 		})
 	}
+}
+
+func (h *TaskHandlers) writeQuickChatCreationRejected(c *gin.Context, err error) {
+	c.JSON(http.StatusBadRequest, gin.H{
+		"error":      err.Error(),
+		"error_code": quickChatCreationRejectedCode,
+	})
 }
 
 func (h *TaskHandlers) respondQuickChatLaunchFailure(

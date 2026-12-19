@@ -2,6 +2,10 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Branch } from "@/lib/types/http";
 import type { TaskRepoRow } from "./task-create-dialog-types";
+import {
+  baseBranchOptionMatches,
+  buildBaseBranchOptions,
+} from "./task-create-dialog-repo-base-branch";
 
 const hostBranches: Branch[] = [{ name: "local-only", type: "local" }];
 
@@ -74,5 +78,26 @@ describe("useRepositoryBranchData remote-origin branches", () => {
     );
 
     expect(result.current.branches).toEqual(hostBranches);
+  });
+});
+
+describe("remote-origin base branch matching", () => {
+  it("keeps a saved main branch valid when origin inspection returns origin/main", () => {
+    const options = buildBaseBranchOptions({
+      branches: [{ name: "main", type: "remote", remote: "origin" }],
+      branchesLoaded: true,
+      savedBaseBranch: "main",
+      remoteOriginMode: true,
+      defaultBranch: "main",
+    });
+
+    expect(baseBranchOptionMatches("origin/main", "main", true)).toBe(true);
+    expect(options.some((option) => option.value === "main" && option.disabled)).toBe(false);
+    expect(options.some((option) => option.value === "origin/main")).toBe(true);
+  });
+
+  it("keeps local refs and other remote names distinct", () => {
+    expect(baseBranchOptionMatches("origin/main", "main")).toBe(false);
+    expect(baseBranchOptionMatches("upstream/main", "main", true)).toBe(false);
   });
 });

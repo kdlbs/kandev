@@ -1,11 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
-import { openQuickChatSetup, selectAgentIfNeeded } from "./quick-chat-helpers";
+import {
+  addQuickChatRepository,
+  openQuickChatSetup,
+  selectAgentIfNeeded,
+} from "./quick-chat-helpers";
 import {
   completeQuickChatOpening,
   expectContextRowSpacing,
   expectMixedContextRow,
+  openFailedQuickChatOpeningMessage,
   expectTouchTarget,
 } from "./quick-chat-opening-composer-helpers";
 
@@ -33,10 +38,66 @@ function findMaterializedAttachment(root: string, name: string): string | null {
 }
 
 test.describe("Quick Chat opening composer", () => {
+  test("restores an unadmitted opening message through Edit", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await testPage.setViewportSize({ width: 1440, height: 900 });
+    const prompt = "Restore this opening request after admission fails.";
+    const { dialog, taskId, sessionId } = await openFailedQuickChatOpeningMessage(
+      testPage,
+      apiClient,
+      seedData,
+      "Quick Chat failed opening message desktop",
+      prompt,
+    );
+    const pending = dialog.getByTestId("pending-opening-message");
+    await expect(pending).toContainText(prompt);
+    await expect(pending.getByRole("status")).toHaveText("The opening message wasn't delivered.");
+    const sessionCount = (await apiClient.listTaskSessions(taskId)).total;
+    await expect
+      .poll(async () => {
+        const { messages } = await apiClient.listSessionMessages(sessionId);
+        return messages.filter((message) => message.author_type === "user").length;
+      })
+      .toBe(0);
+    await prCapture.screenshot("opening-message-failed-edit-desktop", {
+      caption: "A failed opening request stays visible with an Edit action",
+    });
+
+    await pending.getByRole("button", { name: "Edit" }).click();
+    const composer = dialog.locator(".tiptap.ProseMirror:visible").last();
+    await expect(composer).toBeEditable();
+    await expect(composer).toHaveText(prompt);
+    await expect(dialog.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
+    await expect(dialog.getByTestId("submit-message-button")).toBeDisabled();
+    await expect(dialog.getByTestId("pending-opening-message")).toHaveCount(0);
+    await expect
+      .poll(async () => (await apiClient.listTaskSessions(taskId)).total)
+      .toBe(sessionCount);
+    await expect
+      .poll(async () => {
+        const { messages } = await apiClient.listSessionMessages(sessionId);
+        return messages.filter((message) => message.author_type === "user").length;
+      })
+      .toBe(0);
+    await prCapture.screenshot("failed-edit-restored-composer-desktop", {
+      caption: "Editing a failed opening request restores its text without resubmitting it",
+    });
+    await testInfo.attach("failed-edit-restored-composer-desktop", {
+      body: await testPage.screenshot(),
+      contentType: "image/png",
+    });
+  });
+
   test("starts the opening prompt from the centered desktop composer", async ({
     testPage,
     apiClient,
     backend,
+    seedData,
     prCapture,
   }, testInfo) => {
     await testPage.setViewportSize({ width: 1440, height: 900 });
@@ -49,15 +110,17 @@ test.describe("Quick Chat opening composer", () => {
     const composer = editor.locator("xpath=..");
 
     await expect(editor).toBeFocused();
-    await expect(composer.getByTestId("composer-context-row")).toHaveCount(0);
+    await expect(dialog.getByTestId("composer-context-row")).toBeHidden();
+    await expect(composer.getByTestId("repo-chip")).toHaveCount(0);
     await selectAgentIfNeeded(dialog, testPage);
     await expect(dialog.getByTestId("agent-profile-selector")).toContainText("Mock");
     await expect(dialog.getByTestId("add-repository")).toBeEnabled();
 
     const attach = dialog.getByRole("button", { name: "Attach files" });
     const addRepo = dialog.getByTestId("add-repository");
+    const environment = dialog.getByTestId("quick-chat-environment");
     const send = dialog.getByTestId("quick-chat-send");
-    const toolbarPadding = await send.locator("xpath=../..").evaluate((element) => {
+    const toolbarPadding = await send.locator("xpath=../../..").evaluate((element) => {
       const style = getComputedStyle(element);
       return { top: style.paddingTop, bottom: style.paddingBottom };
     });
@@ -66,19 +129,24 @@ test.describe("Quick Chat opening composer", () => {
     const bounds = await Promise.all([
       addRepo.boundingBox(),
       attach.boundingBox(),
+      environment.boundingBox(),
       send.boundingBox(),
     ]);
-    const [repoBounds, attachBounds, sendBounds] = bounds;
-    if (!repoBounds || !attachBounds || !sendBounds) throw new Error("toolbar bounds missing");
+    const [repoBounds, attachBounds, environmentBounds, sendBounds] = bounds;
+    if (!repoBounds || !attachBounds || !environmentBounds || !sendBounds) {
+      throw new Error("toolbar bounds missing");
+    }
+    for (const control of [repoBounds, attachBounds, environmentBounds]) {
+      expect(
+        Math.abs(control.y + control.height / 2 - sendBounds.y - sendBounds.height / 2),
+      ).toBeLessThanOrEqual(1);
+    }
     expect(repoBounds.x + repoBounds.width).toBeLessThanOrEqual(attachBounds.x);
+    expect(attachBounds.x + attachBounds.width).toBeLessThanOrEqual(environmentBounds.x);
     expect(
       Math.abs(attachBounds.y + attachBounds.height / 2 - sendBounds.y - sendBounds.height / 2),
     ).toBeLessThanOrEqual(1);
-    await addRepo.click();
-    const repositoryPicker = testPage.getByTestId("quick-chat-repository-picker");
-    await expect(repositoryPicker).toBeVisible();
-    await expect(dialog.getByTestId("repo-chip")).toHaveCount(0);
-    await repositoryPicker.getByRole("option").first().click();
+    await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
     await expect(composer.getByTestId("repo-chip")).toHaveCount(1);
     await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main");
     await expectContextRowSpacing(dialog, dialog.getByTestId("repo-chip"));
@@ -126,11 +194,15 @@ test.describe("Quick Chat opening composer", () => {
     );
     await configurationToggle.click();
     await expect(configurationToggle).toHaveAttribute("data-variant", "default");
+    await prCapture.screenshot("configuration-source-hidden-desktop", {
+      caption: "Configuration mode hides repository controls on the desktop composer",
+    });
     expect(
       await configurationToggle.evaluate((element) => getComputedStyle(element).backgroundColor),
     ).not.toBe(inactiveColor);
     await expect(configurationToggle).toHaveAttribute("aria-checked", "true");
     await expect(dialog.getByTestId("add-repository")).toBeDisabled();
+    await expect(dialog.getByTestId("quick-chat-repository-chips")).toHaveCount(0);
     await expect(composer.getByRole("status")).toHaveText("Configuration chat");
     await expectContextRowSpacing(dialog, composer.getByRole("status"));
     await expect(editor).toHaveValue("Keep this draft while switching setup modes");
@@ -169,6 +241,7 @@ test.describe("Quick Chat opening composer", () => {
     expect(scrollMetrics.scrollHeight).toBeGreaterThan(scrollMetrics.clientHeight);
     await expect(dialog.getByTestId("quick-chat-send")).toBeVisible();
 
+    await testPage.setViewportSize({ width: 1440, height: 900 });
     const prompt = "Explain the startup path in this repository\n\nInclude the message flow";
     const attachmentName = "startup-notes.txt";
     const attachmentPath = path.join(testInfo.outputDir, attachmentName);
@@ -183,6 +256,9 @@ test.describe("Quick Chat opening composer", () => {
         await expect(dialog.getByText(attachmentName, { exact: true })).toBeVisible();
       },
       expectedAttachmentName: attachmentName,
+    });
+    await prCapture.screenshot("opening-message-transcript-desktop", {
+      caption: "The opening prompt appears once in the conversation transcript after startup.",
     });
 
     await expect

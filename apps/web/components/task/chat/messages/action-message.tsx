@@ -38,6 +38,8 @@ import {
   retainedTurnRecoveryKey,
   retryNoticeVisible,
 } from "./interruption-recovery-feedback";
+import { formatEnvironmentLabel } from "@/lib/environment-label";
+import type { TFunction } from "i18next";
 
 export const ActionMessage = memo(function ActionMessage({ comment }: { comment: Message }) {
   const owner = useSessionComposerRecovery(comment.session_id);
@@ -218,10 +220,11 @@ function SettledFailureMessage({
   onRecoveryRequested: () => void;
 }) {
   const { t } = useTranslation();
-  const safeMessage =
-    metadata?.failure_kind === "provider_interrupted"
-      ? t(interruptionRecoveryKey(metadata), { count: metadata.attempts_started })
-      : readableFailureSummary(message);
+  const executionEnvironmentLabel = useAppStore((state) => {
+    const session = comment.session_id ? state.taskSessions.items[comment.session_id] : undefined;
+    return formatEnvironmentLabel(session?.executor_name, session?.executor_profile_name);
+  });
+  const safeMessage = safeFailureMessage(metadata, message, t);
   const needsDetails = safeMessage === null;
   const renderedMetadata = settledFailureMetadata(metadata, recoveryActionsVisible);
   const statusSummary = useTaskStatusSummary(comment.task_id ?? null, undefined);
@@ -273,11 +276,22 @@ function SettledFailureMessage({
           })}
           <ActionMessageDetails
             metadata={failureDetailsMetadata(renderedMetadata, needsDetails, message)}
+            executionHostGuidance={metadata?.is_auth_error === true}
+            executionEnvironmentLabel={executionEnvironmentLabel}
           />
         </div>
       </div>
     </div>
   );
+}
+
+function safeFailureMessage(
+  metadata: ActionMeta | undefined,
+  message: string,
+  t: TFunction,
+): string | null {
+  if (metadata?.failure_kind !== "provider_interrupted") return readableFailureSummary(message);
+  return t(interruptionRecoveryKey(metadata), { count: metadata.attempts_started });
 }
 
 function settledFailureMetadata(metadata: ActionMeta | undefined, recoveryActionsVisible: boolean) {

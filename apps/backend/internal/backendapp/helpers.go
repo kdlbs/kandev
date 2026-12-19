@@ -1900,6 +1900,7 @@ func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, hando
 	}
 	if p.services != nil && p.services.User != nil {
 		taskH.SetTaskCreateLastUsedRecorder(p.services.User)
+		taskH.SetQuickChatLastUsedRecorder(p.services.User)
 		taskH.SetAgentProfileRecentUseRecorder(p.services.User)
 		taskH.SetSidebarTaskSettingsReader(p.services.User)
 	}

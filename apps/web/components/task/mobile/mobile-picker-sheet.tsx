@@ -1,6 +1,7 @@
 "use client";
 
-import { type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { type ComponentProps, type ReactElement, type ReactNode } from "react";
 import {
   MobileConfirmationHost,
   MobileConfirmationHostBody,
@@ -10,6 +11,7 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerHeader,
+  DrawerTrigger,
   DrawerTitle,
 } from "@kandev/ui/drawer";
 
@@ -20,6 +22,10 @@ type MobilePickerSheetProps = {
   description?: string;
   /** Optional stable hook for a picker that owns the sheet scroll area. */
   contentTestId?: string;
+  /** Optional opener owned by the drawer so close focus returns to it. */
+  trigger?: ReactElement;
+  /** Portal the opener into an existing toolbar while keeping drawer ownership. */
+  triggerPortalTarget?: HTMLElement | null;
   /** Optional trailing element rendered to the right of the title (e.g. a "+" CTA). */
   headerAction?: ReactNode;
   /** Replace the picker content with a confirmation step in this same drawer. */
@@ -44,6 +50,8 @@ export function MobilePickerSheet({
   title,
   description,
   contentTestId,
+  trigger,
+  triggerPortalTarget,
   headerAction,
   confirmationHost = false,
   onCloseAutoFocus,
@@ -53,6 +61,11 @@ export function MobilePickerSheet({
   fixedContent,
   children,
 }: MobilePickerSheetProps) {
+  const drawerTrigger = trigger ? <DrawerTrigger asChild>{trigger}</DrawerTrigger> : null;
+  const triggerContent =
+    drawerTrigger && triggerPortalTarget
+      ? createPortal(drawerTrigger, triggerPortalTarget)
+      : drawerTrigger;
   const content = (
     <>
       <DrawerHeader className="text-left pb-2">
@@ -86,6 +99,7 @@ export function MobilePickerSheet({
               : (hostedEscape ?? onEscapeKeyDown);
           return (
             <Drawer open={open} onOpenChange={onOpenChange}>
+              {triggerContent}
               <DrawerContent
                 {...contentProps}
                 onCloseAutoFocus={onCloseAutoFocus}
@@ -102,6 +116,7 @@ export function MobilePickerSheet({
     );
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
+      {triggerContent}
       <DrawerContent
         onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={onPointerDownOutside}

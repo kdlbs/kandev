@@ -374,6 +374,7 @@ func taskSessionSummaryObservation(session *models.TaskSession) *models.TaskSess
 	if session.ExecutorSnapshot != nil {
 		observation.ExecutorType, _ = session.ExecutorSnapshot["executor_type"].(string)
 		observation.ExecutorName, _ = session.ExecutorSnapshot["executor_name"].(string)
+		observation.ExecutorProfileName, _ = session.ExecutorSnapshot["executor_profile_name"].(string)
 	}
 	if session.RepositorySnapshot != nil {
 		observation.RepositoryPath, _ = session.RepositorySnapshot["path"].(string)

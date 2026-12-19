@@ -1,9 +1,8 @@
 "use client";
 
 import { isEditableKeydownTarget } from "@/lib/keyboard/utils";
-import { managedConversationBlocksQueueDelivery } from "@/lib/plugins/retained-managed-conversation";
 import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ComponentProps, type ReactNode } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { useKeyboardShortcut } from "@/hooks/use-keyboard-shortcut";
 import { useMessageHandler, buildTaskMentionsContext } from "@/hooks/use-message-handler";
@@ -39,7 +38,6 @@ import { cn } from "@/lib/utils";
 import { useComposerWorkspace } from "@/hooks/domains/task/use-composer-workspace";
 import { t } from "@/lib/i18n";
 import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-status-bar";
-import { shouldHideChatInputForLaunchError, shouldRenderStoppedSessionBanner } from "./types";
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
 import { PreviewFeedbackCollectionSurface } from "@/components/task/inspector/preview-feedback-collection";
@@ -49,6 +47,9 @@ import {
   useComposerActivity,
   useComposerDisclosureContext,
 } from "./composer-disclosure";
+import { blocksQueueAutoDelivery } from "./chat-input-queue-policy";
+import { shouldShowPreviewFeedbackFallback } from "./chat-input-area-preview-feedback";
+export { shouldShowPreviewFeedbackFallback } from "./chat-input-area-preview-feedback";
 
 const PLAN_CONTEXT_PATH = "plan:context";
 
@@ -425,6 +426,14 @@ type ChatInputAreaProps = {
   /** Hide the plan mode toggle button (for ephemeral/quick chat sessions) */
   hidePlanMode?: boolean;
   placeholderOverride?: string;
+  /** Disable submission while a Quick Chat opening message is unresolved. */
+  submitDisabled?: boolean;
+  submitDisabledReason?: string;
+  /** Show the editor beside recovery controls while editing a stopped session draft. */
+  showComposerForStoppedSession?: boolean;
+  onComposerMounted?: () => void;
+  /** Queue admission IDs represented in the transcript instead of the queue panel. */
+  excludedQueueIds?: string[];
   surfaceClassName?: string;
   /** Always-on affordance: scrolls the transcript to the top of the last
    * user prompt. Omitted callers (e.g. quick chat) render no button. */
@@ -501,31 +510,6 @@ function useChatInputDerived(props: ChatInputAreaProps) {
   return { planActions, executor, composerProps };
 }
 
-export function shouldShowPreviewFeedbackFallback(args: {
-  taskId: string | null;
-  resolvedSessionId: string | null;
-  itemCount: number;
-  isFailed: boolean;
-  isCompleted: boolean;
-  executorUnavailable: boolean;
-  launchErrorOwned?: boolean;
-}) {
-  if (!args.taskId || args.itemCount === 0) return false;
-  return (
-    !args.resolvedSessionId ||
-    shouldHideChatInputForLaunchError({
-      isFailed: args.isFailed,
-      launchErrorOwned: args.launchErrorOwned,
-    }) ||
-    shouldRenderStoppedSessionBanner({
-      isFailed: args.isFailed,
-      isCompleted: args.isCompleted,
-      executorUnavailable: args.executorUnavailable,
-      launchErrorOwned: args.launchErrorOwned,
-    })
-  );
-}
-
 function PreviewFeedbackFallbackSurface({
   panelState,
   taskId,
@@ -560,23 +544,6 @@ function PreviewFeedbackFallbackSurface({
   );
 }
 
-function blocksQueueAutoDelivery(
-  panelState: ChatPanelState,
-  { planActions, executor, composerProps }: ReturnType<typeof useChatInputDerived>,
-): boolean {
-  return (
-    panelState.hasPendingClarification ||
-    managedConversationBlocksQueueDelivery(panelState.task) ||
-    Boolean(panelState.task?.queuedForStepId) ||
-    panelState.session?.route_state === "action_required" ||
-    composerProps.needsRecovery ||
-    composerProps.uncertainDelivery ||
-    executor.unavailable ||
-    planActions.isMoving ||
-    composerProps.isRestarting
-  );
-}
-
 /**
  * The chat composer: input box, submit/cancel handling, plan-mode toggle,
  * clarification banner, and the {@link ChatStatusBar} above it.
@@ -587,21 +554,14 @@ export function ChatInputArea(props: ChatInputAreaProps) {
     clarificationKey,
     panelState,
     surfaceClassName,
-    showScrollToLastPrompt,
-    onScrollToLastPrompt,
-    showJumpToLatest,
-    onJumpToLatest,
-    lastPromptScrollDirection,
-    showScrollToStart,
-    onScrollToStart,
     statusTaskId = null,
     showAgentStartHint = false,
   } = props;
-  const { resolvedSessionId, taskId, isAgentBusy } = panelState;
+  const { resolvedSessionId, taskId } = panelState;
   const disclosure = useComposerDisclosureContext();
   const derived = useChatInputDerived(props);
   const { planActions, executor, composerProps } = derived;
-  const { proceedStepName, proceed, isMoving } = planActions;
+  const { isMoving } = planActions;
   return (
     <div
       data-testid="chat-input-area"
@@ -629,33 +589,27 @@ export function ChatInputArea(props: ChatInputAreaProps) {
         <QueueAffordance
           sessionId={resolvedSessionId}
           detailActive={panelState.detailActive}
-          autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
+          excludedQueueIds={props.excludedQueueIds}
+          autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, {
+            needsRecovery: composerProps.needsRecovery,
+            uncertainDelivery: composerProps.uncertainDelivery,
+            executorUnavailable: executor.unavailable,
+            isMoving,
+            isRestarting: composerProps.isRestarting,
+          })}
           renderStatusBar={(queueChip) => (
-            <ChatStatusBar
-              todoItems={panelState.todoItems}
-              taskId={resolveStatusRowTaskId(taskId, statusTaskId)}
-              sessionId={resolvedSessionId}
-              detailActive={panelState.detailActive}
-              sessionState={panelState.session?.state ?? null}
-              previewTarget={planActions.proceedPreviewTarget}
-              nextStepName={proceedStepName}
-              onProceed={proceed}
-              isAgentBusy={isAgentBusy}
-              hasPendingClarification={panelState.hasPendingClarification}
-              isMoving={isMoving}
-              queueChip={queueChip}
-              showScrollToLastPrompt={showScrollToLastPrompt}
-              onScrollToLastPrompt={onScrollToLastPrompt}
-              showJumpToLatest={showJumpToLatest}
-              onJumpToLatest={onJumpToLatest}
-              lastPromptScrollDirection={lastPromptScrollDirection}
-              showScrollToStart={showScrollToStart}
-              onScrollToStart={onScrollToStart}
-              onFocusComposer={() => chatInputRef.current?.focusInput()}
-            />
+            <ChatStatusBar {...chatStatusBarProps(props, derived, queueChip)} />
           )}
         >
-          <ChatInputContainer ref={chatInputRef} key={clarificationKey} {...composerProps} />
+          <ChatInputContainer
+            ref={chatInputRef}
+            key={clarificationKey}
+            {...composerProps}
+            submitDisabled={props.submitDisabled}
+            submitDisabledReason={props.submitDisabledReason}
+            showComposerForStoppedSession={props.showComposerForStoppedSession}
+            onComposerMounted={props.onComposerMounted}
+          />
         </QueueAffordance>
         <ComposerCollapseButton />
       </ComposerDisclosureRegion>
@@ -667,4 +621,37 @@ export function ChatInputArea(props: ChatInputAreaProps) {
       />
     </div>
   );
+}
+
+function chatStatusBarProps(
+  props: ChatInputAreaProps,
+  derived: ReturnType<typeof useChatInputDerived>,
+  queueChip: ReactNode,
+): ComponentProps<typeof ChatStatusBar> {
+  const { panelState, chatInputRef, statusTaskId = null } = props;
+  const { resolvedSessionId } = panelState;
+  const { planActions } = derived;
+  const { proceedStepName, proceed, isMoving } = planActions;
+  return {
+    todoItems: panelState.todoItems,
+    taskId: resolveStatusRowTaskId(panelState.taskId, statusTaskId),
+    sessionId: resolvedSessionId,
+    detailActive: panelState.detailActive,
+    sessionState: panelState.session?.state ?? null,
+    previewTarget: planActions.proceedPreviewTarget,
+    nextStepName: proceedStepName,
+    onProceed: proceed,
+    isAgentBusy: panelState.isAgentBusy,
+    hasPendingClarification: panelState.hasPendingClarification,
+    isMoving,
+    queueChip,
+    showScrollToLastPrompt: props.showScrollToLastPrompt,
+    onScrollToLastPrompt: props.onScrollToLastPrompt,
+    showJumpToLatest: props.showJumpToLatest,
+    onJumpToLatest: props.onJumpToLatest,
+    lastPromptScrollDirection: props.lastPromptScrollDirection,
+    showScrollToStart: props.showScrollToStart,
+    onScrollToStart: props.onScrollToStart,
+    onFocusComposer: () => chatInputRef.current?.focusInput(),
+  };
 }

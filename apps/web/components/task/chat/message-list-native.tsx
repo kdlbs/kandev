@@ -180,6 +180,7 @@ type NativeMessageListScrollParams = {
   ref: React.ForwardedRef<MessageListHandle>;
   items: RenderItem[];
   messages: Message[];
+  pendingOpeningMessage?: MessageListProps["pendingOpeningMessage"];
   isWorking: boolean;
   sessionId: string | null;
   enabled: boolean;
@@ -376,6 +377,46 @@ function useTranscriptHandle(
   ]);
 }
 
+function useNativeScrollTracking(
+  params: NativeMessageListScrollParams & {
+    markNotNearBottom: () => void;
+    claimReaderPosition: () => void;
+    isReaderPositionClaimed: () => boolean;
+    isProgrammaticScrollLocked: () => boolean;
+  },
+) {
+  const { scrollRef, items, pendingOpeningMessage, dividerBeforeItemKey } = params;
+  const anchoredBarOffsetPx = useAnchoredBarOffset(scrollRef, params.anchoredBarHeight);
+  useScrollToDividerOrBottom(
+    scrollRef,
+    items.length + (pendingOpeningMessage ? 1 : 0),
+    dividerBeforeItemKey,
+    anchoredBarOffsetPx,
+    {
+      onDividerScroll: params.markNotNearBottom,
+      onUserScrollIntent: params.claimReaderPosition,
+      isReaderPositionClaimed: params.isReaderPositionClaimed,
+      scrollLayoutKey: params.scrollLayoutKey,
+      enabled: params.enabled,
+      sessionId: params.sessionId,
+      isProgrammaticScrollLocked: params.isProgrammaticScrollLocked,
+      isVisible: params.isVisible,
+      historyRefreshPending: params.historyRefreshPending,
+    },
+  );
+  useTranscriptEdgeTracking(scrollRef, {
+    lastPromptMessageId: params.lastPromptMessageId,
+    onLastPromptEdgeChange: params.onLastPromptEdgeChange,
+    firstMessageId: params.firstMessageId,
+    onFirstMessageHiddenChange: params.onFirstMessageHiddenChange,
+    prompt: params.lastPromptMessage,
+    unloaded: params.lastPromptUnloaded,
+    items,
+    hasContent: items.length > 0,
+    onLatestVisibilityChange: params.onLatestVisibilityChange,
+  });
+}
+
 function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
   const {
     scrollRef,
@@ -386,21 +427,12 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     sessionId,
     enabled,
     motionEnabled,
-    dividerBeforeItemKey,
-    anchoredBarHeight,
     messagesLoading,
+    dividerBeforeItemKey,
     historyRefreshPending,
     hasMore,
     isLoadingMore,
     loadMore,
-    lastPromptMessageId,
-    lastPromptMessage,
-    lastPromptUnloaded,
-    onLastPromptEdgeChange,
-    firstMessageId,
-    onFirstMessageHiddenChange,
-    onLatestVisibilityChange,
-    scrollLayoutKey,
     isVisible,
   } = params;
   const {
@@ -432,30 +464,14 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     loadMore,
     isVisible,
   });
-  const anchoredBarOffsetPx = useAnchoredBarOffset(scrollRef, anchoredBarHeight);
-  useScrollToDividerOrBottom(scrollRef, items.length, dividerBeforeItemKey, anchoredBarOffsetPx, {
-    onDividerScroll: markNotNearBottom,
-    onUserScrollIntent: claimReaderPosition,
+  useNativeScrollTracking({
+    ...params,
+    markNotNearBottom,
+    claimReaderPosition,
     isReaderPositionClaimed,
-    scrollLayoutKey,
-    enabled,
-    sessionId,
     isProgrammaticScrollLocked,
-    isVisible,
-    historyRefreshPending,
   });
   useTranscriptHandle(ref, handleScrollToMessage, handleScrollToLatest, claimReaderPosition);
-  useTranscriptEdgeTracking(scrollRef, {
-    lastPromptMessageId,
-    onLastPromptEdgeChange,
-    firstMessageId,
-    onFirstMessageHiddenChange,
-    prompt: lastPromptMessage,
-    unloaded: lastPromptUnloaded,
-    items,
-    hasContent: items.length > 0,
-    onLatestVisibilityChange,
-  });
   const canHoldReadingPosition = useCanHoldReadingPosition({
     enabled,
     isVisible,
@@ -628,6 +644,7 @@ function MessageRow({
 type NativeMessageListBodyProps = {
   items: RenderItem[];
   messages: Message[];
+  pendingOpeningMessage?: MessageListProps["pendingOpeningMessage"];
   footerActionMessages?: Message[];
   permissionsByToolCallId: Map<string, Message>;
   childrenByParentToolCallId: Map<string, Message[]>;
@@ -812,6 +829,7 @@ function useDividerUserScrolling(
 function NativeMessageListBody({
   items,
   messages,
+  pendingOpeningMessage,
   footerActionMessages,
   permissionsByToolCallId,
   childrenByParentToolCallId,
@@ -856,7 +874,7 @@ function NativeMessageListBody({
         showLoadingState={showLoadingState}
         messagesLoading={messagesLoading}
         isInitialLoading={isInitialLoading}
-        messagesCount={messages.length}
+        messagesCount={messages.length + (pendingOpeningMessage ? 1 : 0)}
         sessionId={sessionId}
         sessionState={sessionState}
         historyStatus={historyStatus}
@@ -884,6 +902,8 @@ function NativeMessageListBody({
         onScrollToMessage={onScrollToMessage}
         dividerBeforeItemKey={dividerBeforeItemKey}
       />
+
+      {pendingOpeningMessage}
 
       <NativeMessageListFooter
         sessionState={sessionState}
@@ -1162,6 +1182,7 @@ export const NativeMessageList = memo(
     {
       items,
       messages,
+      pendingOpeningMessage,
       footerActionMessages,
       permissionsByToolCallId,
       childrenByParentToolCallId,
@@ -1275,6 +1296,7 @@ export const NativeMessageList = memo(
       ref,
       items: visibleItems,
       messages: visibleMessages,
+      pendingOpeningMessage,
       isWorking,
       sessionId,
       enabled: autoScrollEnabled,
@@ -1300,6 +1322,7 @@ export const NativeMessageList = memo(
         isLoadingMore,
         hasMore,
         isWorking,
+        Boolean(pendingOpeningMessage),
       ].join(":"),
       isVisible,
     });
@@ -1339,6 +1362,7 @@ export const NativeMessageList = memo(
             <NativeMessageListBody
               items={visibleItems}
               messages={visibleMessages}
+              pendingOpeningMessage={pendingOpeningMessage}
               footerActionMessages={visibleFooterActionMessages}
               permissionsByToolCallId={permissionsByToolCallId}
               childrenByParentToolCallId={childrenByParentToolCallId}

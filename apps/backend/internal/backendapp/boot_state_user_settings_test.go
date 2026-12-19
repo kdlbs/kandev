@@ -31,6 +31,33 @@ func TestMapUserSettingsStateIncludesAgentGeneratedTaskTitles(t *testing.T) {
 	}
 }
 
+func TestMapUserSettingsStateIncludesQuickChatLastUsedByWorkspace(t *testing.T) {
+	state := mapUserSettingsState(userdto.UserSettingsResponse{
+		Settings: userdto.UserSettingsDTO{
+			QuickChatLastUsedByWorkspace: map[string]usermodels.QuickChatLastUsed{
+				"workspace-1": {
+					AgentProfileID:    "agent-1",
+					ExecutorID:        "executor-1",
+					ExecutorProfileID: "profile-1",
+					WorkspaceSources:  []usermodels.TaskCreateLastUsedSource{},
+				},
+			},
+		},
+	}, "workspace-1")
+
+	all, ok := state["quickChatLastUsedByWorkspace"].(map[string]any)
+	if !ok {
+		t.Fatalf("quickChatLastUsedByWorkspace = %#v, want map", state["quickChatLastUsedByWorkspace"])
+	}
+	remembered, ok := all["workspace-1"].(map[string]any)
+	if !ok || remembered["agentProfileId"] != "agent-1" || remembered["executorId"] != "executor-1" || remembered["executorProfileId"] != "profile-1" {
+		t.Fatalf("workspace remembered setup = %#v, want resolved bindings", all["workspace-1"])
+	}
+	if sources, ok := remembered["workspaceSources"].([]usermodels.TaskCreateLastUsedSource); !ok || sources == nil || len(sources) != 0 {
+		t.Fatalf("workspace sources = %#v, want present empty slice", remembered["workspaceSources"])
+	}
+}
+
 // TestMapUserSettingsStateIncludesTasksListShowDetails verifies boot state carries the tasks-list show-details flag.
 func TestMapUserSettingsStateIncludesTasksListShowDetails(t *testing.T) {
 	state := mapUserSettingsState(userdto.UserSettingsResponse{
