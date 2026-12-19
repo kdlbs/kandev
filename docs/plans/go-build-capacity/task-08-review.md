@@ -90,6 +90,7 @@ confirmations and show recovery status after dismissal.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6015.json",
     "apps/backend/internal/system/storage/operations.go",
     "apps/web/components/settings/system/storage-settings.test.tsx",
     "apps/web/components/settings/system/storage-settings.tsx",
@@ -125,6 +126,9 @@ confirmations and show recovery status after dismissal.
     "apps/web/e2e/helpers/storage-actions-layout.ts",
     "apps/web/e2e/helpers/storage-maintenance.ts",
     "apps/web/e2e/helpers/storage-office-availability.ts",
+    "apps/web/e2e/tests/auth/mobile-system-data-storage-member-gating.spec.ts",
+    "apps/web/e2e/tests/auth/system-data-storage-member-gating.spec.ts",
+    "apps/web/e2e/tests/docker/storage-maintenance.spec.ts",
     "apps/web/e2e/tests/system/mobile-storage-actions-layout.spec.ts",
     "apps/web/e2e/tests/system/mobile-storage-analysis-bars.spec.ts",
     "apps/web/e2e/tests/system/mobile-storage-database-footprint.spec.ts",

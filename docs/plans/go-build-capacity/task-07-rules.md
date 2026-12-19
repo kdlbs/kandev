@@ -115,6 +115,7 @@ Phone stacks custom inputs and places each summary under its label.
     "apps/web/components/settings/system/storage/storage-policy-rule-details.tsx",
     "apps/web/components/settings/system/storage/storage-presets.test.ts",
     "apps/web/components/settings/system/storage/storage-presets.ts",
+    "apps/web/components/settings/system/storage/storage-setting-help.tsx",
     "apps/web/components/settings/system/storage/storage-workspace-dependency-settings.tsx",
     "apps/web/components/settings/system/storage/use-storage-policy-draft.ts",
     "apps/web/e2e/helpers/storage-maintenance.ts",
