@@ -120,6 +120,8 @@ func (f *workspaceSlotRuntimeFixture) launch(t *testing.T, ctx context.Context, 
 	}
 	execution, ok := f.manager.GetExecution(launched.AgentExecutionID)
 	require.True(t, ok)
+	// Let startup finish before teardown closes the fixture event bus and database.
+	require.Eventually(t, execution.IsAgentctlReady, 5*time.Second, 10*time.Millisecond)
 	return execution, nil
 }
 
@@ -134,9 +136,8 @@ func TestWorkspaceProfileSlotsNativeBindingToChildAndHistoricalAdmission(t *test
 	uses, err := shared.SharedSecretUsesForTask(member, "shared-mcp-task")
 	require.NoError(t, err)
 	require.Empty(t, uses, "validation and binding writes cannot deliver values")
-	execution, err := f.launch(t, member, "slot-runtime-session")
+	_, err = f.launch(t, member, "slot-runtime-session")
 	require.NoError(t, err)
-	require.Eventually(t, execution.IsAgentctlReady, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, 1, f.backend.CreateCount(), "the child accepted the workspace-bound value during normal launch")
 	uses, err = shared.SharedSecretUsesForTask(member, "shared-mcp-task")
 	require.NoError(t, err)
