@@ -926,43 +926,62 @@ func (m *Manager) DeliveryStreamID() string {
 // committed sequence preceding a bridge request. It fences the adapter update
 // queue so later notifications cannot advance the snapshot and earlier events
 // are committed first; unavailable storage fails closed.
+//
+// The journal read runs on the caller goroutine while the adapter's sole
+// update consumer waits at the fence. That keeps a slow or canceled journal
+// read off the forwarding loop and bounds the consumer wait by the fence
+// deadline.
 func (m *Manager) DeliveryOrigin(ctx context.Context) (string, uint64, bool) {
-	if m == nil || ctx == nil {
+	if m == nil || ctx == nil || ctx.Err() != nil {
 		return "", 0, false
-	}
-	var result struct {
-		mu       sync.Mutex
-		streamID string
-		sequence uint64
-		ok       bool
-	}
-	capture := func() {
-		streamID, sequence, ok := m.deliveryOriginCommitted(context.WithoutCancel(ctx))
-		result.mu.Lock()
-		result.streamID, result.sequence, result.ok = streamID, sequence, ok
-		result.mu.Unlock()
 	}
 	m.mu.RLock()
 	adpt := m.adapter
 	m.mu.RUnlock()
+	fenceCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	if fence, ok := adpt.(interface {
 		WithDeliveryFence(context.Context, func()) error
 	}); ok {
-		fenceCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		err := fence.WithDeliveryFence(fenceCtx, capture)
-		cancel()
-		if err != nil {
+		snapshotReady := make(chan struct{}, 1)
+		releaseCapture := make(chan struct{})
+		var releaseOnce sync.Once
+		release := func() { releaseOnce.Do(func() { close(releaseCapture) }) }
+		fenceDone := make(chan error, 1)
+		go func() {
+			fenceDone <- fence.WithDeliveryFence(fenceCtx, func() {
+				snapshotReady <- struct{}{}
+				select {
+				case <-releaseCapture:
+				case <-fenceCtx.Done():
+				}
+			})
+		}()
+		select {
+		case <-snapshotReady:
+			streamID, sequence, ok := m.deliveryOriginCommitted(fenceCtx)
+			release()
+			if err := <-fenceDone; err != nil || !ok {
+				return "", 0, false
+			}
+			return streamID, sequence, true
+		case <-fenceCtx.Done():
+			release()
+			cancel()
+			<-fenceDone
+			return "", 0, false
+		case <-fenceDone:
 			return "", 0, false
 		}
-	} else {
-		capture()
 	}
-	result.mu.Lock()
-	defer result.mu.Unlock()
-	return result.streamID, result.sequence, result.ok
+	streamID, sequence, ok := m.deliveryOriginCommitted(fenceCtx)
+	return streamID, sequence, ok
 }
 
 func (m *Manager) deliveryOriginCommitted(ctx context.Context) (string, uint64, bool) {
+	if ctx == nil || ctx.Err() != nil {
+		return "", 0, false
+	}
 	streamID := m.DeliveryStreamID()
 	if streamID == "" {
 		return "", 0, false
@@ -972,7 +991,7 @@ func (m *Manager) deliveryOriginCommitted(ctx context.Context) (string, uint64, 
 		return "", 0, false
 	}
 	stream, err := deliveryJournal.GetStream(ctx, streamID)
-	if err != nil || stream.HighWater == 0 {
+	if err != nil || stream.HighWater == 0 || ctx.Err() != nil {
 		return "", 0, false
 	}
 	return streamID, stream.HighWater, true
@@ -3938,6 +3957,10 @@ func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent) {
 				return
 			}
 			m.recordAdapterStage()
+			if update.DeliveryFence != nil {
+				update.DeliveryFence()
+				continue
+			}
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
 			persisted, err := m.persistDeliveryEvent(update)
 			if err != nil {

@@ -8,9 +8,12 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -192,6 +195,72 @@ func TestWakeRequestSettlement(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, closed.CompletedAt, again.CompletedAt)
 	})
+}
+
+func TestWakeFailedOriginFormRecoveryDrainsQueuedSuccessor(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-recover", "session-recover", models.TaskSessionStateWaitingForInput)
+	mgr := &mockAgentManager{
+		isAgentRunning:         true,
+		repoForExecutionLookup: repo,
+		promptDone:             make(chan struct{}),
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), mgr)
+	svc.executor = withTestCapabilities(executor.NewExecutor(mgr, repo, testLogger(), executor.ExecutorConfig{}))
+	svc.turnService = &repoTurnService{repo: repo}
+	seedExecutorRunning(t, repo, "session-recover", "task-recover", "exec-recover")
+	_, err := svc.messageQueue.QueueMessage(
+		ctx, "session-recover", "task-recover", "queued successor", "", messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+
+	// The wake form failed its delivery-origin fence, so no clarification
+	// message or unowned turn exists. The provider still sends one idle boundary
+	// with no output; it must release the queued successor.
+	svc.handleAgentReady(ctx, watcher.AgentEventData{
+		TaskID: "task-recover", SessionID: "session-recover", AgentExecutionID: "exec-recover",
+		DeliveryStreamID: "stream-recover", DeliverySequence: 2,
+		DeliveryOutcome:       string(models.DeliverySubmissionCompleted),
+		NativeAsyncCompletion: true,
+	})
+	select {
+	case <-mgr.promptDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("idle recovery did not dispatch the queued successor")
+	}
+	require.Eventually(t, func() bool {
+		return svc.messageQueue.GetStatus(ctx, "session-recover").Count == 0
+	}, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestWakeFailedOriginFormDoesNotAdvanceWorkflowOnIdle(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-recover-no-queue", "session-recover-no-queue", "step-recover")
+	require.NoError(t, repo.UpdateTaskSessionState(
+		ctx, "session-recover-no-queue", models.TaskSessionStateWaitingForInput, "",
+	))
+	stepGetter := newMockStepGetter()
+	stepGetter.steps["step-recover"] = &wfmodels.WorkflowStep{
+		ID: "step-recover", WorkflowID: "wf1", Name: "Work",
+		Events: wfmodels.StepEvents{OnTurnComplete: []wfmodels.OnTurnCompleteAction{{
+			Type: wfmodels.OnTurnCompleteMoveToNext,
+		}}},
+	}
+	stepGetter.steps["next"] = &wfmodels.WorkflowStep{ID: "next", WorkflowID: "wf1", Name: "Next"}
+	svc := createTestServiceWithScheduler(repo, stepGetter, newMockTaskRepo(), &mockAgentManager{repoForExecutionLookup: repo})
+	svc.turnService = &repoTurnService{repo: repo}
+	svc.handleAgentReady(ctx, watcher.AgentEventData{
+		TaskID: "task-recover-no-queue", SessionID: "session-recover-no-queue",
+		DeliveryStreamID: "stream-recover", DeliverySequence: 2,
+		DeliveryOutcome:       string(models.DeliverySubmissionCompleted),
+		NativeAsyncCompletion: true,
+	})
+	task, err := repo.GetTask(ctx, "task-recover-no-queue")
+	require.NoError(t, err)
+	require.Equal(t, "step-recover", task.WorkflowStepID,
+		"idle recovery without a turn must not advance workflow")
 }
 
 func seedFormTurn(

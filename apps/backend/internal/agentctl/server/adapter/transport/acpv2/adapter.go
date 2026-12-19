@@ -26,7 +26,7 @@ type Adapter struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	closing sync.Once
-	emitMu  sync.RWMutex
+	emitMu  emitGate
 	updates chan streams.AgentEvent
 
 	// projectMu keeps projected events ordered across state changes and channel delivery.
@@ -223,19 +223,40 @@ func (a *Adapter) SetUserInputRequestHandler(handler types.UserInputRequestHandl
 // adapter has crossed the manager's persistence barrier, while blocking later
 // emissions until capture returns. This gives bridge requests an exact causal
 // delivery position without relying on a lagging journal high-water mark.
+// Admission and the fence wait both honor ctx cancellation and adapter close.
+// If the caller abandons the fence, a late consumer callback is a no-op.
 func (a *Adapter) WithDeliveryFence(ctx context.Context, capture func()) error {
 	if a == nil {
 		return errors.New("ACP v2 adapter is unavailable")
 	}
-	a.emitMu.Lock()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := a.emitMu.lockCancellable(ctx, a.ctx); err != nil {
+		return err
+	}
 	defer a.emitMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := a.ctx.Err(); err != nil {
 		return err
 	}
 	done := make(chan struct{})
+	var closeDone sync.Once
+	var state struct {
+		mu        sync.Mutex
+		abandoned bool
+	}
 	fence := streams.AgentEvent{DeliveryFence: func() {
+		state.mu.Lock()
+		skip := state.abandoned || ctx.Err() != nil || a.ctx.Err() != nil
+		state.mu.Unlock()
+		if skip {
+			return
+		}
 		capture()
-		close(done)
+		closeDone.Do(func() { close(done) })
 	}}
 	select {
 	case a.updates <- fence:
@@ -248,8 +269,14 @@ func (a *Adapter) WithDeliveryFence(ctx context.Context, capture func()) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
+		state.mu.Lock()
+		state.abandoned = true
+		state.mu.Unlock()
 		return ctx.Err()
 	case <-a.ctx.Done():
+		state.mu.Lock()
+		state.abandoned = true
+		state.mu.Unlock()
 		return a.ctx.Err()
 	}
 }

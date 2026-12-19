@@ -224,3 +224,190 @@ func TestWithDeliveryFenceOrdersPriorAndLaterEmits(t *testing.T) {
 	require.NoError(t, adapter.Close())
 	<-consumerDone
 }
+
+func waitForBlockedEmitter(t *testing.T, adapter *Adapter) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		if adapter.emitMu.TryLock() {
+			adapter.emitMu.Unlock()
+			return false
+		}
+		return true
+	}, time.Second, time.Millisecond, "emitter did not block on a full update queue")
+}
+
+func TestWithDeliveryFenceBoundsBlockedAdmission(t *testing.T) {
+	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
+	t.Cleanup(func() { require.NoError(t, adapter.Close()) })
+	for range cap(adapter.updates) {
+		adapter.emit(streams.AgentEvent{Type: "filler"})
+	}
+	emitDone := make(chan struct{})
+	go func() {
+		adapter.emit(streams.AgentEvent{Type: "backpressure"})
+		close(emitDone)
+	}()
+	waitForBlockedEmitter(t, adapter)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Millisecond)
+	defer cancel()
+	result := make(chan error, 1)
+	var captured atomic.Int32
+	go func() {
+		result <- adapter.WithDeliveryFence(ctx, func() { captured.Add(1) })
+	}()
+	select {
+	case err := <-result:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("fence admission ignored the caller deadline while an emitter was blocked")
+	}
+	require.Zero(t, captured.Load())
+
+	<-adapter.updates
+	select {
+	case <-emitDone:
+	case <-time.After(time.Second):
+		t.Fatal("blocked emitter did not resume after the queue drained")
+	}
+}
+
+func TestWithDeliveryFenceCloseUnblocksBlockedAdmission(t *testing.T) {
+	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
+	for range cap(adapter.updates) {
+		adapter.emit(streams.AgentEvent{Type: "filler"})
+	}
+	emitDone := make(chan struct{})
+	go func() {
+		adapter.emit(streams.AgentEvent{Type: "backpressure"})
+		close(emitDone)
+	}()
+	waitForBlockedEmitter(t, adapter)
+
+	result := make(chan error, 1)
+	go func() {
+		result <- adapter.WithDeliveryFence(t.Context(), func() {})
+	}()
+	select {
+	case err := <-result:
+		t.Fatalf("fence returned before close: %v", err)
+	case <-time.After(25 * time.Millisecond):
+	}
+	require.NoError(t, adapter.Close())
+	select {
+	case err := <-result:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("close did not release a fence waiting for admission")
+	}
+	select {
+	case <-emitDone:
+	case <-time.After(time.Second):
+		t.Fatal("close did not release the blocked emitter")
+	}
+}
+
+func TestWithDeliveryFenceSkipsLateCallbackAfterTimeout(t *testing.T) {
+	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
+	t.Cleanup(func() { require.NoError(t, adapter.Close()) })
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Millisecond)
+	defer cancel()
+	var captured atomic.Int32
+	result := make(chan error, 1)
+	go func() {
+		result <- adapter.WithDeliveryFence(ctx, func() { captured.Add(1) })
+	}()
+	require.Eventually(t, func() bool { return len(adapter.updates) == 1 }, time.Second, time.Millisecond,
+		"fence event was not queued")
+	select {
+	case err := <-result:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(time.Second):
+		t.Fatal("fence did not time out")
+	}
+
+	fence := <-adapter.updates
+	require.NotNil(t, fence.DeliveryFence)
+	fence.DeliveryFence()
+	require.Zero(t, captured.Load(), "a late fence callback must not run capture after abandonment")
+
+	adapter.emit(streams.AgentEvent{Type: "after-timeout"})
+	event := <-adapter.updates
+	require.Equal(t, "after-timeout", event.Type)
+}
+
+func TestWithDeliveryFenceBoundsWaitingForCapture(t *testing.T) {
+	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	callbackDone := make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Millisecond)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- adapter.WithDeliveryFence(ctx, func() {
+			close(entered)
+			<-release
+		})
+	}()
+	fence := <-adapter.updates
+	go func() {
+		fence.DeliveryFence()
+		close(callbackDone)
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("fence callback did not start")
+	}
+	select {
+	case err := <-result:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("fence wait ignored the caller deadline while capture was blocked")
+	}
+	close(release)
+	select {
+	case <-callbackDone:
+	case <-time.After(time.Second):
+		t.Fatal("active callback did not finish after release")
+	}
+	require.NoError(t, adapter.Close())
+}
+
+func TestWithDeliveryFenceCloseUnblocksWaitingCallback(t *testing.T) {
+	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	callbackDone := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		result <- adapter.WithDeliveryFence(t.Context(), func() {
+			close(entered)
+			<-release
+		})
+	}()
+	fence := <-adapter.updates
+	go func() {
+		fence.DeliveryFence()
+		close(callbackDone)
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("fence callback did not start")
+	}
+	require.NoError(t, adapter.Close())
+	select {
+	case err := <-result:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("close did not release a fence waiting for capture")
+	}
+	close(release)
+	select {
+	case <-callbackDone:
+	case <-time.After(time.Second):
+		t.Fatal("late callback did not finish")
+	}
+}

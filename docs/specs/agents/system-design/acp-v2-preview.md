@@ -136,9 +136,17 @@ orchestrator can lazily start a Kandev turn while persisting the request.
 Persist the committed delivery stream and sequence that preceded the request
 on a request-created turn. Settlement requires the same stream and a terminal
 sequence strictly after that origin; missing, foreign, equal or older origins
-fail closed, and delayed duplicates cannot settle a successor. Even if the
-user declines and no text or tool update follows, a qualifying idle boundary
-must settle that turn exactly once through `settleUnsolicitedNotification`.
+fail closed, and delayed duplicates cannot settle a successor. An
+agent-started form whose committed origin cannot be resolved is not published
+and creates no turn: the handler cancels the provider form. Its idle boundary
+may settle readiness and drain a queued successor without inventing a turn or
+advancing workflow. Even if the user declines and no text or tool update
+follows, a qualifying idle boundary must settle that turn exactly once through
+`settleUnsolicitedNotification`. Fence admission honors the request deadline
+and adapter close; a fence abandoned by its caller ignores a late consumer
+callback. The manager snapshots the committed journal origin off the sole
+update-forwarding consumer while the fence holds later emissions, bounded by
+the same deadline.
 Preserve the existing stop reason rules and error handling. Consume activity
 and freshness once, guard against duplicate idle, and prevent a late
 completion from settling a successor. A state change without any qualifying

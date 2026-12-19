@@ -68,6 +68,9 @@ func TestWireElicitationReturnsTheOfferedFormValue(t *testing.T) {
 		if req.ThreadID != fixtureSession || req.ItemID == "" || !req.ScopedCancellation || len(req.Questions) != 1 {
 			t.Errorf("unexpected normalized questions: %+v", req)
 		}
+		if !req.TurnOwned {
+			t.Errorf("foreground prompt form was not marked turn-owned: %+v", req)
+		}
 		return &types.UserInputResponse{Answers: map[string]types.UserInputAnswer{
 			"choice": {OptionIDs: []string{"yes"}},
 		}}, nil
@@ -230,6 +233,9 @@ func TestWireWakeElicitation(t *testing.T) {
 	releaseChoose := make(chan struct{})
 	fixture.adapter.SetUserInputRequestHandler(func(ctx context.Context, req *types.UserInputRequest) (*types.UserInputResponse, error) {
 		invocations <- req
+		if req.TurnOwned {
+			t.Errorf("agent-started form was unexpectedly marked turn-owned: %+v", req)
+		}
 		switch req.Questions[0].Prompt {
 		case "Choose?":
 			<-releaseChoose
@@ -285,6 +291,47 @@ func TestWireWakeElicitation(t *testing.T) {
 	requireSyntheticNotificationComplete(t, fixture)
 	fixture.state("idle", "end_turn")
 	requireNoAdapterEvent(t, fixture, 100*time.Millisecond)
+}
+
+// @covers AC-AGENTS-ACP-V2-002.2
+func TestWireWakeFailedOriginFormRecoversWithoutUnownedTurnActivity(t *testing.T) {
+	fixture := newWireFixture(t)
+	invocations := make(chan *types.UserInputRequest, 2)
+	fixture.adapter.SetUserInputRequestHandler(func(_ context.Context, req *types.UserInputRequest) (*types.UserInputResponse, error) {
+		invocations <- req
+		return nil, fmt.Errorf("delivery origin unavailable")
+	})
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+	fixture.state("requires_action", "")
+
+	fixture.send(elicitationFrame("form-failed-origin", fixtureSession, "Choose?", choiceSchema()))
+	request := awaitElicitationInvocation(t, invocations, "Choose?")
+	require.False(t, request.TurnOwned)
+	require.True(t, request.ScopedCancellation)
+	reply := readRequestReply(t, fixture, "form-failed-origin")
+	require.JSONEq(t, `{"action":"cancel"}`, string(reply.Result))
+	requireNoAdapterEvent(t, fixture, 80*time.Millisecond)
+
+	// The sole form failed before publishing any Kandev turn. Its idle
+	// boundary still settles once without inventing output.
+	fixture.state("idle", "end_turn")
+	requireSyntheticNotificationComplete(t, fixture)
+	fixture.state("idle", "end_turn")
+	requireNoAdapterEvent(t, fixture, 80*time.Millisecond)
+
+	// A queued successor runs normally after the failed wake cycle.
+	done, prompt := fixture.prompt()
+	fixture.reply(prompt, map[string]any{"messageId": "successor-user-message"})
+	fixture.state("running", "")
+	fixture.chunk(fixtureSession, "successor-answer", "successor output")
+	chunk := fixture.event(streams.EventTypeMessageChunk)
+	require.Equal(t, "successor output", chunk.Text)
+	require.EqualValues(t, 27, chunk.PromptGeneration)
+	fixture.state("idle", "end_turn")
+	complete := fixture.event(streams.EventTypeComplete)
+	require.EqualValues(t, 27, complete.PromptGeneration)
+	require.NoError(t, fixture.wait(done))
 }
 
 // @covers AC-AGENTS-ACP-V2-002.2

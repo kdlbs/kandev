@@ -267,6 +267,7 @@ func (a *Adapter) createElicitation(ctx context.Context, req wire.CreateElicitat
 	go func() {
 		answer, err := handler(handlerCtx, &types.UserInputRequest{
 			ThreadID: string(*req.SessionID), ItemID: uuid.NewString(), Questions: questions, ScopedCancellation: true,
+			TurnOwned: owner.turn != nil,
 		})
 		results <- elicitationHandlerResult{response: answer, err: err}
 	}()

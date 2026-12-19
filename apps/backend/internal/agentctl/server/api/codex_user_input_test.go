@@ -201,6 +201,84 @@ func TestNativeUserInputBridgeKeepsIdentityOnRetryAndCancel(t *testing.T) {
 	require.ErrorIs(t, <-done, context.Canceled)
 }
 
+func TestCodexUserInputWakeFormRequiresCommittedDeliveryOrigin(t *testing.T) {
+	backend := mcp.NewChannelBackendClient(logger.Default())
+	t.Cleanup(backend.Close)
+	handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "session"}, backend,
+		func(context.Context) (string, uint64, bool) { return "", 0, false }, logger.Default())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	request := &adapter.UserInputRequest{
+		ItemID: uuid.NewString(), ScopedCancellation: true,
+		Questions: []adapter.UserInputQuestion{{ID: "q", Prompt: "How should this continue?", IsOther: true}},
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := handler(ctx, request)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, errDeliveryOriginUnavailable)
+	case <-time.After(time.Second):
+		t.Fatal("wake form without a delivery origin did not fail closed")
+	}
+	select {
+	case message := <-backend.GetRequestChannel():
+		t.Fatalf("wake form without a delivery origin was published: %+v", message)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestCodexUserInputPreservesPromptAndNonACPWithoutDeliveryOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		scopedCancellation bool
+		turnOwned          bool
+	}{
+		{name: "foreground prompt form", scopedCancellation: true, turnOwned: true},
+		{name: "non-ACP codex form", scopedCancellation: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := mcp.NewChannelBackendClient(logger.Default())
+			t.Cleanup(backend.Close)
+			handler := newCodexUserInputRequestHandler(&config.InstanceConfig{SessionID: "session"}, backend,
+				func(context.Context) (string, uint64, bool) { return "", 0, false }, logger.Default())
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			request := &adapter.UserInputRequest{
+				ItemID: uuid.NewString(), ScopedCancellation: tc.scopedCancellation, TurnOwned: tc.turnOwned,
+				Questions: []adapter.UserInputQuestion{{ID: "q", Prompt: "How should this continue?", IsOther: true}},
+			}
+			done := make(chan struct {
+				response *adapter.UserInputResponse
+				err      error
+			}, 1)
+			go func() {
+				response, err := handler(ctx, request)
+				done <- struct {
+					response *adapter.UserInputResponse
+					err      error
+				}{response, err}
+			}()
+			message := receiveBackendRequest(t, backend.GetRequestChannel())
+			require.Equal(t, ws.ActionMCPAskUserQuestion, message.Action)
+			_, hasOrigin := mcporigin.DeliveryOriginFromMessage(message)
+			require.False(t, hasOrigin, "an unavailable origin must not be forged")
+			respondToBackendRequest(t, backend, message, protocol.Response{
+				Answers: []protocol.Answer{{QuestionID: "q", CustomText: "Continue"}},
+			})
+			select {
+			case result := <-done:
+				require.NoError(t, result.err)
+				require.Equal(t, "Continue", result.response.Answers["q"].CustomText)
+			case <-time.After(time.Second):
+				t.Fatal("preserved form path did not finish")
+			}
+		})
+	}
+}
+
 func receiveBackendRequest(t *testing.T, requests <-chan *ws.Message) *ws.Message {
 	t.Helper()
 	select {
