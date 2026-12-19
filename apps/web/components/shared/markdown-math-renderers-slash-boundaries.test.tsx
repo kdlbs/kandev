@@ -6,6 +6,7 @@ const texAnnotationSelector = 'annotation[encoding="application/x-tex"]';
 const shortReportLinkSelector = 'a[href="qa/12,report%5D$"]';
 const srcUiLinkSelector = 'a[href="25,src/ui%5D$"]';
 const abCdAnnotation = "2 [f](0,ab/cd]";
+const qa1ReportHref = "qa1/12,report%5D$";
 
 afterEach(cleanup);
 describe("currency symbolic quotient and short report ID boundaries", () => {
@@ -240,5 +241,54 @@ describe("currency coefficient quotient and alphanumeric report boundaries", () 
       expect(link?.textContent).toBe("pricing");
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
     }
+  });
+});
+
+describe("currency digit-product and versioned report boundaries", () => {
+  it("keeps digit-bearing algebraic products as math and versioned report paths as links", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](xy2,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,xy2]$).",
+          "Cost: ($100 and $200, and $2 [f](xy,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,xy]$).",
+          "Cost: ($100 and $200, and $2 [f](xy,2ab/cd]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa/12,report-2]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa/12,report_2]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) for details).",
+          'Compare $100 and $200 [pricing](qa1/12,report]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(11);
+    for (const [index, annotation] of [
+      [0, "2 [f](xy2,ab/2]"],
+      [1, "2 [f](ab/2,xy2]"],
+      [2, "2 [f](xy,ab/2]"],
+      [3, "2 [f](ab/2,xy]"],
+      [4, "2 [f](xy,2ab/cd]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, href] of [
+      [5, qa1ReportHref],
+      [7, "qa/12,report-2%5D$"],
+      [8, "qa/12,report_2%5D$"],
+      [9, qa1ReportHref],
+      [10, qa1ReportHref],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[6].querySelector("a")?.getAttribute("href")).toBe(qa1ReportHref);
+    expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });

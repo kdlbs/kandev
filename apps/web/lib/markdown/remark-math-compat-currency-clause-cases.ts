@@ -5,6 +5,7 @@ const srcUiLink = `[pricing](${srcUiDestination})`;
 const shortReportDestination = "qa/12,report]$";
 const shortReportLink = `[pricing](${shortReportDestination})`;
 const report2Destination = "qa/12,report2]$";
+const qa1ReportDestination = "qa1/12,report]$";
 const abCdFormula = "$2 [f](0,ab/cd]$";
 
 export const currencyClauseCases: CurrencyBoundaryCase[] = [
@@ -257,5 +258,99 @@ export const currencyClauseCases: CurrencyBoundaryCase[] = [
     code: [],
     links: ['[pricing](qa/12,report2]$ "Rate sheet")'],
     linkUrls: [report2Destination],
+  },
+  {
+    name: "an algebraic product beside a right quotient with digit variables",
+    source: "Cost: ($100 and $200, and $2 [f](xy2,ab/2]$).",
+    formulas: ["$2 [f](xy2,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "an algebraic product beside a left quotient with digit variables",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,xy2]$).",
+    formulas: ["$2 [f](ab/2,xy2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a two-letter algebraic product beside a right quotient",
+    source: "Cost: ($100 and $200, and $2 [f](xy,ab/2]$).",
+    formulas: ["$2 [f](xy,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a two-letter algebraic product beside a left quotient",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,xy]$).",
+    formulas: ["$2 [f](ab/2,xy]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a two-letter algebraic product with a coefficient quotient control",
+    source: "Cost: ($100 and $200, and $2 [f](xy,2ab/cd]$).",
+    formulas: ["$2 [f](xy,2ab/cd]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a versioned report directory link in unfinished prose",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) for details.",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,report]$)"],
+    linkUrls: [qa1ReportDestination],
+  },
+  {
+    name: "a versioned report directory link with later formula",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,report]$)"],
+    linkUrls: [qa1ReportDestination],
+  },
+  {
+    name: "a hyphenated report filename link in unfinished prose",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/12,report-2]$) for details.",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa/12,report-2]$)"],
+    linkUrls: ["qa/12,report-2]$"],
+  },
+  {
+    name: "an underscored report filename link in unfinished prose",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/12,report_2]$) for details.",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa/12,report_2]$)"],
+    linkUrls: ["qa/12,report_2]$"],
+  },
+  {
+    name: "a versioned report directory link in closed prose control",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) for details).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,report]$)"],
+    linkUrls: [qa1ReportDestination],
+  },
+  {
+    name: "a titled versioned report directory link control",
+    source: 'Compare $100 and $200 [pricing](qa1/12,report]$ "Rate sheet").',
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ['[pricing](qa1/12,report]$ "Rate sheet")'],
+    linkUrls: [qa1ReportDestination],
   },
 ];

@@ -364,17 +364,9 @@ function hasWordDigitPathSegment(endpoint: string): boolean {
   const segments = stripTeXGroups(endpoint).split("/");
   return (
     segments.length > 1 &&
-    segments.some((segment) => /^\p{L}{2,}$/u.test(segment)) &&
-    segments.some((segment) => /^\d+$/u.test(segment))
+    segments.some((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment)) &&
+    segments.some((segment) => /^\d{2,}$/u.test(segment))
   );
-}
-
-function hasLetterWordEndpoint(endpoint: string): boolean {
-  return /^(?=.*\p{L}{2})[\p{L}\p{N}]+$/u.test(stripTeXGroups(endpoint.trim()));
-}
-
-function hasWordDigitPathWithWordEndpoint(slashSide: string, other: string): boolean {
-  return hasWordDigitPathSegment(slashSide) && hasLetterWordEndpoint(other);
 }
 
 function hasClearPathShape(left: string, right: string): boolean {
@@ -382,8 +374,8 @@ function hasClearPathShape(left: string, right: string): boolean {
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasWordDigitPathWithWordEndpoint(left, right) ||
-    hasWordDigitPathWithWordEndpoint(right, left)
+    hasWordDigitPathSegment(left) ||
+    hasWordDigitPathSegment(right)
   );
 }
 

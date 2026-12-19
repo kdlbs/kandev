@@ -940,3 +940,36 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `4534dce9909e3702593179efd5d945fb17812fe2a926a1e3112077295a3a9634` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-third PR delivery review correction
+
+The independent review of PR #6010 head
+`cb9aef513d8cb349478529707aea1389bdb240ef` found that pairing a slash
+word-digit endpoint with an alphanumeric endpoint turned algebraic products
+`xy2,ab/2]`, `ab/2,xy2]`, and `xy,ab/2]` into links, while the pure-letter
+endpoint requirement missed genuine versioned paths such as `qa1/12,report]`
+and filenames with `-` or `_` punctuation.
+
+The path shape now validates the slash endpoint itself: it requires an
+alphanumeric directory segment starting with a letter and containing at least
+two letters, together with a numeric ID segment of at least two digits. It no
+longer depends on the opposite endpoint's spelling. Algebraic fractions with a
+single-digit denominator and coefficient-bearing numerators such as `2ab/cd`
+do not match, so explicit formula openers preserve all algebraic quotients in
+either endpoint position. The clear path branch applies regardless of the
+filename's trailing digits or punctuation, preserving versioned report
+directories and `report-2`/`report_2` links in unfinished prose. The
+incremental prose-depth cache and zero-round linear TeX-group scan are
+unchanged.
+
+Parser and ReactMarkdown regressions cover digit-bearing products in both
+positions, the two-letter product and coefficient controls, versioned `qa1`
+links with later formula, hyphenated and underscored filenames, and closed and
+titled controls alongside all prior cases. Attempt 44 passes 406 focused tests
+across 7 test files; all 303 historical and new reviewer renderer probe inputs
+pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`1867ea3d3abbb53c50e36365fca5a660c38d6866144e8005d00720942938bd2a` is stale;
+the corrected candidate requires renewed approval.
