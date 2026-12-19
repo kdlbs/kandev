@@ -216,6 +216,40 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/go-lint.txt": "96f3b506b364a4db7fa0eba338d8985541c0504652fa9d2ee3c467deddff3c0d"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "resume",
+    "attempt": 4,
+    "revision": "ce4bd54fef9c83afc7d794bfe1869d089e4f5100",
+    "digest": "8ea1edbb724f446b0ba16e87104a11ef8cc15d4ff0c3872c045f972c63cd7a5d",
+    "resolution": "Recheck after retained directory mutation detection correction; continuation behavior unchanged.",
+    "observed": "Storage and backendapp continuation tests pass on the revised validation inputs: lease-captured continuation identity/progress, budget-only non-nil error admission, poisoned-token rejection, bounded follow-ups and persisted Go-only continuation remain intact with validation progress preserved across passes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/03-resume.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/go-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/03-resume.txt": "53e33d507b83248ea19335690bdea9f84c8669338fd5e74f3a4fffc516a84fa1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/go-lint.txt": "ac2aa02e477d7fc62d11d354a2e979d57fdfaa2ccf01af234c52bf5b419ec424"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cancel",
+    "attempt": 4,
+    "revision": "ce4bd54fef9c83afc7d794bfe1869d089e4f5100",
+    "digest": "8ea1edbb724f446b0ba16e87104a11ef8cc15d4ff0c3872c045f972c63cd7a5d",
+    "resolution": "Recheck after retained directory mutation detection correction; admission and cancellation unchanged.",
+    "observed": "Storage and backendapp admission tests pass on the revised inputs: busy admission, policy disable, restart, duplicate wake, cancellation, manual-session ownership and genuine failures still prevent stale unlink or unauthorized continuation; canceled validation closes its cursor safely.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/03-resume.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/go-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/03-resume.txt": "53e33d507b83248ea19335690bdea9f84c8669338fd5e74f3a4fffc516a84fa1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/go-lint.txt": "ac2aa02e477d7fc62d11d354a2e979d57fdfaa2ccf01af234c52bf5b419ec424"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -219,6 +219,42 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/go-lint.txt": "96f3b506b364a4db7fa0eba338d8985541c0504652fa9d2ee3c467deddff3c0d"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "select",
+    "attempt": 4,
+    "revision": "ce4bd54fef9c83afc7d794bfe1869d089e4f5100",
+    "digest": "1e0a82b4d06e4bde73affeb022cf318071955d6f1936ad15ae5cacbd093e419f",
+    "resolution": "Regression correction: validate retained directory parents across pauses and preserve validation cursor progress.",
+    "observed": "Full gocache package suite passes on the revised validation authority inputs: retention boundary/target tests, cold-over-hot candidate window and final-measurement target checks all pass; directory validation authority is now required before deletion and preserves resumable progress.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-verification.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-verification.txt": "ee1d406435694c04277a5c9c3019b513dcc8eb12e4ae7bac37e678c1a36f6e9e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "churn",
+    "attempt": 4,
+    "revision": "ce4bd54fef9c83afc7d794bfe1869d089e4f5100",
+    "digest": "1e0a82b4d06e4bde73affeb022cf318071955d6f1936ad15ae5cacbd093e419f",
+    "resolution": "Reviewer high regression fixed: detect parent-directory mutations across validation pauses, retain validation cursor without reset, and verify authority before first unlink.",
+    "observed": "Full gocache suite, race check and reviewer validation_test.go regressions pass three repeats: TestReviewDuringValidation keeps four cold 30-byte shards at zero reclaimed after replacing b between validation passes or after validation before first unlink, then completes at 90 bytes; TestReviewLateReplacement and TestReviewRecoverCapacity also pass. New state-predicate subtests cover paused validation and validated-before-first-unlink replacement.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-race.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-review-regressions.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-verification.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/go-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-race.txt": "38283cea99ad832d48e659d614fc122002cf8a7e2932ab0489025fa9cb76367a",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-review-regressions.txt": "c4321953906087a9e0168f3093ac9e91869fae2c8f694942935e47490e4f8763",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/02-verification.txt": "ee1d406435694c04277a5c9c3019b513dcc8eb12e4ae7bac37e678c1a36f6e9e",
+      "/root/.cache/kdev-control/runs/ez7-corrections-3/evidence/go-lint.txt": "ac2aa02e477d7fc62d11d354a2e979d57fdfaa2ccf01af234c52bf5b419ec424"
+    },
+    "verdict": "pass"
   }
 ]
 ```
