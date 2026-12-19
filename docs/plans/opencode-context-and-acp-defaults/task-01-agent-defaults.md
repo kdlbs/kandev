@@ -436,6 +436,97 @@ Implementation and verification checks passed on the final working tree. Evidenc
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "d02440bce5c7d66ef37a580087ff04e417494260ea51866fd05e2488b7df954e",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt": "37d8abb8ae3cbd07966efe266f2821fda5cfe9553dce47d1aaf3e1ef47459d84"
     }
+  },
+  {
+    "id": "negotiate",
+    "attempt": 2,
+    "revision": "c44c4887bdac65ed5057541a2e6ade4f3a567004",
+    "observed": "Integrated tree preserved the approved feature patch. TestLocalACPSelection, TestLegacyRestart and TestRetainedACPAdmission passed: eligible local launches offered ACP v2, legacy peers kept one fresh v1 retry with the saved ID, ambiguity failed closed, and retained sessions accepted admission once.",
+    "digest": "915beeefe4747a5255da4a6eaf02cefb9dcf56b442ef080211862a584713a46c",
+    "verdict": "pass",
+    "resolution": "Merged main for the SSO workflow dependencies. Rechecked the affected paths against the integrated tree.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/main-sync/checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/main-sync/checks.txt": "935c97971434b14f02a290f279d49a2345ed190b7572486f0e00452d4901677d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt": "17c0e28cedcae9abdd058548695126c95ce1401ca567aed543a1d976b688a744"
+    }
+  },
+  {
+    "id": "plugin-launch",
+    "attempt": 2,
+    "revision": "c44c4887bdac65ed5057541a2e6ade4f3a567004",
+    "observed": "Runtime eligibility, launch and lease replacement tests passed on the merged tree for managed and native versions, fallback and adoption. Fresh real-CLI E2E passed OpenCode 2.2.0 and 2.4.2 shell outcomes and the scheduled-turn case, preserving ordinary chat and existing shell/scheduled behavior.",
+    "digest": "915beeefe4747a5255da4a6eaf02cefb9dcf56b442ef080211862a584713a46c",
+    "verdict": "pass",
+    "resolution": "Merged main for the SSO workflow dependencies. Rechecked the affected paths against the integrated tree.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/main-sync/checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/main-sync/checks.txt": "935c97971434b14f02a290f279d49a2345ed190b7572486f0e00452d4901677d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt": "17c0e28cedcae9abdd058548695126c95ce1401ca567aed543a1d976b688a744",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "5fe9b47d578fdd12e1a47c3d6b7e85420113f6d4e51a7884fdb89b17af36d010"
+    }
+  },
+  {
+    "id": "retire",
+    "attempt": 2,
+    "revision": "c44c4887bdac65ed5057541a2e6ade4f3a567004",
+    "observed": "TestGraduatedAgentDefaults, config/profile/runtimeflags tests and the features contract test passed on the merged tree. Fresh managed chromium desktop runs passed 7/7 settings and 4/4 context checks, and mobile-chrome passed 3/3 phone settings and 4/4 context checks; retained desktop and phone captures show no retired ACP v2 or OpenCode plugin cards or restart notices.",
+    "digest": "915beeefe4747a5255da4a6eaf02cefb9dcf56b442ef080211862a584713a46c",
+    "verdict": "pass",
+    "resolution": "Merged main for the SSO workflow dependencies. Rechecked the affected paths against the integrated tree.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-desktop-settings.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/git-diff-check.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/main-sync/checks.txt"
+    ],
+    "review": {
+      "desktop/settings": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The Feature Toggles list keeps its existing card structure and controls; the retired ACP v2 and OpenCode plugin cards are absent.",
+        "visual": "Desktop cards keep aligned spacing and readable controls without clipping or retired restart notices."
+      },
+      "phone/settings": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone Feature Toggles list keeps full-width experimental cards and touch-sized controls without adding a new control.",
+        "visual": "Cards fit the narrow viewport with readable typography and no horizontal overflow or retired notices."
+      }
+    },
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png": "79a2dc962c94c376087374fb08046146a03ab6a6d763aa39a6cf52dade18d21c",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/main-sync/checks.txt": "935c97971434b14f02a290f279d49a2345ed190b7572486f0e00452d4901677d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png": "54460ead3ecca5a6c400098a4090be3e4a95ca0badedf07335e134225cdba757",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-desktop-settings.txt": "b2f2ceb736083cab0bf5ae59cdf93abaa82664d61f4ac4a9b18085f98a30deb5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt": "f34e31d39ab1ac56aad5c8735afff4c50d7f6f87edb8db678475388e57e3196d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt": "4dc0ff251d6ab3d7da76bbb148340d7fe3657aa8836ed2fd7454f45158e7ee06",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "d02440bce5c7d66ef37a580087ff04e417494260ea51866fd05e2488b7df954e",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt": "37d8abb8ae3cbd07966efe266f2821fda5cfe9553dce47d1aaf3e1ef47459d84"
+    }
   }
 ]
 ```
