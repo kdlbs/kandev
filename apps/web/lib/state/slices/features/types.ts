@@ -29,6 +29,7 @@ export const defaultFeatureFlags = {
   acpV2: false,
   opencodePlugin: false,
   usageHistory: false,
+  reviewWriterExclusion: false,
 } as const;
 
 export type FeatureName = keyof typeof defaultFeatureFlags;
