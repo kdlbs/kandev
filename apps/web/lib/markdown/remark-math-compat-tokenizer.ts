@@ -69,7 +69,6 @@ type MathTokenizerEffects = {
 type NumericBracketPrefix = {
   active: boolean;
   hasIntegerDigit: boolean;
-  integerDigitCount: number;
   hasDecimalPoint: boolean;
   hasFractionDigit: boolean;
   trailingWhitespace: boolean;
@@ -91,6 +90,7 @@ type RetryTokenizer = {
   markdownLinkDestinationIsTeXFactor?: boolean;
   proseParenthesisDepth: number;
   mathTextConstruct: MarkdownTextConstruct;
+  explicitMathOpener: boolean;
   openingRunLength: number;
   closingRunLength: number;
 };
@@ -151,11 +151,7 @@ function advanceNumericBracketPrefix(
   if (isAsciiDigit(code) && !prefix.trailingWhitespace) {
     return prefix.hasDecimalPoint
       ? { ...prefix, hasFractionDigit: true }
-      : {
-          ...prefix,
-          hasIntegerDigit: true,
-          integerDigitCount: prefix.integerDigitCount + 1,
-        };
+      : { ...prefix, hasIntegerDigit: true };
   }
 
   const character = tokenizerCodeCharacter(code);
@@ -459,7 +455,7 @@ function continueGuardedMath(
       retry.context,
       retry.proseParenthesisDepth,
       retry.mathTextConstruct,
-      retry.numericBracketPrefix.integerDigitCount === 1,
+      retry.explicitMathOpener,
       (endOffset, destinationEndOffset, _hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
         markdownLinkDestinationEndOffset = destinationEndOffset;
@@ -540,6 +536,28 @@ function guardRetryState(
   };
 }
 
+function precedingParsedProse(context: MathTokenizerContext, beforeOffset: number): string {
+  const chunks: Array<{ start: number; text: string }> = [];
+  const seen = new Set<string>();
+  for (const [kind, token] of context.events) {
+    if (kind !== "enter" || token.type !== "data" || token.end.offset > beforeOffset) continue;
+    const key = `${token.start.offset}:${token.end.offset}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    chunks.push({ start: token.start.offset, text: context.sliceSerialize(token) });
+  }
+  chunks.sort((first, second) => first.start - second.start);
+  return chunks.map((chunk) => chunk.text).join("");
+}
+
+function hasExplicitMathClauseOpener(
+  context: MathTokenizerContext,
+  openingOffset: number,
+): boolean {
+  const before = precedingParsedProse(context, openingOffset).slice(-32);
+  return /,\s*and\s*$/iu.test(before);
+}
+
 export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
   const original = construct.tokenize;
   const mathTextConstruct: MarkdownTextConstruct = { ...construct, tokenize: original };
@@ -591,6 +609,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       effects: effects as MathTokenizerEffects,
       nok,
       openingOffset,
+      explicitMathOpener: hasExplicitMathClauseOpener(this, openingOffset),
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,
@@ -601,7 +620,6 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       numericBracketPrefix: {
         active: true,
         hasIntegerDigit: false,
-        integerDigitCount: 0,
         hasDecimalPoint: false,
         hasFractionDigit: false,
         trailingWhitespace: false,

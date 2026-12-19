@@ -289,6 +289,13 @@ function hasTeXCommand(endpoint: string): boolean {
   return /\\[A-Za-z]/u.test(endpoint);
 }
 
+function hasSlashWordSegment(endpoint: string): boolean {
+  if (hasTeXCommand(endpoint)) return false;
+  const withoutGroups = stripTeXGroups(endpoint);
+  if (!withoutGroups.includes("/")) return false;
+  return withoutGroups.split("/").some((segment) => /[A-Za-z]|[^\x00-\x7f]/u.test(segment));
+}
+
 function hasPathWordText(value: string): boolean {
   if (hasTeXCommand(value)) return false;
   const withoutGroups = stripTeXGroups(value);
@@ -366,7 +373,7 @@ function isTeXFactorDestination(
   hasOuterProseClose: boolean,
   explicitMathOpener: boolean,
 ): boolean {
-  if (hasTitle || hasOuterProseClose || !explicitMathOpener) return false;
+  if (hasTitle || hasOuterProseClose) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
@@ -376,7 +383,9 @@ function isTeXFactorDestination(
   const left = body.slice(0, separator);
   const right = body.slice(separator + 1);
   if (hasClearPathShape(left, right)) return false;
-  return isTeXFactorEndpoint(left) && isTeXFactorEndpoint(right);
+  if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
+  if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
+  return true;
 }
 
 function isTeXFactorResource(

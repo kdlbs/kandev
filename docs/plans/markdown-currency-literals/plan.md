@@ -790,3 +790,33 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `ab8acf9c616c2b8aef593820ed2ed0b30f4fe019f4213c9445b19bbaf7e2b171` is stale;
 the corrected candidate requires renewed approval.
+
+## Eighteenth PR delivery review correction
+
+The independent review of PR #6010 head
+`05407f1919e4400c9616f3438763cd205513658c` found two regressions from
+deciding ownership by the number of integer digits in the opening numeric
+prefix. The two-digit coefficients `$12` and `$12.5` before a complete interval
+became false links, while the one-digit prices `$7` and `$7.25` before a
+report link were consumed as math. The numeric-width ownership predicate is
+removed. The tokenizer reconstructs preceding parsed prose from its events and
+marks a retried candidate as an explicit math opener when that prose ends at a
+comma-and clause boundary; candidates reopened inside a price conjunction are
+price delimiters. After title, prose-link, leading-path, dotted-word, and
+year-like controls, valid TeX endpoints without a slash-word path remain math,
+while slash-word destinations follow that opener role. This keeps `$12` and
+`$12.5` interval formulas and `$7` and `$7.25` report links correct without
+depending on coefficient, price, or report ID digit width. The single
+depth-tracking TeX-group scan and linear removal pass remain in the helper.
+
+Parser and ReactMarkdown regressions cover both two-digit formula prefixes,
+both one-digit price prefixes, whole and fractional forms, single-digit and
+two-digit controls, title control, and all prior native-context, slash, and
+prose-boundary cases. Attempt 39 passes 361 focused tests across 7 test files;
+all 273 historical and new reviewer renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review
+approval for identity
+`0eee463549ac14ec574f5af5068e2f22ab243ed005ca5ecb068a905fd230c5be` is stale;
+the corrected candidate requires renewed approval.

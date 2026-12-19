@@ -4,6 +4,7 @@ import { MemoizedMarkdown } from "./memoized-markdown";
 
 const texAnnotationSelector = 'annotation[encoding="application/x-tex"]';
 const shortReportLinkSelector = 'a[href="qa/12,report%5D$"]';
+const srcUiLinkSelector = 'a[href="25,src/ui%5D$"]';
 
 afterEach(cleanup);
 describe("currency symbolic quotient and short report ID boundaries", () => {
@@ -48,5 +49,44 @@ describe("currency symbolic quotient and short report ID boundaries", () => {
     }
     expect(paragraphs[4].querySelector(shortReportLinkSelector)?.textContent).toBe("pricing");
     expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});
+
+describe("currency numeric prefix ownership boundaries", () => {
+  it("uses opening role for one- and two-digit formula coefficients and price delimiters", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $12 [f](0,1]$).",
+          "Cost: ($100 and $200, and $12.5 [f](0,1]$).",
+          "Cost: ($100 and $200, and $2 [f](0,1]$).",
+          "Cost: ($100 and $200, and $2.5 [f](0,1]$).",
+          "Compare $100 and $7 [pricing](25,src/ui]$).",
+          "Compare $100 and $7.25 [pricing](25,src/ui]$). Later $x^2$.",
+          "Compare $100 and $70 [pricing](25,src/ui]$).",
+          'Compare $100 and $7 [pricing](25,src/ui]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(8);
+    for (const [index, annotation] of [
+      [0, "12 [f](0,1]"],
+      [1, "12.5 [f](0,1]"],
+      [2, "2 [f](0,1]"],
+      [3, "2.5 [f](0,1]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const index of [4, 6, 7]) {
+      expect(paragraphs[index].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[5].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
