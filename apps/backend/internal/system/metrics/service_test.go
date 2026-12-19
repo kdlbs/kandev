@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -75,6 +76,89 @@ func TestServiceCollectExecutionsUsesContainerRootDiskPath(t *testing.T) {
 	}
 }
 
+func TestServiceCollectExecutionsPreservesTimestampedPressureForSession(t *testing.T) {
+	svc := newTestService(t)
+	observedAt := time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
+	pressure := &MemoryPressureEvidence{
+		ObservedAt:          observedAt,
+		AssessmentAvailable: true,
+		Sustained:           true,
+	}
+	svc.SetExecutionProvider(staticExecutionProvider{sources: []ExecutionSource{{
+		ID:        "exec-pressure",
+		Label:     "Executor",
+		SessionID: "session-pressure",
+		Client: &recordingMetricsClient{
+			source: &SourceSnapshot{Metrics: []MetricSample{}, MemoryPressure: pressure},
+		},
+	}}})
+
+	sources := svc.collectExecutions(context.Background(), DefaultSettings())
+	if len(sources) != 1 {
+		t.Fatalf("sources=%d, want 1", len(sources))
+	}
+	if sources[0].SessionID != "session-pressure" {
+		t.Fatalf("session_id=%q, want session-pressure", sources[0].SessionID)
+	}
+	if sources[0].MemoryPressure == nil || !sources[0].MemoryPressure.Sustained ||
+		!sources[0].MemoryPressure.AssessmentAvailable ||
+		!sources[0].MemoryPressure.ObservedAt.Equal(observedAt) {
+		t.Fatalf("pressure evidence=%+v, want the timestamped session sample", sources[0].MemoryPressure)
+	}
+}
+
+func TestServicePublishCollectsExecutionMetricsOnlyWhenEnabled(t *testing.T) {
+	svc := newTestService(t)
+	client := &recordingMetricsClient{}
+	provider := &countingExecutionProvider{sources: []ExecutionSource{{
+		ID:        "exec-1",
+		Label:     "Executor",
+		SessionID: "session-1",
+		Client:    client,
+	}}}
+	svc.SetExecutionProvider(provider)
+	svc.mu.Lock()
+	svc.interested["client-1"] = struct{}{}
+	svc.mu.Unlock()
+
+	var snapshots []Snapshot
+	svc.SetBroadcaster(func(message *ws.Message) {
+		var snapshot Snapshot
+		if err := json.Unmarshal(message.Payload, &snapshot); err != nil {
+			t.Errorf("decode metrics notification: %v", err)
+			return
+		}
+		snapshots = append(snapshots, snapshot)
+	})
+
+	settings := DefaultSettings()
+	svc.publish(context.Background(), settings)
+	if provider.calls != 0 {
+		t.Fatalf("execution provider calls with collection disabled = %d, want 0", provider.calls)
+	}
+	if len(snapshots) != 1 || hasSessionMetricSource(snapshots[0], "session-1") {
+		t.Fatalf("disabled collection snapshot = %+v, want host metrics without execution sources", snapshots)
+	}
+
+	settings.CollectExecution = true
+	svc.publish(context.Background(), settings)
+	if provider.calls != 1 {
+		t.Fatalf("execution provider calls with collection enabled = %d, want 1", provider.calls)
+	}
+	if len(snapshots) != 2 || !hasSessionMetricSource(snapshots[1], "session-1") {
+		t.Fatalf("enabled collection snapshot = %+v, want session execution metrics", snapshots)
+	}
+}
+
+func hasSessionMetricSource(snapshot Snapshot, sessionID string) bool {
+	for _, source := range snapshot.Sources {
+		if source.SessionID == sessionID {
+			return true
+		}
+	}
+	return false
+}
+
 func newTestService(t *testing.T) *Service {
 	t.Helper()
 	conn, err := sqlx.Open("sqlite3", ":memory:")
@@ -146,6 +230,16 @@ type staticExecutionProvider struct {
 	sources []ExecutionSource
 }
 
+type countingExecutionProvider struct {
+	sources []ExecutionSource
+	calls   int
+}
+
+func (p *countingExecutionProvider) MetricExecutions() []ExecutionSource {
+	p.calls++
+	return p.sources
+}
+
 func (p staticExecutionProvider) MetricExecutions() []ExecutionSource {
 	return p.sources
 }
@@ -153,11 +247,15 @@ func (p staticExecutionProvider) MetricExecutions() []ExecutionSource {
 type recordingMetricsClient struct {
 	mu       sync.Mutex
 	diskPath string
+	source   *SourceSnapshot
 }
 
 func (c *recordingMetricsClient) SystemMetrics(_ context.Context, _ []string, diskPath string) (*SourceSnapshot, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.diskPath = diskPath
+	if c.source != nil {
+		return c.source, nil
+	}
 	return &SourceSnapshot{Metrics: []MetricSample{}}, nil
 }

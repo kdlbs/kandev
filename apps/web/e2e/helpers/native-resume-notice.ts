@@ -239,6 +239,9 @@ export async function verifyNativeResumeClearsRecoveryNotice(
   const native = (await api.getTaskSession(active.id)).session.metadata?.acp;
   expect(native).toMatchObject({ session_id: expect.any(String) });
   if (legacy === "readiness" || unproven) await session.fillMessage("/slow 1s");
+  // The active task view keeps renewing the durable owner and holds the journal
+  // lock needed by the interruption fixture. Leave it before stopping the owner.
+  await page.goto("/");
   await api.stopSession({ session_id: active.id, force: true });
   await expect
     .poll(
@@ -276,6 +279,9 @@ export async function verifyNativeResumeClearsRecoveryNotice(
   if (legacy === "readiness") {
     recoveryBlockId = prepareReadinessFence(tmpDir, active.id, recoveryBlockId);
   }
+  await page.goto(`/t/${task.id}`);
+  await session.waitForLoad();
+  // Keep the explicit reload check after fixture mutation to verify persistence.
   await page.reload();
   await session.waitForLoad();
   if (legacy === "readiness") {

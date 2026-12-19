@@ -28,6 +28,7 @@ type spritesAPIServer struct {
 	getStatus    int
 	getBody      string
 	createStatus int
+	createBody   string
 	server       *httptest.Server
 }
 
@@ -36,7 +37,7 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 	s := &spritesAPIServer{
 		getStatus:    http.StatusOK,
 		createStatus: http.StatusCreated,
-		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running"}`,
+		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running","backend":"sprites_1"}`,
 	}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -49,7 +50,11 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			s.created = append(s.created, body.Name)
 			w.WriteHeader(s.createStatus)
-			_, _ = w.Write([]byte(`{"name":"` + body.Name + `"}`))
+			responseBody := s.createBody
+			if responseBody == "" {
+				responseBody = `{"name":"` + body.Name + `"}`
+			}
+			_, _ = w.Write([]byte(responseBody))
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/sprites/"):
 			w.WriteHeader(s.getStatus)
 			if s.getStatus == http.StatusOK {
@@ -117,13 +122,17 @@ func TestSpritesExecutorCreateSprite(t *testing.T) {
 		t.Fatalf("created sprites = %v", created)
 	}
 
-	t.Run("API failure is wrapped", func(t *testing.T) {
+	t.Run("API failure is sanitized", func(t *testing.T) {
 		api.mu.Lock()
 		api.createStatus = http.StatusInternalServerError
+		api.createBody = `{"message":"Bearer test-token private provider details"}`
 		api.mu.Unlock()
 		_, err := exec.createSprite(context.Background(), api.client(), "kandev-fail")
-		if err == nil || !strings.Contains(err.Error(), "failed to create sprite") {
-			t.Fatalf("error = %v", err)
+		if err == nil || !strings.Contains(err.Error(), "failed to create sprite") || !strings.Contains(err.Error(), "HTTP 500") {
+			t.Fatalf("error = %v, want sanitized HTTP 500", err)
+		}
+		if strings.Contains(err.Error(), "test-token") || strings.Contains(err.Error(), "private provider details") {
+			t.Fatalf("create error exposed private provider response: %v", err)
 		}
 	})
 }
@@ -344,7 +353,7 @@ func TestSpritesBuildInstanceResult(t *testing.T) {
 
 	instance := exec.buildInstanceResult(&ExecutorCreateRequest{
 		InstanceID: "instance-1", TaskID: "task-1", SessionID: "session-1",
-	}, "kandev-abc", sprite, 51234, &agentctl.CreateInstanceResponse{ID: "instance-1", Port: 8765, ScopedMCPRoutes: true}, true)
+	}, "kandev-abc", spriteBackendV1, sprite, 51234, &agentctl.CreateInstanceResponse{ID: "instance-1", Port: 8765, ScopedMCPRoutes: true}, true)
 
 	if instance.InstanceID != "instance-1" || instance.TaskID != "task-1" || instance.SessionID != "session-1" {
 		t.Fatalf("identity = %+v", instance)
@@ -360,6 +369,9 @@ func TestSpritesBuildInstanceResult(t *testing.T) {
 	}
 	if instance.Metadata[MetadataKeySpriteName] != "kandev-abc" {
 		t.Fatalf("sprite name metadata = %v", instance.Metadata[MetadataKeySpriteName])
+	}
+	if instance.Metadata[MetadataKeySpriteBackend] != string(spriteBackendV1) {
+		t.Fatalf("sprite backend metadata = %v", instance.Metadata[MetadataKeySpriteBackend])
 	}
 	if instance.Metadata[MetadataKeySpriteState] != "running" {
 		t.Fatalf("sprite state metadata = %v, want it trimmed", instance.Metadata[MetadataKeySpriteState])
@@ -665,7 +677,7 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("no rules configured is a no-op", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{}}); err != nil {
 			t.Fatalf("applyNetworkPolicy: %v", err)
 		}
@@ -673,7 +685,7 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("an empty rule list is a no-op", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{
 				"sprites_network_policy_rules": `[]`,
 			}}); err != nil {
@@ -683,12 +695,40 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("malformed rules are rejected", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{
 				"sprites_network_policy_rules": `{not json`,
 			}})
-		if err == nil || !strings.Contains(err.Error(), "failed to parse network policy rules") {
+		if err == nil || !strings.Contains(err.Error(), "sprite network policy rules are invalid") {
 			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("provider rejection is sanitized", func(t *testing.T) {
+		const privateBody = "Bearer fixture-secret must never appear in user-facing errors"
+		var policyRequests int
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.Method != http.MethodPost || req.URL.Path != "/v1/sprites/kandev-abc/policy/network" {
+				t.Errorf("unexpected policy request %s %s", req.Method, req.URL.Path)
+			}
+			policyRequests++
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(privateBody))
+		}))
+		defer server.Close()
+		client := sprites.New("fixture-secret", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
+		var reported []PrepareStep
+		err := exec.stepApplyNetworkPolicy(context.Background(), client, "fixture-secret", spriteBackendV1, "kandev-abc", &ExecutorCreateRequest{
+			Metadata: map[string]interface{}{"sprites_network_policy_rules": `[{"domain":"example.test","action":"allow"}]`},
+		}, func(_ spritesStepKey, step PrepareStep) { reported = append(reported, step) })
+		if err == nil || !strings.Contains(err.Error(), "HTTP 403") || strings.Contains(err.Error(), privateBody) || strings.Contains(err.Error(), "fixture-secret") {
+			t.Fatalf("policy error = %v, want sanitized HTTP 403", err)
+		}
+		if policyRequests != 1 {
+			t.Fatalf("policy requests = %d, want 1", policyRequests)
+		}
+		if len(reported) != 2 || reported[len(reported)-1].Status != PrepareStepFailed {
+			t.Fatalf("reported policy steps = %#v, want final error status", reported)
 		}
 	})
 }

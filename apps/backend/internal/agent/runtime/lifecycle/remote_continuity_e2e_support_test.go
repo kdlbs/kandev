@@ -25,7 +25,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/db"
@@ -68,15 +67,60 @@ const (
 	remoteContinuityDirtyUntrackedContent    = "untracked dirty content from continuity fixture\n"
 )
 
+const remoteContinuitySpritesDisposableOrgEnv = "KANDEV_REMOTE_CONTINUITY_SPRITES_DISPOSABLE_ORG"
+
+func validateRemoteContinuitySpritesCredential(token, disposableOrg string) error {
+	if strings.TrimSpace(token) == "" {
+		return fmt.Errorf("prerequisite missing: set SPRITES_API_TOKEN to a fresh scoped fm2_ credential")
+	}
+	if !strings.HasPrefix(strings.TrimSpace(token), "fm2_") {
+		return fmt.Errorf("prerequisite invalid: Sprite continuity requires a fresh scoped fm2_ credential")
+	}
+	if strings.TrimSpace(disposableOrg) != "1" {
+		return fmt.Errorf("prerequisite missing: set %s=1 only for a disposable Sprite test organization", remoteContinuitySpritesDisposableOrgEnv)
+	}
+	return nil
+}
+
+func TestValidateRemoteContinuitySpritesCredential(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		token         string
+		disposableOrg string
+		wantError     string
+	}{
+		{name: "missing token", disposableOrg: "1", wantError: "fresh scoped fm2_"},
+		{name: "unscoped token", token: "personal-token", disposableOrg: "1", wantError: "fresh scoped fm2_"},
+		{name: "missing disposable organization", token: "fm2_fixture", wantError: remoteContinuitySpritesDisposableOrgEnv},
+		{name: "authorized fixture", token: "fm2_fixture", disposableOrg: "1"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := validateRemoteContinuitySpritesCredential(test.token, test.disposableOrg)
+			if test.wantError == "" {
+				if err != nil {
+					t.Fatalf("credential validation = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantError) {
+				t.Fatalf("credential validation = %v, want %q", err, test.wantError)
+			}
+		})
+	}
+}
+
 type remoteContinuityProviderSpec struct {
-	Name                  string
-	EnvKey                string
-	ExecutorType          string
-	Journaled             bool
-	PersistentFiles       bool
-	PluginFixture         bool
-	Sprites               bool
-	GateSpriteAgentOutput bool
+	Name                        string
+	EnvKey                      string
+	ExecutorType                string
+	Journaled                   bool
+	PersistentFiles             bool
+	PluginFixture               bool
+	Sprites                     bool
+	RequireSpritesListOnlyToken bool
+	RequireSpritesV1Fixture     bool
+	GoBuildProfile              bool
+	GateSpriteAgentOutput       bool
 }
 
 type remoteContinuityHarnessConfig struct {
@@ -92,6 +136,9 @@ type remoteContinuityHarnessConfig struct {
 	ProfileEnv           []map[string]string
 	SpritesSecretID      string
 	SpriteOwnerMarker    string
+	SpritesListOnlyToken string
+	SpritesV1Token       string
+	SpritesV1Fixture     remoteContinuityRetainedSpriteFixture
 	RemoveWorkerCommand  string
 	CleanupCommand       string
 	SpritesToken         string
@@ -107,6 +154,7 @@ type remoteContinuityController struct {
 	DBPath   string
 	Port     int
 	BaseURL  string
+	WSURL    string
 	LogPath  string
 	cmd      *exec.Cmd
 	exited   chan error
@@ -163,14 +211,43 @@ func requireRemoteContinuityHarness(
 
 func requireSpritesRemoteContinuityConfig(t *testing.T, cfg *remoteContinuityHarnessConfig) {
 	t.Helper()
-	token := strings.TrimSpace(os.Getenv("SPRITES_API_TOKEN"))
-	if token == "" {
-		t.Fatalf("prerequisite missing for Sprites: set SPRITES_API_TOKEN for an isolated disposable test organization")
+	live, err := parseRemoteContinuitySpritesLiveConfig(
+		cfg.Spec,
+		os.Getenv("SPRITES_API_TOKEN"),
+		os.Getenv(remoteContinuitySpritesListOnlyTokenEnv),
+		os.Getenv(remoteContinuitySpritesDisposableOrgEnv),
+		os.Getenv(remoteContinuitySpritesV1FixtureNameEnv),
+		os.Getenv(remoteContinuitySpritesV1MarkerEnv),
+		os.Getenv(remoteContinuitySpritesV1ExecutionIDEnv),
+		os.Getenv(remoteContinuitySpritesV1TaskIDEnv),
+		os.Getenv(remoteContinuitySpritesV1SessionIDEnv),
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
-	cfg.SpritesToken = token
+	cfg.SpritesToken = live.PrimaryToken
+	cfg.SpritesListOnlyToken = live.ListOnlyToken
+	cfg.SpritesV1Fixture = live.V1Fixture
+	if cfg.Spec.RequireSpritesV1Fixture {
+		cfg.SpritesV1Token = live.PrimaryToken
+		if token, provided := os.LookupEnv(remoteContinuitySpritesV1TokenEnv); provided {
+			token = strings.TrimSpace(token)
+			if !strings.HasPrefix(token, "fm2_") || token == live.ListOnlyToken {
+				t.Fatalf("invalid %s credential for the designated retained Sprite", remoteContinuitySpritesV1TokenEnv)
+			}
+			cfg.SpritesV1Token = token
+		}
+	}
 	cfg.ExecutorConfig = parseRemoteContinuityJSONMap(t, envKey(cfg.Spec, remoteContinuityExecutorConfigSuffix), cfg.Prefix, map[string]string{})
 	profileConfig := map[string]string{"offline_budget_minutes": remoteContinuityDefaultSpritesBudget}
 	cfg.ProfileConfig = parseRemoteContinuityJSONMap(t, envKey(cfg.Spec, remoteContinuityProfileConfigSuffix), cfg.Prefix, profileConfig)
+	if cfg.Spec.GoBuildProfile {
+		cfg.ProfileEnv = []map[string]string{
+			{"key": "GOMEMLIMIT", "value": "4GiB"},
+			{"key": "GOMAXPROCS", "value": "2"},
+			{"key": "GOGC", "value": "50"},
+		}
+	}
 	cfg.RemoveWorkerCommand = strings.TrimSpace(os.Getenv(envKey(cfg.Spec, remoteContinuityRemoveWorkerSuffix)))
 	cfg.CleanupCommand = strings.TrimSpace(os.Getenv(envKey(cfg.Spec, remoteContinuityCleanupSuffix)))
 }
@@ -448,6 +525,7 @@ func (c *remoteContinuityController) buildEnvironment() []string {
 		"KANDEV_WORKTREE_", "KANDEV_REPOCLONE_", "KANDEV_AGENTCTL_LINUX_BINARY=",
 		"KANDEV_PLUGIN_DATA_DIR=", "KANDEV_PLUGIN_FIXTURE_TEST_LOOPBACK=", "KANDEV_LOG_LEVEL=",
 		"SPRITES_API_TOKEN=",
+		remoteContinuitySpritesListOnlyTokenEnv + "=", remoteContinuitySpritesV1TokenEnv + "=",
 	}
 	environment := make([]string, 0, len(os.Environ())+len(overrides)+2)
 	for _, entry := range os.Environ() {
@@ -591,36 +669,13 @@ func (c *remoteContinuityController) requestWS(
 	out any,
 ) {
 	t.Helper()
-	dialer := websocket.Dialer{HandshakeTimeout: remoteContinuityRequestTimeout}
-	header := http.Header{"Origin": []string{c.BaseURL}}
-	socket, _, err := dialer.Dial("ws"+strings.TrimPrefix(c.BaseURL, "http")+"/ws", header)
+	call, err := c.openWSRequest(t.Context(), action, payload)
 	require.NoError(t, err)
-	defer func() { _ = socket.Close() }()
-	id := fmt.Sprintf("continuity-%d", time.Now().UnixNano())
-	request := map[string]any{
-		"id": id, "type": "request", "action": action, "payload": payload,
-		"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
-	}
-	require.NoError(t, socket.WriteJSON(request))
-	_ = socket.SetReadDeadline(time.Now().Add(60 * time.Second))
-	for {
-		var message struct {
-			ID      string          `json:"id"`
-			Type    string          `json:"type"`
-			Action  string          `json:"action"`
-			Payload json.RawMessage `json:"payload"`
-		}
-		require.NoError(t, socket.ReadJSON(&message))
-		if message.ID != id {
-			continue
-		}
-		if message.Type == "error" {
-			t.Fatalf("continuity WS %s failed: %s", action, message.Payload)
-		}
-		if out != nil && len(message.Payload) > 0 {
-			require.NoError(t, json.Unmarshal(message.Payload, out), "decode %s response: %s", action, message.Payload)
-		}
-		return
+	defer func() { _ = call.Close() }()
+	response, err := call.ReadResponse(t.Context())
+	require.NoError(t, err)
+	if out != nil && len(response) > 0 {
+		require.NoError(t, json.Unmarshal(response, out), "decode %s response: %s", action, response)
 	}
 }
 

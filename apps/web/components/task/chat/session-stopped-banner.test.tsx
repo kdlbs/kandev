@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   stop: vi.fn(),
   agentProfiles: [{ id: "profile-1" }],
+  executionRuntime: null as string | null,
+  remoteRuntimes: ["sprites", "ssh", "remote_docker", "k8s", "plugin_remote"] as const,
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -27,7 +29,7 @@ vi.mock("@/components/state-provider", () => ({
       agentProfiles: { items: mocks.agentProfiles },
       taskSessions: {
         items: {
-          "session-1": { agent_profile_id: "profile-1" },
+          "session-1": { agent_profile_id: "profile-1", execution_runtime: mocks.executionRuntime },
         },
       },
     }),
@@ -138,6 +140,7 @@ beforeEach(() => {
   mocks.request.mockReset().mockResolvedValue(undefined);
   mocks.stop.mockReset().mockResolvedValue(true);
   mocks.agentProfiles.splice(0, mocks.agentProfiles.length, { id: "profile-1" });
+  mocks.executionRuntime = null;
 });
 
 afterEach(cleanup);
@@ -185,7 +188,7 @@ describe("SessionStoppedBanner basics", () => {
     expect(onShowDialog).not.toHaveBeenCalled();
   });
 
-  it("keeps resume and fresh-start recovery actions for a recoverable session", async () => {
+  it("keeps resume and fresh-start recovery actions for a local recoverable session", async () => {
     render(<BannerHarness mode="recoverable" />);
 
     fireEvent.click(screen.getByTestId(RESUME_BUTTON_TEST_ID));
@@ -205,6 +208,14 @@ describe("SessionStoppedBanner basics", () => {
         30000,
       ),
     );
+  });
+
+  it.each(mocks.remoteRuntimes)("blocks replacement for %s", (runtime) => {
+    mocks.executionRuntime = runtime;
+    render(<BannerHarness mode="recoverable" />);
+
+    expect(screen.getByTestId(RESUME_BUTTON_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(FRESH_BUTTON_TEST_ID)).toBeNull();
   });
 
   it("opens the new-session dialog instead of recovering when the profile is missing", async () => {

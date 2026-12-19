@@ -51,6 +51,26 @@ Keep budget minutes and cancellation support in runtime diagnostics. Omit the ad
 2. On recovery use the backend's contiguous committed receipt as the replay cursor. Retain the existing journal protocol, bounded replay pages and live handoff. Deduplicate by owner, stream and sequence. Acknowledge only committed contiguous data. If interrupted after projection but before acknowledgement, re-read the receipt and resume without dispatching again.
 3. Reconcile through the observed high-water mark before declaring catch-up complete. Reject stale generations. A pruned interval enters existing loss recovery. Unknown legacy coverage stays unverified even if a terminal event arrived. A previously journaled or newly required stream cannot fall through to legacy acceptance on a missing route or changed storage response.
 
+### Resume after Sprite process loss
+
+A Sprite can retain its disk after every process exits. On explicit Resume, verify the recorded Sprite, workspace and required journal bindings before repairing the shared agentctl listener. Keep fresh setup separate. In the Sprites executor, probe inside the VM before waiting for health. Reuse a healthy controller. Only a successful remote inspection confirming both a refused loopback connection and absence of the controller process allows startup. A command timeout, unreadable process state, occupied port or ambiguous identity leaves recovery pending.
+
+Serialize startup per Sprite across sessions. Recheck under the lock and start only the installed Kandev controller with its original loopback port, workspace and launch policy. Skip custom or unverifiable launches. Preserve logs, honor cancellation and bound the attempt by the existing launch deadline. Never rerun checkout or prepare scripts. Record the probe and startup outcome without command output or credentials.
+
+After health succeeds, apply normal instance, agent liveness and journal admission checks independently for each session. Listener recovery alone grants no permission to replace a live helper, settle delivery or send a prompt. Preserve the existing recovery action on failure. Inventory and background status probes never initiate this repair.
+
+### Interrupted turn with a live process
+
+For explicit Resume, reconcile delivery first through the original stream and cursor. Treat journal ownership mismatch as unresolved until the exact task, session, execution, incarnation, generation and retained stream are independently matched. A provider process may outlive its turn. Require positive interrupted or terminal evidence, a drained prompt gate, no active agent work and an unchanged owner. Check and stop only the matching idle agent under the same admission guard that excludes new prompts. A client-side status check followed by an unconditional stop is unsafe. Wait for confirmed stop, then use existing owner-checked idle reclaim and resume the native conversation. Preserve workspace tools. Reattach active work instead. Block on unknown evidence, ownership change or timeout. Serialize retries and discard responses after Stop, archive or a newer generation.
+
+### Remote recovery presentation
+
+Keep one recovery flow across supported remote providers. Use existing retry and Resume services behind the same card. Bound automatic reattachment by the existing retry budget. Never auto-resume a stopped agent or send a queued prompt. Reuse an in-flight recovery on duplicate input. Show progress while checking, Resume only when admissible, and Details for cause, last sync, history integrity and next action. Preserve Stop in the existing task controls. Show Start fresh only for confirmed deletion with separate confirmation and an unpushed-file warning. Never claim files or history survived before verification. Use the chat notice on desktop and a wrapped action area above the phone composer with a scrollable Details sheet. Restore focus, draft and scroll position on dismissal.
+
+### Remote resource evidence
+
+Sample through the existing remote metrics path. Scope observations to execution and boot identity. Use finite cgroup limits when present, available memory trends, pressure stalls when readable and changes in OOM kill counters. A new counter alone cannot identify a victim. Missing telemetry stays unknown. Start with three consecutive constrained samples with corroborating stalls or reclaim activity, clear after three healthy samples, and test noisy and stale sequences. Do not classify transport loss alone as memory pressure. Slow only periodic Git reads with a bounded delay, retain explicit refresh and liveness traffic, and restore normal frequency after recovery. Keep the last timestamped sample through disconnect and clear it on owner change. Record bounded diagnostic reasons without identifiers in metric labels.
+
 ## Persistence
 
 - Sprites and plugins currently share `agentctlInstanceRequest`. Select paths in their respective callers. For a new Sprite, prepare a private writable directory outside the checkout on the retained Sprite filesystem, under the helper's resolved home, scoped by validated DurableJournalOwnerID. Reopen the same delivery.bbolt on helper replacement. Fail closed on missing expected state. Never initialize over an existing owner.

@@ -73,9 +73,17 @@ func recordRemoteContinuitySpriteName(
 	ownerMarker string,
 ) string {
 	t.Helper()
-	var spriteName string
+	var spriteName, staged string
+	if controller.Harness.Spec.GoBuildProfile {
+		staged = stageRemoteContinuityGuest(t, controller)
+		registerGuestCleanup(controller.Harness, staged, ownerMarker)
+	}
 	waitRemoteContinuityCondition(t, 2*time.Minute, func() bool {
 		if controller.queryInt(t, `SELECT COUNT(*) FROM executors_running WHERE session_id = ?`, sessionID) == 0 {
+			if controller.queryString(t, `SELECT state FROM task_sessions WHERE id = ?`, sessionID) == "FAILED" {
+				t.Fatal("Sprite launch failed before registration: " + controller.queryString(t,
+					`SELECT COALESCE(error_message, '') FROM task_sessions WHERE id = ?`, sessionID))
+			}
 			return false
 		}
 		metadata := controller.queryString(t, `SELECT metadata FROM executors_running WHERE session_id = ?`, sessionID)
@@ -86,11 +94,11 @@ func recordRemoteContinuitySpriteName(
 		spriteName, _ = decoded[MetadataKeySpriteName].(string)
 		return spriteName != ""
 	})
-	controller.Harness.SpritesToCleanup = append(controller.Harness.SpritesToCleanup, spriteName)
-	if controller.Harness.SpritesOwnerMarkers == nil {
-		controller.Harness.SpritesOwnerMarkers = make(map[string]string)
+	if staged != "" {
+		require.Equal(t, staged, spriteName)
+	} else {
+		registerGuestCleanup(controller.Harness, spriteName, ownerMarker)
 	}
-	controller.Harness.SpritesOwnerMarkers[spriteName] = ownerMarker
 	ctx, cancel := context.WithTimeout(context.Background(), spriteUploadTimeout)
 	defer cancel()
 	client := sprites.New(controller.Harness.SpritesToken, sprites.WithDisableControl())
@@ -147,8 +155,13 @@ func createRemoteContinuityProfile(
 			controller.Harness.SpriteOwnerMarker,
 			controller.Harness.Spec.GateSpriteAgentOutput,
 		)
+		if controller.Harness.Spec.GoBuildProfile {
+			body["prepare_script"] = DefaultPrepareScript("sprites")
+		}
 		secretID := controller.createRemoteContinuitySpritesSecret(t)
-		body["env_vars"] = []map[string]string{{"key": "SPRITES_API_TOKEN", "secret_id": secretID}}
+		envVars := []map[string]string{{"key": "SPRITES_API_TOKEN", "secret_id": secretID}}
+		envVars = append(envVars, controller.Harness.ProfileEnv...)
+		body["env_vars"] = envVars
 	} else if len(controller.Harness.ProfileEnv) > 0 {
 		body["env_vars"] = controller.Harness.ProfileEnv
 	}
@@ -237,10 +250,15 @@ func TestRemoteContinuityGroupedBulkMessages(t *testing.T) {
 
 func requireOneDispatchOnePrompt(t *testing.T, controller *remoteContinuityController, sessionID string) {
 	t.Helper()
+	requireDispatchPromptCounts(t, controller, sessionID, 1)
+}
+
+func requireDispatchPromptCounts(t *testing.T, controller *remoteContinuityController, sessionID string, want int) {
+	t.Helper()
 	submissions := controller.queryInt(t, `SELECT COUNT(*) FROM agent_delivery_submissions WHERE session_id = ?`, sessionID)
 	prompts := controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages WHERE task_session_id = ? AND author_type = 'user'`, sessionID)
-	require.Equal(t, 1, submissions, "journaled/limited continuity recovery must keep exactly one delivery dispatch")
-	require.Equal(t, 1, prompts, "continuity recovery must keep exactly one user prompt without automatic resend")
+	require.Equal(t, want, submissions, "continuity recovery must preserve the expected delivery dispatch count")
+	require.Equal(t, want, prompts, "continuity recovery must preserve the expected user prompt count")
 }
 
 func requireNumberedMessagesCompleteOnce(t *testing.T, events []remoteContinuityEvent) {
@@ -513,7 +531,9 @@ func removeRemoteContinuityWorker(t *testing.T, controller *remoteContinuityCont
 		client := sprites.New(controller.Harness.SpritesToken, sprites.WithDisableControl())
 		ctx, cancel := context.WithTimeout(context.Background(), remoteContinuitySpriteOwnerMarkerTimeout)
 		defer cancel()
-		require.NoError(t, waitForRemoteContinuitySpritesOwnerMarker(ctx, client.Sprite(name), marker))
+		backend, err := readSpriteBackend(ctx, controller.Harness.SpritesToken, name, defaultSpritesAPIBaseURL)
+		require.NoError(t, err, "read Sprite backend identity")
+		require.NoError(t, waitForRemoteContinuitySpritesOwnerMarker(ctx, controller.Harness.SpritesToken, client.Sprite(name), backend, marker))
 		require.NoError(t, client.DeleteSprite(ctx, name))
 		t.Logf("continuity removed disposable sprite provider=%s sprite=%s", controller.Harness.Spec.Name, name)
 		return
@@ -552,51 +572,11 @@ func runRemoteContinuityExplicitStopScenario(t *testing.T, spec remoteContinuity
 	t.Logf("continuity explicit-stop provider=%s session=%s state=%s resurrected=false", spec.Name, resources.SessionID, stateAfter)
 }
 
-func runRemoteContinuityExplicitResumeScenario(t *testing.T, spec remoteContinuityProviderSpec) {
-	t.Helper()
-	cfg := requireRemoteContinuityHarness(t, spec)
-	root := t.TempDir()
-	registerRemoteContinuityCleanup(t, cfg)
-	controller := newRemoteContinuityController(t, cfg, root)
-	controller.start(t)
-	resources := createRemoteContinuityFixtureWithPrompt(t, controller, `e2e:message("before manual resume")`)
-	sessionID := resources.SessionID
-	waitRemoteContinuityCondition(t, 3*time.Minute, func() bool {
-		state := controller.queryString(t, `SELECT state FROM task_sessions WHERE id = ?`, sessionID)
-		count := controller.queryInt(t, `SELECT COUNT(*) FROM task_session_messages
-			WHERE task_session_id = ? AND author_type = 'agent' AND content LIKE '%before manual resume%'`, sessionID)
-		return state == "WAITING_FOR_INPUT" && count > 0
-	})
-	const nativeSessionQuery = `SELECT COALESCE((SELECT native_session_id
-		FROM harness_session_generations WHERE session_id = ? ORDER BY generation DESC LIMIT 1), '')`
-	nativeID := controller.queryString(t, nativeSessionQuery, sessionID)
-	require.NotEmpty(t, nativeID)
-	requireOneDispatchOnePrompt(t, controller, sessionID)
-	var stopResponse map[string]any
-	controller.requestWS(t, "session.stop", map[string]any{
-		"task_id": resources.TaskID, "session_id": sessionID, "reason": "user",
-	}, &stopResponse)
-	require.Equal(t, true, stopResponse["success"])
-	controller.stop(t, syscall.SIGTERM)
-	controller = newRemoteContinuityController(t, cfg, root)
-	controller.start(t)
-	requireOneDispatchOnePrompt(t, controller, sessionID)
-	var resume map[string]any
-	controller.requestWS(t, "session.recover", map[string]any{
-		"task_id": resources.TaskID, "session_id": sessionID, "action": "resume",
-	}, &resume)
-	require.Equal(t, true, resume["success"])
-	require.Equal(t, sessionID, resume["session_id"])
-	waitRemoteContinuityCondition(t, time.Minute, func() bool {
-		summary := controller.readSessionSummary(t, sessionID)
-		return summary != nil && summary["connection"] == "connected"
-	})
-	require.Equal(t, nativeID, controller.queryString(t, nativeSessionQuery, sessionID))
-	requireOneDispatchOnePrompt(t, controller, sessionID)
-}
-
 func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteContinuityProviderSpec) {
 	t.Helper()
+	// Keep the live session occupying the slot recorded by the queued task.
+	// Otherwise the startup capacity sweep can legitimately admit that task.
+	t.Setenv("KANDEV_MAX_CONCURRENT_SESSIONS", "1")
 	cfg := requireRemoteContinuityHarness(t, spec)
 	root := t.TempDir()
 	registerRemoteContinuityCleanup(t, cfg)
@@ -618,6 +598,12 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 
 	before := controller.readRuntimeCounters(t)
 	require.Equal(t, 3, before.Sessions, "live, stopped and protected-queue sessions")
+	var spritesBefore []string
+	if spec.Sprites {
+		names, err := remoteContinuityListSpriteNames(t.Context(), cfg.SpritesToken)
+		require.NoError(t, err)
+		spritesBefore = names
+	}
 	require.Equal(t, 1, before.QueuedMessages)
 	require.Equal(t, 1, before.AutoRunDisabled)
 	controller.stop(t, syscall.SIGKILL)
@@ -676,6 +662,11 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 
 	afterOpen := controller.readRuntimeCounters(t)
 	require.Equal(t, before, afterOpen, "opening live, stopped and protected-queued tasks must not start, resume or dispatch work")
+	if spec.Sprites {
+		names, err := remoteContinuityListSpriteNames(t.Context(), cfg.SpritesToken)
+		require.NoError(t, err)
+		require.Equal(t, spritesBefore, names, "restart and passive opens must preserve the Sprite inventory")
+	}
 	t.Logf("continuity restart-no-dispatch provider=%s live_session=%s stopped_session=%s queued_session=%s "+
 		"sessions_before=%d sessions_after_restart=%d sessions_after_open=%d "+
 		"execution_rows_before=%d execution_rows_after_restart=%d execution_rows_after_open=%d "+

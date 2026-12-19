@@ -297,6 +297,19 @@ export interface SystemMetricsSource {
   session_id?: string;
   task_id?: string;
   metrics: SystemMetricSample[];
+  memory_pressure?: MemoryPressureEvidence;
+}
+
+export interface MemoryPressureEvidence {
+  observed_at: string;
+  assessment_available: boolean;
+  sustained: boolean;
+  memory_current_bytes?: number;
+  memory_limit_bytes?: number;
+  memory_high_bytes?: number;
+  psi_some_avg10_percent?: number;
+  reclaim_events_delta?: number;
+  oom_kill_delta?: number;
 }
 
 export interface SystemMetricsSnapshot {
