@@ -137,6 +137,7 @@ test.describe("Mobile remote task metrics", () => {
     await selectMetricsSession(testPage, remote, "sprites", executionId);
     socket.mark("remote task selected before first sample");
     await expect(testPage.getByTestId("app-status-metrics")).toHaveCount(0);
+    await expect.poll(() => socket.countAction("system.metrics.subscribe")).toBeGreaterThan(0);
     const executorButton = testPage.getByTestId("executor-settings-button");
     await executorButton.tap();
     socket.mark("phone touch opened the task environment sheet");
@@ -326,13 +327,12 @@ test.describe("Mobile remote task metrics", () => {
       path: testInfo.outputPath("remote-03-phone-task-sheet-reset.png"),
     });
     const unsubscribeCountBeforeTaskSheetClose = socket.countAction("system.metrics.unsubscribe");
-    await expect.poll(() => socket.countAction("system.metrics.subscribe")).toBeGreaterThan(0);
     await disclosure.getByRole("button", { name: "Close" }).tap();
     await expect(disclosure).toBeHidden();
     await expect
       .poll(() => socket.countAction("system.metrics.unsubscribe"))
-      .toBe(unsubscribeCountBeforeTaskSheetClose + 1);
-    socket.mark("closing the last task metrics surface releases WebSocket interest");
+      .toBe(unsubscribeCountBeforeTaskSheetClose);
+    socket.mark("closing the task sheet preserves metrics interest for the active remote chat");
 
     await testPage.getByTestId("app-nav-trigger").tap();
     await testPage.getByTestId("mobile-home-status-button").tap();
@@ -414,8 +414,8 @@ test.describe("Mobile remote task metrics", () => {
     await expect(statusDrawer).toBeHidden();
     await expect
       .poll(() => socket.countAction("system.metrics.unsubscribe"))
-      .toBe(unsubscribeCountBeforeStatusDrawerClose + 1);
-    socket.mark("closing the phone Status drawer releases WebSocket interest");
+      .toBe(unsubscribeCountBeforeStatusDrawerClose);
+    socket.mark("closing the phone Status drawer preserves active remote chat metrics interest");
 
     const legacyRemote = await createMetricsTask(
       apiClient,
@@ -454,8 +454,12 @@ test.describe("Mobile remote task metrics", () => {
       path: testInfo.outputPath("remote-03-phone-task-sheet-legacy-machine.png"),
     });
 
+    const unsubscribeCountBeforeLocalTask = socket.countAction("system.metrics.unsubscribe");
     await testPage.goto(`/t/${local.taskId}`);
     await selectMetricsSession(testPage, local, "standalone", "phone-metrics-execution-local");
+    await expect
+      .poll(() => socket.countAction("system.metrics.unsubscribe"))
+      .toBe(unsubscribeCountBeforeLocalTask + 1);
     await testPage.getByTestId("app-nav-trigger").tap();
     await testPage.getByTestId("mobile-home-status-button").tap();
     socket.mark("local task selected and phone Status drawer reopened");
