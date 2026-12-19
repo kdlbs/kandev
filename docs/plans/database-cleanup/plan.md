@@ -173,11 +173,11 @@ Run `apps/web/e2e/tests/system/database-cleanup.spec.ts` on chromium and `apps/w
 
 ## Verification results
 
-Updated on 2026-12-19 after merging origin/main and applying review-fix batch db48d4295eeb.
+Updated on 2026-12-19 after merging origin/main and applying review-fix batch 09f59dfcefbd.
 
 - Backend verification passed with `-trimpath -tags fts5`: full cleanup package, task models, system database/toolretention/dataretention, task changes, targeted SQLite delivery-retention/eligibility/accounting/turn-history suites and backendapp/CLI compile. Review-fix regressions in `review_followups_test.go` and `agent_delivery_retention_accounting_shape_test.go` cover backup protection through first commit, pending/legacy schedule adoption, plan version same-length rewrites, manifest disposal retry, admin run lookup, history-only scope, standalone VACUUM generation invalidations, accounting evidence shapes and acronym keys.
 - Frontend verification passed: targeted Vitest 75 files / 654 tests (`components/settings/system`, `hooks/domains/system`, `system-api`, `lib/types`), TypeScript typecheck, full web oxlint, Prettier check and i18n checks across all locales including generated pseudo catalog.
-- Final affected browser verification passed against rebuilt backend, plugin fixture and web artifacts: desktop Chromium, mobile-chrome and auth browser suites passed. Fresh captures cover all 56 named surfaces at 1440x900, 390px and 320px, including the updated backup-retention copy, Details logical totals and schedule preparation states. PR screenshots were recaptured from the final build on desktop and mobile viewports.
+- Final affected browser verification passed against rebuilt backend, plugin fixture and web artifacts: desktop Chromium 38 passed, mobile-chrome 25 passed, auth 2 passed. Fresh captures cover all 56 named surfaces at 1440x900, 390px and 320px, including the updated backup-retention copy, Details logical totals and schedule preparation states. PR screenshots were recaptured from the final build on desktop and mobile viewports.
 - Documentation checks passed: `scripts/list-docs.py validate`, `scripts/lint-spec-files.py --all` and `scripts/validate-public-docs.mjs`.
 - Scale evidence: the explicit 1 GiB cleanup benchmark completed 17,476 rows in 39.68s; the required 20 GiB analysis-only run completed 349,525 rows in 865.3s with complete coverage. Those scale runs remain historical evidence from the earlier inventory candidate; no benchmark was rerun for this review-fix batch.
 - Implementation handoff for the final candidate is recorded in the workflow handoff.
