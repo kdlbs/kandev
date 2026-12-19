@@ -1155,6 +1155,37 @@ describe("useSessionResumption active agent start attempt", () => {
   });
 });
 
+describe("useSessionResumption while automatic resume starts", () => {
+  beforeEach(resetSessionResumptionMocks);
+
+  it("keeps the workspace fallback when the pending resume enters STARTING", async () => {
+    const resume = Promise.withResolvers<unknown>();
+    mockRequest
+      .mockResolvedValueOnce({
+        session_id: SESSION_ID,
+        task_id: TASK_ID,
+        state: "WAITING_FOR_INPUT",
+        is_agent_running: false,
+        is_resumable: true,
+        needs_resume: true,
+      })
+      .mockReturnValueOnce(resume.promise)
+      .mockResolvedValueOnce({ success: true, agent_execution_id: RESTORE_EXECUTION_ID });
+    const { rerender } = renderHook(() => useSessionResumption(TASK_ID, SESSION_ID));
+    await waitFor(() => expect(mockRequest.mock.calls[1]?.[1]).toMatchObject({ intent: "resume" }));
+    mockSessionItems = {
+      s1: {
+        started_at: STARTED_AT,
+        state: "STARTING",
+        metadata: { agent_start_attempt_id: "resume-1" },
+      },
+    };
+    rerender();
+    await act(async () => resume.resolve({ success: false, error: "Resume failed" }));
+    expect(mockRequest.mock.calls[2]?.[1]).toMatchObject({ intent: "restore_workspace" });
+  });
+});
+
 describe("useSessionResumption after agent start arrives during status", () => {
   beforeEach(resetSessionResumptionMocks);
 

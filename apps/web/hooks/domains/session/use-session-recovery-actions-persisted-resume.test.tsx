@@ -180,6 +180,17 @@ it("does not offer session Resume after preparation fails before an agent attemp
   expect(result.current.busyAction).toBeNull();
 });
 
+it("keeps retry available for a persisted agent failure without runtime IDs", () => {
+  const failed = session("FAILED", "restored", false);
+  failed.metadata = { last_agent_error: { message: "Failed to start", stamp: "failure" } };
+  failed.agent_execution_id = undefined;
+  mocks.appState = appState(failed);
+  const { result } = renderHook(() =>
+    useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID }),
+  );
+  expect(result.current.resumeAvailable).toBe(true);
+});
+
 it("keeps session Resume available when the failed session has agent execution identity", () => {
   const failed = session("FAILED", "restored", false);
   failed.agent_execution_id = "execution-1";

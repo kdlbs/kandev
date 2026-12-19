@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
-import { isProviderRestoredResumeEligible } from "./session-recovery-eligibility";
+import {
+  isProviderRestoredResumeEligible,
+  isSessionResumeAvailable,
+} from "./session-recovery-eligibility";
 import {
   beginSessionRecoveryGuidanceOperation,
   clearSessionRecoveryGuidance,
@@ -569,11 +572,7 @@ export function useSessionRecoveryActions({
 
   return {
     busyAction: sharedBusyAction ?? busyAction ?? (persistedResumeInProgress ? "resume" : null),
-    resumeAvailable:
-      selectedSession?.state !== "FAILED" ||
-      Boolean(
-        selectedSession?.agent_execution_id || selectedSession?.metadata?.agent_start_attempt_id,
-      ),
+    resumeAvailable: isSessionResumeAvailable(selectedSession),
     deliveryResumeAvailable: canResumeDeliveryBlock(
       persistedDeliveryRecovery,
       deliveryRecoveryBlock,

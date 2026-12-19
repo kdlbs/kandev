@@ -640,8 +640,11 @@ function useSessionResetAndCheck({
   preventAutoStart,
   preventAutoResume,
   taskArchiveState,
-  skipAutomaticRecovery,
+  skipAutomaticRecovery: skipByPolicy,
 }: ResetAndCheckParams): SessionResetAndCheckResult {
+  // An in-flight resume can itself enter STARTING. Suppress duplicate launches
+  // without invalidating that request or its workspace fallback.
+  const skipAutomaticRecovery = skipByPolicy || hasActiveAgentStartAttempt(session);
   const requestKey = getSessionRequestKey(taskId, sessionId, taskArchiveState);
   const [sessionStatusState, setSessionStatus] = useState<{
     requestKey: string;
@@ -671,7 +674,7 @@ function useSessionResetAndCheck({
       generation: requestGenerationRef.current,
     };
     setCommittedRequest(activeRequestRef.current);
-  }, [requestKey, preventAutoResume, skipAutomaticRecovery]);
+  }, [requestKey, preventAutoResume, skipByPolicy]);
 
   // Reset all local state when session or task changes to prevent stale data
   // from a previous session leaking into the new one (e.g. topbar branch).
@@ -1107,7 +1110,6 @@ export function useSessionResumption(
   const session = useAppStore((state) =>
     sessionId ? (state.taskSessions.items[sessionId] ?? null) : null,
   );
-  const activeAgentStartAttempt = hasActiveAgentStartAttempt(session);
   const setTaskSession = useAppStore((state) => state.setTaskSession);
   const setSessionAgentctlStatus = useAppStore((state) => state.setSessionAgentctlStatus);
   const setResumeSkipped = useAppStore((state) => state.setResumeSkipped);
@@ -1150,7 +1152,7 @@ export function useSessionResumption(
       preventAutoStart: preventAutoStartAgentOnOpen,
       preventAutoResume: options.preventAutoResume,
       taskArchiveState,
-      skipAutomaticRecovery: (options.skipAutomaticRecovery ?? false) || activeAgentStartAttempt,
+      skipAutomaticRecovery: options.skipAutomaticRecovery ?? false,
     });
 
   const resumeSession = useManualResumeSession({
