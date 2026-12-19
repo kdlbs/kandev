@@ -55,6 +55,7 @@ type TaskHandlers struct {
 	workspaceRestorer             WorkspaceQuarantineRestorer
 	unarchiveRecoveryTimeout      time.Duration
 	taskCreateLastUsedRecorder    taskCreateLastUsedRecorder
+	quickChatLastUsedRecorder     quickChatLastUsedRecorder
 	agentProfileRecentUseRecorder agentProfileRecentUseRecorder
 	repositoryRecentUseRecorder   repositoryRecentUseRecorder
 	sidebarSettingsReader         sidebarTaskSettingsReader
@@ -133,6 +134,10 @@ type taskCreateLastUsedRecorder interface {
 	RecordTaskCreateLastUsed(ctx context.Context, patch usermodels.TaskCreateLastUsed) error
 }
 
+type quickChatLastUsedRecorder interface {
+	RecordQuickChatLastUsed(ctx context.Context, workspaceID string, value usermodels.QuickChatLastUsed) error
+}
+
 type agentProfileRecentUseRecorder interface {
 	RecordAgentProfileRecentUse(
 		ctx context.Context,
@@ -183,6 +188,10 @@ func (h *TaskHandlers) SetWorkspaceQuarantineRestorer(restorer WorkspaceQuaranti
 
 func (h *TaskHandlers) SetTaskCreateLastUsedRecorder(recorder taskCreateLastUsedRecorder) {
 	h.taskCreateLastUsedRecorder = recorder
+}
+
+func (h *TaskHandlers) SetQuickChatLastUsedRecorder(recorder quickChatLastUsedRecorder) {
+	h.quickChatLastUsedRecorder = recorder
 }
 
 func (h *TaskHandlers) SetAgentProfileRecentUseRecorder(recorder agentProfileRecentUseRecorder) {
