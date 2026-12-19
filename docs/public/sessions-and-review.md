@@ -173,6 +173,8 @@ Workspace or organization deletion has separate [accounting erasure rules](usage
 
 Restart is available while a session is starting, running, or waiting for input. Stopping the primary session can make another active session primary, as with a normal Stop. If Stop fails, Kandev does not attempt Resume. If Resume fails, the conversation remains available for recovery. A lost connection between the two actions can leave the session stopped.
 
+When repository bindings or profile variables change after a Local or Worktree session started, the chat warning offers **Reload environment**. It restarts only the agent with the new values and keeps the conversation and workspace. See [Reload a running session's environment](executors.md#reload-a-running-sessions-environment).
+
 Supported agents can show session notices in the chat transcript. Examples
 include Copilot warnings, Claude model fallback notices, and Codex session
 warnings. Each saved notice stays in the same place after a reconnect or page

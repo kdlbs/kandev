@@ -1,11 +1,25 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecoverySummary } from "@/lib/types/http";
 import { StateProvider } from "@/components/state-provider";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import type { ChatPanelState } from "./use-chat-panel-state";
 import { ComposerStatusNotices } from "./composer-status-notices";
 
 const dockview = vi.hoisted(() => ({ addEnvironmentPanel: vi.fn() }));
+const ws = vi.hoisted(() => ({ request: vi.fn(), retry: vi.fn(async () => {}), toast: vi.fn() }));
+
+vi.mock("@/components/toast-provider", () => ({
+  useOptionalToast: () => ({ toast: ws.toast }),
+}));
+
+vi.mock("@/lib/ws/connection", () => ({
+  getWebSocketClient: () => ({ request: ws.request }),
+}));
+vi.mock("@/lib/state/task-environment-freshness", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  retryTaskEnvironmentFreshness: ws.retry,
+}));
 
 vi.mock("@/lib/state/dockview-store", () => ({
   useDockviewStore: (selector: (state: { addEnvironmentPanel: () => void }) => unknown) =>
@@ -25,10 +39,20 @@ vi.mock("./session-delivery-storage-notice", () => ({
 
 const SESSION_ID = "session-1";
 
-function renderNotice(sessionOverride?: Record<string, unknown>) {
+const WARNING_ID = "env-chat-warning";
+const RELOAD_ID = "env-chat-warning-reload";
+
+afterEach(cleanup);
+
+type NoticeOptions = {
+  reload?: { available: boolean; reason?: string };
+  session?: Record<string, unknown>;
+};
+
+function renderNotice({ reload, session }: NoticeOptions = {}) {
   const panelState = {
     resolvedSessionId: SESSION_ID,
-    session: { id: SESSION_ID, task_id: "task-1", ...sessionOverride },
+    session: { id: SESSION_ID, task_id: "task-1", ...session },
     planCommentMigration: {},
   } as unknown as ChatPanelState;
   render(
@@ -41,8 +65,9 @@ function renderNotice(sessionOverride?: Record<string, unknown>) {
               [SESSION_ID]: {
                 id: SESSION_ID,
                 task_id: "task-1",
-                state: "running",
+                state: "WAITING_FOR_INPUT",
                 task_environment_id: "environment-1",
+                agent_execution_id: "execution-1",
               },
             },
           },
@@ -54,6 +79,7 @@ function renderNotice(sessionOverride?: Record<string, unknown>) {
               keys: [{ key: "PRIVATE_KEY", change: "changed" }],
               identity: "environment-1:execution-1",
               lastKnownPending: false,
+              ...(reload ? { reload } : {}),
             },
           },
         } as never
@@ -73,10 +99,66 @@ describe("ComposerStatusNotices environment freshness", () => {
   it("shows a generic warning and opens Environment without exposing key names", () => {
     renderNotice();
 
-    expect(screen.getByTestId("env-chat-warning")).toBeTruthy();
+    expect(screen.getByTestId(WARNING_ID)).toBeTruthy();
     expect(screen.queryByText("PRIVATE_KEY")).toBeNull();
     fireEvent.click(screen.getByTestId("env-chat-warning-open"));
     expect(dockview.addEnvironmentPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the existing copy and offers no reload for an ineligible session", () => {
+    renderNotice({ reload: { available: false, reason: "cannot_restore" } });
+
+    expect(screen.getByTestId(WARNING_ID).textContent).toContain(
+      "The agent needs a fresh environment",
+    );
+    expect(screen.queryByTestId(RELOAD_ID)).toBeNull();
+  });
+
+  it("reloads in place, and an accepted response alone does not clear the warning", async () => {
+    let answer: (value: unknown) => void = () => {};
+    ws.request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    renderNotice({ reload: { available: true } });
+
+    expect(screen.getByTestId(WARNING_ID).textContent).toContain("Reload restarts only the agent");
+    fireEvent.click(screen.getByTestId(RELOAD_ID));
+    const button = screen.getByTestId(RELOAD_ID) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(ws.request).toHaveBeenCalledWith(
+      "session.reload_environment",
+      { session_id: SESSION_ID, agent_execution_id: "execution-1" },
+      expect.any(Number),
+    );
+
+    await act(async () => answer({ session_id: SESSION_ID, state: "succeeded" }));
+    expect(ws.retry).toHaveBeenCalledWith(expect.anything(), SESSION_ID);
+    expect(ws.toast).toHaveBeenCalledWith({
+      description: expect.stringContaining("Open terminals keep their old values"),
+    });
+    expect(screen.getByTestId(WARNING_ID)).toBeTruthy();
+  });
+
+  it("shows a refused reload and keeps retry available", async () => {
+    ws.request.mockRejectedValueOnce(
+      new WebSocketRequestError("refused", "CONFLICT", { code: "busy" }),
+    );
+    renderNotice({ reload: { available: true } });
+
+    await act(async () => fireEvent.click(screen.getByTestId(RELOAD_ID)));
+    expect(screen.getByTestId("env-reload-failure").getAttribute("data-code")).toBe("busy");
+    expect((screen.getByTestId(RELOAD_ID) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("treats a lost response as a failure and rechecks freshness", async () => {
+    ws.retry.mockClear();
+    ws.request.mockRejectedValueOnce(new Error("socket closed"));
+    renderNotice({ reload: { available: true } });
+
+    await act(async () => fireEvent.click(screen.getByTestId(RELOAD_ID)));
+    expect(screen.getByTestId("env-reload-failure").getAttribute("data-code")).toBe(
+      "reload_failed",
+    );
+    expect(ws.retry).toHaveBeenCalledWith(expect.anything(), SESSION_ID);
+    expect(screen.getByTestId(WARNING_ID)).toBeTruthy();
   });
 });
 
@@ -97,7 +179,7 @@ describe("ComposerStatusNotices active recovery", () => {
       stage: "waking",
       recheck_allowed: true,
     };
-    renderNotice({ state: "WAITING_FOR_INPUT", recovery_summary: summary });
+    renderNotice({ session: { state: "WAITING_FOR_INPUT", recovery_summary: summary } });
     expect(screen.getAllByTestId("remote-continuity-summary")).toHaveLength(1);
     expect(screen.getByTestId("remote-continuity-summary").getAttribute("data-send-blocked")).toBe(
       "true",

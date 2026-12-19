@@ -192,7 +192,7 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 		ProtocolVersion: acp.ProtocolVersionNumber,
 		AgentInfo:       agentInfo,
 		AgentCapabilities: acp.AgentCapabilities{
-			LoadSession: true,
+			LoadSession: !mockSessionLoadDisabled(),
 			PromptCapabilities: acp.PromptCapabilities{
 				Image: true,
 			},
@@ -492,6 +492,7 @@ func (a *mockAgent) LoadSession(ctx context.Context, req acp.LoadSessionRequest)
 		a.sessionMCPServers = make(map[acp.SessionId]map[string]mcpServerDef)
 	}
 	a.sessions[req.SessionId] = true
+	markSessionLoaded(req.SessionId)
 	if a.startupModelWarningResumed == nil {
 		a.startupModelWarningResumed = make(map[acp.SessionId]bool)
 	}

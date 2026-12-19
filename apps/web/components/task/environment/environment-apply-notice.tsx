@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { IconHourglass } from "@tabler/icons-react";
 import type { TaskEnvironmentKeyChange } from "@/lib/types/task-environment";
 import { hasRecord, type PendingState } from "./environment-pending";
@@ -40,7 +41,13 @@ function PendingKeyList({ keys }: { keys: TaskEnvironmentKeyChange[] }) {
 }
 
 /** Lists only changes from a verified record for the active session. */
-export function EnvironmentApplyNotice({ pending }: { pending: PendingState }) {
+export function EnvironmentApplyNotice({
+  pending,
+  children,
+}: {
+  pending: PendingState;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   if (!hasRecord(pending) || pending.keys.length === 0) return null;
   return (
@@ -55,6 +62,7 @@ export function EnvironmentApplyNotice({ pending }: { pending: PendingState }) {
           <p className="font-semibold">{t("task:envPanelApplyNotice")}</p>
           <p className="text-muted-foreground">{t("task:envPanelPendingInfo")}</p>
           <PendingKeyList keys={pending.keys} />
+          {children}
         </div>
       </div>
     </div>

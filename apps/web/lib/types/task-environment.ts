@@ -36,11 +36,29 @@ export type TaskEnvironmentKeyChange = {
   cause?: "definition" | "secret_value";
 };
 
+/** Whether the running session can reload its environment in place, or why not. */
+export type TaskEnvironmentReloadEligibility = {
+  available: boolean;
+  reason?: string;
+};
+
 /** Keys whose launch definition differs from the session's launch record. */
 export type TaskEnvironmentPending = {
   environment: boolean;
   recorded: boolean;
   keys: TaskEnvironmentKeyChange[];
+  /** Present when the backend checked the session's current environment. */
+  reload?: TaskEnvironmentReloadEligibility;
+};
+
+/** Progress and outcome of one in-place environment reload. */
+export type EnvironmentReloadOutcome = {
+  state: "running" | "succeeded" | "failed";
+  executionId: string;
+  /** Stable result code on failure; the web localizes it. */
+  code?: string;
+  /** Environment key a conflict or unavailable secret is about. */
+  key?: string;
 };
 
 /** Client view of the session-scoped pending query, including its local identity fence. */

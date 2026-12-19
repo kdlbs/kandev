@@ -411,6 +411,17 @@ export type SessionBackendMessageMap = {
     "session.notice_changed",
     { task_id: string; session_id: string; notice: SessionNotice }
   >;
+  "session.environment_reload": BackendMessage<
+    "session.environment_reload",
+    {
+      task_id: string;
+      session_id: string;
+      agent_execution_id: string;
+      state: "running" | "succeeded" | "failed";
+      code?: string;
+      key?: string;
+    }
+  >;
   "session.info_updated": BackendMessage<"session.info_updated", SessionInfoPayload>;
   "session.prompt_suggestion": BackendMessage<
     "session.prompt_suggestion",

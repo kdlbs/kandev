@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WebSocketClient } from "./client";
+import { WebSocketRequestError } from "./request-error";
 import {
+  requestEnvironmentReload,
   requestTaskEnvironmentConflicts,
   requestTaskEnvironmentPending,
   requestTaskEnvironmentPreview,
 } from "./task-environment";
+
+const SESSION_ID = "session-1";
+const EXECUTION_ID = "execution-1";
 
 function clientReturning(response: unknown) {
   const request = vi.fn().mockResolvedValue(response);
@@ -16,12 +21,12 @@ describe("task environment client", () => {
     const { client, request } = clientReturning({
       conflicts: [{ key: "NPM_TOKEN", origins: [{ kind: "repository", name: "api" }] }],
     });
-    const result = await requestTaskEnvironmentConflicts(client, "session-1", {
+    const result = await requestTaskEnvironmentConflicts(client, SESSION_ID, {
       repository_id: "repo-1",
       secret_bindings: [{ key: "NPM_TOKEN", secret_id: "s1" }],
     });
     expect(request).toHaveBeenCalledWith("task.environment.conflicts", {
-      session_id: "session-1",
+      session_id: SESSION_ID,
       draft: { repository_id: "repo-1", secret_bindings: [{ key: "NPM_TOKEN", secret_id: "s1" }] },
     });
     expect(result).toEqual([{ key: "NPM_TOKEN", origins: [{ kind: "repository", name: "api" }] }]);
@@ -29,8 +34,8 @@ describe("task environment client", () => {
 
   it("omits the draft and tolerates a missing conflict list", async () => {
     const { client, request } = clientReturning({});
-    await expect(requestTaskEnvironmentConflicts(client, "session-1")).resolves.toEqual([]);
-    expect(request).toHaveBeenCalledWith("task.environment.conflicts", { session_id: "session-1" });
+    await expect(requestTaskEnvironmentConflicts(client, SESSION_ID)).resolves.toEqual([]);
+    expect(request).toHaveBeenCalledWith("task.environment.conflicts", { session_id: SESSION_ID });
   });
 
   it("returns privacy-safe source dispositions with the existing conflict list", async () => {
@@ -51,8 +56,8 @@ describe("task environment client", () => {
     };
     const { client, request } = clientReturning(response);
 
-    await expect(requestTaskEnvironmentPreview(client, "session-1")).resolves.toEqual(response);
-    expect(request).toHaveBeenCalledWith("task.environment.conflicts", { session_id: "session-1" });
+    await expect(requestTaskEnvironmentPreview(client, SESSION_ID)).resolves.toEqual(response);
+    expect(request).toHaveBeenCalledWith("task.environment.conflicts", { session_id: SESSION_ID });
   });
 
   it("requests pending launch keys", async () => {
@@ -61,11 +66,54 @@ describe("task environment client", () => {
       recorded: true,
       keys: [{ key: "API_URL", change: "changed" }],
     });
-    await expect(requestTaskEnvironmentPending(client, "session-1")).resolves.toEqual({
+    await expect(requestTaskEnvironmentPending(client, SESSION_ID)).resolves.toEqual({
       environment: true,
       recorded: true,
       keys: [{ key: "API_URL", change: "changed" }],
     });
-    expect(request).toHaveBeenCalledWith("task.environment.pending", { session_id: "session-1" });
+    expect(request).toHaveBeenCalledWith("task.environment.pending", { session_id: SESSION_ID });
+  });
+
+  it("maps reload eligibility on the pending view", async () => {
+    const { client } = clientReturning({
+      environment: true,
+      recorded: true,
+      keys: [],
+      reload: { available: false, reason: "cannot_restore" },
+    });
+    await expect(requestTaskEnvironmentPending(client, SESSION_ID)).resolves.toMatchObject({
+      reload: { available: false, reason: "cannot_restore" },
+    });
+  });
+
+  it("reports a reload as succeeded only after the backend answers", async () => {
+    const { client, request } = clientReturning({ session_id: SESSION_ID, state: "succeeded" });
+    await expect(requestEnvironmentReload(client, SESSION_ID, EXECUTION_ID)).resolves.toEqual({
+      state: "succeeded",
+      executionId: EXECUTION_ID,
+    });
+    expect(request).toHaveBeenCalledWith(
+      "session.reload_environment",
+      { session_id: SESSION_ID, agent_execution_id: EXECUTION_ID },
+      expect.any(Number),
+    );
+  });
+
+  it("returns a refused reload's code and key, and rethrows transport failures", async () => {
+    const refused = new WebSocketRequestError("refused", "CONFLICT", {
+      code: "conflict",
+      key: "NPM_TOKEN",
+    });
+    const client = { request: vi.fn().mockRejectedValue(refused) } as unknown as WebSocketClient;
+    await expect(requestEnvironmentReload(client, SESSION_ID, EXECUTION_ID)).resolves.toEqual({
+      state: "failed",
+      executionId: EXECUTION_ID,
+      code: "conflict",
+      key: "NPM_TOKEN",
+    });
+
+    const lost = new Error("socket closed");
+    const offline = { request: vi.fn().mockRejectedValue(lost) } as unknown as WebSocketClient;
+    await expect(requestEnvironmentReload(offline, SESSION_ID, EXECUTION_ID)).rejects.toBe(lost);
   });
 });

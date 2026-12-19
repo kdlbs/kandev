@@ -50,6 +50,7 @@ function targetsForSession(state: AppState, sessionId: string): RefreshTargets {
     ? (state.taskOverview.byId[taskId]?.workspaceId ?? state.workspaces.activeId ?? undefined)
     : undefined;
   return {
+    sessionId,
     ...(workspaceId ? { workspaceId } : {}),
     repositoryIds: task?.repositories?.map((repository) => repository.repository_id) ?? [],
     ...(session?.executor_profile_id ? { executorProfileId: session.executor_profile_id } : {}),
@@ -59,6 +60,7 @@ function targetsForSession(state: AppState, sessionId: string): RefreshTargets {
 
 function targetsIdentity(targets: RefreshTargets): string {
   return JSON.stringify([
+    targets.sessionId ?? null,
     targets.workspaceId ?? null,
     [...(targets.repositoryIds ?? [])].sort(),
     targets.executorProfileId ?? null,

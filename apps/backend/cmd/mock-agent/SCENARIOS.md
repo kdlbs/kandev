@@ -9,6 +9,11 @@ Keep scenario delays short. The aliases and their arguments are in `handler.go`.
 positive bare numbers mean seconds. Use a short explicit duration for handler tests.
 The background and async-subagent aliases exercise foreground-yield and detached-work events.
 
+`/e2e:env-probe KEY...` reports each variable as `KEY sha256:<12 hex>` or `KEY missing`, never the value.
+`/e2e:history-mark <word>` records a marker for the ACP session in the OS temp directory, and
+`/e2e:history-echo` prints `restored=yes|no` for this process plus the session's earlier markers.
+Set `E2E_MOCK_AGENT_NO_SESSION_LOAD=true` in an agent profile to advertise no `session/load`.
+
 `/e2e:clarification-posted-context` calls `post_message_kandev` and then asks a question. Only Claude ACP
 sessions are offered that tool, so start the backend with `KANDEV_MOCK_PROVIDERS=claude-acp` and run the task
 on a `claude-acp` profile whose model is `mock-fast`. `apps/web/e2e/helpers/posted-context.ts` shows the setup.

@@ -246,6 +246,17 @@ After launch, Kandev compares the selected bindings and profile variables with t
 
 While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. A missing or unreadable launch record, or a failed check, reports that the status is unknown and offers **Retry**; it is never treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. The warning clears only after Kandev verifies a matching fresh launch. This status check does not change a running process or restart a session.
 
+### Reload a running session's environment
+
+On **Local** and **Worktree** sessions, the chat warning and the panel's change notice offer **Reload environment** when a verified change is pending. Reload restarts only the agent process with the current bindings and profile variables, then restores the same conversation. The task, branch, worktree files, unpushed commits, workflow step, open terminals, and running workspace processes are kept. A key that the session no longer selects is removed from the agent, even when the host environment has a variable of the same name.
+
+- Reload is offered only while the agent waits for input. It is refused while a turn runs, while **Reset Environment** runs, or when another reload of the session is in progress.
+- Terminals that were already open keep their previous environment. New terminals use the reloaded values.
+- If a binding conflicts or a secret cannot be read, the agent keeps running on its old values and the notice names the key. Fix the source, then reload again.
+- If the agent stops but cannot restore its conversation, Kandev reports the failure and keeps the conversation's resume identity. Use the session's **Resume** action to recover it.
+
+The panel explains why reload is unavailable for a passthrough agent, an agent that cannot restore its conversation, an agent that is not running, or another executor. Use **Reset Environment** in those cases.
+
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 
 ### Portable agent configuration

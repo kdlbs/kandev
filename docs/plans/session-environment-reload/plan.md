@@ -1,6 +1,6 @@
 ---
 created: 2026-12-19
-status: draft
+status: implemented
 requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
@@ -181,7 +181,7 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 
 - [x] [Task 01: Reload the agent in place with the current environment](task-01-lifecycle-reload.md)
 - [x] [Task 02: Admit one safe reload per session](task-02-admission.md)
-- [ ] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
+- [x] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
 
 ## Verification results
 

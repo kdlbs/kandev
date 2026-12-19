@@ -164,6 +164,7 @@ export const defaultState = {
   sessionFailureNotification: defaultUIState.sessionFailureNotification,
   environmentApplyPending: defaultUIState.environmentApplyPending,
   environmentFreshnessBySession: defaultUIState.environmentFreshnessBySession,
+  environmentReloadBySession: defaultUIState.environmentReloadBySession,
   bottomTerminal: defaultUIState.bottomTerminal,
   sidebarViews: defaultUIState.sidebarViews,
   sidebarViewsByWorkspace: defaultUIState.sidebarViewsByWorkspace,

@@ -10,6 +10,7 @@ import { registerSessionModelsHandlers } from "@/lib/ws/handlers/session-models"
 import { registerSessionMCPStatusHandlers } from "@/lib/ws/handlers/session-mcp-status";
 import { registerCopilotManagedPluginsWarningHandlers } from "@/lib/ws/handlers/copilot-managed-plugins-warning";
 import { registerSessionNoticeHandlers } from "@/lib/ws/handlers/session-notice";
+import { registerSessionEnvironmentReloadHandlers } from "@/lib/ws/handlers/session-environment-reload";
 import { registerSessionInfoHandlers } from "@/lib/ws/handlers/session-info";
 import { registerPromptSuggestionHandlers } from "@/lib/ws/handlers/prompt-suggestions";
 import { registerSessionPendingActionHandlers } from "@/lib/ws/handlers/session-pending-action";
@@ -89,6 +90,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerSessionMCPStatusHandlers(store),
     ...registerCopilotManagedPluginsWarningHandlers(store),
     ...registerSessionNoticeHandlers(store),
+    ...registerSessionEnvironmentReloadHandlers(store),
     ...registerSessionInfoHandlers(store),
     ...registerPromptSuggestionHandlers(store),
     ...registerSessionPendingActionHandlers(store),

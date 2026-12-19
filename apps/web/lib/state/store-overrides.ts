@@ -108,6 +108,7 @@ export function buildStateOverrides(m: DefaultState) {
     sessionFailureNotification: m.sessionFailureNotification,
     environmentApplyPending: m.environmentApplyPending,
     environmentFreshnessBySession: m.environmentFreshnessBySession,
+    environmentReloadBySession: m.environmentReloadBySession,
     bottomTerminal: m.bottomTerminal,
     sidebarViews: m.sidebarViews,
     sidebarViewsByWorkspace: m.sidebarViewsByWorkspace,
