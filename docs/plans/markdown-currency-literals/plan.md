@@ -820,3 +820,36 @@ fresh captures inspected. No acceptance criterion is replaced. Review
 approval for identity
 `0eee463549ac14ec574f5af5068e2f22ab243ed005ca5ecb068a905fd230c5be` is stale;
 the corrected candidate requires renewed approval.
+
+## Nineteenth PR delivery review correction
+
+The independent review of PR #6010 head
+`c65d22bd300565a2924ba2c2f635eb8995930048` found that the comma-and-only
+opener predicate treated a supported `or` formula clause as a link and treated
+third-price serial-list links after `, and` as math. The review also found that
+the new prose helper scanned, sorted, and joined the entire event prefix for
+every retried delimiter.
+
+The helper now reads a bounded suffix of preceding parsed data tokens backwards,
+stopping at a sentence boundary or a fixed 256-character cap. Explicit math
+opener context requires both a supported comma-separated connector (`and`, `or`,
+or `then`) and a prose-label colon before the first price in that sentence, so
+`Cost: ($100 and $200, or $2 [f](0,ab/cd]` remains math while serial price lists
+such as `Compare $100 and $200, and $300 [pricing]` and comma-list `Compare $100,
+$200, and $300 [pricing]` keep their confirmed relative links. Prefix and
+suffix widths remain decoupled from coefficient, price, and report ID width.
+Instrumented repeated paragraphs visit 158, 318, 638, and 1,278 events for 16,
+32, 64, and 128 repetitions, about ten events per delimiter independent of
+paragraph length, with parser trees equal to the control.
+
+Parser and ReactMarkdown regressions cover the `or`, `then`, and `and`
+formula controls, both serial third-price link forms with and without later
+formula, two-price and titled controls, and all prior boundary cases. Attempt
+40 passes 370 focused tests across 7 test files; all 280 historical and new
+reviewer renderer probe inputs pass locally; the linear TeX-group scan remains
+zero-round; typecheck, full/targeted lint, Prettier, specification and public-
+document checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass
+with fresh captures inspected. No acceptance criterion is replaced. Review
+approval for identity
+`21d0956df9d6518b08a9e157e08397de3de43ae42605f5ceefbe2e97155d7952` is stale;
+the corrected candidate requires renewed approval.

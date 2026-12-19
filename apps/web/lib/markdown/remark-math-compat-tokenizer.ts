@@ -536,26 +536,38 @@ function guardRetryState(
   };
 }
 
+const proseSuffixLimit = 256;
+
 function precedingParsedProse(context: MathTokenizerContext, beforeOffset: number): string {
   const chunks: Array<{ start: number; text: string }> = [];
-  const seen = new Set<string>();
-  for (const [kind, token] of context.events) {
+  let length = 0;
+  for (let index = context.events.length - 1; index >= 0 && length < proseSuffixLimit; index--) {
+    const [kind, token] = context.events[index];
     if (kind !== "enter" || token.type !== "data" || token.end.offset > beforeOffset) continue;
-    const key = `${token.start.offset}:${token.end.offset}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    chunks.push({ start: token.start.offset, text: context.sliceSerialize(token) });
+    const text = context.sliceSerialize(token);
+    chunks.push({ start: token.start.offset, text });
+    length += text.length;
+    if (length > 16 && /[.!?](?:\s|$)|\n/u.test(text)) break;
   }
   chunks.sort((first, second) => first.start - second.start);
-  return chunks.map((chunk) => chunk.text).join("");
+  const suffix = chunks.map((chunk) => chunk.text).join("");
+  let sentenceStart = 0;
+  for (const match of suffix.matchAll(/[.!?](?:\s+|$)|\n+/gu)) {
+    sentenceStart = (match.index ?? 0) + match[0].length;
+  }
+  return suffix.slice(sentenceStart);
 }
 
 function hasExplicitMathClauseOpener(
   context: MathTokenizerContext,
   openingOffset: number,
 ): boolean {
-  const before = precedingParsedProse(context, openingOffset).slice(-32);
-  return /,\s*and\s*$/iu.test(before);
+  const before = precedingParsedProse(context, openingOffset);
+  const connector = /(?:,\s*(?:and|or)\b|\bthen\b)\s*$/iu.test(before);
+  if (!connector) return false;
+  const firstDollar = before.indexOf("$");
+  if (firstDollar <= 0) return false;
+  return /:\s*\(?[^$]*$/u.test(before.slice(0, firstDollar));
 }
 
 export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {

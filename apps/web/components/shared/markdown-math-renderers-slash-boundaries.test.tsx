@@ -5,6 +5,7 @@ import { MemoizedMarkdown } from "./memoized-markdown";
 const texAnnotationSelector = 'annotation[encoding="application/x-tex"]';
 const shortReportLinkSelector = 'a[href="qa/12,report%5D$"]';
 const srcUiLinkSelector = 'a[href="25,src/ui%5D$"]';
+const abCdAnnotation = "2 [f](0,ab/cd]";
 
 afterEach(cleanup);
 describe("currency symbolic quotient and short report ID boundaries", () => {
@@ -30,7 +31,7 @@ describe("currency symbolic quotient and short report ID boundaries", () => {
     for (const [index, annotation] of [
       [0, "2 [f](0,abc/de]"],
       [1, "2 [f](abc/de,1]"],
-      [2, "2 [f](0,ab/cd]"],
+      [2, abCdAnnotation],
     ] as const) {
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
@@ -77,6 +78,45 @@ describe("currency numeric prefix ownership boundaries", () => {
       [1, "12.5 [f](0,1]"],
       [2, "2 [f](0,1]"],
       [3, "2.5 [f](0,1]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const index of [4, 6, 7]) {
+      expect(paragraphs[index].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[5].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});
+
+describe("currency clause connector and serial list boundaries", () => {
+  it("routes explicit or/then/and formulas to math and serial third-price links to Markdown", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, or $2 [f](0,ab/cd]$).",
+          "Cost: ($100 and $200, then $2 [f](0,ab/cd]$).",
+          "Cost: ($100 and $200, and $2 [f](0,ab/cd]$).",
+          "Cost: ($100 and $200, or $2 [f](0,1]$).",
+          "Compare $100 and $200, and $300 [pricing](25,src/ui]$).",
+          "Compare $100, $200, and $300 [pricing](25,src/ui]$). Later $x^2$.",
+          "Compare $100 and $300 [pricing](25,src/ui]$).",
+          'Compare $100 and $200, and $300 [pricing](25,src/ui]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(8);
+    for (const [index, annotation] of [
+      [0, abCdAnnotation],
+      [1, abCdAnnotation],
+      [2, abCdAnnotation],
+      [3, "2 [f](0,1]"],
     ] as const) {
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
