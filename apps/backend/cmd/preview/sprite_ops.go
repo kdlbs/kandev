@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -292,7 +293,10 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int, previe
 	stepCtx, cancel := context.WithTimeout(ctx, spriteStepTimeout)
 	defer cancel()
 
-	out, err := sprite.CommandContext(stepCtx, "bash", "-c", script, "extract", bundlePath).CombinedOutput()
+	if err := uploadSpriteBundleAttempt(stepCtx, sprite, strings.NewReader(script), int64(len(script)), bundlePath+".sh"); err != nil {
+		return fmt.Errorf("upload preview installer: %w", err)
+	}
+	out, err := bundleExtractCommand(stepCtx, sprite, script, bundlePath).CombinedOutput()
 	if len(out) > 0 {
 		fmt.Fprintf(os.Stderr, "%s\n", string(out))
 	}
@@ -300,6 +304,22 @@ func extractBundle(ctx context.Context, sprite *sprites.Sprite, port int, previe
 		return fmt.Errorf("extract bundle: %w", err)
 	}
 	return nil
+}
+
+func bundleExtractCommand(ctx context.Context, sprite *sprites.Sprite, script, bundlePath string) *sprites.Cmd {
+	// Sprite exec encodes argv in the URL. Verify the staged bytes and run
+	// that same copy, preserving trailing newlines with a sentinel.
+	const run = `set -eo pipefail
+script=$(cat -- "$2" && printf .)
+script=${script%.}
+actual=$(printf '%s' "$script" | sha256sum)
+if [ "${actual%% *}" != "$3" ]; then
+  echo "preview installer checksum mismatch" >&2
+  exit 1
+fi
+exec bash -c "$script" extract "$1"`
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(script)))
+	return sprite.CommandContext(ctx, "bash", "-c", run, "extract", bundlePath, bundlePath+".sh", digest)
 }
 
 //nolint:dupword // shell branches contain repeated fi tokens.

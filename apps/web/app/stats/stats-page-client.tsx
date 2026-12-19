@@ -111,12 +111,12 @@ function StatsShell({
       actions={
         <>
           <StatsNavigation />
-          <StatsRangeToggle range={range} onChange={onRangeChange} />
+          <StatsRangeToggle range={range} onChange={onRangeChange} className="hidden md:flex" />
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-11 cursor-pointer px-2 text-xs md:h-7"
+            className="hidden h-11 cursor-pointer px-2 text-xs md:inline-flex md:h-7"
             onClick={onCopy}
             disabled={copyDisabled}
           >
@@ -125,6 +125,21 @@ function StatsShell({
         </>
       }
     >
+      <div className="border-b bg-background p-3 md:hidden" data-testid="stats-mobile-actions">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <StatsRangeToggle range={range} onChange={onRangeChange} className="w-fit max-w-full" />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-11 cursor-pointer px-2 text-xs"
+            onClick={onCopy}
+            disabled={copyDisabled}
+          >
+            {copied ? t("stats:copied") : t("stats:copyStats")}
+          </Button>
+        </div>
+      </div>
       {children}
     </PageShell>
   );

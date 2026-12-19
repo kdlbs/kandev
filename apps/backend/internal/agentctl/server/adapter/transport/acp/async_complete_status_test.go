@@ -328,3 +328,145 @@ func TestHandleACPUpdate_StatuslessMetadataDoesNotReactivateCompletedTool(t *tes
 		}
 	})
 }
+
+func claudeNotificationBoundary(sessionID string) acp.SessionNotification {
+	return makeNotification(sessionID, acp.SessionUpdate{
+		UsageUpdate: &acp.SessionUsageUpdate{
+			Size: 1_000_000,
+			Used: 25_000,
+			Meta: map[string]any{
+				"_claude/origin": map[string]any{"kind": "task-notification"},
+			},
+		},
+	})
+}
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.8
+func TestAsyncTurnComplete_ClaudeNotification(t *testing.T) {
+	t.Run("denied tools and trailing task-notification boundary complete once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+
+			for _, toolID := range []string{"bash-denied", "read-denied", "schedule-wakeup"} {
+				a.maybeScheduleAsyncTurnComplete(AgentEvent{
+					Type: streams.EventTypeToolCall, SessionID: "session",
+					ToolCallID: toolID, ToolStatus: toolStatusInProgress,
+				})
+			}
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolUpdate, SessionID: "session",
+				ToolCallID: "schedule-wakeup", ToolStatus: toolStatusCancelled,
+			})
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "final reply",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 30*time.Millisecond); completed != 0 {
+				t.Fatalf("completed without a provider boundary while denied tools were active: %d", completed)
+			}
+
+			a.handleACPUpdate(claudeNotificationBoundary("session"), 0)
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 30*time.Millisecond); completed != 1 {
+				t.Fatalf("synthetic completions after task-notification boundary = %d, want 1", completed)
+			}
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 50*time.Millisecond); completed != 0 {
+				t.Fatalf("duplicate synthetic completion after idle = %d", completed)
+			}
+		})
+	})
+
+	t.Run("idle completion without a boundary emits once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "final reply",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 30*time.Millisecond); completed != 1 {
+				t.Fatalf("synthetic completions without active tools = %d, want 1", completed)
+			}
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 50*time.Millisecond); completed != 0 {
+				t.Fatalf("duplicate synthetic completion after idle = %d", completed)
+			}
+		})
+	})
+
+	t.Run("cancelled synthetic wakeup rechecks once at the next idle deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			_, turn := a.registerPromptTurn(context.Background(), 0)
+
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "final reply",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 15*time.Millisecond); completed != 0 {
+				t.Fatalf("completion fired while the synthetic prompt was active: %d", completed)
+			}
+			a.clearPromptTurn(turn)
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 15*time.Millisecond); completed != 1 {
+				t.Fatalf("bounded recheck completions = %d, want 1", completed)
+			}
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 40*time.Millisecond); completed != 0 {
+				t.Fatalf("recheck emitted more than once: %d", completed)
+			}
+		})
+	})
+
+	t.Run("a superseded recheck is discarded", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			_, turn := a.registerPromptTurn(context.Background(), 0)
+
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "first reply",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 15*time.Millisecond); completed != 0 {
+				t.Fatalf("completion fired while the synthetic prompt was active: %d", completed)
+			}
+			a.clearPromptTurn(turn)
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "trailing reply",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 30*time.Millisecond); completed != 1 {
+				t.Fatalf("superseding timer completions = %d, want 1", completed)
+			}
+		})
+	})
+
+	t.Run("numbered prompt is never closed and teardown cancels the recheck", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+
+			_, numbered := a.registerPromptTurn(context.Background(), 7)
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "late unowned chunk",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 50*time.Millisecond); completed != 0 {
+				t.Fatalf("generation-zero completion closed a numbered prompt: %d", completed)
+			}
+			a.clearPromptTurn(numbered)
+
+			_, synthetic := a.registerPromptTurn(context.Background(), 0)
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "cancelled wakeup reply",
+			})
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 15*time.Millisecond); completed != 0 {
+				t.Fatalf("first finalizer callback emitted while wakeup prompt was active: %d", completed)
+			}
+			a.clearPromptTurn(synthetic)
+			a.cancelAsyncTurnComplete("session")
+			if _, completed := drainAdapterEventsWithoutComplete(t, a, 40*time.Millisecond); completed != 0 {
+				t.Fatalf("cancelled recheck emitted completion: %d", completed)
+			}
+		})
+	})
+}

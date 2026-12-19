@@ -200,6 +200,8 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
   const showDiffReview = hasChanges || hasCommits || !!hasPRFiles || !!hasPRCommits;
   return (
     <PanelHeaderBarSplit
+      className="max-md:px-2"
+      data-testid="changes-panel-toolbar"
       leftClassName="shrink-0"
       left={
         <ChangesPanelHeaderLeft

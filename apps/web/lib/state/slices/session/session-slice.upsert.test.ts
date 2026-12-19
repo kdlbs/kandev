@@ -127,6 +127,41 @@ describe("upsertTaskSessionFromEvent", () => {
   });
 });
 
+describe("workflow replacement metadata", () => {
+  it("retains workflow replacement metadata", () => {
+    const store = makeStore();
+
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(
+        TASK_ID,
+        makeSession({ metadata: { workflow_replacement: true } }),
+      );
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "STARTING" }));
+    store
+      .getState()
+      .upsertTaskSessionFromEvent(TASK_ID, makeSession({ metadata: { plan_mode: true } }));
+
+    let session = store.getState().taskSessions.items[SESSION_ID];
+    expect(session.metadata?.workflow_replacement).toBe(true);
+    expect(session.metadata?.plan_mode).toBe(true);
+
+    store.getState().removeTaskSession(TASK_ID, SESSION_ID);
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "STARTING" }));
+    store
+      .getState()
+      .setTaskSessionsForTask(
+        TASK_ID,
+        [makeSession({ metadata: { workflow_replacement: true } })],
+        {},
+      );
+    store.getState().upsertTaskSessionFromEvent(TASK_ID, makeSession({ state: "RUNNING" }));
+
+    session = store.getState().taskSessions.items[SESSION_ID];
+    expect(session.metadata?.workflow_replacement).toBe(true);
+  });
+});
+
 describe("upsertTaskSessionFromEvent native workspace", () => {
   it("preserves the native workspace across a partial refresh that omits it", () => {
     const store = makeStore();

@@ -1,7 +1,13 @@
+import base64
 import hashlib
 import json
-from handoff_fixture import HandoffFixture
+import os
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
+
+from handoff_fixture import HandoffFixture
 
 
 class ReviewTest(HandoffFixture):
@@ -250,6 +256,40 @@ class ReviewTest(HandoffFixture):
         self.assertEqual(result["action"], "invalid")
         self.assertIn("reviewed inputs changed", " ".join(result["errors"]))
 
+    def test_save_approval_is_private_compact_and_bound_to_delivery(self):
+        self.prepare(["phone"])
+        full = self.verify()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder).resolve() / "approved.json"
+            args = ["review-handoff.py", self.folder, "--base", self.base,
+                    "--report", self.report, "--save-approval", target]
+            summary = self.cli(*args)
+            self.assertEqual(summary["action"], "approved")
+            self.assertEqual(summary["identity"], full["identity"])
+            self.assertEqual(summary["base"], self.base)
+            self.assertEqual(summary["report"], str(target))
+            self.assertNotIn("orders", summary)
+            self.assertEqual(json.loads(target.read_text()), full)
+            self.assertEqual(target.stat().st_mode & 0o077, 0)
+            delivery = self.handoff("delivery", report=target)
+            self.assertEqual(summary["review_report_digest"], delivery["review_report_digest"])
+            self.assertEqual(self.cli(*args), summary)
+            self.report.write_text(json.dumps(summary))
+            self.handoff("delivery", report=self.report, ok=False)
+            self.report.write_text(json.dumps(self.data))
+            target.write_text("earlier report")
+            self.assertEqual(self.cli(*args, ok=False)["action"], "blocked")
+            self.assertEqual(target.read_text(), "earlier report")
+            target.unlink()
+            target.symlink_to(self.report)
+            self.assertEqual(self.cli(*args, ok=False)["action"], "blocked")
+            target.unlink()
+            self.assertEqual(self.cli(*args[:-1], self.root / "unsafe.json", ok=False)["action"], "blocked")
+            self.assertFalse((self.root / "unsafe.json").exists())
+            self.source.write_text("stale")
+            self.assertEqual(self.cli(*args, ok=False)["action"], "blocked")
+            self.assertFalse(target.exists())
+
     def test_empty_deferred_obligations_round_trip_through_delivery(self):
         self.prepare([])
         self.data["deferred_obligations"] = []
@@ -259,6 +299,14 @@ class ReviewTest(HandoffFixture):
 
         delivered = self.handoff("delivery", report=self.report)
         self.assertEqual(delivered["action"], "complete")
+        args = ["plan.py", "handoff", self.folder, "--phase", "delivery", "--base", self.base,
+                "--report", self.report, "--summary"]
+        compact = self.cli(*args)
+        for key in ("delivery_identity", "reviewed_identity", "review_report_digest"):
+            self.assertEqual(compact[key], delivered[key])
+        self.assertNotIn("delivery_attempts", compact)
+        self.report.write_text(json.dumps(dict(approved, identity="stale")))
+        self.assertEqual(self.cli(*args, ok=False)["action"], "invalid")
 
     def _assert_review_dependency_blocks_and_recovers(self, dependency):
         approval = dict(approved_by="planner", rationale="Independent hosted QA is assigned to Review",
@@ -456,6 +504,174 @@ class ReviewTest(HandoffFixture):
         result = self.cli("review-handoff.py", self.folder, "--base", self.base,
                           "--report", self.report, ok=False)
         self.assertIn("probe: unknown scenario 01-check/missing", str(result))
+
+    @unittest.skipUnless(os.environ.get("KDEV_REVIEW_BROWSER") == "1", "requires Playwright Chromium")
+    def test_live_identical_playwright_captures(self):
+        self.env["HOME"] = str(self.root / "home")
+        self.env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / ".cache/ms-playwright"))
+        (self.root / ".git/info/exclude").write_text("/private/\n/home/\n")
+        script = """
+import { createRequire } from "node:module";
+import { reviewCapture } from "./scripts/review-capture.mjs";
+const { chromium } = createRequire(process.cwd() + "/apps/web/package.json")("@playwright/test");
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 393, height: 727 }, deviceScaleFactor: 2 });
+  await page.setContent("<button>Cancel</button>");
+  const identity = process.env.REVIEW_ID;
+  if (identity) {
+    const capture = await reviewCapture(page, {
+      identity, order: "01-check", scenario: "cancel", surface: "phone",
+    });
+    console.log(JSON.stringify(capture));
+  } else {
+    await page.screenshot({ path: process.env.IMAGE, type: "png", scale: "css" });
+  }
+} finally {
+  await browser.close();
+}
+"""
+
+        def launch(identity):
+            return subprocess.check_output(
+                ["node", "--input-type=module", "-e", script],
+                cwd=Path(__file__).resolve().parents[1], timeout=60,
+                env=dict(self.env, REVIEW_ID=identity, IMAGE=str(self.proof)))
+
+        launch("")
+        self.prepare(["phone"])
+        capture = json.loads(launch(self.data["identity"]))
+        self.assertEqual(self.proof.read_bytes(), Path(capture["path"]).read_bytes())
+        self.layouts["phone"]["capture"] = capture
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+        self.assertEqual(self.handoff("delivery", report=self.report)["action"], "complete")
+
+    def test_reviewer_capture_requires_separate_bound_browser_run(self):
+        self.env["HOME"] = str(self.root / "home")
+        root = Path(self.env["HOME"]) / ".cache/kdev-control/runs"
+        (self.root / ".git/info/exclude").write_text("/private/\n/home/\n")
+        png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        self.proof.write_bytes(png)
+        self.prepare(["phone"])
+        run = "bd312b73-daea-4cbc-a267-bb88c9b39294"
+        directory = root / ("review-" + run)
+        directory.mkdir(parents=True)
+        image = directory / "capture.png"
+        image.write_bytes(png)
+        digest = hashlib.sha256(png).hexdigest()
+        capture = self.layouts["phone"]["capture"] = dict(path=str(image), sha256=digest)
+        self.verify(False)  # Identical bytes with no receipt.
+        receipt = directory / "receipt.json"
+        data = dict(version=1, run=run, identity=self.data["identity"], order="01-check",
+                    scenario="cancel", surface="phone", browser="chromium", width=1, height=1,
+                    sha256=digest)
+
+        def record(**overrides):
+            receipt.write_text(json.dumps(dict(data, **overrides)))
+            capture["receipt"] = dict(path=str(receipt), sha256=hashlib.sha256(receipt.read_bytes()).hexdigest())
+
+        record()
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+        self.handoff("delivery", report=self.report)
+        receipt.write_text("changed")
+        self.handoff("delivery", ok=False, report=self.report)
+        record()
+        receipt.write_text("{}")
+        capture["receipt"]["sha256"] = hashlib.sha256(receipt.read_bytes()).hexdigest()
+        self.assertIn("01-check/cancel phone: missing capture run", str(self.verify(False)))
+        for key in ("identity", "scenario", "surface", "order", "run", "sha256", "width"):
+            record(**{key: 2 if key == "width" else "wrong"})
+            self.verify(False)
+        record()
+        image.unlink()
+        image.hardlink_to(self.proof)
+        self.verify(False)
+        image.unlink()
+        image.write_bytes(png)
+        self.data["probe"]["proof"] = dict(path=str(image), sha256=digest)
+        self.verify(False)
+
+    def test_collects_independent_layout_and_probe_failures(self):
+        self.prepare(["desktop", "phone"])
+        self.layouts["desktop"]["clipped"] = True
+        self.layouts["phone"]["reachable"] = False
+        self.data["probe"]["verdict"] = "blocked"
+        errors = self.verify(False)["errors"]
+        for label in ["01-check/cancel desktop", "01-check/cancel phone", "probe"]:
+            self.assertIn(label, str(errors))
+        self.assertEqual(len(errors), 3)
+
+    def test_delivery_ci_requires_live_head_and_successful_step(self):
+        self.scenario["ci"] = dict(workflow="backend-tests.yml", job="Backend", step="Tests",
+                                   approval=dict(approved_by="planner", rationale="expensive", scope="delivery"))
+        self.prepare([])
+        self.data["deferred_obligations"] = self.handoff()["carried_obligations"]
+        self.assertFalse(self.handoff()["readiness"]["delivery"]["ready"])
+        self.assertEqual(self.data["deferred_obligations"][0]["verification_kind"], "ci")
+        self.git("add", ".")
+        self.git("commit", "-qm", "candidate")
+        head = self.git("rev-parse", "HEAD").strip()
+        approved = self.verify()
+        self.report.write_text(json.dumps(approved))
+        self.handoff("delivery", ok=False, report=self.report)
+        fake = self.private / "gh"
+        fake.write_text("""#!/usr/bin/env python3
+import os,json,sys
+url = sys.argv[-1]
+assert sys.argv[1:4] == ['api','--hostname','github.com']
+assert url.startswith('repos/kdlbs/kandev/')
+head, state = os.environ['FAKE_HEAD'], os.environ['FAKE_STATE']
+if state == 'forbidden': sys.exit(1)
+if '/pulls/' in url:
+    data = dict(state='open', number=42, created_at='2026-01-01', head=dict(sha=head, ref='topic', repo=dict(full_name='fork/kandev')),
+                base=dict(ref='main',sha='a'*40,repo=dict(full_name='kdlbs/kandev')))
+elif '/pulls?' in url:
+    data = [dict(number=42,head=dict(sha=head))] * (2 if state=='ambiguous' else 1)
+elif '/workflows/' in url:
+    run = dict(id=19,run_attempt=1,event='pull_request',status='completed',conclusion='success',
+               path='.github/workflows/backend-tests.yml',head_sha=head,head_branch='topic',
+               head_repository=dict(full_name='fork/kandev'),pull_requests=[dict(number=42)])
+    if state in ('fork','ambiguous'): run.update(pull_requests=[],created_at='2026-01-02')
+    if state=='held': run.update(status='action_required',conclusion='action_required')
+    if state=='wrong': run['pull_requests']=[dict(number=43)]
+    data=dict(workflow_runs=[run],total_count=1)
+elif '/jobs' in url:
+    step=dict(name='Tests',conclusion='success' if state!='skipped' else 'skipped', status='completed')
+    data=dict(jobs=[dict(id=20,name='Backend',status='completed',conclusion='success',steps=[step])],total_count=1)
+else: sys.exit(1)
+print(json.dumps(data))
+""")
+        fake.chmod(0o700)
+        self.env.update(PATH=str(self.private)+os.pathsep+self.env["PATH"], FAKE_HEAD=head, FAKE_STATE="pass")
+        args = ["plan.py", "handoff", self.folder, "--phase", "delivery", "--base", self.base,
+                "--report", self.report, "--pr", "42"]
+        self.assertEqual(self.cli(*args)["action"], "complete")
+        self.assertEqual(self.cli("plan.py", "ci-evidence", self.folder, "--pr", "42")["checks"][0]["run"], 19)
+        self.env["FAKE_STATE"] = "fork"
+        self.assertEqual(self.cli(*args)["action"], "complete")
+        for state in ("held", "wrong", "skipped", "forbidden", "ambiguous"):
+            self.env["FAKE_STATE"] = state
+            self.assertEqual(self.cli(*args, ok=False)["action"], "invalid")
+        self.env.update(FAKE_STATE="pass", FAKE_HEAD=self.base)
+        self.assertIn("head", str(self.cli(*args, ok=False)))
+        self.env["FAKE_HEAD"] = head
+        self.source.write_text("changed")
+        self.cli("plan.py", "ci-evidence", self.folder, "--pr", "42", ok=False)
+
+    def test_review_validator_does_not_run_candidate_formatter(self):
+        path = self.root / "apps/web/view.ts"
+        path.parent.mkdir(parents=True)
+        path.write_text("export {};")
+        self.config["inputs"].append("apps/web/view.ts")
+        self.prepare([])
+        fake = self.private / "pnpm"
+        fake.write_text("#!/bin/sh\ntouch ../private/ran\nexit 1\n")
+        fake.chmod(0o700)
+        self.env["PATH"] = str(self.private)+os.pathsep+self.env["PATH"]
+        self.verify()
+        self.assertFalse((self.private / "ran").exists())
 
     def test_layout_handoff(self):
         self.prepare(["desktop", "phone/overlay", "phone/resized"])

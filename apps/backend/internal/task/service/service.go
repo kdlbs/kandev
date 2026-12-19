@@ -424,13 +424,16 @@ var (
 	// Workspace-source sentinels are the service boundary consumed by the HTTP
 	// and MCP adapters. Keep categories stable rather than making callers parse
 	// a validation or runtime error string.
-	ErrInvalidWorkspaceSource      = errors.New("invalid workspace source")
-	ErrWorkspaceSourceConflict     = errors.New("workspace source conflict")
-	ErrWorkspaceSourceActive       = errors.New("workspace source task is active")
-	ErrUnsupportedWorkspaceSource  = errors.New("unsupported workspace source")
-	ErrWorkspaceSourceMaterialize  = errors.New("workspace source materialization failed")
-	ErrWorkspaceIdleTimeoutInvalid = errors.New("workspace ACP idle timeout must be a positive number of minutes")
+	ErrInvalidWorkspaceSource         = errors.New("invalid workspace source")
+	ErrWorkspaceFolderManagedTaskRoot = fmt.Errorf("%w: folder is inside a Kandev-managed task workspace", ErrInvalidWorkspaceSource)
+	ErrWorkspaceSourceConflict        = errors.New("workspace source conflict")
+	ErrWorkspaceSourceActive          = errors.New("workspace source task is active")
+	ErrUnsupportedWorkspaceSource     = errors.New("unsupported workspace source")
+	ErrWorkspaceSourceMaterialize     = errors.New("workspace source materialization failed")
+	ErrWorkspaceIdleTimeoutInvalid    = errors.New("workspace ACP idle timeout must be a positive number of minutes")
 )
+
+const WorkspaceFolderManagedTaskRootErrorCode = "workspace_folder_managed_task_root"
 
 func validateExecutorConfig(config map[string]string) error {
 	if config == nil {

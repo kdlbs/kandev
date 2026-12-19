@@ -103,6 +103,9 @@ interface PluginHostApi {
     subscribeActiveWorkspace(listener): () => void;
     getWorkspaceIds(): readonly string[];
     subscribeWorkspaces(listener): () => void;
+    // Optional on older Hosts; labels are limited to available workspaces.
+    getWorkspaceLabels?(): readonly { id: string; label: string }[];
+    subscribeWorkspaceLabels?(listener): () => void;
     getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
     subscribeTaskCreationContext(workspaceId: string, listener): () => void;
     resolveRepositoryId(identity: RepositoryIdentityInput): string | undefined;
@@ -785,6 +788,12 @@ const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
   // Load or refresh the durable value for the changed workspace ids.
 });
 ```
+
+Plugins may use `getWorkspaceLabels()` and `subscribeWorkspaceLabels()` to show
+workspace names alongside stable workspace ids. These optional methods return
+labels only for workspaces currently available to the user and emit changes for
+renames and removals. Older Hosts may omit them; plugins should fall back to a
+localized current-workspace label and a shortened id.
 
 To make that publication control a navigation link, pass the same id as
 `integrationId` on `registerNavItem`. The link applies only to an item in the

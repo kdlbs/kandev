@@ -728,10 +728,10 @@ type streamingIdentityRecorder struct {
 
 func (r *streamingIdentityRecorder) CreateAgentMessageStreaming(
 	ctx context.Context,
-	messageID, taskID, content, sessionID, turnID string,
+	messageID, taskID, content, sessionID, turnID, parentToolCallID string,
 ) error {
 	r.createdIDs = append(r.createdIDs, messageID)
-	return r.MessageCreator.CreateAgentMessageStreaming(ctx, messageID, taskID, content, sessionID, turnID)
+	return r.MessageCreator.CreateAgentMessageStreaming(ctx, messageID, taskID, content, sessionID, turnID, parentToolCallID)
 }
 
 func (r *streamingIdentityRecorder) AppendAgentMessage(

@@ -211,6 +211,7 @@ test.describe("owned removal transcript visibility", () => {
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
       await testPage.goto(`/t/${task.task_id}`);
+      await observer.waitForLoad();
       await expect(observer.activeChat()).toHaveAttribute("data-session-id", old.session_id);
       await waitForTaskSessionsSettled(testPage, task.task_id);
       const tail = await newestStoredMessageId(apiClient, primary.session_id);
@@ -280,6 +281,8 @@ test.describe("owned removal transcript visibility", () => {
         expect((await sessionReadState(apiClient, primary.session_id)).cursor).toBeNull();
         fresh = true;
         await testPage.bringToFront();
+        // Headless Chromium can activate a tab without emitting the window focus event.
+        await testPage.evaluate(() => window.dispatchEvent(new Event("focus")));
         await waitForActiveTaskSession(testPage, task.task_id, primary.session_id);
         await expect(observer.activeChat()).toHaveAttribute("data-session-id", primary.session_id);
         await expect

@@ -237,11 +237,22 @@ type UsageCollectionTargetV1 struct {
 	CoverageStart          *string
 	CoverageEnd            *string
 	SubjectBinding         string
+	OwnershipSourceHandle  []byte
+	PriorOwnershipSource   *UsageOwnershipPriorSourceV1
 	TaskID                 string
 	SessionID              *string
 	ExternalSessionID      *string
 	SubjectKind            string
 	ActorAttributionStatus string
+}
+
+// UsageOwnershipPriorSourceV1 lets a collector preserve its prior evidence
+// without rereading a source whose private identifier is redacted.
+type UsageOwnershipPriorSourceV1 struct {
+	SourceOrderRank        uint64
+	SourceFingerprint      string
+	ReaderSemanticsVersion string
+	SourceRevision         int64
 }
 
 // UsageCollectionTargetPageV1 is bound to one immutable snapshot and keyset
@@ -251,20 +262,24 @@ type UsageCollectionTargetPageV1 struct {
 	CurrentTarget bool
 	// Preparing commits bounded discovery progress. No snapshot or targets
 	// exist yet; repeat the initial query to advance durable preparation.
-	Preparing          bool
-	Targets            []UsageCollectionTargetV1
-	SnapshotID         string
-	SnapshotUpperBound int64
-	NextCursor         string
-	HasMore            bool
+	Preparing                bool
+	Targets                  []UsageCollectionTargetV1
+	SnapshotID               string
+	SnapshotUpperBound       int64
+	NextCursor               string
+	HasMore                  bool
+	SnapshotRetentionApplied bool
 }
 
 type UsageCollectionTargetQueryV1 struct {
-	WorkspaceID   string
-	Limit         int32
-	SnapshotID    string
-	Cursor        string
-	CurrentTarget *UsageCollectionCurrentTargetQueryV1
+	WorkspaceID              string
+	Limit                    int32
+	SnapshotID               string
+	Cursor                   string
+	CurrentTarget            *UsageCollectionCurrentTargetQueryV1
+	ValidateSnapshotOnly     bool
+	SnapshotRetentionRole    string
+	ReleaseSnapshotRetention bool
 }
 
 type UsageObservationSourceV1 struct {
@@ -529,21 +544,30 @@ func usageObservationBatchV1FromProto(v *pluginv1.ReportUsageObservationsV1Reque
 }
 
 func (v UsageCollectionTargetQueryV1) toProto() *pluginv1.ListUsageCollectionTargetsV1Request {
-	return &pluginv1.ListUsageCollectionTargetsV1Request{WorkspaceId: v.WorkspaceID, Limit: v.Limit, SnapshotId: v.SnapshotID, Cursor: v.Cursor, CurrentTarget: v.CurrentTarget.toProto()}
+	return &pluginv1.ListUsageCollectionTargetsV1Request{
+		WorkspaceId: v.WorkspaceID, Limit: v.Limit, SnapshotId: v.SnapshotID, Cursor: v.Cursor,
+		CurrentTarget: v.CurrentTarget.toProto(), ValidateSnapshotOnly: v.ValidateSnapshotOnly,
+		SnapshotRetentionRole: v.SnapshotRetentionRole, ReleaseSnapshotRetention: v.ReleaseSnapshotRetention,
+	}
 }
 
 func usageCollectionTargetQueryV1FromProto(v *pluginv1.ListUsageCollectionTargetsV1Request) UsageCollectionTargetQueryV1 {
 	if v == nil {
 		return UsageCollectionTargetQueryV1{}
 	}
-	return UsageCollectionTargetQueryV1{WorkspaceID: v.GetWorkspaceId(), Limit: v.GetLimit(), SnapshotID: v.GetSnapshotId(), Cursor: v.GetCursor(), CurrentTarget: usageCollectionCurrentTargetQueryV1FromProto(v.GetCurrentTarget())}
+	return UsageCollectionTargetQueryV1{
+		WorkspaceID: v.GetWorkspaceId(), Limit: v.GetLimit(), SnapshotID: v.GetSnapshotId(), Cursor: v.GetCursor(),
+		CurrentTarget: usageCollectionCurrentTargetQueryV1FromProto(v.GetCurrentTarget()), ValidateSnapshotOnly: v.GetValidateSnapshotOnly(),
+		SnapshotRetentionRole: v.GetSnapshotRetentionRole(), ReleaseSnapshotRetention: v.GetReleaseSnapshotRetention(),
+	}
 }
 
 func (v UsageCollectionTargetV1) toProto() *pluginv1.UsageCollectionTargetV1 {
 	return &pluginv1.UsageCollectionTargetV1{
 		SubjectBinding: v.SubjectBinding, TaskId: v.TaskID, SessionId: v.SessionID, SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
 		ExternalSessionId: v.ExternalSessionID, SubjectKind: v.SubjectKind, ActorAttributionStatus: v.ActorAttributionStatus,
-		SourceScopeStatus: v.SourceScopeStatus,
+		SourceScopeStatus: v.SourceScopeStatus, OwnershipSourceHandle: cloneUsageOwnershipBytes(v.OwnershipSourceHandle),
+		PriorOwnershipSource: v.PriorOwnershipSource.toProto(),
 	}
 }
 
@@ -554,14 +578,35 @@ func usageCollectionTargetV1FromProto(v *pluginv1.UsageCollectionTargetV1) Usage
 	return UsageCollectionTargetV1{
 		SubjectBinding: v.GetSubjectBinding(), TaskID: v.GetTaskId(), SessionID: v.SessionId, SessionStartedAt: v.SessionStartedAt, SessionEndedAt: v.SessionEndedAt, CoverageStart: v.CoverageStart, CoverageEnd: v.CoverageEnd,
 		ExternalSessionID: v.ExternalSessionId, SubjectKind: v.GetSubjectKind(), ActorAttributionStatus: v.GetActorAttributionStatus(),
-		SourceScopeStatus: v.GetSourceScopeStatus(),
+		SourceScopeStatus: v.GetSourceScopeStatus(), OwnershipSourceHandle: cloneUsageOwnershipBytes(v.GetOwnershipSourceHandle()),
+		PriorOwnershipSource: usageOwnershipPriorSourceV1FromProto(v.GetPriorOwnershipSource()),
+	}
+}
+
+func (v *UsageOwnershipPriorSourceV1) toProto() *pluginv1.UsageOwnershipPriorSourceV1 {
+	if v == nil {
+		return nil
+	}
+	return &pluginv1.UsageOwnershipPriorSourceV1{
+		SourceOrderRank: v.SourceOrderRank, SourceFingerprint: v.SourceFingerprint,
+		ReaderSemanticsVersion: v.ReaderSemanticsVersion, SourceRevision: v.SourceRevision,
+	}
+}
+
+func usageOwnershipPriorSourceV1FromProto(v *pluginv1.UsageOwnershipPriorSourceV1) *UsageOwnershipPriorSourceV1 {
+	if v == nil {
+		return nil
+	}
+	return &UsageOwnershipPriorSourceV1{
+		SourceOrderRank: v.GetSourceOrderRank(), SourceFingerprint: v.GetSourceFingerprint(),
+		ReaderSemanticsVersion: v.GetReaderSemanticsVersion(), SourceRevision: v.GetSourceRevision(),
 	}
 }
 
 func (v UsageCollectionTargetPageV1) toProto() *pluginv1.ListUsageCollectionTargetsV1Response {
 	out := &pluginv1.ListUsageCollectionTargetsV1Response{
 		SnapshotId: v.SnapshotID, SnapshotUpperBound: v.SnapshotUpperBound, NextCursor: v.NextCursor, HasMore: v.HasMore,
-		Preparing: v.Preparing, CurrentTarget: v.CurrentTarget,
+		Preparing: v.Preparing, CurrentTarget: v.CurrentTarget, SnapshotRetentionApplied: v.SnapshotRetentionApplied,
 	}
 	if len(v.Targets) > 0 {
 		out.Items = make([]*pluginv1.UsageCollectionTargetV1, len(v.Targets))
@@ -578,7 +623,7 @@ func usageCollectionTargetPageV1FromProto(v *pluginv1.ListUsageCollectionTargets
 	}
 	out := UsageCollectionTargetPageV1{
 		SnapshotID: v.GetSnapshotId(), SnapshotUpperBound: v.GetSnapshotUpperBound(), NextCursor: v.GetNextCursor(), HasMore: v.GetHasMore(),
-		Preparing: v.GetPreparing(), CurrentTarget: v.GetCurrentTarget(),
+		Preparing: v.GetPreparing(), CurrentTarget: v.GetCurrentTarget(), SnapshotRetentionApplied: v.GetSnapshotRetentionApplied(),
 	}
 	if len(v.GetItems()) > 0 {
 		out.Targets = make([]UsageCollectionTargetV1, len(v.GetItems()))
