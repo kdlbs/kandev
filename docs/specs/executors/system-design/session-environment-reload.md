@@ -1,0 +1,229 @@
+---
+status: draft
+system: executors
+requirements:
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
+created: 2026-12-19
+owners:
+  - kandev
+---
+
+# Session environment reload design
+
+## Boundary and requirement mapping
+
+Reload restarts only the ACP agent process inside the session's existing agentctl instance. It
+resolves the current environment under launch rules, restores the same provider conversation, and
+writes the session's launch record. The task Environment panel's launch record, comparison, and
+shared freshness state stay the only source of freshness. Reload adds:
+
+- an eligibility projection on the existing `task.environment.pending` response;
+- a `session.reload_environment` action with server-side admission;
+- an environment-replacing, restore-only variant of the in-place agent restart;
+- key removal in agentctl configure;
+- a reload result event and the actions in the chat warning and Environment panel.
+
+The [decision](../../../decisions/2026-12-19-reload-session-environment-in-place.md) records why
+reload restarts in place instead of suspending the runtime.
+
+| Criteria | Design section |
+| --- | --- |
+| AC-001.1 | [Key replacement](#key-replacement) |
+| AC-001.2, AC-001.3, AC-001.5 | [In-place reload](#in-place-reload) |
+| AC-001.4, AC-001.7, AC-001.8 | [Eligibility](#eligibility), [Admission](#admission) |
+| AC-001.6 | [Applied record](#applied-record) |
+| AC-001.9 | [Security and observability](#security-and-observability) |
+| AC-002.1 to AC-002.4 | [Web presentation](#web-presentation) |
+
+## Verified current behavior
+
+Verified on `main` at `1e7ccc199f`.
+
+- `Manager.resolveStrictEnvironment` (`lifecycle/environment_resolution.go`) builds the candidate
+  launch record through `newLaunchEnvironmentRecord` before it reads secret values. The record
+  holds per-key salted digests with and without secret value revisions, the execution and
+  environment IDs, and the launch's `ProviderPolicy` (`launchProviderPolicy`). Launch persists it
+  through `persistLaunchEnvironmentRecord` only for the execution that wins registration.
+  `PutSessionLaunchEnvironment` writes only while `executors_running` still names that execution.
+- `shouldCaptureLaunchEnvironmentRecord` skips resume, recovery, and candidate launches, so a warm
+  resume never refreshes the record.
+- `Manager.TaskEnvironmentPending` (`lifecycle/environment_conflicts.go`) compares the record with
+  current definitions after `runtimeenv.SelectSources` applies the same provider policy. A
+  different provider policy, a missing record, or a different execution yields `recorded=false`.
+- `wsTaskEnvironmentPending` (`agent/handlers/task_environment_handlers.go`) answers
+  `task.environment.pending` with `environment`, `recorded`, and keys. The web keeps one
+  session-scoped result in `environmentFreshnessBySession`, owned by
+  `lib/state/task-environment-freshness.ts`. `task-environment-refresh.ts` refreshes it on
+  repository, profile, and `secret.changed` events, and the identity
+  `[session, environment, agent_execution_id]` refreshes it on execution replacement and
+  reconnection.
+- `TaskEnvironmentChatNotice` (`components/task/chat/composer-status-notices.tsx`) shows a generic
+  warning with **View environment**. `EnvironmentApplyNotice`
+  (`components/task/environment/environment-apply-notice.tsx`) lists keys. Neither has an action.
+- `Manager.restartAgentProcess` (`lifecycle/manager_interaction.go`) keeps the agentctl instance,
+  stops only the agent process, and starts a new one with the old environment snapshot. It forces
+  `session/new` through `initializeACPSessionForRestart`. `SessionManager.loadSession` restores a
+  saved conversation, and its callers can fall back to `session/new` when load fails.
+- `environmentForPreparedLaunch` (`lifecycle/manager_launch.go`) composes the agent environment
+  from the runtime snapshot and the per-run overlay. agentctl merges a configure overlay onto
+  `cfg.AgentEnv`, so an overlay cannot remove a key.
+- `Manager.SuspendIdle` deletes the standalone instance, which ends terminals and workspace
+  processes on Local and Worktree executors.
+- `Service.ResetTaskEnvironment` claims the task cleanup barrier through
+  `ClaimTaskEnvironmentReset`. `HasActiveTaskResourceCleanupJob` reports a held barrier.
+
+## Eligibility
+
+Lifecycle `Manager.EnvironmentReloadEligibility(ctx, sessionID)` returns `available` or one reason:
+
+| Reason | Condition |
+| --- | --- |
+| `not_running` | No live task execution for the session |
+| `passthrough` | The execution runs a passthrough terminal agent |
+| `unsupported_executor` | The executor type is not `local` or `worktree` |
+| `cannot_restore` | The agent does not declare `NativeSessionResume` and `SupportsRecovery()`, or the running agent did not negotiate `session/load` or `session/resume` |
+
+`wsTaskEnvironmentPending` adds `reload: {available, reason}` to its response, computed with the
+same session request. The web therefore reads eligibility from the shared freshness result, and
+no second query or in-memory freshness flag exists. Eligibility does not include settled state;
+the web disables the action while the session is busy, and admission rejects it.
+
+## Admission
+
+`Service.RequestEnvironmentReload(ctx, sessionID, executionID)` in the orchestrator runs
+synchronously for the WebSocket action `session.reload_environment`, which carries `session_id`
+and the `agent_execution_id` the client displayed. It authorizes through
+`authorizeSessionControl`, the boundary `session.stop` uses, and derives task, environment, and
+execution from server records.
+
+1. A per-session in-flight guard admits one reload. A second request returns `in_progress`.
+2. Under the session lifecycle lock and prompt admission, the request requires
+   `WAITING_FOR_INPUT`, no context reset, no pending clarification or permission request, no
+   queued message, and no agent background work. It ports `sessionHasAgentWork` from the earlier
+   reload branch for the last three checks. Otherwise it returns `busy`.
+3. It requires the client's `agent_execution_id` to match the current execution (`stale_view`),
+   eligibility `available`, and a `TaskEnvironmentPending` result with `recorded=true` and at
+   least one key (`not_pending`). A double click or a second tab after a completed reload
+   therefore stops nothing.
+4. It moves the session from `WAITING_FOR_INPUT` to `STARTING`, so no prompt is admitted between
+   the check and the restart. It then reads `HasActiveTaskResourceCleanupJob`. While Reset
+   environment or another task cleanup holds the barrier, it returns the session to
+   `WAITING_FOR_INPUT` and fails with `reset_active`. Reset environment checks session activity
+   again after it claims the barrier and cancels its claim when a session is `STARTING`. Each side
+   writes before it reads, so a reload and a reset never both proceed.
+5. It runs the in-place reload and returns the session to `WAITING_FOR_INPUT`, unless the restore
+   failed after the stop (see below).
+
+Sibling sessions are untouched: the request, the restart, the record, and the published result
+are keyed by this session and execution.
+
+## In-place reload
+
+`Manager.ReloadAgentEnvironment(ctx, sessionID)` follows `RestartAgentProcess`. It admits the
+executor prompt, holds the execution's lifecycle lock, and holds `acquireContextResetExclusive`,
+so boot and session events from the restarted agent do not trigger workflow or prompt handling.
+
+1. **Preflight.** Rebuild the launch request's definitions for the execution and resolve them with
+   `resolveStrictEnvironment` under the execution's original launch policy. This yields the new
+   values and a candidate record for the same execution and environment IDs. When the current
+   provider policy differs from the execution's launch policy, the reload fails with
+   `auth_changed`. The new snapshot is the old snapshot, minus keys the previous record held that
+   selection no longer chooses, plus the resolved values. Values that the launch supplied outside
+   user-manageable definitions, such as managed runtime and credential broker entries, are kept.
+   Removed keys become the unset list. When the list is not empty, the agentctl instance must
+   report `agent-unset-env-v1`; otherwise the reload fails with `agentctl_upgrade_required`. Any
+   failure returns before anything stops.
+2. **Apply snapshot.** Replace the execution's runtime environment and record the unset keys, so
+   the configure overlay and new local terminals read the new map. The retained per-run overlay
+   drops unset keys and takes new values of keys it holds. Both are restored if the agent never
+   stopped.
+3. **Restart.** Reuse `restartAgentProcess` with a restore option. It stops only the agent
+   process, configures agentctl with the new overlay and `unset_env`, starts the agent, and sets
+   up MCP. `initializeACPSessionForRestart` loads the saved ACP session ID through
+   `SessionManager.loadSession` and never falls back to `session/new`. The reload succeeds only
+   when load or resume returns success for that same session ID. Model, mode, and configuration
+   options are reapplied, and the runtime row is upserted when the agent is ready.
+4. **Record.** Persist the candidate record (see [Applied record](#applied-record)) and publish the
+   result.
+
+If the restart fails before the agent stops, the previous snapshot is restored and the result is
+`restart_failed` with the agent still running. A restore failure after the stop keeps the saved
+ACP session ID on the execution, leaves the record unchanged, and returns `restore_failed`. The
+session takes the state that the existing restart failure path sets, and the existing Restart
+session action can restore the conversation. The workspace is never deleted.
+
+## Key replacement
+
+agentctl accepts `unset_env` on the configure request and advertises `agent-unset-env-v1`. The
+process manager removes those keys from the instance's accumulated environment before it merges
+the overlay and remembers them until a later overlay binds them again. New terminal shells, the
+agent shell, and workspace and piped processes filter remembered keys from the inherited host
+environment. A removed key is therefore absent even when the backend host environment has the
+same name. Local user terminals that the backend starts directly receive the recorded unset keys
+as `StripEnv`, unless the current snapshot binds them again.
+
+Open terminal shells and running workspace processes keep their process environment.
+
+## Applied record
+
+The candidate record comes from the same `resolveStrictEnvironment` call that reads the values,
+and its secret revisions are read before the values. A secret rotated during the reload therefore
+leaves the record older than the agent's value, and the session stays pending.
+
+After a successful restore, `persistLaunchEnvironmentRecord` writes the candidate. Its conditional
+upsert succeeds only while `executors_running` still names the same execution, so a late write
+from a replaced execution changes nothing. A failed write is logged, the reload result reports
+`record_failed`, and the freshness check keeps reporting the previous record's difference. Reload
+never deletes a record, never detaches the session, and never builds a record from settings read
+after the restart. Session deletion still cascades.
+
+## Events and refresh
+
+The orchestrator publishes `session.environment_reload` to the session's subscribers with
+`session_id`, `agent_execution_id`, `state` (`running`, `succeeded`, or `failed`), and on failure
+a `code` and an optional `key`. The web keeps the latest event per session in the UI slice for
+progress and failure display. `task-environment-refresh.ts` forces a freshness refresh for the
+session on `succeeded` and `failed`. Reconnection and visibility return already refresh it, so a
+lost response or a missed event ends in a verified state. The WebSocket response and the
+`succeeded` event never clear the warning by themselves.
+
+## Web presentation
+
+Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload`.
+
+- **Chat warning.** When `chatFreshnessNoticeMode` is `pending` and `reload.available`, the warning
+  uses reload copy and offers **Reload environment** before **View environment**. In `unverified`
+  mode or when reload is unavailable it keeps the existing copy and link.
+- **Environment panel.** When the apply notice lists keys and `reload.available`, it offers
+  **Reload environment**. Otherwise it shows the localized reason for `reload.reason` under the
+  key list.
+- **Progress and result.** While the latest event is `running` or the request is in flight, both
+  actions show a spinner, read "Reloading environment", and are disabled. Both actions are
+  disabled while the session state is not `WAITING_FOR_INPUT`. A failure shows a localized
+  message for its code, naming the key when present, and the action stays enabled for a retry. A
+  success shows a toast that open terminals keep their previous environment and new terminals use
+  the reloaded values.
+- **Phone.** The chat warning wraps its two actions to full-width rows with 44px targets. The panel
+  notice places the action below the key list at full width.
+
+Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `reset_active`,
+`not_running`, `passthrough`, `unsupported_executor`, `cannot_restore`, `conflict`,
+`secret_unavailable`, `auth_changed`, `agentctl_upgrade_required`, `restart_failed`,
+`restore_failed`, `record_failed`, and `reload_failed`.
+
+## Security and observability
+
+- The request carries only `session_id` and `agent_execution_id`. Environment values, secret IDs,
+  and environment IDs never come from the client.
+- Results, events, and errors carry codes and key names only. Conflict and secret errors reuse the
+  sanitized launch messages.
+- Logs record session ID, execution ID, attempt outcome, code, and unset key count. They never
+  record values, secret IDs, or the overlay.
+- The reload span carries the same attributes as its log line.
+
+## References
+
+- [Session environment reload requirements](../requirements/session-environment-reload.md)
+- [Task Environment panel design](../../workspaces/system-design/task-environment-focus.md)
+- [Implementation plan](../../../plans/session-environment-reload/plan.md)

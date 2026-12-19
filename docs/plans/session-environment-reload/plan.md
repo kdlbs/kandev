@@ -1,0 +1,199 @@
+---
+created: 2026-12-19
+status: draft
+requirements:
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-001
+  - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
+system_design:
+  - ../../specs/executors/system-design/session-environment-reload.md
+legacy_specs: []
+---
+
+# Implementation Plan: Reload a running session's environment
+
+## Overview
+
+Add a manual **Reload environment** action for Local and Worktree sessions whose agent can restore
+its conversation. The work starts from `main` at `1e7ccc199f`, on branch
+`feature/session-env-reload-restore`, and builds on the merged task Environment panel: its launch
+record and shared freshness check stay the only freshness source.
+
+Order: the lifecycle reload with complete key replacement and record writing comes first, because
+it carries the highest risk (removed keys, conversation restore, and record identity). Admission,
+the WebSocket action, and the reset interlock follow. The web action and the integrated desktop and
+phone journey come last.
+
+The earlier branch `feature/reload-running-task-268` holds a broader implementation. Port its
+agentctl `unset_env`, terminal stripping, restart options, admission checks, and reset interlock.
+Do not port its in-memory fingerprint, change log, change observers, `session.environment_status`
+projection, reload queue, new-conversation mode, agent tool, or remote-executor support.
+
+## Scope
+
+### In scope
+
+- Restore-only in-place reload for Local and Worktree executors.
+- Complete removal of keys that selection no longer chooses, through agentctl `unset_env`.
+- Launch record write on success, for the same execution.
+- Eligibility on `task.environment.pending`, the `session.reload_environment` action, and the
+  `session.environment_reload` result event.
+- Reload and reset interlock.
+- Reload action, progress, result, and failure in the chat warning and the Environment panel on
+  desktop and phone.
+- Public docs for the action.
+
+### Out of scope
+
+- Every [exclusion](../../specs/executors/requirements/session-environment-reload.md#exclusions)
+  in the requirements, including other executors, new-conversation reload, agent-requested
+  reload, automatic reload, and waiting for a busy session.
+
+## Technical approach
+
+### Lifecycle and agentctl
+
+- `lifecycle/manager_environment_reload.go`: `Manager.ReloadAgentEnvironment(ctx, sessionID)` and
+  `Manager.EnvironmentReloadEligibility(ctx, sessionID)`. Reload rebuilds the launch request's
+  definitions for the execution, calls `resolveStrictEnvironment` under the execution's launch
+  policy, computes the new snapshot and unset keys against the previous launch record, and calls
+  `restartAgentProcess` with a restore option.
+- `lifecycle/manager_interaction.go`: restart options for a replacement environment, `unset_env`,
+  and restore-only initialization. `initializeACPSessionForRestart` loads the saved ACP session
+  without a `session/new` fallback.
+- `lifecycle/launch_environment_record.go`: reuse `newLaunchEnvironmentRecord` and
+  `persistLaunchEnvironmentRecord`; report whether the conditional write succeeded.
+- agentctl: `types/agent_unset_env.go`, configure `unset_env`, the `agent-unset-env-v1` capability,
+  remembered unset keys in the process manager, and filtering in shells, the runner, and
+  interactive shells. Local terminals from `gateway/websocket/terminal_handler.go` receive the
+  unset keys as `StripEnv`.
+- `agent/handlers/task_environment_handlers.go`: add `reload: {available, reason}` to the
+  `task.environment.pending` response.
+
+### Orchestrator
+
+- `orchestrator/environment_reload.go`: `Service.RequestEnvironmentReload(ctx, sessionID,
+  executionID)` with the per-session guard, settled checks, stale-view and pending checks, the
+  `STARTING` claim, and the cleanup barrier read. It publishes `session.environment_reload`.
+- `orchestrator/handlers/environment_reload.go` and `pkg/websocket/actions.go`: the
+  `session.reload_environment` action.
+- `task/service/service_task_environments.go`: reset rechecks session activity after it claims the
+  barrier and cancels the claim when a session is `STARTING`.
+- `internal/agent/runtime` facade: reload and eligibility entry points, so the orchestrator does
+  not import `lifecycle` directly.
+
+### Web
+
+- `lib/types/task-environment.ts` and `lib/ws/task-environment.ts`: the `reload` field and a
+  `requestEnvironmentReload` call.
+- `lib/state/slices/ui/environment-reload.ts`: latest reload state per session from the event and
+  the in-flight request.
+- `lib/state/task-environment-refresh.ts`: force a freshness refresh on `succeeded` and `failed`.
+- `components/task/environment/environment-reload-action.tsx`: the shared button, progress,
+  and failure message; `hooks/domains/session/use-environment-reload.ts`.
+- `composer-status-notices.tsx` and `environment-apply-notice.tsx`: render the action, reload
+  copy, and unavailable reason.
+- Locales: every `task.json`.
+
+This is the simplest sufficient approach: it reuses the launch record, the comparison, the
+freshness owner, the restart path, and the reset barrier. The only new persistent state is the
+record that launch already writes.
+
+## ASCII UI preview
+
+Structural requirements: action order (Reload first), the action's presence only for a verified
+pending change on an eligible session, the reason line for ineligible sessions, full-width phone
+actions with 44px targets, and the success note about open terminals. Copy and spacing are
+illustrative; final copy is localized.
+
+### UI-01 · Chat warning, verified pending change, eligible session (desktop)
+
+```text
++--------------------------------------------------------------------------------+
+| ! Settings changed since the agent started. Reload restarts only the agent      |
+|   and keeps the conversation and files.  [Reload environment] [View environment]|
++--------------------------------------------------------------------------------+
+| Message the agent...                                                            |
+```
+
+### UI-02 · Chat warning, phone
+
+```text
++--------------------------------------+
+| ! Settings changed since the agent   |
+|   started. Reload restarts only the  |
+|   agent and keeps the conversation   |
+|   and files.                         |
+| [        Reload environment        ] |
+| [         View environment         ] |
++--------------------------------------+
+```
+
+### UI-03 · Environment panel apply notice (desktop; phone stacks the same content full width)
+
+```text
++-----------------------------------------------------------+
+| ~ The agent needs a fresh environment.                    |
+|   This session started before these changes.              |
+|   2 changes are not in this session:                      |
+|   NPM_TOKEN (secret rotated), API_URL (definition changed)|
+|                                    [Reload environment]   |
++-----------------------------------------------------------+
+```
+
+### UI-04 · Ineligible session (panel only; chat keeps its existing copy and link)
+
+```text
++-----------------------------------------------------------+
+| ~ The agent needs a fresh environment.                    |
+|   1 change is not in this session: NPM_TOKEN (added)      |
+|   Reload isn't available: this runtime doesn't support it.|
++-----------------------------------------------------------+
+```
+
+### UI-05 · Progress, failure, and success (both surfaces)
+
+```text
+In progress:  [ (spinner) Reloading environment ]   (disabled)
+Failure:      Reload failed: NPM_TOKEN has two conflicting sources.  [Reload environment]
+Success toast: Environment reloaded. Open terminals keep their old values;
+               new terminals use the new ones.
+```
+
+## Tests
+
+| Criteria | Evidence |
+| --- | --- |
+| AC-001.1 | `agentctl/server/process/manager_unset_env_test.go`, `agentctl/server/api/agent_unset_env_test.go`, `lifecycle/manager_environment_reload_test.go` / `TestReloadRemovesUnselectedKeys`, `gateway/websocket/terminal_handler_test.go` / strip test |
+| AC-001.3, AC-001.5 | `lifecycle/manager_environment_reload_test.go` / `TestReloadRestoreFailureKeepsResumeIdentity`, `TestReloadConflictStopsNothing` |
+| AC-001.6 | `lifecycle/manager_environment_reload_test.go` / `TestReloadWritesRecordForSameExecution`, `TestReloadKeepsRotationDuringReloadPending` |
+| AC-001.2, AC-001.4, AC-001.7, AC-001.8 | `orchestrator/environment_reload_test.go`, `orchestrator/environment_reload_reset_test.go`, `task/service/service_task_environment_reset_race_test.go` |
+| AC-001.9 | `orchestrator/environment_reload_logging_test.go` |
+| AC-002.1 to AC-002.3 | `composer-status-notices.test.tsx`, `environment-apply-notice.test.tsx`, `environment-reload.test.ts` |
+
+## E2E tests
+
+| Flow | Criteria | Playwright |
+| --- | --- | --- |
+| Rotate and remove a binding, reload from chat, check the agent and a new terminal, the dirty worktree, and the conversation | AC-001.1, AC-001.2, AC-002.1, AC-002.3 | `apps/web/e2e/tests/task/task-environment-reload.spec.ts`, project `chromium` |
+| Same from the phone panel, plus an ineligible session's reason | AC-002.2, AC-002.4 | `apps/web/e2e/tests/task/mobile-task-environment-reload.spec.ts`, project `mobile-chrome` |
+
+## Work orders
+
+- [ ] [Task 01: Reload the agent in place with the current environment](task-01-lifecycle-reload.md)
+- [ ] [Task 02: Admit one safe reload per session](task-02-admission.md)
+- [ ] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
+
+## Verification results
+
+Pending.
+
+## Risks
+
+- The restore check depends on each provider's `session/load` or `session/resume` result. An agent
+  that reports success but loses context passes the check. The E2E uses the mock agent's history
+  echo to detect that.
+- A Local agentctl instance that survived a backend upgrade can lack `agent-unset-env-v1`. Such a
+  reload fails with `agentctl_upgrade_required` when keys must be removed.
+- A success toast is the only notice for already-open terminals. The maintainer asked for a
+  visible warning; a per-terminal marker is excluded and may be requested in review.
+- `main` moves quickly in the lifecycle and Environment panel files. Rebase before each work order.
