@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: agents
 created: 2026-11-12
 requirements:
@@ -30,6 +30,7 @@ The [implementation package](../../../plans/cursor-startup-authentication-recove
 | REQ-AGENTS-SESSION-AUTHENTICATION-001 | .1, .5 | Protocol evidence; lifecycle propagation; safety |
 | REQ-AGENTS-SESSION-AUTHENTICATION-001 | .2, .3 | Recovery projection; durable reads; login guidance |
 | REQ-AGENTS-SESSION-AUTHENTICATION-001 | .4, .6 | Retry and identity; desktop and phone |
+| REQ-AGENTS-SESSION-AUTHENTICATION-001 | .4, .7 | Environment naming and launch reservations |
 | REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-006 | .5, .8, .13, .17, .24-.26, .34 | Durable reads; shared card; safety |
 | REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-007 | .1, .2, .5 | Retry and identity; ordering |
 
@@ -164,6 +165,32 @@ Request acceptance, terminal completion, or a missing error row alone does not e
 An authentication-rejected first start can leave the task session in `WAITING_FOR_INPUT` while the bootstrap error remains active.
 That state is eligible for initial-submission replay only when the durable cause is typed `authentication_required` for `start` and the session has no native conversation identity.
 Generic waiting sessions and sessions with provider identity retain their existing replay eligibility rules.
+
+## Environment naming and launch reservations
+
+The recovery card replaces "the execution host" with the session's environment label.
+Build the label from the session's `executor_name` and a new `executor_profile_name` session projection field, using `formatEnvironmentLabel` from the [Quick Chat environment design](../../tasks/system-design/quick-chat-setup-environment.md#environment-label).
+Thread it from `SessionRecoveryCard` through `RecoveryAuthenticationGuidance`, `ActionMessageDetails`, `AuthMethodsPanel`, and `GenericAuthPanel`, so every `authenticationRequiredOnExecutionHost` call site uses it.
+Use the `task:authenticationRequiredForProvider` and `task:authenticationRequiredOnExecutionHost` variants with an `{{environment}}` argument, and keep the existing strings when no name resolves.
+Names are display labels only.
+
+A task-level dispatch commit in `ceilingEntryDispatchCommits` (`commitCeilingEntryDispatch`) must be released on every startup outcome.
+On the resume path, `session_launch.go` installs `BeforeInitialPromptDispatch` and the executor registers `OnInitialPromptDispatched` / `OnInitialPromptFailed`.
+`task_operations.go` then sets `releaseDispatchOnReturn = false` after readiness, so release depends on one of those callbacks running.
+`startAgentProcess` already calls the failure callback when it returns an error.
+The regression reproduced the leak on the `fresh_start` recovery path. The
+executor reports the rejected bootstrap through `handleAgentStartFailed`
+before the initial-prompt callbacks run, so callback cleanup never releases
+the task's committed dispatch. A later `RecoverSessionWithOptions` then fails
+in `workflowRouteMutationAllowed` with `ErrCeilingEntryDispatchCommitted`
+until the backend restarts.
+
+`handleAgentStartFailed` now releases the commit carried by that attempt's
+context on terminal startup failure. The release is one-shot and removes the
+map entry only when it still points at the same commit, so stale cleanup cannot
+release a successor. `TestFreshStartAfterAuthBootstrapFailureReleasesDispatchCommit`
+proves that an explicit retry succeeds, and the concurrent-dispatch tests keep
+the live reservation fence in place.
 
 ## Desktop and phone
 

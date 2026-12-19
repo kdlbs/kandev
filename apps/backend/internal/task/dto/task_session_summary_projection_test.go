@@ -60,3 +60,32 @@ func TestTaskSessionSummaryProjectionPreservesCompactFieldsAndErrorClearing(t *t
 		t.Fatalf("metadata contains unrelated keys: %v", metadata)
 	}
 }
+
+func TestTaskSessionExecutorProfileNameProjection(t *testing.T) {
+	session := &models.TaskSession{
+		ID: "session-environment-label", TaskID: "task-environment-label",
+		ExecutorSnapshot: map[string]interface{}{
+			"executor_name":         "K8s",
+			"executor_profile_name": "Dev",
+		},
+	}
+
+	for name, value := range map[string]interface{}{
+		"session": FromTaskSession(session),
+		"summary": FromTaskSessionSummary(session),
+	} {
+		t.Run(name, func(t *testing.T) {
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				t.Fatalf("marshal %s: %v", name, err)
+			}
+			var payload map[string]interface{}
+			if err := json.Unmarshal(encoded, &payload); err != nil {
+				t.Fatalf("decode %s: %v", name, err)
+			}
+			if payload["executor_name"] != "K8s" || payload["executor_profile_name"] != "Dev" {
+				t.Fatalf("environment label projection = %#v, want K8s · Dev", payload)
+			}
+		})
+	}
+}

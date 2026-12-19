@@ -16,10 +16,20 @@ func readCPUTimes(c *Collector) (cpuTimes, error) {
 }
 
 func (c *Collector) memoryPercent() (float64, error) {
-	if value, ok := c.cgroupMemoryPercent(); ok {
-		return value, nil
+	used, total, err := c.memoryCapacity()
+	if err != nil {
+		return 0, err
 	}
-	return memInfoPercent(filepath.Join(c.procRoot, "meminfo"))
+	return float64(used) / float64(total) * 100, nil
+}
+
+func (c *Collector) memoryCapacity() (used, total uint64, err error) {
+	usage, usageErr := readUintFile(filepath.Join(c.cgroupRoot, "memory.current"))
+	limit, limitErr := readUintFile(filepath.Join(c.cgroupRoot, "memory.max"))
+	if usageErr == nil && limitErr == nil && limit > 0 {
+		return min(usage, limit), limit, nil
+	}
+	return memInfoCapacity(filepath.Join(c.procRoot, "meminfo"))
 }
 
 func (c *Collector) cpuTempValue() (float64, error) {
@@ -55,29 +65,25 @@ func readProcStat(path string) (cpuTimes, error) {
 }
 
 func (c *Collector) cgroupMemoryPercent() (float64, bool) {
-	usage, err := readUintFile(filepath.Join(c.cgroupRoot, "memory.current"))
+	usage, limit, err := c.memoryCapacity()
 	if err != nil {
-		return 0, false
-	}
-	maxRaw, err := os.ReadFile(filepath.Join(c.cgroupRoot, "memory.max"))
-	if err != nil {
-		return 0, false
-	}
-	maxText := strings.TrimSpace(string(maxRaw))
-	if maxText == "max" {
-		return 0, false
-	}
-	limit, err := strconv.ParseUint(maxText, 10, 64)
-	if err != nil || limit == 0 {
 		return 0, false
 	}
 	return float64(usage) / float64(limit) * 100, true
 }
 
 func memInfoPercent(path string) (float64, error) {
-	data, err := os.ReadFile(path)
+	used, total, err := memInfoCapacity(path)
 	if err != nil {
 		return 0, err
+	}
+	return float64(used) / float64(total) * 100, nil
+}
+
+func memInfoCapacity(path string) (used, total uint64, err error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, err
 	}
 	values := map[string]uint64{}
 	scanner := bufio.NewScanner(strings.NewReader(string(data)))
@@ -92,15 +98,24 @@ func memInfoPercent(path string) (float64, error) {
 			values[key] = v
 		}
 	}
-	total := values["MemTotal"]
-	if total == 0 {
-		return 0, errors.New("MemTotal missing")
+	totalKB := values["MemTotal"]
+	if totalKB == 0 {
+		return 0, 0, errors.New("MemTotal missing")
 	}
-	available, ok := values["MemAvailable"]
+	availableKB, ok := values["MemAvailable"]
 	if !ok {
-		available = values["MemFree"]
+		availableKB = values["MemFree"]
 	}
-	return (1 - float64(available)/float64(total)) * 100, nil
+	maxKB := ^uint64(0) / 1024
+	if totalKB > maxKB || availableKB > maxKB {
+		return 0, 0, errors.New("meminfo capacity exceeds supported range")
+	}
+	total = totalKB * 1024
+	available := availableKB * 1024
+	if available > total {
+		available = total
+	}
+	return total - available, total, nil
 }
 
 func cpuTemp(sysRoot string) (float64, error) {

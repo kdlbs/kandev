@@ -37,6 +37,7 @@ type KandevRowProps = {
   Icon: TablerIcon | ((p: IconProps) => ReactNode);
   title: string;
   summary?: ReactNode;
+  summaryClassName?: string;
   statusControl?: ReactNode;
   status: KandevStatus;
   hasExpandableContent: boolean;
@@ -52,6 +53,7 @@ export function KandevRow({
   Icon,
   title,
   summary,
+  summaryClassName,
   statusControl,
   status,
   hasExpandableContent,
@@ -74,7 +76,14 @@ export function KandevRow({
         <div className="flex items-center gap-2 text-xs min-w-0">
           <span className="font-mono text-xs text-muted-foreground shrink-0">{title}</span>
           {summary && !isAwaitingPermission && (
-            <span className="text-xs text-muted-foreground/80 truncate min-w-0">{summary}</span>
+            <span
+              className={cn(
+                "text-xs text-muted-foreground/80 min-w-0",
+                summaryClassName ?? "truncate",
+              )}
+            >
+              {summary}
+            </span>
           )}
           {completionFallback && isSuccess && !isAwaitingPermission && (
             <span className="text-xs text-muted-foreground/80 truncate min-w-0">

@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskRepositoryOrderProvider } from "@/components/task-repository-order-context";
 import { useCallback, useRef, useState } from "react";
 import { IconGitFork } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
@@ -212,12 +213,17 @@ export function RepoChipsRow(props: RepoChipsRowProps) {
       className="flex min-h-9 flex-wrap items-center gap-2"
       data-testid="repo-chips-row"
     >
-      <RepoChipsContent
-        {...props}
-        creation={creation}
-        discovery={discovery}
-        onRowBranchChange={handleRowBranchChange}
-      />
+      <TaskRepositoryOrderProvider
+        workspaceId={props.workspaceId}
+        repositories={props.repositories}
+      >
+        <RepoChipsContent
+          {...props}
+          creation={creation}
+          discovery={discovery}
+          onRowBranchChange={handleRowBranchChange}
+        />
+      </TaskRepositoryOrderProvider>
       <RepositoryDiscoveryDialog
         open={discovery.discoverySettingsOpen && discovery.showDiscoveryControls}
         onOpenChange={discovery.setDiscoverySettingsOpen}

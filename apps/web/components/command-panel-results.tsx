@@ -1,4 +1,5 @@
 "use client";
+import { createContext, useContext } from "react";
 import { workflowMoveShortcutLabel } from "./task/use-workflow-move-submit";
 
 import { ConversationExcerpt } from "./command-panel-conversation";
@@ -119,6 +120,8 @@ type TaskResultItemProps = {
   onSelect: (task: Task) => void;
 };
 
+export const PaletteTaskContext = createContext<((task: Task) => void) | undefined>(undefined);
+
 function TaskResultItem({
   task,
   stepMap,
@@ -127,6 +130,7 @@ function TaskResultItem({
   lastStepIdByWorkflowId,
   onSelect,
 }: TaskResultItemProps) {
+  const showActions = useContext(PaletteTaskContext);
   const { t } = useTranslation();
   const locale = useDateLocale();
   const isArchived = task.archived_at != null;
@@ -154,6 +158,12 @@ function TaskResultItem({
       className="max-sm:min-h-11 data-[conversation=true]:flex-col data-[conversation=true]:items-start data-[conversation=true]:gap-1 data-[conversation=true]:[&>svg:last-child]:hidden"
       data-conversation={Boolean(task.conversation_match)}
       value={getTaskResultValue(task)}
+      onContextMenu={(event) => {
+        if (!showActions) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showActions(task);
+      }}
       onSelect={() => onSelect(task)}
       forceMount
     >

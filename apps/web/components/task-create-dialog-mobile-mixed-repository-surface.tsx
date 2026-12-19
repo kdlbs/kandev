@@ -50,6 +50,7 @@ export function MobileMixedRepositorySurface({
         remoteOriginMode={props.executorSourcePolicy?.capabilities.requiresCloneableLocalRepository}
         remoteOriginStates={props.remoteOriginStates}
       />
+      {props.sourceActionPlacement === "toolbar" ? selectionRows : null}
       <MobileMixedRepositoryChips
         repositories={props.repositories}
         discoveredRepositories={props.fs.discoveredRepositories}
@@ -71,6 +72,8 @@ export function MobileMixedRepositorySurface({
         onCreateRepository={props.onCreateRepository ? actions.openNewLocalRepository : undefined}
         onRefreshRepositories={props.onRefreshRepositories}
         repositoriesRefreshing={props.repositoriesRefreshing}
+        sourceActionPlacement={props.sourceActionPlacement}
+        sourceActionTarget={props.sourceActionTarget}
         repositoryCreationOpen={props.repositoryCreationOpen}
         folderAvailable={props.executorSourcePolicy?.folderAvailable ?? props.isLocalExecutor}
         folderDisabledReason={props.folderDisabledReason}

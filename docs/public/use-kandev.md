@@ -371,13 +371,13 @@ See [Sessions and review](sessions-and-review.md) for the workbench and [Tasks a
 
 ## Ask a question with repository context
 
-Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent and use **Add repository** to select imported workspace repositories and their branches. Context contains committed branch state; uncommitted local changes are excluded and your source checkout stays unchanged.
+Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent, then use **Run on** to review the available executor profiles. Quick Chat offers the environments available to **New Task** for the selected agent and sources; unavailable choices remain visible with a reason. On a phone, **Run on** opens a bottom sheet.
 
-When several environments are available, use **Run on** to choose a host worktree or a Kubernetes profile. On a phone, tap the destination to open the list. If adding a repository changes execution from SSH or Sprites to the Kandev host, you will see a warning before you send. Remove the repository to use your usual chat environment.
+Use **Add** to select repositories, folders, or repository sets. Adding a repository selects an isolated Worktree, which keeps changes separate from the source checkout. Choose **Local** explicitly in the current setup only when direct changes in the selected checkout are intentional. If the restored setup or workspace default uses Local, adding a repository switches it to Worktree and shows a notice; a Local choice made in the current setup stays selected. Folders are live sources in the selected environment.
 
-Kubernetes requires a cloneable remote for each repository. Configure a missing profile in **Settings > Executors**. A Kubernetes repository chat works with host execution disabled. A clone, credential or cluster failure never switches execution to the host. See [Executors](executors.md#quick-chat-executor-selection).
+Quick Chat restores the last successfully started agent, environment, and ordered sources for the current user and workspace. If there is no saved setup, it uses workspace defaults and then the existing fallback. Configuration chats do not use or change this saved setup.
 
-Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Existing Worktree chats remain Worktree chats. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate it.
+Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate existing chats. For executor setup and trust boundaries, see [Executors](executors.md#quick-chat-executor-selection).
 
 ## Credentials and security boundaries
 

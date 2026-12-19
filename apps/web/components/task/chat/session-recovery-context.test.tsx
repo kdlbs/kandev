@@ -143,6 +143,18 @@ describe("recovery model provenance", () => {
       requestLocal: true,
     });
   });
+
+  it("does not label a fresh STARTING session as resuming when its recovery card is visible", () => {
+    const starting: TaskSession = {
+      ...session,
+      state: "STARTING",
+      metadata: { agent_start_attempt_id: "workflow-attempt-2" },
+    };
+    const { result } = recoveryFor(starting);
+
+    expect(result.current?.model).not.toBeNull();
+    expect(result.current?.pending).toBeNull();
+  });
 });
 
 it("restores the composer after external native recovery and fences the late failure", () => {
@@ -439,6 +451,6 @@ it("does not carry a pending recovery action into another session", () => {
   rerender();
 
   expect(result.current?.model?.requestLocal).toBe(true);
-  expect(result.current?.pending).toBe("resume");
+  expect(result.current?.pending).toBeNull();
   releasePending?.();
 });

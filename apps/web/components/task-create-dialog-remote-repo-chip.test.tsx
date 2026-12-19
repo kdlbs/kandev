@@ -529,7 +529,9 @@ describe("RemoteRepoChip — popover content", () => {
     const content = screen.getByTestId("remote-repo-popover-content");
     expect(screen.getByTestId("clipping-host").contains(content)).toBe(false);
     expect(content.className).toContain("max-w-[calc(100vw-2rem)]");
-    expect(content.className).toContain("max-h-[min(420px,calc(100vh-12rem))]");
+    expect(content.className).toContain(
+      "max-h-[min(420px,calc(100vh-12rem),var(--radix-popover-content-available-height))]",
+    );
     expect(content.className).toContain("overflow-hidden");
   });
 

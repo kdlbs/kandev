@@ -25,21 +25,27 @@ vi.mock("@/components/task/mobile/mobile-picker-sheet", () => ({
   MobilePickerSheet: ({
     open,
     title,
+    trigger,
     headerAction,
     children,
   }: {
     open: boolean;
     title: string;
+    trigger?: ReactNode;
     headerAction?: ReactNode;
     children: ReactNode;
-  }) =>
-    open ? (
-      <div data-testid="mobile-repository-sheet">
-        <h2>{title}</h2>
-        {headerAction}
-        {children}
-      </div>
-    ) : null,
+  }) => (
+    <>
+      {trigger}
+      {open ? (
+        <div data-testid="mobile-repository-sheet">
+          <h2>{title}</h2>
+          {headerAction}
+          {children}
+        </div>
+      ) : null}
+    </>
+  ),
 }));
 
 vi.mock("@/components/task-create-dialog-repository-picker", () => ({

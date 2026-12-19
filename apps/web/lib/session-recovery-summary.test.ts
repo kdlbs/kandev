@@ -49,6 +49,18 @@ describe("recovery snapshots", () => {
       }),
     ).toEqual({ ...current, offline_budget_minutes: undefined });
   });
+  it("accepts preparation status and preserves its launch identity", () => {
+    expect(
+      normalizeRecoverySummary({
+        ...current,
+        connection: "preparing",
+        launch_attempt_id: "start-attempt-1",
+      }),
+    ).toMatchObject({
+      connection: "preparing",
+      launch_attempt_id: "start-attempt-1",
+    });
+  });
   it.each([
     [{ generation: 1, revision: 99 }, false],
     [{ revision: 9 }, false],

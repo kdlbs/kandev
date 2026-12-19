@@ -5,6 +5,7 @@ import type { SeedData } from "../fixtures/test-base";
 import { assertDeliveryRecoveryGeometry } from "./delivery-recovery-controls";
 import { SessionPage } from "../pages/session-page";
 import {
+  findOpenInterruptedPrompt,
   seedInterruptedPrompt,
   readRecovery,
   expectJournalRetirement,
@@ -17,12 +18,38 @@ import {
 } from "./undelivered-prompt-recovery";
 
 type NativeResumeScenario = boolean | "readiness" | "cancelled" | "unproven" | "absent";
-type NativeResumeOptions = { legacy: NativeResumeScenario; afterResumeClick: () => Promise<void> };
+type NativeResumeContext = {
+  page: Page;
+  api: ApiClient;
+  taskId: string;
+  sessionId: string;
+  session: SessionPage;
+};
+type NativeResumeOptions = {
+  legacy: NativeResumeScenario;
+  agentProfileId?: string;
+  useExistingRecovery?: boolean;
+  resumeViaUI?: boolean;
+  beforeStop?: (context: NativeResumeContext) => Promise<void>;
+  beforeResumeClick?: (context: NativeResumeContext) => Promise<void>;
+  afterResumeClick?: (context: NativeResumeContext) => Promise<void>;
+};
 
 function resumeScenario(options: NativeResumeScenario | NativeResumeOptions) {
-  return typeof options === "object"
-    ? options
-    : { legacy: options, afterResumeClick: async () => {} };
+  if (typeof options !== "object") {
+    return {
+      legacy: options,
+      beforeStop: async () => {},
+      beforeResumeClick: async () => {},
+      afterResumeClick: async () => {},
+    };
+  }
+  return {
+    ...options,
+    beforeStop: options.beforeStop ?? (async () => {}),
+    beforeResumeClick: options.beforeResumeClick ?? (async () => {}),
+    afterResumeClick: options.afterResumeClick ?? (async () => {}),
+  };
 }
 
 // The legacy mutations reuse an older fence shape. "unproven" keeps the real
@@ -119,21 +146,32 @@ type NativeResumeTrigger = {
   recoveryBlockId: string;
   submissionId: string;
   legacyFence: boolean;
-  afterResumeClick: () => Promise<void>;
+  useRecoveryButton: boolean;
+  afterResumeClick: (context: NativeResumeContext) => Promise<void>;
 };
 
 async function triggerNativeResume(input: NativeResumeTrigger) {
   try {
-    if (input.legacyFence) {
-      await expect(input.page.getByTestId("recovery-retry-connection-button")).toBeVisible();
-      await expect(input.page.getByTestId("failed-session-banner")).toContainText(
-        "Resume checks the saved conversation without sending the previous prompt again.",
-      );
+    if (input.legacyFence || input.useRecoveryButton) {
+      const banner = input.page.getByTestId("failed-session-banner");
+      await expect(banner).toBeVisible();
+      if (input.legacyFence) {
+        await expect(input.page.getByTestId("recovery-retry-connection-button")).toBeVisible();
+        await expect(banner).toContainText(
+          "Resume checks the saved conversation without sending the previous prompt again.",
+        );
+      }
       await assertDeliveryRecoveryGeometry(input.page, "recovery-resume-button");
       const resume = input.page.getByTestId("recovery-resume-button");
       if (test.info().project.name === "mobile-chrome") await resume.tap();
       else await resume.click();
-      await input.afterResumeClick();
+      await input.afterResumeClick({
+        page: input.page,
+        api: input.api,
+        taskId: input.taskId,
+        sessionId: input.sessionId,
+        session: new SessionPage(input.page),
+      });
       await expect
         .poll(() => readRecovery(input.tmpDir, input.recoveryBlockId, input.submissionId).block, {
           timeout: 60_000,
@@ -201,21 +239,11 @@ async function sendRecoveryInstruction(
   else await session.clickSubmitWhenReady();
 }
 
-// @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.4
-export async function verifyNativeResumeClearsRecoveryNotice(
-  page: Page,
-  api: ApiClient,
-  seed: SeedData,
-  tmpDir: string,
-  options: NativeResumeScenario | NativeResumeOptions = false,
-) {
-  const { legacy, afterResumeClick } = resumeScenario(options);
-  const unproven = legacy === "unproven";
-  const legacyFence = changesLegacyFence(legacy);
-  const task = await api.createTaskWithAgent(
+async function createNativeResumeTask(api: ApiClient, seed: SeedData, agentProfileId?: string) {
+  return api.createTaskWithAgent(
     seed.workspaceId,
     "Native resume clears interrupted notice",
-    seed.agentProfileId,
+    agentProfileId ?? seed.agentProfileId,
     {
       description: "/e2e:simple-message",
       workflow_id: seed.workflowId,
@@ -224,6 +252,170 @@ export async function verifyNativeResumeClearsRecoveryNotice(
       executor_profile_id: seed.worktreeExecutorProfileId,
     },
   );
+}
+
+type NativeRecoveryFixture = {
+  seeded: NonNullable<ReturnType<typeof seedInterruptedPrompt>>;
+  recoveryBlockId: string;
+  absentIds: string[];
+  originalMessages: Awaited<ReturnType<ApiClient["listSessionMessages"]>>["messages"];
+};
+
+async function prepareNativeRecoveryFixture({
+  api,
+  tmpDir,
+  taskId,
+  sessionId,
+  executionId,
+  legacy,
+  legacyFence,
+  unproven,
+  useExistingRecovery,
+}: {
+  api: ApiClient;
+  tmpDir: string;
+  taskId: string;
+  sessionId: string;
+  executionId: string;
+  legacy: NativeResumeScenario;
+  legacyFence: boolean;
+  unproven: boolean;
+  useExistingRecovery: boolean;
+}): Promise<NativeRecoveryFixture> {
+  const seeded = useExistingRecovery
+    ? await waitForOpenInterruptedPrompt(tmpDir, sessionId)
+    : seedInterruptedPrompt(tmpDir, sessionId, executionId);
+  if (!seeded)
+    throw new Error(`session ${sessionId} has no open interrupted prompt recovery block`);
+  let recoveryBlockId = seeded.blockId;
+  if (legacyFence) seedLegacyFence(tmpDir, sessionId, seeded, recoveryBlockId, legacy);
+  const absentIds = await seedAbsentPromptsAndCheckAdmission(
+    api,
+    tmpDir,
+    { taskId, sessionId, sourceId: seeded.submissionId, blockId: recoveryBlockId },
+    legacy === "absent",
+  );
+  const originalMessages = (await api.listSessionMessages(sessionId)).messages;
+  if (unproven) {
+    await expectDeliveryProjectionSettled(tmpDir, seeded.submission.stream_id);
+    seedUnprovenCompletion(tmpDir, seeded.submissionId);
+  }
+  if (legacy === "readiness") {
+    recoveryBlockId = prepareReadinessFence(tmpDir, sessionId, recoveryBlockId);
+  }
+  return { seeded, recoveryBlockId, absentIds, originalMessages };
+}
+
+async function waitForOpenInterruptedPrompt(tmpDir: string, sessionId: string) {
+  let seeded: ReturnType<typeof findOpenInterruptedPrompt>;
+  let lastError: unknown;
+  try {
+    await expect
+      .poll(
+        () => {
+          try {
+            seeded = findOpenInterruptedPrompt(tmpDir, sessionId);
+            return seeded?.submission.state ?? false;
+          } catch (error) {
+            lastError = error;
+            return false;
+          }
+        },
+        {
+          timeout: 30_000,
+          message: "stopped live prompt should settle into an open interrupted recovery block",
+        },
+      )
+      .toBe("interrupted_unknown");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}; latest recovery read: ${String(lastError)}`, { cause: error });
+  }
+  if (!seeded) {
+    throw new Error(`session ${sessionId} recovery was not readable: ${String(lastError)}`);
+  }
+  return seeded;
+}
+
+async function verifyNativeRecoverySettled({
+  page,
+  api,
+  session,
+  sessionId,
+  native,
+  tmpDir,
+  recoveryBlockId,
+  seeded,
+  absentIds,
+  originalMessages,
+  legacy,
+  legacyFence,
+  unproven,
+}: {
+  page: Page;
+  api: ApiClient;
+  session: SessionPage;
+  sessionId: string;
+  native: unknown;
+  tmpDir: string;
+  recoveryBlockId: string;
+  seeded: NonNullable<ReturnType<typeof seedInterruptedPrompt>>;
+  absentIds: string[];
+  originalMessages: Awaited<ReturnType<ApiClient["listSessionMessages"]>>["messages"];
+  legacy: NativeResumeScenario;
+  legacyFence: boolean;
+  unproven: boolean;
+}): Promise<void> {
+  if (!legacyFence)
+    await expect
+      .poll(async () => {
+        const { session: current } = await api.getTaskSession(sessionId);
+        return (current.metadata?.agent_delivery_recovery as { phase?: string } | undefined)?.phase;
+      })
+      .toBe("restored");
+  await page.reload();
+  await session.waitForLoad();
+  await expect(page.getByTestId("failed-session-banner")).toHaveCount(0);
+  await expect(page.getByTestId("delivery-recovery-result")).toHaveCount(0);
+  expect((await api.getTaskSession(sessionId)).session.metadata?.acp).toEqual(native);
+  expect(readRecovery(tmpDir, recoveryBlockId, seeded.submissionId)).toMatchObject({
+    block: { state: "resolved", authorized_action: "resume" },
+    submission: { state: unproven ? "completed" : "interrupted_unknown" },
+  });
+  await expectJournalRetirement(seeded.journalPath, seeded.submission);
+  await expectAbsentPromptsRetired(tmpDir, seeded.journalPath, seeded.submission, absentIds);
+  expect(
+    (await api.listSessionMessages(sessionId)).messages
+      .filter((item) => item.author_type === "user")
+      .map((item) => item.id),
+  ).toEqual(originalMessages.filter((item) => item.author_type === "user").map((item) => item.id));
+  await expect(session.chat.getByText("simple mock response", { exact: false })).toHaveCount(1);
+  await sendRecoveryInstruction(page, session, legacy === "readiness" || unproven);
+  await expect(
+    session.chat.getByText("Slow response complete after 1s.", { exact: false }),
+  ).toBeVisible({ timeout: 30_000 });
+}
+
+// @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.4
+export async function verifyNativeResumeClearsRecoveryNotice(
+  page: Page,
+  api: ApiClient,
+  seed: SeedData,
+  tmpDir: string,
+  options: NativeResumeScenario | NativeResumeOptions = false,
+) {
+  const {
+    legacy,
+    agentProfileId,
+    useExistingRecovery = false,
+    resumeViaUI = false,
+    beforeStop,
+    beforeResumeClick,
+    afterResumeClick,
+  } = resumeScenario(options);
+  const unproven = legacy === "unproven";
+  const legacyFence = changesLegacyFence(legacy);
+  const task = await createNativeResumeTask(api, seed, agentProfileId);
   await page.goto(`/t/${task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -238,6 +430,13 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     .toBe("WAITING_FOR_INPUT");
   const native = (await api.getTaskSession(active.id)).session.metadata?.acp;
   expect(native).toMatchObject({ session_id: expect.any(String) });
+  await beforeStop({
+    page,
+    api,
+    taskId: task.id,
+    sessionId: active.id,
+    session,
+  });
   if (legacy === "readiness" || unproven) await session.fillMessage("/slow 1s");
   await api.stopSession({ session_id: active.id, force: true });
   await expect
@@ -251,31 +450,20 @@ export async function verifyNativeResumeClearsRecoveryNotice(
         ).is_agent_running,
     )
     .toBe(false);
-  expect(active.agent_execution_id).toBeTruthy();
-  const seeded = seedInterruptedPrompt(tmpDir, active.id, active.agent_execution_id);
-  let recoveryBlockId: string = seeded.blockId;
-  if (legacyFence) {
-    seedLegacyFence(tmpDir, active.id, seeded, recoveryBlockId, legacy);
-  }
-  const absentIds = await seedAbsentPromptsAndCheckAdmission(
+  const executionId = active.agent_execution_id;
+  if (!executionId) throw new Error(`session ${active.id} has no active execution identity`);
+  const recoveryFixture = await prepareNativeRecoveryFixture({
     api,
     tmpDir,
-    {
-      taskId: task.id,
-      sessionId: active.id,
-      sourceId: seeded.submissionId,
-      blockId: recoveryBlockId,
-    },
-    legacy === "absent",
-  );
-  const originalMessages = (await api.listSessionMessages(active.id)).messages;
-  if (unproven) {
-    await expectDeliveryProjectionSettled(tmpDir, seeded.submission.stream_id);
-    seedUnprovenCompletion(tmpDir, seeded.submissionId);
-  }
-  if (legacy === "readiness") {
-    recoveryBlockId = prepareReadinessFence(tmpDir, active.id, recoveryBlockId);
-  }
+    taskId: task.id,
+    sessionId: active.id,
+    executionId,
+    legacy,
+    legacyFence,
+    unproven,
+    useExistingRecovery,
+  });
+  const { seeded, recoveryBlockId, absentIds, originalMessages } = recoveryFixture;
   await page.reload();
   await session.waitForLoad();
   if (legacy === "readiness") {
@@ -291,6 +479,7 @@ export async function verifyNativeResumeClearsRecoveryNotice(
   await expect(page.getByTestId("failed-session-banner")).toContainText(
     "Kandev cannot confirm whether the agent processed your message.",
   );
+  await beforeResumeClick({ page, api, taskId: task.id, sessionId: active.id, session });
   if (unproven) {
     // Resume remains available for uncertain delivery; Retry and Stop stay
     // usable alongside it.
@@ -307,34 +496,22 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     recoveryBlockId,
     submissionId: seeded.submissionId,
     legacyFence,
+    useRecoveryButton: resumeViaUI,
     afterResumeClick,
   });
-  if (!legacyFence)
-    await expect
-      .poll(async () => {
-        const { session: current } = await api.getTaskSession(active.id);
-        return (current.metadata?.agent_delivery_recovery as { phase?: string } | undefined)?.phase;
-      })
-      .toBe("restored");
-  await page.reload();
-  await session.waitForLoad();
-  await expect(page.getByTestId("failed-session-banner")).toHaveCount(0);
-  await expect(page.getByTestId("delivery-recovery-result")).toHaveCount(0);
-  expect((await api.getTaskSession(active.id)).session.metadata?.acp).toEqual(native);
-  expect(readRecovery(tmpDir, recoveryBlockId, seeded.submissionId)).toMatchObject({
-    block: { state: "resolved", authorized_action: "resume" },
-    submission: { state: unproven ? "completed" : "interrupted_unknown" },
+  await verifyNativeRecoverySettled({
+    page,
+    api,
+    session,
+    sessionId: active.id,
+    native,
+    tmpDir,
+    recoveryBlockId,
+    seeded,
+    absentIds,
+    originalMessages,
+    legacy,
+    legacyFence,
+    unproven,
   });
-  await expectJournalRetirement(seeded.journalPath, seeded.submission);
-  await expectAbsentPromptsRetired(tmpDir, seeded.journalPath, seeded.submission, absentIds);
-  expect(
-    (await api.listSessionMessages(active.id)).messages
-      .filter((item) => item.author_type === "user")
-      .map((item) => item.id),
-  ).toEqual(originalMessages.filter((item) => item.author_type === "user").map((item) => item.id));
-  await expect(session.chat.getByText("simple mock response", { exact: false })).toHaveCount(1);
-  await sendRecoveryInstruction(page, session, legacy === "readiness" || unproven);
-  await expect(
-    session.chat.getByText("Slow response complete after 1s.", { exact: false }),
-  ).toBeVisible({ timeout: 30_000 });
 }

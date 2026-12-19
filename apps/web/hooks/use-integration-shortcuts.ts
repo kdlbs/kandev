@@ -6,7 +6,7 @@ import { useAppStoreApi } from "@/components/state-provider";
 import { useNavContext } from "@/hooks/use-app-destinations";
 import { useRouter } from "@/lib/routing/client-router";
 import { resolveHref } from "@/lib/navigation/resolve-destinations";
-import { coreShortcutEntries, resolveShortcutEntry } from "@/lib/keyboard/plugin-shortcuts";
+import { coreShortcutsForEvent, resolveShortcutEntry } from "@/lib/keyboard/plugin-shortcuts";
 import {
   isFocusTraversalKey,
   isValidIntegrationShortcut,
@@ -31,7 +31,9 @@ export function useIntegrationShortcuts(): void {
       if (isFocusTraversalKey(event)) return;
       if (document.querySelector('[data-shortcut-recording="true"]')) return;
       const overrides = store.getState().userSettings.keyboardShortcuts;
-      const core = coreShortcutEntries().map((entry) => resolveShortcutEntry(entry, overrides));
+      const core = coreShortcutsForEvent(event).map((entry) =>
+        resolveShortcutEntry(entry, overrides),
+      );
       const reserved = NON_CONFIGURABLE_CORE_SHORTCUT_IDS.map((id) => SHORTCUTS[id]);
       if ([...core, ...reserved].some((shortcut) => matchesShortcut(event, shortcut))) return;
       const {
