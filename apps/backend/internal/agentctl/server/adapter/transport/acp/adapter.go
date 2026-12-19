@@ -646,12 +646,16 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 }
 
 type asyncTurnFinalizer struct {
-	messageID   string
-	activeTools map[string]struct{}
-	launches    map[string]asyncLaunchRetirement
-	timer       *time.Timer
-	seq         uint64
-	promptEpoch uint64
+	messageID        string
+	activeTools      map[string]struct{}
+	launches         map[string]asyncLaunchRetirement
+	timer            *time.Timer
+	seq              uint64
+	promptEpoch      uint64
+	nativeSessionID  string
+	nativeGeneration uint64
+	nativeBound      bool
+	recheckUsed      bool
 }
 
 // asyncLaunchRetirement captures the exact native ownership of an unverified

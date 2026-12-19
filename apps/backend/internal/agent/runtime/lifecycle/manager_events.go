@@ -424,6 +424,54 @@ func unnumberedPromptCompletionBlocked(
 		(isError && initialPromptReservation != 0 && !initialPromptFailure)
 }
 
+func (e *AgentExecution) observeGenerationZeroDeliverySequence(event agentctl.AgentEvent) {
+	if e == nil || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return
+	}
+	e.deliveryOwnershipMu.Lock()
+	if e.generationZeroSequences == nil {
+		e.generationZeroSequences = make(map[string]uint64)
+	}
+	if last := e.generationZeroSequences[event.DeliveryStreamID]; event.DeliverySequence > last {
+		e.generationZeroSequences[event.DeliveryStreamID] = event.DeliverySequence
+	}
+	e.deliveryOwnershipMu.Unlock()
+}
+
+func (e *AgentExecution) generationZeroCompletionAllowed(event *agentctl.AgentEvent) bool {
+	if event == nil || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return true
+	}
+	e.deliveryOwnershipMu.Lock()
+	defer e.deliveryOwnershipMu.Unlock()
+	if last := e.generationZeroSequences[event.DeliveryStreamID]; last >= event.DeliverySequence {
+		return false
+	}
+	return e.completedAsyncSequences[event.DeliveryStreamID] < event.DeliverySequence
+}
+
+func (e *AgentExecution) markGenerationZeroCompletion(event *agentctl.AgentEvent) {
+	if e == nil || event == nil || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return
+	}
+	e.deliveryOwnershipMu.Lock()
+	if e.completedAsyncSequences == nil {
+		e.completedAsyncSequences = make(map[string]uint64)
+	}
+	if last := e.completedAsyncSequences[event.DeliveryStreamID]; event.DeliverySequence > last {
+		e.completedAsyncSequences[event.DeliveryStreamID] = event.DeliverySequence
+	}
+	e.deliveryOwnershipMu.Unlock()
+}
+
+func (e *AgentExecution) generationZeroNativeSessionMatches(event *agentctl.AgentEvent) bool {
+	if e == nil || event == nil || event.SessionID == "" {
+		return true
+	}
+	binding := e.ACPSessionID()
+	return binding == "" || binding == event.SessionID
+}
+
 func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
 	execution *AgentExecution,
 	event *agentctl.AgentEvent,
@@ -432,11 +480,30 @@ func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
 	var claim promptCompletionClaim
 	completionAllowed := false
 	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		if current != execution || !unnumberedGenerationAllowsCompletion(current, isError) {
+		if current != execution || isTerminalStatus(current.Status) ||
+			!unnumberedGenerationAllowsCompletion(current, isError) {
+			return
+		}
+		if !current.generationZeroCompletionAllowed(event) {
+			m.logger.Debug("discarding stale generation-zero completion sequence",
+				zap.String("execution_id", execution.ID),
+				zap.String("session_id", execution.SessionID),
+				zap.String("delivery_stream_id", event.DeliveryStreamID),
+				zap.Uint64("delivery_sequence", event.DeliverySequence))
+			return
+		}
+		if !current.generationZeroNativeSessionMatches(event) {
+			m.logger.Debug("discarding generation-zero completion for a replaced native session",
+				zap.String("execution_id", execution.ID),
+				zap.String("session_id", execution.SessionID),
+				zap.String("event_session_id", event.SessionID),
+				zap.String("native_session_id", current.ACPSessionID()))
 			return
 		}
 		completionAllowed = true
-		if !isError {
+		if isError {
+			current.markGenerationZeroCompletion(event)
+		} else {
 			claim = claimUnnumberedCompletionState(current, event)
 		}
 	})
@@ -474,6 +541,7 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 		claim.readyPayload.ScheduledTurnUncertain = scheduledTurnUncertain(event)
 	}
 	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
+	current.markGenerationZeroCompletion(event)
 	return claim
 }
 
@@ -2179,6 +2247,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		}
 	} else if event.Type == streams.EventTypeTurnStarted {
 		m.noteForegroundTurnStarted(execution)
+	}
+	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError {
+		execution.observeGenerationZeroDeliverySequence(event)
 	}
 	if event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError) {
 		m.recordActivity(execution, event)
