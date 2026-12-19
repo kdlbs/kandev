@@ -558,3 +558,31 @@ func TestSQLiteRepositoryUpsertSettingsPreservingTaskCreateLastUsedAppliesPatch(
 		t.Fatalf("expected current executor profile to survive stale write, got %q", got.TaskCreateLastUsed.ExecutorProfileID)
 	}
 }
+
+// TestPostgresRepositoryRecordsFirstQuickChatLastUsedWithoutParent covers the
+// first remembered setup for settings that have no quick_chat_last_used_by_workspace
+// object yet; jsonb_set must not silently drop that write.
+func TestPostgresRepositoryRecordsFirstQuickChatLastUsedWithoutParent(t *testing.T) {
+	conn := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	repo, err := newSQLiteRepositoryWithDB(conn, conn)
+	if err != nil {
+		t.Fatalf("new postgres repo: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := repo.GetUserSettings(ctx, DefaultUserID); err != nil {
+		t.Fatalf("ensure default settings: %v", err)
+	}
+
+	want := models.QuickChatLastUsed{AgentProfileID: "agent-first", WorkspaceSources: []models.TaskCreateLastUsedSource{}}
+	if _, changed, err := repo.UpdateQuickChatLastUsedByWorkspace(ctx, DefaultUserID, "workspace-1", want); err != nil || !changed {
+		t.Fatalf("first remembered setup: changed=%v err=%v", changed, err)
+	}
+
+	current, err := repo.GetUserSettings(ctx, DefaultUserID)
+	if err != nil {
+		t.Fatalf("read remembered setup: %v", err)
+	}
+	if got := current.QuickChatLastUsedByWorkspace["workspace-1"]; got.AgentProfileID != want.AgentProfileID {
+		t.Fatalf("first remembered setup was dropped: %+v", got)
+	}
+}

@@ -91,4 +91,28 @@ describe("opening message handoff storage", () => {
       }
     },
   );
+
+  it("keeps the handoff in memory when session storage rejects the write", () => {
+    const handoff = createOpeningMessageHandoff(
+      { message: "Keep this message", clientMessageId: "opening-message-3" },
+      false,
+    );
+    const setItem = vi.spyOn(window.sessionStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is full", "QuotaExceededError");
+    });
+
+    try {
+      writeOpeningMessageHandoff(identity, handoff);
+    } finally {
+      setItem.mockRestore();
+    }
+
+    expect(readOpeningMessageHandoff(identity)).toMatchObject({
+      text: "Keep this message",
+      clientMessageId: "opening-message-3",
+      attempted: false,
+    });
+    removeOpeningMessageHandoff(identity);
+    expect(readOpeningMessageHandoff(identity)).toBeNull();
+  });
 });

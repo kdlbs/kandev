@@ -481,8 +481,9 @@ export function RepoChip(props: RepoChipProps) {
       props.onSelectionValidationChange?.("checking");
       return;
     }
-    const valid = data.branchOptions.some((option) =>
-      baseBranchOptionMatches(option.value, branch, remoteOriginMode),
+    const valid = data.branchOptions.some(
+      (option) =>
+        !option.disabled && baseBranchOptionMatches(option.value, branch, remoteOriginMode),
     );
     props.onSelectionValidationChange?.(valid ? "valid" : "invalid");
   }, [

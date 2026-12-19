@@ -28,6 +28,7 @@ export type OpeningMessageHandoff = {
 };
 
 const STORAGE_PREFIX = "kandev.quickChat.openingMessage";
+const unavailableStorageHandoffs = new Map<string, OpeningMessageHandoff>();
 
 export function openingMessageHandoffKey(identity: OpeningMessageHandoffIdentity): string {
   return [STORAGE_PREFIX, identity.userId, identity.workspaceId, identity.sessionId]
@@ -66,7 +67,7 @@ export function readOpeningMessageHandoff(
   if (typeof window === "undefined") return null;
   const key = openingMessageHandoffKey(identity);
   const serialized = window.sessionStorage.getItem(key);
-  if (!serialized) return null;
+  if (!serialized) return unavailableStorageHandoffs.get(key) ?? null;
   try {
     const value: unknown = JSON.parse(serialized);
     if (!isOpeningMessageHandoff(value)) {
@@ -85,22 +86,26 @@ export function writeOpeningMessageHandoff(
   handoff: OpeningMessageHandoff,
 ) {
   if (typeof window === "undefined") return;
+  const key = openingMessageHandoffKey(identity);
+  const stored: OpeningMessageHandoff = {
+    ...handoff,
+    attachments: toOpeningMessageAttachments(handoff.attachments),
+  };
   try {
-    window.sessionStorage.setItem(
-      openingMessageHandoffKey(identity),
-      JSON.stringify({
-        ...handoff,
-        attachments: toOpeningMessageAttachments(handoff.attachments),
-      }),
-    );
+    window.sessionStorage.setItem(key, JSON.stringify(stored));
+    unavailableStorageHandoffs.delete(key);
   } catch {
-    // The pending opening message remains in memory when session storage is unavailable.
+    // Session storage rejected the write (quota or privacy mode). Keep the handoff in
+    // memory so the opening message is still delivered and not lost with the draft.
+    unavailableStorageHandoffs.set(key, stored);
   }
 }
 
 export function removeOpeningMessageHandoff(identity: OpeningMessageHandoffIdentity) {
   if (typeof window === "undefined") return;
-  window.sessionStorage.removeItem(openingMessageHandoffKey(identity));
+  const key = openingMessageHandoffKey(identity);
+  unavailableStorageHandoffs.delete(key);
+  window.sessionStorage.removeItem(key);
 }
 
 export function matchesOpeningMessage(message: Message, handoff: OpeningMessageHandoff): boolean {

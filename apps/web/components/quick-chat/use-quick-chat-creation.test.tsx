@@ -551,7 +551,11 @@ it.each([
   ],
 ])("keeps the receipt and explains how to retry a %s", async (_case, failure, expected) => {
   const { result } = renderHook(() => {
-    const reporter = useAgentSelection(WORKSPACE_ID, {} as Parameters<typeof useAgentSelection>[1]);
+    const reporter = useAgentSelection(
+      WORKSPACE_ID,
+      {} as Parameters<typeof useAgentSelection>[1],
+      "local",
+    );
     const harness = useCreationHarness({
       ...makeQuickChat(),
       reportSetupError: reporter.reportSetupError,

@@ -1,5 +1,6 @@
 "use client";
 
+import { createOpeningMessageHandoff, writeOpeningMessageHandoff } from "./opening-message-handoff";
 import type { QuickChatDestination } from "./quick-chat-creation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -172,11 +173,20 @@ function reconcileSupersededStart(
 function activateQuickChatStart(
   options: StartQuickChatForAgentOptions & {
     setupSessionId: string | null;
+    userId: string;
     result: QuickChatStartResult & { sessionId: string; taskId: string };
   },
 ): void {
-  const { workspaceId, agentId, store, openingPayload, creationId, setupSessionId, result } =
-    options;
+  const {
+    workspaceId,
+    agentId,
+    store,
+    openingPayload,
+    creationId,
+    setupSessionId,
+    userId,
+    result,
+  } = options;
   recordRecentAgentUse(store, result.agentProfileId);
   if (setupSessionId && isQuickChatSetupSessionId(setupSessionId)) {
     store.closeQuickChatSession(setupSessionId);
@@ -195,7 +205,10 @@ function activateQuickChatStart(
   store.openQuickChat(result.sessionId, workspaceId, result.agentProfileId, "chat", result.taskId);
   const profile = store.agentProfiles.find((candidate) => candidate.id === agentId);
   if (openingPayload && !profile?.cli_passthrough) {
-    store.setQuickChatInitialPrompt(result.sessionId, openingPayload);
+    writeOpeningMessageHandoff(
+      { userId, workspaceId, sessionId: result.sessionId },
+      createOpeningMessageHandoff(openingPayload, false),
+    );
   }
   store.renameQuickChatSession(result.sessionId, result.name);
 }
@@ -222,7 +235,7 @@ function useQuickChatSelectionRequestState(workspaceId: string) {
   return { pendingAgentId, setPendingAgentId, setupError, setSetupError, latestRequestId, reset };
 }
 
-export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
+export function useAgentSelection(workspaceId: string, store: QuickChatStore, userId: string) {
   const { t } = useTranslation();
   const requestState = useQuickChatSelectionRequestState(workspaceId);
   const { pendingAgentId, setPendingAgentId, setupError, setSetupError, latestRequestId, reset } =
@@ -284,6 +297,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
           openingPayload,
           creationId,
           setupSessionId,
+          userId,
           result: { ...result, sessionId: result.sessionId, taskId: result.taskId },
         });
         return true;
@@ -296,7 +310,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore) {
         if (latestRequestId.current === requestId) setPendingAgentId(null);
       }
     },
-    [latestRequestId, setPendingAgentId, setSetupError, store, t, workspaceId],
+    [latestRequestId, setPendingAgentId, setSetupError, store, t, userId, workspaceId],
   );
 
   return { pendingAgentId, setupError, reportSetupError, reset, handleSelectAgent };

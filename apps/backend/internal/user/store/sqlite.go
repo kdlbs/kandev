@@ -395,13 +395,19 @@ func (r *sqliteRepository) UpdateQuickChatLastUsedByWorkspace(
 	if dialect.IsPostgres(r.db.DriverName()) {
 		base := postgresSettingsJSONBase
 		path := "ARRAY['quick_chat_last_used_by_workspace', ?::text]"
+		// jsonb_set cannot create a nested key under a missing parent object,
+		// so create the parent first; otherwise the first write is silently dropped.
+		withParent := fmt.Sprintf(
+			"jsonb_set(%s, '{quick_chat_last_used_by_workspace}', CASE WHEN jsonb_typeof(%s->'quick_chat_last_used_by_workspace') = 'object' THEN %s->'quick_chat_last_used_by_workspace' ELSE '{}'::jsonb END, true)",
+			base, base, base,
+		)
 		query = fmt.Sprintf(`
 			UPDATE users
 			SET settings = jsonb_set(%s, %s, ?::jsonb, true)::text,
 				updated_at = ?, settings_revision = settings_revision + 1
 			WHERE id = ? AND COALESCE(%s #> %s, '{}'::jsonb) IS DISTINCT FROM ?::jsonb
 			RETURNING settings, updated_at, settings_revision
-		`, base, path, base, path)
+		`, withParent, path, base, path)
 		args = []any{workspaceID, string(encoded), time.Now().UTC(), userID, workspaceID, string(encoded)}
 	} else {
 		base := sqliteSettingsJSONBase
