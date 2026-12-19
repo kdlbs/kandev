@@ -3,6 +3,7 @@ import path from "node:path";
 import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
+import type { PrAssetCapture } from "./pr-asset-capture";
 import { DatabaseSync } from "./node-sqlite";
 
 type ContinuityInventory = {
@@ -93,12 +94,13 @@ async function seedRemoteContinuitySession(options: {
       const now = new Date().toISOString();
       const streamId = `stream-${label}-${sessionId}`;
       const executionId = `execution-${label}-${sessionId}`;
+      // Startup defers remote attachment for persisted remote rows in this fixture.
       database
         .prepare(
           `INSERT INTO executors_running
              (id, session_id, task_id, execution_profile_id, executor_id, runtime, status,
               resumable, agent_execution_id, metadata, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'mock_remote', 'ready', 1, ?, ?, ?, ?)
+           VALUES (?, ?, ?, ?, ?, 'sprites', 'ready', 1, ?, ?, ?, ?)
            ON CONFLICT(session_id) DO UPDATE SET
              executor_id = excluded.executor_id,
              execution_profile_id = excluded.execution_profile_id,
@@ -169,13 +171,15 @@ async function expectRenderedInventory(page: Page, inventory: ContinuityInventor
   }
 }
 
-async function verifySessionAfterRestart(
-  page: Page,
-  apiClient: ApiClient,
-  backend: BackendContext,
-  inventory: ContinuityInventory,
-  live: boolean,
-): Promise<void> {
+async function verifySessionAfterRestart(options: {
+  page: Page;
+  apiClient: ApiClient;
+  backend: BackendContext;
+  inventory: ContinuityInventory;
+  live: boolean;
+  prCapture: PrAssetCapture;
+}): Promise<void> {
+  const { page, apiClient, backend, inventory, live, prCapture } = options;
   const sqlRows = readInventory(backend.tmpDir, inventory.sessionId);
   expect(sqlRows).toEqual(inventory.rows);
   const messages = await apiClient.listSessionMessages(inventory.sessionId);
@@ -189,10 +193,22 @@ async function verifySessionAfterRestart(
   const summary = page.getByTestId("remote-continuity-summary");
   await expect(summary).toBeVisible();
   if (live) {
-    await expect(summary).toHaveAttribute("data-state", "connected");
-    await expect(summary).toHaveAttribute("data-compact", "true");
-    await expect(summary).toContainText("Connected");
-    await expect(summary).toContainText("Last saved");
+    await expect(summary).toHaveAttribute("data-state", "reconnecting");
+    await expect(summary).toContainText("Reconnecting");
+    const mobile = (page.viewportSize()?.width ?? 0) < 600;
+    const details = summary.getByTestId("remote-continuity-details");
+    if (mobile) await details.tap();
+    else await details.click();
+    const detailsPanel = page.getByTestId("remote-continuity-details-panel");
+    await expect(detailsPanel.getByTestId("remote-continuity-detail-connection")).toHaveText(
+      "Reconnecting",
+    );
+    await prCapture.screenshot("live-reconnecting-details", {
+      caption: "Persisted remote session stays visibly reconnecting after backend restart",
+    });
+    if (mobile) await detailsPanel.getByRole("button", { name: "Close", exact: true }).tap();
+    else await page.keyboard.press("Escape");
+    await expect(detailsPanel).toBeHidden();
   } else {
     await expect(summary).toHaveAttribute("data-state", "stopped");
     await expect(summary.getByTestId("remote-continuity-warning")).toHaveText(
@@ -208,6 +224,9 @@ async function verifySessionAfterRestart(
     await expect(detailsPanel.getByTestId("remote-continuity-detail-connection")).toHaveText(
       "Stopped",
     );
+    await prCapture.screenshot("stopped-session-details", {
+      caption: "Stopped remote session keeps recovery details available after backend restart",
+    });
     if (mobile) await detailsPanel.getByRole("button", { name: "Close", exact: true }).tap();
     else await page.keyboard.press("Escape");
     await expect(detailsPanel).toBeHidden();
@@ -220,8 +239,9 @@ export async function verifyRemoteContinuityRestart(options: {
   apiClient: ApiClient;
   backend: BackendContext;
   seedData: SeedData;
+  prCapture: PrAssetCapture;
 }): Promise<void> {
-  const { page, apiClient, backend, seedData } = options;
+  const { page, apiClient, backend, seedData, prCapture } = options;
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const executor = await apiClient.createExecutor(`Continuity restart ${suffix}`, "sprites");
   const taskIds: string[] = [];
@@ -269,8 +289,22 @@ export async function verifyRemoteContinuityRestart(options: {
     expect(readInventory(backend.tmpDir, stopped.inventory.sessionId)).toEqual(
       stopped.inventory.rows,
     );
-    await verifySessionAfterRestart(page, apiClient, backend, live.inventory, true);
-    await verifySessionAfterRestart(page, apiClient, backend, stopped.inventory, false);
+    await verifySessionAfterRestart({
+      page,
+      apiClient,
+      backend,
+      inventory: live.inventory,
+      live: true,
+      prCapture,
+    });
+    await verifySessionAfterRestart({
+      page,
+      apiClient,
+      backend,
+      inventory: stopped.inventory,
+      live: false,
+      prCapture,
+    });
   } finally {
     for (const taskId of taskIds) await apiClient.deleteTask(taskId).catch(() => undefined);
     if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);

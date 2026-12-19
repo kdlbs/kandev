@@ -68,6 +68,8 @@ Changing organization defaults, upgrading retained disks, production credentials
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_credentials_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transfer.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_retry_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go",

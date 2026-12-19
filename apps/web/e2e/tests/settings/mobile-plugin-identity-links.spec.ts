@@ -1,10 +1,18 @@
 import { expect, test } from "../../fixtures/test-base";
-import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
+import {
+  installFixturePlugin,
+  PLUGIN_ID,
+  uninstallFixturePlugin,
+} from "../../helpers/plugin-fixture";
 import { mockHumanResponsesPlugin, mockIdentityLink } from "../../helpers/plugin-identity-links";
 
 const MIN_TOUCH_TARGET = 44;
 
 test.describe("plugin linked chat accounts on a phone", () => {
+  test.afterEach(async ({ apiClient }) => {
+    await uninstallFixturePlugin(apiClient);
+  });
+
   test("keeps every action touch-sized inside the viewport", async ({ testPage: page }) => {
     await mockHumanResponsesPlugin(page, [mockIdentityLink("link-1", "alice#0001")]);
     await installFixturePlugin(page);

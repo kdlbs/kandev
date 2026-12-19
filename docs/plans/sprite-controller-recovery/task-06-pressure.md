@@ -56,7 +56,8 @@ Killing processes, increasing polling, changing offline budgets or showing new U
     "apps/web/hooks/domains/session/use-session-commits.ts",
     "apps/web/hooks/domains/session/use-cumulative-diff.ts",
     "apps/web/hooks/domains/session/use-session-git-reads.test.ts",
-    "apps/backend/internal/system/metrics/collector_linux_unknown_streak_test.go"
+    "apps/backend/internal/system/metrics/collector_linux_unknown_streak_test.go",
+    "apps/web/lib/state/session-read-coordinator.test.ts"
   ],
   "scenarios": [
     {

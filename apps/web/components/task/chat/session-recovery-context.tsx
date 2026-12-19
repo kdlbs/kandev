@@ -289,7 +289,7 @@ function recoveryContextValue({
   onDeliveryReconciled?: () => void;
 }): RecoveryContext | null {
   if (!enabled || !session) return null;
-  const startingPending = session.state === "STARTING" && model ? (lastPending ?? "resume") : null;
+  const startingPending = session.state === "STARTING" && model ? lastPending : null;
   return {
     sessionId: session.id,
     onDeliveryReconciled,

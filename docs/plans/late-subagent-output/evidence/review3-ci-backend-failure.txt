@@ -1,0 +1,18 @@
+Source: PR #6013 current-head CI, head d9cf96bda4b0c0e65cb4504dae7df66313ddf2f4
+Workflow run: 50436483997 (Backend Tests), job 155622507716 (Backend Tests (2/4))
+Artifact: backend-test-results-2 (test-results-2.json)
+Failure:
+--- FAIL: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.36s)
+    incremental_shell_projection_test.go:60:
+        Error Trace: github.com/kandev/kandev/internal/agent/runtime/lifecycle/incremental_shell_projection_test.go:60
+        Error: Should be true
+        Test: TestIncrementalShellToolStartDoesNotDependOnSubscriber
+        Messages: a queued callback must already have a canonical tool card
+
+Reproduction after checkout of d9cf96bda4:
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=5 -run '^TestIncrementalShellToolStartDoesNotDependOnSubscriber$' -v ./internal/agent/runtime/lifecycle)
+Result: reproduced 5/5 failures with the same message before correction.
+
+Cause: the review correction treated an empty canonical message ID as unresolved for every tool call, including foreground shell starts whose committed card is loaded by tool ID.
+
+Correction: projection results carry an explicit Unresolved flag; foreground shell starts resume the committed-card lookup, while unresolved child events skip transcript writes and notifications.

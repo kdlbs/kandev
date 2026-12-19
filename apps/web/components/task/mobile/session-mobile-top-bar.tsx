@@ -6,6 +6,7 @@ import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@table
 import { Button } from "@kandev/ui/button";
 import { RemoteCloudTooltip } from "@/components/task/remote-cloud-tooltip";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
+import { hasTaskCloudDisclosure } from "@/components/task/task-cloud-availability";
 import { LineStat } from "@/components/diff-stat";
 import { useSessionGitStatus } from "@/hooks/domains/session/use-session-git-status";
 import { useSessionCommits } from "@/hooks/domains/session/use-session-commits";
@@ -199,7 +200,7 @@ export function MobileRemoteExecutorIndicator({
   remoteCheckedAt?: string | null;
   remoteStatusError?: string | null;
 }) {
-  if (remoteExecutorType === "k8s" || remoteExecutorType === "plugin_remote") {
+  if (hasTaskCloudDisclosure(remoteExecutorType)) {
     return <ExecutorSettingsButton taskId={taskId} sessionId={sessionId} />;
   }
   return (

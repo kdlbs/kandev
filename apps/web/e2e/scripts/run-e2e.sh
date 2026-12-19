@@ -163,7 +163,7 @@ build_backend_host() {
   local build_target=build
   # Ordinary host profiles need the development set, not every remote platform.
   if [[ "$MODE" == host ]] && ! is_container_project; then build_target=build-dev; fi
-  local targets=("$build_target" "${FIXTURE_TARGETS[@]}")
+  local targets=("$build_target" ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
   # Both real-runtime projects need Linux helpers; the deprecated docker alias
   # is normalized to containers before this point.
   is_container_project && targets+=(build-agentctl-linux build-mock-agent-linux)
@@ -190,7 +190,7 @@ build_backend_in_build_image() {
   docker image inspect "$BUILD_IMAGE" >/dev/null 2>&1 \
     || die "host-built backend is incompatible with the runtime image's glibc and $BUILD_IMAGE isn't available. Pull it (docker pull $BUILD_IMAGE) or run with --host."
   local uid_gid; uid_gid="$(id -u):$(id -g)"
-  local build_targets=(build "${FIXTURE_TARGETS[@]}")
+  local build_targets=(build ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
   local make_targets="${build_targets[*]}"
   docker run --rm -v "$REPO_ROOT":/work -w /work/apps/backend \
     -v kandev-gocache:/root/.cache/go-build -v kandev-gomod:/go/pkg/mod \

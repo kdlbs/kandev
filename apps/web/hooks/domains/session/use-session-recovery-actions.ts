@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
-import { isProviderRestoredResumeEligible } from "./session-recovery-eligibility";
+import {
+  isProviderRestoredResumeEligible,
+  isSessionResumeAvailable,
+} from "./session-recovery-eligibility";
 import {
   beginSessionRecoveryGuidanceOperation,
   clearSessionRecoveryGuidance,
@@ -14,13 +17,13 @@ import {
   deliveryRecoveryRequestIdentity,
   canResumeDeliveryBlock,
   isDeliveryRecoveryResultCurrent,
+  hasPersistedDeliveryResumeInProgress,
   persistedDeliveryRecoveryNotice,
 } from "./session-delivery-recovery-view";
 import {
   recoveryFailureCauses,
   branchRecoveryDetails,
   contextContinuationDetails,
-  getWorkspaceRecoveryStatus,
   recoveryInspectionBusyDetails,
   recoveryInspectionBusyMessage,
   requestSessionRecover,
@@ -39,13 +42,13 @@ import {
   useRecoveryOperationFence,
   recoveryFailureAssociation,
   currentRecoveryValue,
-  isOlderWorkspaceRecoveryProjection,
   workspaceRecoveryMatchesFailure,
   type RecoveryOperation,
   type SessionRecoveryBusyAction,
   type WorkspaceRecoveryStatusCheck,
   type ManualSessionRecoveryFailure,
 } from "./session-recovery-operation-fence";
+import { useWorkspaceRecoveryStatus } from "./use-workspace-recovery-status";
 
 export type {
   SessionRecoveryBusyAction,
@@ -60,11 +63,6 @@ type SessionRecoveryActionsOptions = {
   errorStamp?: string | null;
   recoveryStateKey?: string | null;
   onDeliveryReconciled?: () => void;
-};
-
-type WorkspaceRecoveryStatusRead = {
-  resolved: boolean;
-  projection: import("@/lib/types/http").WorkspaceRecoveryProjection | null;
 };
 
 /** Owns shared manual recovery state while a failed session remains visible. */
@@ -118,6 +116,11 @@ export function useSessionRecoveryActions({
   const recoveryRevision = persistedDeliveryRecovery?.revision;
   const deliveryRecoveryBlock = selectedSession?.session_recovery_blocks?.find(
     (block) => block.consumer_reference === "agent_delivery",
+  );
+  const persistedResumeInProgress = hasPersistedDeliveryResumeInProgress(
+    selectedSession,
+    taskId,
+    sessionId,
   );
   const sharedBusyAction = usePendingSessionRecovery(pendingKey);
   const sessionKey = pendingKey;
@@ -192,47 +195,16 @@ export function useSessionRecoveryActions({
     t,
   );
 
-  const reconcileWorkspaceRecoveryStatus = useCallback(
-    async (operation: RecoveryOperation): Promise<WorkspaceRecoveryStatusRead> => {
-      setWorkspaceRecoveryStatusCheck("checking");
-      try {
-        const projection = await getWorkspaceRecoveryStatus(
-          taskId,
-          sessionId,
-          t("task:workspaceRecoveryStatusUnavailable"),
-        );
-        if (!isCurrentOperation(operation)) return { resolved: false, projection: null };
-        const matchesBinding =
-          projection?.task_id === taskId &&
-          Boolean(projection.session_id) &&
-          Boolean(taskEnvironmentId) &&
-          projection.environment_id === taskEnvironmentId;
-        if (
-          projection &&
-          (!matchesBinding || isOlderWorkspaceRecoveryProjection(projection, workspaceRecovery))
-        ) {
-          setWorkspaceRecoveryStatusCheck("unresolved");
-          return { resolved: false, projection: null };
-        }
-        const current = matchesBinding ? projection : null;
-        if (current) setWorkspaceRecoveryProjection([sessionId], current);
-        setWorkspaceRecoveryStatusCheck("idle");
-        return { resolved: true, projection: current };
-      } catch {
-        if (isCurrentOperation(operation)) setWorkspaceRecoveryStatusCheck("unresolved");
-        return { resolved: false, projection: null };
-      }
-    },
-    [
-      isCurrentOperation,
-      sessionId,
-      setWorkspaceRecoveryProjection,
-      t,
-      taskEnvironmentId,
-      taskId,
-      workspaceRecovery,
-    ],
-  );
+  const reconcileWorkspaceRecoveryStatus = useWorkspaceRecoveryStatus({
+    taskId,
+    sessionId,
+    taskEnvironmentId,
+    workspaceRecovery,
+    setProjection: setWorkspaceRecoveryProjection,
+    setStatus: setWorkspaceRecoveryStatusCheck,
+    isCurrentOperation,
+    unavailableMessage: t("task:workspaceRecoveryStatusUnavailable"),
+  });
 
   useEffect(() => {
     if (workspaceRecovery) setWorkspaceRecoveryStatusCheck("idle");
@@ -573,7 +545,8 @@ export function useSessionRecoveryActions({
   );
 
   return {
-    busyAction: sharedBusyAction ?? busyAction,
+    busyAction: sharedBusyAction ?? busyAction ?? (persistedResumeInProgress ? "resume" : null),
+    resumeAvailable: isSessionResumeAvailable(selectedSession),
     deliveryResumeAvailable: canResumeDeliveryBlock(
       persistedDeliveryRecovery,
       deliveryRecoveryBlock,

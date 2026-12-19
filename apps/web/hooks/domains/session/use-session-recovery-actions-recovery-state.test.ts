@@ -5,6 +5,7 @@ import { useSessionRecoveryActions } from "./use-session-recovery-actions";
 
 const TASK_ID = "task-recovery-state";
 const SESSION_ID = "session-recovery-state";
+const PROVIDER_UNAVAILABLE = "provider unavailable";
 
 const mocks = vi.hoisted(() => ({
   requestSessionRecover: vi.fn(),
@@ -57,7 +58,7 @@ beforeEach(() => {
 
 describe("useSessionRecoveryActions recovery state", () => {
   it("retires a current Resume failure when a healthy summary arrives", async () => {
-    mocks.requestSessionRecover.mockRejectedValueOnce(new Error("provider unavailable"));
+    mocks.requestSessionRecover.mockRejectedValueOnce(new Error(PROVIDER_UNAVAILABLE));
     const { result, rerender } = renderHook(
       ({ recoveryStateKey }: { recoveryStateKey: string }) =>
         useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID, recoveryStateKey }),
@@ -67,11 +68,42 @@ describe("useSessionRecoveryActions recovery state", () => {
     await act(async () => {
       await result.current.handleRecover("resume");
     });
-    expect(result.current.recoveryError?.message).toBe("provider unavailable");
+    expect(result.current.recoveryError?.message).toBe(PROVIDER_UNAVAILABLE);
     expect(result.current.manualRecoveryFailure).not.toBeNull();
 
     rerender({ recoveryStateKey: "connected:verified:none:send-enabled" });
 
+    expect(result.current.recoveryError).toBeNull();
+    expect(result.current.manualRecoveryFailure).toBeNull();
+  });
+
+  it("keeps a current rejection through same-owner startup progress", async () => {
+    const response = Promise.withResolvers<void>();
+    mocks.requestSessionRecover.mockReturnValueOnce(response.promise);
+    const ownerRecoveryState = JSON.stringify({ generation: 2, recoveryComplete: false });
+    const { result, rerender } = renderHook(
+      ({ recoveryStateKey }: { recoveryStateKey: string }) =>
+        useSessionRecoveryActions({ taskId: TASK_ID, sessionId: SESSION_ID, recoveryStateKey }),
+      { initialProps: { recoveryStateKey: ownerRecoveryState } },
+    );
+    let pending!: Promise<boolean>;
+    act(() => {
+      pending = result.current.handleRecover("resume");
+    });
+
+    // STARTING/reconnecting updates keep the same owner and are not a successful recovery.
+    rerender({ recoveryStateKey: ownerRecoveryState });
+    await act(async () => {
+      response.reject(new Error(PROVIDER_UNAVAILABLE));
+      await pending;
+    });
+
+    expect(result.current.recoveryError?.message).toBe(PROVIDER_UNAVAILABLE);
+    expect(result.current.manualRecoveryFailure).not.toBeNull();
+
+    rerender({
+      recoveryStateKey: JSON.stringify({ generation: 2, recoveryComplete: true }),
+    });
     expect(result.current.recoveryError).toBeNull();
     expect(result.current.manualRecoveryFailure).toBeNull();
   });

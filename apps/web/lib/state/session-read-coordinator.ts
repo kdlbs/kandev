@@ -193,7 +193,11 @@ export class SessionRead<T> {
     const now = performance.now();
     const deadline = this.setBackgroundDelayDeadline(backgroundDelay) ?? now;
     const remainingBackgroundDelay = Math.max(0, deadline - now);
-    return Math.max(delay, Math.min(backgroundDelay, remainingBackgroundDelay));
+    const debouncedPressureDelay = Math.max(
+      delay,
+      Math.min(backgroundDelay, remainingBackgroundDelay),
+    );
+    return Math.min(remainingBackgroundDelay, debouncedPressureDelay);
   }
 
   private timerMatches(

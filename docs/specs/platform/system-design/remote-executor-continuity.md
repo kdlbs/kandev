@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: platform
 requirements:
   - REQ-PLATFORM-REMOTE-CONTINUITY-001
@@ -43,7 +43,17 @@ Storage-health changes and committed message progress refresh the recovery summa
 
 Use the existing session read and WebSocket notification pattern with session identity, generation and monotonic revision. Ignore stale updates, reload the authorized snapshot after reconnect and clear prior session state on switch. Derive sync time from committed delivery receipts, never a heartbeat. Use unknown if unavailable. Reuse existing loss records and saved executor metadata for durable facts. No new event ledger. Older clients ignore additions and older servers leave capabilities unknown.
 
-Keep budget minutes and cancellation support in runtime diagnostics. Omit the advanced policy and its controls from task creation, chat and recovery details. Describe files and missed messages in plain language in the executor selector. Show one actionable warning in chat when recovery needs attention. Use one details popover or mobile sheet for context. Preserve drafts and focus. Localize with i18next in every locale. Wrap SimpleStatusMessage text within the viewport, keep warnings legible, and announce state transitions once. Never expose a retry that resubmits a prompt of unknown outcome.
+Keep budget minutes and cancellation support in runtime diagnostics. Omit the advanced policy and its controls from task creation, chat and recovery details. Show one actionable warning in chat when recovery needs attention. Use one details popover or mobile sheet for context. Preserve drafts and focus. Localize with i18next in every locale. Wrap SimpleStatusMessage text within the viewport, keep warnings legible, and announce state transitions once. Never expose a retry that resubmits a prompt of unknown outcome.
+
+For REQ-PLATFORM-REMOTE-CONTINUITY-005, remove both under-selector estimates. Reuse the selected profile estimate, including limited and unknown states. Remove stale text on selection change. Keep a single scrolling form and safe-area actions. Use a sibling info button beside the selected executor with a hover and focus popover, explicit click and phone sheet. Support dismissal and focus return.
+
+Compose the existing session facts from RemoteContinuitySummary inside ExecutorEnvironmentDisclosure for the active matching task and session. Keep sandbox status and its dot sourced from environment evidence, and save time from confirmed sync only. Preserve provider fields and reset confirmation outside read-only session facts. Open via the existing ExecutorSettingsButton hover card, keyboard and phone sheet. Clear facts on session switch, including while open. Suppress the healthy chat row only when a matching disclosure is reachable. Otherwise expose a compact Connected trigger above the composer with the same session facts. Never collapse actionable recovery, incomplete history or failed storage into a hover state. Keep consequential limitations visible before launch.
+
+In projectRecoveryConnection, preserve explicit recovery and runtime evidence first. For an initial created or starting session with no running row, prior attachment, saved stream or recovery evidence, project preparing instead of falling through to disconnected. Distinguish a reserved execution ID from confirmed attachment. Check durable session evidence on reload. Never classify a failed lookup as proof of fresh launch. Extend the DTO, web union and summary parser together. In RemoteContinuitySummary defer to existing progress for preparing only, preserving explicit storage, history and launch errors. Refresh on attach or failure through existing revision ordering. No timeout, new retry or change to prompt admission. A resumed session with an existing stream must retain its interruption notice.
+
+A workflow step can start a new agent after the shared environment is ready. Scope startup to the target session and launch attempt. Do not infer a previous attachment from the task, inherited environment, queued prompt or sibling session. For a confirmed fresh launch keep preparation semantics through agent startup even if a runtime row exists or the first delivery cursor is missing. Keep history unverified internally. A stopped snapshot alone does not authorize Resume during launch. Derive no recovery action for ordinary startup and refresh the summary at success or failure.
+
+In ComposerStatusNotices and summarizeRecoveryView reconcile the current session’s launch progress with delayed recovery summaries. While a fresh launch is active, suppress both the generic unverified advice and its controls, including when a stale stopped summary arrives. Never offer a duplicate Resume during an in-flight start. Preserve explicit data loss, blocked storage, real recovery and terminal failures. Keep the original session’s evidence when switching tabs. Do not gate by environment readiness or a fixed delay.
 
 ## Control flow
 

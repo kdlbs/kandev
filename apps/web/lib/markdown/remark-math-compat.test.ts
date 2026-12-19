@@ -252,3 +252,16 @@ describe("remarkMathCompat", () => {
     expect((tree.children as Array<{ children: unknown[] }>)[0].children[1]).toBe(node);
   });
 });
+
+describe("currency rejection line tracking", () => {
+  it("keeps formula lines after many price pairs without depending on prior offset counts", () => {
+    const count = 64;
+    const prices = "That leaves $123.45 and $67. ".repeat(count).trim();
+    const source = `Estimate (${prices}\n${"Ordinary prose.\n$2x$ is visible.\n".repeat(count)}).`;
+    const tree = parseWithCompat(source);
+
+    expect(descendants(tree, "inlineMath").map((node) => node.value)).toEqual(
+      Array(count).fill("2x"),
+    );
+  });
+});

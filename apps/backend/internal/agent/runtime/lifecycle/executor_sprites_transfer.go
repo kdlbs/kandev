@@ -455,7 +455,10 @@ while [ -n "$rest" ]; do
   [ -n "$part" ] && [ "$part" != . ] && [ "$part" != .. ] || exit 31
   current=${current%/}/$part
   [ ! -L "$current" ] || exit 32
-  if [ -n "$rest" ]; then [ -d "$current" ] || exit 33; fi
+  if [ -n "$rest" ]; then
+    [ -e "$current" ] || exit 34
+    [ -d "$current" ] || exit 33
+  fi
 done
 [ -f "$target" ] && [ ! -L "$target" ] || exit 34
 cat -- "$target"`

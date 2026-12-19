@@ -151,6 +151,37 @@ describe("background pressure delay", () => {
     expect(readsAt).toEqual([0, 30_000, 60_000, 90_000, 90_000]);
     release();
   });
+
+  it("keeps the pressure deadline bounded under invalidations faster than debounce", async () => {
+    vi.setSystemTime(new Date(0));
+    const { scope } = setup();
+    const readsAt: number[] = [];
+    const entry = scope.get({
+      resource: "diff",
+      key: "pressure-burst",
+      environmentId: "pressure-burst",
+      backgroundDelay: () => 30_000,
+      isCurrent: () => true,
+      fetch: async () => {
+        readsAt.push(Date.now());
+        return { data: readsAt.length };
+      },
+    });
+    const release = entry.subscribe(() => {});
+    entry.ensure();
+    await vi.advanceTimersByTimeAsync(0);
+
+    entry.invalidate(200);
+    for (let elapsed = 100; elapsed <= 90_000; elapsed += 100) {
+      await vi.advanceTimersByTimeAsync(100);
+      entry.invalidate(200);
+    }
+
+    expect(readsAt).toEqual([0, 30_000, 60_000, 90_000]);
+    await entry.refetch();
+    expect(readsAt).toEqual([0, 30_000, 60_000, 90_000, 90_000]);
+    release();
+  });
 });
 
 describe("read coordination lifetime", () => {

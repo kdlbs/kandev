@@ -285,6 +285,8 @@ export interface SystemMetricSample {
   label: string;
   unit?: string;
   value?: number;
+  total_bytes?: number;
+  used_bytes?: number;
   available: boolean;
   error?: string;
 }
@@ -296,7 +298,9 @@ export interface SystemMetricsSource {
   executor_type?: string;
   session_id?: string;
   task_id?: string;
+  observed_at?: string;
   metrics: SystemMetricSample[];
+  machine?: RemoteMachineFacts;
   memory_pressure?: MemoryPressureEvidence;
 }
 
@@ -315,7 +319,17 @@ export interface MemoryPressureEvidence {
 export interface SystemMetricsSnapshot {
   timestamp: string;
   interval_seconds: number;
+  collect_execution?: boolean;
   sources: SystemMetricsSource[];
+}
+
+export interface RemoteMachineFacts {
+  processor_model?: string;
+  cpu_family?: string;
+  architecture?: string;
+  operating_system?: string;
+  logical_cpu_count?: number;
+  cpu_quota_equivalents?: number;
 }
 
 export interface JobAcceptResponse {

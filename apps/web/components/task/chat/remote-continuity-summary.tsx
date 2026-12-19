@@ -11,7 +11,10 @@ import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useTranslation } from "react-i18next";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
-import { normalizeRecoverySummary } from "@/lib/session-recovery-summary";
+import {
+  isCompactConnectedSummary,
+  normalizeRecoverySummary,
+} from "@/lib/session-recovery-summary";
 import {
   recoveryConnectionText,
   recoveryHistoryText,
@@ -38,6 +41,8 @@ import {
 } from "@kandev/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
+import { summarizeRecoveryView as summarizeRemoteRecoveryView } from "./remote-continuity-view";
+import { useTaskCloudAvailability } from "@/components/task/task-cloud-availability";
 
 function summaryForSession(session: TaskSession): RecoverySummary | null {
   const raw = session.recovery_summary;
@@ -50,32 +55,6 @@ function summaryForSession(session: TaskSession): RecoverySummary | null {
 
 function isRemoteSession(session: TaskSession): boolean {
   return isRemoteExecutionRuntime(session.execution_runtime);
-}
-
-function adviceKeyForSummary(summary: RecoverySummary | null): string | null {
-  if (!summary) return "task:recoveryChecking";
-  if (summary.workspace_lost) return "task:recoveryWorkspaceLostAdvice";
-  if (summary.send_blocked || summary.output_recovery === "unavailable") {
-    return "task:recoveryOutputUnavailableAdvice";
-  }
-  if (summary.history_integrity === "incomplete") return "task:recoveryHistoryIncompleteAdvice";
-  if (summary.connection === "reconnecting") return "task:recoveryReconnectingAdvice";
-  if (summary.connection === "catching_up") return "task:recoveryCatchingUpAdvice";
-  if (summary.connection === "disconnected") return "task:recoveryDisconnectedAdvice";
-  if (summary.history_integrity === "unverified") return "task:recoveryHistoryUnverifiedAdvice";
-  if (summary.output_recovery === "limited") return "task:recoveryOutputLimitedAdvice";
-  return null;
-}
-
-function isCompactConnected(summary: RecoverySummary | null): boolean {
-  return Boolean(
-    summary &&
-    summary.connection === "connected" &&
-    summary.history_integrity === "verified" &&
-    summary.output_recovery === "journaled" &&
-    !summary.send_blocked &&
-    !summary.workspace_lost,
-  );
 }
 
 function summaryLastSyncText(
@@ -407,6 +386,7 @@ function RecoveryControls({
   busy,
   resuming,
   onRecovery,
+  detailsTriggerText,
 }: {
   summary: RecoverySummary | null;
   taskId: string;
@@ -418,6 +398,7 @@ function RecoveryControls({
   busy: boolean;
   resuming: boolean;
   onRecovery: (action: "resume" | "fresh_start") => void;
+  detailsTriggerText?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -427,6 +408,7 @@ function RecoveryControls({
         panelTestId="remote-continuity-details-panel"
         title={t("task:recoveryDetailsTitle")}
         label={recoverySummaryDetailsLabel(t)}
+        triggerText={detailsTriggerText}
       >
         <RecoveryDetailRows summary={summary} pressure={pressure} />
       </RecoveryDetailsControl>
@@ -462,16 +444,11 @@ function summarizeRecoveryView(
   session: TaskSession,
   summary: RecoverySummary | null,
   t: ReturnType<typeof useTranslation>["t"],
+  taskCloudAvailable: boolean,
 ) {
-  const compact = isCompactConnected(summary);
-  const safeAction = summary?.safe_action ?? "none";
-  const connection = summary?.connection ?? "unknown";
+  const view = summarizeRemoteRecoveryView(session, summary, taskCloudAvailable);
   return {
-    compact,
-    adviceKey: compact ? null : adviceKeyForSummary(summary),
-    warning: connectionHasWarning(summary, connection, compact),
-    showResume: safeAction === "resume" && session.state !== "COMPLETED",
-    showStartFresh: safeAction === "start_fresh" && summary?.workspace_lost === true,
+    ...view,
     lastSyncText: summaryLastSyncText(summary, t),
   };
 }
@@ -480,13 +457,7 @@ function recoveryStateKeyForSummary(summary: RecoverySummary | null) {
   if (!summary) return null;
   return JSON.stringify({
     generation: summary.generation,
-    revision: summary.revision,
-    connection: summary.connection,
-    historyIntegrity: summary.history_integrity,
-    turnDisposition: summary.turn_disposition,
-    safeAction: summary.safe_action,
-    sendBlocked: summary.send_blocked === true,
-    workspaceLost: summary.workspace_lost === true,
+    recoveryComplete: isCompactConnectedSummary(summary),
   });
 }
 
@@ -512,6 +483,7 @@ function RecoveryStatusContent({
   summary: RecoverySummary | null;
   resuming: boolean;
 }) {
+  if (view.connectedFallback) return null;
   if (view.adviceKey) {
     return (
       <RecoveryNotice
@@ -535,6 +507,20 @@ function RecoveryStatusContent({
   );
 }
 
+function RecoveryErrorNotice({ error }: { error: Error | null }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return (
+    <p
+      role="alert"
+      data-testid="remote-continuity-recovery-error"
+      className="basis-full min-w-0 break-words text-destructive [overflow-wrap:anywhere]"
+    >
+      {t("task:sessionRecoveryFailedDetail")}
+    </p>
+  );
+}
+
 function RemoteContinuitySummaryContent({
   session,
   summary,
@@ -543,6 +529,7 @@ function RemoteContinuitySummaryContent({
   summary: RecoverySummary | null;
 }) {
   const { t } = useTranslation();
+  const taskCloudAvailable = useTaskCloudAvailability();
   const recoveryStateKey = recoveryStateKeyForSummary(summary);
   const recoveryActions = useSessionRecoveryActions({
     taskId: session.task_id,
@@ -552,10 +539,12 @@ function RemoteContinuitySummaryContent({
   const metrics = useAppStore((state) => state.system.metrics);
   const connected = useAppStore((state) => state.connection.status === "connected");
   const pressure = getSessionMemoryPressureNotice(metrics, session.id, connected, Date.now());
-  const view = summarizeRecoveryView(session, summary, t);
+  const view = summarizeRecoveryView(session, summary, t, taskCloudAvailable);
   const onRecovery = (action: "resume" | "fresh_start") =>
     dispatchCurrentRecoveryAction(recoveryActions, action, view);
   const resuming = recoveryActions.busyAction === "resume";
+
+  if (!view.shouldRender) return null;
 
   return (
     <div
@@ -574,15 +563,7 @@ function RemoteContinuitySummaryContent({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <RecoveryStatusContent view={view} summary={summary} resuming={resuming} />
-        {recoveryActions.recoveryError && (
-          <p
-            role="alert"
-            data-testid="remote-continuity-recovery-error"
-            className="basis-full min-w-0 break-words text-destructive [overflow-wrap:anywhere]"
-          >
-            {t("task:sessionRecoveryFailedDetail")}
-          </p>
-        )}
+        <RecoveryErrorNotice error={recoveryActions.recoveryError} />
         <RecoveryControls
           summary={summary}
           taskId={session.task_id}
@@ -594,6 +575,11 @@ function RemoteContinuitySummaryContent({
           busy={recoveryActions.busyAction !== null}
           resuming={recoveryActions.busyAction === "resume"}
           onRecovery={onRecovery}
+          detailsTriggerText={
+            view.connectedFallback ? (
+              <SummaryConnectionBadge summary={summary} compact />
+            ) : undefined
+          }
         />
       </div>
     </div>

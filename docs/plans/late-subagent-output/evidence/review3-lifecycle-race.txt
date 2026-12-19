@@ -1,0 +1,84 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -race -count=5 ./internal/agent/runtime/lifecycle -run 'TestIncrementalShellToolStartDoesNotDependOnSubscriber|TestLateSubagentFallbackOwnership|TestIncrementalShellCommittedProjectionCallback' -v
+=== RUN   TestIncrementalShellCommittedProjectionCallback
+--- PASS: TestIncrementalShellCommittedProjectionCallback (0.22s)
+=== RUN   TestIncrementalShellToolStartDoesNotDependOnSubscriber
+--- PASS: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.20s)
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+=== RUN   TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn
+=== RUN   TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor (0.00s)
+=== RUN   TestIncrementalShellCommittedProjectionCallback
+--- PASS: TestIncrementalShellCommittedProjectionCallback (0.23s)
+=== RUN   TestIncrementalShellToolStartDoesNotDependOnSubscriber
+--- PASS: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.22s)
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+=== RUN   TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn
+=== RUN   TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor (0.00s)
+=== RUN   TestIncrementalShellCommittedProjectionCallback
+--- PASS: TestIncrementalShellCommittedProjectionCallback (0.22s)
+=== RUN   TestIncrementalShellToolStartDoesNotDependOnSubscriber
+--- PASS: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.24s)
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+=== RUN   TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn
+=== RUN   TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor (0.00s)
+=== RUN   TestIncrementalShellCommittedProjectionCallback
+--- PASS: TestIncrementalShellCommittedProjectionCallback (0.22s)
+=== RUN   TestIncrementalShellToolStartDoesNotDependOnSubscriber
+--- PASS: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.23s)
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+=== RUN   TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn
+=== RUN   TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor (0.00s)
+=== RUN   TestIncrementalShellCommittedProjectionCallback
+--- PASS: TestIncrementalShellCommittedProjectionCallback (0.20s)
+=== RUN   TestIncrementalShellToolStartDoesNotDependOnSubscriber
+--- PASS: TestIncrementalShellToolStartDoesNotDependOnSubscriber (0.21s)
+=== RUN   TestLateSubagentFallbackOwnership
+=== RUN   TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner
+=== RUN   TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners
+=== RUN   TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn
+=== RUN   TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor
+--- PASS: TestLateSubagentFallbackOwnership (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/message_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/reasoning_buffers_coalescing_and_protocol_appends_preserve_child_owner (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/buffer_flush_preserves_message_and_reasoning_owners (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_durable_event_does_not_inherit_pending_successor_turn (0.00s)
+    --- PASS: TestLateSubagentFallbackOwnership/child_fallback_does_not_replace_root_assistant_anchor (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	5.128s
+Result: exit=0
