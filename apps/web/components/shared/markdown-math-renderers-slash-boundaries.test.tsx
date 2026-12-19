@@ -10,6 +10,7 @@ const qa1ReportHref = "qa1/12,report%5D$";
 const planReportHref = "qa1/12,plan%5D$";
 const qa1ShortReportHref = "qa1/7,report%5D$";
 const greekReportHref = "qa1/12,%CF%80%CE%BB%CE%AC%CE%BD%CE%BF%5D$";
+const unversionedReportHref = "qa/7,report%5D$";
 
 afterEach(cleanup);
 describe("currency symbolic quotient and short report ID boundaries", () => {
@@ -448,7 +449,7 @@ describe("currency product denominators and localized report names", () => {
       expect(paragraphs[index].querySelector("a")).toBeNull();
     }
     for (const [index, href] of [
-      [6, "qa/7,report%5D$"],
+      [6, unversionedReportHref],
       [9, greekReportHref],
       [12, greekReportHref],
       [13, greekReportHref],
@@ -457,7 +458,7 @@ describe("currency product denominators and localized report names", () => {
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
     }
     for (const [index, href, annotation] of [
-      [7, "qa/7,report%5D$", "x^2"],
+      [7, unversionedReportHref, "x^2"],
       [8, qa1ShortReportHref, "x^2"],
       [10, greekReportHref, "x^2"],
       [11, "%CE%BB%CE%BF%CE%B3/12,report%5D$", "x^2"],
@@ -566,5 +567,58 @@ describe("currency Unicode continuation and baseline precedence", () => {
     }
     expect(paragraphs[9].querySelector("a")?.getAttribute("href")).toBe("qa1/12,report%5D$");
     expect(paragraphs[9].querySelectorAll(".katex")).toHaveLength(0);
+  });
+});
+
+describe("currency arithmetic endpoints and native unversioned reports", () => {
+  it("keeps arithmetic formulas as math and unversioned resources through ordinary and localized prose", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](ab/2,x-y]$).",
+          "Cost: ($100 and $200, and $2 [f](x-y,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,x_{1}]$).",
+          "Cost: ($100 and $200, and $2 [f](x+y,ab/2]$) is expected.",
+          "Cost: ($100 and $200, and $2 [f](x+y,ab/2]$) είναι σωστό.",
+          "Cost: ($100 and $200, and $2 [f](xy,ab1/2]$).",
+          "Cost: ($50, and $2 [f](xy,ab1/2]$).",
+          "Cost: ($100 and $200, and $2 [f](x,\\frac{ab}{2}]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$) **for details**. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$) 2026 details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$)𠮷田の資料。 Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$)田中の資料。 Later $x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(13);
+    for (const [index, annotation] of [
+      [0, "2 [f](ab/2,x-y]"],
+      [1, "2 [f](x-y,ab/2]"],
+      [2, "2 [f](ab/2,x_{1}]"],
+      [3, "2 [f](x+y,ab/2]"],
+      [4, "2 [f](x+y,ab/2]"],
+      [5, "2 [f](xy,ab1/2]"],
+      [6, "2 [f](xy,ab1/2]"],
+      [7, "2 [f](x,\\frac{ab}{2}]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[8].querySelector("a")?.getAttribute("href")).toBe(unversionedReportHref);
+    expect(paragraphs[8].querySelectorAll(".katex")).toHaveLength(0);
+    for (const [index, href, annotation] of [
+      [9, unversionedReportHref, "x^2"],
+      [10, unversionedReportHref, "x^2"],
+      [11, unversionedReportHref, "x^2"],
+      [12, unversionedReportHref, "x^2"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+    }
   });
 });

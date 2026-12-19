@@ -1134,3 +1134,41 @@ browser emulation (2) pass with fresh captures inspected. No acceptance
 criterion is replaced. Review approval for identity
 `021f7992385c98778dcf11f8ce1fe1303f500270dd9b9e027b66d2cab94e9a84` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-ninth PR delivery review correction
+
+The independent review of PR #6010 head
+`93118e60f3932d62fb9276e0a8734b0cd37bbca3` found that arithmetic difference
+and TeX-subscript endpoints (`ab/2,x-y]`, `x-y,ab/2]`, `ab/2,x_{1}]`,
+`x+y,ab/2]`) and a numeric numerator (`xy,ab1/2]`, including a one-price
+control) were mistaken for report paths. It also found unversioned
+`qa/7,report]` links at sentence end and before formatted (`**for details**`)
+or numeric-led prose consumed as math, and a supplementary continuation
+letter (`𠮷`) missed because micromark supplies UTF-16 surrogate code units.
+
+Report filename structure now rejects trailing separators left by TeX
+subscript groups (`x_{1}` becomes `x_`), arithmetic operators and separators
+between single-letter operands (`x-y`, `x+y`), and TeX commands; the one-price
+slash-word classifier counts only pure-letter segments, so `ab1/2]` beside a
+symbolic product stays math. Standalone sentence-end resources require
+report-shaped slash endpoints plus word-like or localized-CJK filenames,
+preserving `qa/7,report]` while rejecting differences, subscripts, numeric
+numerators, and short/sequential products. The continuation probe now accepts
+Unicode prose letters and numbers, skips Markdown emphasis delimiters, and
+combines UTF-16 surrogate pairs before testing the supplementary character.
+The deprecated attempt-48 ADR remains withdrawn, and both restored baseline
+outputs remain unchanged. The incremental prose-depth cache and zero-round
+linear TeX-group scan are unchanged.
+
+Parser and ReactMarkdown regressions cover arithmetic differences, TeX
+subscripts, `x+y` with English and Greek trailing prose, numerator digits,
+one-price control, TeX fraction command, unversioned report links at sentence
+end, bold-formatted prose, numeric-led prose, supplementary `𠮷田` prose, BMP
+`田中` control, and all prior cases. Attempt 50 passes 491 focused tests across
+7 test files; all 113 latest endpoint probes and 303 historical renderer probe
+inputs pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`0c18a4de277b0849a49b87304db48d83a646221a257afafa9c2bee418ac0a9e7` is stale;
+the corrected candidate requires renewed approval.

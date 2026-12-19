@@ -8,6 +8,8 @@ const plainIdReportDestination = "qa/7,report]$";
 const plainIdReportLink = `[pricing](${plainIdReportDestination})`;
 const localizedContinuationDestination = "qa1/12,report]$";
 const localizedContinuationLink = `[pricing](${localizedContinuationDestination})`;
+const unversionedReportDestination = "qa/7,report]$";
+const unversionedReportLink = `[pricing](${unversionedReportDestination})`;
 const qtrDestination = "qa1/12,qtr]$";
 const qtrLink = `[pricing](${qtrDestination})`;
 const cfgDestination = "qa1/12,cfg]$";
@@ -365,5 +367,115 @@ export const currencyReportCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [localizedContinuationLink],
     linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "an arithmetic difference beside a left quotient",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,x-y]$).",
+    formulas: ["$2 [f](ab/2,x-y]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "an arithmetic difference beside a right quotient",
+    source: "Cost: ($100 and $200, and $2 [f](x-y,ab/2]$).",
+    formulas: ["$2 [f](x-y,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a TeX subscript beside a left quotient",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,x_{1}]$).",
+    formulas: ["$2 [f](ab/2,x_{1}]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a sum beside a quotient before trailing prose",
+    source: "Cost: ($100 and $200, and $2 [f](x+y,ab/2]$) is expected.",
+    formulas: ["$2 [f](x+y,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a sum beside a quotient before trailing Greek prose",
+    source: "Cost: ($100 and $200, and $2 [f](x+y,ab/2]$) είναι σωστό.",
+    formulas: ["$2 [f](x+y,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a digit in the quotient numerator",
+    source: "Cost: ($100 and $200, and $2 [f](xy,ab1/2]$).",
+    formulas: ["$2 [f](xy,ab1/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a one-price versioned-looking coefficient control",
+    source: "Cost: ($50, and $2 [f](xy,ab1/2]$).",
+    formulas: ["$2 [f](xy,ab1/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a TeX fraction command control",
+    source: "Cost: ($100 and $200, and $2 [f](x,\\frac{ab}{2}]$).",
+    formulas: ["$2 [f](x,\\frac{ab}{2}]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "an unversioned report link at sentence end",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/7,report]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [unversionedReportLink],
+    linkUrls: [unversionedReportDestination],
+  },
+  {
+    name: "an unversioned report link before formatted prose",
+    source:
+      "Compare ($100 and $200, or $300 [pricing](qa/7,report]$) **for details**. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: ["**for details**"],
+    code: [],
+    links: [unversionedReportLink],
+    linkUrls: [unversionedReportDestination],
+  },
+  {
+    name: "an unversioned report link before numeric lead prose",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/7,report]$) 2026 details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [unversionedReportLink],
+    linkUrls: [unversionedReportDestination],
+  },
+  {
+    name: "an unversioned report link before supplementary CJK prose",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/7,report]$)𠮷田の資料。 Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [unversionedReportLink],
+    linkUrls: [unversionedReportDestination],
+  },
+  {
+    name: "an unversioned report link before BMP CJK prose control",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/7,report]$)田中の資料。 Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [unversionedReportLink],
+    linkUrls: [unversionedReportDestination],
   },
 ];

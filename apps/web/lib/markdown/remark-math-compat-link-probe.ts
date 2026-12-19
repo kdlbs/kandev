@@ -1,4 +1,17 @@
 import { parenthesisCharacterReference } from "./remark-math-compat-prose-context";
+import {
+  cjkLetterPattern,
+  codePointCharacter,
+  filenameVowelPattern,
+  hasSequentialAlphabetRun,
+  isHighSurrogate,
+  isLowSurrogate,
+  isProbeFormattingDelimiter,
+  isProbeProseCharacter,
+  isProbeWhitespace,
+  findIntervalSeparator,
+  reportFilenameShapePattern,
+} from "./remark-math-compat-link-shape-helpers";
 
 type TokenPoint = {
   line: number;
@@ -301,7 +314,7 @@ function hasSlashWordSegment(endpoint: string): boolean {
   if (hasTeXCommand(endpoint)) return false;
   const withoutGroups = stripTeXGroups(endpoint);
   if (!withoutGroups.includes("/")) return false;
-  return withoutGroups.split("/").some((segment) => /\p{L}{2,}/u.test(segment));
+  return withoutGroups.split("/").some((segment) => /^\p{L}{2,}$/u.test(segment));
 }
 
 function hasPathWordText(value: string): boolean {
@@ -348,25 +361,6 @@ function isTeXFactorEndpoint(endpoint: string): boolean {
   return texFactorEndpointPattern.test(trimmed) && hasValidBracesAndCommas(trimmed);
 }
 
-function findIntervalSeparator(body: string): number {
-  let depth = 0;
-  for (let index = 0; index < body.length; index++) {
-    const character = body[index];
-    if (character === "\\") {
-      index++;
-      continue;
-    }
-    if (character === "{" || character === "(") {
-      depth++;
-    } else if (character === "}" || character === ")") {
-      depth--;
-    } else if (depth === 0 && (character === "," || character === ";")) {
-      return index;
-    }
-  }
-  return -1;
-}
-
 function intervalEndpoints(source: string): { left: string; right: string } | undefined {
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return undefined;
@@ -377,32 +371,47 @@ function intervalEndpoints(source: string): { left: string; right: string } | un
   return { left: body.slice(0, separator), right: body.slice(separator + 1) };
 }
 
-function reportPathSlashEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
+function hasReportFilenameStructure(endpoint: string): boolean {
+  const other = stripTeXGroups(endpoint.trim());
+  if (!reportFilenameShapePattern.test(other) || /^\p{L}$/u.test(other)) return false;
+  if (!/[-_.]/u.test(other)) return true;
+  return other.split(/[-_.]/).some((segment) => (segment.match(/\p{L}/gu)?.length ?? 0) >= 2);
+}
+
+function hasReportWordlikeShape(endpoint: string): boolean {
+  if (!hasReportFilenameStructure(endpoint)) return false;
+  const other = stripTeXGroups(endpoint.trim());
+  if (cjkLetterPattern.test(other)) return true;
+  const letters = other.match(/\p{L}/gu) ?? [];
+  if (letters.length < 4) return false;
+  const joined = letters.join("");
+  if (hasSequentialAlphabetRun(joined)) return false;
+  let hasVowel = false;
+  let hasConsonant = false;
+  for (const letter of letters) {
+    if (filenameVowelPattern.test(letter)) hasVowel = true;
+    else hasConsonant = true;
+  }
+  return hasVowel && hasConsonant;
+}
+
+function hasReportPathEndpoints(slashEndpoint: string, otherEndpoint: string): boolean {
   if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
   const segments = stripTeXGroups(slashEndpoint).split("/");
   const hasDirectory = segments.some((segment) =>
     /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment),
   );
   const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
-  const other = stripTeXGroups(otherEndpoint.trim());
-  return hasDirectory && hasNumericId && /\p{L}/u.test(other) && !/^\p{L}$/u.test(other);
+  return hasDirectory && hasNumericId && hasReportFilenameStructure(otherEndpoint);
 }
 
 function hasReportPathShape(left: string, right: string): boolean {
-  return reportPathSlashEndpoint(left, right) || reportPathSlashEndpoint(right, left);
+  return hasReportPathEndpoints(left, right) || hasReportPathEndpoints(right, left);
 }
 
-function hasVersionedReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
-  if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
-  const segments = stripTeXGroups(slashEndpoint).split("/");
-  const directory = segments.find((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment));
-  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
-  const other = stripTeXGroups(otherEndpoint.trim());
-  if (!directory || !hasNumericId || !/\p{L}/u.test(other) || /^\p{L}$/u.test(other)) return false;
+function hasStandaloneReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
   return (
-    /\d/u.test(directory) ||
-    /[-_]/u.test(other) ||
-    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(other)
+    hasReportPathEndpoints(slashEndpoint, otherEndpoint) && hasReportWordlikeShape(otherEndpoint)
   );
 }
 
@@ -411,8 +420,8 @@ function hasClearPathShape(left: string, right: string): boolean {
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasVersionedReportEndpoint(left, right) ||
-    hasVersionedReportEndpoint(right, left)
+    hasStandaloneReportEndpoint(left, right) ||
+    hasStandaloneReportEndpoint(right, left)
   );
 }
 
@@ -421,33 +430,13 @@ function hasReportPathDestination(source: string): boolean {
   return endpoints !== undefined && hasReportPathShape(endpoints.left, endpoints.right);
 }
 
-function codePointCharacter(code: number): string | undefined {
-  if (code < 0 || code > 0x10ffff) return undefined;
-  try {
-    return String.fromCodePoint(code);
-  } catch {
-    return undefined;
-  }
-}
-
-function isProbeWhitespace(code: number): boolean {
-  if (code < 0) return true;
-  const character = codePointCharacter(code);
-  return character !== undefined && /\s/u.test(character);
-}
-
-function isProbeProseLetter(code: number): boolean {
-  if (code < 32) return false;
-  const character = codePointCharacter(code);
-  return character !== undefined && /\p{L}/u.test(character);
-}
-
 function proseContinuationProbe(): MarkdownTextConstruct {
   return {
     name: "proseContinuationProbe",
     tokenize(effects, ok, nok) {
       const probeEffects = effects as MathTokenizerEffects;
       const { closeData, consume } = createProbeDataConsumer(probeEffects, () => scan);
+      let pendingHighSurrogate: number | undefined;
       const success: TokenizerState = (code) => {
         closeData();
         return ok(code);
@@ -458,8 +447,21 @@ function proseContinuationProbe(): MarkdownTextConstruct {
       };
       function scan(code: TokenizerCode): TokenizerState | undefined {
         if (code === null) return failure(code);
-        if (isProbeWhitespace(code)) return consume(code);
-        if (isProbeProseLetter(code)) return success(code);
+        if (pendingHighSurrogate !== undefined) {
+          const high = pendingHighSurrogate;
+          pendingHighSurrogate = undefined;
+          if (!isLowSurrogate(code)) return failure(code);
+          const character = String.fromCharCode(high, code);
+          return isProbeProseCharacter(character) ? success(code) : failure(code);
+        }
+        if (isHighSurrogate(code)) {
+          pendingHighSurrogate = code;
+          return consume(code);
+        }
+        if (isLowSurrogate(code)) return failure(code);
+        if (isProbeWhitespace(code) || isProbeFormattingDelimiter(code)) return consume(code);
+        const character = codePointCharacter(code);
+        if (character !== undefined && isProbeProseCharacter(character)) return success(code);
         return failure(code);
       }
       return scan;
