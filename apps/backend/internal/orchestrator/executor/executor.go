@@ -1261,6 +1261,7 @@ type Executor struct {
 	workspaceCollaborationEnabled        bool
 	agentProjectContextPathResolver      AgentProjectContextPathResolver
 	agentProjectDelegationPolicyResolver AgentProjectDelegationPolicyResolver
+	reviewToolsEnabled                   bool
 
 	// coordinators resolves a coordinator conversation task to its
 	// coordinator and reports profile readiness, for the fail-closed
@@ -1600,6 +1601,13 @@ func (e *Executor) SetAttachmentReader(reader AttachmentReader) {
 // before any new agent session is launched.
 func (e *Executor) SetCanvasesEnabled(enabled bool) {
 	e.canvasesEnabled = enabled
+}
+
+// SetReviewToolsEnabled controls whether task MCP profiles receive the gated
+// task-review capability. The flag is applied during backend startup before
+// any new agent session is launched.
+func (e *Executor) SetReviewToolsEnabled(enabled bool) {
+	e.reviewToolsEnabled = enabled
 }
 
 // SetWorkspaceCollaborationEnabled controls whether task MCP profiles expose

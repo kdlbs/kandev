@@ -28,6 +28,9 @@ export const defaultFeatureFlags = {
   codexAppServer: false,
   acpV2: false,
   opencodePlugin: false,
+  reviewWriterExclusion: false,
+  reviewMcpTools: false,
+
   usageHistory: false,
 } as const;
 

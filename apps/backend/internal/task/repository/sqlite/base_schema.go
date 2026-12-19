@@ -60,6 +60,8 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		func() error { return r.runMigrations(ctx) },
 		r.initAgentProjectWorkerSchema,
 		r.initSessionNoticeSchema,
+
+		r.initReviewSourceApprovalSchema,
 		r.initWorkspaceCollaborationSchema,
 		r.hideBuiltinWorkflows,
 		r.healBuiltinWorkflowStepFlags,
