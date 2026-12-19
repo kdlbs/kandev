@@ -91,6 +91,8 @@ func (a *Adapter) beginPrompt(
 	}
 	a.mu.Lock()
 	a.turn = turn
+	a.state.unsolicitedRunning = false
+	a.state.unsolicitedActivity = false
 	a.mu.Unlock()
 	return turn, blocks, nil
 }

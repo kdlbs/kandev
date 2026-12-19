@@ -3884,5 +3884,14 @@
   "envPanelNoEnvironment": "Aucun environnement n’a encore été provisionné. Le prochain lancement utilisera les paramètres actuels.",
   "envPanelChatFreshnessNotice": "L’agent a besoin d’un nouvel environnement. Une reprise peut conserver les anciennes valeurs ; remplacer l’environnement peut supprimer le travail non validé.",
   "envPanelChatFreshnessUnverified": "L’agent peut avoir besoin d’un nouvel environnement. Le dernier avertissement n’a pas pu être vérifié. Remplacer l’environnement peut supprimer le travail non validé.",
-  "envPanelViewEnvironment": "Voir l’environnement"
+  "envPanelViewEnvironment": "Voir l’environnement",
+  "toolActionEdit": "Modifier",
+  "toolActionWrite": "Écrire",
+  "toolActionSearch": "Rechercher",
+  "toolSearchQuery": "Rechercher « {{query}} »",
+  "toolFindGlob": "Trouver {{glob}}",
+  "toolSearchIn": "dans",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "Détails indisponibles",
+  "toolFileOpen": "Ouvrir"
 }

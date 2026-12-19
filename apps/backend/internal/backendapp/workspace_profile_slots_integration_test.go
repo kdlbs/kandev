@@ -114,14 +114,14 @@ func (f *workspaceSlotRuntimeFixture) launch(t *testing.T, ctx context.Context, 
 	require.NoError(t, err)
 	task, err := f.h.taskRepo.GetTask(ctx, sessionRow.TaskID)
 	require.NoError(t, err)
-	launched, err := f.orchestrator.LaunchPreparedSession(ctx, task.ToAPI(), session, orchestratorexecutor.LaunchOptions{AgentProfileID: f.agentProfileID, ExecutorID: f.profile.ExecutorID, StartAgent: true})
+	// Direct fixture launches assert credential delivery at executor creation.
+	// Background dispatch tests own asynchronous process start and teardown.
+	launched, err := f.orchestrator.LaunchPreparedSession(ctx, task.ToAPI(), session, orchestratorexecutor.LaunchOptions{AgentProfileID: f.agentProfileID, ExecutorID: f.profile.ExecutorID, StartAgent: false})
 	if err != nil {
 		return nil, err
 	}
 	execution, ok := f.manager.GetExecution(launched.AgentExecutionID)
 	require.True(t, ok)
-	// Let startup finish before teardown closes the fixture event bus and database.
-	require.Eventually(t, execution.IsAgentctlReady, 5*time.Second, 10*time.Millisecond)
 	return execution, nil
 }
 
@@ -136,8 +136,9 @@ func TestWorkspaceProfileSlotsNativeBindingToChildAndHistoricalAdmission(t *test
 	uses, err := shared.SharedSecretUsesForTask(member, "shared-mcp-task")
 	require.NoError(t, err)
 	require.Empty(t, uses, "validation and binding writes cannot deliver values")
-	_, err = f.launch(t, member, "slot-runtime-session")
+	execution, err := f.launch(t, member, "slot-runtime-session")
 	require.NoError(t, err)
+	require.Eventually(t, execution.IsAgentctlReady, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, 1, f.backend.CreateCount(), "the child accepted the workspace-bound value during normal launch")
 	uses, err = shared.SharedSecretUsesForTask(member, "shared-mcp-task")
 	require.NoError(t, err)

@@ -1,0 +1,106 @@
+{
+  "status": "blocked",
+  "environment": {
+    "host_binary_sha256": "7c719f435fe2bcc567fa18d738a4b76f18d246c4adc190782decf5d198d20d9f",
+    "plugin_package_sha256": "fcf25196cf8673f5e13387b9b553a0e5ee7b34ac652c6079190846084cb9148d",
+    "embedded_linux_plugin_sha256": "bbcaf8c2691740530e076df97144062fe4ecbc2f6fbdcd2018d7a6b8755b7596",
+    "source_reader_sha256": "92e89048170c07f4efa5ce484b85e04a34a82e761b5fe6e1a1311b6272f908f4",
+    "tokscale_version": "4.23.0",
+    "pricing_mode": "offline-cache-only",
+    "collection_interval_minutes": 60
+  },
+  "corpus": {
+    "main_source_files": 184,
+    "invalid_source_files_excluded": 12,
+    "malformed_jsonl_records_excluded": 16,
+    "oversized_jsonl_records_excluded": 0,
+    "unrelated_files_excluded": 1,
+    "valid_target_files": 171,
+    "valid_target_bytes_before_synthetic_append": 1114468932,
+    "valid_target_bytes_during_run": 1114469127,
+    "large_valid_target_files": 1,
+    "largest_file_bytes_before_synthetic_append": 26584707,
+    "control_files": 3,
+    "control_bytes": 394147,
+    "control_invalid_source_files": 0,
+    "control_malformed_jsonl_records": 0
+  },
+  "fixture_integrity": {
+    "qa_home_root_mode": "0700",
+    "rollout_file_mode": "0400",
+    "rollout_files_have_single_link": true,
+    "moved_tree_content_verified": true,
+    "original_codex_home_modified": false,
+    "filename_uuid_matches_embedded_first_record_id": true,
+    "duplicate_transcript_ids_rejected_within_each_inventory": true,
+    "host_mapping": "One task-session metadata acp.session_id per selected source row.",
+    "eligible_target_map_matches_selected_id_set": true,
+    "parent_fork_rewrite": "The scale helper does not rewrite or assert parent/fork references. The retained target manifest has session_id and transcript_id mappings but no parent/fork fields; linkage in the copied transcript content remains unverified."
+  },
+  "pre_import_gate": {
+    "result": "passed",
+    "watched_files": 184,
+    "open_events": 0,
+    "access_events": 0,
+    "configure_open_events": 0,
+    "configure_access_events": 0,
+    "status_open_events": 0,
+    "status_access_events": 0,
+    "target_map_open_events": 0,
+    "target_map_access_events": 0,
+    "scale_checkpoint_present": false,
+    "scale_workspace_indexed": false,
+    "reconciliation_index_workspace_count": 1,
+    "control_checkpoint_present": true,
+    "control_checkpoint_status": "completed",
+    "control_daily_due": false,
+    "control_weekly_due": false,
+    "collector_checkpoint_present": true,
+    "collector_checkpoint_initialized": false
+  },
+  "import": {
+    "control_oracle_comparison": "passed",
+    "scale_targets_found": 171,
+    "scale_targets_imported": 171,
+    "scale_targets_missing": 0,
+    "scale_targets_skipped": 0,
+    "scale_targets_unverified": 0,
+    "scale_coverage_gaps": 0,
+    "cancel_resume_and_restart_checks": "passed"
+  },
+  "oracle_comparison": {
+    "result": "failed",
+    "first_mismatched_metric": "input_tokens",
+    "oracle_input_tokens": 156281991,
+    "canonical_input_tokens": 259615664,
+    "canonical_minus_oracle_input_tokens": 103333673,
+    "ui_usage_and_price_check": "not reached"
+  },
+  "source_reader_investigation": {
+    "selected_target_count": 171,
+    "high_level_tokscale_api_matches_filtered_cli": true,
+    "per_batch_reader_matches_cli": false,
+    "diagnosis": "Separate per-batch reader processes discard cross-file deduplication keys; a reader correction and installed rerun are pending.",
+    "duplicate_message_count": 37568,
+    "cross_file_key_groups": 3990,
+    "within_file_key_groups": 0,
+    "affected_files": 50,
+    "all_duplicate_groups_reference_unselected_parent": true,
+    "ordered_dedup_matches_cli": true
+  },
+  "acceptance": {
+    "resource_matrix": "incomplete",
+    "visible_usage_and_pricing": "unverified",
+    "criteria_passed": false,
+    "blocker": "Cross-file deduplication must be corrected and validated in the installed reader before totals or UI acceptance can pass."
+  },
+  "independent_synthetic_review": {
+    "two_independent_inputs": [
+      2402,
+      2402
+    ],
+    "fork_replay_cli_input": 1201,
+    "fork_replay_reader_input": 2402,
+    "fork_replay_split_input": 2402
+  }
+}

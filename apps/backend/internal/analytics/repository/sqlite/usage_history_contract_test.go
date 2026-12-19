@@ -231,8 +231,25 @@ func TestUsageHistoryContractSnapshotSurvivesAdditionDeletionAndResume(t *testin
 	newSnapshot, err := api.ListUsageCollectionTargets(context.Background(), "collector-a", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1"})
 	require.NoError(t, err)
 	require.Greater(t, newSnapshot.SnapshotUpperBound, first.SnapshotUpperBound)
-	_, err = api.ListUsageCollectionTargets(context.Background(), "collector-a", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1", SnapshotID: first.SnapshotID})
-	require.ErrorIs(t, err, ErrUsageNotVisible, "a newer same-source snapshot replaces the older retained snapshot")
+	retained, err := api.ListUsageCollectionTargets(context.Background(), "collector-a", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1", SnapshotID: first.SnapshotID, Limit: 1})
+	require.NoError(t, err, "a bounded replacement snapshot must not invalidate an in-flight older snapshot")
+	require.Equal(t, first.SnapshotUpperBound, retained.SnapshotUpperBound)
+	require.Equal(t, first.Targets[0].SubjectBinding, retained.Targets[0].SubjectBinding)
+	require.NotEqual(t, "session-0", *retained.Targets[0].SessionID, "the retained snapshot must exclude later additions")
+	_, err = api.ListUsageCollectionTargets(context.Background(), "other-collector", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1", SnapshotID: first.SnapshotID, Limit: 1})
+	require.ErrorIs(t, err, ErrUsageNotVisible)
+	oldest := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, err = repo.db.Exec(`UPDATE usage_collection_snapshots SET created_at = ? WHERE snapshot_id = ?`, oldest, first.SnapshotID)
+	require.NoError(t, err)
+	for range usageTargetSnapshotEphemeralRetention - 1 {
+		_, err := api.ListUsageCollectionTargets(context.Background(), "collector-a", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1"})
+		require.NoError(t, err)
+	}
+	var retainedSnapshots int
+	require.NoError(t, repo.db.Get(&retainedSnapshots, `SELECT COUNT(*) FROM usage_collection_snapshots WHERE source = 'plugin:collector-a' AND workspace_id = 'ws-1'`))
+	require.Equal(t, usageTargetSnapshotEphemeralRetention, retainedSnapshots)
+	_, err = api.ListUsageCollectionTargets(context.Background(), "collector-a", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1", SnapshotID: first.SnapshotID, Limit: 1})
+	require.ErrorIs(t, err, ErrUsageNotVisible, "the oldest ephemeral snapshot becomes stale after the retention boundary")
 	_, err = api.ListUsageCollectionTargets(context.Background(), "other-collector", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1", SnapshotID: newSnapshot.SnapshotID})
 	require.ErrorIs(t, err, ErrUsageNotVisible)
 }
@@ -311,6 +328,8 @@ func TestUsageHistoryContractScopeTransferAndErasureFailClosed(t *testing.T) {
 	require.NoError(t, err)
 	item := contractObservation(t, page.Targets[0].SubjectBinding, "owned-item", 1, "model", 3)
 	require.Equal(t, "accepted", reportContractObservation(t, api, "collector-a", item).Status)
+	var originalScope string
+	require.NoError(t, repo.db.Get(&originalScope, `SELECT scope_id FROM usage_observation_items WHERE source='plugin:collector-a' AND item_id='owned-item'`))
 	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "foreign", OrgID: "org-b"})
 	_, err = api.ListUsageCollectionTargets(ctx, "collector-a", pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1"})
 	require.ErrorIs(t, err, ErrUsageNotVisible)
@@ -319,6 +338,14 @@ func TestUsageHistoryContractScopeTransferAndErasureFailClosed(t *testing.T) {
 	item.Revision = 2
 	sealContractObservation(t, &item)
 	require.Equal(t, "rejected", reportContractObservation(t, api, "collector-a", item).Status)
+	var transferredScopes int
+	require.NoError(t, repo.db.Get(&transferredScopes, `SELECT COUNT(*) FROM usage_scopes WHERE workspace_id='ws-1' AND organization_id='org-b'`))
+	require.Zero(t, transferredScopes, "a rejected stale binding must not create a retained scope for the new organization")
+	var storedScope string
+	var storedRevision int64
+	require.NoError(t, repo.db.QueryRowx(`SELECT scope_id, revision FROM usage_observation_items WHERE source='plugin:collector-a' AND item_id='owned-item'`).Scan(&storedScope, &storedRevision))
+	require.Equal(t, originalScope, storedScope)
+	require.EqualValues(t, 1, storedRevision)
 	require.NoError(t, repo.EraseOrganizationUsage(context.Background(), "org-a"))
 	for _, table := range []string{"usage_collection_bindings", "usage_collection_grants", "usage_collection_snapshots", "usage_observation_items", "usage_observation_sets"} {
 		var count int

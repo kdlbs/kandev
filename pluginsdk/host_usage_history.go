@@ -17,7 +17,7 @@ func (h *grpcHostClient) UsageHistory() UsageHistoryReader {
 }
 
 func (r grpcUsageHistoryReader) ListTargets(ctx context.Context, query UsageCollectionTargetQueryV1) (UsageCollectionTargetPageV1, error) {
-	if err := validateUsageCurrentTargetQuery(query); err != nil {
+	if err := validateUsageCollectionTargetQuery(query); err != nil {
 		return UsageCollectionTargetPageV1{}, err
 	}
 	response, err := r.client.ListUsageCollectionTargetsV1(ctx, query.toProto())
@@ -41,7 +41,11 @@ func (s *grpcHostServer) ListUsageCollectionTargetsV1(ctx context.Context, reque
 	if !ok {
 		return nil, status.Error(codes.Unimplemented, "retained usage collection is not supported")
 	}
-	page, err := reader.ListTargets(ctx, usageCollectionTargetQueryV1FromProto(request))
+	query := usageCollectionTargetQueryV1FromProto(request)
+	if err := validateUsageCollectionTargetQuery(query); err != nil {
+		return nil, err
+	}
+	page, err := reader.ListTargets(ctx, query)
 	if err != nil {
 		return nil, err
 	}

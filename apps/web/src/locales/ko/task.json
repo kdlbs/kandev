@@ -3737,5 +3737,14 @@
   "envPanelNoEnvironment": "이 세션에는 아직 환경이 없습니다. 다음 실행에서는 현재 설정을 사용합니다.",
   "envPanelChatFreshnessNotice": "에이전트에 새 환경이 필요합니다. 다시 시작하면 이전 값이 유지될 수 있으며, 환경을 교체하면 커밋하지 않은 작업이 사라질 수 있습니다.",
   "envPanelChatFreshnessUnverified": "에이전트에 새 환경이 필요할 수 있습니다. 이전 경고를 확인하지 못했습니다. 환경을 교체하면 커밋하지 않은 작업이 사라질 수 있습니다.",
-  "envPanelViewEnvironment": "환경 보기"
+  "envPanelViewEnvironment": "환경 보기",
+  "toolActionEdit": "편집",
+  "toolActionWrite": "작성",
+  "toolActionSearch": "검색",
+  "toolSearchQuery": "\"{{query}}\" 검색",
+  "toolFindGlob": "{{glob}} 찾기",
+  "toolSearchIn": "에서",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "세부 정보를 사용할 수 없음",
+  "toolFileOpen": "열기"
 }

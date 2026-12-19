@@ -113,6 +113,10 @@ export function settingsWithDockerAcknowledgement(
 }
 
 type Reload = (sections?: StorageSection[]) => Promise<void>;
+
+function normalizeResourceSelection(resources: string[]): string[] {
+  return Array.from(new Set(resources.map((resource) => resource.trim()).filter(Boolean)));
+}
 type SetStorageError = Dispatch<SetStateAction<string | null>>;
 const TERMINAL_REFRESH_RETRY_MS = 1000;
 const TERMINAL_REFRESH_MAX_RETRY_MS = 8000;
@@ -265,16 +269,18 @@ function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResp
   }, [clearBusy, perform, reload, toast]);
 
   const runNow = useCallback(
-    async (resources?: string[]) => {
+    async (resources: string[]) => {
+      const selected = normalizeResourceSelection(resources);
+      if (selected.length === 0) return;
       setCleanupJobId(null);
       clearBusy();
       return perform("run", async () => {
         try {
-          const accepted = await runStorageMaintenance(resources);
+          const accepted = await runStorageMaintenance(selected);
           setCleanupJobId(accepted.job_id);
           toast({ title: t("system:storageToastMaintenanceStarted"), variant: "success" });
         } catch (error) {
-          const nextBusy = busyStateFromError(error, resources);
+          const nextBusy = busyStateFromError(error, selected);
           if (nextBusy) {
             setBusy(nextBusy);
             return;
@@ -287,7 +293,8 @@ function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResp
   );
   const runAnyway = useCallback(async () => {
     if (!busy?.forceAvailable) return;
-    const resources = busy.resourceSelection;
+    const resources = normalizeResourceSelection(busy.resourceSelection ?? []);
+    if (resources.length === 0) return;
     clearBusy();
     setCleanupJobId(null);
     return perform("run", async () => {
@@ -329,6 +336,7 @@ function useStorageActions(reload: Reload, setPolicy: (policy: StoragePolicyResp
     runNow,
     runAnyway,
     busy,
+    clearBusy,
     adopt,
     restore,
     permanentlyDelete,
@@ -555,5 +563,13 @@ export function useStorageMaintenance(active = true) {
     overview: storage.overview,
     active,
   });
-  return { ...storage, disk: currentDisk, ...actions, loading, sectionErrors, reload };
+  return {
+    ...storage,
+    disk: currentDisk,
+    ...actions,
+    clearBusy: actions.clearBusy,
+    loading,
+    sectionErrors,
+    reload,
+  };
 }

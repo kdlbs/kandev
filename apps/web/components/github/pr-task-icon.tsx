@@ -81,8 +81,8 @@ export function getPRAggregateStatusColor(state: string | null | undefined): str
   return getChangeRequestAggregateStatusColor(state);
 }
 
-function getPRLifecycleAccessibleLabel(
-  pr: TaskPR,
+export function getPRLifecycleAccessibleLabel(
+  pr: Partial<Pick<TaskPR, "state" | "is_draft" | "mergeable_state">>,
   t: ReturnType<typeof useTranslation>["t"],
 ): string | null {
   if (pr.state === "merged") return t("github:merged");

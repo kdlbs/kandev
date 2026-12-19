@@ -3737,5 +3737,14 @@
   "envPanelNoEnvironment": "No environment has been provisioned. The next launch will use current settings.",
   "envPanelChatFreshnessNotice": "The agent needs a fresh environment. Resuming it can retain old values; replacing the environment may discard uncommitted work.",
   "envPanelChatFreshnessUnverified": "The agent may need a fresh environment. The last warning could not be verified. Replacing the environment may discard uncommitted work.",
-  "envPanelViewEnvironment": "View environment"
+  "envPanelViewEnvironment": "View environment",
+  "toolActionEdit": "Edit",
+  "toolActionWrite": "Write",
+  "toolActionSearch": "Search",
+  "toolSearchQuery": "Search \"{{query}}\"",
+  "toolFindGlob": "Find {{glob}}",
+  "toolSearchIn": "in",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "Details unavailable",
+  "toolFileOpen": "Open"
 }

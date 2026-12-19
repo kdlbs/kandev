@@ -20,11 +20,13 @@ class ChangedGoLintTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
         self.calls = self.repo / "lint-calls.jsonl"
+        self.go_call_log = self.repo / "go-calls.jsonl"
         self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.env.pop("SKIP", None)
         for key in ("GOMEMLIMIT", "GOMAXPROCS", "GOFLAGS"):
             self.env.pop(key, None)
         self.env["GO_LINT_TEST_CALLS"] = str(self.calls)
+        self.env["GO_LINT_TEST_GO_CALLS"] = str(self.go_call_log)
         self.env["PATH"] = f"{self.repo / 'bin'}{os.pathsep}{self.env['PATH']}"
         self.write(
             "bin/golangci-lint",
@@ -39,6 +41,26 @@ class ChangedGoLintTest(unittest.TestCase):
                         "env": {key: os.environ.get(key) for key in
                             ("GOMEMLIMIT", "GOMAXPROCS", "GOFLAGS")}}) + "\\n")
                 sys.exit(int(os.environ.get("GO_LINT_TEST_EXIT", "0")))
+                """),
+        ).chmod(0o755)
+        self.write(
+            "bin/go",
+            textwrap.dedent("""\
+                #!/usr/bin/env python3
+                import json
+                import os
+                import sys
+
+                with open(os.environ["GO_LINT_TEST_GO_CALLS"], "a") as calls:
+                    calls.write(json.dumps({"cwd": os.getcwd(), "args": sys.argv[1:]}) + "\\n")
+                exit_code = int(os.environ.get("GO_LINT_TEST_GO_EXIT", "0"))
+                if exit_code != 0:
+                    sys.stderr.write("go: unreadable Go configuration\\n")
+                    sys.exit(exit_code)
+                if sys.argv[1:] != ["env", "GOFLAGS"]:
+                    sys.stderr.write("unexpected go invocation: %r\\n" % (sys.argv[1:],))
+                    sys.exit(2)
+                sys.stdout.write(os.environ.get("GO_LINT_TEST_GOENV_FLAGS", "") + "\\n")
                 """),
         ).chmod(0o755)
         shutil.copy2(ROOT / ".pre-commit-config.yaml", self.repo)
@@ -81,6 +103,66 @@ class ChangedGoLintTest(unittest.TestCase):
         if not self.calls.exists():
             return []
         return [json.loads(line) for line in self.calls.read_text().splitlines()]
+
+    def go_calls(self):
+        if not self.go_call_log.exists():
+            return []
+        return [json.loads(line) for line in self.go_call_log.read_text().splitlines()]
+
+    def test_effective_flags(self):
+        marker = self.repo / "must-not-run"
+        wrapper = str(self.repo / "tool wrapper with spaces")
+        go_env_flags = (
+            f"-toolexec='{wrapper}' -tags='a b' -trimpath=false "
+            f"$(touch {marker}) `touch {marker}`"
+        )
+        self.env.update({
+            "GOMAXPROCS": "3",
+            "GO_LINT_TEST_GOENV_FLAGS": go_env_flags,
+        })
+
+        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.go_calls(), [{
+            "cwd": str(self.repo / "apps/backend"),
+            "args": ["env", "GOFLAGS"],
+        }])
+        call, = self.lint_calls()
+        self.assertEqual(call["env"]["GOFLAGS"], f"{go_env_flags} -p=3")
+        self.assertEqual(call["env"]["GOFLAGS"].count("-toolexec="), 1)
+        self.assertEqual(call["env"]["GOFLAGS"].count("-trimpath=false"), 1)
+        self.assertFalse(marker.exists(), "flag contents were executed")
+
+        self.env.pop("GOMAXPROCS")
+        self.env["GOFLAGS"] = "-tags=fts5"
+        self.env["GO_LINT_TEST_GOENV_FLAGS"] = "-tags=from-env -trimpath=false"
+        self.calls.unlink(missing_ok=True)
+        self.go_call_log.unlink(missing_ok=True)
+
+        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.go_calls(), [])
+        call, = self.lint_calls()
+        self.assertEqual(call["env"]["GOFLAGS"], "-tags=fts5 -trimpath -p=2")
+
+        self.env["GOFLAGS"] = ""
+        self.calls.unlink(missing_ok=True)
+        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.go_calls(), [])
+        call, = self.lint_calls()
+        self.assertEqual(call["env"]["GOFLAGS"], "-trimpath -p=2")
+
+    def test_unreadable_go_configuration_fails_visibly(self):
+        self.env["GO_LINT_TEST_GO_EXIT"] = "5"
+
+        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GOFLAGS", result.stdout + result.stderr)
+        self.assertEqual(self.lint_calls(), [])
 
     def test_lints_each_staged_package_once(self):
         for filename in ("one.go", "two_test.go"):
@@ -141,7 +223,7 @@ class ChangedGoLintTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         call, = self.lint_calls()
-        self.assertEqual(call["env"]["GOFLAGS"], "-tags=fts5 -p=2")
+        self.assertEqual(call["env"]["GOFLAGS"], "-tags=fts5 -trimpath -p=2")
 
     def test_preserves_explicit_trimpath_override(self):
         for flags in (

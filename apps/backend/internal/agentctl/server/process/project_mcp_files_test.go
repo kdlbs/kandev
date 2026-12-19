@@ -117,23 +117,66 @@ func TestProjectMCPFilesOwnerPreservesUserFile(t *testing.T) {
 	require.Contains(t, string(content), "user-tool", "a user-owned file survives cleanup")
 }
 
-func TestProjectMCPFilesOwnerMapsOwnershipConflict(t *testing.T) {
+func TestProjectMCPFilesOwnerRejectsUserModifiedSuccessor(t *testing.T) {
 	manager, workspace := newProjectMCPFilesTestManager(t)
 	path := filepath.Join(workspace, ".pi", "mcp.json")
-	content, err := json.Marshal(map[string]any{
-		"mcpServers": map[string]any{"kandev": map[string]any{"url": "http://other.example/mcp"}},
-	})
-	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	require.NoError(t, os.WriteFile(path, content, 0o600))
-	require.NoError(t, passthroughconfig.Prepare(context.Background(), workspace, filepath.Join(workspace, ".kandev", "private"),
-		"other-execution:session:project", []passthroughconfig.File{{Path: path, Content: content, MergeKey: "mcpServers"}}))
-
 	file := projectMCPTestFile(t, workspace, "http://127.0.0.1:43210/mcp")
-	_, err = manager.ProjectMCPFiles().Prepare(context.Background(), types.ProjectMCPPrepareRequest{
+	_, err := manager.ProjectMCPFiles().Prepare(context.Background(), types.ProjectMCPPrepareRequest{
 		Version: types.ProjectMCPFilesVersion, Generation: 1, Files: []passthroughconfig.File{file},
 	})
+	require.NoError(t, err)
+
+	modified := []byte(`{"mcpServers":{"kandev":{"url":"http://user.example/mcp"}}}`)
+	require.NoError(t, os.WriteFile(path, modified, 0o600))
+
+	successor := NewManager(&config.InstanceConfig{
+		InstanceID: "instance-2",
+		SessionID:  "session-2",
+		Port:       43211,
+		WorkDir:    workspace,
+	}, newTestLogger(t))
+	t.Cleanup(func() { successor.lifetimeCancel() })
+	_, err = successor.ProjectMCPFiles().Prepare(context.Background(), types.ProjectMCPPrepareRequest{
+		Version: types.ProjectMCPFilesVersion, Generation: 1,
+		Files: []passthroughconfig.File{projectMCPTestFile(t, workspace, "http://127.0.0.1:43211/mcp")},
+	})
 	require.ErrorIs(t, err, ErrProjectMCPConflict)
+	actual, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, modified, actual)
+}
+
+func TestProjectMCPFilesOwnerSuccessorAdvancesPredecessor(t *testing.T) {
+	manager, workspace := newProjectMCPFilesTestManager(t)
+	path := filepath.Join(workspace, ".pi", "mcp.json")
+	first := projectMCPTestFile(t, workspace, "http://127.0.0.1:43210/mcp")
+	_, err := manager.ProjectMCPFiles().Prepare(context.Background(), types.ProjectMCPPrepareRequest{
+		Version: types.ProjectMCPFilesVersion, Generation: 1, Files: []passthroughconfig.File{first},
+	})
+	require.NoError(t, err)
+
+	successor := NewManager(&config.InstanceConfig{
+		InstanceID: "instance-2",
+		SessionID:  "session-2",
+		Port:       43211,
+		WorkDir:    workspace,
+	}, newTestLogger(t))
+	t.Cleanup(func() { successor.lifetimeCancel() })
+	response, err := successor.ProjectMCPFiles().Prepare(context.Background(), types.ProjectMCPPrepareRequest{
+		Version: types.ProjectMCPFilesVersion, Generation: 1,
+		Files: []passthroughconfig.File{projectMCPTestFile(t, workspace, "http://127.0.0.1:43211/mcp")},
+	})
+	require.NoError(t, err)
+	require.Equal(t, uint64(1), response.Generation)
+	actual, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(actual), "http://127.0.0.1:43211/mcp")
+
+	require.NoError(t, manager.ProjectMCPFiles().Cleanup(context.Background()))
+	require.FileExists(t, path, "the predecessor cleanup must retain the successor file")
+
+	require.NoError(t, successor.ProjectMCPFiles().Cleanup(context.Background()))
+	require.NoFileExists(t, path)
 }
 
 func TestProjectMCPFilesOwnerVerifiesReadBackEntries(t *testing.T) {
