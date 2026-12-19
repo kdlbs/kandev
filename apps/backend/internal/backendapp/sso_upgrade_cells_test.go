@@ -307,6 +307,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	postCommitCfg.Database = postCommitTarget.cfg.Database
 	postCommitCfg.Features.Auth = cell.Mode.Auth
 	postCommitCfg.Features.MultiTenancy = cell.Mode.MultiTenancy
+	postCommitCfg.Features.UsageHistory = cell.Mode.UsageHistory
 	postCommitCfg.Auth.SessionTTLHours = 720
 	_, _, postCommitCleanups, err := provideRepositories(ctx, postCommitCfg, newTestLogger(), h.candidate.Revision)
 	require.NoError(t, err)
