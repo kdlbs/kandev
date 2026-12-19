@@ -24,7 +24,18 @@ export function recoveryChoiceKinds({
   if (managedCloneRelocation) return ["relocate_and_resume"] as const;
   if (authenticationRequired)
     return authenticationRecoveryActionKinds(model, supplied, nativeIdentity, allowFreshStart);
-  return recoveryActionKinds(model, supplied, managedCloneRelocation, allowFreshStart);
+  const firstStartRetry =
+    model.error?.phase === "bootstrap" &&
+    nativeIdentity === false &&
+    model.metadata?.has_resume_token === false &&
+    supplied?.length === 1 &&
+    supplied[0] === "fresh_start";
+  return recoveryActionKinds(
+    model,
+    supplied,
+    managedCloneRelocation,
+    allowFreshStart || firstStartRetry,
+  );
 }
 
 function authenticationRecoveryActionKinds(

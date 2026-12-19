@@ -37,6 +37,16 @@ describe("recovery snapshots", () => {
       recovery_summary: normalizeRecoverySummary(current),
     };
     expect(hasRemoteRecovery(session)).toBe(true);
+    const failed = {
+      ...session,
+      state: "FAILED" as const,
+      metadata: { agent_start_attempt_id: "current" },
+      recovery_summary: normalizeRecoverySummary({ ...current, launch_attempt_id: "previous" }),
+    };
+    expect(hasRemoteRecovery(failed)).toBe(false);
+    expect(hasRemoteRecovery({ ...failed, metadata: { agent_start_attempt_id: "previous" } })).toBe(
+      true,
+    );
     expect(hasRemoteRecovery({ ...session, task_id: taskId("other") })).toBe(false);
     expect(hasRemoteRecovery({ ...session, id: sessionId("other") })).toBe(false);
     expect(hasRemoteRecovery({ ...session, execution_runtime: "standalone" })).toBe(false);

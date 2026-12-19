@@ -22,7 +22,11 @@ const SESSION_ID = "session-1";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ system: { metrics: null }, connection: { status: "connected" } }),
+    selector({
+      taskSessions: { items: {} },
+      system: { metrics: null },
+      connection: { status: "connected" },
+    }),
 }));
 
 vi.mock("@/hooks/domains/session/use-session-recovery-actions", () => ({

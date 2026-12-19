@@ -261,7 +261,10 @@ export function summaryForSession(session: TaskSession): RecoverySummary | null 
 
 export function hasRemoteRecovery(session: TaskSession | undefined) {
   if (!session) return false;
-  return session.execution_runtime
-    ? isRemoteExecutionRuntime(session.execution_runtime)
-    : summaryForSession(session) !== null;
+  if (session.execution_runtime) return isRemoteExecutionRuntime(session.execution_runtime);
+  const summary = summaryForSession(session);
+  if (!summary) return false;
+  const attempt = readNonEmptyString(session.metadata?.agent_start_attempt_id);
+  if (attempt) return summary.launch_attempt_id === attempt;
+  return !summary.launch_attempt_id || (session.state !== "CREATED" && session.state !== "FAILED");
 }
