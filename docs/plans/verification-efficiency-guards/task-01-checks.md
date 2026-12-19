@@ -50,6 +50,10 @@ No product UI changes or hosted provider writes are required.
     "apps/web/e2e/README.md",
     "apps/web/e2e/global-setup.test.ts",
     "apps/web/e2e/global-setup.ts",
+    "apps/web/e2e/helpers/animations.ts",
+    "apps/web/e2e/helpers/mobile-task-views.ts",
+    "apps/web/e2e/tests/task/mobile-task-navigation-responsiveness.spec.ts",
+    "apps/web/e2e/tests/task/task-navigation-helpers.ts",
     "apps/web/e2e/scripts/host-build.py",
     "apps/web/e2e/scripts/resource-guard.sh",
     "apps/web/e2e/scripts/resource-guard.test.ts",
@@ -86,6 +90,9 @@ No product UI changes or hosted provider writes are required.
 }
 ```
 
+For the focused CI reproduction below, use existing compatible host artifacts
+only when product inputs are unchanged. Otherwise build with the managed runner.
+
 ## Verification
 
 ```bash
@@ -100,6 +107,7 @@ python3 .github/scripts/lint-harness-files.py --all
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/task/mobile-task-navigation-responsiveness.spec.ts --workers=1 --repeat-each=3)
 ```
 
 ## Verification history
@@ -142,6 +150,23 @@ The first integrated receipt below predates the review corrections.
     "sha256": {
       "docs/plans/verification-efficiency-guards/evidence/review-checks.txt": "4525bf2fcda26b6be6cc9411ea440823bb9382ae31dcb0ade9064b656c188925",
       "docs/plans/verification-efficiency-guards/evidence/strict-deadline.txt": "f5d53f7c571210c163505492eb5b8e3ba95813f75fbc4d5fb1626f3d282cbb9f"
+    }
+  },
+  {
+    "id": "checks",
+    "attempt": 3,
+    "verdict": "pass",
+    "revision": "a6fc454344188e9dd0d79f0542da49271a9bff0d",
+    "digest": "f7bc8a6af91b75622e0c88ff942c48412bc965104f941b29c74b5c663fb8e3c7",
+    "observed": "Mobile navigation passed three times with the drawer animation wait. Reused the prior results for unchanged tooling.",
+    "resolution": "Wait for the moving drawer before tapping a task view. Preserve real touch interaction and the hidden-sheet assertion.",
+    "evidence": [
+      "docs/plans/verification-efficiency-guards/evidence/mobile-navigation.txt",
+      "docs/plans/verification-efficiency-guards/evidence/review-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-efficiency-guards/evidence/mobile-navigation.txt": "34d4ef2850e722466394d73ae3276cfc49acc26f90fe7428e42c7bb5bf8fa5a5",
+      "docs/plans/verification-efficiency-guards/evidence/review-checks.txt": "4525bf2fcda26b6be6cc9411ea440823bb9382ae31dcb0ade9064b656c188925"
     }
   }
 ]
