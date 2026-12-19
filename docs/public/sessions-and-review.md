@@ -785,8 +785,15 @@ $$
 ```
 
 A standalone display can also use one line, such as `$$a^2 + b^2 = c^2$$`.
-Escape a dollar sign when you need literal currency text, such as `\$100`.
-Text such as `$100 and $200` remains plain text.
+Currency amounts keep their Markdown formatting, including when a formula
+follows in the same paragraph:
+
+```markdown
+That leaves **$123.45**, or about **$67/day**. Formula: $E = mc^2$.
+```
+
+Escape a dollar sign with a backslash when you need to force it to stay literal,
+such as `\$100`. Text such as `$100 and $200` also remains plain text.
 
 Formulas use the existing chat or file-preview reading area. Wide display
 formulas scroll inside their own region on a phone, so the page keeps its
@@ -1014,7 +1021,6 @@ user-facing entry. Repository maintainers can enable the pane by committing
 `.github/pr-changelog` with the value `1` to the default branch. In Kandev's
 repository, the trusted PR check validates entries when the marker is present
 in the PR's base commit. Other repositories must configure their own PR check.
-
 
 ### GitHub PR automation
 
