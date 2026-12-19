@@ -4,6 +4,10 @@ import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Command, CommandEmpty, CommandInput, CommandList } from "@kandev/ui/command";
+import { Popover, PopoverAnchor } from "@kandev/ui/popover";
+import { usePaletteTaskActions } from "@/hooks/use-palette-task-actions";
+import { PaletteTaskHost } from "./palette-task-host";
+import { PaletteTaskContext } from "./command-panel-results";
 import { CommandPanelDialog } from "./command-panel-dialog";
 import { Kbd, KbdGroup } from "@kandev/ui/kbd";
 import type { CommandPanelMode, CommandItem as CommandItemType } from "@/lib/commands/types";
@@ -80,7 +84,13 @@ function getModeLabel(t: TFunction, mode: CommandPanelMode, inputCommand: Comman
   return null;
 }
 
-function CommandPanelFooter({ mode }: { mode: CommandPanelMode }) {
+function CommandPanelFooter({
+  mode,
+  actions,
+}: {
+  mode: CommandPanelMode;
+  actions: ReturnType<typeof usePaletteTaskActions>;
+}) {
   const { t } = useTranslation();
   const isScopeMode = isCommandPanelScopeMode(mode);
   return (
@@ -113,11 +123,27 @@ function CommandPanelFooter({ mode }: { mode: CommandPanelMode }) {
         <Kbd>esc</Kbd>
         <span>{t(mode === MODE_COMMAND_CHILDREN ? "common:back" : "common:close")}</span>
       </KbdGroup>
+      {actions.selected && (
+        <PopoverAnchor asChild>
+          <button
+            type="button"
+            className="ml-auto flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground hover:bg-muted focus-visible:ring-2 [@media(pointer:coarse)]:min-h-11"
+            data-testid="palette-task-actions-trigger"
+            aria-haspopup="dialog"
+            aria-expanded={actions.active}
+            onClick={() => actions.selected && actions.show?.(actions.selected)}
+          >
+            {t("common:commandGroupActions")}
+            {actions.hint && <Kbd>{actions.hint}</Kbd>}
+          </button>
+        </PopoverAnchor>
+      )}
     </div>
   );
 }
 
 export type CommandPanelViewProps = {
+  modeRequestVersion?: number;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -312,6 +338,8 @@ export function CommandPanelView(props: CommandPanelViewProps) {
     workspaceSearchAvailable,
     onScopeChange,
   } = props;
+  const actions = usePaletteTaskActions(props);
+  const { target } = actions;
   const workspaceModeUnavailable =
     !workspaceSearchAvailable && (mode === MODE_SEARCH_FILES || mode === MODE_SEARCH_CONTENT);
   const renderedProps = workspaceModeUnavailable ? { ...props, mode: MODE_COMMANDS } : props;
@@ -326,44 +354,71 @@ export function CommandPanelView(props: CommandPanelViewProps) {
   };
 
   return (
-    <CommandPanelDialog
-      open={open}
-      onOpenChange={handleOpenChange}
-      contentProps={{ onEscapeKeyDown: props.onEscapeKeyDown }}
-      overlayClassName="supports-backdrop-filter:backdrop-blur-none!"
+    <Popover
+      modal
+      open={actions.active}
+      onOpenChange={(next) => {
+        if (!next) actions.close();
+      }}
     >
-      <Command
-        // Mode changes replace whole group trees. Filtering before render avoids
-        // cmdk's deferred sorter retaining a group after that group unmounts.
-        shouldFilter={false}
-        loop
-        // cmdk's built-in vim bindings intercept Ctrl/Cmd+K, +P, +J, +N as
-        // list-navigation shortcuts and call `event.preventDefault()` on the
-        // React (bubble) dispatch, which runs before this event reaches our
-        // `window`-level `useKeyboardShortcut` listeners. That collided with
-        // the app's own COMMAND_PANEL-open (Ctrl/Cmd+K) and COMMAND_PANEL
-        // (Ctrl/Cmd+P) shortcuts: once `useKeyboardShortcut` started bailing
-        // on `event.defaultPrevented` (see that hook's core-vs-plugin
-        // precedence guard), cmdk's vim-binding preventDefault silently
-        // suppressed the panel's own close/reopen toggle. Disable vim
-        // bindings here so this palette's Ctrl/Cmd+K and +P always reach the
-        // app-level toggle instead of cmdk's internal navigation.
-        vimBindings={false}
-        value={selectedValue}
-        onValueChange={setSelectedValue}
+      <CommandPanelDialog
+        open={open}
+        onOpenChange={handleOpenChange}
+        contentProps={{ onEscapeKeyDown: props.onEscapeKeyDown }}
+        overlayClassName="supports-backdrop-filter:backdrop-blur-none!"
       >
-        <CommandPanelInputHeader {...renderedProps} />
-        {mode === MODE_COMMAND_CHILDREN && props.inputCommand?.context && (
-          <div className="truncate border-b px-3 py-1 text-xs text-muted-foreground">
-            {props.inputCommand.context}
-          </div>
-        )}
-        <CommandPanelResultList {...renderedProps} />
-        {(mode === MODE_COMMANDS || mode === MODE_SEARCH_TASKS) && (
-          <ConversationSearchStatus state={props.conversationState} />
-        )}
-        <CommandPanelFooter mode={renderedProps.mode} />
-      </Command>
-    </CommandPanelDialog>
+        <Command
+          ref={actions.root}
+          onKeyDownCapture={actions.shortcut}
+          data-palette-actions-scope={actions.selected ? true : undefined}
+          // Mode changes replace whole group trees. Filtering before render avoids
+          // cmdk's deferred sorter retaining a group after that group unmounts.
+          shouldFilter={false}
+          loop
+          // cmdk's built-in vim bindings intercept Ctrl/Cmd+K, +P, +J, +N as
+          // list-navigation shortcuts and call `event.preventDefault()` on the
+          // React (bubble) dispatch, which runs before this event reaches our
+          // `window`-level `useKeyboardShortcut` listeners. That collided with
+          // the app's own COMMAND_PANEL-open (Ctrl/Cmd+K) and COMMAND_PANEL
+          // (Ctrl/Cmd+P) shortcuts: once `useKeyboardShortcut` started bailing
+          // on `event.defaultPrevented` (see that hook's core-vs-plugin
+          // precedence guard), cmdk's vim-binding preventDefault silently
+          // suppressed the panel's own close/reopen toggle. Disable vim
+          // bindings here so this palette's Ctrl/Cmd+K and +P always reach the
+          // app-level toggle instead of cmdk's internal navigation.
+          vimBindings={false}
+          value={selectedValue}
+          onValueChange={actions.active ? undefined : setSelectedValue}
+        >
+          <CommandPanelInputHeader {...renderedProps} />
+          {mode === MODE_COMMAND_CHILDREN && props.inputCommand?.context && (
+            <div className="truncate border-b px-3 py-1 text-xs text-muted-foreground">
+              {props.inputCommand.context}
+            </div>
+          )}
+          <PaletteTaskContext.Provider value={actions.show}>
+            <CommandPanelResultList {...renderedProps} />
+          </PaletteTaskContext.Provider>
+          {(mode === MODE_COMMANDS || mode === MODE_SEARCH_TASKS) && (
+            <ConversationSearchStatus state={props.conversationState} />
+          )}
+          <CommandPanelFooter actions={actions} mode={renderedProps.mode} />
+        </Command>
+      </CommandPanelDialog>
+      {target && (
+        <PaletteTaskHost
+          key={target.task.id}
+          taskId={target.task.id}
+          title={target.task.title}
+          workspaceId={target.workspaceId}
+          active={actions.active}
+          shortcut={actions.shortcut}
+          close={actions.close}
+          restore={actions.restore}
+          dispatch={actions.dispatch}
+          openTask={() => props.handleTaskSelect(target.task)}
+        />
+      )}
+    </Popover>
   );
 }

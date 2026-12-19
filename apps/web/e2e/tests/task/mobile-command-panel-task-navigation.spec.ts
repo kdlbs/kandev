@@ -36,6 +36,11 @@ test.describe("mobile: command panel task navigation", () => {
       .getByRole("option")
       .filter({ hasText: "Mobile command destination task" });
     await expect(option).toBeVisible({ timeout: 10_000 });
+    await expect(testPage.getByTestId("palette-task-actions-trigger")).toHaveCount(0);
+    await testPage.screenshot({
+      path: test.info().outputPath("phone-results.png"),
+      animations: "disabled",
+    });
     await option.click();
 
     await expect(testPage).toHaveURL(new RegExp(`/t/${destination.task_id}$`));
@@ -48,4 +53,36 @@ test.describe("mobile: command panel task navigation", () => {
     await expect(testPage.getByTestId("app-sidebar-layout")).toBeHidden();
     await assertNoDocumentHorizontalOverflow(testPage);
   });
+});
+
+// @covers AC-TASKS-PALETTE-ACTIONS-001.8
+test("keeps actions reachable on a desktop layout with a coarse pointer", async ({
+  testPage: page,
+  apiClient,
+  seedData,
+}) => {
+  await apiClient.seedTask(seedData.workspaceId, "Coarse pointer task", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await page.goto("/");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Coarse pointer task");
+  await page.keyboard.press("Tab");
+  const trigger = page.getByTestId("palette-task-actions-trigger");
+  await trigger.tap();
+  const menu = page.getByTestId("palette-task-actions");
+  const priority = menu.getByRole("option", { name: "Priority" });
+  await expect(priority).toBeVisible();
+  for (const control of [trigger, priority])
+    expect(Math.round((await control.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  await page.screenshot({
+    path: test.info().outputPath("coarse.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+  await priority.tap();
+  await expect(menu.getByText("High", { exact: true })).toBeVisible();
 });

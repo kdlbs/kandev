@@ -810,6 +810,8 @@
   "integrationShortcuts": "연동",
   "shortcutOpenIntegration": "{{integration}} 열기",
   "shortcutBottomTerminal": "하단 터미널 전환",
+  "shortcutPaletteTaskActions": "명령 팔레트의 작업 동작",
+  "shortcutPaletteInvalid": "Ctrl, Command 또는 Alt와 메뉴를 제어하지 않는 키를 함께 사용하세요.",
   "shortcutCommandPanel": "명령 패널",
   "shortcutCommandPanelAlt": "명령 패널 (Alt)",
   "shortcutFileSearch": "파일 검색",

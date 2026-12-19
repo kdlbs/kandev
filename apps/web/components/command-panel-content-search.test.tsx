@@ -92,6 +92,7 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
       userSettings: { keyboardShortcuts: {} },
+      workspaces: { activeId: null },
       taskSessions: { items: {} },
       kanban: { tasks: [] },
       repositories: { itemsByWorkspaceId: {} },

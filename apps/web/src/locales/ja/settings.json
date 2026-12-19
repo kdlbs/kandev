@@ -810,6 +810,8 @@
   "integrationShortcuts": "連携",
   "shortcutOpenIntegration": "{{integration}} を開く",
   "shortcutBottomTerminal": "下部ターミナル切替",
+  "shortcutPaletteTaskActions": "コマンドパレットのタスクアクション",
+  "shortcutPaletteInvalid": "Ctrl、Command、Alt のいずれかとメニュー操作に使用しないキーを組み合わせてください。",
   "shortcutCommandPanel": "コマンドパネル",
   "shortcutCommandPanelAlt": "コマンドパネル（Alt）",
   "shortcutFileSearch": "ファイル検索",
