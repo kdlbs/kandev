@@ -296,6 +296,7 @@ function RepositorySetOption({
       type="button"
       className="flex min-h-11 flex-col items-start rounded-md px-3 py-2 text-left text-xs hover:bg-muted sm:min-h-7 sm:px-2 sm:py-1 [@media(pointer:coarse)]:!min-h-11"
       data-testid="repository-set-option"
+      data-repository-set-id={set.id}
       onClick={() => {
         config.onApply(set);
         onApply();

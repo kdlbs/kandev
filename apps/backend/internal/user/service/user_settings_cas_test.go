@@ -179,6 +179,10 @@ func (f *casFakeRepo) UpdateTaskCreateLastUsed(context.Context, string, models.T
 	return nil, false, errors.New("unexpected UpdateTaskCreateLastUsed call")
 }
 
+func (f *casFakeRepo) UpdateQuickChatLastUsedByWorkspace(context.Context, string, string, models.QuickChatLastUsed) (*models.UserSettings, bool, error) {
+	return nil, false, errors.New("unexpected UpdateQuickChatLastUsedByWorkspace call")
+}
+
 // Close is a no-op.
 func (f *casFakeRepo) Close() error { return nil }
 

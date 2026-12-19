@@ -196,6 +196,7 @@ type UserSettings struct {
 	SidebarTaskColorAutomation        SidebarTaskColorAutomation        `json:"sidebar_task_color_automation"`
 	SidebarTaskColors                 map[string]*string                `json:"sidebar_task_colors"`
 	TaskCreateLastUsed                TaskCreateLastUsed                `json:"task_create_last_used"`
+	QuickChatLastUsedByWorkspace      map[string]QuickChatLastUsed      `json:"quick_chat_last_used_by_workspace"`
 	JiraSavedViews                    json.RawMessage                   `json:"jira_saved_views"`
 	JiraDefaultViewID                 string                            `json:"jira_default_view_id"`
 	JiraTaskPresets                   json.RawMessage                   `json:"jira_task_presets"`
@@ -334,6 +335,13 @@ type TaskCreateLastUsed struct {
 	ExecutorProfileID           string                                `json:"executor_profile_id"`
 	WorkflowIDsByWorkspace      map[string]string                     `json:"workflow_ids_by_workspace"`
 	WorkspaceSourcesByWorkspace map[string][]TaskCreateLastUsedSource `json:"workspace_sources_by_workspace,omitempty"`
+}
+
+type QuickChatLastUsed struct {
+	AgentProfileID    string                     `json:"agent_profile_id"`
+	ExecutorID        string                     `json:"executor_id"`
+	ExecutorProfileID string                     `json:"executor_profile_id"`
+	WorkspaceSources  []TaskCreateLastUsedSource `json:"workspace_sources"`
 }
 
 // TaskCreateLastUsedSource is the durable, workspace-scoped source descriptor

@@ -24,6 +24,7 @@ import type {
   MessageTimeDisplay,
   MCPTaskAgentProfileDefault,
   StartupPage,
+  QuickChatLastUsedApi,
 } from "@/lib/types/http-user-settings";
 
 export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
@@ -95,6 +96,7 @@ export function createDefaultUserSettings(): UserSettingsState {
       workspaceSourcesByWorkspace: {},
       synced: false,
     },
+    quickChatLastUsedByWorkspace: {},
     jiraSavedViews: undefined,
     jiraTaskPresets: undefined,
     githubSavedPresets: undefined,
@@ -255,6 +257,23 @@ function parseTaskCreateLastUsed(value: UserSettingsData["task_create_last_used"
   };
 }
 
+function parseQuickChatLastUsedByWorkspace(
+  value: Record<string, QuickChatLastUsedApi> | undefined,
+) {
+  if (!value) return {};
+  return Object.fromEntries(
+    Object.entries(value).map(([workspaceId, setup]) => [
+      workspaceId,
+      {
+        agentProfileId: setup.agent_profile_id || null,
+        executorId: setup.executor_id || null,
+        executorProfileId: setup.executor_profile_id || null,
+        workspaceSources: setup.workspace_sources ?? [],
+      },
+    ]),
+  );
+}
+
 /** Returns current when value is undefined, otherwise maps it. */
 function mapDefined<TInput, TOutput>(
   value: TInput | undefined,
@@ -398,6 +417,11 @@ export function buildCoreFields(
       s.task_create_last_used,
       current.taskCreateLastUsed,
       parseTaskCreateLastUsed,
+    ),
+    quickChatLastUsedByWorkspace: mapDefined(
+      s.quick_chat_last_used_by_workspace,
+      current.quickChatLastUsedByWorkspace,
+      parseQuickChatLastUsedByWorkspace,
     ),
     jiraSavedViews: mapDefined(s.jira_saved_views, current.jiraSavedViews, (value) => value),
     jiraTaskPresets: mapDefined(s.jira_task_presets, current.jiraTaskPresets, (value) => value),

@@ -68,6 +68,7 @@ type UserSettingsDTO struct {
 	SidebarTaskColorAutomation        models.SidebarTaskColorAutomation       `json:"sidebar_task_color_automation"`
 	SidebarTaskColors                 map[string]*string                      `json:"sidebar_task_colors"`
 	TaskCreateLastUsed                models.TaskCreateLastUsed               `json:"task_create_last_used"`
+	QuickChatLastUsedByWorkspace      map[string]models.QuickChatLastUsed     `json:"quick_chat_last_used_by_workspace"`
 	JiraSavedViews                    json.RawMessage                         `json:"jira_saved_views,omitempty"`
 	JiraDefaultViewID                 string                                  `json:"jira_default_view_id"`
 	JiraTaskPresets                   json.RawMessage                         `json:"jira_task_presets,omitempty"`
@@ -373,6 +374,10 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 	if automaticColors.Rules == nil {
 		automaticColors.Rules = []models.SidebarTaskColorRule{}
 	}
+	quickChatLastUsed := settings.QuickChatLastUsedByWorkspace
+	if quickChatLastUsed == nil {
+		quickChatLastUsed = map[string]models.QuickChatLastUsed{}
+	}
 	return UserSettingsDTO{
 		UserID:                            settings.UserID,
 		SidebarLayoutsByWorkspace:         settings.SidebarLayoutsByWorkspace,
@@ -427,6 +432,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		SidebarTaskColorAutomation:        automaticColors,
 		SidebarTaskColors:                 models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		TaskCreateLastUsed:                settings.TaskCreateLastUsed,
+		QuickChatLastUsedByWorkspace:      quickChatLastUsed,
 		JiraSavedViews:                    settings.JiraSavedViews,
 		JiraDefaultViewID:                 settings.JiraDefaultViewID,
 		JiraTaskPresets:                   settings.JiraTaskPresets,

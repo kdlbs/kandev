@@ -380,6 +380,71 @@ The initial tests exposed a missing route and a missing default. SQLite passed t
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b"
     }
+  },
+  {
+    "id": "saved-history",
+    "attempt": 5,
+    "resolution": "Verified Quick Chat integration.",
+    "revision": "00e91d9148 + 2d1665f57b",
+    "digest": "09e005c711be621f761444679a55fff4037afa581283156c4f1e71ee8aa1a864",
+    "observed": "SQLite counted current task associations once across aliases and branches. Rollback and title changes preserved dates. Detach and deletion removed the expected contributions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/595ede29-q/history.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/postgres.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/cas.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/history-final.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/595ede29-q/history.txt": "419e422ca71d3d9b95719e1082d4b9da4325480d2e7ed853c9b7173d26db06d2",
+      "~/.cache/kdev-control/runs/595ede29-q/postgres.txt": "50f5bcb980ebcda2000307d785ed2a74099efd94dc2dead5de75933aec60603f",
+      "~/.cache/kdev-control/runs/595ede29-q/cas.txt": "693071b973bc3f2a34c3c2d855ee72ba94ecde92ab81da3e9bd5e91e40473043",
+      "~/.cache/kdev-control/runs/595ede29-q/history-final.txt": "0e28cb691072b1075c68cbe0f2cab61dc02dd65641bdb8bf938e2abbcac4fe62"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 5,
+    "resolution": "Verified Quick Chat integration.",
+    "revision": "00e91d9148 + 2d1665f57b",
+    "digest": "09e005c711be621f761444679a55fff4037afa581283156c4f1e71ee8aa1a864",
+    "observed": "The handler returned one distinct row for each of two members and the synthetic caller. Private workspace reads returned 404 and unauthenticated reads returned 401.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/595ede29-q/history.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/postgres.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/cas.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/history-final.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/595ede29-q/history.txt": "419e422ca71d3d9b95719e1082d4b9da4325480d2e7ed853c9b7173d26db06d2",
+      "~/.cache/kdev-control/runs/595ede29-q/postgres.txt": "50f5bcb980ebcda2000307d785ed2a74099efd94dc2dead5de75933aec60603f",
+      "~/.cache/kdev-control/runs/595ede29-q/cas.txt": "693071b973bc3f2a34c3c2d855ee72ba94ecde92ab81da3e9bd5e91e40473043",
+      "~/.cache/kdev-control/runs/595ede29-q/history-final.txt": "0e28cb691072b1075c68cbe0f2cab61dc02dd65641bdb8bf938e2abbcac4fe62"
+    }
+  },
+  {
+    "id": "preference",
+    "attempt": 5,
+    "resolution": "Verified Quick Chat integration.",
+    "revision": "00e91d9148 + 2d1665f57b",
+    "digest": "09e005c711be621f761444679a55fff4037afa581283156c4f1e71ee8aa1a864",
+    "observed": "The three options round-tripped. Invalid updates failed and the concurrent filter change survived.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/595ede29-q/history.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/postgres.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/cas.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/history-final.txt",
+      "~/.cache/kdev-control/runs/595ede29-q/pgprefs.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/595ede29-q/history.txt": "419e422ca71d3d9b95719e1082d4b9da4325480d2e7ed853c9b7173d26db06d2",
+      "~/.cache/kdev-control/runs/595ede29-q/postgres.txt": "50f5bcb980ebcda2000307d785ed2a74099efd94dc2dead5de75933aec60603f",
+      "~/.cache/kdev-control/runs/595ede29-q/cas.txt": "693071b973bc3f2a34c3c2d855ee72ba94ecde92ab81da3e9bd5e91e40473043",
+      "~/.cache/kdev-control/runs/595ede29-q/history-final.txt": "0e28cb691072b1075c68cbe0f2cab61dc02dd65641bdb8bf938e2abbcac4fe62",
+      "~/.cache/kdev-control/runs/595ede29-q/pgprefs.txt": "63e4ef9bf51f0bc47266dd2042a0c84615abf458c4c1dd181da972f0360230fb"
+    }
   }
 ]
 ```

@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Branch } from "@/lib/types/http";
 
 const TOOLTIP_ROOT_TEST_ID = "tooltip-root";
@@ -15,19 +15,25 @@ vi.mock("@/components/task/mobile/mobile-picker-sheet", () => ({
     open,
     title,
     contentTestId,
+    trigger,
     children,
   }: {
     open: boolean;
     title: string;
     contentTestId?: string;
+    trigger?: ReactElement;
     children: ReactNode;
-  }) =>
-    open ? (
-      <div data-testid="mobile-picker-sheet">
-        <h2>{title}</h2>
-        <div data-testid={contentTestId}>{children}</div>
-      </div>
-    ) : null,
+  }) => (
+    <>
+      {trigger}
+      {open ? (
+        <div data-testid="mobile-picker-sheet">
+          <h2>{title}</h2>
+          <div data-testid={contentTestId}>{children}</div>
+        </div>
+      ) : null}
+    </>
+  ),
 }));
 
 vi.mock("@kandev/ui/tooltip", async () => {
