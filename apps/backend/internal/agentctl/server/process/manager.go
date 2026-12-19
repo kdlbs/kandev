@@ -130,6 +130,8 @@ const processDefaultExitGrace = 5 * time.Second
 
 const processGroupTerminateGrace = 2 * time.Second
 const processGroupPollInterval = 50 * time.Millisecond
+const shutdownObservationInitialBackoff = 50 * time.Millisecond
+const shutdownObservationMaxBackoff = 200 * time.Millisecond
 const processStderrDrainTimeout = time.Second
 
 // Manager manages the agent subprocess
@@ -394,6 +396,8 @@ type Manager struct {
 	// attach tracks the live backend event-stream connections (see
 	// attachment.go). Zero value correctly starts an instance detached.
 	attach attachTracker
+	// offlineClock is nil in production and injects a controlled clock in tests.
+	offlineClock offlineBudgetClock
 	// turnOutcomeMu guards recorder wiring independently of lifecycle transitions.
 	turnOutcomeMu            sync.RWMutex
 	turnOutcomeRecorder      TurnOutcomeRecorder
@@ -405,6 +409,7 @@ type Manager struct {
 	startOperationMu         sync.Mutex
 	admissionMu              sync.Mutex
 	admissionCount           int
+	agentStreamAdmissions    int
 	admissionDrained         chan struct{}
 	stopping                 bool
 	instanceCleanupHooks     []func() error
@@ -461,6 +466,10 @@ var ErrManagerStopping = errors.New("process manager is stopping")
 var ErrConfigureWhileRunning = errors.New("cannot configure while agent is running")
 
 func (m *Manager) admitStart() (func(), error) {
+	return m.admitOperation(false)
+}
+
+func (m *Manager) admitOperation(agentStream bool) (func(), error) {
 	m.admissionMu.Lock()
 	if m.stopping {
 		m.admissionMu.Unlock()
@@ -470,12 +479,18 @@ func (m *Manager) admitStart() (func(), error) {
 		m.admissionDrained = make(chan struct{})
 	}
 	m.admissionCount++
+	if agentStream {
+		m.agentStreamAdmissions++
+	}
 	m.admissionMu.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			m.admissionMu.Lock()
 			m.admissionCount--
+			if agentStream {
+				m.agentStreamAdmissions--
+			}
 			if m.admissionCount == 0 {
 				close(m.admissionDrained)
 			}
@@ -514,7 +529,11 @@ func (m *Manager) CloseAdmission() {
 func (m *Manager) CloseAdmissionIfIdle() bool {
 	m.admissionMu.Lock()
 	defer m.admissionMu.Unlock()
-	if m.stopping || m.admissionCount != 0 || m.passthrough.Live() ||
+	activeOperations := m.admissionCount
+	if m.agentStreamAdmissions > 0 && m.Status() == StatusStopped && !m.mainReapPending.Load() {
+		activeOperations -= m.agentStreamAdmissions
+	}
+	if m.stopping || m.stopInProgress.Load() > 0 || activeOperations != 0 || m.passthrough.Live() ||
 		(m.shellMgr != nil && m.shellMgr.HasRunningTerminals()) {
 		return false
 	}
@@ -553,7 +572,17 @@ func (m *Manager) hasWorkspaceEditor() bool {
 // is canceled when either the caller ends or instance teardown begins. The
 // release function must be called so StopForTeardown can finish draining.
 func (m *Manager) BeginOwnedOperation(parent context.Context) (context.Context, func(), error) {
-	releaseAdmission, err := m.admitStart()
+	return m.beginOwnedOperation(parent, false)
+}
+
+// BeginAgentStream tracks the delivery connection for teardown. Requests on
+// that connection hold their own workspace admission while they execute.
+func (m *Manager) BeginAgentStream(parent context.Context) (context.Context, func(), error) {
+	return m.beginOwnedOperation(parent, true)
+}
+
+func (m *Manager) beginOwnedOperation(parent context.Context, agentStream bool) (context.Context, func(), error) {
+	releaseAdmission, err := m.admitOperation(agentStream)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -636,7 +665,24 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 	}
 	if cfg.DurableJournalPath != "" {
-		m.deliveryJournal, m.deliveryJournalErr = journal.Open(journal.Config{Path: cfg.DurableJournalPath})
+		if cfg.DurableJournalInitialize != nil && *cfg.DurableJournalInitialize {
+			if prepErr := journal.PrepareFreshOwner(cfg.DurableJournalPath); prepErr != nil {
+				m.deliveryJournalErr = fmt.Errorf("prepare delivery journal: %w", prepErr)
+			}
+		}
+		if m.deliveryJournalErr == nil {
+			openConfig := journal.Config{Path: cfg.DurableJournalPath}
+			switch {
+			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
+				openConfig.LegacySessionID = cfg.SessionID
+				openConfig.ExistingOnly = true
+			case cfg.DurableJournalInitialize == nil:
+				if _, err := os.Lstat(cfg.DurableJournalPath); err == nil {
+					openConfig.LegacySessionID = cfg.SessionID
+				}
+			}
+			m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
+		}
 		if m.deliveryJournalErr == nil {
 			m.deliveryLimit = m.deliveryJournal.MaxEventBytes()
 			sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()
@@ -3000,6 +3046,8 @@ func (m *Manager) buildAdapterConfig() error {
 		m.cfg.AgentEnv = append(m.cfg.AgentEnv, fmt.Sprintf("%s=%s", k, v))
 	}
 
+	m.cfg.AgentEnv = acpcompat.PrepareZCodeEnv(m.cfg.AgentType, m.cfg.AgentEnv)
+
 	// Strip agent-declared environment variables from the final child process
 	// environment entirely (not just set to empty). Applied after adapter env
 	// merge so that adapter-injected values are also stripped. Some programs
@@ -4598,7 +4646,7 @@ func (m *Manager) waitForProcessExit(ctx context.Context) error {
 				zap.Error(err))
 			return m.forceKillProcessGroupAndWait(done, pid)
 		}
-		return m.verifyMainReaped(done, pid)
+		return m.waitForMissingGroupCleanup(ctx, done, pid)
 	}
 	if m.waitForManagerDone(ctx, done, processGroupTerminateGrace) {
 		m.logger.Info("agent process stopped after process group termination",
@@ -4735,18 +4783,86 @@ func (m *Manager) forceKillProcessGroupAndWait(done <-chan struct{}, pid int) er
 	return errors.Join(errs...)
 }
 
-func (m *Manager) verifyMainReaped(done <-chan struct{}, pid int) error {
+// waitForMissingGroupCleanup waits within the shared process-group termination
+// grace for already-pending local cleanup observations after termination
+// reported the group missing. It never signals the vanished group again.
+func (m *Manager) waitForMissingGroupCleanup(ctx context.Context, done <-chan struct{}, pid int) error {
+	if m.mainCleanupObservationsComplete(done, pid) {
+		return m.finishMissingGroupCleanup()
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, processGroupTerminateGrace)
+	defer cancel()
+	backoff := shutdownObservationInitialBackoff
+	for {
+		notified := waitForShutdownObservation(waitCtx, done, backoff)
+		if m.mainCleanupObservationsComplete(done, pid) {
+			return m.finishMissingGroupCleanup()
+		}
+		if waitCtx.Err() != nil {
+			return m.mainCleanupObservationError(done, pid)
+		}
+		if !notified {
+			backoff = min(backoff*2, shutdownObservationMaxBackoff)
+		}
+	}
+}
+
+func (m *Manager) finishMissingGroupCleanup() error {
+	if err, owned := m.reapMainProcessLifecycle(); owned {
+		return err
+	}
+	return nil
+}
+
+func (m *Manager) mainCleanupObservationsComplete(done <-chan struct{}, pid int) bool {
+	workersDone := true
 	if done != nil {
 		select {
 		case <-done:
 		default:
-			return fmt.Errorf("agent process goroutines were not reaped")
+			workersDone = false
+		}
+	}
+	groupGone := pid == 0 || !m.processGroupAlive(pid)
+	return workersDone && groupGone
+}
+
+func (m *Manager) mainCleanupObservationError(done <-chan struct{}, pid int) error {
+	var errs []error
+	if done != nil {
+		select {
+		case <-done:
+		default:
+			errs = append(errs, fmt.Errorf("agent process goroutines were not reaped"))
 		}
 	}
 	if pid != 0 && m.processGroupAlive(pid) {
-		return fmt.Errorf("agent process group %d remains alive", pid)
+		errs = append(errs, fmt.Errorf("agent process group %d remains alive", pid))
 	}
-	return nil
+	return errors.Join(errs...)
+}
+
+// waitForShutdownObservation waits for the next completion notification or
+// poll interval. The boolean reports whether the completion channel fired.
+func waitForShutdownObservation(ctx context.Context, done <-chan struct{}, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	var pendingDone <-chan struct{}
+	if done != nil {
+		select {
+		case <-done:
+		default:
+			pendingDone = done
+		}
+	}
+	select {
+	case <-pendingDone:
+		return true
+	case <-timer.C:
+		return false
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (m *Manager) processGroupAlive(pid int) bool {
@@ -5099,6 +5215,19 @@ func (m *Manager) handlePermissionRequest(ctx context.Context, req *adapter.Perm
 		zap.Bool("human_input", req.HumanInput),
 		zap.Bool("auto_approve", m.cfg.AutoApprovePermissions))
 
+	if m.requiresProjectDelegationEnforcement() {
+		if response, approved := m.autoApproveProjectDelegationPermission(req); approved {
+			return response, nil
+		}
+		toolName := ""
+		if req != nil && req.ToolName != nil {
+			toolName = *req.ToolName
+		}
+		m.logger.Warn("enforced project delegation denied a permission request",
+			zap.String("reason", "project_delegation_tool_denied"),
+			zap.String("tool_name", toolName))
+		return &adapter.PermissionResponse{Cancelled: true}, nil
+	}
 	// A native human question is classified before every automatic policy
 	// branch. Coordinator, managed-MCP, and blanket auto-approval would
 	// otherwise select an offered allow option, which is the user's answer.

@@ -134,6 +134,9 @@ const (
 	// capacity observation. It is independent of journal writes and transcript
 	// persistence.
 	TaskSessionRuntimeStorageChanged = "task_session.runtime_storage_changed"
+	// TaskSessionRecoverySummaryChanged carries the revisioned remote recovery
+	// projection for one authorized session.
+	TaskSessionRecoverySummaryChanged = "task_session.recovery_summary_changed"
 
 	// TaskSessionReadCursorChanged carries a session's persisted read cursor
 	// (last_read_message_id and its created_at) after a write. The task
@@ -179,6 +182,11 @@ const (
 	TurnCompleted = "turn.completed"
 	TurnRemoved   = "turn.removed"
 )
+
+// SecretChanged is published after a secret write through the secrets API.
+// Its payload holds secret_id, workspace_id (Workspace secrets), and
+// actor_user_id; never a name, value, or policy.
+const SecretChanged = "secret.changed"
 
 // Event types for repositories
 const (
@@ -236,6 +244,7 @@ const (
 const (
 	UserSettingsUpdated              = "user.settings.updated"
 	UserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
+	UserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
 	AuthSessionHostnameResolved      = "auth.session.hostname.resolved"
 )
 
@@ -709,6 +718,16 @@ func BuildSessionRuntimeStorageSubject(sessionID string) string {
 // BuildSessionRuntimeStorageWildcardSubject subscribes to every advisory storage event.
 func BuildSessionRuntimeStorageWildcardSubject() string {
 	return TaskSessionRuntimeStorageChanged + ".*"
+}
+
+// BuildSessionRecoverySummarySubject creates one session's recovery summary subject.
+func BuildSessionRecoverySummarySubject(sessionID string) string {
+	return TaskSessionRecoverySummaryChanged + "." + sessionID
+}
+
+// BuildSessionRecoverySummaryWildcardSubject subscribes to every recovery summary event.
+func BuildSessionRecoverySummaryWildcardSubject() string {
+	return TaskSessionRecoverySummaryChanged + ".*"
 }
 
 // BuildSessionPromptUsageSubject creates a prompt usage subject for a specific session

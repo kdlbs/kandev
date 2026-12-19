@@ -16,6 +16,7 @@ import type { MessageAction } from "@/components/task/chat/types";
 import { ActionMessageDetails, type ActionMeta } from "./action-message-details";
 import { ManagedRuntimeStartupRecoveryMessage } from "./managed-runtime-startup-recovery-message";
 import { ManagedRuntimeNpmRecoveryMessage } from "./managed-runtime-npm-recovery-message";
+import { CodexPolicyWarningMessage } from "./codex-policy-warning-message";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { TransientRetryNotice } from "./transient-retry-notice";
 import { ActionButtons } from "./action-message-actions";
@@ -241,6 +242,35 @@ function SettledFailureMessage({
   });
   if (specialRecovery) return specialRecovery;
 
+  const actionControls = renderSettledActionButtons({
+    actions: renderedMetadata?.actions,
+    taskId,
+    sessionId,
+    extraContent: settledFailureExtraActions(dismissTurnErrorStamp, comment),
+    isRecoveryMessage: metadata?.recovery_actions === true,
+    errorStamp: metadata?.error_stamp ?? metadata?.recovery_stamp,
+    metadata,
+    onRecoveryRequested,
+  });
+  const details = (
+    <ActionMessageDetails
+      metadata={failureDetailsMetadata(renderedMetadata, needsDetails, message)}
+      executionHostGuidance={metadata?.is_auth_error === true}
+      executionEnvironmentLabel={executionEnvironmentLabel}
+    />
+  );
+  if (metadata?.codex_policy_warning === true) {
+    return (
+      <CodexPolicyWarningMessage
+        isHistorical={isHistoricalTurnError}
+        actionControls={actionControls}
+        details={details}
+        feedback={<RetainedTurnRecoveryFeedback metadata={metadata} />}
+        taskId={comment.task_id}
+      />
+    );
+  }
+
   const { iconClass, textClass } = turnErrorToneClasses(isHistoricalTurnError, metadata?.variant);
   return (
     <div className="w-full" data-testid="session-recovery-action-message">
@@ -253,32 +283,8 @@ function SettledFailureMessage({
             {needsDetails ? t("task:anErrorOccurred") : safeMessage}
           </div>
           <RetainedTurnRecoveryFeedback metadata={metadata} />
-          {renderSettledActionButtons({
-            actions: renderedMetadata?.actions,
-            taskId,
-            sessionId,
-            extraContent: (
-              <>
-                {dismissTurnErrorStamp && comment.task_id && comment.session_id && (
-                  <TurnErrorActions
-                    taskId={comment.task_id}
-                    sessionId={comment.session_id}
-                    stamp={dismissTurnErrorStamp}
-                  />
-                )}
-                <GitPushErrorDismissAction message={comment} />
-              </>
-            ),
-            isRecoveryMessage: metadata?.recovery_actions === true,
-            errorStamp: metadata?.error_stamp ?? metadata?.recovery_stamp,
-            metadata,
-            onRecoveryRequested,
-          })}
-          <ActionMessageDetails
-            metadata={failureDetailsMetadata(renderedMetadata, needsDetails, message)}
-            executionHostGuidance={metadata?.is_auth_error === true}
-            executionEnvironmentLabel={executionEnvironmentLabel}
-          />
+          {actionControls}
+          {details}
         </div>
       </div>
     </div>
@@ -325,6 +331,24 @@ function RetainedTurnRecoveryFeedback({ metadata }: { metadata: ActionMeta | und
         </p>
       )}
     </div>
+  );
+}
+
+function settledFailureExtraActions(
+  dismissTurnErrorStamp: string | undefined,
+  comment: Message,
+): ReactElement {
+  return (
+    <>
+      {dismissTurnErrorStamp && comment.task_id && comment.session_id && (
+        <TurnErrorActions
+          taskId={comment.task_id}
+          sessionId={comment.session_id}
+          stamp={dismissTurnErrorStamp}
+        />
+      )}
+      <GitPushErrorDismissAction message={comment} />
+    </>
   );
 }
 

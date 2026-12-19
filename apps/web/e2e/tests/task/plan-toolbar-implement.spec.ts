@@ -1,3 +1,4 @@
+import { checkPlanHandoff } from "./plan-implementation-helpers";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -147,6 +148,7 @@ test.describe("Plan toolbar implement", () => {
     expect(latestUserMessage?.content).toContain("Implement the plan");
     await expect(toolbarButton).toBeVisible({ timeout: 10_000 });
     await expect(toolbarButton).toBeDisabled();
+    await testPage.screenshot({ path: test.info().outputPath("direct.png") });
 
     await testPage.getByTestId("plan-toolbar-implement-control").hover();
     await expect(
@@ -162,3 +164,14 @@ test.describe("Plan toolbar implement", () => {
     await expect(testPage.getByTestId("plan-toolbar-implement-button")).toBeDisabled();
   });
 });
+
+// @covers AC-TASKS-PLAN-IMPLEMENTATION-001.1 AC-TASKS-PLAN-IMPLEMENTATION-001.3
+for (const surface of ["panel", "chat"] as const) {
+  test(
+    "moves from Plan to Implementation via " + surface,
+    async ({ testPage, apiClient, seedData }) => {
+      test.setTimeout(120000);
+      await checkPlanHandoff(testPage, apiClient, seedData, surface, false);
+    },
+  );
+}

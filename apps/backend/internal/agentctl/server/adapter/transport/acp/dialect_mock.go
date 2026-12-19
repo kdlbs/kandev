@@ -8,7 +8,9 @@ import (
 )
 
 func newMockACPDialect() acpDialect {
-	return acpDialect{subagentControl: claudeSubagentControl,
+	return acpDialect{
+		goalBridge:                  mockAgentID,
+		subagentControl:             claudeSubagentControl,
 		responseAttemptReset:        mockResponseAttemptResetMeta,
 		continuationSupport:         streams.ContinuationNativeSavedHistoryV2,
 		continuationSupportForError: mockContinuationSupportForError,

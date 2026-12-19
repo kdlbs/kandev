@@ -696,6 +696,14 @@ func executionWorkspaceRepositoryCandidate(
 	repository WorkspaceRepositorySpec,
 ) string {
 	switch {
+	case info.AgentProjectID != "":
+		if repository.WorktreePath != "" {
+			return repository.WorktreePath
+		}
+		if index == 0 {
+			return info.WorkspacePath
+		}
+		return filepath.Join(filepath.Dir(info.WorkspacePath), repository.RepoName)
 	case info.ExecutorType == string(models.ExecutorTypeWorktree) && repository.WorktreePath != "":
 		return repository.WorktreePath
 	case repository.WorkspaceRelativePath != "" || info.WorkspaceLayout == workspaceLayoutTaskRoot || info.WorkspaceLayout == workspaceLayoutKandevDirectory:
@@ -1306,18 +1314,30 @@ func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string
 		return err
 	}
 	m.resolveWorkspaceInfoPath(ctx, info)
+	if info.AgentProjectID != "" {
+		if info.ProjectWorkspace == nil || info.ProjectWorkspace.ContextPath == "" {
+			return fmt.Errorf("agent project context access is unavailable")
+		}
+	}
 	owner := workspaceLinkOwner(taskID, info.TaskDirName)
 	if err := reconcileWorkspaceSourcesAtLayout(ctx, info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceFolders, owner); err != nil {
 		return err
 	}
-	if workspaceRepositoryLinksSupported(info.ExecutorType) {
+	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
 		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
 		if err := reconcileWorkspaceRepositoriesAtLayout(info.WorkspacePath, layout, info.WorkspaceRepositories, m.logger, owner); err != nil {
 			return err
 		}
 	}
-	if info.ExecutorType == string(models.ExecutorTypeWorktree) {
+	if info.ExecutorType == string(models.ExecutorTypeWorktree) || info.AgentProjectID != "" {
 		if err := m.reconcileWorkspaceWorktrees(ctx, taskID, info); err != nil {
+			return err
+		}
+	}
+	if info.AgentProjectID != "" {
+		if _, err := reconcileProjectWorkspace(
+			info.WorkspacePath, info.ProjectWorkspace.ContextPath, taskID, info.WorkspaceID, info.TaskDirName,
+		); err != nil {
 			return err
 		}
 	}
@@ -1340,6 +1360,10 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 	executionID string,
 	agentLaunch bool,
 ) (*executionCreatePreparation, error) {
+	projectRoots, err := projectWritableRoots(info.ProjectWorkspace)
+	if err != nil {
+		return nil, fmt.Errorf("resolve agent project write roots: %w", err)
+	}
 	provider, err := m.prepareExecutionProvider(ctx, info, agentLaunch)
 	if err != nil {
 		return nil, err
@@ -1417,7 +1441,8 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 			AgentProfileID:                   executionProfileID,
 			OfficeAgentProfileID:             workspaceOfficeAgentProfileID(info),
 			WorkspacePath:                    info.WorkspacePath,
-			WorkspaceSourceRoots:             workspaceSourceRoots(info.WorkspaceFolders, info.WorkspaceRepositories),
+			WorkspaceSourceRoots:             workspaceSourceRoots(info.WorkspaceFolders, info.WorkspaceRepositories, info.ProjectWorkspace),
+			ProjectWritableRoots:             projectRoots,
 			WorkspaceExcludedRoots:           append([]string(nil), info.DetachedWorkspaceRoots...),
 			TaskWorkspaceRoot:                taskWorkspaceRoot,
 			Protocol:                         protocolForAgent(agentConfig),
@@ -1637,17 +1662,28 @@ func (m *Manager) publishCreatedExecution(
 }
 
 func (m *Manager) reconcileWorkspaceWorktrees(ctx context.Context, taskID string, info *WorkspaceInfo) error {
-	if len(info.WorkspaceRepositories) == 0 || m.worktreeMgr == nil {
+	if len(info.WorkspaceRepositories) == 0 {
+		return nil
+	}
+	if m.worktreeMgr == nil {
+		if info.AgentProjectID != "" {
+			return fmt.Errorf("project worktree manager is unavailable")
+		}
 		return nil
 	}
 	if info.SessionID == "" || info.TaskDirName == "" {
 		return fmt.Errorf("worktree workspace is missing durable session or task directory")
 	}
-	for _, repository := range info.WorkspaceRepositories {
+	if info.ProjectWorkspace != nil {
+		info.ProjectWorkspace.RepositoryWorktreePaths = nil
+		info.WorkspacePath = ""
+	}
+	for index := range info.WorkspaceRepositories {
+		repository := &info.WorkspaceRepositories[index]
 		if repository.RepositoryPath == "" {
 			return fmt.Errorf("workspace repository %q source path is missing", repository.RepoName)
 		}
-		if _, err := m.worktreeMgr.Create(ctx, worktree.CreateRequest{
+		created, err := m.worktreeMgr.Create(ctx, worktree.CreateRequest{
 			TaskID: taskID, SessionID: info.SessionID, RepositoryID: repository.RepositoryID,
 			TaskEnvironmentID: info.TaskEnvironmentID, ReuseRequired: info.TaskEnvironmentID != "",
 			RepositoryPath: repository.RepositoryPath, BaseBranch: repository.BaseBranch,
@@ -1661,11 +1697,30 @@ func (m *Manager) reconcileWorkspaceWorktrees(ctx context.Context, taskID string
 			RemoteSyncHandled: repository.RemoteSyncHandled,
 			BranchSlug:        repository.BranchSlug, BranchIdentitySlug: repository.BranchIdentitySlug,
 			WorkspaceRelativePath: repository.WorkspaceRelativePath,
-		}); err != nil {
+		})
+		if err != nil {
 			return fmt.Errorf("recreate workspace worktree %q: %w", repository.RepoName, err)
 		}
+		repository.WorktreePath = created.Path
+		if info.ProjectWorkspace != nil {
+			recordRecoveredProjectWorkspaceRepository(info, repository.RepositoryID, created.Path, index)
+		}
+	}
+	if info.ProjectWorkspace != nil && info.ProjectWorkspace.PrimaryRepositoryID != "" && info.WorkspacePath == "" {
+		return fmt.Errorf("primary project repository %q has no recovered worktree", info.ProjectWorkspace.PrimaryRepositoryID)
 	}
 	return nil
+}
+
+func recordRecoveredProjectWorkspaceRepository(info *WorkspaceInfo, repositoryID, path string, index int) {
+	if info == nil || info.ProjectWorkspace == nil || path == "" {
+		return
+	}
+	info.ProjectWorkspace.RepositoryWorktreePaths = append(info.ProjectWorkspace.RepositoryWorktreePaths, path)
+	if info.ProjectWorkspace.PrimaryRepositoryID == repositoryID ||
+		info.ProjectWorkspace.PrimaryRepositoryID == "" && index == 0 {
+		info.WorkspacePath = path
+	}
 }
 
 // admitWorkspaceRecovery gates lifecycle workspace reconciliation with the

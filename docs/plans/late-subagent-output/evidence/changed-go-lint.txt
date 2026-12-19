@@ -1,0 +1,4 @@
+Command: bash scripts/lint-go-changed apps/backend/internal/task/repository/sqlite/agent_delivery_projection.go apps/backend/internal/task/repository/sqlite/agent_delivery_shell_start.go apps/backend/internal/task/repository/sqlite/subagent_context.go apps/backend/internal/task/repository/sqlite/agent_delivery_subagent_test.go apps/backend/internal/agent/runtime/lifecycle/streams_events.go apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go apps/backend/internal/orchestrator/event_handlers_streaming.go apps/backend/internal/orchestrator/late_subagent_delivery_test.go apps/backend/cmd/mock-agent/scenarios.go
+Result: PASS (0 issues)
+
+0 issues.

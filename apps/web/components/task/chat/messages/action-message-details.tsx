@@ -36,6 +36,7 @@ export type ActionMeta = {
   attempts_started?: number;
   runtime_retained?: boolean;
   failure_scope?: "turn" | "execution";
+  codex_policy_warning?: boolean;
   provider_error?: {
     source?: string;
     provider_id?: string;

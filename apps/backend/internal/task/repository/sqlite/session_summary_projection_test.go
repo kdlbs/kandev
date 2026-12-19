@@ -39,8 +39,8 @@ func TestSessionSummaryProjectionSelectsOnlySummaryFields(t *testing.T) {
 				t.Errorf("%s projection selected full payload column %q: %s", driver, fullColumn, query)
 			}
 		}
-		if !strings.Contains(query, "last_agent_error") || !strings.Contains(query, "executor_type") || !strings.Contains(query, "executor_name") {
-			t.Errorf("%s projection omitted a required error or label field: %s", driver, query)
+		if !strings.Contains(query, "last_agent_error") || !strings.Contains(query, "workflow_replacement") || !strings.Contains(query, "executor_type") || !strings.Contains(query, "executor_name") {
+			t.Errorf("%s projection omitted a required error, display hint, or label field: %s", driver, query)
 		}
 	}
 }
@@ -93,9 +93,10 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 				"models":           []interface{}{map[string]interface{}{"model_id": "model-current", "name": "Current model"}},
 				"config_options":   strings.Repeat("z", 1<<20),
 			},
-			"runtime_config_overrides":          map[string]interface{}{"model": "model-current"},
-			models.SessionMetaKeyLastAgentError: lastError,
-			"unrelated_blob":                    strings.Repeat("x", 1<<20),
+			"runtime_config_overrides":               map[string]interface{}{"model": "model-current"},
+			models.SessionMetaKeyLastAgentError:      lastError,
+			models.SessionMetaKeyWorkflowReplacement: true,
+			"unrelated_blob":                         strings.Repeat("x", 1<<20),
 		},
 		StartedAt: startedAt, UpdatedAt: startedAt.Add(time.Minute), IsPrimary: true,
 		IsPassthrough: true, ReviewStatus: models.ReviewStatusApproved,
@@ -121,9 +122,10 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 				"models":           []interface{}{map[string]interface{}{"model_id": "model-current", "name": "Current model"}},
 				"config_options":   strings.Repeat("z", 4<<10),
 			},
-			"runtime_config_overrides":          map[string]interface{}{"model": "model-current"},
-			models.SessionMetaKeyLastAgentError: lastError,
-			"unrelated_blob":                    strings.Repeat("y", 4<<10),
+			"runtime_config_overrides":               map[string]interface{}{"model": "model-current"},
+			models.SessionMetaKeyLastAgentError:      lastError,
+			models.SessionMetaKeyWorkflowReplacement: true,
+			"unrelated_blob":                         strings.Repeat("y", 4<<10),
 		},
 		StartedAt: startedAt, UpdatedAt: startedAt.Add(time.Minute), IsPassthrough: true,
 		TaskEnvironmentID: "task-environment-summary",
@@ -173,6 +175,9 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	}
 	if raw, ok := got.Metadata[models.SessionMetaKeyLastAgentError]; !ok || raw == nil {
 		t.Fatalf("last-agent-error projection = %#v, want the typed visible error", got.Metadata)
+	}
+	if got.Metadata[models.SessionMetaKeyWorkflowReplacement] != true {
+		t.Fatalf("workflow replacement projection = %#v, want true", got.Metadata[models.SessionMetaKeyWorkflowReplacement])
 	}
 	modelState, ok := got.Metadata[models.SessionMetaKeyACPModelState].(map[string]interface{})
 	if !ok || modelState["current_model_id"] != "model-current" {

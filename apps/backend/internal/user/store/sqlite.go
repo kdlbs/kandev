@@ -86,6 +86,15 @@ func (r *sqliteRepository) initSchema() error {
 		PRIMARY KEY (user_id, context),
 		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
+	CREATE TABLE IF NOT EXISTS user_repository_recent_use (
+		user_id TEXT NOT NULL,
+		workspace_id TEXT NOT NULL,
+		repository_ids TEXT NOT NULL DEFAULT '[]',
+		revision BIGINT NOT NULL DEFAULT 0,
+		updated_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (user_id, workspace_id),
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
 	`
 	if _, err := r.db.Exec(schema); err != nil {
 		return err

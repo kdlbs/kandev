@@ -236,6 +236,10 @@ func (s *Service) updateTaskState(ctx context.Context, id string, state v1.TaskS
 	if err != nil {
 		return nil, err
 	}
+	// Runtime state transitions also schedule workflow-free project sessions.
+	if human && task.AgentProjectID != "" {
+		return nil, ErrAgentProjectWorkflowOperation
+	}
 
 	oldState := task.State
 
@@ -690,6 +694,9 @@ func (s *Service) MoveTaskWithOptions(
 	}
 	if err != nil {
 		return nil, err
+	}
+	if task.AgentProjectID != "" {
+		return nil, ErrAgentProjectWorkflowOperation
 	}
 	if opts.ExpectedWorkflowID != nil && task.WorkflowID != *opts.ExpectedWorkflowID {
 		// Cheap fast-fail only: this GetTask is not inside a lock, so it
@@ -2169,6 +2176,9 @@ func (s *Service) loadSelectedMoveBatch(ctx context.Context, taskIDs []string) (
 		task, err := s.tasks.GetTask(ctx, id)
 		if err != nil {
 			return nil, err
+		}
+		if task.AgentProjectID != "" {
+			return nil, ErrAgentProjectWorkflowOperation
 		}
 		tasks = append(tasks, task)
 	}

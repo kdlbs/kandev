@@ -6,7 +6,6 @@ import {
   PLUGIN_ID,
   uninstallFixturePlugin,
 } from "../../helpers/plugin-fixture";
-import { settledBoundingBox } from "../../helpers/settled-box";
 import {
   expectSidebarReadFailure,
   openPhoneList,
@@ -39,6 +38,7 @@ const MEASURED_SELECTORS = [
   "mobile-list-facet-sort",
   "mobile-list-facet-group",
   "mobile-menu-drawer-content",
+  "mobile-home-menu-card",
   "tasks-list-search",
   "sidebar-task-item",
 ] as const;
@@ -118,12 +118,22 @@ async function capturePreview(
   ).toBe(false);
 }
 
-async function expectInsetViewDrawer(page: import("@playwright/test").Page) {
-  const drawer = await settledBoundingBox(page.getByTestId("mobile-menu-drawer-content"));
-  expect(drawer.x).toBeGreaterThanOrEqual(8);
-  expect(drawer.x + drawer.width).toBeLessThanOrEqual(393 - 8);
-  expect(drawer.height).toBeLessThanOrEqual(852 * 0.75);
-  expect(drawer.y + drawer.height).toBeLessThanOrEqual(852 - 8);
+async function expectCompactViewOptions(page: import("@playwright/test").Page) {
+  await waitForListPreview(page);
+  const drawer = page.getByTestId("mobile-menu-drawer-content");
+  // Vaul's transparent inset surrounds the visible card and is not part of its height.
+  const card = drawer.getByTestId("mobile-home-menu-card");
+  await expect(card).toBeInViewport({ ratio: 1 });
+  const bounds = await drawer.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left, right: innerWidth - rect.right, bottom: innerHeight - rect.bottom };
+  });
+  expect(bounds.left).toBeGreaterThanOrEqual(8);
+  expect(bounds.right).toBeGreaterThanOrEqual(8);
+  expect(bounds.bottom).toBeGreaterThanOrEqual(8);
+  expect(
+    await card.evaluate((element) => element.getBoundingClientRect().height / innerHeight),
+  ).toBeLessThanOrEqual(0.75);
   await expect(page.getByTestId("mobile-list-view-editor-scroll")).toHaveCSS("overflow-y", "auto");
 }
 
@@ -247,7 +257,7 @@ test("captures phone List previews and linked plugin overrides", async ({
     await testPage.getByTestId("mobile-topbar-page-context").tap();
     const options = testPage.getByRole("dialog", { name: "View options" });
     await expect(options.getByTestId("mobile-list-view-editor")).toBeVisible();
-    await expectInsetViewDrawer(testPage);
+    await expectCompactViewOptions(testPage);
     await capturePreview(testPage, testInfo, "ui-04-phone-view-options-light-393x852");
     await options.getByTestId("sidebar-sort-settings-toggle").tap();
     await expect(options.getByTestId("sidebar-sort-chain-editor")).toBeVisible();
@@ -291,7 +301,11 @@ test("captures phone List previews and linked plugin overrides", async ({
     await testPage.getByTestId("mobile-topbar-page-context").tap();
     const darkOptions = testPage.getByRole("dialog", { name: "View options" });
     await expect(darkOptions.getByTestId("mobile-list-view-editor")).toBeVisible();
-    await expectInsetViewDrawer(testPage);
+    await expectCompactViewOptions(testPage);
+    await expect(darkOptions.getByTestId("mobile-list-view-editor-scroll")).toHaveCSS(
+      "overflow-y",
+      "auto",
+    );
     await capturePreview(testPage, testInfo, "ui-04-phone-view-options-dark-393x852");
     await darkOptions.getByTestId("sidebar-sort-settings-toggle").tap();
     await expect(darkOptions.getByTestId("sidebar-sort-chain-editor")).toBeVisible();

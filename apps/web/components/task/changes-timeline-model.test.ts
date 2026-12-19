@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { changesFileSelectionKey } from "./changes-timeline-selection";
 import type { ChangedFile } from "./changes-panel-helpers";
 import {
   buildChangesHistoryTimelineRows,
@@ -51,7 +52,7 @@ describe("buildChangesTimelineRows", () => {
     expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length);
   });
 
-  it("keeps repository headers and actions scoped when equal paths appear in two repos", () => {
+  it("keeps root rows independent", () => {
     const rows = buildChangesTimelineRows({
       layout: "flat",
       sections: [
@@ -59,13 +60,30 @@ describe("buildChangesTimelineRows", () => {
           variant: "unstaged",
           files: [file("same.ts", "frontend"), file("same.ts", "backend")],
           collapsed: false,
-          selectedKeys: [],
+          selectedKeys: ["frontend", "backend"].map((name) =>
+            changesFileSelectionKey("unstaged", file("same.ts", name)),
+          ),
         },
       ],
       collapsedRepositories: new Set(),
       collapsedDirectories: new Set(),
     });
 
+    expect(rows.map((row) => row.kind)).toEqual([
+      "repository",
+      "section",
+      "file",
+      "selection",
+      "repository",
+      "section",
+      "file",
+      "selection",
+    ]);
+    expect(rows.filter((row) => row.kind === "selection").map((row) => row.selectedKeys)).toEqual([
+      [changesFileSelectionKey("unstaged", file("same.ts", "frontend"))],
+      [changesFileSelectionKey("unstaged", file("same.ts", "backend"))],
+    ]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length);
     expect(
       rows.filter((row) => row.kind === "repository").map((row) => row.repositoryName),
     ).toEqual(["frontend", "backend"]);
@@ -73,7 +91,9 @@ describe("buildChangesTimelineRows", () => {
       ["frontend", "backend"],
     );
   });
+});
 
+describe("buildChangesTimelineRows with collapsed or filtered content", () => {
   it("flattens expanded tree rows and omits children of collapsed directories", () => {
     const files = [file("src/a.ts"), file("src/b.ts")];
     const expandedRows = buildChangesTimelineRows({
@@ -104,7 +124,7 @@ describe("buildChangesTimelineRows", () => {
           selectedKeys: [],
         },
       ],
-      collapsedRepositories: new Set([changesRepositoryExpansionKey("unstaged", "frontend")]),
+      collapsedRepositories: new Set([changesRepositoryExpansionKey("frontend")]),
       collapsedDirectories: new Set(),
     });
 
@@ -588,3 +608,35 @@ function historyCommit(sha: string, repositoryName: string): CommitItem {
 function emptyDetail(): CommitInlineDetailSnapshot {
   return { expanded: false, status: "idle", files: [] };
 }
+
+function phoneRows(files: ChangedFile[], count = files.length) {
+  return buildChangesTimelineRows({
+    layout: "tree",
+    compactFolders: true,
+    sections: [{ variant: "staged", files, count, collapsed: false, selectedKeys: [] }],
+    collapsedRepositories: new Set(),
+    collapsedDirectories: new Set(),
+  });
+}
+
+it("shares a phone row only for an expanded top-level folder with one file", () => {
+  const leaf = file("src/usage/history.ts");
+  const rows = phoneRows([leaf, file("lib/a.ts"), file("lib/nested/b.ts")]);
+  expect(rows.map((row) => row.kind)).toEqual([
+    "section",
+    "directory",
+    "directory",
+    "file",
+    "file",
+    "directory",
+  ]);
+  expect(rows.at(-1)).toMatchObject({ row: { displayName: "src/usage" }, inlineFile: leaf });
+});
+
+it("fits a single phone tree entry into its section unless a filter hides other files", () => {
+  const change = file("src/usage/history.ts", "core");
+  const rows = (count: number) => phoneRows([change], count);
+  expect(rows(1).map((row) => row.kind)).toEqual(["repository", "section"]);
+  expect(rows(1)[1]).toMatchObject({ inlineFile: change });
+  expect(rows(2).map((row) => row.kind)).toEqual(["repository", "section", "directory"]);
+});

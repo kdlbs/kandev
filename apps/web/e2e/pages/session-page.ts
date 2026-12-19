@@ -874,6 +874,11 @@ export class SessionPage {
     return this.page.getByTestId("pr-topbar-button");
   }
 
+  /** Sidebar PR status glyph for this task. */
+  prTaskIcon(taskId: string): Locator {
+    return this.page.getByTestId("app-sidebar").getByTestId(`pr-task-icon-${taskId}`);
+  }
+
   /** PR detail panel content when a linked GitHub pull request is selected. */
   prDetailPanel(): Locator {
     return this.page.getByTestId("pr-detail-panel");
@@ -927,6 +932,11 @@ export class SessionPage {
   /** PRCIPopover body when rendered inside the mobile chip drawer. */
   prStatusChipPopoverInner(): Locator {
     return this.prStatusChipDrawer().getByTestId("pr-topbar-popover-inner");
+  }
+
+  /** Open-PR link in the mobile chip drawer header. */
+  prStatusChipDrawerPRLink(): Locator {
+    return this.prStatusChipDrawer().getByTestId("pr-popover-pr-link");
   }
 
   /** Tap the chip and wait for the mobile drawer to be visible. */
@@ -983,18 +993,26 @@ export class SessionPage {
 
   /** Multi-PR aggregate popover content (segmented tabs + selected PR's CI). */
   prTopbarPopoverAggregate(): Locator {
-    return this.page.getByTestId("pr-multi-popover");
+    return this.page.locator("[data-testid='pr-multi-popover']:visible").last();
   }
 
-  /** A single PR tab inside the multi-PR aggregate popover, by owner + repo + PR number. */
+  /** Tabs container inside the currently visible multi-PR popover. */
+  prMultiPopoverTabs(): Locator {
+    return this.prTopbarPopoverAggregate().getByTestId("pr-multi-popover-tabs");
+  }
+
+  /** A PR tab inside the visible multi-PR popover, by owner + repo + number. */
   prMultiPopoverTab(owner: string, repo: string, prNumber: number): Locator {
-    return this.page.getByTestId(`pr-popover-tab-${owner}-${repo}-${prNumber}`);
+    return this.prTopbarPopoverAggregate().getByTestId(
+      `pr-popover-tab-${owner}-${repo}-${prNumber}`,
+    );
   }
 
-  /** Unlink control for one PR association in the multi-PR popover. */
+  /** Header unlink control for the selected PR in the multi-PR popover. */
   prMultiPopoverRemove(owner: string, repo: string, prNumber: number): Locator {
-    const activePopover = this.page.locator("[data-testid='pr-multi-popover']:visible").last();
-    return activePopover.getByTestId(`pr-popover-remove-${owner}-${repo}-${prNumber}`);
+    return this.prTopbarPopoverAggregate().getByTestId(
+      `pr-popover-remove-${owner}-${repo}-${prNumber}`,
+    );
   }
 
   /**

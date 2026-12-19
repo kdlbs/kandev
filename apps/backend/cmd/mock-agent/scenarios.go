@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -27,6 +28,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"permission-flow":                      scenarioPermissionFlow,
 	toolKeyError:                           scenarioError,
 	"subagent":                             scenarioSubagent,
+	"late-subagent":                        scenarioLateSubagent,
 	"subagent-resume-setup":                scenarioSubagentResumeSetup,
 	"subagent-resume":                      scenarioSubagentResume,
 	"all-tools":                            scenarioAllTools,
@@ -66,6 +68,8 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"steer-defer-setup":                    scenarioSteerDeferSetup,
 	"saved-prompt-delivery":                scenarioSavedPromptDelivery,
 	"response-retry":                       scenarioResponseRetry,
+	"goal-codex":                           scenarioGoalCodex,
+	"goal-claude":                          scenarioGoalClaude,
 	"goal-active":                          scenarioGoalActive,
 	"goal-complete":                        scenarioGoalComplete,
 	"goal-clear":                           scenarioGoalClear,
@@ -86,6 +90,8 @@ var scenarioRegistry = map[string]func(e *emitter){
 	liveRepositoryAttachmentScenarioPrefix: scenarioLiveRepositoryAttachment,
 	"agent-worktree-unreported":            scenarioAgentWorktreeUnreported,
 	"agent-worktree-reported":              scenarioAgentWorktreeReported,
+	"agent-project-create-worker":          scenarioAgentProjectCreateWorker,
+	"agent-project-worker-report":          scenarioAgentProjectWorkerReport,
 }
 
 // steerSetupHoldMillis is how long steer-fold-setup and steer-defer-setup
@@ -193,6 +199,51 @@ func scenarioSavedPromptDelivery(e *emitter) {
 // status-less tool update for an already finished tool.
 func scenarioAsyncFollowup(e *emitter) {
 	emitAsyncFollowup(e, "")
+}
+
+func scenarioAgentProjectCreateWorker(e *emitter) {
+	const toolName = "create_agent_project_worker_kandev"
+	args := map[string]any{
+		"tier":   "economy",
+		"title":  "Worker created by the coordinator",
+		"prompt": `e2e:message("Project worker completed.")`,
+	}
+	toolID := nextToolID()
+	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	result, err := e.callMCPToolCtx(e.ctx, "kandev", toolName, args)
+	if err != nil {
+		e.completeTool(toolID, map[string]any{toolKeyError: err.Error()})
+		e.text("The project worker could not be created.")
+		return
+	}
+	e.completeTool(toolID, map[string]any{toolKeyResult: result})
+	var created struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal([]byte(result), &created) != nil || created.ID == "" {
+		e.text("The project worker could not be created: " + strings.TrimSpace(result))
+		return
+	}
+	e.text("The project worker was created.")
+}
+
+func scenarioAgentProjectWorkerReport(e *emitter) {
+	const toolName = "report_agent_project_worker_kandev"
+	args := map[string]any{
+		"submission_id": "e2e-worker-report-v1",
+		"summary":       "The project worker report is ready for review.",
+		"artifacts":     []string{"src/worker-result.ts"},
+	}
+	toolID := nextToolID()
+	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	result, err := e.callMCPToolCtx(e.ctx, "kandev", toolName, args)
+	if err != nil {
+		e.completeTool(toolID, map[string]any{toolKeyError: err.Error()})
+		e.text("The project worker report could not be submitted.")
+		return
+	}
+	e.completeTool(toolID, map[string]any{toolKeyResult: result})
+	e.text("The project worker report was submitted.")
 }
 
 // emitPredefinedScenario dispatches to a named e2e scenario.
@@ -387,6 +438,55 @@ func scenarioSubagent(e *emitter) {
 
 	fixedDelay(50)
 	e.text("Subagent scenario complete.")
+}
+
+const mockLateSubagentSignalEnv = "E2E_MOCK_AGENT_LATE_SUBAGENT_SIGNAL_FILE"
+
+// scenarioLateSubagent settles the parent response while the subagent card is
+// already terminal. Nested child activity and a repeated terminal launch update
+// are released only by the test-owned signal file after root settlement.
+func scenarioLateSubagent(e *emitter) {
+	taskToolID := nextToolID()
+	fixedDelay(50)
+	e.launchAsyncSubagentTool(
+		taskToolID,
+		"Late subagent exploration",
+		"Explore after the parent response settles",
+		"general-purpose",
+	)
+	e.foregroundIdle()
+	e.text("The parent response finished while the subagent continued.")
+
+	signalFile := strings.TrimSpace(os.Getenv(mockLateSubagentSignalEnv))
+	if signalFile == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	release := func() {}
+	if e.registerDetachedWork != nil {
+		release = e.registerDetachedWork(e.sid, cancel)
+	}
+	childToolID := nextToolID()
+	go func() {
+		defer release()
+		defer cancel()
+		if !waitClaudeMonitorLifecycleSignal(ctx, signalFile, "release-late-child") {
+			return
+		}
+		background := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
+		background.startChildTool(childToolID, taskToolID, "Late child marker", acp.ToolKindExecute,
+			map[string]any{"command": "echo late-child-marker"})
+		fixedDelay(50)
+		background.completeChildTool(childToolID, taskToolID, map[string]any{"output": "late child marker output"})
+		fixedDelay(50)
+		background.completeSubagentTool(taskToolID, "Late subagent completed", subagentResult{
+			agentID:      "agent_e2e_late",
+			subagentType: "general-purpose",
+			durationMs:   2200,
+			totalTokens:  9987,
+			toolUseCount: 3,
+		})
+	}()
 }
 
 func scenarioSubagentControls(e *emitter) {

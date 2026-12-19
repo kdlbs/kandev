@@ -75,12 +75,16 @@ func bootInitialState(
 			return state
 		}
 	}
+	if inventory := themeInventoryForBoot(p); inventory != nil {
+		state["themeInventory"] = inventory
+	}
 	if p.agentRuntimeAvailability != nil {
 		if snapshot, ok := p.agentRuntimeAvailability.Snapshot(); ok {
 			state["agentRuntime"] = snapshot
 		}
 	}
 	builder.addAgentProfileRecentUseState(ctx, state)
+	builder.addRepositoryRecentUseState(ctx, state)
 
 	if route.Route == webapp.RouteSettings {
 		// Resolve an active workspace rather than emitting null. The SPA derives
@@ -270,6 +274,26 @@ func mapAgentProfileRecentUseState(records []userdto.AgentProfileRecentUseDTO) m
 		}
 	}
 	return map[string]any{"records": byContext, "loaded": true}
+}
+
+func (b bootStateBuilder) addRepositoryRecentUseState(ctx context.Context, state map[string]any) {
+	if b.p.userCtrl == nil {
+		return
+	}
+	records, err := b.p.userCtrl.GetRepositoryRecentUse(ctx)
+	if err != nil {
+		b.logBootError("get repository recent use", err)
+		return
+	}
+	byWorkspace := make(map[string]any, len(records))
+	for _, record := range records {
+		byWorkspace[record.WorkspaceID] = map[string]any{
+			"repositoryIds": append([]string{}, record.RepositoryIDs...),
+			"revision":      record.Revision,
+			"updatedAt":     record.UpdatedAt,
+		}
+	}
+	state["repositoryRecentUse"] = map[string]any{"records": byWorkspace, "loaded": true}
 }
 
 func (b bootStateBuilder) addSettingsRouteState(ctx context.Context, state map[string]any, path string) {
@@ -544,6 +568,7 @@ func (b bootStateBuilder) quickChatSessions(ctx context.Context, workspaceID str
 		if b.p.orchestratorSvc != nil {
 			taskdto.EnrichCancellationPending(&sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichRuntimeStorageHealth(&sessionDTO, b.p.orchestratorSvc)
+			taskdto.EnrichRecoverySummary(ctx, &sessionDTO, b.p.orchestratorSvc)
 			taskdto.EnrichParkedProjection(&sessionDTO, b.p.orchestratorSvc)
 		}
 		taskSessions[item.SessionID] = sessionDTO

@@ -33,6 +33,7 @@ export type ComboboxOption = {
   value: string;
   label: string;
   description?: string;
+  recoveryEstimate?: import("@/lib/types/http").RecoveryEstimate | null;
   keywords?: string[];
   renderLabel?: () => React.ReactNode;
   /** Optional label renderer for the selected value inside the trigger. */

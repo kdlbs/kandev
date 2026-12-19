@@ -30,6 +30,10 @@ synchronized implementation record: reconcile every affected task scope, E2E
 scenario matrix, status, and exact final verification results/counts before
 completion.
 
+For expensive checks on a shared host, follow the
+[CI ownership and permission rules](../feature-workflow/references/ci.md).
+Confirm coverage before deferring a check. Keep focused checks local.
+
 ## Outputs
 
 Create:
@@ -254,6 +258,12 @@ and next action. Omit before work starts.
 Pending.
 ````
 
+### Phased verification scenarios
+
+When authoring scenarios, load the [phased scenario contract](../../../docs/specs/guide/plans-and-work-orders.md#phased-scenarios)
+for defaults, external prerequisites, proof kinds and explicit later-gate approvals.
+Use the dependency and readiness rules there before handoff.
+
 Each work order must deliver one independently verifiable outcome in one focused
 implementation pass. Prefer a narrow end-to-end slice. Split by layer only for
 a real dependency or verification boundary, not because files occupy different
@@ -270,6 +280,11 @@ migration, generated contract, lockfile, or package configuration. A wave does
 not authorize subagents.
 
 ### 4. Define verification
+
+Use [package verification](../../../docs/specs/guide/plans-and-work-orders.md#package-verification).
+Assign focused regression, build and lint checks to contributors. Schedule
+high-risk checkpoints early. Assign each shared journey once to an integrated
+order after its contributors. Avoid repeating full suites across orders.
 
 Every work order needs exact commands. Use repository `make` targets when they
 exist. Frontend work in a fresh worktree includes the workspace dependency

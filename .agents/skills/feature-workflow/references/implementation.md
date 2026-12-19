@@ -6,22 +6,58 @@ and [TDD](../../tdd/SKILL.md) in dependency order. Before editing production
 code, apply the test-value gate and run the applicable failing case. Preserve
 the first failure while it is observable.
 
-1. Run each order's exact checks. For nonvisual changes, prove behavior
+Use `python3 scripts/plan.py context <package> --json` for navigation.
+Read the selected order, applicable criteria and missing guidance. Reuse
+unchanged sections already in context. Start searches with scoped paths,
+file names or counts. Open only relevant line ranges. Keep verbose command
+output in private logs, preserve exit status and inspect failures selectively.
+Use the [Go queue budget](ci.md#local-go-queue-budget) for contention.
+Wait for active builds and reuse outputs only after checking their inputs.
+Refresh context on a change of scope, blocker or interruption. Avoid polling,
+repeated package validation and broad audits after every local edit.
+
+Use the selected scenario's advisory `evidence` field on resume. Inspect
+`current` results before reuse. Run `missing` checks by their assigned gate.
+Resolve `refresh` gaps and rerun invalidated checks. A changed order digest
+invalidates every result bound to it. Never skip mandatory checks, independent
+review or the final handoff based on this hint.
+
+Before a costly integrated run, reproduce the failure with a focused test
+and check related paths sharing the same state or decision. For timing bugs,
+vary event order, partial loads, local edits and delayed replies. Check other
+writers and readers, including compact responses and recovery. Fix related
+in-scope failures together, then run the required journeys on stable inputs.
+
+Before collecting final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
+Repeat after edits that can change formatting. Include new tests and helpers.
+
+Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
+
+1. Run each order's exact checks. Keep scoped regression, build, lint and
+   high-risk prerequisites early. Run shared journeys once at their integrated
+   order on unchanged inputs. For nonvisual changes, prove behavior
    at the affected boundary. For CLI changes check command output, exit
    status and side effects in isolation. For rendered outcomes use
    [E2E](../../e2e/SKILL.md) and [isolated controls](../../control-kandev/SKILL.md)
    to prove the outcome in the running app. Check persistence or recovery
    where applicable. Stop disposable instances after use.
-2. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
+2. Capture functional proof and check obvious usability defects at the
+   rendered journey. The initial reviewer owns full design QA. Apply the [UI guide](../../qa/references/ui-review.md) to affected desktop
    and phone views. Record simplicity and visual quality separately or explain
    why neither applies.
 3. Keep the first failure. Fix authorized issues and repeat failed and
    adjacent checks. Follow [recovery and retry limits](../../qa/references/ui-review.md#select-and-recheck).
-   Finish independent checks even if one outcome remains blocked.
+   On a blocker, record observed proof and a Resume checkpoint, recompute
+   `plan.py next <package> --json` across the authorized scope, and continue
+   every safe independent ready order without prompting. Do not reselect
+   blocked work or rewrite dependencies. Ask the original planner through an
+   authorized existing channel when diagnostics identify an unnecessary
+   start dependency. Finish independent checks even if one remains blocked.
 4. Include new helpers and fixtures in the inputs. Update Results and the
    manifest. Mark only verified orders `done` and check their manifest items.
-   For incomplete work, leave the item unchecked, record the blocker and
-   next safe action in Resume, and stop without a completion signal.
+   For incomplete work, leave its item unchecked, record the blocker and next
+   safe action in Resume, and stop that order without signaling completion.
+   Continue other safe authorized ready orders.
 5. Immediately before handing off the versioned package, run the full
    [implementation check](evidence-handoff.md#implementation-check).
    Require exit zero and `action=complete`. Neither `validate` nor `next`
@@ -29,5 +65,7 @@ the first failure while it is observable.
    the command, action, base and identity in a successful handoff.
 
 When correcting a review finding, reproduce it first. Add regression
-coverage when appropriate, refresh the affected evidence and return it
-to the reviewer. Leave Review open. The implementer cannot approve the fix.
+coverage when appropriate, refresh affected evidence and send the new
+identity and evidence to the requesting reviewer in the same task when
+authorized. Confirm acceptance and yield without signaling. The implementer
+cannot approve the fix. For corrections during PR use [renewal](renewal.md).

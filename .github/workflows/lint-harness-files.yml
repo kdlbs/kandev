@@ -46,6 +46,11 @@ jobs:
       - name: Run linter tests
         run: python3 scripts/lint-harness-files.test.py
 
+      - name: Test plan and review handoffs
+        run: |
+          python3 scripts/plan.test.py
+          python3 scripts/review-handoff.test.py
+
       - name: Lint harness files
         run: python3 .github/scripts/lint-harness-files.py --all
 

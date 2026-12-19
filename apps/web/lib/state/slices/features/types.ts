@@ -12,6 +12,7 @@ export const defaultFeatureFlags = {
   office: false,
   integratedControl: false,
   workspaceCollaboration: false,
+  agentProjects: false,
   auth: false,
   canvases: false,
   multiTenancy: false,

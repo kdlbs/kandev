@@ -100,6 +100,9 @@ func (h *TaskHandlers) httpAttachWorkspaceSources(c *gin.Context) {
 		h.writeWorkspaceSourceError(c, err)
 		return
 	}
+	if result.Changed {
+		h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), result.Task.WorkspaceID, result.AddedRepositoryIDs)
+	}
 	response := gin.H{"task_id": result.Task.ID, "repositories": result.Task.Repositories, "workspace_folders": result.Task.WorkspaceFolders, "workspace_path": result.WorkspacePath, "session_ids": result.SessionIDs}
 	c.JSON(http.StatusOK, response)
 }
@@ -230,7 +233,7 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 		c.JSON(status, gin.H{"error": requestFailedMessage})
 		return
 	}
-	c.JSON(status, gin.H{"error": err.Error()})
+	c.JSON(status, taskErrorBody(err))
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {
@@ -687,6 +690,7 @@ func (h *TaskHandlers) taskSessionDTOWithPendingActions(
 	}
 	dto.EnrichCancellationPending(&result, h.cancellationPending)
 	dto.EnrichRuntimeStorageHealth(&result, h.runtimeStorageHealth)
+	dto.EnrichRecoverySummary(ctx, &result, h.recoverySummary)
 	dto.EnrichParkedProjection(&result, h.parkedProjection)
 	if session != nil && session.TaskEnvironmentID != "" {
 		operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(ctx, session.TaskEnvironmentID)
@@ -1544,6 +1548,7 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}, true
 	}
 
+	h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), taskDTO.WorkspaceID, taskRepositoryIDs(taskDTO.Repositories))
 	h.dispatchTaskSession(c.Request.Context(), taskDTO.ID, taskDTO.Description, body, dispatch)
 	h.recordTaskCreateLastUsed(c.Request.Context(), body, repos, workspaceSources)
 
@@ -3418,6 +3423,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 		}
 		dto.EnrichCancellationPending(&sessionDTO, h.cancellationPending)
 		dto.EnrichRuntimeStorageHealth(&sessionDTO, h.runtimeStorageHealth)
+		dto.EnrichRecoverySummary(c.Request.Context(), &sessionDTO, h.recoverySummary)
 		dto.EnrichParkedProjection(&sessionDTO, h.parkedProjection)
 		if item.Session != nil && item.Session.TaskEnvironmentID != "" {
 			operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(c.Request.Context(), item.Session.TaskEnvironmentID)

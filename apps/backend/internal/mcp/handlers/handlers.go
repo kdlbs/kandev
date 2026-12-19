@@ -340,6 +340,7 @@ type Handlers struct {
 	promptResolver         PromptReferenceResolver
 	promptReader           PromptReader
 	promptWriter           PromptWriter
+	promptTransfer         PromptTransfer
 	promptAuthEnabled      func() bool
 	userSettingsProvider   UserSettingsProvider
 	agentProfileVerifier   AgentProfileVerifier
@@ -404,6 +405,7 @@ type Handlers struct {
 	agentPermissionSvc AgentPermissionService
 	taskTransferSvc    TaskTransferService
 	transferAuthorizer TaskTransferCoordinatorAuthorizer
+	agentProjectSvc    AgentProjectMCPService
 
 	// Optional coordinator.propose_task dependency (coordinator MCP surface
 	// only, set via SetCoordinatorService). Without it the action is not
@@ -567,18 +569,21 @@ func (h *Handlers) SetPluginService(svc *plugins.Service) {
 	h.pluginSvc = svc
 }
 
+// SetAgentProjectService wires the session-bound coordinator MCP boundary.
+func (h *Handlers) SetAgentProjectService(svc AgentProjectMCPService) {
+	h.agentProjectSvc = svc
+}
+
+// SetCoordinatorService wires the optional coordinator-only MCP service.
+func (h *Handlers) SetCoordinatorService(svc *coordinator.Service) {
+	h.coordinatorSvc = svc
+}
+
 // SetCanvasAuthoringService wires the feature-gated, task-scoped canvas
 // authoring boundary. Leave it unset when canvas support is disabled so raw WS
 // canvas actions are not registered either.
 func (h *Handlers) SetCanvasAuthoringService(svc CanvasAuthoringService) {
 	h.canvasAuthoringSvc = svc
-}
-
-// SetCoordinatorService wires coordinator.propose_task and
-// coordinator.get_item. Leave it unset when features.coordinator is
-// disabled so neither action is registered either.
-func (h *Handlers) SetCoordinatorService(svc *coordinator.Service) {
-	h.coordinatorSvc = svc
 }
 
 func (h *Handlers) coordinatorPhase2Enabled() bool {
@@ -604,6 +609,7 @@ func (h *Handlers) registerTaskModeHandlers(d *guardedMCPDispatcher) {
 	h.registerTaskMutationHandlers(d)
 	h.registerTaskPlanHandlers(d)
 	h.registerTaskQuestionHandlers(d)
+	h.registerAgentProjectHandlers(d)
 	h.registerReviewHandlers(d)
 	h.registerCanvasHandlers(d)
 }
@@ -713,6 +719,10 @@ func (h *Handlers) registerConfigModeHandlers(d *guardedMCPDispatcher) {
 	if h.promptWriter != nil {
 		d.RegisterFunc(ws.ActionMCPCreateSharedPrompt, h.handleCreateSharedPrompt)
 		d.RegisterFunc(ws.ActionMCPUpdateSharedPrompt, h.handleUpdateSharedPrompt)
+	}
+	if h.promptTransfer != nil {
+		d.RegisterFunc(ws.ActionMCPExportSharedPrompts, h.handleExportSharedPrompts)
+		d.RegisterFunc(ws.ActionMCPImportSharedPrompts, h.handleImportSharedPrompts)
 	}
 	if h.workflowSvc != nil {
 		h.registerWorkflowHandlers(d)

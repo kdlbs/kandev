@@ -171,6 +171,7 @@ func TestToWorkloadObservationUsesPersistedCapabilities(t *testing.T) {
 	row := &models.BackgroundWorkload{
 		State:        string(streams.RunStateRunning),
 		Kind:         string(streams.WorkloadKindShell),
+		Command:      "npm run build --watch",
 		Capabilities: streams.EncodeWorkloadCapabilities(stopSupported),
 	}
 
@@ -178,6 +179,7 @@ func TestToWorkloadObservationUsesPersistedCapabilities(t *testing.T) {
 	require.Equal(t, "snapshot", running.Capabilities.Discovery)
 	require.Equal(t, "stream", running.Capabilities.Output)
 	require.True(t, running.Capabilities.Actions[streams.WorkloadActionStop].Available)
+	require.Equal(t, row.Command, running.Command)
 
 	row.State = string(streams.RunStateCompleted)
 	completed := toWorkloadObservation(row)

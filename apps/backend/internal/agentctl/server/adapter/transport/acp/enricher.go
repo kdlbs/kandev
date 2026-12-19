@@ -9,6 +9,7 @@ import (
 // in the common normalizer.
 type EnrichFrame struct {
 	Title        string
+	ToolName     string
 	Meta         map[string]any
 	RawInput     map[string]any
 	Supplemental map[string]any
@@ -17,10 +18,11 @@ type EnrichFrame struct {
 type agentEnrichFunc func(payload *streams.NormalizedPayload, frame EnrichFrame)
 
 var agentEnrichers = map[string]agentEnrichFunc{
-	"claude-acp":   enrichClaudePayload,
-	"codex-acp":    enrichCodexPayload,
-	"opencode-acp": enrichOpenCodePayload,
-	"cursor-acp":   enrichCursorPayload,
+	"claude-acp":      enrichClaudePayload,
+	"codex-acp":       enrichCodexPayload,
+	"opencode-acp":    enrichOpenCodePayload,
+	"cursor-acp":      enrichCursorPayload,
+	"antigravity-acp": enrichAntigravityPayload,
 }
 
 func applyAgentEnrichment(agentID string, payload *streams.NormalizedPayload, frame EnrichFrame) {

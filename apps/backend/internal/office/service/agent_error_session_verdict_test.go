@@ -383,7 +383,7 @@ func TestAgentErrorSessionVerdict_ClaimReadErrorKeepsPendingForRetry(t *testing.
 	f := newVerdictFixture(t, "RUNNING")
 	disp := &fakeDispatcher{}
 	f.svc.SetWorkflowEngineDispatcher(disp)
-	f.svc.SetAgentErrorVerdictTimeout(20 * time.Millisecond)
+	f.svc.SetAgentErrorVerdictTimeout(time.Hour)
 
 	f.failExecution(t)
 	f.svc.ExecSQL(t, `ALTER TABLE runs RENAME TO runs_unreadable`)
@@ -391,7 +391,14 @@ func TestAgentErrorSessionVerdict_ClaimReadErrorKeepsPendingForRetry(t *testing.
 	f.sessionState(t, "RUNNING", "FAILED", "provider failed")
 	f.svc.ExecSQL(t, `ALTER TABLE runs_unreadable RENAME TO runs`)
 
-	f.waitRunStatus(t, service.RunStatusFailed, 500*time.Millisecond)
+	if got := f.runStatus(t); got != service.RunStatusClaimed {
+		t.Fatalf("run status after claim read error = %q, want claimed", got)
+	}
+	// The run becomes terminal before dispatch, so wait for the full retry to return.
+	f.svc.RecheckPendingAgentFailureForTest(context.Background(), verdictSessionID)
+	if got := f.runStatus(t); got != service.RunStatusFailed {
+		t.Fatalf("run status after retry = %q, want failed", got)
+	}
 	if calls := disp.Calls(); len(calls) != 1 {
 		t.Fatalf("replacement dispatches = %d, want 1: %#v", len(calls), calls)
 	}

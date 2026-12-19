@@ -432,7 +432,10 @@ function MobileListResultsSurface({
         isSearchLoading={data.tasksLoading}
         mobileListFacets={mobileListFacets}
       />
-      <div className="flex min-h-10 shrink-0 items-center px-4" data-testid="mobile-list-view-tabs">
+      <div
+        className="flex min-h-10 shrink-0 items-center px-4 py-1 md:py-0"
+        data-testid="mobile-list-view-tabs"
+      >
         <SidebarViewChips workspaceId={workspaceId} onViewSelect={results.selectView} />
       </div>
       <MobileListToolbar

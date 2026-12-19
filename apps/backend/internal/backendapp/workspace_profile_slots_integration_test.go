@@ -114,7 +114,9 @@ func (f *workspaceSlotRuntimeFixture) launch(t *testing.T, ctx context.Context, 
 	require.NoError(t, err)
 	task, err := f.h.taskRepo.GetTask(ctx, sessionRow.TaskID)
 	require.NoError(t, err)
-	launched, err := f.orchestrator.LaunchPreparedSession(ctx, task.ToAPI(), session, orchestratorexecutor.LaunchOptions{AgentProfileID: f.agentProfileID, ExecutorID: f.profile.ExecutorID, StartAgent: true})
+	// Direct fixture launches assert credential delivery at executor creation.
+	// Background dispatch tests own asynchronous process start and teardown.
+	launched, err := f.orchestrator.LaunchPreparedSession(ctx, task.ToAPI(), session, orchestratorexecutor.LaunchOptions{AgentProfileID: f.agentProfileID, ExecutorID: f.profile.ExecutorID, StartAgent: false})
 	if err != nil {
 		return nil, err
 	}

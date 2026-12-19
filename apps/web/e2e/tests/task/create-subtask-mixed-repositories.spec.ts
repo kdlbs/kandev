@@ -5,6 +5,7 @@ import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { assertRepositoryPickerSurfaceUnclipped } from "../../helpers/workspace-source-picker";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { SessionPage } from "../../pages/session-page";
 
@@ -46,6 +47,7 @@ test.describe("New Subtask mixed repository selection", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     test.setTimeout(90_000);
     await seedRemoteRepository(apiClient);
@@ -75,6 +77,13 @@ test.describe("New Subtask mixed repository selection", () => {
     // new workspace before editing the child repository selection.
     await dialog.getByTestId("subtask-workspace-mode-new").click();
     await openTaskRepositoryPicker(testPage, { provider: "github" });
+    await prCapture.screenshot("new-subtask-repository-picker-unclipped", {
+      caption: "The repository picker opens without clipping in the New Subtask dialog.",
+    });
+    await assertRepositoryPickerSurfaceUnclipped(
+      testPage,
+      testPage.getByTestId("workspace-source-menu"),
+    );
     await testPage
       .getByTestId("task-repository-remote-option")
       .filter({ hasText: "mock-user/subtask-mixed" })

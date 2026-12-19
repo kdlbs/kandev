@@ -69,9 +69,11 @@ const (
 	// ModeAutomation registers the fixed workspace coordinator catalog for
 	// scheduled automation agents.
 	ModeAutomation = mcpmode.Automation
-	// ModeCoordinator registers the fixed six-tool catalog for a workspace
-	// coordinator's conversation session.
-	ModeCoordinator = mcpmode.Coordinator
+	// ModeCoordinator selects the fixed catalog for a coordinator's attended
+	// conversation session.
+	ModeCoordinator        = mcpmode.Coordinator
+	ModeProjectCoordinator = mcpmode.ProjectCoordinator
+	ModeProjectWorker      = mcpmode.ProjectWorker
 	// ModeManagedConversation exposes only the selected plugin agent tools.
 	ModeManagedConversation = "managed-conversation"
 )
@@ -111,7 +113,7 @@ func locatorCount(locators ...string) int {
 // normalizeMode returns a valid MCP mode, defaulting unknown values to ModeTask.
 func normalizeMode(mode string) string {
 	switch mode {
-	case ModeConfig, ModeExternal, ModeOffice, ModeAutomation, ModeTaskTitlePending, ModeCoordinator:
+	case ModeConfig, ModeExternal, ModeOffice, ModeAutomation, ModeCoordinator, ModeTaskTitlePending, ModeProjectCoordinator, ModeProjectWorker:
 		return mode
 	default:
 		return ModeTask
@@ -233,6 +235,7 @@ func NewWithProfile(backend BackendClient, sessionID, taskID string, port int, l
 	if disableAskQuestion {
 		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion)
 	}
+	profileContext = normalizeProjectProfile(profileContext, disableAskQuestion)
 	s := newServerWithProfile(backend, sessionID, taskID, log, mcpLogFile, profileContext, options...)
 	sseOptions := []server.SSEOption{server.WithBaseURL(s.sseBaseURLForPort(port))}
 	if s.nativeRoutePrefix != "" {
@@ -427,6 +430,10 @@ func modeForProfile(profileContext mcpprofile.Context) string {
 		return ModeAutomation
 	case mcpprofile.SurfaceCoordinator:
 		return ModeCoordinator
+	case mcpprofile.SurfaceProjectCoordinator:
+		return ModeProjectCoordinator
+	case mcpprofile.SurfaceProjectWorker:
+		return ModeProjectWorker
 	case mcpprofile.SurfaceKanbanTask:
 		if profileContext.HasCapability(mcpprofile.CapabilityTaskTitle) {
 			return ModeTaskTitlePending
@@ -930,6 +937,12 @@ func (s *Server) SetMode(mode string) {
 	}
 
 	normalizedMode := normalizeMode(mode)
+	switch s.profile.Surface {
+	case mcpprofile.SurfaceProjectCoordinator:
+		normalizedMode = ModeProjectCoordinator
+	case mcpprofile.SurfaceProjectWorker:
+		normalizedMode = ModeProjectWorker
+	}
 	if s.profile.BuiltinPackages != nil && surfaceForMode(normalizedMode) != s.profile.Surface {
 		return
 	}
@@ -939,16 +952,11 @@ func (s *Server) SetMode(mode string) {
 	previousMode := s.mode
 	capabilities := s.profile.Capabilities
 	if isFixedCatalogMode(normalizedMode) {
-		// Only snapshot when entering a fixed mode from a non-fixed one.
-		// Fixed catalogs never carry task-local capabilities themselves, so a
-		// fixed-to-fixed transition (e.g. coordinator -> automation) would
-		// otherwise re-snapshot the already-nil current capabilities over the
-		// real snapshot taken on the first transition, losing it.
 		if !isFixedCatalogMode(previousMode) {
 			s.legacyModeCapabilities = slices.Clone(capabilities)
 		}
-		// The snapshot lets a later legacy mode change restore the profile
-		// that was active before the switch.
+		// Fixed catalogs do not carry task-local capabilities. Keep the
+		// pre-transition snapshot when switching between fixed catalogs.
 		capabilities = nil
 	} else if isFixedCatalogMode(previousMode) {
 		capabilities = slices.Clone(s.legacyModeCapabilities)
@@ -962,18 +970,27 @@ func (s *Server) SetMode(mode string) {
 	} else {
 		s.profile = s.profile.WithoutCapability(mcpprofile.CapabilityTaskTitle)
 	}
+	switch normalizedMode {
+	case ModeProjectCoordinator:
+		s.profile = s.profile.WithCapability(mcpprofile.CapabilityUserQuestion).WithoutCapability(mcpprofile.CapabilityParentQuestion)
+	case ModeProjectWorker:
+		s.profile = s.profile.WithCapability(mcpprofile.CapabilityParentQuestion).WithoutCapability(mcpprofile.CapabilityUserQuestion)
+	}
 	if !isFixedCatalogMode(normalizedMode) {
 		s.legacyModeCapabilities = slices.Clone(s.profile.Capabilities)
 	}
 	s.rebuildTools()
 }
 
-// isFixedCatalogMode reports whether mode uses a fixed tool catalog that never
-// carries task-local capabilities (docs/specs/coordinator/system-design/
-// copilot.md#attended-only), mirroring mcpprofile.Legacy's own exclusion of
-// SurfaceAutomation and SurfaceCoordinator from CapabilityUserQuestion.
+// isFixedCatalogMode reports whether mode uses a fixed catalog without
+// task-local capabilities.
 func isFixedCatalogMode(mode string) bool {
-	return mode == ModeAutomation || mode == ModeCoordinator
+	switch mode {
+	case ModeAutomation, ModeCoordinator, ModeProjectCoordinator, ModeProjectWorker:
+		return true
+	default:
+		return false
+	}
 }
 
 func surfaceForMode(mode string) mcpprofile.Surface {
@@ -988,6 +1005,10 @@ func surfaceForMode(mode string) mcpprofile.Surface {
 		return mcpprofile.SurfaceAutomation
 	case ModeCoordinator:
 		return mcpprofile.SurfaceCoordinator
+	case ModeProjectCoordinator:
+		return mcpprofile.SurfaceProjectCoordinator
+	case ModeProjectWorker:
+		return mcpprofile.SurfaceProjectWorker
 	default:
 		return mcpprofile.SurfaceKanbanTask
 	}
@@ -1015,6 +1036,19 @@ func (s *Server) Profile() mcpprofile.Context {
 	return mcpprofile.Normalize(s.profile)
 }
 
+// RefreshCatalog notifies clients that the current tool catalogs changed.
+func (s *Server) RefreshCatalog() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.mcpServer == nil {
+		return
+	}
+	s.mcpServer.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	for _, packageServer := range s.builtinPackages {
+		packageServer.registry.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
+	}
+}
+
 // SetProfile replaces the complete profile and rebuilds the tool registry in
 // one atomic operation. This is the preferred runtime update seam. Legacy
 // SetMode and SetProviders remain available for older agentctl callers.
@@ -1022,6 +1056,17 @@ func (s *Server) SetProfile(profileContext mcpprofile.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	switch s.profile.Surface {
+	case mcpprofile.SurfaceProjectCoordinator, mcpprofile.SurfaceProjectWorker:
+		profileContext.Surface = s.profile.Surface
+		if s.profile.Surface == mcpprofile.SurfaceProjectWorker && s.profile.HasCapability(mcpprofile.CapabilityParentQuestion) {
+			profileContext = profileContext.WithCapability(mcpprofile.CapabilityParentQuestion)
+		}
+	case mcpprofile.SurfaceCoordinator:
+		profileContext.Surface = mcpprofile.SurfaceCoordinator
+		profileContext.Capabilities = nil
+	}
+	profileContext = normalizeProjectProfile(profileContext, s.disableAskQuestion)
 	profileContext = mcpprofile.Normalize(profileContext)
 	if s.profile.BuiltinPackages != nil && profileContext.Surface != s.profile.Surface {
 		return
@@ -1033,10 +1078,8 @@ func (s *Server) SetProfile(profileContext mcpprofile.Context) {
 	if sameProfile(s.profile, profileContext) {
 		return
 	}
-	if profileContext.Surface == mcpprofile.SurfaceAutomation ||
-		profileContext.Surface == mcpprofile.SurfaceCoordinator ||
-		profileContext.Surface == mcpprofile.SurfaceExternal {
-		if s.profile.Surface != profileContext.Surface {
+	if isFixedCatalogMode(modeForProfile(profileContext)) {
+		if !isFixedCatalogMode(s.mode) {
 			s.legacyModeCapabilities = slices.Clone(s.profile.Capabilities)
 		}
 		s.filteredPluginToolsMu.Lock()
@@ -1064,6 +1107,26 @@ func sameCoordinatorToolPolicy(left, right *mcpprofile.CoordinatorToolPolicy) bo
 	return lerr == nil && rerr == nil && l == r
 }
 
+func normalizeProjectProfile(profileContext mcpprofile.Context, disableAskQuestion bool) mcpprofile.Context {
+	profileContext = mcpprofile.Normalize(profileContext)
+	switch profileContext.Surface {
+	case mcpprofile.SurfaceProjectCoordinator:
+		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityParentQuestion).
+			WithoutCapability(mcpprofile.CapabilityTaskTitle).
+			WithoutCapability(mcpprofile.CapabilityCanvas)
+		if disableAskQuestion {
+			profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion)
+		} else {
+			profileContext = profileContext.WithCapability(mcpprofile.CapabilityUserQuestion)
+		}
+	case mcpprofile.SurfaceProjectWorker:
+		profileContext = profileContext.WithoutCapability(mcpprofile.CapabilityUserQuestion).
+			WithoutCapability(mcpprofile.CapabilityTaskTitle).
+			WithoutCapability(mcpprofile.CapabilityCanvas)
+	}
+	return profileContext
+}
+
 func sameProfile(left, right mcpprofile.Context) bool {
 	if !reflect.DeepEqual(left.BuiltinPackages, right.BuiltinPackages) {
 		return false
@@ -1083,6 +1146,15 @@ func sameProfile(left, right mcpprofile.Context) bool {
 	}
 	if !sameCoordinatorToolPolicy(left.CoordinatorToolPolicy, right.CoordinatorToolPolicy) {
 		return false
+	}
+	if (left.ProjectDelegation == nil) != (right.ProjectDelegation == nil) {
+		return false
+	}
+	if left.ProjectDelegation != nil {
+		if left.ProjectDelegation.Enforced != right.ProjectDelegation.Enforced ||
+			!slices.Equal(left.ProjectDelegation.AllowedTools, right.ProjectDelegation.AllowedTools) {
+			return false
+		}
 	}
 	if (left.ManagedToolPolicy == nil) != (right.ManagedToolPolicy == nil) {
 		return false
@@ -1550,7 +1622,10 @@ func (s *Server) registerAgentPermissionTools() {
 // registerTools assembles the selected packages before publishing their views.
 func (s *Server) registerTools() {
 	s.registerContextTools()
-	s.registerPluginTools()
+	if s.profile.Surface != mcpprofile.SurfaceProjectCoordinator &&
+		s.profile.Surface != mcpprofile.SurfaceProjectWorker {
+		s.registerPluginTools()
+	}
 	s.logger.Info("registered MCP tools",
 		zap.String("mode", s.mode),
 		zap.Int("count", len(s.mcpServer.ListTools())),

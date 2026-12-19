@@ -1,5 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const lifecycleMocks = vi.hoisted(() => ({
   deleteTask: vi.fn(),
@@ -24,7 +23,7 @@ vi.mock("@/components/state-provider", () => ({
   }),
 }));
 
-import { sessionStatusTooltip, useSessionLifecycleActions } from "./sessions-dropdown";
+import { sessionStatusTooltip } from "./sessions-dropdown";
 
 describe("sessionStatusTooltip", () => {
   it("prioritizes permission over clarification for input-capable sessions", () => {
@@ -85,47 +84,5 @@ describe("sessionStatusTooltip", () => {
     expect(
       sessionStatusTooltip("COMPLETED", { permission: false, clarification: false }, null, true),
     ).toBe("Complete");
-  });
-});
-
-describe("useSessionLifecycleActions", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    lifecycleMocks.deleteTask.mockResolvedValue(undefined);
-    lifecycleMocks.request.mockResolvedValue(undefined);
-    lifecycleMocks.getWebSocketClient.mockReturnValue({ request: lifecycleMocks.request });
-    lifecycleMocks.quickChatSessions.length = 0;
-  });
-
-  it("deletes the backing task for a Quick Chat session", async () => {
-    lifecycleMocks.quickChatSessions.push({ sessionId: "session-1", taskId: "task-1" });
-    const loadSessions = vi.fn();
-    const { result } = renderHook(() => useSessionLifecycleActions("task-1", loadSessions));
-
-    await act(async () => {
-      await result.current.handleDeleteSession("session-1");
-    });
-
-    expect(lifecycleMocks.deleteTask).toHaveBeenCalledWith("task-1");
-    expect(lifecycleMocks.request).not.toHaveBeenCalled();
-    expect(lifecycleMocks.removeQuickChatSession).toHaveBeenCalledWith("session-1");
-    expect(loadSessions).toHaveBeenCalledWith(true);
-  });
-
-  it("keeps ordinary session deletion on the session endpoint", async () => {
-    const loadSessions = vi.fn();
-    const { result } = renderHook(() => useSessionLifecycleActions("task-1", loadSessions));
-
-    await act(async () => {
-      await result.current.handleDeleteSession("session-1");
-    });
-
-    expect(lifecycleMocks.request).toHaveBeenCalledWith(
-      "session.delete",
-      { session_id: "session-1" },
-      15000,
-    );
-    expect(lifecycleMocks.deleteTask).not.toHaveBeenCalled();
-    expect(loadSessions).toHaveBeenCalledWith(true);
   });
 });

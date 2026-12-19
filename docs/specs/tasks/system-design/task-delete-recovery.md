@@ -4,8 +4,9 @@ system: tasks
 requirements:
   - REQ-TASKS-DELETE-RECOVERY-001
   - REQ-TASKS-DELETE-RECOVERY-002
+  - REQ-TASKS-DELETE-RECOVERY-003
 created: 2026-10-16
-updated: 2026-10-19
+updated: 2026-12-17
 owners:
   - kandev
 ---
@@ -42,6 +43,7 @@ assume the more extensive draft archive design is already implemented.
 | AC-TASKS-DELETE-RECOVERY-001.5 | Runtime shutdown and outcomes |
 | AC-TASKS-DELETE-RECOVERY-001.6, .7 | Shared confirmation surface |
 | AC-TASKS-DELETE-RECOVERY-002.1-.9 | Normal deletion with incomplete inspection |
+| AC-TASKS-DELETE-RECOVERY-003.1-.5 | Execution context and keep-files explanation |
 
 ## Admission and protocol
 
@@ -362,6 +364,151 @@ After a committed delete with pending effects, report "Task deleted. Workspace
 cleanup is pending." Report shutdown pending separately when true. Do not say
 files were removed. Public task, Git, and MCP guidance must distinguish this
 retryable cleanup authorization from permanent keep-files retention.
+
+## Execution context and keep-files explanation
+
+### Server-owned scope summary
+
+The client store is not authoritative for task sources. The boot payload
+(`boot_state_routes.go`), the snapshot mapper (`lib/ssr/mapper.ts`), and
+lightweight WS merges can omit `workspaceFolders`. `/tasks` rows and archived
+tasks can be absent from board snapshots. The delete preflight already resolves
+the exact task scope, including cascade descendants, every time the dialog
+opens. It therefore also returns a bounded `scope` summary:
+
+```text
+scope: {
+  // aggregated over every resolved target, including cascade descendants
+  folder_only_host: bool        // every target: host location, >=1 surviving folder,
+                                // no task repo attachment or environment
+                                // worktree, not inherit_parent
+  folders: [{display_name, local_path}]   // surviving paths, deduplicated, max 10
+  folder_count: int             // surviving distinct paths before truncation
+  folder_task_count: int        // scoped tasks with at least one surviving folder
+  worktree_removed_folders: [{display_name, local_path}] // nested legacy paths, max 10
+  worktree_removed_folder_count: int // distinct nested paths before truncation
+  locations: ["host"|"host_container"|"remote"]  // distinct, sorted
+  cleanup_executor_counts: {executor_type: int}  // targets whose executor
+                                // cleanup applies: excludes folder-only host
+                                // and inherit_parent targets; existing
+                                // live environment worktrees count after their
+                                // task repository attachment is cleared
+  // the single selected root, also when cascade adds descendants
+  task: {
+    executor_type, executor_name, location,
+    repositories: [{name, branch}]   // name from Repository; branch = checkout or base
+    folders: [{display_name, local_path}] // surviving paths
+    worktree_removed_folders: [{display_name, local_path}] // max 10
+    folder_count, worktree_removed_folder_count: int // totals before truncation
+  } | null                      // null when more than one root is selected
+}
+```
+
+`folder_only_host` and `requires_discard_consent` come from one snapshot.
+Task and source inventory comes from the database. For each target, the server uses
+the same live per-task worktree inventory as cleanup, across every task
+environment. An environment worktree is live when it has a non-empty
+`worktree_id`, `deleted_at` is null, and its status is not `deleted`. A live
+worktree keeps the target repository-backed and retains its executor cleanup
+count even if the matching task repository attachment has been cleared. A
+soft-deleted environment row does not count as cleanup work. The cleanup
+inventory also covers a live worktree in a retired environment; the current
+environment supplies executor details, not the cleanup inventory. Preflight
+reuses this inventory for dirty-worktree inspection so the summary and
+inspection use the same snapshot. Visible repository names and branches still
+come from task repository attachments. Non-empty executor values on the
+environment row override task metadata; empty executor IDs preserve metadata
+fallback for executor name resolution. Profile and executor reads are memoized
+for the duration of one scope aggregation. Display-folder deduplication compares
+`filepath.Clean(local_path)` in memory; accepted paths were canonicalized at
+creation. To classify legacy nested folders, resolve each folder path and live
+worktree path with `filepath.EvalSymlinks` before containment comparison. If
+resolution fails, fall back to `filepath.Clean` so missing or unmounted paths do
+not fail the summary. This is read-only path resolution; scope construction does
+not inspect folder contents or call a remote executor. Retain-mode preflight
+returns the same scope (AC-TASKS-DELETE-RECOVERY-001.1).
+Folders outside managed task worktrees are user-owned and are never cleanup
+targets. Cleanup removes owned directories only when they carry a Kandev
+ownership marker (`system/storage/workspaces/marker.go`). A single external
+folder runs directly, and multiple folders use a Kandev-owned root whose links
+alone are removed. A legacy nested folder is removed transitively with its
+owning live worktree unless the existing keep-files option retains that
+worktree.
+
+Folder creation rejects a canonical path equal to or beneath a configured
+Kandev-managed task-worktree root after resolving symlinks. For legacy rows,
+scope construction resolves both folder and live worktree paths with
+`filepath.EvalSymlinks`, falling back to cleaned paths when resolution fails.
+A path equal to or beneath its owning live worktree is placed in
+`worktree_removed_folders`, not
+`folders`. This keeps it out of the survival note and folder-only decision,
+while the worktree cleanup consequence names it. A live nested folder does not
+block deletion or create another retention state; retain mode preserves it with
+the owning worktree.
+
+Location comes from a backend switch on `models.ExecutorType`. `local`,
+`local_pc`, and `worktree` map to host. `local_docker` maps to host container.
+Every other non-empty type, including `plugin_remote`, maps to remote. An empty
+type yields no location. Do not reuse `IsRemoteExecutorType`, because it
+returns true for `local_docker`. The client never derives location from
+`isRemoteExecutor`. Repository names use the workspace `Repository` display
+name. When it is unavailable, the row shows only the branch, never an ID.
+The summary is cached per scope key, so toggling keep-files does not reset it.
+Retain previews return `workspace_inspection: "not_requested"`; they may refresh
+the database-owned scope but must preserve a prior delete preview's inspection
+and discard-consent fields in the scope cache. This keeps the keep-files choice
+visible when normal deletion still requires consent and prevents the retain
+preview from switching the next request back to delete mode.
+
+### Dialog behavior
+
+Until the first summary arrives, the dialog shows the existing executor-only
+consequences, and the context panel renders a loading placeholder rather than
+a guessed state. The keep-files checkbox stays visible and interactive while
+loading (AC-TASKS-DELETE-RECOVERY-001.6). Its information control waits for the
+scope. If the scope then resolves with `hideKeepFiles`, the checkbox is
+replaced by the folder notice and any pending retain choice is discarded. A transport or authorization failure
+keeps today's dialog with the checkbox. Unknown inspection always shows the
+checkbox.
+
+`hideKeepFiles = scope.folder_only_host && !requires_discard_consent &&
+inspection !== "unknown"`. Derive `effectiveKeepFiles = hideKeepFiles ? false
+: keepFiles` synchronously for rendering and preflight requests, so a stale
+retain choice never issues a retain request. When hidden, render an `Alert`
+from `@kandev/ui/alert` (info tone, with `AlertTitle` and `AlertDescription`)
+listing the folders. Show at most 10 paths, then "+N more", inside the
+dialog's scrolling body. Singular and plural keys are distinct. The cleanup
+summary omits its own folder note in this state.
+
+Consequences use `scope.cleanup_executor_counts` in place of client executor
+types, for both single and bulk deletes. They do not use store shape. A task with
+folders and repositories keeps its worktree effects; surviving folders add the
+folder note, while `worktree_removed_folders` are named with the worktree-removal
+consequence. The Files context row labels these paths as removed only when
+deleting the worktree; retain mode omits that label because it keeps the path.
+The folder note is keyed on surviving `folders.length > 0`,
+independent of executor type, so `local_pc` and unknown types still show it.
+Inherited-parent tasks keep their existing note and are never folder-only.
+
+Each location owns one generic keep-files explanation key, interpolated with
+the executor display name, falling back to the type label. Bulk scopes always
+use one combined key. Do not add per-provider keys.
+
+The single heading uses `Delete "{{title}}"` with `min-w-0` on the header and
+title, single-line truncation, and a `title` attribute. It falls back to the
+existing `deleteTaskTitle` when no title is available. The first body
+paragraph becomes "This action cannot be undone." The context panel is a
+compact two-column list that stacks on phones.
+
+The information control uses the Tooltip primitive on fine pointers, with
+`TooltipContent` at `z-[60]` above the `z-50` alert content, as in the
+parent-workspace setting. On coarse pointers it toggles an inline disclosure
+below the checkbox. While the disclosure is open, `AlertDialogContent`
+`onEscapeKeyDown` closes the disclosure and prevents dialog dismissal. The
+control stays outside the checkbox label.
+
+Archive confirmations are unchanged in this delivery. They have no preflight
+and would depend on the unreliable store shape.
 
 ## Verification boundary
 

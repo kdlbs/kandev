@@ -74,7 +74,7 @@ export function RemoteRepoPill({
     </button>
   );
   const pickerContent = (
-    <RemoteRepoPopoverContent
+    <RemoteRepoPickerContent
       accessible={accessibleRepos}
       selectedRepositoryIdentities={selectedRepositoryIdentities}
       onPick={(repo) => {
@@ -164,7 +164,7 @@ function StagedRemoteUrlHint() {
   );
 }
 
-function RemoteRepoPopoverContent({
+export function RemoteRepoPickerContent({
   accessible,
   selectedRepositoryIdentities,
   onPick,

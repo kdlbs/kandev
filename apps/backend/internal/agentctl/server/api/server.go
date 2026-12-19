@@ -338,6 +338,7 @@ func (s *Server) setupRoutes() {
 		api.GET("/mcp/builtin-binding", func(c *gin.Context) { c.JSON(http.StatusOK, s.mcpServer.Profile()) })
 		api.PUT("/mcp/providers", s.handleSetMcpProviders)
 		api.PUT("/mcp/plugin-tools", s.handleSetPluginTools)
+		api.POST("/mcp/refresh-catalog", s.handleRefreshMCPCatalog)
 	}
 
 	// pprof + memory stats (enabled via KANDEV_DEBUG_PPROF_ENABLED=true)
@@ -450,7 +451,7 @@ func (s *Server) handleSetMcpMode(c *gin.Context) {
 	// ModeExternal stays rejected on purpose: it belongs to the backend's own
 	// MCP endpoint for external coding agents, and no launch path can emit it.
 	if !mcpmode.IsInstanceMode(req.Mode) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid mode: must be 'task', 'task-title-pending', 'config', 'office', 'automation', or 'coordinator'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid mode: must be 'task', 'task-title-pending', 'config', 'office', 'automation', 'coordinator', 'project-coordinator', or 'project-worker'"})
 		return
 	}
 	current := s.mcpServer.Profile()
@@ -488,6 +489,18 @@ func (s *Server) handleSetPluginTools(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"generation": snapshot.Generation, "revision": snapshot.Revision})
+}
+
+// handleRefreshMCPCatalog re-emits the current tool catalog after a
+// transport reconnect. It carries no payload: the caller already knows
+// the socket was cut and the agent may hold a stale view.
+func (s *Server) handleRefreshMCPCatalog(c *gin.Context) {
+	if s.mcpServer == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "mcp server unavailable"})
+		return
+	}
+	s.mcpServer.RefreshCatalog()
+	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
 // Status response

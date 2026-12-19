@@ -46,6 +46,7 @@ import {
   type MessageListHandle,
   type LastPromptEdge,
   type PromptNeighbors,
+  type TranscriptVisibilityUpdateSource,
   MessageListStatus,
   getConversationLoadingState,
   MessageItem,
@@ -73,7 +74,9 @@ type PromptEdgeTrackingOptions = {
   firstMessageId: string | null | undefined;
   onFirstMessageHiddenChange: ((isHidden: boolean) => void) | undefined;
   hasContent: boolean;
-  onLatestVisibilityChange: ((isVisible: boolean) => void) | undefined;
+  onLatestVisibilityChange:
+    | ((isVisible: boolean, source: TranscriptVisibilityUpdateSource) => void)
+    | undefined;
   prompt?: Message | null;
   unloaded?: boolean;
   items: RenderItem[];
@@ -126,7 +129,7 @@ export function useTranscriptEdgeTracking(
     if (!container) {
       onLastPromptEdgeChange?.("visible");
       onFirstMessageHiddenChange?.(false);
-      onLatestVisibilityChange?.(false);
+      onLatestVisibilityChange?.(false, "initial");
       return;
     }
     const lastTarget = findMessageRow(container, lastPromptMessageId ?? null);
@@ -134,7 +137,7 @@ export function useTranscriptEdgeTracking(
     const neighbors = unloaded && prompt && !lastTarget ? findPromptNeighbors(items, prompt) : null;
     const olderRow = findMessageRow(container, neighbors?.olderKey ?? null);
     const newerRow = findMessageRow(container, neighbors?.newerKey ?? null);
-    const update = () => {
+    const update = (source: TranscriptVisibilityUpdateSource) => {
       onLastPromptEdgeChange?.(
         resolveTrackedPromptEdge(container, lastPromptMessageId, neighbors, olderRow, newerRow),
       );
@@ -148,17 +151,20 @@ export function useTranscriptEdgeTracking(
           scrollHeight: container.scrollHeight,
           clientHeight: container.clientHeight,
         }),
+        source,
       );
     };
-    update();
-    container.addEventListener("scroll", update, { passive: true });
-    const resizeObserver = new ResizeObserver(update);
+    const onScroll = () => update("scroll");
+    const onResize = () => update("resize");
+    update("initial");
+    container.addEventListener("scroll", onScroll, { passive: true });
+    const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(container);
     const content = container.querySelector<HTMLElement>("[data-chat-content]");
     if (content) resizeObserver.observe(content);
     observeTrackedRows(resizeObserver, lastTarget, olderRow, newerRow, firstTarget);
     return () => {
-      container.removeEventListener("scroll", update);
+      container.removeEventListener("scroll", onScroll);
       resizeObserver.disconnect();
     };
   }, [
@@ -199,7 +205,10 @@ type NativeMessageListScrollParams = {
   onLastPromptEdgeChange: ((edge: LastPromptEdge) => void) | undefined;
   firstMessageId: string | null | undefined;
   onFirstMessageHiddenChange: ((isHidden: boolean) => void) | undefined;
-  onLatestVisibilityChange: ((isVisible: boolean) => void) | undefined;
+  onLatestVisibilityChange:
+    | ((isVisible: boolean, source: TranscriptVisibilityUpdateSource) => void)
+    | undefined;
+  preserveLatestResponseOnResize: boolean;
   /** Changes when transcript status rows can add/remove space above messages. */
   scrollLayoutKey: string;
   isVisible: boolean;
@@ -442,6 +451,7 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     scrollToLatest: handleScrollToLatest,
     sentinelRef,
     markNotNearBottom,
+    pauseForInspection,
     isProgrammaticScrollLocked,
     isReadingPaused,
     noteInternalTranscriptScroll,
@@ -486,6 +496,7 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     retryLoadMore,
     showRecovery,
     canHoldReadingPosition,
+    pauseForInspection,
     noteInternalTranscriptScroll,
     initialPlacementPending,
   };
@@ -1169,6 +1180,25 @@ function getTranscriptHistoryPresentation(
   };
 }
 
+function transcriptScrollAnchorClass({
+  autoScrollEnabled,
+  motionEnabled,
+  messagesLoading,
+  historyRefreshPending,
+  isLoadingMore,
+}: {
+  autoScrollEnabled: boolean;
+  motionEnabled: boolean;
+  messagesLoading: boolean;
+  historyRefreshPending: boolean;
+  isLoadingMore: boolean;
+}) {
+  const canAnchorScroll =
+    autoScrollEnabled &&
+    (!motionEnabled || messagesLoading || historyRefreshPending || isLoadingMore);
+  return `relative chat-message-list p-0 ${canAnchorScroll ? "[overflow-anchor:auto]" : "[overflow-anchor:none]"}`;
+}
+
 /**
  * Renders the transcript as plain DOM nodes with `overflow-anchor` for
  * scroll pinning. Wires together lazy-loading of older messages, the
@@ -1207,6 +1237,7 @@ export const NativeMessageList = memo(
       firstMessageId,
       onFirstMessageHiddenChange,
       onLatestVisibilityChange,
+      preserveLatestResponseOnResize = false,
       stickyPromptBar,
       dividerBeforeItemKey,
       anchoredBarHeight,
@@ -1289,6 +1320,7 @@ export const NativeMessageList = memo(
       retryLoadMore,
       showRecovery,
       canHoldReadingPosition,
+      pauseForInspection,
       noteInternalTranscriptScroll,
       initialPlacementPending,
     } = useNativeMessageListScroll({
@@ -1315,6 +1347,7 @@ export const NativeMessageList = memo(
       firstMessageId,
       onFirstMessageHiddenChange,
       onLatestVisibilityChange,
+      preserveLatestResponseOnResize,
       scrollLayoutKey: [
         messagesLoading,
         isInitialLoading,
@@ -1335,15 +1368,17 @@ export const NativeMessageList = memo(
         selectionDockHost
         wrapperClassName="relative"
         overlay={historyPresentation.overlay}
-        className={`relative chat-message-list p-0 ${
-          autoScrollEnabled &&
-          (!motionEnabled || messagesLoading || historyRefreshPending || isLoadingMore)
-            ? "[overflow-anchor:auto]"
-            : "[overflow-anchor:none]"
-        }`}
+        className={transcriptScrollAnchorClass({
+          autoScrollEnabled,
+          motionEnabled,
+          messagesLoading,
+          historyRefreshPending,
+          isLoadingMore,
+        })}
       >
         {stickyPromptBar}
         <ChatMotionProvider
+          pauseForInspection={pauseForInspection}
           sessionId={sessionId}
           messages={visibleMessages}
           live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}
