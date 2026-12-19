@@ -56,6 +56,7 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 			event.CanonicalMessageAppend,
 			false,
 			decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+			event.ParentToolCallID,
 		)
 		return
 	}
@@ -65,11 +66,17 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 			promptGeneration = 0
 		}
 		m.flushPendingLegacyMessage(execution, promptGeneration, event.AttemptID)
-		m.publishProtocolMessage(execution, event.ProtocolMessageID, event.Text, promptGeneration, event.AttemptID)
+		m.publishProtocolMessageWithOwner(execution, event.ProtocolMessageID, event.Text, promptGeneration, event.AttemptID, event.ParentToolCallID)
 		return
+	}
+	if legacyMessageOwnerChanged(execution, event.ParentToolCallID) {
+		m.flushPendingLegacyMessage(execution, execution.promptGenerationSnapshot(), event.AttemptID)
 	}
 
 	execution.messageMu.Lock()
+	if execution.messageBuffer.Len() == 0 {
+		execution.messageBufferParent = event.ParentToolCallID
+	}
 	execution.messageBuffer.WriteString(event.Text)
 	bufferLenAfterWrite := execution.messageBuffer.Len()
 	m.logger.Debug("message_chunk written to buffer",
@@ -86,13 +93,37 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 	}
 	toFlush := bufContent[:lastNewline+1]
 	remainder := bufContent[lastNewline+1:]
+	parentToolCallID := execution.messageBufferParent
 	execution.messageBuffer.Reset()
-	execution.messageBuffer.WriteString(remainder)
+	if remainder != "" {
+		execution.messageBuffer.WriteString(remainder)
+		execution.messageBufferParent = parentToolCallID
+	} else {
+		execution.messageBufferParent = ""
+	}
 	execution.messageMu.Unlock()
 
 	if strings.TrimSpace(toFlush) != "" {
-		m.publishStreamingMessage(execution, toFlush, execution.promptGenerationSnapshot(), event.AttemptID)
+		m.publishStreamingMessageWithOwner(execution, toFlush, parentToolCallID, execution.promptGenerationSnapshot(), event.AttemptID)
 	}
+}
+
+func legacyMessageOwnerChanged(execution *AgentExecution, parentToolCallID string) bool {
+	execution.messageMu.Lock()
+	defer execution.messageMu.Unlock()
+	if execution.messageBuffer.Len() > 0 && execution.messageBufferParent != parentToolCallID {
+		return true
+	}
+	return execution.currentMessageID != "" && execution.currentMessageParent != parentToolCallID
+}
+
+func legacyThinkingOwnerChanged(execution *AgentExecution, parentToolCallID string) bool {
+	execution.messageMu.Lock()
+	defer execution.messageMu.Unlock()
+	if execution.thinkingBuffer.Len() > 0 && execution.thinkingBufferParent != parentToolCallID {
+		return true
+	}
+	return execution.currentThinkingID != "" && execution.currentThinkingParent != parentToolCallID
 }
 
 // publishStreamEvidence keeps source diagnostic observations separate from
@@ -133,15 +164,23 @@ func (m *Manager) handleReasoningEvent(execution *AgentExecution, event agentctl
 			event.CanonicalMessageAppend,
 			false,
 			decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+			event.ParentToolCallID,
 		)
 		return
 	}
 	if event.ProtocolMessageID != "" {
-		m.flushPendingLegacyThinking(execution, execution.promptGenerationSnapshot(), event.AttemptID)
-		m.publishProtocolThinking(execution, event.ProtocolMessageID, event.ReasoningText, execution.promptGenerationSnapshot(), event.AttemptID)
+		promptGeneration := execution.promptGenerationSnapshot()
+		m.flushPendingLegacyThinking(execution, promptGeneration, event.AttemptID)
+		m.publishProtocolThinkingWithOwner(execution, event.ProtocolMessageID, event.ReasoningText, promptGeneration, event.AttemptID, event.ParentToolCallID)
 		return
 	}
+	if legacyThinkingOwnerChanged(execution, event.ParentToolCallID) {
+		m.flushPendingLegacyThinking(execution, execution.promptGenerationSnapshot(), event.AttemptID)
+	}
 	execution.messageMu.Lock()
+	if execution.thinkingBuffer.Len() == 0 {
+		execution.thinkingBufferParent = event.ParentToolCallID
+	}
 	execution.thinkingBuffer.WriteString(event.ReasoningText)
 
 	bufContent := execution.thinkingBuffer.String()
@@ -152,12 +191,18 @@ func (m *Manager) handleReasoningEvent(execution *AgentExecution, event agentctl
 	}
 	toFlush := bufContent[:lastNewline+1]
 	remainder := bufContent[lastNewline+1:]
+	parentToolCallID := execution.thinkingBufferParent
 	execution.thinkingBuffer.Reset()
-	execution.thinkingBuffer.WriteString(remainder)
+	if remainder != "" {
+		execution.thinkingBuffer.WriteString(remainder)
+		execution.thinkingBufferParent = parentToolCallID
+	} else {
+		execution.thinkingBufferParent = ""
+	}
 	execution.messageMu.Unlock()
 
 	if strings.TrimSpace(toFlush) != "" {
-		m.publishStreamingThinking(execution, toFlush, execution.promptGenerationSnapshot(), event.AttemptID)
+		m.publishStreamingThinkingWithOwner(execution, toFlush, parentToolCallID, execution.promptGenerationSnapshot(), event.AttemptID)
 	}
 }
 
@@ -173,6 +218,7 @@ func (m *Manager) publishCanonicalMessageSnapshot(execution *AgentExecution, eve
 	m.publishStreamingContentNowWithProjection(
 		execution, eventType, event.CanonicalMessageID, text, event.CanonicalMessageAppend,
 		event.AttemptID, true, false, event.PromptGeneration, decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+		event.ParentToolCallID,
 	)
 	return true
 }
@@ -2169,6 +2215,7 @@ func (m *Manager) handleCopilotInterruptionNoticeEvent(
 			event.CanonicalMessageAppend,
 			false,
 			decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+			event.ParentToolCallID,
 		)
 		return
 	}

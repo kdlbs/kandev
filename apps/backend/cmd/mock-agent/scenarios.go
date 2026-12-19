@@ -28,6 +28,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"permission-flow":                      scenarioPermissionFlow,
 	toolKeyError:                           scenarioError,
 	"subagent":                             scenarioSubagent,
+	"late-subagent":                        scenarioLateSubagent,
 	"subagent-resume-setup":                scenarioSubagentResumeSetup,
 	"subagent-resume":                      scenarioSubagentResume,
 	"all-tools":                            scenarioAllTools,
@@ -437,6 +438,55 @@ func scenarioSubagent(e *emitter) {
 
 	fixedDelay(50)
 	e.text("Subagent scenario complete.")
+}
+
+const mockLateSubagentSignalEnv = "E2E_MOCK_AGENT_LATE_SUBAGENT_SIGNAL_FILE"
+
+// scenarioLateSubagent settles the parent response while the subagent card is
+// already terminal. Nested child activity and a repeated terminal launch update
+// are released only by the test-owned signal file after root settlement.
+func scenarioLateSubagent(e *emitter) {
+	taskToolID := nextToolID()
+	fixedDelay(50)
+	e.launchAsyncSubagentTool(
+		taskToolID,
+		"Late subagent exploration",
+		"Explore after the parent response settles",
+		"general-purpose",
+	)
+	e.foregroundIdle()
+	e.text("The parent response finished while the subagent continued.")
+
+	signalFile := strings.TrimSpace(os.Getenv(mockLateSubagentSignalEnv))
+	if signalFile == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	release := func() {}
+	if e.registerDetachedWork != nil {
+		release = e.registerDetachedWork(e.sid, cancel)
+	}
+	go func() {
+		defer release()
+		defer cancel()
+		if !waitClaudeMonitorLifecycleSignal(ctx, signalFile, "release-late-child") {
+			return
+		}
+		background := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
+		childToolID := nextToolID()
+		background.startChildTool(childToolID, taskToolID, "Late child marker", acp.ToolKindExecute,
+			map[string]any{"command": "echo late-child-marker"})
+		fixedDelay(50)
+		background.completeChildTool(childToolID, taskToolID, map[string]any{"output": "late child marker output"})
+		fixedDelay(50)
+		background.completeSubagentTool(taskToolID, "Late subagent completed", subagentResult{
+			agentID:      "agent_e2e_late",
+			subagentType: "general-purpose",
+			durationMs:   2200,
+			totalTokens:  9987,
+			toolUseCount: 3,
+		})
+	}()
 }
 
 func scenarioSubagentControls(e *emitter) {

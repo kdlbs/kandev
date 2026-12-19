@@ -80,10 +80,14 @@ func (e *AgentExecution) detachResponseAttemptLocked() []string {
 		e.protocolThinkingIDs = nil
 	}
 	e.messageBuffer.Reset()
+	e.messageBufferParent = ""
 	e.thinkingBuffer.Reset()
+	e.thinkingBufferParent = ""
 	e.assistantHistoryBuffer.Reset()
 	e.currentMessageID = ""
+	e.currentMessageParent = ""
 	e.currentThinkingID = ""
+	e.currentThinkingParent = ""
 	e.commitResponseAttemptLocked()
 	return messageIDs
 }
@@ -105,6 +109,7 @@ func (m *Manager) streamCoalescer(execution *AgentExecution) *streamCoalescer {
 					chunk.diagnostic,
 					chunk.promptGeneration,
 					chunk.conversationReceipt,
+					chunk.parentToolCallID,
 				)
 				return
 			}
@@ -116,6 +121,7 @@ func (m *Manager) streamCoalescer(execution *AgentExecution) *streamCoalescer {
 				chunk.isAppend,
 				chunk.promptGeneration,
 				chunk.attemptID,
+				chunk.parentToolCallID,
 			)
 		})
 	}
@@ -158,6 +164,7 @@ func (m *Manager) enqueueStreamingContent(
 	isAppend bool,
 	promptGeneration uint64,
 	attemptID string,
+	parentToolCallID string,
 ) {
 	if content == "" {
 		return
@@ -165,6 +172,7 @@ func (m *Manager) enqueueStreamingContent(
 	m.streamCoalescer(execution).add(coalescedStreamChunk{
 		eventType:        eventType,
 		messageID:        messageID,
+		parentToolCallID: parentToolCallID,
 		attemptID:        attemptID,
 		content:          content,
 		isAppend:         isAppend,
@@ -174,24 +182,36 @@ func (m *Manager) enqueueStreamingContent(
 
 func (e *AgentExecution) resetStreamingStateLocked() {
 	e.messageBuffer.Reset()
+	e.messageBufferParent = ""
 	e.thinkingBuffer.Reset()
+	e.thinkingBufferParent = ""
 	e.assistantHistoryBuffer.Reset()
 	e.currentMessageID = ""
+	e.currentMessageParent = ""
 	e.currentThinkingID = ""
+	e.currentThinkingParent = ""
 	e.lastAssistantMessageIDByGeneration = nil
 	e.clearProtocolMessageCorrelationLocked()
 	e.commitResponseAttemptLocked()
 }
 
-func protocolRecordID(ids *map[string]string, protocolMessageID string) (string, bool) {
+func protocolMessageRecordKey(parentToolCallID, protocolMessageID string) string {
+	if parentToolCallID == "" {
+		return protocolMessageID
+	}
+	return "parent\x00" + parentToolCallID + "\x00" + protocolMessageID
+}
+
+func protocolRecordID(ids *map[string]string, parentToolCallID, protocolMessageID string) (string, bool) {
 	if *ids == nil {
 		*ids = make(map[string]string)
 	}
-	if messageID, ok := (*ids)[protocolMessageID]; ok {
+	key := protocolMessageRecordKey(parentToolCallID, protocolMessageID)
+	if messageID, ok := (*ids)[key]; ok {
 		return messageID, true
 	}
 	messageID := uuid.New().String()
-	(*ids)[protocolMessageID] = messageID
+	(*ids)[key] = messageID
 	return messageID, false
 }
 
@@ -202,15 +222,26 @@ func (m *Manager) publishProtocolMessage(
 	promptGeneration uint64,
 	attemptID string,
 ) {
+	m.publishProtocolMessageWithOwner(execution, protocolMessageID, content, promptGeneration, attemptID, "")
+}
+
+func (m *Manager) publishProtocolMessageWithOwner(
+	execution *AgentExecution,
+	protocolMessageID string,
+	content string,
+	promptGeneration uint64,
+	attemptID string,
+	parentToolCallID string,
+) {
 	execution.messageMu.Lock()
-	messageID, isAppend := protocolRecordID(&execution.protocolMessageIDs, protocolMessageID)
+	messageID, isAppend := protocolRecordID(&execution.protocolMessageIDs, parentToolCallID, protocolMessageID)
 	if !isAppend {
 		execution.trackResponseAttemptMessageLocked(messageID)
 	}
 	execution.trackLastAssistantMessageLocked(messageID, promptGeneration)
 	execution.messageMu.Unlock()
 
-	m.publishStreamingContent(execution, "message_streaming", messageID, content, isAppend, promptGeneration, attemptID)
+	m.publishStreamingContent(execution, "message_streaming", messageID, content, isAppend, promptGeneration, attemptID, parentToolCallID)
 }
 
 func (m *Manager) appendAssistantHistoryChunk(execution *AgentExecution, content string) {
@@ -310,9 +341,16 @@ func persistAssistantHistory(
 func (m *Manager) flushPendingLegacyMessage(execution *AgentExecution, promptGeneration uint64, attemptID string) {
 	execution.messageMu.Lock()
 	content := execution.messageBuffer.String()
+	bufferParent := execution.messageBufferParent
 	execution.messageBuffer.Reset()
+	execution.messageBufferParent = ""
 	messageID := execution.currentMessageID
+	parentToolCallID := execution.currentMessageParent
+	if messageID == "" {
+		parentToolCallID = bufferParent
+	}
 	execution.currentMessageID = ""
+	execution.currentMessageParent = ""
 	execution.messageMu.Unlock()
 
 	trimmed := strings.TrimSpace(content)
@@ -323,12 +361,13 @@ func (m *Manager) flushPendingLegacyMessage(execution *AgentExecution, promptGen
 		// The final direct append must follow any coalesced legacy chunk that
 		// was already emitted for this record.
 		m.flushStreamCoalescer(execution)
-		m.publishStreamingMessageFinal(execution, messageID, trimmed, promptGeneration, attemptID)
+		m.publishStreamingMessageFinal(execution, messageID, trimmed, promptGeneration, attemptID, parentToolCallID)
 		return
 	}
-	m.publishStreamingMessage(execution, trimmed, promptGeneration, attemptID)
+	m.publishStreamingMessageWithOwner(execution, trimmed, parentToolCallID, promptGeneration, attemptID)
 	execution.messageMu.Lock()
 	execution.currentMessageID = ""
+	execution.currentMessageParent = ""
 	execution.messageMu.Unlock()
 }
 
@@ -337,9 +376,16 @@ func (m *Manager) flushPendingLegacyMessage(execution *AgentExecution, promptGen
 func (m *Manager) flushPendingLegacyThinking(execution *AgentExecution, promptGeneration uint64, attemptID string) {
 	execution.messageMu.Lock()
 	content := execution.thinkingBuffer.String()
+	bufferParent := execution.thinkingBufferParent
 	execution.thinkingBuffer.Reset()
+	execution.thinkingBufferParent = ""
 	messageID := execution.currentThinkingID
+	parentToolCallID := execution.currentThinkingParent
+	if messageID == "" {
+		parentToolCallID = bufferParent
+	}
 	execution.currentThinkingID = ""
+	execution.currentThinkingParent = ""
 	execution.messageMu.Unlock()
 
 	trimmed := strings.TrimSpace(content)
@@ -350,12 +396,13 @@ func (m *Manager) flushPendingLegacyThinking(execution *AgentExecution, promptGe
 		// The final direct append must follow any coalesced legacy chunk that
 		// was already emitted for this record.
 		m.flushStreamCoalescer(execution)
-		m.publishStreamingThinkingFinal(execution, messageID, trimmed, promptGeneration, attemptID)
+		m.publishStreamingThinkingFinal(execution, messageID, trimmed, promptGeneration, attemptID, parentToolCallID)
 		return
 	}
-	m.publishStreamingThinking(execution, trimmed, promptGeneration, attemptID)
+	m.publishStreamingThinkingWithOwner(execution, trimmed, parentToolCallID, promptGeneration, attemptID)
 	execution.messageMu.Lock()
 	execution.currentThinkingID = ""
+	execution.currentThinkingParent = ""
 	execution.messageMu.Unlock()
 }
 
@@ -366,14 +413,25 @@ func (m *Manager) publishProtocolThinking(
 	promptGeneration uint64,
 	attemptID string,
 ) {
+	m.publishProtocolThinkingWithOwner(execution, protocolMessageID, content, promptGeneration, attemptID, "")
+}
+
+func (m *Manager) publishProtocolThinkingWithOwner(
+	execution *AgentExecution,
+	protocolMessageID string,
+	content string,
+	promptGeneration uint64,
+	attemptID string,
+	parentToolCallID string,
+) {
 	execution.messageMu.Lock()
-	messageID, isAppend := protocolRecordID(&execution.protocolThinkingIDs, protocolMessageID)
+	messageID, isAppend := protocolRecordID(&execution.protocolThinkingIDs, parentToolCallID, protocolMessageID)
 	if !isAppend {
 		execution.trackResponseAttemptMessageLocked(messageID)
 	}
 	execution.messageMu.Unlock()
 
-	m.enqueueStreamingContent(execution, thinkingStreamingEventType, messageID, content, isAppend, promptGeneration, attemptID)
+	m.enqueueStreamingContent(execution, thinkingStreamingEventType, messageID, content, isAppend, promptGeneration, attemptID, parentToolCallID)
 }
 
 func (m *Manager) publishStreamingContent(
@@ -384,8 +442,9 @@ func (m *Manager) publishStreamingContent(
 	isAppend bool,
 	promptGeneration uint64,
 	attemptID string,
+	parentToolCallID string,
 ) {
-	m.enqueueStreamingContent(execution, eventType, messageID, content, isAppend, promptGeneration, attemptID)
+	m.enqueueStreamingContent(execution, eventType, messageID, content, isAppend, promptGeneration, attemptID, parentToolCallID)
 }
 
 func (m *Manager) publishStreamingContentNow(
@@ -396,12 +455,13 @@ func (m *Manager) publishStreamingContentNow(
 	isAppend bool,
 	promptGeneration uint64,
 	attemptID string,
+	parentToolCallID string,
 ) {
 	if attemptID == "" {
 		attemptID = execution.currentStartupAttemptID()
 	}
 	m.publishStreamingContentNowWithProjection(
-		execution, eventType, messageID, content, isAppend, attemptID, false, false, promptGeneration, nil,
+		execution, eventType, messageID, content, isAppend, attemptID, false, false, promptGeneration, nil, parentToolCallID,
 	)
 }
 
@@ -413,6 +473,7 @@ func (m *Manager) publishCanonicalStreamingContent(
 	isAppend bool,
 	diagnostic bool,
 	receipt *models.ConversationMutationReceipt,
+	parentToolCallID string,
 ) {
 	if content == "" {
 		return
@@ -420,6 +481,7 @@ func (m *Manager) publishCanonicalStreamingContent(
 	m.streamCoalescer(execution).add(coalescedStreamChunk{
 		eventType:           eventType,
 		messageID:           messageID,
+		parentToolCallID:    parentToolCallID,
 		content:             content,
 		isAppend:            isAppend,
 		attemptID:           execution.currentStartupAttemptID(),
@@ -441,6 +503,7 @@ func (m *Manager) publishStreamingContentNowWithProjection(
 	diagnostic bool,
 	promptGeneration uint64,
 	receipt *models.ConversationMutationReceipt,
+	parentToolCallID string,
 ) {
 	if attemptID == "" {
 		attemptID = execution.currentStartupAttemptID()
@@ -450,6 +513,7 @@ func (m *Manager) publishStreamingContentNowWithProjection(
 		Text:                        content,
 		MessageID:                   messageID,
 		IsAppend:                    isAppend,
+		ParentToolCallID:            parentToolCallID,
 		ProviderDiagnosticCandidate: diagnostic,
 		PromptGeneration:            promptGeneration,
 		CanonicalProjection:         canonicalProjection,
@@ -483,7 +547,20 @@ func (m *Manager) publishStreamingContentNowWithProjection(
 // It creates a new message on first call (currentMessageID empty) or appends to existing.
 // The message ID is generated and set synchronously to avoid race conditions.
 func (m *Manager) publishStreamingMessage(execution *AgentExecution, content string, promptGeneration uint64, attemptID string) {
+	m.publishStreamingMessageWithOwner(execution, content, "", promptGeneration, attemptID)
+}
+
+func (m *Manager) publishStreamingMessageWithOwner(
+	execution *AgentExecution,
+	content, parentToolCallID string,
+	promptGeneration uint64,
+	attemptID string,
+) {
 	execution.messageMu.Lock()
+	if execution.currentMessageID != "" && execution.currentMessageParent != parentToolCallID {
+		execution.currentMessageID = ""
+		execution.currentMessageParent = ""
+	}
 	isAppend := execution.currentMessageID != ""
 	messageID := execution.currentMessageID
 
@@ -491,6 +568,7 @@ func (m *Manager) publishStreamingMessage(execution *AgentExecution, content str
 	if !isAppend {
 		messageID = uuid.New().String()
 		execution.currentMessageID = messageID
+		execution.currentMessageParent = parentToolCallID
 		execution.trackResponseAttemptMessageLocked(messageID)
 	}
 	execution.trackLastAssistantMessageLocked(messageID, promptGeneration)
@@ -502,7 +580,7 @@ func (m *Manager) publishStreamingMessage(execution *AgentExecution, content str
 		zap.Bool("is_append", isAppend),
 		zap.Int("content_length", len(content)))
 
-	m.enqueueStreamingContent(execution, "message_streaming", messageID, content, isAppend, promptGeneration, attemptID)
+	m.enqueueStreamingContent(execution, "message_streaming", messageID, content, isAppend, promptGeneration, attemptID, parentToolCallID)
 }
 
 // flushMessageBuffer extracts any accumulated message from the buffer and returns it.
@@ -519,13 +597,27 @@ func (m *Manager) flushMessageBuffer(execution *AgentExecution, promptGeneration
 	execution.messageMu.Lock()
 	agentMessage := execution.messageBuffer.String()
 	thinkingContent := execution.thinkingBuffer.String()
+	messageBufferParent := execution.messageBufferParent
+	thinkingBufferParent := execution.thinkingBufferParent
 	execution.messageBuffer.Reset()
+	execution.messageBufferParent = ""
 	execution.thinkingBuffer.Reset()
+	execution.thinkingBufferParent = ""
 	// Clear the streaming message IDs so next segment starts fresh
 	currentMsgID := execution.currentMessageID
+	currentMsgParent := execution.currentMessageParent
+	if currentMsgID == "" {
+		currentMsgParent = messageBufferParent
+	}
 	currentThinkingID := execution.currentThinkingID
+	currentThinkingParent := execution.currentThinkingParent
+	if currentThinkingID == "" {
+		currentThinkingParent = thinkingBufferParent
+	}
 	execution.currentMessageID = ""
+	execution.currentMessageParent = ""
 	execution.currentThinkingID = ""
+	execution.currentThinkingParent = ""
 	execution.messageMu.Unlock()
 
 	// If we have remaining thinking content, publish it
@@ -533,16 +625,17 @@ func (m *Manager) flushMessageBuffer(execution *AgentExecution, promptGeneration
 	if trimmedThinking != "" {
 		if currentThinkingID != "" {
 			// Append to existing streaming thinking message
-			m.publishStreamingThinkingFinal(execution, currentThinkingID, trimmedThinking, promptGeneration, attemptID)
+			m.publishStreamingThinkingFinal(execution, currentThinkingID, trimmedThinking, promptGeneration, attemptID, currentThinkingParent)
 		} else {
 			// No streaming thinking message exists yet - create one with all the content
 			// This happens when thinking content has no newlines (never triggered streaming)
-			m.publishStreamingThinking(execution, trimmedThinking, promptGeneration, attemptID)
+			m.publishStreamingThinkingWithOwner(execution, trimmedThinking, currentThinkingParent, promptGeneration, attemptID)
 		}
 		// Clear the thinking ID that publishStreamingThinking may have set as a side effect.
 		// After a flush (tool call or complete), the next thinking segment must start a new message.
 		execution.messageMu.Lock()
 		execution.currentThinkingID = ""
+		execution.currentThinkingParent = ""
 		execution.messageMu.Unlock()
 	}
 
@@ -551,16 +644,17 @@ func (m *Manager) flushMessageBuffer(execution *AgentExecution, promptGeneration
 	if trimmedMessage != "" {
 		if currentMsgID != "" {
 			// Publish final append to the streaming message
-			m.publishStreamingMessageFinal(execution, currentMsgID, trimmedMessage, promptGeneration, attemptID)
+			m.publishStreamingMessageFinal(execution, currentMsgID, trimmedMessage, promptGeneration, attemptID, currentMsgParent)
 		} else {
 			// No streaming message exists yet - create one with all the content
 			// This happens when message content has no newlines (never triggered streaming)
-			m.publishStreamingMessage(execution, trimmedMessage, promptGeneration, attemptID)
+			m.publishStreamingMessageWithOwner(execution, trimmedMessage, currentMsgParent, promptGeneration, attemptID)
 		}
 		// Clear the message ID that publishStreamingMessage may have set as a side effect.
 		// After a flush (tool call or complete), the next text segment must start a new message.
 		execution.messageMu.Lock()
 		execution.currentMessageID = ""
+		execution.currentMessageParent = ""
 		execution.messageMu.Unlock()
 		// Return empty since we've already handled it via streaming
 		return ""
@@ -576,20 +670,34 @@ func (m *Manager) publishStreamingMessageFinal(
 	messageID, content string,
 	promptGeneration uint64,
 	attemptID string,
+	parentToolCallID string,
 ) {
 	m.logger.Debug("publishing final streaming message chunk",
 		zap.String("execution_id", execution.ID),
 		zap.String("message_id", messageID),
 		zap.Int("content_length", len(content)))
 
-	m.publishStreamingContentNow(execution, "message_streaming", messageID, content, true, promptGeneration, attemptID)
+	m.publishStreamingContentNow(execution, "message_streaming", messageID, content, true, promptGeneration, attemptID, parentToolCallID)
 }
 
 // publishStreamingThinking publishes a streaming thinking event for real-time thinking updates.
 // It creates a new thinking message on first call (currentThinkingID empty) or appends to existing.
 // The message ID is generated and set synchronously to avoid race conditions.
 func (m *Manager) publishStreamingThinking(execution *AgentExecution, content string, promptGeneration uint64, attemptID string) {
+	m.publishStreamingThinkingWithOwner(execution, content, "", promptGeneration, attemptID)
+}
+
+func (m *Manager) publishStreamingThinkingWithOwner(
+	execution *AgentExecution,
+	content, parentToolCallID string,
+	promptGeneration uint64,
+	attemptID string,
+) {
 	execution.messageMu.Lock()
+	if execution.currentThinkingID != "" && execution.currentThinkingParent != parentToolCallID {
+		execution.currentThinkingID = ""
+		execution.currentThinkingParent = ""
+	}
 	isAppend := execution.currentThinkingID != ""
 	thinkingID := execution.currentThinkingID
 
@@ -597,24 +705,31 @@ func (m *Manager) publishStreamingThinking(execution *AgentExecution, content st
 	if !isAppend {
 		thinkingID = uuid.New().String()
 		execution.currentThinkingID = thinkingID
+		execution.currentThinkingParent = parentToolCallID
 		execution.trackResponseAttemptMessageLocked(thinkingID)
 	}
 	execution.messageMu.Unlock()
 
 	// Reasoning text is transcript output and does not participate in provider
 	// diagnostic classification.
-	m.enqueueStreamingContent(execution, thinkingStreamingEventType, thinkingID, content, isAppend, promptGeneration, attemptID)
+	m.enqueueStreamingContent(execution, thinkingStreamingEventType, thinkingID, content, isAppend, promptGeneration, attemptID, parentToolCallID)
 }
 
 // publishStreamingThinkingFinal publishes the final chunk of a streaming thinking message.
 // This is called during flush to append any remaining buffered thinking content.
-func (m *Manager) publishStreamingThinkingFinal(execution *AgentExecution, thinkingID, content string, promptGeneration uint64, attemptID string) {
+func (m *Manager) publishStreamingThinkingFinal(
+	execution *AgentExecution,
+	thinkingID, content string,
+	promptGeneration uint64,
+	attemptID string,
+	parentToolCallID string,
+) {
 	m.logger.Debug("publishing final streaming thinking chunk",
 		zap.String("execution_id", execution.ID),
 		zap.String("thinking_id", thinkingID),
 		zap.Int("content_length", len(content)))
 
-	m.publishStreamingContentNow(execution, thinkingStreamingEventType, thinkingID, content, true, promptGeneration, attemptID)
+	m.publishStreamingContentNow(execution, thinkingStreamingEventType, thinkingID, content, true, promptGeneration, attemptID, parentToolCallID)
 }
 
 // updateExecutionError updates an execution with an error
