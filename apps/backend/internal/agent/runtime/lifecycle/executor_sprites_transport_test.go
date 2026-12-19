@@ -161,13 +161,19 @@ func TestSpritesV2PrivateExecRelayAcceptsIndependentConnectionsAndCleansUp(t *te
 	var ready atomic.Int32
 	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path != "/v1/sprites/fixture/exec" || req.Header.Get("Sprites-Api-Version") != spritesAPIVersion {
-			t.Errorf("unexpected Sprite 2 exec request: path=%q api_version=%q", req.URL.Path, req.Header.Get("Sprites-Api-Version"))
-			http.Error(w, "unsupported command transport", http.StatusConflict)
+		if req.Header.Get("Authorization") != "Bearer "+token || req.Header.Get("Sprites-Api-Version") != spritesAPIVersion {
+			t.Errorf("Sprite 2 exec request is missing its configured credential or API version")
+		}
+		// The SDK may signal an active exec session when its bridge is canceled.
+		if req.Method == http.MethodPost && req.URL.Path == "/v1/sprites/fixture/exec/fixture/kill" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"signal":"SIGKILL"}`)
 			return
 		}
-		if req.Header.Get("Authorization") != "Bearer "+token {
-			t.Errorf("Sprite 2 exec request is missing its configured credential")
+		if req.URL.Path != "/v1/sprites/fixture/exec" {
+			t.Errorf("unexpected Sprite 2 exec request: path=%q", req.URL.Path)
+			http.Error(w, "unsupported command transport", http.StatusConflict)
+			return
 		}
 		requests.Add(1)
 		command := strings.Join(req.URL.Query()["cmd"], " ")

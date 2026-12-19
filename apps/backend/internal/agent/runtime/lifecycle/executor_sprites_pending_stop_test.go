@@ -117,7 +117,7 @@ func newPendingSpritesStopFixture(t *testing.T, failStop bool) *pendingSpritesSt
 		}
 		switch r.URL.Path {
 		case "/v1/sprites/" + spriteName:
-			_ = json.NewEncoder(w).Encode(map[string]string{"id": "sprite-pending-stop", "name": spriteName, "status": "running"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"id": "sprite-pending-stop", "name": spriteName, "status": "running", "backend": "sprites_1"})
 		case "/v1/sprites/" + spriteName + "/proxy":
 			proxyAgentctlWebSocket(w, r, upgrader, agentListener.Addr().String(), spritesAgentctlPort, spritePort)
 		default:
@@ -130,12 +130,7 @@ func newPendingSpritesStopFixture(t *testing.T, failStop bool) *pendingSpritesSt
 		&mockSecretStore{store: map[string]string{"sprite-api-secret": "sprite-api-token"}}, nil, nil,
 		spritesAgentctlPort, newTestLogger(),
 	)
-	backend.setSpritesClientFactory(func(token string) *sprites.Client {
-		if token != "sprite-api-token" {
-			t.Errorf("Sprite API token = %q", token)
-		}
-		return sprites.New(token, sprites.WithBaseURL(apiServer.URL), sprites.WithDisableControl())
-	})
+	backend.spriteAPIBaseURL = apiServer.URL
 	fixture.backend = backend
 	registry := NewExecutorRegistry(newTestLogger())
 	registry.Register(backend)
