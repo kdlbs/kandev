@@ -6,10 +6,13 @@ on:
     paths:
       - .github/scripts/sso-test-results.py
       - .github/scripts/sso_test_results_test.py
+      - .github/scripts/sso_editor_clock_overlay.py
+      - .github/scripts/sso_editor_clock_overlay_test.py
       - .github/workflows/sso-account-lifecycle-validation.yml
       - apps/backend/internal/analytics/**
       - apps/backend/internal/auth/**
       - apps/backend/internal/backendapp/**
+      - apps/backend/internal/editors/store/**
       - apps/backend/internal/launcher/**
       - docs/plans/team-sso/**
   workflow_dispatch:
@@ -103,10 +106,24 @@ jobs:
             "$ORDER" "$PRIOR_REVISION" "$(git rev-parse HEAD)" "${{ matrix.pg_version }}" \
             > "$SSO_EVIDENCE_DIR/identity.txt"
 
+      - name: Prepare deterministic editor startup timestamps
+        run: |
+          set -euo pipefail
+          OVERLAY_DIR="$SSO_EVIDENCE_DIR/editor-clock-overlay"
+          python3 .github/scripts/sso_editor_clock_overlay.py \
+            --source apps/backend/internal/editors/store/sqlite.go \
+            --output-dir "$OVERLAY_DIR"
+          {
+            echo "KANDEV_SSO_EDITOR_OVERLAY_SOURCE=$OVERLAY_DIR/editors-store-fixed-time.go"
+            echo "KANDEV_SSO_EDITOR_OVERLAY_FILE=$OVERLAY_DIR/editor-overlay.json"
+          } >> "$GITHUB_ENV"
+
       - name: Validate SSO result checker
         env:
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python3 .github/scripts/sso_test_results_test.py
+        run: |
+          python3 .github/scripts/sso_test_results_test.py
+          python3 .github/scripts/sso_editor_clock_overlay_test.py
 
       - name: Run pinned historical upgrade matrix
         env:
@@ -116,7 +133,8 @@ jobs:
         working-directory: apps/backend
         run: |
           set -uo pipefail
-          if go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 120m -count=1 -json \
+          if go test -p=1 -parallel=1 -trimpath -tags fts5 -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" \
+            -timeout 120m -count=1 -json \
             -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp > "$UPGRADE_JSONL"; then
             test_status=0
           else

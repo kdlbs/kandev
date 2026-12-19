@@ -106,8 +106,12 @@ func TestUsageHistoryDisabledStartupReopensCompletedCursors(t *testing.T) {
 			FROM usage_history_migration_state WHERE source_key = ?`), key); err != nil {
 			t.Fatalf("read reopened %s cursor: %v", key, err)
 		}
-		if cursor.LastKey != "" || cursor.Complete != 0 || !cursor.UpdatedAt.After(oldTimestamp) {
-			t.Fatalf("reopened %s cursor = %+v, want cleared incomplete cursor with refreshed timestamp", key, cursor)
+		expectedLastKey := "completed-session"
+		if key == "source-adoption" {
+			expectedLastKey = ""
+		}
+		if cursor.LastKey != expectedLastKey || cursor.Complete != 0 || !cursor.UpdatedAt.After(oldTimestamp) {
+			t.Fatalf("reopened %s cursor = %+v, want incomplete cursor at %q with refreshed timestamp", key, cursor, expectedLastKey)
 		}
 		if key == "native" && cursor.HighWater != strconv.FormatInt(expectedNativeHighWater, 10) {
 			t.Fatalf("native cursor high-water = %q, want current max id %d", cursor.HighWater, expectedNativeHighWater)

@@ -55,6 +55,7 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 	if output, err := extractCommand.CombinedOutput(); err != nil {
 		t.Fatalf("extract base-control source: %v\n%s", err, output)
 	}
+	assertSSOEditorStoreSourceMatchesCandidate(t, sourceDir, "base-control")
 	h.control.SourceDir = sourceDir
 	packageDir, err := os.Getwd()
 	require.NoError(t, err)
@@ -71,6 +72,8 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 	for _, name := range testFiles {
 		replace[filepath.Join(sourcePackageDir, name)] = filepath.Join(packageDir, name)
 	}
+	replace[filepath.Join(sourceDir, "apps/backend/internal/editors/store/sqlite.go")] =
+		ssoUpgradeEditorOverlaySource(t)
 	overlayPath := filepath.Join(t.TempDir(), "control-overlay.json")
 	overlayBytes, err := json.Marshal(struct {
 		Replace map[string]string

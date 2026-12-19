@@ -42,6 +42,7 @@ const (
 	ssoUpgradeOrder02ManifestFixture = "testdata/team-sso/upgrade-02/manifest.json"
 	ssoUpgradeSeedPassword           = "correct-horse-battery"
 	ssoUpgradePriorSourceEnv         = "KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+	ssoUpgradeEditorOverlaySourceEnv = "KANDEV_SSO_EDITOR_OVERLAY_SOURCE"
 	ssoUpgradePriorBinaryOutputEnv   = "KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT"
 	ssoUpgradeControlBinaryOutputEnv = "KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT"
 )
@@ -64,6 +65,36 @@ func ssoUpgradeSelectedOrder() string {
 		return "01"
 	}
 	return order
+}
+
+func ssoUpgradeEditorOverlaySource(t *testing.T) string {
+	t.Helper()
+	path := strings.TrimSpace(os.Getenv(ssoUpgradeEditorOverlaySourceEnv))
+	if path == "" {
+		t.Fatalf("deterministic editor store overlay is required; set %s", ssoUpgradeEditorOverlaySourceEnv)
+	}
+	absPath, err := filepath.Abs(path)
+	require.NoError(t, err)
+	info, err := os.Stat(absPath)
+	require.NoError(t, err, "read deterministic editor store overlay")
+	require.False(t, info.IsDir(), "deterministic editor store overlay must be a file")
+	return absPath
+}
+
+func assertSSOEditorStoreSourceMatchesCandidate(t *testing.T, sourceDir, buildName string) {
+	t.Helper()
+	repoRoot, err := runGitCommand("rev-parse", "--show-toplevel")
+	require.NoError(t, err)
+	candidatePath := filepath.Join(strings.TrimSpace(repoRoot), "apps/backend/internal/editors/store/sqlite.go")
+	buildPath := filepath.Join(sourceDir, "apps/backend/internal/editors/store/sqlite.go")
+	candidateSource, err := os.ReadFile(candidatePath)
+	require.NoError(t, err, "read candidate editor store source")
+	buildSource, err := os.ReadFile(buildPath)
+	require.NoError(t, err, "read %s editor store source", buildName)
+	candidateDigest := sha256.Sum256(candidateSource)
+	buildDigest := sha256.Sum256(buildSource)
+	require.Equalf(t, hex.EncodeToString(candidateDigest[:]), hex.EncodeToString(buildDigest[:]),
+		"editor store source differs in %s build", buildName)
 }
 
 func ssoUpgradeSelectedPriorRevision() string {
@@ -495,6 +526,7 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(absSource, "pluginsdk/go.mod")); err != nil {
 		t.Fatalf("prior source %s must contain apps/backend and pluginsdk: %v", absSource, err)
 	}
+	assertSSOEditorStoreSourceMatchesCandidate(t, absSource, "historical prior")
 	h.prior.SourceDir = absSource
 	buildDir := t.TempDir()
 	if outputDir := strings.TrimSpace(os.Getenv(ssoUpgradePriorBinaryOutputEnv)); outputDir != "" {
@@ -514,6 +546,8 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 		filepath.Join(sourcePackageDir, "sso_upgrade_access_test.go"):       filepath.Join(packageDir, "sso_upgrade_access_test.go"),
 		filepath.Join(sourcePackageDir, "sso_upgrade_legacy_test.go"):       filepath.Join(packageDir, "sso_upgrade_legacy_test.go"),
 	}
+	overlay[filepath.Join(absSource, "apps/backend/internal/editors/store/sqlite.go")] =
+		ssoUpgradeEditorOverlaySource(t)
 	overlayPath := filepath.Join(buildDir, "overlay.json")
 	overlayBytes, err := json.Marshal(struct {
 		Replace map[string]string

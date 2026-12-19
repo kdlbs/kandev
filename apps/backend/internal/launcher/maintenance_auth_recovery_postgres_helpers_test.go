@@ -29,6 +29,7 @@ import (
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/db"
+	orgstore "github.com/kandev/kandev/internal/org"
 	userModel "github.com/kandev/kandev/internal/user/models"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
@@ -511,13 +512,35 @@ func newPostgresRecoveryFixtureWithOptions(t *testing.T, dsn string, proxyCommit
 		_ = setupPool.Close()
 		t.Fatalf("initialize disposable auth schema: %v", err)
 	}
+	organizations, err := orgstore.NewStore(db.NewPool(setupPool, setupPool))
+	if err != nil {
+		_ = cleanupUsers()
+		_ = setupPool.Close()
+		t.Fatalf("initialize disposable organization schema: %v", err)
+	}
+	homeOrg, err := organizations.Create(context.Background(), "Recovery Home", "recovery-home", true)
+	if err != nil {
+		_ = cleanupUsers()
+		_ = setupPool.Close()
+		t.Fatalf("create disposable default organization: %v", err)
+	}
+	otherOrg, err := organizations.Create(context.Background(), "Recovery Other", "recovery-other", false)
+	if err != nil {
+		_ = cleanupUsers()
+		_ = setupPool.Close()
+		t.Fatalf("create disposable non-default organization: %v", err)
+	}
+	if homeOrg.ID == otherOrg.ID || !homeOrg.IsDefault || otherOrg.IsDefault {
+		_ = cleanupUsers()
+		_ = setupPool.Close()
+		t.Fatalf("organization fixture default flags are invalid: home=%+v other=%+v", homeOrg, otherOrg)
+	}
 	for _, statement := range []string{
-		`CREATE TABLE orgs (id TEXT PRIMARY KEY, status TEXT NOT NULL, is_default BOOLEAN NOT NULL DEFAULT FALSE)`,
 		`CREATE TABLE runtime_flag_overrides (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
 		`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`,
 		`CREATE TABLE recovery_writer_sentinel (id INTEGER PRIMARY KEY, value TEXT NOT NULL)`,
 		`INSERT INTO recovery_writer_sentinel (id, value) VALUES (1, 'initial')`,
-		`INSERT INTO runtime_flag_overrides (key, value) VALUES ('features.auth', 1), ('features.multiTenancy', 0)`,
+		`INSERT INTO runtime_flag_overrides (key, value) VALUES ('features.auth', 1), ('features.multiTenancy', 1)`,
 	} {
 		if _, err := setupPool.Exec(statement); err != nil {
 			_ = cleanupUsers()
@@ -525,7 +548,31 @@ func newPostgresRecoveryFixtureWithOptions(t *testing.T, dsn string, proxyCommit
 			t.Fatalf("prepare recovery schema: %v", err)
 		}
 	}
-	user := &userModel.User{ID: "recovery-admin", Email: "recovery@example.test", Role: userModel.RoleAdmin, Status: userModel.StatusActive}
+	createdAt := time.Now().UTC()
+	if _, err := setupPool.Exec(setupPool.Rebind(`INSERT INTO auth_sso_bindings (
+		id, plugin_id, provider_id, issuer, authorization_endpoint, canonical_origin, client_id, group_claim,
+		default_role, admission_domains_json, admission_groups_json, role_rules_json, trust_unverified_email,
+		sync_role, client_secret_ref, org_id, scope_kind, package_digest, revision, enabled, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		"recovery-binding", "recovery-plugin", "recovery-provider", "https://idp.example.test",
+		"https://idp.example.test/authorize", "https://idp.example.test", "recovery-client", "groups", "member",
+		"[]", "[]", "[]", false, false, "recovery-client-secret", "", "instance", "recovery-package", 1, true,
+		createdAt, createdAt); err != nil {
+		_ = cleanupUsers()
+		_ = setupPool.Close()
+		t.Fatalf("create disposable instance SSO binding: %v", err)
+	}
+	if _, err := setupPool.Exec(setupPool.Rebind(`INSERT INTO auth_sso_binding_revisions
+		(binding_id, revision, config_sha256, approved_digest, created_at) VALUES (?, ?, ?, ?, ?)`),
+		"recovery-binding", 1, strings.Repeat("a", 64), strings.Repeat("b", 64), createdAt); err != nil {
+		_ = cleanupUsers()
+		_ = setupPool.Close()
+		t.Fatalf("create disposable SSO binding revision: %v", err)
+	}
+	user := &userModel.User{
+		ID: "recovery-admin", Email: "recovery@example.test", Role: userModel.RoleAdmin,
+		Status: userModel.StatusActive, OrgID: homeOrg.ID, IsOperator: true,
+	}
 	if err := users.CreateUser(context.Background(), user); err != nil {
 		_ = cleanupUsers()
 		_ = setupPool.Close()

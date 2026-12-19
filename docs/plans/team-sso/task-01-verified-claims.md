@@ -61,6 +61,8 @@ Reviewed [@Fclem’s draft #5934](https://github.com/kdlbs/kandev/pull/5934) at 
   "inputs": [
     ".github/scripts/sso-test-results.py",
     ".github/scripts/sso_test_results_test.py",
+    ".github/scripts/sso_editor_clock_overlay.py",
+    ".github/scripts/sso_editor_clock_overlay_test.py",
     ".github/workflows/sso-account-lifecycle-validation.yml",
     "pluginsdk/proto/kandev/plugin/v1/plugin.proto",
     "pluginsdk/proto/kandev/plugin/v1/plugin.pb.go",
@@ -172,6 +174,8 @@ Compare at upgrade, two restarts, unsupported opt-in and matched prior-build res
 
 Use a disposable PostgreSQL server with permission to create temporary databases. Supply the pinned prior source tree separately so the helper compiles against the original host and SDK. The overlay supplies test code only. A shallow checkout needs the pinned #5931 commit available for the archive command. The harness independently builds the exact 4eb base-control executable from its commit object. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
 
+Generate the editor-store timestamp overlay for the upgrade test and apply it to the candidate, historical and base-control binaries. Before applying it, require the original editor-store source to match byte-for-byte across all three builds; fail on source drift. It fixes only built-in editor default seeding timestamps so normal prior/control startup remains deterministic; the comparator still checks every original row and value.
+
 - AC-AUTH-SSO-006.5 (upgrade-01) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, upgrade the host and fixture without enabling the new contract, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.
 - AC-AUTH-SSO-001.1 (claims) — Given approved fixture plus old host and v1 variants, run the host and fixture pairs, force missing methods, swap plugin or digest in flight and exercise redirect and replay failures. Verify only approved matching v2 yields facts, no credentials or fallback.
 - AC-AUTH-SSO-001.1 (incomplete) — Given valid complete empty and non-empty baselines, round-trip complete sets and exact duplicates, then vary envelope presence, status, limits, identity and transport errors. Verify complete empty and non-empty sets pass, exact duplicate values deduplicate once, incomplete or malformed results fail with no side effects.
@@ -233,13 +237,15 @@ sequential
 
 [Requirements](../../specs/auth/requirements/team-sso.md), [design](../../specs/auth/system-design/team-sso.md) and the source and test patterns above.
 
+## Delivery status
+
+The matrix seeds with the pinned prior build and checks schema, rows, files, readiness, credentials, sessions, workspaces and legacy access. Only documented startup-managed fields are excluded. No provider or UI test applies.
+
+The broad backend suite timed out; focused secrets passed. The known office/routines fixture lacks a tasks table. Backend Tests shard 3 and Backend Postgres (packages) in run 50440605430 both failed the same stale disabled-startup assertion; the test now checks preserved native progress and a reset adoption cursor. Both original logs/artifacts are retained at `/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50440605430/backend-tests-3-of4/failure-evidence.json`. The aggregate failure also awaits recheck; this is not a green full-suite claim.
+
+Attempts 3–4 retain #5950 review corrections and theme-manifest integration. The last successful #5931-versus-4eb matrix is attempt 11. Attempts 12/15 failed on an invalid post-boot cursor assertion; deterministic pre-boot validation, disabled-startup coverage and the populated background-work row remain. Attempt 16 (run 50440605123) failed both #5931 PostgreSQL engines before candidate comparison on nondeterministic editor `updated_at` values (12 failures, zero passes/skips each). The strict timestamp overlay and byte-identical source guard await a serial rerun.
+
 ## Results
-
-Separate prior and candidate binaries preserved host and fixture behavior. The matrix checked schema markers, rows and files, readiness, auth setup, credentials, sessions, workspaces, legacy login, and all four host/fixture process pairs. Only documented startup-managed fields are excluded. No provider or UI test applies.
-
-The broad backend suite timed out; focused secrets passed with a keyword DSN. The unchanged office/routines fixture still fails because its schema lacks a tasks table. These records do not claim a green full suite.
-
-Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integration. The last successful #5931-versus-4eb matrix is attempt 11. Attempts 12 and 15 on 2026-12-19 failed all ten cells: startup legitimately reopened the completed cursors, then an invalid post-boot fixture assertion rejected that state. Remove the post-boot assertion while retaining deterministic pre-boot seed validation, the disabled-startup regression and populated old-schema background-work row. Attempt 15 is preserved; the corrected matrix is pending serial Actions.
 
 ```json
 [
@@ -1175,6 +1181,24 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "verdict": "fail",
   "resolution": "Retain the failed run. Remove only the invalid post-boot cursor invariant; preserve the pre-boot seed check and focused disabled-startup assertions, then rerun the ten cells.",
   "attempt": 15
+ },
+ {
+  "id": "upgrade-01",
+  "revision": "92267cc47248810a631544324f6522698637d701",
+  "observed": "Run 50440605123: #5931 PostgreSQL 16/18 failed the strict historical-to-4eb editor-row comparison before candidate probes (12 failures, zero pass/skips per engine).",
+  "commands": [
+   "Draft Actions order-01 matrix, run 50440605123."
+  ],
+  "evidence": [
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50440605123/comparison-failure-evidence.json"
+  ],
+  "sha256": {
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50440605123/comparison-failure-evidence.json": "d003f838aa27f3d371f8ecfebca75ed0065208f09d3bd19a08ae849bb7619d1a"
+  },
+  "verdict": "fail",
+  "resolution": "Retain failure; apply the timestamp overlay only after byte-identical source checks, then rerun all ten cells with strict row comparison.",
+  "attempt": 16,
+  "digest": "bd236bc215c629821fdb4e45e064d6130799d7004a0f80d18546eaec9e283fa0"
  }
 ]
 ```
