@@ -1,0 +1,18 @@
+Task 03 mobile-queue evidence (2026-12-19)
+
+Combined mobile-chrome case `mobile full queue stays usable while editing,
+removing and clearing messages` (replaces two seeded cases):
+- Starts watchWs before navigation; seeds ten multiline entries via
+  seedFullQueueTask with auto-merge off (registerSeparateQueueRows).
+- expectFullQueueScrolls: composer fits, internal scroll region overflows,
+  last row in viewport.
+- Edits row ten via touch edit, asserts Save and Cancel touch targets (>=44px),
+  saves edited text, asserts persisted row text and no document horizontal overflow.
+- Removes fifth row: touch targets for remove/clear/close, 9 entries, "9 of 10",
+  positions compact to #5 and #9, composer visible, queue API count 9, clear enabled.
+- Clear acknowledgement removes 9, API count 0, panel and chip disappear, composer visible.
+- Exact command:
+  pnpm --filter @kandev/web e2e:run --host --shards 1 --project mobile-chrome \
+    tests/chat/mobile-message-queue-management.spec.ts
+  Result: 9 passed (0 failed, 0 skipped, 0 retried), 2.0m.
+It keeps original scrolling, touch geometry, overflow, removal and clearing coverage.

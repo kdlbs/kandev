@@ -1,0 +1,26 @@
+Task 05 backend-contract evidence (2026-12-19)
+
+Static duplicate removal and ordinary-shard evidence:
+- Removed static_checks "Run catalog and SQLite conformance gates" duplicate;
+  SQL guard `go run ./cmd/sqlguard ./internal` retained.
+- Run tests step requires exactly one Storeconformance owner shard, checks the
+  complete original test-results-<shard>.json JSONL for the owning package,
+  four required top-level tests, 45 required SQLite store children, harness
+  SQLite child, and manifest-tag SQLite upgrade child; pgx skips without DSN
+  remain allowed. Missing/skipped/failed/duplicate/malformed evidence fails closed;
+  pipeline statuses are preserved before validation.
+- Real captured evidence:
+  static.jsonl (previous static selection) and shard.jsonl (full storeconformance
+  with -race -covermode=atomic -coverprofile): both 4 required tests pass once,
+  307 SQLite child pass events, 0 missing/skipped SQLite children, 0 changed outcomes,
+  Postgres pgx children skipped intentionally without DSN. Validator exits 0 on both.
+- Contract tests: 29 tests passed, including synthetic valid fixture, missing child,
+  skipped child, duplicate owner/package, duplicate child, fail event, malformed
+  JSON, duplicate shard owner, pipeline exit 7 propagation, exact poisoned -skip,
+  and unrelated new process case running under poisoned GITLAB_HOST/TOKEN.
+- Normal retention stress run (race, 82.15s): TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit passed.
+- Poisoned job excludes only exact ^TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit$
+  via -skip; no positive-list narrowing; normal shard retains package unskipped
+  and final gate requires test_shards and test_ambient_env.
+- Go cache identity/lint cache policy files unchanged: go-cache-identity.test.mjs 9 passed;
+  no cache-policy change/no timing claim.

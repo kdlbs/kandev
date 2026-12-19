@@ -1,0 +1,71 @@
+{
+  "runner": {
+    "class": "local task VM; not GitHub hosted",
+    "available_cpu": 12,
+    "node": "3.13.5"
+  },
+  "workers": 2,
+  "runs_per_mode": 3,
+  "order": "alternating sample order (baseline/candidate then candidate/baseline then baseline/candidate)",
+  "comparison": "identical post-cleanup selected identities and outcomes; compare-setup-reports.py all_passed_and_equivalent=true for all three suites",
+  "moved": {
+    "components/automations/automation-payload.test.ts": "browser -> node",
+    "lib/state/slices/session/message-signature.test.ts": "browser -> node",
+    "scripts/lib/native-lint-wiring.test.ts": "browser-locales -> node"
+  },
+  "suites": {
+    "automation-payload": {
+      "baseline_seconds": [
+        1.533,
+        1.586,
+        1.354
+      ],
+      "candidate_seconds": [
+        0.894,
+        1.059,
+        0.932
+      ],
+      "baseline_median_seconds": 1.533,
+      "candidate_median_seconds": 0.932,
+      "median_delta_seconds": -0.601,
+      "candidate_lower_median": true
+    },
+    "message-signature": {
+      "baseline_seconds": [
+        1.517,
+        1.506,
+        1.491
+      ],
+      "candidate_seconds": [
+        1.083,
+        0.967,
+        0.936
+      ],
+      "baseline_median_seconds": 1.506,
+      "candidate_median_seconds": 0.967,
+      "median_delta_seconds": -0.539,
+      "candidate_lower_median": true
+    },
+    "native-lint-wiring": {
+      "baseline_seconds": [
+        34.009,
+        47.846,
+        45.584
+      ],
+      "candidate_seconds": [
+        39.266,
+        39.947,
+        36.809
+      ],
+      "baseline_median_seconds": 45.584,
+      "candidate_median_seconds": 39.266,
+      "median_delta_seconds": -6.318,
+      "candidate_lower_median": true
+    }
+  },
+  "verification": {
+    "selection_and_suites": "vitest run scripts/vitest-project-selection.test.ts scripts/lib/native-lint-wiring.test.ts components/automations/automation-payload.test.ts lib/state/slices/session/message-signature.test.ts",
+    "result": "4 files passed, 78 tests passed"
+  },
+  "notes": "Local shared-host runner, installed dependencies/cache present; loaded hosted CI and optimizer dependency timing not authorized. Native lint wiring remains dominated by oxlint child processes; setup overhead median reduced from ~2.78s to ~0.96s while total median improved; default browser-locales fallback and unknown-file isolation preserved."
+}

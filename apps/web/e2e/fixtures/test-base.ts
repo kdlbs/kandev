@@ -12,7 +12,6 @@ import { ApiClient } from "../helpers/api-client";
 import { dwell } from "../helpers/causal-waits";
 import { PrAssetCapture } from "../helpers/pr-asset-capture";
 import { makeGitEnv } from "../helpers/git-helper";
-import { restoreSidebarLayout } from "../helpers/sidebar-layout";
 import type { WorkflowStep } from "../../lib/types/http";
 
 export { resetSeedRepositoryCheckout } from "../helpers/seed-repository-checkout";
@@ -399,7 +398,6 @@ export const test = backendFixture.extend<
       } finally {
         await releaseDynamicRouting?.();
       }
-      await restoreSidebarLayout(apiClient, seedData.workspaceId, undefined);
 
       const { settings } = await apiClient.getUserSettings();
       await apiClient.saveUserSettings({
@@ -408,6 +406,7 @@ export const test = backendFixture.extend<
           workspace_id: seedData.workspaceId,
           expected_revision:
             settings.sidebar_layouts_by_workspace?.[seedData.workspaceId]?.revision ?? 0,
+          layout: null,
         },
         workspace_id: seedData.workspaceId,
         workflow_filter_id: seedData.workflowId,
@@ -464,8 +463,6 @@ export const test = backendFixture.extend<
         // selection, and a stale selection can hide default-priority tasks in
         // unrelated tests that run later in the same worker.
         kanban_priority_filter_tokens: [],
-        // Restore column visibility so completed tasks remain visible in later tests.
-        kanban_hidden_step_ids: {},
         workflow_ids_with_auto_hide_empty_steps: [],
         tasks_list_sort: "updated_desc",
         tasks_list_group: "state",

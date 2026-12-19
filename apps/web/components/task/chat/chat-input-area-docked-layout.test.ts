@@ -10,14 +10,6 @@ describe("getDockedChatInputAllocation", () => {
     });
   });
 
-  it("reduces transcript space on a short viewport to keep the full composer visible", () => {
-    expect(getDockedChatInputAllocation(350, 104)).toEqual({
-      maxHeight: 190,
-      transcriptHeight: 48,
-      topReservation: 0,
-    });
-  });
-
   it("reserves a wrapped response row while keeping the composer usable", () => {
     expect(getDockedChatInputAllocation(350, 104)).toEqual({
       maxHeight: 190,

@@ -282,12 +282,6 @@ jobs:
       - name: Check required-store SQL portability
         run: go run ./cmd/sqlguard ./internal
 
-      - name: Run catalog and SQLite conformance gates
-        run: |
-          set -euo pipefail
-          go test -v -race ./internal/persistence/storeconformance \
-            -run '^(TestStoreCatalogCompleteness|TestStoreConformance|TestUpgradeFixtureManifest|TestPreviousStableUpgrade)$'
-
       # Assert the run/dev/start-debug targets expand to the right per-shell
       # command line (native Windows / Git Bash / Unix). The windows-latest job
       # below compiles Go but never exercises this Make-target dispatch, so a
@@ -467,9 +461,22 @@ jobs:
             exit 1
           fi
 
+          storeconformance_package="github.com/kandev/kandev/internal/persistence/storeconformance"
+          storeconformance_owner=0
+          for package in "${shard_packages[@]}"; do
+            if [[ "${package}" == "${storeconformance_package}" ]]; then
+              storeconformance_owner=$((storeconformance_owner + 1))
+            fi
+          done
+          if (( storeconformance_owner > 1 )); then
+            echo "Shard ${SHARD_NUMBER}/4 selected ${storeconformance_package} ${storeconformance_owner} times" >&2
+            exit 1
+          fi
+
           echo "Running ${#shard_packages[@]} packages in shard ${SHARD_NUMBER}/4"
           # Keep complete JSON for reports/artifacts while limiting live output
           # to compiler/process lines and package-level pass/fail summaries.
+          set +e
           go test \
             -race \
             -timeout=15m \
@@ -490,6 +497,170 @@ jobs:
                     empty
                   end
               '
+          pipeline_status=("${PIPESTATUS[@]}")
+          set -e
+          pipeline_failure=0
+          for status in "${pipeline_status[@]}"; do
+            if (( status != 0 )); then
+              pipeline_failure=$status
+              break
+            fi
+          done
+          if (( pipeline_failure != 0 )); then
+            echo "Test pipeline failed with statuses: ${pipeline_status[*]}" >&2
+            exit "${pipeline_failure}"
+          fi
+
+          if (( storeconformance_owner == 1 )); then
+            python3 - \
+              "$PWD/internal/persistence/storeconformance/testdata/upgrades" \
+              "test-results-${SHARD_NUMBER}.json" <<'PY_STORECONFORMANCE'
+import json
+import sys
+from pathlib import Path
+
+PACKAGE = "github.com/kandev/kandev/internal/persistence/storeconformance"
+REQUIRED_TESTS = (
+    "TestStoreCatalogCompleteness",
+    "TestStoreConformance",
+    "TestUpgradeFixtureManifest",
+    "TestPreviousStableUpgrade",
+)
+REQUIRED_SQLITE_STORES = (
+    "agent-settings",
+    "analytics",
+    "auth",
+    "auth-hostnames",
+    "automation",
+    "canvas",
+    "coordinator",
+    "delivery",
+    "editor",
+    "github",
+    "gitlab",
+    "jira",
+    "linear",
+    "message-queue",
+    "notification",
+    "office",
+    "office-config-sync",
+    "organization-units",
+    "organizations",
+    "plugin-command-receipts",
+    "plugin-instance-state",
+    "plugin-instances",
+    "plugin-marketplace",
+    "plugin-settings",
+    "plugin-source-issue-links",
+    "plugin-state",
+    "plugin-user-state",
+    "prompt-sync",
+    "prompts",
+    "quick-terminal",
+    "runtime-flags",
+    "schema-meta",
+    "secrets",
+    "sentry",
+    "ssh-connections",
+    "storage",
+    "system-settings",
+    "task",
+    "task-share",
+    "telemetry-contract",
+    "terminal",
+    "user",
+    "utility",
+    "workflow",
+    "workflow-sync",
+)
+
+
+def fail(message):
+    print(f"storeconformance evidence: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+upgrades_dir = Path(sys.argv[1])
+results_path = Path(sys.argv[2])
+manifest_files = sorted(upgrades_dir.glob("*/manifest.json"))
+if not manifest_files:
+    fail(f"no upgrade manifest under {upgrades_dir}")
+tags = []
+for manifest_path in manifest_files:
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        fail(f"unreadable upgrade manifest {manifest_path}: {error}")
+    tag = manifest.get("tag") if isinstance(manifest, dict) else None
+    if not isinstance(tag, str) or not tag.strip():
+        fail(f"upgrade manifest {manifest_path} has no tag")
+    tags.append(tag)
+
+if not results_path.is_file() or results_path.stat().st_size == 0:
+    fail(f"missing JSONL evidence {results_path}")
+
+root = {name: {"pass": 0, "skip": 0} for name in REQUIRED_TESTS}
+children = {}
+package_passes = 0
+for number, line in enumerate(results_path.read_text(encoding="utf-8").splitlines(), 1):
+    if not line.strip():
+        continue
+    try:
+        event = json.loads(line)
+    except ValueError as error:
+        fail(f"malformed JSON at line {number}: {error}")
+    if not isinstance(event, dict):
+        fail(f"line {number} is not a JSON object")
+    action = event.get("Action")
+    if action == "fail":
+        fail(f"test failure reported at line {number}: {event.get('Package')} {event.get('Test', '')}".strip())
+    if event.get("Package") != PACKAGE:
+        continue
+    test = event.get("Test")
+    if test is not None and not isinstance(test, str):
+        fail(f"non-string test name at line {number}")
+    if test is None:
+        if action == "skip":
+            fail("owning package was skipped")
+        if action == "pass":
+            package_passes += 1
+        continue
+    if test in root and action in ("pass", "skip"):
+        root[test][action] += 1
+    elif "/" in test and action in ("pass", "skip"):
+        counts = children.setdefault(test, {"pass": 0, "skip": 0})
+        counts[action] += 1
+
+if package_passes != 1:
+    fail(f"expected one owning package pass event, found {package_passes}")
+for test in REQUIRED_TESTS:
+    counts = root[test]
+    if counts["skip"]:
+        fail(f"required test {test} was skipped")
+    if counts["pass"] != 1:
+        fail(f"required test {test} must pass exactly once, found {counts['pass']}")
+
+required_children = [
+    "TestStoreConformance/harness/sqlite3",
+    *(f"TestStoreConformance/sqlite3/{store}" for store in REQUIRED_SQLITE_STORES),
+    *(f"TestPreviousStableUpgrade/sqlite3/{tag}" for tag in tags),
+]
+for test in required_children:
+    counts = children.get(test, {"pass": 0, "skip": 0})
+    if counts["skip"]:
+        fail(f"required SQLite child {test} was skipped")
+    if counts["pass"] != 1:
+        fail(f"required SQLite child {test} must pass exactly once, found {counts['pass']}")
+
+for test, counts in children.items():
+    if "sqlite3" not in test.split("/"):
+        continue
+    if counts["skip"]:
+        fail(f"SQLite child {test} was skipped")
+    if counts["pass"] != 1:
+        fail(f"SQLite child {test} must pass exactly once, found {counts['pass']}")
+PY_STORECONFORMANCE
+          fi
 
       # Run the pinned reporter as a child process so its summary target can be
       # redirected. A `uses:` step cannot override GITHUB_STEP_SUMMARY because
@@ -633,7 +804,7 @@ jobs:
           KANDEV_GITLAB_HOST: https://gitlab.ambient-ci.invalid
           GITLAB_HOST: https://gitlab.ambient-ci.invalid
           GITLAB_TOKEN: glpat-ambient-ci-not-a-real-token
-        run: go test -race -timeout 25m ./internal/gitlab/... ./internal/agentctl/server/process/...
+        run: go test -race -timeout 25m -skip '^TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit$' ./internal/gitlab/... ./internal/agentctl/server/process/...
 
       - name: Run GitHub-facing package under a poisoned ambient environment
         env:
