@@ -589,7 +589,7 @@ func (m *Manager) initializedSubmodulePath(workspaceRoot, parentPath, relativePa
 		return "", false
 	}
 	if resolveGitIndexPath(childPath) == "" {
-		m.logger.Debug("submodule discovery skipped uninitialized child",
+		m.logger.Warn("submodule discovery could not resolve child Git index",
 			append([]zap.Field{zap.String("path", childPath)}, submoduleDiagnosticFields(nil)...)...)
 		return "", false
 	}

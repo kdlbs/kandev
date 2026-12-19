@@ -27,7 +27,7 @@ Capture EXPLAIN QUERY PLAN and rows visited for both queries. Restrict work to o
 
 ### Avoid duplicate native tool discovery
 
-Trace preparation IDs before coalescing. Share only concurrent reads with the same preparation, server, effective config and authorization. Keep waiter cancellation independent. Clear on completion and bypass sharing for approval or explicit recovery. Preserve other adapters and never cache failures across sessions.
+Check the workspace generation after inventory discovery and again under the mutation lock. Serialize approval and verification for the unique server map. Avoid sharing authorization, results or failures across preparations. Preserve cancellation and explicit recovery.
 
 ### Make late stream disconnects idempotent
 

@@ -61,7 +61,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
       "setup": "Use identical clean, dirty and large untracked Git fixtures with a contended checkout and a forced deadline",
       "action": "Admit repeated prompts and compare start trees, dispatch order and elapsed time against the baseline",
       "expected": "The slow fixture shows lower median capture time across ten matched runs with identical tree contents. A deadline still records unavailable history and dispatches once.",
-      "check": "(cd apps/backend && KANDEV_TURN_CHECKPOINT_BENCHMARK=1 go test -trimpath -tags fts5 -count=1 -run 'TestTurnCheckpointLatency' ./internal/task/changes ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process)",
+      "check": "(cd apps/backend && KANDEV_TURN_CHECKPOINT_BENCHMARK=1 go test -trimpath -tags fts5 -count=1 -run 'TestTurnCheckpointLatency|TestTurnCheckpointUnknownObjectFormat' ./internal/task/changes ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process)",
       "surfaces": []
     }
   ]
@@ -73,7 +73,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
 Use identical clean, dirty and large untracked Git fixtures with a contended checkout and a forced deadline. Admit repeated prompts and compare start trees, dispatch order and elapsed time against the baseline. The slow fixture shows lower median capture time across ten matched runs with identical tree contents. A deadline still records unavailable history and dispatches once.
 
 ```bash
-(cd apps/backend && KANDEV_TURN_CHECKPOINT_BENCHMARK=1 go test -trimpath -tags fts5 -count=1 -run 'TestTurnCheckpointLatency' ./internal/task/changes ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process)
+(cd apps/backend && KANDEV_TURN_CHECKPOINT_BENCHMARK=1 go test -trimpath -tags fts5 -count=1 -run 'TestTurnCheckpointLatency|TestTurnCheckpointUnknownObjectFormat' ./internal/task/changes ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process)
 ```
 
 Save the failing baseline and passing assertions. Verify at the service boundary. No rendered surface changes. Confirm the named tests execute. Record any new inputs before collecting final evidence.
@@ -147,6 +147,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "Final matched verification confirms the capture changes preserve the tree and improve the measured median while reducing subprocess count."
+  },
+  {
+    "id": "checkpoint",
+    "attempt": 3,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "1dae2e664ee60364d5bdc9837ddb90f10aa48b7f80ade7e210b794b85f44b012",
+    "observed": "Checkpoint and object format checks passed with the original staging order, preserving tree contents.",
+    "evidence": [
+      ".local-proof/final/04.log"
+    ],
+    "sha256": {
+      ".local-proof/final/04.log": "99de32f3aa3802cc0ef2489e26d9da74f7b8d25a6ff2d09198390692f0f8722f"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

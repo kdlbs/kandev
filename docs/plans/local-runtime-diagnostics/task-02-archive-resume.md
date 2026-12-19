@@ -56,10 +56,10 @@ Keep focus and the selected task unchanged. Check both states after reload. Only
     "apps/backend/internal/agent/runtime/lifecycle/manager_workspace_restore_admission_test.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_resume.go",
-    "apps/backend/internal/orchestrator/executor/executor_resume_inspection_contention_test.go",
+    "apps/backend/internal/orchestrator/executor/resume_cleanup_conflict_test.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
-    "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
+    "apps/backend/internal/orchestrator/resume_cleanup_conflict_test.go",
     "apps/backend/internal/orchestrator/event_handlers_test.go",
     "apps/backend/internal/orchestrator/session_launch.go",
     "apps/backend/internal/orchestrator/service.go",
@@ -108,6 +108,7 @@ Save the failing baseline and passing assertions. Capture both UI-01 states on d
 
 ## Files likely touched
 
+- `apps/backend/internal/orchestrator/executor/resume_cleanup_conflict_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_launch.go`
 - `apps/backend/internal/agent/runtime/lifecycle/archive_resume_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_launch_test.go`
@@ -116,7 +117,7 @@ Save the failing baseline and passing assertions. Capture both UI-01 states on d
 - `apps/backend/internal/orchestrator/executor/executor_resume.go`
 - `apps/backend/internal/orchestrator/event_handlers_agent.go`
 - `apps/backend/internal/orchestrator/event_handlers_streaming.go`
-- `apps/backend/internal/orchestrator/event_handlers_streaming_test.go`
+- `apps/backend/internal/orchestrator/resume_cleanup_conflict_test.go`
 - `apps/backend/internal/orchestrator/event_handlers_test.go`
 - `apps/backend/internal/orchestrator/session_launch.go`
 - `apps/backend/internal/orchestrator/task_operations_test.go`
@@ -245,6 +246,53 @@ Independent. Run managed browser projects sequentially.
       },
       "phone": {
         "capture": ".local-proof/02/captures/phone/mobile-archive-resume--archived-resume-no-toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task picker stayed on task B after the stale response; no conflict toast appeared. The paired captures show read-only replay and the genuine failure alert.",
+        "visual_verdict": "pass",
+        "visual": "The phone captures keep the task title and controls legible, with no horizontal overflow and one visible alert for the real failure."
+      }
+    }
+  },
+  {
+    "id": "archive-resume",
+    "attempt": 5,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "dff0452839925fb79509ad9323e234059b60364c23382ccf354b7917b3e3d1d0",
+    "observed": "Registration and resume conflicts did not hide rollback or projection errors. Desktop and phone checks kept the other task selected and showed only its genuine failure.",
+    "evidence": [
+      ".local-proof/final/02.log",
+      ".local-proof/final/chromium.log",
+      ".local-proof/final/chromium/archive-resume--archived-resume-no-toast.png",
+      ".local-proof/final/chromium/archive-resume--archived-session-replay.png",
+      ".local-proof/final/chromium/archive-resume--genuine-launch-failure.png",
+      ".local-proof/final/mobile-chrome.log",
+      ".local-proof/final/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png",
+      ".local-proof/final/mobile-chrome/mobile-archive-resume--archived-session-replay.png",
+      ".local-proof/final/mobile-chrome/mobile-archive-resume--genuine-launch-failure.png"
+    ],
+    "sha256": {
+      ".local-proof/final/02.log": "889a96ab565bc7e1757173ad5f13e31e50b8df8c947c1d5d65bbef5bf2b73ac7",
+      ".local-proof/final/chromium.log": "081f235fcb63cc1163376db449447f723c9a01d6c106493a52a740ad40aadc49",
+      ".local-proof/final/chromium/archive-resume--archived-resume-no-toast.png": "5e97bf57e596a9d5fd5c5a6b08c42c8ff3b56e33748eb1d55c2c423eca152ccb",
+      ".local-proof/final/chromium/archive-resume--archived-session-replay.png": "b0dd09f1b6c0ffe58c4f6ed459e344d0e49bc00e2194b2d1442c71bd74b18b05",
+      ".local-proof/final/chromium/archive-resume--genuine-launch-failure.png": "2988e705c102ebdd22c2e4cf2bdfb7ee6e936afd275210ed06783d75bf62da0b",
+      ".local-proof/final/mobile-chrome.log": "7470a77682e42f230e0bcf11bb497e94b8d636b7e89652ea505e707856512e21",
+      ".local-proof/final/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png": "54f6cbaf524051afdc7de6f80438ec633bfd177ca6867800e3f924eef240b5d3",
+      ".local-proof/final/mobile-chrome/mobile-archive-resume--archived-session-replay.png": "b92b074235889c8753b5eb346d779c253eb4c078f9eff60d8c221f1e8196b572",
+      ".local-proof/final/mobile-chrome/mobile-archive-resume--genuine-launch-failure.png": "59a13ebf73aaf96ae95fcd32f7f3aac6fec836e51fd7c7417285b3090eeeff60"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings.",
+    "review": {
+      "desktop": {
+        "capture": ".local-proof/final/chromium/archive-resume--archived-resume-no-toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Task B stayed selected and focused after the stale response for archived task A; the conflict added no toast. The paired captures show the replay remains read-only and a genuine failure remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The desktop captures preserve the active task row, archived read-only state, and single failure alert without horizontal overflow."
+      },
+      "phone": {
+        "capture": ".local-proof/final/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png",
         "simplicity_verdict": "pass",
         "simplicity": "The task picker stayed on task B after the stale response; no conflict toast appeared. The paired captures show read-only replay and the genuine failure alert.",
         "visual_verdict": "pass",

@@ -49,7 +49,8 @@ Live instance mutations, global timeout increases and unrelated refactors.
     "apps/backend/internal/task/repository/sqlite/resource_cleanup_test.go",
     "apps/backend/internal/worktree/manager_cleanup_audit.go",
     "apps/backend/internal/worktree/manager_cleanup_taskdir.go",
-    "apps/backend/internal/worktree/manager_archive_taskdir_test.go"
+    "apps/backend/internal/worktree/manager_archive_taskdir_test.go",
+    "apps/backend/internal/task/service/resource_cleanup_archive_inspection_test.go"
   ],
   "scenarios": [
     {
@@ -61,7 +62,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
       "setup": "Seed competing registration, changed commit and replaced task directory jobs past the normal retry schedule",
       "action": "Restart twice before the stored deadline, advance a fake clock to expiry, then repair ownership and replay a stale claim",
       "expected": "No early claim or unsafe deletion occurs. Each due conflict retains one scheduled retry and reports the comparison and safe inspection action. Current ownership permits recovery and stale claims cannot mutate it.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupTaskDirectoryIdentityConflictIsTyped|TestCleanupTaskDirectoryOwnerConflictIsTyped|TestCleanupTaskDirectoryIdentityAndNoFollow|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupWorktrees_RefusesUnrelatedReplacementAtRecordedPath' ./internal/worktree)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry|TestTaskResourceCleanupJobClaimAndRetry|TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean' ./internal/task/repository/sqlite)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveInspectionFailureKeepsDirectory|TestArchiveTaskDirectoryRetriesAfterRestart|TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupTaskDirectoryIdentityConflictIsTyped|TestCleanupTaskDirectoryOwnerConflictIsTyped|TestCleanupTaskDirectoryIdentityAndNoFollow|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupWorktrees_RefusesUnrelatedReplacementAtRecordedPath' ./internal/worktree)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry|TestTaskResourceCleanupJobClaimAndRetry|TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean' ./internal/task/repository/sqlite)",
       "surfaces": []
     }
   ]
@@ -73,7 +74,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
 Seed competing registration, changed commit and replaced task directory jobs past the normal retry schedule. Restart twice before the stored deadline, advance a fake clock to expiry, then repair ownership and replay a stale claim. No early claim or unsafe deletion occurs. Each due conflict retains one scheduled retry and reports the comparison and safe inspection action. Current ownership permits recovery and stale claims cannot mutate it.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveInspectionFailureKeepsDirectory|TestArchiveTaskDirectoryRetriesAfterRestart|TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupTaskDirectoryIdentityConflictIsTyped|TestCleanupTaskDirectoryOwnerConflictIsTyped|TestCleanupTaskDirectoryIdentityAndNoFollow|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupWorktrees_RefusesUnrelatedReplacementAtRecordedPath' ./internal/worktree)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry|TestTaskResourceCleanupJobClaimAndRetry|TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean' ./internal/task/repository/sqlite)
 ```
@@ -82,6 +83,7 @@ Save the failing baseline and passing assertions. Verify at the service boundary
 
 ## Files likely touched
 
+- `apps/backend/internal/task/service/resource_cleanup_archive_inspection_test.go`
 - `apps/backend/internal/task/service/resource_cleanup_jobs.go`
 - `apps/backend/internal/task/service/resource_cleanup_unverified.go`
 - `apps/backend/internal/task/service/resource_cleanup_inspection_test.go`
@@ -184,6 +186,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "The prior pass became stale when the service function was decomposed for complexity. The re-run covers the current declared inputs and includes the changed-Go lint result."
+  },
+  {
+    "id": "cleanup-retry",
+    "attempt": 5,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "bef3cf6b773acf1e378fcfc9292a2b009898d883d5166b5e481783e4ae46862e",
+    "observed": "Both early and due claims and the directory restart case passed with a physical macOS temp root.",
+    "evidence": [
+      ".local-proof/final/03.log"
+    ],
+    "sha256": {
+      ".local-proof/final/03.log": "30249b64aa62cdacd44f1b35466da0876efad07e780db6da272f784aa1dec691"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

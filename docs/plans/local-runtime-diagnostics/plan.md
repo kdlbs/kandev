@@ -32,7 +32,7 @@ Use the [platform design](../../specs/platform/system-design/local-runtime-diagn
 
 | Provider | Transport and identity | Behavior and evidence |
 | --- | --- | --- |
-| Cursor native MCP | Local command per authorized preparation | Count concurrent calls with a fake executable and verify isolation |
+| Cursor native MCP | Local command per authorized preparation | Hold inventory discovery and count commands at the workspace preparation boundary |
 | Other or unknown adapters | Existing transport and identity | Preserve separate discovery when equivalence is unknown |
 
 ## ASCII UI preview
@@ -77,8 +77,12 @@ Keep focus and the selected task unchanged. Check both states after reload. Only
 
 All eight focused checks passed. Managed Docker Chromium and mobile Chrome exercised the archive race and a separate failed launch. Go lint reported zero issues. The submodule observer fixture also covers a broken repository marker.
 
-The 20,000-file checkpoint sample used eight repository metadata calls per capture pair, down from twelve. Median time moved from 3.082 to 3.077 seconds over ten runs, too little to infer a reliable latency improvement. Both runs produced the same tree. The retention fixture drained within the existing budget without a production SQL change. A separate task directory restart test failed with the same filesystem error on the base commit and branch.
+The 20,000-file checkpoint sample used eight repository metadata calls per capture pair, down from twelve. Median time moved from 3.082 to 3.077 seconds over ten runs, too little to infer a reliable latency improvement. Both runs produced the same tree. The retention fixture drained within the existing budget without a production SQL change. The macOS task directory restart check initially failed on the base and branch under an aliased temp directory. It passed with TMPDIR set to /private/tmp.
 
 ## Risks
 
 A missed ownership check can delete user work. Use disposable fixtures. The logs establish deadlines and command failures but leave the expensive query stage and provider exit cause unresolved. Require matched measurements and a reproduction before optimizing. If calls are distinct, preserve them and record that evidence.
+
+## Decisions
+
+On 2026-12-19, review of AC-PLATFORM-LOCAL-RUNTIME-001.6 and scenario `mcp` confirmed that the workspace lock already serializes native commands and the server map has unique keys. The earlier test called a lower-level helper directly. To satisfy the requested duplicate discovery prevention, check superseded preparations before waiting and keep the existing generation check inside the lock. Exercise two preparations through the actual entry point, cancellation, redaction and recovery. No result or credential crosses preparations.

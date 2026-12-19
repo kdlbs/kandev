@@ -44,7 +44,9 @@ Live instance mutations, global timeout increases and unrelated refactors.
     "apps/backend/internal/system/storage/path_safety.go",
     "apps/backend/internal/backendapp/storage_maintenance.go",
     "apps/backend/internal/agent/hostutility/manager.go",
-    "apps/backend/internal/agent/hostutility/manager_temp_root_test.go"
+    "apps/backend/internal/agent/hostutility/manager_temp_root_test.go",
+    "apps/backend/internal/improvekandev/bundle.go",
+    "apps/backend/internal/improvekandev/bundle_test.go"
   ],
   "scenarios": [
     {
@@ -56,7 +58,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
       "setup": "Use a real directory, the macOS /tmp alias, a redirected child and a swapped marker",
       "action": "Start and stop the utility manager twice",
       "expected": "The supported alias and real root permit registration and removal of owned files only. Redirected children and changed markers fail closed.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot' ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot|TestCreateBundleDirWithRegistry' ./internal/improvekandev ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)",
       "surfaces": []
     }
   ]
@@ -68,13 +70,15 @@ Live instance mutations, global timeout increases and unrelated refactors.
 Use a real directory, the macOS /tmp alias, a redirected child and a swapped marker. Start and stop the utility manager twice. The supported alias and real root permit registration and removal of owned files only. Redirected children and changed markers fail closed.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot' ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot|TestCreateBundleDirWithRegistry' ./internal/improvekandev ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)
 ```
 
 Save the failing baseline and passing assertions. Verify at the service boundary. No rendered surface changes. Confirm the named tests execute. Record any new inputs before collecting final evidence.
 
 ## Files likely touched
 
+- `apps/backend/internal/improvekandev/bundle_test.go`
+- `apps/backend/internal/improvekandev/bundle.go`
 - `apps/backend/internal/system/storage/tempartifacts/registry.go`
 - `apps/backend/internal/system/storage/path_safety.go`
 - `apps/backend/internal/backendapp/storage_maintenance.go`
@@ -175,6 +179,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "Final rerun after the other work-order changes confirmed the temp-root behavior."
+  },
+  {
+    "id": "temp-root",
+    "attempt": 6,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "dd8fa074711fa5ea868d9e5d6d60b88a71e09e5c26fb852336b3b9d5dc393674",
+    "observed": "Host utility and diagnostic bundle allocation use the physical default root, while configured roots and redirected children remain guarded.",
+    "evidence": [
+      ".local-proof/final/01.log"
+    ],
+    "sha256": {
+      ".local-proof/final/01.log": "d2c6101414fd835132f0236b3fab95228524b877982252b6fe7d496e6269e786"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

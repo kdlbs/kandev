@@ -141,6 +141,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "Final verification reconfirmed bounded scan progress, restart correctness and the foreground writer budget; no SQL production change was justified."
+  },
+  {
+    "id": "retention",
+    "attempt": 3,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "47113ef98d280a5253a452bcd37149193d5243fe643f217ea9e5821ffff350a2",
+    "observed": "Sparse retention drained and rollback preserved the protected records.",
+    "evidence": [
+      ".local-proof/final/05.log"
+    ],
+    "sha256": {
+      ".local-proof/final/05.log": "47907ff82e88b95105e040487c7778afa31b8b5954cb82d727f9d3c07ec01600"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

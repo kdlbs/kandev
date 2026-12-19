@@ -304,6 +304,21 @@ Independent. Run managed browser projects sequentially.
     "verdict": "pass",
     "resolution": "The scoped linter reported zero issues.",
     "digest": "1418e9cea15c3d78cc091e89f7452445d9ffa3e6303722eccc48f0b0a26a1368"
+  },
+  {
+    "id": "disconnect",
+    "attempt": 15,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "887a3f4b56020ced35b79f5352a5c02473f6334b74c0210dfabac7a9da5f5e85",
+    "observed": "Late disconnects left replacement execution ownership intact.",
+    "evidence": [
+      ".local-proof/final/07.log"
+    ],
+    "sha256": {
+      ".local-proof/final/07.log": "f4a1f52eab4ab64b39127223fbcd25aee13da4f0dcc3b62d1edda2ac6fc1966b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

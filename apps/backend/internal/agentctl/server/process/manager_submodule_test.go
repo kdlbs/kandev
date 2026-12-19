@@ -156,9 +156,9 @@ func TestSubmoduleDiagnosticSafeClassification(t *testing.T) {
 		t.Fatalf("NewFromZap: %v", err)
 	}
 	workDir := t.TempDir()
-	brokenGitDir := filepath.Join(workDir, "missing-git-dir")
-	if err := os.WriteFile(filepath.Join(workDir, ".git"), []byte("gitdir: "+brokenGitDir+"\n"), 0o600); err != nil {
-		t.Fatalf("write broken repository marker: %v", err)
+	// An incomplete repository has a marker but no valid Git context.
+	if err := os.Mkdir(filepath.Join(workDir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
 	}
 	mgr := NewManager(&config.InstanceConfig{WorkDir: workDir}, log)
 	t.Cleanup(mgr.stopWorkspaceTrackers)

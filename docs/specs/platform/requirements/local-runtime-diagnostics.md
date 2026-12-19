@@ -24,7 +24,7 @@ Platform owns shared runtime startup, background work and failure reporting. Tas
 
 - **AC-PLATFORM-LOCAL-RUNTIME-001.5:** Seed many protected streams, sparse eligible rows and an interrupted batch. Compare discovery and candidate query plans, force a timeout, reopen the database and drain eligible work. Both scans make forward progress within the existing budget on the measured fixture. Restart skips no eligible rows and leaves protected data intact.
 
-- **AC-PLATFORM-LOCAL-RUNTIME-001.6:** Provide a local Cursor MCP command that counts calls and exits 1 with a canary secret. Overlap identical list_tools callers, cancel one waiter, then change configuration and explicitly retry successfully. Equivalent overlapping callers share one attempt. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.
+- **AC-PLATFORM-LOCAL-RUNTIME-001.6:** Hold the first Cursor inventory read and start another preparation for the same workspace. Block the current list-tools command, release stale inventory and check cancellation and explicit recovery separately. Only the current preparation verifies the server. Superseded inventory returns without waiting for a newer native command. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.
 
 - **AC-PLATFORM-LOCAL-RUNTIME-001.7:** Remove an execution, register a successor and inject a separate database failure. Deliver duplicate disconnects for the old execution and a real failure for the live one. The retired execution produces no duplicate failure notification or warning. The successor remains live and the database failure remains visible.
 

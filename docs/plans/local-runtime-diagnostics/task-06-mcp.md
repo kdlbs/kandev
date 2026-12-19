@@ -19,11 +19,11 @@ system_design:
 
 ## Summary
 
-Equivalent overlapping callers share one attempt. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.
+Only the current preparation verifies the server. Superseded inventory returns without waiting for a newer native command. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.
 
 ## In scope
 
-Trace preparation IDs before coalescing. Share only concurrent reads with the same preparation, server, effective config and authorization. Keep waiter cancellation independent. Clear on completion and bypass sharing for approval or explicit recovery. Preserve other adapters and never cache failures across sessions.
+Check the workspace generation after inventory discovery and again under the mutation lock. Serialize approval and verification for the unique server map. Avoid sharing authorization, results or failures across preparations. Preserve cancellation and explicit recovery.
 
 ## Out of scope
 
@@ -42,11 +42,11 @@ Live instance mutations, global timeout increases and unrelated refactors.
   "inputs": [
     "apps/backend/internal/agent/runtime/lifecycle/manager.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_plugin_mcp.go",
-    "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_discovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_diagnostic.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_discovery_test.go",
-    "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_diagnostic_test.go"
+    "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_diagnostic_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery_test.go"
   ],
   "scenarios": [
     {
@@ -55,10 +55,10 @@ Live instance mutations, global timeout increases and unrelated refactors.
         "AC-PLATFORM-LOCAL-RUNTIME-001.6"
       ],
       "owner": "06-mcp",
-      "setup": "Provide a local Cursor MCP command that counts calls and exits 1 with a canary secret",
-      "action": "Overlap identical list_tools callers, cancel one waiter, then change configuration and explicitly retry successfully",
-      "expected": "Equivalent overlapping callers share one attempt. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCursorMCPDiscoveryOverlap' ./internal/agent/runtime/lifecycle)",
+      "setup": "Hold the first Cursor inventory read and start another preparation for the same workspace",
+      "action": "Block the current list-tools command, release stale inventory and check cancellation and explicit recovery separately",
+      "expected": "Only the current preparation verifies the server. Superseded inventory returns without waiting for a newer native command. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCursorMCPDiscoveryOverlap|TestCursorMCPDiagnostic|TestCursorMCPPreparationFences|TestRetryCursorMCP' ./internal/agent/runtime/lifecycle)",
       "surfaces": []
     }
   ]
@@ -67,19 +67,19 @@ Live instance mutations, global timeout increases and unrelated refactors.
 
 ## Verification
 
-Provide a local Cursor MCP command that counts calls and exits 1 with a canary secret. Overlap identical list_tools callers, cancel one waiter, then change configuration and explicitly retry successfully. Equivalent overlapping callers share one attempt. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.
+Hold the first Cursor inventory read and start another preparation for the same workspace. Block the current list-tools command, release stale inventory and check cancellation and explicit recovery separately. Only the current preparation verifies the server. Superseded inventory returns without waiting for a newer native command. Recovery and distinct credentials run independently. A bounded diagnostic names the operation, stage and exit status without exposing the secret.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCursorMCPDiscoveryOverlap' ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCursorMCPDiscoveryOverlap|TestCursorMCPDiagnostic|TestCursorMCPPreparationFences|TestRetryCursorMCP' ./internal/agent/runtime/lifecycle)
 ```
 
 Save the failing baseline and passing assertions. Verify at the service boundary. No rendered surface changes. Confirm the named tests execute. Record any new inputs before collecting final evidence.
 
 ## Files likely touched
 
+- `apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager.go`
 - `apps/backend/internal/agent/runtime/lifecycle/cursor_plugin_mcp.go`
-- `apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_discovery.go`
 - `apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_diagnostic.go`
 - `apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_recovery.go`
 - `apps/backend/internal/agent/runtime/lifecycle/cursor_mcp_discovery_test.go`
@@ -314,6 +314,21 @@ Independent. Run managed browser projects sequentially.
     "verdict": "pass",
     "resolution": "The scoped linter reported zero issues.",
     "digest": "216caeb492f89fbc216a86c452c4c7bfc2795e1f2ec13b24a4a314ad3a70d93d"
+  },
+  {
+    "id": "mcp",
+    "attempt": 15,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "2a1e121ce4807f461961703e29da28bc111babb5a41db0961fc647cdf81eb289",
+    "observed": "A superseded preparation returned while the newer command remained blocked. The runner saw one verification. Cancellation, explicit retry and log redaction passed separately.",
+    "evidence": [
+      ".local-proof/final/06.log"
+    ],
+    "sha256": {
+      ".local-proof/final/06.log": "0bc624a089300d8e24bf11390e66e1d1f45a1c294f397bfcc47a57ba7fb59942"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

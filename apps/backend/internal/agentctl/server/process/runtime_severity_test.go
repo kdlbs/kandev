@@ -42,6 +42,15 @@ func TestRuntimeSeverityWorkspaceInactivityAndBrokenRepository(t *testing.T) {
 		require.Equal(t, zapcore.DebugLevel, entries[0].Level, message)
 	}
 
+	child := filepath.Join(bare, "broken-child")
+	require.NoError(t, os.Mkdir(child, 0700))
+	writeFile(t, child, ".git", "gitdir: ../missing-git-dir\n")
+	_, ok := manager.initializedSubmodulePath(bare, bare, "broken-child")
+	require.False(t, ok)
+	brokenLogs := observed.FilterMessage("submodule discovery could not resolve child Git index").All()
+	require.Len(t, brokenLogs, 1)
+	require.Equal(t, zapcore.WarnLevel, brokenLogs[0].Level)
+
 	deadlineRepo := t.TempDir()
 	runGit(t, deadlineRepo, "init", "--initial-branch=main")
 	runGit(t, deadlineRepo, "config", "user.email", "test@example.com")

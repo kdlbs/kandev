@@ -318,6 +318,21 @@ Independent. Run managed browser projects sequentially.
     "verdict": "pass",
     "resolution": "The scoped linter reported zero issues.",
     "digest": "41f84e5a3d88e7095334d93afbb06c75953b2eae7b2496253baa24df081d9d4b"
+  },
+  {
+    "id": "severity",
+    "attempt": 15,
+    "revision": "6b7d24416e517aa8f067a2af304a576becd210ef",
+    "digest": "37760af09b0f0015cef1acf6c5dd19ca0a201c2ab91842c5b726e9d3f1bfadd5",
+    "observed": "Cancellation and non-repository cases stayed quiet. Broken Git pointers and incomplete repositories remained visible.",
+    "evidence": [
+      ".local-proof/final/08b.log"
+    ],
+    "sha256": {
+      ".local-proof/final/08b.log": "a1438df61e4b5a3f9cdb62a1f93bbfb191e306029863a14f636bbcfa103086bd"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked after integrating main and addressing PR review findings."
   }
 ]
 ```

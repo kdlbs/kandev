@@ -7,12 +7,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/turnchanges"
 )
 
 func TestTurnCheckpointUnknownObjectFormatIsUnsupported(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell wrapper for Git")
+	}
 	repoDir, cleanup := setupTestRepo(t)
 	t.Cleanup(cleanup)
 	realGit, err := exec.LookPath("git")

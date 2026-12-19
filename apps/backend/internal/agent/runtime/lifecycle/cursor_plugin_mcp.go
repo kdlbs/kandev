@@ -139,6 +139,11 @@ func (m *Manager) reconcileAndMaterializeCursorProjectMCPWithClient(
 	if err := prepCtx.Err(); err != nil {
 		return err
 	}
+	// Superseded inventory must not wait behind a newer native command.
+	// Reconciliation rechecks the generation under the mutation lock.
+	if !cursorProjectMCPPreparationIsCurrent(workspaceKey, generation) {
+		return nil
+	}
 	release, err := acquireCursorMCPWorkspacePreparation(prepCtx, workspaceKey)
 	if err != nil {
 		return err
@@ -338,7 +343,7 @@ func (m *Manager) verifyCursorProjectMCPImport(
 	}
 	started := time.Now().UTC()
 	index := appendCursorMCPProgress(progress, target.serverID, PrepareStepKindAgentMCPVerification, PrepareStepRunning, "", &started, nil)
-	readiness := m.beginCursorNativeMCPDiscovery(ctx, execution, progress, target, adapter).wait(ctx)
+	readiness := adapter.Verify(ctx, execution.WorkspacePath, execution.RuntimeEnvironment(), target.serverID)
 	ended := time.Now().UTC()
 	failure := cursorMCPPreparationFence(ctx, m, execution, workspaceKey, generation, target, home, sourceRepository, sourceAvailable)
 	if failure != "" {
