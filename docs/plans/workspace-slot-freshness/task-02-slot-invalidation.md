@@ -29,7 +29,7 @@ Make committed slot changes and rotations refresh active sessions. Verify the co
 - Publish one workspace-only event after a successful slot batch through the existing task Service.eventBus wired by NewService in task/service/service.go. Preserve acknowledgements on publish failure.
 - Resolve Org routing internally before constructing ChangeEvent. Deduplicate referencing workspaces within the tenant and publish once per workspace. Preserve Shared workspace and personal owner boundaries and actor refresh for direct Global consumers.
 - Remove secret_id from events and from failure logs in backendapp/secret_change_events.go secretChangePublisher. Remove the empty secret_id guard in routeSecretChanged. Require an authorized audience and exercise workspace-only routing, personal priority and malformed events.
-- In apps/web/lib/types/backend.ts remove the required secret_id field. In task-environment-refresh.ts forSecret accept {} for owner-routed Global or single-user notifications and matching workspace IDs. Ignore invalid or unrelated scopes. Test coalescing, late responses and reconnect with the panel closed.
+- In apps/web/lib/types/backend.ts remove the required secret_id field. In task-environment-refresh.ts forSecret accept {} for owner-routed Global or single-user notifications and matching workspace IDs. Ignore invalid or unrelated scopes. Test coalescing, late responses and reconnect with the panel closed. In E2E, closing and opening a new browser page is page-load recovery of a missed rotation, not a live socket reconnect; keep live reconnect and request-generation coverage in task-environment-freshness.test.ts and subscription coverage in environment-live-refresh.test.ts.
 
 ## Out of scope
 
@@ -93,7 +93,8 @@ Preserve current layout and localized copy. These labels illustrate state only. 
     "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/gateway/websocket/hub.go",
     "apps/web/components/task/environment/environment-panel.tsx",
-    "apps/web/src/locales/en/task.json"
+    "apps/web/src/locales/en/task.json",
+    ".changelog/pr-6038.json"
   ],
   "scenarios": [
     {
@@ -118,9 +119,9 @@ Preserve current layout and localized copy. These labels illustrate state only. 
         "AC-WORKSPACES-TASK-ENV-MANAGER-010.4"
       ],
       "setup": "Start a verified session with the panel closed on desktop and phone.",
-      "action": "Edit slot in another client, open warning, launch on B, rotate B while disconnected, reconnect, unbind, return to task, retry while unbound, restore the binding and provision again. Delay an old response and switch sessions.",
-      "expected": "One generic chat warning and matching panel cause. Unknown on unbind, no stale overwrite, no leaked key in chat. Verified launch clears warning. Retry cannot repair missing evidence. No synthetic target or value appears in the UI.",
-      "check": "Run workspace slot freshness in both panel specs. Check WS traffic, screenshots, accessible labels, narrow layout and UI review at each state.",
+      "action": "Edit slot in another client, open warning, launch on B, rotate B after closing the page, reopen a new page, unbind, return to task, retry while unbound, restore the binding and provision again. Delay an old response and switch sessions.",
+      "expected": "One generic chat warning and matching panel cause. Unknown on unbind, no stale overwrite, no leaked key in chat. Verified launch clears warning. Retry cannot repair missing evidence. No synthetic target or value appears in the UI. Browser recovery uses a closed and reopened page for persisted missed-rotation state; live socket reconnect and request-generation fencing remain covered by task-environment-freshness.test.ts and environment-live-refresh.test.ts.",
+      "check": "Run workspace slot freshness in both panel specs. Check WS traffic, screenshots, accessible labels, narrow layout and UI review at each state. Keep live reconnect and generation checks in the retained Vitest suites.",
       "surfaces": [
         "desktop/warning",
         "desktop/definition",
@@ -140,7 +141,7 @@ Preserve current layout and localized copy. These labels illustrate state only. 
 
 ## Verification
 
-First reproduce the dropped workspace-only event in TestSecretChangedRoutesByScope. The highest risk is an Org rotation reaching only its editor. Capture per-workspace recipient counts and sanitized failure assertions, then inspect chat before opening the panel. Keep private desktop and phone captures and redacted browser results. Verify reconnect, stale replies and a subsequent successful launch.
+First reproduce the dropped workspace-only event in TestSecretChangedRoutesByScope. The highest risk is an Org rotation reaching only its editor. Capture per-workspace recipient counts and sanitized failure assertions, then inspect chat before opening the panel. Keep private desktop and phone captures and redacted browser results. Verify page-reopen recovery of a missed rotation, retained unit reconnect/generation behavior, stale replies and a subsequent successful launch.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/secrets ./internal/task/service ./internal/gateway/websocket ./internal/backendapp -run 'SlotBindingInvalidation|SecretRotationInvalidation|SecretChanged|SecretWritesPublish|ChangeEvent|ProfileSecretBinding' -count=1)
@@ -176,7 +177,7 @@ sequential
 
 Implemented redacted secret invalidation and live recovery. A committed nonempty `PatchWorkspaceProfileSecretBindings` batch, including unbind, publishes one workspace-only `secret.changed` event through the task service event bus; rejected writes publish nothing and publish failures preserve the acknowledgement while logging only operation and safe category. Shared rotations publish once to the owning workspace. Org rotations resolve distinct same-tenant workspaces that actively reference the secret through profile slot bindings, deduplicate and sort them internally, publish one workspace-only event per workspace, keep the actor notification, and never widen on lookup failure. `ChangeEvent`, the bus publisher, and the WebSocket wire no longer carry `secret_id`; the gateway validates audience, prioritizes personal routing, drops malformed or unauthenticated events, keeps single-user fallback, and strips internal routing fields so the wire payload is `{}` or `{"workspace_id":"..."}`. The frontend refresh listener accepts only `{}` or a matching workspace and ignores malformed or foreign payloads.
 
-Verification passed. `task02-required.log` and `task02-routing-verbose.log` record `TestSlotBindingInvalidation`, `TestSecretRotationInvalidation`, `TestSecretWritesPublishOneChangeWithoutSecretData`, `TestSecretChangedRoutesByScope`, `TestSecretChangedDropsMalformedPayload`, `TestSecretChangedPayloadHoldsOnlyRedactedWorkspace`, `TestSecretChangePublisher`, and workspace slot routing tests. The focused Vitest suite passed 15 files and 100 tests; typecheck, Prettier check, changed-Go lint (0 issues), and `git diff --check` passed. Desktop Chromium and mobile-chrome host E2E runs `workspace slot freshness follows definition, rotation, unbind and fresh launch` each passed with the captured 10 surfaces reviewed below; the run also asserts redacted WebSocket frames, accessible roles/labels, mobile width overflow, and body text without secret values or IDs.
+Verification passed. `task02-required.log` and `task02-routing-verbose.log` record `TestSlotBindingInvalidation`, `TestSecretRotationInvalidation`, `TestSecretWritesPublishOneChangeWithoutSecretData`, `TestSecretChangedRoutesByScope`, `TestSecretChangedDropsMalformedPayload`, `TestSecretChangedPayloadHoldsOnlyRedactedWorkspace`, `TestSecretChangePublisher`, and workspace slot routing tests. The focused Vitest suite passed 15 files and 100 tests, including retained request-generation/reconnect coverage in task-environment-freshness.test.ts and subscription coalescing in environment-live-refresh.test.ts; typecheck, Prettier check, `gofmt -l`, and `git diff --check` passed. Desktop Chromium and mobile-chrome host E2E runs `workspace slot freshness follows definition, rotation, unbind and fresh launch` each passed with the captured 10 surfaces reviewed below; the run closes its page and opens a new page to verify persisted page-load recovery of the missed rotation, not a live socket reconnect, and also asserts redacted WebSocket frames, accessible roles/labels, mobile width overflow, and body text without secret values or IDs.
 
 ```json
 [
@@ -184,31 +185,33 @@ Verification passed. `task02-required.log` and `task02-routing-verbose.log` reco
     "id": "routing",
     "observed": "Routing tests passed: committed slot batches and unbind publish exactly one workspace-only event, rejected batches publish none, publish failures keep acknowledgements and log only safe fields, Shared rotation sends one event, Org rotation deduplicates and sorts same-tenant referencing workspaces with a separate actor event, routing failures do not widen audiences, gateway routing covers workspace-only, personal priority, auth drops, single-user fallback and malformed payloads, wire payloads contain only workspace_id or {}, and frontend forSecret accepts only {} or matching workspace_id.",
     "evidence": [
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/web-typecheck.log"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-prettier.log"
     ],
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "9c4a83c646d2abca6e4df8fb30e1be4c84ea9a866d07949a7251861ccfbec530",
+    "digest": "0092df53bd2de8cf2bc48d2881925d6ac3b6508113096765646d45b1964584e4",
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log": "9e43e6fd215466f842e5ac19fafc64ecf6a93efda255ff68a6b049387199ce75",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log": "01766bcf993152ad30c73ec8e491d2250bcf7eeeffce4ec4771e2183fc1806a3",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "e4714d8ac593d73983945922ee2bcd86fa93e73c91c8632fa62addb87bbdc68f",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/web-typecheck.log": "dc3908fbdd5aa102c4e64d7268a019e0ef88dde49157ab7551d345212c9c23e9"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log": "4421d8c57cf08c7c1aefa2fbce0f774ecc884593d078e2f9d89ec33378032b89",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log": "75721b21064a6fe86fbb71ccd919011cd625910c922ef72da668d3d6e21004d3",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-typecheck.log": "dc3908fbdd5aa102c4e64d7268a019e0ef88dde49157ab7551d345212c9c23e9",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "cefa372b1a0deddee922f979f2a01e9ccfee274c7415d676c3a6640867edb9e4"
     }
   },
   {
     "id": "recovery",
-    "observed": "Chromium and mobile-chrome workspace slot freshness journeys passed end to end. The active chat showed one generic keyless warning after an external slot rebind; the panel named only the effective key with definition cause; a fresh launch restored verified current and cleared the warning; after reconnect and rotation the panel reported secret_value with no value exposed; unbinding yielded unknown with Retry and retry stayed unknown; restoring the binding and provisioning again returned verified current. WebSocket frames contained no secret IDs or values and every payload was {} or the matching workspace_id. Both layouts passed accessibility assertions, phone layout had no horizontal overflow, and all ten surfaced captures were visually reviewed.",
+    "observed": "Chromium and mobile-chrome workspace slot freshness journeys passed end to end. The active chat showed one generic keyless warning after an external slot rebind; the panel named only the effective key with definition cause; a fresh launch restored verified current and cleared the warning; the journey then closed its page and opened a new page and reported the missed rotation as secret_value with no value exposed; unbinding yielded unknown with Retry and retry stayed unknown; restoring the binding and provisioning again returned verified current. This browser journey verifies persisted page-load recovery, not a live socket reconnect; retained Vitest coverage in task-environment-freshness.test.ts verifies request-generation invalidation and reconnect, and environment-live-refresh.test.ts verifies subscription coalescing. WebSocket frames contained no secret IDs or values and every payload was {} or the matching workspace_id. Both layouts passed accessibility assertions, phone layout had no horizontal overflow, and all ten surfaced captures were visually reviewed.",
     "evidence": [
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/environment-journeys.ndjson",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/environment-journeys.ndjson",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/environment-journeys.ndjson",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/environment-journeys.ndjson",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log"
     ],
     "review": {
       "desktop/warning": {
@@ -284,24 +287,24 @@ Verification passed. `task02-required.log` and `task02-routing-verbose.log` reco
     },
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "9c4a83c646d2abca6e4df8fb30e1be4c84ea9a866d07949a7251861ccfbec530",
+    "digest": "0092df53bd2de8cf2bc48d2881925d6ac3b6508113096765646d45b1964584e4",
     "verdict": "pass",
     "sha256": {
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log": "fc47029ade4e40114a736271960e2263db8654640ec7213c4a51d81d9ff64684",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log": "797f000450874bd48e0f24754e54e19d1b8d4ba3fc7c220bf7d827caffa0933f",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "e4714d8ac593d73983945922ee2bcd86fa93e73c91c8632fa62addb87bbdc68f",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/environment-journeys.ndjson": "84450bdb3bf04583bda71ed200aa220bd37bba8ed8ddf721a7f137ba4df235a4",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/environment-journeys.ndjson": "6ddba63777c73c079a6b0d3ffe722748f9e129304b3e506af4f0ce0e686fb71e",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-warning.png": "36ea2c3598b74fb19394d56e97aa5f1401274805f7ca8acc73a70dcd30c1d197",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-definition.png": "8816a2f949da62b6bd6439aed161c9c3c3bd6ca86dc6639f9f0511933afffa5b",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-rotation.png": "2364fec9f943bf1073ee211bd80065eea881adaea9319987952b3047629e9357",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-unknown.png": "18a0eedce13abd62416979eb64b1835d4ceb2815238fc088ed30ecdd91a6fcfb",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-current.png": "99d2d66abe9ebb8f81c96448fd4ab9c05f73989161e06ff50907e476e3aa2b63",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-warning.png": "2ce24eb0636bab527715b49c28d27fce4feeb85d44d1711ee0a8d2286a809902",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/environment-journeys.ndjson": "1b4bc75f12ee835c9d417e1d74024a50a2aa794f8c0bee6186ee97cbdf3cf955",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/environment-journeys.ndjson": "1978fa6650060485f83a5c448c81620e37287aeca7f55c04ecc6ed5484a62f57",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log": "62469c2ba393b67358568d12d4922a2ee778065284d833fa06ef135c53c9f6a7",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log": "74952988c54bd65b1444805c16b0150998ef7a474533e0a4493e57e0e501ad00",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "cefa372b1a0deddee922f979f2a01e9ccfee274c7415d676c3a6640867edb9e4",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-current.png": "32c40cb059dea493f58d55878cd51c77b16365cf531659c892b4c4a704869048",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-definition.png": "c4c93be0a3229692e5b4448031375704c17e9bfdc793a49493c059584a009450",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-rotation.png": "d053b758ad251e7178d64d51aa59fa12580343c6ce3faea87ed3aa70e41b8f94",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-unknown.png": "13512bc20d827095df89b035ef5f1ef6af13ad9a483292b11e481541b8a2870f",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-warning.png": "bd0a1fe14f8e9a7a5e174a5d39464d96f0ea29b3830f3330ddaf67046a099305",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-current.png": "c5f9608c2b06a33d9ab781bfdcda438bc2805fcffa1b8bad94f48e39f411d481",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-definition.png": "70b7447f85ed9ae4f02b63e6a7378594a631deb3741a48a34dc98110270002f5",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-rotation.png": "d8592ab7052b1aa1c1d794295f47b06a6e748ee82a1b162901c1e78b66cb8045",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-unknown.png": "127b2cee292b3361bc7c827a67ffdc13cd08e0c66204111569bb16d358dd2113",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-current.png": "c5f9608c2b06a33d9ab781bfdcda438bc2805fcffa1b8bad94f48e39f411d481"
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-warning.png": "b075298150f7f42c1dd9d772184a8d91f12aca70e297589aa591e91e12611005"
     }
   }
 ]

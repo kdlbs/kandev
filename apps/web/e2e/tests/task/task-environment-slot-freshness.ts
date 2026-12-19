@@ -526,13 +526,18 @@ async function editSlotFromAnotherClient(
   return panel;
 }
 
-async function reconnectAfterRotation(
+async function reopenAfterRotation(
   setup: SharedSetup,
   fixture: SlotFixture,
   mobile: boolean,
   retry: number,
   wire: { events: ObservedSecretEvent[]; frames: string[] },
 ): Promise<{ page: Page; panel: Awaited<ReturnType<typeof openPanel>> }> {
+  // The browser journey closes the previous page and opens a new one. This
+  // checks persisted page-load recovery of a missed rotation, not a live
+  // WebSocket reconnect inside an open page. Live reconnect and execution
+  // generation fencing stay covered by task-environment-freshness.test.ts,
+  // and subscription coalescing by environment-live-refresh.test.ts.
   const page = await setup.owner.newPage();
   observeSecretWire(page, wire.events, wire.frames);
   await rotateSecretB(fixture);
@@ -545,7 +550,7 @@ async function reconnectAfterRotation(
   await captureEnvironmentSurface(
     page,
     mobile ? "phone/rotation" : "desktop/rotation",
-    "After reconnect, the missed rotation of the bound target appears as a secret value change in Environment.",
+    "After reopening the page, the missed rotation of the bound target appears as a secret value change in Environment.",
     { suffix: captureSuffix(retry) },
   );
   return { page, panel };
@@ -659,11 +664,11 @@ export async function runFreshnessSlotJourney(
     await expectBodyHides(page, [SECRET_A_VALUE, SECRET_B_VALUE]);
 
     await page.close();
-    const reconnected = await reconnectAfterRotation(setup, fixture, mobile, retry, {
+    const reopened = await reopenAfterRotation(setup, fixture, mobile, retry, {
       events: secretEvents,
       frames: wireFrames,
     });
-    page = reconnected.page;
+    page = reopened.page;
     await unbindAndRetryUnknown(page, fixture, mobile, retry);
     await restoreAndProvision(page, fixture, mobile, retry);
     expectRedactedSecretWire(secretEvents, wireFrames, fixture);

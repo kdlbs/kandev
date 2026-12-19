@@ -6,13 +6,20 @@ import (
 
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/auth/authn"
-	"github.com/kandev/kandev/internal/task/models"
 )
 
 // SetExecutionPrincipalVerifier wires metadata-only verification of the
-// original execution principal's current automation run, creator and grant
-// authority. It must not reveal values or record use.
+// original execution principal's current automation creator and grant
+// authority. It is retained for callers that do not carry the launch run; new
+// launch verification uses SetExecutionPrincipalRunVerifier.
 func (m *Manager) SetExecutionPrincipalVerifier(verify func(context.Context, string, string) error) {
+	m.legacyExecutionPrincipalVerifier = verify
+}
+
+// SetExecutionPrincipalRunVerifier wires metadata-only verification of the
+// exact automation run that launched the execution, its task, creator and
+// current grant authority. It must not resolve values or record use.
+func (m *Manager) SetExecutionPrincipalRunVerifier(verify func(context.Context, string, string, string) error) {
 	m.executionPrincipalVerifier = verify
 }
 
@@ -24,10 +31,11 @@ type pendingSlotTrust struct {
 	automationRunID string
 }
 
-// loadPendingSlotTrust derives the consuming workspace and original execution
-// principal from trusted session and task rows. Missing session/task data is
-// reported as unavailable for legacy direct-only fixtures; inconsistent data
-// or a mismatched session makes the comparison unknown.
+// loadPendingSlotTrust derives the consuming workspace and task from trusted
+// session and task rows. The original launch account and automation run are
+// bound later from the immutable launch record, never from mutable session
+// attribution or task metadata. Inconsistent session/task state makes the
+// comparison unknown.
 func (m *Manager) loadPendingSlotTrust(
 	ctx context.Context,
 	sessionID string,
@@ -65,12 +73,23 @@ func (m *Manager) loadPendingSlotTrust(
 		req.AgentProfileID = session.AgentProfileID
 	}
 	return pendingSlotTrust{
-		available:       true,
-		workspaceID:     task.WorkspaceID,
-		taskID:          task.ID,
-		actorUserID:     strings.TrimSpace(session.ExecutorActorUserID),
-		automationRunID: getMetadataString(task.Metadata, models.MetaKeyAutomationRunID),
+		available:   true,
+		workspaceID: task.WorkspaceID,
+		taskID:      task.ID,
 	}, true, nil
+}
+
+// bindLaunchAuthority attaches the launch record's immutable original
+// principal to the consuming workspace and task.
+func bindLaunchAuthority(trust pendingSlotTrust, record *runtimeenv.LaunchRecord) pendingSlotTrust {
+	if record == nil {
+		trust.actorUserID = ""
+		trust.automationRunID = ""
+		return trust
+	}
+	trust.actorUserID = strings.TrimSpace(record.LaunchUserID)
+	trust.automationRunID = strings.TrimSpace(record.AutomationRunID)
+	return trust
 }
 
 type slotMetadataRevisionReader interface {
@@ -78,7 +97,7 @@ type slotMetadataRevisionReader interface {
 }
 
 // resolvePendingSlotEvidence verifies current slot bindings and both the
-// viewer's and original execution principal's eligibility before reading
+// viewer's and original launch principal's eligibility before reading
 // nonce-derived revision metadata, then revalidates binding and authority.
 // Any unprovable or inconsistent state returns ok=false (unknown).
 func (m *Manager) pendingSlotEvidenceReady(trust pendingSlotTrust) bool {
@@ -90,10 +109,16 @@ func (m *Manager) executionPrincipalStillAuthorized(ctx context.Context, trust p
 	if trust.automationRunID == "" {
 		return true
 	}
-	if m.executionPrincipalVerifier == nil {
+	if trust.taskID == "" || trust.actorUserID == "" {
 		return false
 	}
-	return m.executionPrincipalVerifier(ctx, trust.taskID, trust.actorUserID) == nil
+	if m.executionPrincipalVerifier != nil {
+		return m.executionPrincipalVerifier(ctx, trust.taskID, trust.automationRunID, trust.actorUserID) == nil
+	}
+	if m.legacyExecutionPrincipalVerifier != nil {
+		return m.legacyExecutionPrincipalVerifier(ctx, trust.taskID, trust.actorUserID) == nil
+	}
+	return false
 }
 
 func (m *Manager) resolvePendingSlotEntry(

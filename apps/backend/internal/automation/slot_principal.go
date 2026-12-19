@@ -2,23 +2,28 @@ package automation
 
 import "context"
 
-// VerifyExecutionPrincipalForTask checks the trusted automation run bound to
-// taskID for an explicit launch account without resolving credential values or
-// recording use. A credential-bearing run requires its fixed creator and
-// currently authorized grant; a run without credential choices carries no
-// additional secret authority.
-func (s *Service) VerifyExecutionPrincipalForTask(ctx context.Context, taskID, userID string) error {
-	if taskID == "" || userID == "" {
+// VerifyExecutionPrincipal checks the exact automation run bound to an
+// execution against its task and launch account without resolving credential
+// values or recording use. A credential-bearing run requires its fixed creator
+// and currently authorized grant; a run without credential choices carries no
+// additional secret authority. Missing, mismatched or changed authority is
+// unknown.
+func (s *Service) VerifyExecutionPrincipal(ctx context.Context, taskID, runID, userID string) error {
+	if taskID == "" || runID == "" || userID == "" {
 		return ErrCredentialChoiceUnavailable
 	}
-	run, err := s.store.RunForTaskID(ctx, taskID)
+	run, err := s.store.GetRun(ctx, runID)
 	if err != nil {
 		return err
 	}
-	if run == nil {
+	if run == nil || run.TaskID != taskID {
 		return ErrCredentialChoiceUnavailable
 	}
-	if run.CredentialChoicesSnapshot == "" {
+	choices, err := decodeRunCredentialChoiceSnapshot(run.AutomationID, run.CredentialChoicesSnapshot)
+	if err != nil {
+		return ErrCredentialChoiceUnavailable
+	}
+	if len(choices) == 0 {
 		if run.ProtectedCreatorUserID != "" && run.ProtectedCreatorUserID != userID {
 			return ErrCredentialChoiceUnavailable
 		}

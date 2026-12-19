@@ -852,15 +852,8 @@ func startAgentInfrastructure(
 		}
 		services.Automation.Service.SetCredentialValidator(credentialValidator)
 		services.Automation.Service.SetPersonalCredentialBindingValidator(credentialValidator)
-		lifecycleMgr.SetExecutionPrincipalVerifier(func(ctx context.Context, taskID, userID string) error {
-			task, err := repos.Task.GetTask(ctx, taskID)
-			if err != nil {
-				return err
-			}
-			if task == nil || taskmodels.StringFromAny(task.Metadata[taskmodels.MetaKeyAutomationRunID]) == "" {
-				return nil
-			}
-			return services.Automation.Service.VerifyExecutionPrincipalForTask(ctx, taskID, userID)
+		lifecycleMgr.SetExecutionPrincipalRunVerifier(func(ctx context.Context, taskID, runID, userID string) error {
+			return services.Automation.Service.VerifyExecutionPrincipal(ctx, taskID, runID, userID)
 		})
 		lifecycleMgr.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: services.Automation.Service})
 		credentialSecretStore, _ := userSecretStore.(automation.CredentialSecretStore)

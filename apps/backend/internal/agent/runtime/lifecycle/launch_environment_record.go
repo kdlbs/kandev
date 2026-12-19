@@ -30,15 +30,17 @@ func (m *Manager) SetLaunchEnvironmentRecordStore(store LaunchEnvironmentRecordS
 // and transient per-delivery slot evidence for one launch record. Slot
 // evidence is never attached to a Definition, serialized or logged.
 type launchEnvironmentCapture struct {
-	manager        *Manager
-	sessionID      string
-	executionID    string
-	environmentID  string
-	definitions    []runtimeenv.Definition
-	directRevision runtimeenv.RevisionFunc
-	policy         *runtimeenv.ProviderPolicy
-	slots          runtimeenv.SlotResolutions
-	incomplete     bool
+	manager         *Manager
+	sessionID       string
+	executionID     string
+	environmentID   string
+	launchUserID    string
+	automationRunID string
+	definitions     []runtimeenv.Definition
+	directRevision  runtimeenv.RevisionFunc
+	policy          *runtimeenv.ProviderPolicy
+	slots           runtimeenv.SlotResolutions
+	incomplete      bool
 }
 
 // beginLaunchEnvironmentCapture collects the launch inputs and reads direct
@@ -65,6 +67,7 @@ func (m *Manager) beginLaunchEnvironmentCapture(
 	}
 	return &launchEnvironmentCapture{
 		manager: m, sessionID: req.SessionID, executionID: executionID, environmentID: req.TaskEnvironmentID,
+		launchUserID: launchActorUserID(ctx), automationRunID: automationRunIDForLaunch(req),
 		definitions: definitions, directRevision: revision, policy: policy,
 		slots: runtimeenv.SlotResolutions{},
 	}
@@ -110,6 +113,8 @@ func (c *launchEnvironmentCapture) finalize() *runtimeenv.LaunchRecord {
 	}
 	record.ExecutionID = c.executionID
 	record.EnvironmentID = c.environmentID
+	record.LaunchUserID = c.launchUserID
+	record.AutomationRunID = c.automationRunID
 	return &record
 }
 

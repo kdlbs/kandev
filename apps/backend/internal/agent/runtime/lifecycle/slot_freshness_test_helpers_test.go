@@ -300,11 +300,17 @@ func (f *slotTestFixture) setCurrentExecution(executionID string) {
 
 func (f *slotTestFixture) launch(executionID string) (*LaunchRequest, map[string]string) {
 	f.t.Helper()
+	return f.launchWithMetadata(executionID, nil)
+}
+
+func (f *slotTestFixture) launchWithMetadata(executionID string, metadata map[string]interface{}) (*LaunchRequest, map[string]string) {
+	f.t.Helper()
 	f.setCurrentExecution(executionID)
 	definitions := executorProfileEnvironmentDefinitionsFromProfile(f.profile)
 	req := &LaunchRequest{
 		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
 		WorkspaceID: f.task.WorkspaceID, EnvironmentDefinitions: definitions,
+		Metadata: metadata,
 	}
 	ctx := f.contextFor("launcher")
 	env, err := f.manager.resolveStrictEnvironment(ctx, executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)

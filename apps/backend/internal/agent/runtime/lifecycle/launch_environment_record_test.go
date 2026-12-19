@@ -497,25 +497,60 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
 	f.active["launcher"] = true
 
-	// A wrong actor or missing trusted principal is never replaced by the
-	// viewer.
+	// Mutable session attribution is never launch authority: an eligible
+	// replacement actor in session state cannot substitute for the recorded
+	// launcher, and changing session attribution does not invalidate the
+	// original principal while that principal remains authorized.
 	originalLauncher := f.session.ExecutorActorUserID
 	f.session.ExecutorActorUserID = "stranger"
 	f.store.resetReadCounts()
 	changes, recorded, err = f.pending(f.contextFor("viewer"))
 	require.NoError(t, err)
-	require.Empty(t, changes)
-	require.False(t, recorded)
-	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
-	f.session.ExecutorActorUserID = originalLauncher
+	require.True(t, recorded)
+	require.NotEmpty(t, changes)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+	f.session.ExecutorActorUserID = "viewer"
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.NotEmpty(t, changes)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
 	f.session.ExecutorActorUserID = ""
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.NotEmpty(t, changes)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+	f.session.ExecutorActorUserID = "viewer"
+	f.active["launcher"] = false
 	f.store.resetReadCounts()
 	changes, recorded, err = f.pending(f.contextFor("viewer"))
 	require.NoError(t, err)
 	require.Empty(t, changes)
 	require.False(t, recorded)
 	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.active["launcher"] = true
 	f.session.ExecutorActorUserID = originalLauncher
+
+	// A legacy version 4 record without immutable launch authority cannot
+	// prove the original principal and stays unknown before revision access.
+	var storedRecord runtimeenv.LaunchRecord
+	require.NoError(t, json.Unmarshal(f.records.records["session-1"], &storedRecord))
+	require.Equal(t, "launcher", storedRecord.LaunchUserID)
+	storedRecord.LaunchUserID = ""
+	missingAuthority, err := json.Marshal(storedRecord)
+	require.NoError(t, err)
+	originalRecord := f.records.records["session-1"]
+	f.records.records["session-1"] = missingAuthority
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.records.records["session-1"] = originalRecord
 
 	// Unbound, missing and deleted targets remain unknown without a revision
 	// read; the declaration stays present so it cannot become a removed key.
@@ -580,9 +615,15 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
 	f.launch("execution-4")
 
-	// Automation run authority requires a provable creator and current grant
-	// before revision metadata is read.
-	f.task.Metadata[models.MetaKeyAutomationRunID] = "run-1"
+	// Automation run authority is bound at launch, requires the exact recorded
+	// run/task/creator and a current grant before revision metadata is read,
+	// and is unaffected by later task metadata or session attribution changes.
+	f.launchWithMetadata("execution-4", map[string]interface{}{models.MetaKeyAutomationRunID: "run-1"})
+	var storedAutomation runtimeenv.LaunchRecord
+	require.NoError(t, json.Unmarshal(f.records.records["session-1"], &storedAutomation))
+	require.Equal(t, "run-1", storedAutomation.AutomationRunID)
+	require.Equal(t, "launcher", storedAutomation.LaunchUserID)
+	delete(f.task.Metadata, models.MetaKeyAutomationRunID)
 	f.store.resetReadCounts()
 	changes, recorded, err = f.pending(f.contextFor("viewer"))
 	require.NoError(t, err)
@@ -590,9 +631,11 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	require.False(t, recorded)
 	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
 	grantValid := true
-	var verifiedTask, verifiedUser string
-	f.manager.SetExecutionPrincipalVerifier(func(_ context.Context, taskID, userID string) error {
-		verifiedTask, verifiedUser = taskID, userID
+	var verifiedTask, verifiedRun, verifiedUser string
+	verifyCalls := 0
+	f.manager.SetExecutionPrincipalRunVerifier(func(_ context.Context, taskID, runID, userID string) error {
+		verifyCalls++
+		verifiedTask, verifiedRun, verifiedUser = taskID, runID, userID
 		if !grantValid {
 			return errors.New("automation grant or creator unavailable")
 		}
@@ -601,8 +644,13 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	f.store.resetReadCounts()
 	require.NoError(t, f.pendingExpectRecorded(f.contextFor("viewer")))
 	require.Equal(t, "task-1", verifiedTask)
+	require.Equal(t, "run-1", verifiedRun)
 	require.Equal(t, "launcher", verifiedUser)
 	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+	require.Positive(t, verifyCalls)
+	// Replacing session attribution with an eligible viewer cannot bypass the
+	// recorded automation principal or its revoked authority.
+	f.session.ExecutorActorUserID = "viewer"
 	grantValid = false
 	f.store.resetReadCounts()
 	changes, recorded, err = f.pending(f.contextFor("viewer"))
@@ -610,20 +658,57 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	require.Empty(t, changes)
 	require.False(t, recorded)
 	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
-	delete(f.task.Metadata, models.MetaKeyAutomationRunID)
+	f.session.ExecutorActorUserID = "launcher"
+	grantValid = true
 
-	// A warm resume preserves the recorded difference; only a fresh
-	// provisioning replaces the baseline.
+	// A warm resume preserves the recorded authority and difference; only a
+	// fresh provisioning replaces the baseline. Attribution changes after warm
+	// resume still use the original launch principal.
 	f.rotateShared(sharedID, "shared-v3")
 	baseline := string(f.records.records["session-1"])
 	f.launchWarmResume("execution-5")
 	require.Equal(t, baseline, string(f.records.records["session-1"]))
+	f.session.ExecutorActorUserID = "viewer"
+	f.store.resetReadCounts()
 	changes, recorded, err = f.pending(f.contextFor("viewer"))
 	require.NoError(t, err)
 	require.True(t, recorded)
 	require.NotEmpty(t, changes)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+	f.active["launcher"] = false
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.active["launcher"] = true
+	f.session.ExecutorActorUserID = "launcher"
+
+	// Task metadata added after a fresh launch without an automation run does
+	// not invent launch authority; the recorded principal remains the launcher.
 	f.launch("execution-6")
+	f.task.Metadata[models.MetaKeyAutomationRunID] = "run-added-later"
+	verifyCalls = 0
+	f.store.resetReadCounts()
 	require.NoError(t, f.pendingExpectRecorded(f.contextFor("viewer")))
+	require.Zero(t, verifyCalls)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+	delete(f.task.Metadata, models.MetaKeyAutomationRunID)
+}
+
+func TestTaskEnvironmentPendingAdmissionIsReadOnly(t *testing.T) {
+	f := newSlotTestFixture(t)
+	sharedID := f.createShared("slot-readonly", "shared-value")
+	f.bindSlot(f.profile, "SLOT_READONLY", "slot-readonly", "ws-1", sharedID)
+	f.launch("execution-1")
+	readOnly := false
+	f.manager.SetExecutorAdmission(func(ctx context.Context, sessionID, executorID, profileID string) (context.Context, error) {
+		readOnly = models.ReadOnlyExecutorAdmissionFromContext(ctx)
+		return ctx, nil
+	})
+	require.NoError(t, f.pendingExpectRecorded(f.contextFor("viewer")))
+	require.True(t, readOnly, "pending comparison admission must not mutate session attribution")
 }
 
 func TestTaskEnvironmentPendingOrgSlotTrust(t *testing.T) {

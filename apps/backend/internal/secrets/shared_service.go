@@ -249,11 +249,14 @@ func (s *Service) resolveSharedValueWithRevision(
 ) (string, string, error) {
 	shared := s.sharedStore()
 	if shared == nil {
-		return "", "", fmt.Errorf("%w: %s", ErrNotFound, secretID)
+		return "", "", fmt.Errorf("%w: shared secret is unavailable", ErrNotFound)
 	}
 	secret, value, revision, err := shared.RevealSharedSnapshot(ctx, secretID, workspaceID)
 	if err != nil {
-		return "", "", err
+		if errors.Is(err, ErrNotFound) {
+			return "", "", fmt.Errorf("%w: shared secret is unavailable", ErrNotFound)
+		}
+		return "", "", redactedSharedSecretError{err}
 	}
 	actorUserID := use.ActorUserID
 	if actorUserID == "" {
@@ -288,6 +291,9 @@ func (s *Service) authorizeSharedInput(
 	return nil
 }
 
+// RecordReleasedSharedSecret records the restricted exposure of one Shared
+// secret release before the value is returned. Operational logs identify only
+// the consuming task/session and key, never the stored secret target.
 func (s *Service) recordReleasedSharedSecret(
 	ctx context.Context,
 	shared SharedSecretStore,
@@ -300,11 +306,10 @@ func (s *Service) recordReleasedSharedSecret(
 		SessionID: use.SessionID, AutomationRunID: use.AutomationRunID,
 		ActorUserID: actorUserID, EnvKey: use.EnvKey,
 	}); err != nil {
-		return fmt.Errorf("record shared secret use: %w", err)
+		return fmt.Errorf("record shared secret use: %w", redactedSharedUseError{err})
 	}
 	if s.logger != nil {
 		s.logger.Info("shared secret used",
-			zap.String("secret_id", secret.ID),
 			zap.String("task_id", use.TaskID),
 			zap.String("session_id", use.SessionID),
 			zap.String("env_key", use.EnvKey),
@@ -312,6 +317,21 @@ func (s *Service) recordReleasedSharedSecret(
 	}
 	return nil
 }
+
+// redactedSharedUseError keeps the usage-store cause available to errors.Is and
+// errors.As while preventing target identifiers in an underlying driver error
+// from reaching operational logs or launch errors.
+type redactedSharedUseError struct{ err error }
+
+func (e redactedSharedUseError) Error() string { return "shared secret use recording failed" }
+func (e redactedSharedUseError) Unwrap() error { return e.err }
+
+// redactedSharedSecretError hides target identifiers from reveal failures while
+// preserving the underlying cause for errors.Is and errors.As.
+type redactedSharedSecretError struct{ err error }
+
+func (e redactedSharedSecretError) Error() string { return "shared secret resolution failed" }
+func (e redactedSharedSecretError) Unwrap() error { return e.err }
 
 // RecordSharedSecretUse records a delivery that bypassed ResolveWorkspaceValue,
 // such as an owner grant on a Shared secret. Personal secret IDs are a no-op so
@@ -360,7 +380,7 @@ func (s *Service) recordSharedSecretUse(
 		SessionID: use.SessionID, AutomationRunID: use.AutomationRunID,
 		ActorUserID: actorUserID, EnvKey: use.EnvKey, GrantAuthorized: grantAuthorized,
 	}); err != nil {
-		return fmt.Errorf("record shared secret use: %w", err)
+		return fmt.Errorf("record shared secret use: %w", redactedSharedUseError{err})
 	}
 	return nil
 }

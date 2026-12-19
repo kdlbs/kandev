@@ -52,7 +52,7 @@ func (m *Manager) TaskEnvironmentConflicts(ctx context.Context, req TaskEnvironm
 	}
 	if m.executorAdmission != nil {
 		var err error
-		ctx, err = m.executorAdmission(ctx, req.SessionID, req.ExecutorID, req.ExecutorProfileID)
+		ctx, err = m.executorAdmission(models.WithReadOnlyExecutorAdmission(ctx), req.SessionID, req.ExecutorID, req.ExecutorProfileID)
 		if err != nil {
 			return nil, err
 		}
@@ -93,6 +93,7 @@ func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, 
 	if err != nil || !current {
 		return nil, false, err
 	}
+	trust = bindLaunchAuthority(trust, record)
 	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, trust)
 	if err != nil {
 		return nil, false, err

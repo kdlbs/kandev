@@ -67,6 +67,12 @@ type LaunchRecord struct {
 	// ProviderPolicy is the provider-credential filter the launch applied to
 	// its definitions; a comparison applies it to current definitions too.
 	ProviderPolicy *ProviderPolicy `json:"provider_policy,omitempty"`
+	// LaunchUserID is the authenticated account admitted for this launch.
+	// It is immutable launch authority, independent of mutable session
+	// attribution after the launch.
+	LaunchUserID string `json:"launch_user_id,omitempty"`
+	// AutomationRunID is the automation run that caused this launch, when any.
+	AutomationRunID string `json:"automation_run_id,omitempty"`
 }
 
 // Valid reports whether the record has the versioned identity and digest
