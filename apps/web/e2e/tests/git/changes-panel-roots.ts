@@ -134,7 +134,7 @@ async function checkRecovery(context: Context, panel: Locator, git: GitHelper, m
   const stagedGroup = group.getByTestId(staged);
   if (mobile) {
     await stagedGroup.getByRole("button", { name: "Show more actions", exact: true }).first().tap();
-    await context.testPage.getByRole("menuitem", { name: "Unstage all" }).tap();
+    await context.testPage.getByRole("menuitem", { name: "Unstage file" }).tap();
   } else await stagedGroup.getByTestId("repo-group-secondary-action").click();
   await expect.poll(() => git.exec("git status --porcelain")).toContain(" M ");
 }
@@ -149,7 +149,9 @@ async function checkRoots(context: Context, panel: Locator, mobile: boolean) {
   await expect(primary.getByTestId(staged)).toBeVisible();
   await expect(secondary.getByTestId(unstaged)).toBeVisible();
   const label = primary.getByTestId(header).locator("span").first();
-  const dir = primary.locator('[data-testid^="tree-dir-"] span').first();
+  const dir = mobile
+    ? primary.getByTitle("src/usage").first()
+    : primary.locator('[data-testid^="tree-dir-"] span').first();
   expect((await dir.boundingBox())!.x).toBeGreaterThan((await label.boundingBox())!.x);
   await primary.getByTestId("commits-section-collapse-toggle").click();
   await context.prCapture.screenshot("recovered");
@@ -164,10 +166,11 @@ async function checkRoots(context: Context, panel: Locator, mobile: boolean) {
   await expect(primary.getByTestId(staged)).toBeVisible();
   if (mobile) {
     const scope = primary.getByTestId(staged);
-    const folder = scope.getByRole("button", { name: "src/usage" });
+    const folder = scope.getByTestId("staged-files-section-collapse-toggle");
     const file = scope.getByTitle(sharedPath, { exact: true });
     const box = (await folder.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBe(44);
+    expect((await scope.boundingBox())!.height).toBe(44);
     expect((await file.boundingBox())!.y).toBeCloseTo(box.y, 0);
     await folder.tap();
     await expect(file).toHaveCount(0);

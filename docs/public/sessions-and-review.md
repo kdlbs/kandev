@@ -830,8 +830,9 @@ For tasks with multiple repositories, select a repository name to collapse
 or expand its files and history. Linked pull requests stay visible in the
 heading. Select a PR number to open it on the provider.
 
-- **Staged** shows changes selected for the next commit. On phones, open
-  **Show more actions** beside **Commit** to choose **Unstage all**.
+- **Staged** shows changes selected for the next commit. On phones, use
+  **Show more actions** to choose **Unstage file** for a single entry or
+  **Unstage all** beside **Commit** when several files are staged.
 - **Unstaged** shows working-tree edits. If you edit a staged file again,
   select it in either group to see that part of the diff.
 - **PR Changes** shows the linked pull-request comparison.
@@ -855,8 +856,9 @@ Kandev lists changed files before it finishes loading their diffs. Select a list
 While the first status check runs, the panel shows **Checking changed files...** and waits before showing an empty state. If status cannot be refreshed, select **Retry**; when earlier status exists, Kandev keeps those rows and shows **Refresh failed. Showing last observed changes.** The clean empty state appears only after a complete status check finds no changed files; pull-request changes and commits remain available when workspace status fails.
 
 On phones and touch devices, working-tree rows give filenames the main space.
-In the phone tree, a top-level folder with one file shares a row with it. Tap the folder
-to collapse or expand it. Tap a filename to open its diff, or tap **Show more actions** to
+In the phone tree, a section with one file shows its folder below the section
+label and its filename alongside. Tap the label to collapse or expand the
+section. Tap a filename to open its diff, or tap **Show more actions** to
 stage or unstage, edit, or discard that file. The menu shows the full path, and
 discarding still requires confirmation. In list view, the folder appears below
 the filename; long filenames wrap.

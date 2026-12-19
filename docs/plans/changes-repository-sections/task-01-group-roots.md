@@ -651,6 +651,218 @@ multi-repository Git fixture. Reuse the mobile Changes entry and scroll owner.
       ".kandev/proof/m6/mobile-changes-panel--failure.png": "c2c4d2ffc878256b80b8173758f92e4a19f654c68954970fc8c1431fba682670",
       ".kandev/proof/m6/mobile-changes-panel--recovered.png": "d058023376b95f8dac84c9eee407c8e1c4d6211ad100f0ab5120200453ebe250"
     }
+  },
+  {
+    "id": "identity",
+    "attempt": 3,
+    "resolution": "Single-file sections now fit the state, folder, diff and actions in one phone row. The 44px section target and scoped Unstage file action passed the phone journey.",
+    "revision": "3b6ea8b4d2448b929a590366d3834be20405aa27 + working tree",
+    "digest": "2a9c4ac94feb762c9b5c250d9ef5a56cef0bc6f28f606511f0fa6896d9565a13",
+    "observed": "Separate selection keys for identical paths. Multiple PRs survive grouping and ambiguous links stay unassigned.",
+    "evidence": [
+      ".kandev/proof/unit13",
+      ".kandev/proof/all13",
+      ".kandev/proof/check13",
+      ".kandev/proof/web13",
+      ".kandev/proof/large3",
+      ".kandev/proof/history",
+      ".kandev/proof/public13"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      ".kandev/proof/unit13": "9f8bfaa9db0d2ac34377c7baf099d285966859871cc5ec8108e88adc652d4579",
+      ".kandev/proof/all13": "8c7c8851f2a8ac7eff32dd9cb25d7ce7b8237e9358e6fdc5ecb090af8ba44cf9",
+      ".kandev/proof/check13": "1f86d5230979bafe198a7277e8e92ab6a373a8f2d1d324120342500abe2126e0",
+      ".kandev/proof/web13": "2f3c50f16e813b479cffd25c59b92b2edd9971a0a4f1c7f37ad4373b7d84cf40",
+      ".kandev/proof/large3": "f1591a99905f8f543fcb2024f96036fc62ad8fb2a1b1e87ec8c105079b356f7e",
+      ".kandev/proof/history": "753fbc6aec60052fd05db6df7cbd0a8ba7af85c85c90eea9bbd81c262552554f",
+      ".kandev/proof/public13": "5ff289b41abb6654d6ba9074653d665b1ec624b4c4881d57a4ab340a398e077a"
+    }
+  },
+  {
+    "id": "local",
+    "attempt": 3,
+    "resolution": "Single-file sections now fit the state, folder, diff and actions in one phone row. The 44px section target and scoped Unstage file action passed the phone journey.",
+    "revision": "3b6ea8b4d2448b929a590366d3834be20405aa27 + working tree",
+    "digest": "2a9c4ac94feb762c9b5c250d9ef5a56cef0bc6f28f606511f0fa6896d9565a13",
+    "observed": "One root moves from unstaged to mixed to staged with both files still reachable.",
+    "evidence": [
+      ".kandev/proof/desktop9",
+      ".kandev/proof/mobile7"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/unstaged": {
+        "capture": ".kandev/proof/d9/changes-panel-section-order--unstaged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Unstaged offers Stage all.",
+        "visual_verdict": "pass",
+        "visual": "File icons, names and line counts fit on one row."
+      },
+      "desktop/mixed": {
+        "capture": ".kandev/proof/d9/changes-panel-section-order--mixed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both groups stay open so staging does not hide remaining edits.",
+        "visual_verdict": "pass",
+        "visual": "Staged sits above Unstaged. Counts and actions align."
+      },
+      "desktop/staged": {
+        "capture": ".kandev/proof/d9/changes-panel-section-order--staged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Staged remains after Stage all.",
+        "visual_verdict": "pass",
+        "visual": "Both filenames remain visible below the commit control."
+      },
+      "phone/unstaged": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--unstaged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Unstaged offers Stage all.",
+        "visual_verdict": "pass",
+        "visual": "File icons, names and line counts fit on one row."
+      },
+      "phone/mixed": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--mixed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both groups stay open so staging does not hide remaining edits. The menu keeps unstaging within reach.",
+        "visual_verdict": "pass",
+        "visual": "Staged sits above Unstaged. Counts and actions align."
+      },
+      "phone/staged": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--staged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Staged remains after Stage all. The menu keeps unstaging within reach.",
+        "visual_verdict": "pass",
+        "visual": "Both filenames remain visible below the commit control."
+      }
+    },
+    "sha256": {
+      ".kandev/proof/desktop9": "3091f443a0a2d0e24f13caa89978c301c7a8464398a749a32f5e5765d3f53669",
+      ".kandev/proof/mobile7": "66f9058d6e96b789ae4a848c8ad6cd1719bd708a398418cc9abdbc08500e13a2",
+      ".kandev/proof/d9/changes-panel-section-order--unstaged.png": "28eacb9a154e7c0555dd8cfc6d23853e9cdca52c0d5774bef7e29690934ccd3e",
+      ".kandev/proof/d9/changes-panel-section-order--mixed.png": "7c3de1b8b7d5e77bd744b93ceb560fc8c2b932b9322eef612be2eda868d98444",
+      ".kandev/proof/d9/changes-panel-section-order--staged.png": "bcfb794367996d41a00a6b635010f012b00b63313de83fb09bf462c4736d7c5e",
+      ".kandev/proof/m7/mobile-changes-panel--unstaged.png": "770d31772b0b8b4f178f2d6809d294d2b199cb87ac48a97beed9c0d51de049d7",
+      ".kandev/proof/m7/mobile-changes-panel--mixed.png": "f43c4f60a2398f99c94766543141ac35e766f6baeb78e0644386c2f43fcfcfbc",
+      ".kandev/proof/m7/mobile-changes-panel--staged.png": "64943b9d5d4e0af93ee1822ff624f3a1249fc4e531e0fb0ed0c29cddcab1f8f2"
+    }
+  },
+  {
+    "id": "roots",
+    "attempt": 3,
+    "resolution": "Single-file sections now fit the state, folder, diff and actions in one phone row. The 44px section target and scoped Unstage file action passed the phone journey.",
+    "revision": "3b6ea8b4d2448b929a590366d3834be20405aa27 + working tree",
+    "digest": "2a9c4ac94feb762c9b5c250d9ef5a56cef0bc6f28f606511f0fa6896d9565a13",
+    "observed": "Both linked PRs and independent toggles survived reload. The same file path showed 21 and 12 in the respective diffs. The first HEAD changed on commit while the second kept its HEAD and unstaged edit.",
+    "evidence": [
+      ".kandev/proof/desktop9",
+      ".kandev/proof/mobile7"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/expanded": {
+        "capture": ".kandev/proof/d9/changes-panel-multi-repo-indent--expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The two PRs are reachable without expanding history.",
+        "visual_verdict": "pass",
+        "visual": "The open and draft labels fit next to their numbers and both folders indent under each root."
+      },
+      "desktop/collapsed": {
+        "capture": ".kandev/proof/d9/changes-panel-multi-repo-indent--collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Collapsing the first repository leaves the other editable.",
+        "visual_verdict": "pass",
+        "visual": "Both PRs remain visible on their header rows."
+      },
+      "phone/expanded": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The two PRs are reachable without expanding history.",
+        "visual_verdict": "pass",
+        "visual": "The open and draft labels fit next to their numbers and both folders indent under each root. Single-file sections show the folder and filename next to the section label."
+      },
+      "phone/collapsed": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Collapsing the first repository leaves the other editable.",
+        "visual_verdict": "pass",
+        "visual": "Both PRs remain visible on their header rows. Single-file sections show the folder and filename next to the section label."
+      }
+    },
+    "sha256": {
+      ".kandev/proof/desktop9": "3091f443a0a2d0e24f13caa89978c301c7a8464398a749a32f5e5765d3f53669",
+      ".kandev/proof/mobile7": "66f9058d6e96b789ae4a848c8ad6cd1719bd708a398418cc9abdbc08500e13a2",
+      ".kandev/proof/d9/changes-panel-multi-repo-indent--expanded.png": "eb7c3dfaf521d963ad4188c09ce3f490812e5586ad05cedb1f9d53f88c4998a5",
+      ".kandev/proof/d9/changes-panel-multi-repo-indent--collapsed.png": "948d38b822543dca1708aacef110b425646334883c6e90a1e1ed0854e9edef8e",
+      ".kandev/proof/m7/mobile-changes-panel--expanded.png": "3fddbb7b0ad5942e12c125795d6df72adea7f34f0531e73c8f346121824ab8c4",
+      ".kandev/proof/m7/mobile-changes-panel--collapsed.png": "b54f138fef873cfcc216aa3a4b8dde94c3c70aa2cb19f1506330b65894cc79c6"
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 3,
+    "resolution": "Single-file sections now fit the state, folder, diff and actions in one phone row. The 44px section target and scoped Unstage file action passed the phone journey.",
+    "revision": "3b6ea8b4d2448b929a590366d3834be20405aa27 + working tree",
+    "digest": "2a9c4ac94feb762c9b5c250d9ef5a56cef0bc6f28f606511f0fa6896d9565a13",
+    "observed": "Search retained the explicit history expansion. A locked index kept MM status, retry staged the edit and unstaging restored an unstaged edit. The second checkout remained clean.",
+    "evidence": [
+      ".kandev/proof/desktop9",
+      ".kandev/proof/mobile7"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/pending": {
+        "capture": ".kandev/proof/d9/changes-panel-multi-repo-indent--pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Git work and history stay available while PR links are missing.",
+        "visual_verdict": "pass",
+        "visual": "Commit rows remain indented below the local trees."
+      },
+      "desktop/failure": {
+        "capture": ".kandev/proof/d9/changes-panel-multi-repo-indent--failure.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failure identifies the affected repository and retains the retry action.",
+        "visual_verdict": "pass",
+        "visual": "The error message leaves Stage all visible."
+      },
+      "desktop/recovered": {
+        "capture": ".kandev/proof/d9/changes-panel-multi-repo-indent--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The PR links return after reload and the first history can be expanded.",
+        "visual_verdict": "pass",
+        "visual": "The header separates the PR state from file counts and commit actions."
+      },
+      "phone/pending": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Git work and history stay available while PR links are missing.",
+        "visual_verdict": "pass",
+        "visual": "Commit rows remain indented below the local trees. Single-file sections show the folder and filename next to the section label."
+      },
+      "phone/failure": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--failure.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failure identifies the affected repository and retains the retry action.",
+        "visual_verdict": "pass",
+        "visual": "The error message leaves Stage all visible. Single-file sections show the folder and filename next to the section label."
+      },
+      "phone/recovered": {
+        "capture": ".kandev/proof/m7/mobile-changes-panel--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The PR links return after reload and the first history can be expanded.",
+        "visual_verdict": "pass",
+        "visual": "The header separates the PR state from file counts and commit actions. Single-file sections show the folder and filename next to the section label."
+      }
+    },
+    "sha256": {
+      ".kandev/proof/desktop9": "3091f443a0a2d0e24f13caa89978c301c7a8464398a749a32f5e5765d3f53669",
+      ".kandev/proof/mobile7": "66f9058d6e96b789ae4a848c8ad6cd1719bd708a398418cc9abdbc08500e13a2",
+      ".kandev/proof/d9/changes-panel-multi-repo-indent--pending.png": "046858a73799015c0f9527b0654aa8cb1fbc72ca400fd05bf9989afe3701e109",
+      ".kandev/proof/d9/changes-panel-multi-repo-indent--failure.png": "8a6ae0d5c1c4a39c3c9510d86476653ce0d21a8e1c296e0b0e4c76e59b9114a9",
+      ".kandev/proof/d9/changes-panel-multi-repo-indent--recovered.png": "2e48ed26ef8b0f46a233bf21be451b966c3b2f4f70f1eb81692ef25635759d78",
+      ".kandev/proof/m7/mobile-changes-panel--pending.png": "4e6b39d0713f5471c7d6a531e5909539dabd1e6ab3c574e2329f15cb1dc5520f",
+      ".kandev/proof/m7/mobile-changes-panel--failure.png": "296d7930e8a0a76ded8f55e25983c29f02fe9ec91d2c82fea69be8bab63e66dd",
+      ".kandev/proof/m7/mobile-changes-panel--recovered.png": "5f5932d495cf700d688f860b9fe61ec90f7fcc5772a288acde45abc97283628f"
+    }
   }
 ]
 ```

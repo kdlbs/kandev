@@ -57,7 +57,11 @@ header while scrolling until the next root takes over. Separate disclosure
 buttons with aria-expanded from sibling links and actions. Use localized
 status text and accessible names. Keep compact directory chains and preserve
 the saved tree or flat preference. In the phone tree, an expanded top-level folder
-with a single file shares one row with that file. Keep separate 44px tap
+with a single file shares one row with that file. If the entire section
+contains just that file, the section disclosure also toggles the folder.
+Place the folder under the state label, keep the diff and primary action
+beside it and use the file menu for unstaging. Filtering a larger section
+to one visible entry must retain the full section actions. Keep separate 44px tap
 targets for disclosure, diff and actions. In the mobile task Changes view reuse the
 full-height panel and its safe-area inset and single scroll owner for deep
 trees. Keep the primary action visible, allow additional PRs on their own

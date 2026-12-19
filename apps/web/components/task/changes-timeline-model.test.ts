@@ -609,22 +609,19 @@ function emptyDetail(): CommitInlineDetailSnapshot {
   return { expanded: false, status: "idle", files: [] };
 }
 
-it("shares a phone row only for an expanded top-level folder with one file", () => {
-  const leaf = file("src/usage/history.ts");
-  const rows = buildChangesTimelineRows({
+function phoneRows(files: ChangedFile[], count = files.length) {
+  return buildChangesTimelineRows({
     layout: "tree",
     compactFolders: true,
-    sections: [
-      {
-        variant: "unstaged",
-        files: [leaf, file("lib/a.ts"), file("lib/nested/b.ts")],
-        collapsed: false,
-        selectedKeys: [],
-      },
-    ],
+    sections: [{ variant: "staged", files, count, collapsed: false, selectedKeys: [] }],
     collapsedRepositories: new Set(),
     collapsedDirectories: new Set(),
   });
+}
+
+it("shares a phone row only for an expanded top-level folder with one file", () => {
+  const leaf = file("src/usage/history.ts");
+  const rows = phoneRows([leaf, file("lib/a.ts"), file("lib/nested/b.ts")]);
   expect(rows.map((row) => row.kind)).toEqual([
     "section",
     "directory",
@@ -634,4 +631,12 @@ it("shares a phone row only for an expanded top-level folder with one file", () 
     "directory",
   ]);
   expect(rows.at(-1)).toMatchObject({ row: { displayName: "src/usage" }, inlineFile: leaf });
+});
+
+it("fits a single phone tree entry into its section unless a filter hides other files", () => {
+  const change = file("src/usage/history.ts", "core");
+  const rows = (count: number) => phoneRows([change], count);
+  expect(rows(1).map((row) => row.kind)).toEqual(["repository", "section"]);
+  expect(rows(1)[1]).toMatchObject({ inlineFile: change });
+  expect(rows(2).map((row) => row.kind)).toEqual(["repository", "section", "directory"]);
 });

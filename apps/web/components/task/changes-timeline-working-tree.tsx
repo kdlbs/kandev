@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { ChangesRootHeader, UnassignedPullRequests } from "./changes-root-header";
 import { useMultiSelect } from "@/hooks/use-multi-select";
@@ -11,6 +12,7 @@ import { useAppStore } from "@/components/state-provider";
 import type { OpenDiffOptions } from "@/lib/state/diff-target-types";
 import { FileRow, BulkActionTargetBar } from "./changes-panel-file-row";
 import { FileSectionActions } from "./changes-panel-repo-groups";
+import { splitChangesFilePath } from "./changes-file-tree-model";
 import { TreeDirRow } from "./changes-panel-tree";
 import type { ChangedFile } from "./changes-panel-helpers";
 import type { RootPullRequest } from "./changes-root-pull-requests";
@@ -406,9 +408,11 @@ function renderSectionTimelineRow(
   args: ChangesTimelineRowRenderArgs,
 ) {
   const isUnstaged = row.variant === "unstaged";
+  const folder = row.inlineFile && splitChangesFilePath(row.inlineFile.path).folder;
+  const file = row.collapsed ? undefined : row.inlineFile;
   const label = args.t(isUnstaged ? "task:unstagedFiles" : "task:stagedFiles");
   return (
-    <div className="relative flex gap-2.5">
+    <div className={cn("relative flex gap-2.5", row.inlineFile && row.repositoryName && "pl-2")}>
       <div className="flex flex-col items-center justify-center">
         <div
           className={`relative z-10 size-1.5 shrink-0 rounded-full ${SECTION_DOT_COLORS[row.variant]}`}
@@ -418,27 +422,45 @@ function renderSectionTimelineRow(
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            className="flex min-h-7 min-w-0 items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-foreground/70 cursor-pointer hover:text-foreground/90 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className={cn(
+              "flex min-h-7 min-w-0 items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-foreground/70 cursor-pointer hover:text-foreground/90 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11",
+              row.inlineFile && "w-[31%] min-w-11",
+            )}
             onClick={() => args.toggleSection(row.key)}
             aria-expanded={!row.collapsed}
             data-testid={`${row.variant}-files-section-collapse-toggle`}
             data-changes-row-focus
           >
-            {label}
-            <span className="text-muted-foreground/50 font-normal">({row.count})</span>
-            {row.collapsed ? (
-              <IconChevronRight className="h-3 w-3 text-muted-foreground/50" />
-            ) : (
-              <IconChevronDown className="h-3 w-3 text-muted-foreground/50" />
-            )}
+            <span className="flex min-w-0 flex-col items-start">
+              <span className="flex max-w-full items-center gap-1">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+                <span className="text-muted-foreground/50 font-normal">({row.count})</span>
+                {row.collapsed ? (
+                  <IconChevronRight className="h-3 w-3 text-muted-foreground/50" />
+                ) : (
+                  <IconChevronDown className="h-3 w-3 text-muted-foreground/50" />
+                )}
+              </span>
+              {folder && (
+                <span
+                  className="max-w-full truncate text-left normal-case tracking-normal font-normal text-muted-foreground"
+                  title={folder}
+                >
+                  {folder}
+                </span>
+              )}
+            </span>
           </button>
+          {file && (
+            <div className="min-w-0 flex-1">{renderInlineFile(row.variant, file, args)}</div>
+          )}
           <FileSectionActions
             touchMode={args.touchMode}
             repositoryName={row.repositoryName}
             primaryLabel={isUnstaged ? args.t("task:stageAll") : args.t("task:commit")}
             secondaryLabel={isUnstaged ? undefined : args.t("task:unstageAll")}
             onAction={isUnstaged ? args.props.onRepoStageAll : args.props.onRepoCommit}
-            onSecondaryAction={isUnstaged ? undefined : args.props.onRepoUnstageAll}
+            onSecondaryAction={isUnstaged || file ? undefined : args.props.onRepoUnstageAll}
             disabled={args.props.isLoading}
           />
         </div>
@@ -485,14 +507,17 @@ function renderDirectoryTimelineRow(
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-11 max-w-[34%]">{folder}</div>
-      <div className="min-w-0 flex-1">
-        {renderFileTimelineRow(
-          { variant: row.variant, file: row.inlineFile, treeMode: true, indentPx: 0 },
-          args,
-        )}
-      </div>
+      <div className="min-w-0 flex-1">{renderInlineFile(row.variant, row.inlineFile, args)}</div>
     </div>
   );
+}
+
+function renderInlineFile(
+  variant: ChangesFileSection,
+  file: ChangedFile,
+  args: ChangesTimelineRowRenderArgs,
+) {
+  return renderFileTimelineRow({ variant, file, treeMode: true, indentPx: 0 }, args);
 }
 
 function renderFileTimelineRow(

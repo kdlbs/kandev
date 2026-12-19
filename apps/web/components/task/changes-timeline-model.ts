@@ -31,6 +31,7 @@ type ChangesLayout = "flat" | "tree";
 export type ChangesTimelineRow =
   | {
       kind: "section";
+      inlineFile?: ChangedFile;
       key: string;
       variant: ChangesFileSection;
       count: number;
@@ -192,25 +193,32 @@ function appendWorkingTreeSectionRows(
 ): void {
   const key = rowKey("section", repositoryName, section.variant);
   const collapsed = options.collapsedSections?.has(key) ?? section.collapsed;
+  const count = section.count ?? section.files.length;
+  const inlineFile =
+    options.compactFolders && options.layout === "tree" && count === 1 && section.files.length === 1
+      ? section.files[0]
+      : undefined;
   rows.push({
     kind: "section",
+    inlineFile,
     key,
     variant: section.variant,
     repositoryName,
-    count: section.count ?? section.files.length,
+    count,
     collapsed,
   });
   if (collapsed) return;
-  appendWorkingTreeFiles({
-    rows,
-    section,
-    files: section.files,
-    layout: options.layout,
-    compactFolders: options.compactFolders,
-    collapsedDirectories: options.collapsedDirectories,
-    repositoryName,
-    nested: !!repositoryName,
-  });
+  if (!inlineFile)
+    appendWorkingTreeFiles({
+      rows,
+      section,
+      files: section.files,
+      layout: options.layout,
+      compactFolders: options.compactFolders,
+      collapsedDirectories: options.collapsedDirectories,
+      repositoryName,
+      nested: !!repositoryName,
+    });
   if (section.selectedKeys.length)
     rows.push({
       kind: "selection",
