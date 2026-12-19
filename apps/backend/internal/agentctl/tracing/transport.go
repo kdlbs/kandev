@@ -30,6 +30,20 @@ func TraceSessionStart(ctx context.Context, taskID, sessionID, executionID strin
 	return ctx, span
 }
 
+// TraceEnvironmentReload creates a span for an in-place environment reload.
+// It carries identifiers and counts only, never environment values.
+func TraceEnvironmentReload(ctx context.Context, taskID, sessionID, executionID string) (context.Context, trace.Span) {
+	ctx, span := transportTracer().Start(ctx, "session.environment_reload",
+		trace.WithSpanKind(trace.SpanKindInternal),
+	)
+	span.SetAttributes(
+		attribute.String("task_id", taskID),
+		attribute.String("session_id", sessionID),
+		attribute.String("execution_id", executionID),
+	)
+	return ctx, span
+}
+
 // TraceSessionRecovered creates a session span for a recovered execution (after backend restart).
 func TraceSessionRecovered(ctx context.Context, taskID, sessionID, executionID string) (context.Context, trace.Span) {
 	ctx, span := transportTracer().Start(ctx, "session.recovered",

@@ -112,8 +112,8 @@ execution from server records.
    `WAITING_FOR_INPUT` and fails with `reset_active`. Reset environment checks session activity
    again after it claims the barrier and cancels its claim when a session is `STARTING`. Each side
    writes before it reads, so a reload and a reset never both proceed.
-5. It runs the in-place reload and returns the session to `WAITING_FOR_INPUT`, unless the restore
-   failed after the stop (see below).
+5. It runs the in-place reload behind the context-reset fence and returns the session to
+   `WAITING_FOR_INPUT`, after success and after failure alike, as a manual context reset does.
 
 Sibling sessions are untouched: the request, the restart, the record, and the published result
 are keyed by this session and execution.
@@ -149,9 +149,8 @@ so boot and session events from the restarted agent do not trigger workflow or p
 
 If the restart fails before the agent stops, the previous snapshot is restored and the result is
 `restart_failed` with the agent still running. A restore failure after the stop keeps the saved
-ACP session ID on the execution, leaves the record unchanged, and returns `restore_failed`. The
-session takes the state that the existing restart failure path sets, and the existing Restart
-session action can restore the conversation. The workspace is never deleted.
+ACP session ID on the execution, leaves the record unchanged, and returns `restore_failed`, so a
+later resume can still restore the conversation. The workspace is never deleted.
 
 ## Key replacement
 

@@ -89,6 +89,9 @@ func newEnvironmentReloadFixture(t *testing.T) *environmentReloadFixture {
 		records: map[string][]byte{}, currentExecutionIDs: map[string]string{"session-1": "exec-1"},
 	}
 	mgr.SetLaunchEnvironmentRecordStore(records)
+	mgr.runningWriter = &captureExecutorRunningWriter{prior: &models.ExecutorRunning{
+		SessionID: "session-1", TaskID: "task-1", AgentExecutionID: "exec-1",
+	}}
 	mock := newRestartMockAgentctlServer(t, false, false)
 	mock.supportsSessionLoad = true
 	mock.supportsUnsetEnv = true
@@ -353,5 +356,23 @@ func TestEnvironmentReloadEligibility(t *testing.T) {
 	f.execution.IsPassthrough = true
 	if got := f.mgr.EnvironmentReloadEligibility(ctx, "session-1"); got != EnvironmentReloadPassthrough {
 		t.Fatalf("passthrough session = %q, want passthrough", got)
+	}
+}
+
+func TestEnvironmentReloadPendingFollowsTheLaunchRecord(t *testing.T) {
+	f := newEnvironmentReloadFixture(t)
+	ctx := context.Background()
+	if pending, err := f.mgr.EnvironmentReloadPending(ctx, "session-1"); err != nil || pending {
+		t.Fatalf("pending right after launch = %v, %v; want false", pending, err)
+	}
+	f.secrets.rotate("token-2", "r2")
+	if pending, err := f.mgr.EnvironmentReloadPending(ctx, "session-1"); err != nil || !pending {
+		t.Fatalf("pending after a rotation = %v, %v; want true", pending, err)
+	}
+	if err := f.mgr.ReloadAgentEnvironment(reloadContext(t), "session-1"); err != nil {
+		t.Fatalf("ReloadAgentEnvironment: %v", err)
+	}
+	if pending, err := f.mgr.EnvironmentReloadPending(ctx, "session-1"); err != nil || pending {
+		t.Fatalf("pending after reload = %v, %v; want false", pending, err)
 	}
 }

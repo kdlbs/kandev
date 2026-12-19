@@ -2,7 +2,7 @@
 id: "02-admission"
 specification_version: 1
 title: "Admit one safe reload per session"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-lifecycle-reload"]
 finishes_after: []
@@ -61,12 +61,16 @@ before the restart, keeps reset and reload from overlapping, and publishes
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agent/runtime/environment_conflicts.go",
     "apps/backend/internal/agent/runtime/environment_reload.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload_test.go",
+    "apps/backend/internal/agentctl/tracing/transport.go",
+    "apps/backend/internal/backendapp/adapters.go",
     "apps/backend/internal/events/types.go",
     "apps/backend/internal/gateway/websocket/session_notifications.go",
     "apps/backend/internal/orchestrator/environment_reload.go",
     "apps/backend/internal/orchestrator/environment_reload_logging_test.go",
-    "apps/backend/internal/orchestrator/environment_reload_reset_test.go",
     "apps/backend/internal/orchestrator/environment_reload_test.go",
     "apps/backend/internal/orchestrator/handlers/environment_reload.go",
     "apps/backend/internal/orchestrator/handlers/handlers.go",
@@ -122,12 +126,14 @@ Run from the repository root. Record each scenario result with its revision.
 - AC-001.7 (reset-interlock): use a real SQLite repository for the cleanup barrier.
 - AC-001.2, AC-001.9 (workflow-and-secrecy): search captured payloads for the secret value and ID
   markers.
+- Run these tests without `-trimpath`: with it, the cached go-sqlite3 cgo build crashes in
+  `sqlite3_open_v2` on this host, on clean `main` as well.
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run 'EnvironmentReload|ResetTaskEnvironment')
-(cd apps/backend && go test -trimpath -count=1 ./internal/task/service ./internal/orchestrator/handlers ./internal/gateway/websocket)
-(cd apps/backend && go test -trimpath -race -count=1 ./internal/orchestrator -run 'EnvironmentReload')
+(cd apps/backend && go test -count=1 ./internal/orchestrator -run 'EnvironmentReload|ResetTaskEnvironment|IdleSession|Reaper|KnownIdleWork')
+(cd apps/backend && go test -count=1 ./internal/task/service ./internal/orchestrator/handlers ./internal/gateway/websocket ./internal/backendapp ./internal/agent/runtime/...)
+(cd apps/backend && go test -race -count=1 ./internal/orchestrator -run 'EnvironmentReload')
 GOMAXPROCS=8 GOMEMLIMIT=8GiB bash scripts/lint-go-changed $(git diff --name-only origin/main -- 'apps/backend/*.go')
 make lint-architecture
 git diff --check
@@ -161,3 +167,64 @@ Task 01.
 - [Design: Admission, Events and refresh, Security and observability](../../specs/executors/system-design/session-environment-reload.md)
 - `feature/reload-running-task-268`: `orchestrator/environment_reload.go` admission and the reset
   interlock tests from commit `84e9ec4e40`.
+
+## Results
+
+```json
+[
+  {
+    "id": "admission",
+    "attempt": 1,
+    "revision": "697b2d8aab+worktree",
+    "digest": "6f4f837105ff7491289d08563b34588895b0e7c1ded106b8c18421eb0783b7d5",
+    "observed": "Active turn, pending permission, pending clarification, and queued message return busy; an outdated execution returns stale_view; an ineligible agent returns its reason; nothing pending returns not_pending; a denied caller gets the access error. None reloads or changes state. Concurrent requests run one reload (second in_progress, session STARTING meanwhile) and a request after success returns not_pending",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch-v.log": "7e5fbed140b9aadfc9938c902ad4bc73c54710b50199638968f6ad15a0f7d18c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch.log": "a0a943d5f4373aef3690b5590dbc217e90c69a1cb577eb6fa865ab16e7f649ac",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-race.log": "1ad47aaf19cb7ded7332e2ba9d438d2b07f356fa0466d49f5c0e026d18bec981"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reset-interlock",
+    "attempt": 1,
+    "revision": "697b2d8aab+worktree",
+    "digest": "6f4f837105ff7491289d08563b34588895b0e7c1ded106b8c18421eb0783b7d5",
+    "observed": "A prepared reset cleanup job makes the reload return reset_active with the session back in WAITING_FOR_INPUT and no reload; a reset that sees a session start after its claim returns ErrSessionRunning and cancels the claim; reloading session1 leaves session2's state and events untouched",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-reset-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-pkgs.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch-v.log": "7e5fbed140b9aadfc9938c902ad4bc73c54710b50199638968f6ad15a0f7d18c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-reset-v.log": "aec968fd9efd883d1e74ffa1728f1e5c4f0a03b4a4c9277d5aec4a95bd63daad",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-pkgs.log": "d92f936e0667aca3cdbe6095b16a82c4f6239838fe7077d65a0fed3110b93b98"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "workflow-and-secrecy",
+    "attempt": 1,
+    "revision": "697b2d8aab+worktree",
+    "digest": "6f4f837105ff7491289d08563b34588895b0e7c1ded106b8c18421eb0783b7d5",
+    "observed": "A reload on a step with move_to_step on turn complete keeps step1, publishes running then succeeded, and no turn.completed, task.moved, or agent.turn_failed; failures with value and secret ID markers in the error text yield restart_failed and secret_unavailable with key NPM_TOKEN, and neither marker appears in the result, events, or logs",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-lint.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-arch.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-orch-v.log": "7e5fbed140b9aadfc9938c902ad4bc73c54710b50199638968f6ad15a0f7d18c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-02/t02-arch.log": "305e81bc2aa8d04ad0531d4543851994b072b260c709affd9a1732b5fa219f85"
+    },
+    "verdict": "pass"
+  }
+]
+```

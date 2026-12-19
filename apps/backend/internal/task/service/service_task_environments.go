@@ -394,6 +394,45 @@ func (s *Service) GetSessionTaskEnvironment(ctx context.Context, session *models
 	return env, err
 }
 
+// claimTaskEnvironmentReset takes the task cleanup barrier for a reset, then
+// checks session activity again. A session that started between the first
+// check and the claim, such as an environment reload, wins and the claim is
+// cancelled; a starter that reads the barrier after writing STARTING backs
+// off instead.
+func (s *Service) claimTaskEnvironmentReset(
+	ctx context.Context,
+	taskID string,
+	env *models.TaskEnvironment,
+) (taskEnvironmentResetClaimer, string, error) {
+	claimer, ok := s.taskEnvironments.(taskEnvironmentResetClaimer)
+	if !ok {
+		return nil, "", nil
+	}
+	jobID, err := claimer.ClaimTaskEnvironmentReset(
+		ctx,
+		taskID,
+		env.ID,
+		env.OwnershipGeneration,
+		fmt.Sprintf("task-environment-reset:%s", uuid.NewString()),
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("claim environment reset: %w", err)
+	}
+	running, err := s.checkAnySessionRunning(ctx, taskID)
+	if err != nil || running {
+		state := models.TaskResourceCleanupStateCancelled
+		if releaseErr := claimer.ReleaseTaskEnvironmentReset(context.WithoutCancel(ctx), jobID, state, ""); releaseErr != nil {
+			s.logger.Warn("failed to cancel task environment reset barrier",
+				zap.String("task_id", taskID), zap.String("cleanup_job_id", jobID), zap.Error(releaseErr))
+		}
+		if err != nil {
+			return nil, "", fmt.Errorf("check running sessions after reset claim: %w", err)
+		}
+		return nil, "", ErrSessionRunning
+	}
+	return claimer, jobID, nil
+}
+
 // ResetTaskEnvironment tears down the task's current environment (container/sandbox/worktree)
 // and deletes the TaskEnvironment row, so the next session launch starts fresh.
 //
@@ -430,20 +469,9 @@ func (s *Service) ResetTaskEnvironment(ctx context.Context, taskID string, opts 
 		return ErrSessionRunning
 	}
 
-	var resetJobID string
-	var resetClaimer taskEnvironmentResetClaimer
-	if claimer, ok := s.taskEnvironments.(taskEnvironmentResetClaimer); ok {
-		resetClaimer = claimer
-		resetJobID, err = claimer.ClaimTaskEnvironmentReset(
-			ctx,
-			taskID,
-			env.ID,
-			env.OwnershipGeneration,
-			fmt.Sprintf("task-environment-reset:%s", uuid.NewString()),
-		)
-		if err != nil {
-			return fmt.Errorf("claim environment reset: %w", err)
-		}
+	resetClaimer, resetJobID, err := s.claimTaskEnvironmentReset(ctx, taskID, env)
+	if err != nil {
+		return err
 	}
 	releaseReset := func(state models.TaskResourceCleanupState, releaseErr error) {
 		if resetClaimer == nil || resetJobID == "" {

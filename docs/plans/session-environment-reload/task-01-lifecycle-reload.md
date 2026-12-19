@@ -280,6 +280,82 @@ None.
       "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "key-replacement",
+    "attempt": 2,
+    "revision": "697b2d8aab+worktree",
+    "digest": "8606c0236d27be9933eb2bc37583db444697de0538a27bbf389081cc0aeb8416",
+    "observed": "Reload still configures the rotated values with unset_env [OLD_FLAG]; a real child process prints QA_ROTATED=v2 and QA_REMOVED_TOKEN unset; shells strip removed keys unless set again",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-agentctl-process.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-agentctl-api.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-shell.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-handlers.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log": "1be115d7924b59b0c4d983286119f6b3481ea97741259c6afd87307c5e16b19c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-agentctl-process.log": "1c78b865ee10acc3665f703975e3cfab71015b1771801274bdb6643a56ba52ab",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-agentctl-api.log": "f6e700dfa188c00c3563ec9015a65aee7eed43e98bfd225781fb8aefe857877a",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-shell.log": "469e9e7c6970c9d2799d642298dbbf4f5232631ce5c5e4c026d98c6be8ab99a2",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-handlers.log": "61a53bf8b0d6484e0aacc96f65ee24f6252e813a36d96d8118ce9d96b6125bba"
+    },
+    "verdict": "pass",
+    "resolution": "Task 02 added EnvironmentReloadPending, a reload span, and the runtime facade to task-01 inputs and changed the linked design; the checks were rerun on the new inputs"
+  },
+  {
+    "id": "restore-only",
+    "attempt": 2,
+    "revision": "697b2d8aab+worktree",
+    "digest": "8606c0236d27be9933eb2bc37583db444697de0538a27bbf389081cc0aeb8416",
+    "observed": "Conflict and missing-secret cases stop and configure nothing; a failing session/load returns restore_failed, keeps the ACP session ID, issues no session/new, and leaves the record",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log": "1be115d7924b59b0c4d983286119f6b3481ea97741259c6afd87307c5e16b19c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-race.log": "ef893e3712505fe0a6d1d98e4f12f1d5d128c34ee59ae1784408ae9b0c720042"
+    },
+    "verdict": "pass",
+    "resolution": "Task 02 added EnvironmentReloadPending, a reload span, and the runtime facade to task-01 inputs and changed the linked design; the checks were rerun on the new inputs"
+  },
+  {
+    "id": "record-write",
+    "attempt": 2,
+    "revision": "697b2d8aab+worktree",
+    "digest": "8606c0236d27be9933eb2bc37583db444697de0538a27bbf389081cc0aeb8416",
+    "observed": "The record keeps exec-1 and env-1; EnvironmentReloadPending is false after launch, true after a rotation, and false after reload; a rotation during reload stays pending; a rejected write returns record_failed",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log": "1be115d7924b59b0c4d983286119f6b3481ea97741259c6afd87307c5e16b19c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle.log": "00f7b1dccf7c8a17952e48641ded11eec31b587adb1114704981c8bedc13cc8f"
+    },
+    "verdict": "pass",
+    "resolution": "Task 02 added EnvironmentReloadPending, a reload span, and the runtime facade to task-01 inputs and changed the linked design; the checks were rerun on the new inputs"
+  },
+  {
+    "id": "eligibility",
+    "attempt": 2,
+    "revision": "697b2d8aab+worktree",
+    "digest": "8606c0236d27be9933eb2bc37583db444697de0538a27bbf389081cc0aeb8416",
+    "observed": "Eligibility is available only for the restorable worktree session with reasons otherwise; task.environment.pending carries reload {available, reason} with key names only",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-handlers.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lifecycle-reload-v.log": "1be115d7924b59b0c4d983286119f6b3481ea97741259c6afd87307c5e16b19c",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-handlers.log": "61a53bf8b0d6484e0aacc96f65ee24f6252e813a36d96d8118ce9d96b6125bba",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/attempt-2/t01-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Task 02 added EnvironmentReloadPending, a reload span, and the runtime facade to task-01 inputs and changed the linked design; the checks were rerun on the new inputs"
   }
 ]
 ```

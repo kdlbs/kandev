@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"maps"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/agentctl/tracing"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -73,6 +77,36 @@ func (m *Manager) EnvironmentReloadEligibility(ctx context.Context, sessionID st
 	default:
 		return EnvironmentReloadAvailable
 	}
+}
+
+// EnvironmentReloadPending reports whether the session's live execution has
+// a launch record and at least one key whose definition or secret value
+// changed since it was written.
+func (m *Manager) EnvironmentReloadPending(ctx context.Context, sessionID string) (bool, error) {
+	execution, ok := m.executionStore.GetBySessionID(sessionID)
+	if !ok || execution == nil {
+		return false, nil
+	}
+	req := TaskEnvironmentConflictRequest{
+		SessionID:         sessionID,
+		TaskID:            execution.TaskID,
+		TaskEnvironmentID: execution.TaskEnvironmentID,
+		WorkspaceID:       execution.WorkspaceID,
+		AgentProfileID:    firstNonEmpty(execution.OfficeAgentProfileID, execution.AgentProfileID),
+		ExecutorType:      execution.ExecutorType,
+	}
+	if m.executorProfileReader != nil {
+		req.ExecutorProfileID = m.terminalExecutorProfileID(ctx, sessionID, execution.TaskEnvironmentID)
+	}
+	record, _, current, err := m.pendingLaunchExecution(ctx, sessionID, req)
+	if err != nil || !current || record.ExecutionID != execution.ID {
+		return false, err
+	}
+	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record)
+	if err != nil || !comparable {
+		return false, err
+	}
+	return len(changes) > 0, nil
 }
 
 // environmentReloadSupportsExecutor limits reload to executors whose agentctl
@@ -148,11 +182,26 @@ func (m *Manager) ReloadAgentEnvironment(ctx context.Context, sessionID string) 
 	if restoreSessionID == "" {
 		return ErrEnvironmentReloadUnavailable
 	}
+	ctx, span := tracing.TraceEnvironmentReload(ctx, execution.TaskID, sessionID, execution.ID)
 	plan, err := m.planEnvironmentReload(ctx, execution)
-	if err != nil {
-		return err
+	if err == nil {
+		span.SetAttributes(attribute.Int("unset_keys", len(plan.unset)))
+		err = m.applyEnvironmentReload(ctx, execution, plan, restoreSessionID)
 	}
-	return m.applyEnvironmentReload(ctx, execution, plan, restoreSessionID)
+	endEnvironmentReloadSpan(span, err)
+	return err
+}
+
+// endEnvironmentReloadSpan records the outcome without the error text, which
+// can name helper responses.
+func endEnvironmentReloadSpan(span trace.Span, err error) {
+	if err != nil {
+		span.SetAttributes(attribute.Bool("succeeded", false))
+		span.SetStatus(codes.Error, "environment reload failed")
+	} else {
+		span.SetAttributes(attribute.Bool("succeeded", true))
+	}
+	span.End()
 }
 
 func (m *Manager) applyEnvironmentReload(ctx context.Context, execution *AgentExecution, plan environmentReloadPlan, restoreSessionID string) error {
@@ -186,6 +235,7 @@ func (m *Manager) applyEnvironmentReload(ctx context.Context, execution *AgentEx
 	execution.recordRemovedEnvironment(plan.unset, plan.env)
 	execution.finishContextResetRecovery(true, "")
 	recorded := m.persistLaunchEnvironmentRecord(ctx, execution, plan.record)
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("recorded", recorded))
 	m.logger.Info("agent environment reloaded",
 		zap.String("execution_id", execution.ID),
 		zap.String("session_id", execution.SessionID),
