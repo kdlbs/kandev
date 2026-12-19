@@ -154,6 +154,7 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.1:** On a blocker, an agent shall record a Resume checkpoint and observed proof, recompute readiness across the entire authorized scope, continue every safe independent order without prompting and avoid repeatedly selecting blocked work. When diagnostics flag an unnecessary start dependency, the agent shall request dependency reconsideration from the original planner through an authorized existing channel and reconcile decisions across sessions.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.2:** A failed implementation gate shall never permit signaling step completion. Any correction requested during Review shall return exclusively to the assigned reviewer, who retains sole authority to approve Review.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.3:** Compact context shall expose eligible orders and evidence gaps without replaying logs or granting approval. High-risk checkpoints shall gate dependent work early. A shared journey shall run once per unchanged input set after its contributors pass, with independent package QA and renewed evidence for affected inputs.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-015.4:** For authorized GitHub delivery, agents shall verify the requested publication state and current revision, allow newly triggered checks to register after promotion and address actionable feedback before signaling completion.
 
 ### REQ-PLATFORM-VERIFICATION-WORKFLOWS-016: Discover capabilities safely, recover from transient contention and label proof provenance
 
@@ -163,6 +164,8 @@ A work order describes one outcome in a repository plan. A journey exercises a u
 
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.1:** Verification helpers and QA guidance shall discover host, tool, browser and isolation capabilities safely without reading user credentials or calling external providers, exhaust local alternatives before pausing and apply bounded recovery to transient build or runner contention while preserving the first failure observation.
 - **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.2:** Verification outputs and QA records shall distinguish local or simulated proof from real hosted, staging or physical device proof while preserving rendered UI simplicity, visual quality, accessibility and independent adversarial probes.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.3:** Managed E2E builds shall check disk headroom before building. Checked local reuse shall reject missing, modified or incompatible artifacts and keep test execution separate from build reuse.
+- **AC-PLATFORM-VERIFICATION-WORKFLOWS-016.4:** The repository shall reject malformed workflow YAML and syntax errors in supported embedded scripts before publication without executing workflow steps.
 
 ## Out of scope
 

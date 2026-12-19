@@ -8,7 +8,10 @@ description: Push a committed branch whose task-defined checks passed. With --fi
 ## Planner Entry
 
 Use the assigned delivery session or the primary conversation by default.
-Confirm the [delivery verdict](../feature-workflow/references/delivery.md)
+For an explicitly authorized [pre-review draft](../feature-workflow/references/ci.md#draft-pr-before-final-review),
+verify the implementation handoff before pushing. Independent review follows
+draft creation. For final delivery, confirm the
+[delivery verdict](../feature-workflow/references/delivery.md)
 still covers the commit when independent review is required. With `--fixup`,
 continue with `/pr-fixup` in that same conversation; do not delegate polling or
 delivery.

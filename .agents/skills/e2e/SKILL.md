@@ -106,7 +106,8 @@ Read [resource-safety.md](references/resource-safety.md) for full-run limits and
 
 The runner solves the sharp edges hand-rolling would hit: in docker it builds the CGO backend on the **host** and runs it in the runtime image (forward-compatible when the host glibc ≤ the image's — the usual case; it smoke-tests this and only falls back to the build image if the host is newer), builds the Vite web assets on the host, runs them through the Go-served SPA, and keeps Playwright output container-local. See `apps/web/e2e/README.md` → "the managed runner".
 
-`--no-build` reuses Vite, backend, and packaged fixtures; prefer normal managed builds
+Prefer `--host --reuse-build` for repeated compatible local checks.
+`--no-build` skips build validation. Prefer normal managed builds
 after source/base changes. If intentional, rebuild both with `make -C apps/backend build`
 and `make -C apps/backend e2e-plugin-package`; global setup requires the plugin tarball.
 

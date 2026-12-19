@@ -12,7 +12,7 @@
 #       base_target_oid, merge_base_oid, base_advanced_since_head, head_repository_owner,
 #       head_repository_name, head_ref_name, head_ref_oid, maintainer_can_modify }
 #   - since: { head_oid, committed_at } or null
-#   - merge_state: { state, mergeable, mergeStateStatus, reviewDecision, headRefOid } or null
+#   - merge_state: { state, isDraft, mergeable, mergeStateStatus, reviewDecision, headRefOid } or null
 #   - checks: [{ type, name, workflow, status, conclusion, details_url, target_url, run_id, job_id }]
 #   - checks_head_sha: <SHA or null>
 #   - checks_snapshot_complete: <boolean>
@@ -756,6 +756,7 @@ fetch_head_commit_json() {
           pullRequest(number: $pr) {
             headRefOid
             state
+            isDraft
             mergeable
             mergeStateStatus
             reviewDecision
@@ -774,7 +775,7 @@ fetch_head_commit_json() {
     jq -c '{
       head_oid: (.data.repository.pullRequest.headRefOid // .data.repository.pullRequest.commits.nodes[0].commit.oid // null),
       committed_at: (.data.repository.pullRequest.commits.nodes[0].commit.committedDate // null),
-      merge_state: (.data.repository.pullRequest | {state, mergeable, mergeStateStatus, reviewDecision, headRefOid})
+      merge_state: (.data.repository.pullRequest | {state, isDraft, mergeable, mergeStateStatus, reviewDecision, headRefOid})
     }'
 }
 

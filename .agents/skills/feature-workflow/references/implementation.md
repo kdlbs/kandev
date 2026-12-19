@@ -28,6 +28,13 @@ vary event order, partial loads, local edits and delayed replies. Check other
 writers and readers, including compact responses and recovery. Fix related
 in-scope failures together, then run the required journeys on stable inputs.
 
+For changed GitHub Actions workflows run `python3 scripts/check-workflows.py`
+with the changed YAML paths before the expensive checks. Run the corresponding
+`.github/scripts/*-workflow-contract_test.py` tests in a trusted environment.
+Record missing actionlint coverage. Syntax checks alone cannot prove behavior.
+Batch compatible browser specs by project and environment. Follow
+[resource safety](../../e2e/references/resource-safety.md) for checked reuse.
+
 Before collecting final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
 Repeat after edits that can change formatting. Include new tests and helpers.
 
@@ -63,6 +70,9 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Require exit zero and `action=complete`. Neither `validate` nor `next`
    proves completion. If the check fails, keep Implement open. Include
    the command, action, base and identity in a successful handoff.
+   When a later step owns publication, say it is deferred to that step.
+   Pass on explicit user limits separately. An uncommitted candidate or
+   unrun hosted CI describes current state only.
 
 When correcting a review finding, reproduce it first. Add regression
 coverage when appropriate, refresh affected evidence and send the new

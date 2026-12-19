@@ -32,7 +32,9 @@ PR monitoring and remediation through `/pr-fixup` in the same conversation.
 - Default (no flag) — create as ready-for-review and continue with `/pr-fixup` in the same conversation.
 
 **Publishing-state precedence:** explicit user state (`--draft` or an explicit
-ready-for-review request) wins. If the `github:yeet` plugin is explicitly
+ready-for-review request) wins. When a workflow explicitly calls for a
+pre-review draft, use `--draft` without reconfirmation and leave promotion
+to the assigned delivery step. If the `github:yeet` plugin is explicitly
 selected, follow its draft default only when the user did not request either
 state; otherwise `/pr` defaults to ready-for-review. Always report the result.
 

@@ -175,6 +175,28 @@ Extend `scripts/kdev-control.mjs`, `scripts/kdev-verification.mjs`, `/qa`, `ui-r
 - **Transient contention recovery:** add pure deterministic helpers (`classifyFailure` and `withContentionRecovery`) in `scripts/kdev-verification.mjs` and wire them into idempotent build/start steps in `scripts/kdev-control.mjs`. Retry only recognized transient build/runner contention (`EADDRINUSE`, lock/busy contention) up to a bounded cap while retaining the first failure diagnostic; never retry auth/credential errors, product assertion failures, or non-idempotent writes.
 - **Provenance labeling:** stamp `proof_environment: "local_simulated"` and `simulated_provider: true` on local smoke/control summaries and require QA/UI reviews to preserve simplicity, visual quality, accessibility and independent adversarial probes while explicitly separating simulated checks from real hosted, staging or device proof.
 
+## Local build and delivery checks
+
+Use a single managed host run for compatible spec paths. The optional
+`--reuse-build` path compares local receipts for the backend, web bundle
+and packaged plugin separately. Bind receipts to source, selected environment
+and toolchain inputs, and output contents. Recheck inputs after each build
+before replacing a receipt. Keep receipts disposable and private to a trusted
+checkout. Use fresh builds for CI, containers and external changes beyond
+the recorded inputs. The disk preflight checks checkout and temporary
+filesystems without deleting data or taking over host recovery.
+
+Check changed workflow YAML in the commit hook. Parse supported shell and
+Python snippets without executing them. Use actionlint when available and
+retain separate contract tests for workflow behavior.
+
+Carry publication limits across workflow steps. The GitHub closing snapshot
+includes draft status. After promotion, the PR waiter accepts terminal proof
+only with a confirming snapshot started after the registration window.
+Use the same deadline and monitor for delayed CI and review changes. Check
+comments and threads separately. An unavailable optional reviewer cannot
+supply an approval. Keep retries bounded and preserve the original failure.
+
 ## Observability and recovery
 
 Include correlation IDs, scenario counts, reason codes, durations and cleanup outcomes in bounded diagnostics. Exclude user content, credentials and absolute paths from telemetry. Preserve the last complete report on failure. Surface stale and unavailable state explicitly.
