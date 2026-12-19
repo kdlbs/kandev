@@ -148,6 +148,7 @@ test.describe("Quick Chat entry points on mobile", () => {
 
     const expectPhoneBounds = async (width: number) => {
       await testPage.setViewportSize({ width, height: 851 });
+      await waitForFiniteAnimations(dialog);
       await expect
         .poll(async () => {
           const [dialogBounds, viewportBounds] = await Promise.all([

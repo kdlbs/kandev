@@ -57,7 +57,7 @@ func acceptBuiltinMCPApplication(ctx context.Context, repo builtinApplicationRep
 	if status.Phase != types.ProviderReplacementPhaseStarted || status.Scope == nil || *status.Scope != binding.Scope || !status.SourceTerminated || !status.NativeResumeConfirmed {
 		return false, errors.New("provider catalog evidence is unavailable")
 	}
-	committed, err := repo.CommitBuiltinProviderBinding(ctx, models.BuiltinMCPAcceptance{SessionID: app.SessionID, OperationID: app.OperationID, RowVersion: app.RowVersion, Binding: binding, Catalog: status.Catalog, NativeSessionID: status.Source.NativeSessionID, NativeResumeConfirmed: status.NativeResumeConfirmed})
+	committed, err := repo.CommitBuiltinProviderBinding(ctx, models.BuiltinMCPAcceptance{SessionID: app.SessionID, OperationID: app.OperationID, RowVersion: app.RowVersion, Binding: binding, Catalog: status.Catalog, CatalogUnverified: status.CatalogUnverified, NativeSessionID: status.Source.NativeSessionID, NativeResumeConfirmed: status.NativeResumeConfirmed})
 	if committed || err != nil {
 		return committed, err
 	}

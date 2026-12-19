@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
@@ -38,6 +39,7 @@ type Adapter struct {
 	client             *wire.ClientSideConnection
 	info               *wire.InitializeResponse
 	session            wire.SessionID
+	sessionStarted     time.Time
 	attach             *sessionAttachment
 	state              projection
 	blocked            bool
@@ -234,6 +236,8 @@ func (a *Adapter) project(update func(*eventBatch)) {
 	if turn := batch.settled; turn != nil {
 		a.mu.Lock()
 		a.turn = nil
+		a.state.unsolicitedRunning = false
+		a.state.unsolicitedActivity = false
 		close(turn.done)
 		a.mu.Unlock()
 	}

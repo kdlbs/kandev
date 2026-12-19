@@ -14,7 +14,7 @@ import (
 )
 
 func TestBuiltinGenerationAcceptanceCAS(t *testing.T) {
-	for _, scenario := range []string{"current", "new-save", "foreign-source", "wrong-native", "not-resumed", "wider-than-saved", "wider-before-start", "partial-catalog", "excluded-catalog", "empty-tools", "duplicate-tools"} {
+	for _, scenario := range []string{"current", "unverified", "missing", "ambiguous", "unverified-wrong-native", "new-save", "foreign-source", "wrong-native", "not-resumed", "wider-than-saved", "wider-before-start", "partial-catalog", "excluded-catalog", "empty-tools", "duplicate-tools"} {
 		t.Run(scenario, func(t *testing.T) {
 			repo := newRepoForSessionTests(t)
 			_, _, setupErr := settingsstore.Provide(repo.db, repo.db, nil)
@@ -60,6 +60,14 @@ func TestBuiltinGenerationAcceptanceCAS(t *testing.T) {
 			require.NoError(t, err)
 			request := models.BuiltinMCPAcceptance{SessionID: "session", OperationID: "operation", RowVersion: 1, Binding: binding, Catalog: map[string][]string{"kandev": {"step_complete_kandev"}, "kandev-configuration": {"list_executors_kandev"}}, NativeSessionID: "native", NativeResumeConfirmed: true}
 			switch scenario {
+			case "unverified", "missing", "ambiguous", "unverified-wrong-native":
+				request.CatalogUnverified = scenario != "missing"
+				if scenario != "ambiguous" {
+					request.Catalog = nil
+				}
+				if scenario == "unverified-wrong-native" {
+					request.NativeSessionID = "other"
+				}
 			case "new-save":
 				_, err = repo.db.Exec(`UPDATE task_builtin_mcp_preferences SET revision=4 WHERE task_id='task'`)
 				require.NoError(t, err)
@@ -94,12 +102,12 @@ func TestBuiltinGenerationAcceptanceCAS(t *testing.T) {
 				committed, err = committer.CommitBuiltinProviderBinding(ctx, request)
 			}
 			require.NoError(t, err)
-			require.Equal(t, scenario == "current", committed)
+			require.Equal(t, scenario == "current" || scenario == "unverified", committed)
 			running, err := repo.GetExecutorRunningBySessionID(ctx, "session")
 			require.NoError(t, err)
 			require.Equal(t, original, running.Metadata[p.BuiltinBindingMetadataKey])
 			require.Equal(t, "native", running.ResumeToken)
-			if scenario == "current" {
+			if scenario == "current" || scenario == "unverified" {
 				accepted, _, err := p.ParseProviderMCPBinding(running.Metadata[p.ProviderMCPBindingMetadataKey])
 				require.NoError(t, err)
 				require.Equal(t, binding, accepted)
@@ -121,6 +129,9 @@ func TestBuiltinGenerationAcceptanceCAS(t *testing.T) {
 				require.NotNil(t, after)
 				require.Equal(t, binding.Scope.BindingID, after.BindingID)
 				require.NotNil(t, after.AcceptedAt)
+				if scenario == "unverified" {
+					require.Equal(t, "null", after.CatalogJSON)
+				}
 
 			}
 		})

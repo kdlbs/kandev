@@ -21,7 +21,6 @@ type output struct {
 	ID             string   `json:"id"`
 	Version        string   `json:"version"`
 	SHA256         string   `json:"sha256"`
-	Signed         bool     `json:"signed"`
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -85,7 +84,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ID:             verified.Manifest.ID,
 		Version:        verified.Manifest.Version,
 		SHA256:         digest,
-		Signed:         verified.Signed,
 		FileExtensions: manifestFileExtensions(verified.Manifest.UI.FileViewers),
 	}); err != nil {
 		writeError(stderr, "encode result: %v\n", err)

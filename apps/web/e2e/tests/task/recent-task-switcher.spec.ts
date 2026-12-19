@@ -1,4 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
+import { openTaskWithStaleRecentStatus } from "./recent-task-status-fixture";
 import { tabTo } from "../../helpers/keyboard-focus";
 import { installRuntimeUpdateFixture } from "../settings/agent-runtime-update-helpers";
 
@@ -232,4 +234,58 @@ test.describe("Recent task switcher", () => {
     await expect(toast).toHaveCount(0);
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.id}`));
   });
+});
+
+// @covers AC-TASKS-RECENT-STATUS-001.1 AC-TASKS-RECENT-STATUS-001.2 AC-TASKS-RECENT-STATUS-001.3
+test("replaces stored Running with current status and follows live updates", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  watchWs(testPage);
+  const runtime = await installRuntimeUpdateFixture(testPage);
+  const { previousId, currentId } = await openTaskWithStaleRecentStatus(
+    testPage,
+    apiClient,
+    seedData,
+  );
+
+  const modifier = taskSwitcherModifier();
+  await testPage.keyboard.down(modifier);
+  await testPage.keyboard.press("Space");
+
+  const row = testPage.getByTestId(`recent-task-switcher-item-${previousId}`);
+  const status = row.getByTestId("recent-task-switcher-badge-status");
+  await expect(status).toHaveText("Done");
+  await expect(row).toHaveAttribute("data-selected", "true");
+
+  const compactUpdate = {
+    task_id: previousId,
+    workspace_id: seedData.workspaceId,
+  };
+  await runtime.emit("task.status_summary.updated", {
+    ...compactUpdate,
+    status_summary: {
+      revision: 100,
+      updated_at: new Date().toISOString(),
+      has_running_session: true,
+    },
+  });
+  await expect(status).toHaveText("Running");
+
+  await runtime.emit("task.status_summary.updated", {
+    ...compactUpdate,
+    status_summary: {
+      revision: 101,
+      updated_at: new Date().toISOString(),
+      has_running_session: false,
+      primary_session: { id: "previous-session", state: "WAITING_FOR_INPUT" },
+    },
+  });
+  await expect(status).toHaveText("Turn Finished");
+  await expect(row).toHaveAttribute("data-selected", "true");
+  await expect(testPage).toHaveURL(new RegExp(`/t/${currentId}$`));
+
+  await testPage.keyboard.up(modifier);
+  await expect(testPage).toHaveURL(new RegExp(`/t/${previousId}$`));
 });

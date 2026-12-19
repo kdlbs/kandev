@@ -174,7 +174,17 @@ Use existing authentication and instance-admin management semantics:
   current installed predecessor identity/version. No install or selection write.
 - `POST /themes/commit`: admin-only review ID; recheck principal, expiry,
   feature admission and predecessor generation, then install exact prepared
-  bytes. Changed/stale inputs return 409/410 and require preparation again.
+  bytes. A marketplace card sends `create_only: true`, requiring an empty
+  predecessor at preparation and again under the lifecycle lock. File
+  imports and updates retain predecessor matching. Changed or stale inputs
+  return 409 or 410 and require preparation again.
+- `DELETE /themes/:packageId?version=...&installation_id=...` removes one theme
+  under the same admin gate. Require both fields and read the installed record
+  under the existing per-ID lifecycle lock. Reject a missing record (404) or
+  a different kind, version or installation ID (409) before any side effects.
+  Use the existing `uninstallTheme` path while holding the lock. Keep generic
+  plugin deletion unchanged. The marketplace joins installed versions by ID
+  alone, so the listing cannot authorize deletion of an arbitrary plugin.
 - `GET /themes`: authenticated eligible inventory, monotonic process revision
   plus boot identity, package/variant IDs, base, version, content digest and
   normalized read URL. Disabled/invalid packs are not selectable. Management
@@ -203,8 +213,8 @@ capability approval, route/bundle loading or workspace attachment. Apply the
 same explicit no-runtime branch in Enable, Disable, Uninstall, startup/bootScan,
 Sync, update/autoupdate and cleanup paths. Generic install routes must detect a
 theme profile and use the same strict validation; they cannot route it to runtime.
-The new review surface owns human preview, but CLI/admin direct installation
-still gets full validation and cannot bypass digest/source checks supplied to it.
+Manual file import owns the human preview. Direct marketplace installation
+and CLI/admin installation retain full validation and supplied source checks.
 
 Use current lifecycle locks and atomic record/version publication. Validate every
 variant and build a complete immutable candidate snapshot before changing the
@@ -249,22 +259,56 @@ generic. Do not add production marketplace entries or create external repositori
 
 ## UI and mobile contract
 
-Settings > Plugins gains a Themes destination using existing marketplace list/
-detail components; Appearance links to it. All users can browse/select installed
-themes; import/install/manage controls require existing instance-admin authority.
-Use explicit empty/error/incompatible/disabled states and a read-only explanation
-for non-admins. Install is a named immediate command; applying a theme remains
-an Appearance draft requiring Save.
+### Marketplace cards
 
-Nearest shipped exemplars are `canvas-marketplace.tsx` (focused list-to-detail),
-its dedicated review flow, and `plugins-settings.tsx` permission handling. Desktop
-uses a bounded review dialog with a scrollable report and fixed Cancel/Install.
-Phone uses a full-height review surface because metadata/report/samples are dense,
-with a fixed header/back, one internal scroll body and safe-area-clear actions.
-List-to-detail remains one focal view; do not stack a compressed marketplace and
-detail side by side. Use existing responsive primitives and localized text, 28px
-fine-pointer desktop controls, >=44px phone/coarse-pointer targets, keyboard focus
-and return, viewport containment, and zero document horizontal overflow.
+`ThemeMarketplace` uses `useMarketplace({kind: "theme", ...})` and only
+`catalog.themes`. Reuse Browse's toolbar controls, results grid, degraded
+source feedback and `MarketplaceEntryRow`. Keep the same tile, name/version,
+description, attribution, optional source badge, preview and repository link.
+Keep the license in the metadata line. Use theme-specific result counts and
+empty states. Keep file import in the toolbar and source management in Browse.
+The Themes action replaces the normal plugin action in the same position.
+Do not expose an extra button, disabled Installed badge or selectable card body.
+Non-admins can browse and see installation state without mutation controls.
+
+On desktop, use Browse's two-column grid and compact controls. Below `md`
+use one column in the settings scroller. Keep the action beside the identity
+where space permits and wrap long metadata or controls before they overflow.
+Use 28px ordinary desktop controls, at least 44px phone/coarse hit areas and
+safe-area clearance. Preserve keyboard focus on the same listing after a
+change. Announce progress through localized status and errors through an
+alert. Manual `ThemeImportDialog` retains its bounded desktop dialog and
+full-height phone review with one scrolling body and reachable footer.
+
+### Direct theme actions
+
+For an available entry, the admin's Install command shares the verified
+theme path used by `installMarketplaceRelease`. Pass the selected URL, ID,
+version and SHA-256 to `prepareThemeURL`, then immediately call
+`commitThemeReview` with that response's ID and the create-only flag. Keep the existing update
+kind checks. Never route themes through the executable plugin URL installer.
+No marketplace step opens `ThemeImportDialog`, navigates or writes a choice.
+
+For `installed` and `update_available`, compare the listing with the installed
+theme record in `usePlugins`. Offer Remove for the matching installed version,
+including disabled themes. Show update availability as metadata. Updates
+remain in Installed. On a missing or inconsistent record, refresh state before
+offering a mutation. Send the installed version and installation ID to the
+theme-only delete route, even when a newer catalog version is available.
+
+Own pending actions by package ID in the settings action hook. Suppress repeat
+activation through settlement, including after filtering. On acknowledgment
+update the plugin store. Advance the catalog revision after each write
+attempt. Refresh the current query, plugin records, update information
+and theme inventory for Appearance. Retain the query
+and let the existing inventory events and resolver handle other clients and
+saved-choice fallback. Never infer eligibility solely from the marketplace.
+On failure or an uncertain response, reconcile the record and inventory before
+retry. In particular, removal can persist a disabled record before file cleanup
+fails. Keep the last known inventory on read failure and expose retry without
+replaying a write. Gate writes on the completed catalog revision, registry
+and inventory reads. Keep the existing card and focused button mounted
+when a read fails. No change to browser preference storage is needed.
 
 ## Requirement mapping and verification
 
@@ -294,3 +338,4 @@ apply one, update/remove/disable it, and recover without losing edits.
 ## Implementation plan
 
 - [Extensible theme support](../../../plans/application-themes/plan.md)
+- [Theme marketplace actions](../../../plans/theme-marketplace-actions/plan.md)

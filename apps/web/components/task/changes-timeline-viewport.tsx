@@ -15,9 +15,10 @@ import { measureFileTreeElement } from "./file-tree-measurement";
 import {
   captureChangesTimelineAnchor,
   observeChangesTimelinePresentationChanges,
+  observeChangesTimelineScrollOffset,
+  recordChangesTimelineAnchor,
   refreshChangesTimelineMeasurements,
-  resolveChangesTimelineAnchor,
-  scrollTopForChangesTimelineAnchor,
+  restoreChangesTimelineAnchor,
   type ChangesTimelineAnchor,
 } from "./changes-timeline-measurement";
 import {
@@ -74,20 +75,26 @@ export function ChangesTimelineViewport<Row extends ChangesTimelineRowIdentity>(
 }: ChangesTimelineViewportProps<Row>) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const focusState = useTimelineViewportFocusState<Row>(rows, contextKey, focusRequest);
-  const { focusedRowKey } = focusState;
+  const { focusedRowKey, restoredOffsetRef } = focusState;
   const indexByKey = useMemo(() => new Map(rows.map((row, index) => [row.key, index])), [rows]);
   const getRowGroups = useCallback(
     (row: Row) => resolveRowGroups(row, getGroups, getGroup, getNestedGroup),
     [getGroup, getGroups, getNestedGroup],
   );
+  const stickyRows = useMemo(
+    () => rows.flatMap((row, index) => ("sticky" in row && row.sticky ? [index] : [])),
+    [rows],
+  );
   const rangeExtractor = useCallback(
     (range: Range) => {
       const visible = defaultRangeExtractor(range);
       const retainedIndex = focusedRowKey === null ? undefined : indexByKey.get(focusedRowKey);
+      const header = stickyRows.findLast((index) => index <= range.startIndex);
+      if (header !== undefined && header < visible[0]) visible.unshift(header);
       if (retainedIndex === undefined || visible.includes(retainedIndex)) return visible;
-      return [...new Set([...visible, retainedIndex])].sort((left, right) => left - right);
+      return [...visible, retainedIndex].sort((left, right) => left - right);
     },
-    [focusedRowKey, indexByKey],
+    [focusedRowKey, indexByKey, stickyRows],
   );
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length,
@@ -96,6 +103,8 @@ export function ChangesTimelineViewport<Row extends ChangesTimelineRowIdentity>(
     getItemKey: (index) => rows[index]?.key ?? index,
     initialRect: { width: 800, height: 600 },
     measureElement: measureFileTreeElement,
+    observeElementOffset: (instance, onOffset) =>
+      observeChangesTimelineScrollOffset(instance, onOffset, restoredOffsetRef),
     overscan: 5,
     scrollMargin,
     rangeExtractor,
@@ -159,6 +168,7 @@ type ViewportFocusState<Row extends ChangesTimelineRowIdentity> = {
   setFocusedRowKey: React.Dispatch<React.SetStateAction<string | null>>;
   pendingFocusKey: string | null;
   setPendingFocusKey: React.Dispatch<React.SetStateAction<string | null>>;
+  restoredOffsetRef: React.MutableRefObject<number | null>;
   lastFocusedGroupKeysRef: React.MutableRefObject<string[]>;
   pendingPresentationAnchorRef: React.MutableRefObject<ChangesTimelineAnchor | null>;
 };
@@ -183,6 +193,7 @@ function useTimelineViewportFocusState<Row extends ChangesTimelineRowIdentity>(
     setFocusedRowKey,
     pendingFocusKey,
     setPendingFocusKey,
+    restoredOffsetRef: useRef<number | null>(null),
   };
 }
 
@@ -274,7 +285,11 @@ function useTimelineViewportLifecycle<Row extends ChangesTimelineRowIdentity>({
       state,
     });
     focusPendingRow(viewportRef, state);
-    recordTimelineAnchor(rows, scrollElement, virtualizer, state);
+    state.anchorRef.current = recordChangesTimelineAnchor(
+      rows,
+      virtualizer,
+      state.restoredOffsetRef.current,
+    );
   });
 }
 
@@ -308,6 +323,7 @@ function resetTimelineContext<Row extends ChangesTimelineRowIdentity>({
   state.pendingPresentationAnchorRef.current = null;
   state.anchorRef.current = null;
   if (scrollElement) scrollElement.scrollTop = 0;
+  state.restoredOffsetRef.current = scrollElement ? 0 : null;
   virtualizer.scrollToOffset(0);
   return true;
 }
@@ -320,11 +336,7 @@ function restoreTimelineAnchor<Row extends ChangesTimelineRowIdentity>(
 ) {
   const anchor = state.anchorRef.current;
   if (state.previousRowsRef.current === rows || !anchor) return;
-  const target = resolveChangesTimelineAnchor(rows, anchor, indexByKey);
-  const offset = target ? virtualizer.getOffsetForIndex(target.index, "start")?.[0] : undefined;
-  if (target && offset !== undefined) {
-    virtualizer.scrollToOffset(scrollTopForChangesTimelineAnchor(offset, anchor.viewportOffset));
-  }
+  restoreChangesTimelineAnchor(rows, anchor, indexByKey, virtualizer, state.restoredOffsetRef);
 }
 
 function restorePresentationAnchor<Row extends ChangesTimelineRowIdentity>(
@@ -336,11 +348,7 @@ function restorePresentationAnchor<Row extends ChangesTimelineRowIdentity>(
   const anchor = state.pendingPresentationAnchorRef.current;
   if (!anchor) return;
   state.pendingPresentationAnchorRef.current = null;
-  const target = resolveChangesTimelineAnchor(rows, anchor, indexByKey);
-  const offset = target ? virtualizer.getOffsetForIndex(target.index, "start")?.[0] : undefined;
-  if (target && offset !== undefined) {
-    virtualizer.scrollToOffset(scrollTopForChangesTimelineAnchor(offset, anchor.viewportOffset));
-  }
+  restoreChangesTimelineAnchor(rows, anchor, indexByKey, virtualizer, state.restoredOffsetRef);
 }
 
 function scheduleRequestedFocus<Row extends ChangesTimelineRowIdentity>(
@@ -409,20 +417,6 @@ function focusPendingRow<Row extends ChangesTimelineRowIdentity>(
   if (!focusTarget) return;
   focusTarget.focus({ preventScroll: true });
   state.setPendingFocusKey(null);
-}
-
-function recordTimelineAnchor<Row extends ChangesTimelineRowIdentity>(
-  rows: Row[],
-  scrollElement: HTMLDivElement | null,
-  virtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, HTMLDivElement>>,
-  state: ViewportFocusState<Row>,
-) {
-  if (!scrollElement) return;
-  state.anchorRef.current = captureChangesTimelineAnchor(
-    rows,
-    virtualizer.getVirtualItems(),
-    scrollElement.scrollTop,
-  );
 }
 
 function useTimelineViewportHandlers<Row extends ChangesTimelineRowIdentity>({
@@ -541,6 +535,7 @@ function VisibleTimelineNode<Row extends ChangesTimelineRowIdentity>({
     const paddingInlineStartPx =
       "paddingInlineStartPx" in row ? row.paddingInlineStartPx : undefined;
     const paddingBlockEndPx = "paddingBlockEndPx" in row ? row.paddingBlockEndPx : undefined;
+    const sticky = "sticky" in row && row.sticky;
     const rowPadding = {
       ...(typeof paddingInlineStartPx === "number"
         ? { paddingInlineStart: paddingInlineStartPx }
@@ -555,9 +550,9 @@ function VisibleTimelineNode<Row extends ChangesTimelineRowIdentity>({
         data-changes-timeline-row
         data-changes-row-key={row.key}
         tabIndex={-1}
-        className="absolute left-0 top-0 w-full"
+        className={sticky ? "sticky top-0 z-20 w-full" : "absolute left-0 top-0 w-full"}
         style={{
-          transform: `translateY(${node.item.start - parentStart}px)`,
+          transform: sticky ? undefined : `translateY(${node.item.start - parentStart}px)`,
           ...rowPadding,
         }}
       >

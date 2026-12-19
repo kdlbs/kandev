@@ -119,7 +119,11 @@ function buildSidebarTaskItems(params: {
   return allTasks.map((task) => buildSidebarItem(task, context));
 }
 
-export function useSidebarData(workspaceId: string | null, activeTaskOnly = false) {
+export function useSidebarData(
+  workspaceId: string | null,
+  activeTaskOnly = false,
+  subject?: AggregatedSidebarTasks["allTasks"],
+) {
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const sessionsById = useAppStore((state) => state.taskSessions.items);
@@ -137,7 +141,7 @@ export function useSidebarData(workspaceId: string | null, activeTaskOnly = fals
   }, [activeSessionId, activeTaskId, sessionsById]);
 
   const {
-    allTasks,
+    allTasks: sidebarTasks,
     pendingRemovalTaskIds,
     allSteps,
     stepsByWorkflowId,
@@ -154,6 +158,7 @@ export function useSidebarData(workspaceId: string | null, activeTaskOnly = fals
     retryWorkspaceContext,
   } = useWorkspaceSidebarTasks(workspaceId, activeTaskOnly);
 
+  const allTasks = subject ?? sidebarTasks;
   const tasksWithRepositories = useMemo(
     () =>
       buildSidebarTaskItems({

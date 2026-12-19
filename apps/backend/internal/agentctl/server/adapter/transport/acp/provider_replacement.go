@@ -1,0 +1,56 @@
+package acp
+
+import (
+	"context"
+	"errors"
+	"runtime"
+	"time"
+
+	"github.com/kandev/kandev/internal/agentctl/types"
+)
+
+const providerWorkloadPlatform = "linux"
+
+func (a *Adapter) ProviderMCPReplacementSupported() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return runtime.GOOS == providerWorkloadPlatform && a.cfg != nil && a.cfg.ProjectMCPDelivery == nil &&
+		a.agentInfo != nil && (a.capabilities.SessionCapabilities.Resume != nil || a.capabilities.LoadSession) &&
+		effectiveMcpCapabilities(a.capabilities.McpCapabilities, a.cfg).Http
+}
+
+func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {
+	a.mu.RLock()
+	id := a.sessionID
+	busy := a.closed || a.acpConn == nil || a.isLoadingSession || id == "" || len(a.pendingWakeups) > 0 ||
+		a.sessionHasUnresolvedBackgroundWorkLocked(id)
+	a.mu.RUnlock()
+	a.promptTurnMu.Lock()
+	busy = busy || a.promptTurn != nil || a.pendingPromptAdmissions > 0 || a.scheduledTurn != nil
+	a.promptTurnMu.Unlock()
+	a.asyncTurnMu.Lock()
+	busy = busy || a.asyncTurnFinalizers[id] != nil
+	a.asyncTurnMu.Unlock()
+	a.wakeup.mu.Lock()
+	busy = busy || a.wakeup.timer != nil
+	a.wakeup.mu.Unlock()
+	if busy {
+		return errors.New("provider work is active")
+	}
+	return nil
+}
+
+// LoadSession sends the complete filtered server list with the named resume
+// or load request and suppresses replay. It never creates a fresh session.
+func (a *Adapter) ResumeWithMCPConfig(ctx context.Context, id string, servers []types.McpServer) error {
+	if err := a.LoadSession(ctx, id, servers); err != nil {
+		return err
+	}
+	// A second save can arrive before the first prompt on this process.
+	a.asyncTurnMu.Lock()
+	if _, ok := a.turnStartedAt[id]; !ok {
+		a.turnStartedAt[id] = time.Now()
+	}
+	a.asyncTurnMu.Unlock()
+	return nil
+}

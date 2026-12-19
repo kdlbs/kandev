@@ -133,8 +133,8 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Work orders
 
-- [ ] [Task 01: Negotiate verified claims](task-01-verified-claims.md)
-- [ ] [Task 02: Enforce admission, linking and recovery](task-02-account-lifecycle.md)
+- [x] [Task 01: Negotiate verified claims](task-01-verified-claims.md)
+- [x] [Task 02: Enforce admission, linking and recovery](task-02-account-lifecycle.md)
 - [ ] [Task 03: Preserve independent membership sources](task-03-unit-sources.md)
 - [ ] [Task 04: Reconcile each successful login atomically](task-04-refresh.md)
 - [ ] [Task 05: Configure and inspect team access](task-05-access-ui.md)
@@ -143,7 +143,7 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Verification results
 
-Pending.
+The last complete passing order 01/#5931 and order 02/#5950 matrices used control `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. A later order 01 run executed all ten cells without skips but failed on changed default-off `usage_history_migration_state` rows; deterministic cursor seeding and disabled-startup coverage are now added but await Actions. The corrected order 02 matrix and PostgreSQL 16/18 recovery fences also await Actions. `origin/main` advanced to `89cd8549f041bd978cc6320ce5dc906a6508f480`; the merge preview is conflict-free, and standard PR CI covers the updated merge base while the SSO workflow checks the exact PR head with the approved historical pins and 4eb control. Independent review remains blocked pending updated evidence. Orders 03–07 remain pending.
 
 ## Risks
 
@@ -151,7 +151,7 @@ A denied former member can retain managed authority for the remainder of eight h
 
 ## Open questions
 
-- Before 01, confirm SDK version floor and compatibility signals against stamped and unstamped hosts.
+- Order 01 keeps the existing SDK handshake. Require explicit contract 2, native auth capability and optional RPC support irrespective of the host version string. Determine the distributable adapter’s minimum stamped host in 06 before publication.
 - Before 02, confirm single binding, independent local authority and group limits. Before 04 confirm the eight-hour deadline across all credentials. Before 07 approve or revise the proposed attended enrollment, v1 retirement and one-time browser reauthentication. Preserve current deployment until explicit activation.
 - Before 06, verify external repository ownership, SDK distribution and publication authority. Contributor participation is unconfirmed. No publication is authorized here.
 - Before rollout, prove Okta group completeness and approve any additional provider matrix, including Authentik. Do not infer support from fixture results.

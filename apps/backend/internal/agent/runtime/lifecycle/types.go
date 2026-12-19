@@ -152,6 +152,7 @@ type AgentExecution struct {
 	ContainerIP             string   // IP address of the container for agentctl communication
 	WorkspacePath           string   // Path to the workspace (worktree or repository path)
 	WorkspaceSourceRoots    []string // Canonical durable source roots permitted by agentctl file operations
+	ProjectWritableRoots    []string // Server-granted ACP roots for project context and selected repositories
 	// acpSessionID is the provider conversation this live execution owns. Launch,
 	// restart, and recovery publish it while concurrent callers look up the
 	// value, so every access goes through the accessors below.
@@ -178,19 +179,25 @@ type AgentExecution struct {
 	// adoption. It is used to reconcile the descriptor's bounded high-water
 	// mark before a live stream is attached.
 	DeliveryReplayCursor uint64
-	AgentCommand         string             // Command to start the agent subprocess
-	ContinueCommand      string             // Command for follow-up prompts (one-shot agents)
-	LaunchWrapper        launchwrapper.Spec `json:"-"`
-	OpenCodeRuntime      opencode.Runtime
-	preferACPV2          bool
-	AgentArgs            []string             // Structured argv for AgentCommand
-	ContinueArgs         []string             // Structured argv for ContinueCommand
-	RuntimeName          agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
-	Status               v1.AgentStatus
-	StartedAt            time.Time
-	FinishedAt           *time.Time
-	ExitCode             *int
-	ErrorMessage         string
+	// deliveryOwnershipMu guards the generation-zero sequence evidence that
+	// keeps a delayed or replayed unowned completion from settling a later
+	// native turn on the same delivery stream.
+	deliveryOwnershipMu     sync.Mutex
+	generationZeroSequences map[string]uint64
+	completedAsyncSequences map[string]uint64
+	AgentCommand            string             // Command to start the agent subprocess
+	ContinueCommand         string             // Command for follow-up prompts (one-shot agents)
+	LaunchWrapper           launchwrapper.Spec `json:"-"`
+	OpenCodeRuntime         opencode.Runtime
+	preferACPV2             bool
+	AgentArgs               []string             // Structured argv for AgentCommand
+	ContinueArgs            []string             // Structured argv for ContinueCommand
+	RuntimeName             agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
+	Status                  v1.AgentStatus
+	StartedAt               time.Time
+	FinishedAt              *time.Time
+	ExitCode                *int
+	ErrorMessage            string
 	// OriginalWorkspacePath is the first agent-visible CWD for this native
 	// session. It is retained separately from the current target so restore
 	// policy can classify relocation before touching native state.
@@ -402,17 +409,23 @@ type AgentExecution struct {
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
 
-	// Buffers for accumulating agent response during a prompt
-	messageBuffer  strings.Builder
-	thinkingBuffer strings.Builder
-	messageMu      sync.Mutex
-	streamMu       sync.Mutex
-	stream         *streamCoalescer
+	// Buffers for accumulating agent response during a prompt. Each buffer
+	// carries the parent tool call that owns its current segment so fallback
+	// publications cannot lose child ownership across coalescing or append boundaries.
+	messageBuffer        strings.Builder
+	messageBufferParent  string
+	thinkingBuffer       strings.Builder
+	thinkingBufferParent string
+	messageMu            sync.Mutex
+	streamMu             sync.Mutex
+	stream               *streamCoalescer
 
 	// Legacy streaming message tracking for agents that omit protocol message IDs.
 	// These are set when we create a streaming message and cleared on tool_call/complete.
-	currentMessageID  string
-	currentThinkingID string
+	currentMessageID      string
+	currentMessageParent  string
+	currentThinkingID     string
+	currentThinkingParent string
 
 	// Protocol message correlation maps source-protocol IDs to Kandev message
 	// record IDs. Assistant and thought IDs use separate namespaces so an agent
@@ -1297,7 +1310,7 @@ func (e *AgentExecution) promptTurnIDSnapshot() string {
 // dispatch ownership or a prompt is pending. Native async activity has no such
 // owner; the orchestrator captures its active turn at the readiness boundary.
 func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string {
-	if event.TurnID != "" || e == nil {
+	if event.TurnID != "" || e == nil || event.ParentToolCallID != "" {
 		return event.TurnID
 	}
 	e.promptLifecycleMu.Lock()
@@ -1798,6 +1811,15 @@ type WorkspaceFolderSpec struct {
 	WorkspaceRelativePath string
 }
 
+// ProjectWorkspaceAccess carries the durable context root and the project
+// task's isolated repository worktrees into runtime workspace admission.
+type ProjectWorkspaceAccess struct {
+	ContextPath             string
+	Tier                    string
+	PrimaryRepositoryID     string
+	RepositoryWorktreePaths []string
+}
+
 // WorkspaceRepositorySpec is the durable host-side source needed to recreate
 // a task's owned repository entry after a restart.
 type WorkspaceRepositorySpec struct {
@@ -1931,6 +1953,9 @@ type LaunchRequest struct {
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
 	resolvedWorkspaceSlots        bool
+	// launchEnvironmentRecord fingerprints the user-manageable environment
+	// this launch resolved; it is persisted after the execution registers.
+	launchEnvironmentRecord *runtimeenv.LaunchRecord
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.
@@ -2054,6 +2079,7 @@ type LaunchRequest struct {
 	Repositories           []RepoLaunchSpec
 	WorkspaceFolders       []WorkspaceFolderSpec
 	DetachedWorkspaceRoots []string
+	ProjectWorkspace       *ProjectWorkspaceAccess
 
 	// managedGoCachePath is resolved once before local preparation so setup
 	// scripts and the runtime instance cannot observe different settings.
@@ -2218,6 +2244,7 @@ type WorkspaceInfo struct {
 	DeliveryHarnessGeneration uint64
 	DeliveryStreamID          string
 	TaskID                    string
+	AgentProjectID            string
 	// OwnerUserID is the authenticated application owner used for reusable
 	// repair identity. Empty disables reuse rather than sharing implicitly.
 	OwnerUserID       string
@@ -2254,6 +2281,7 @@ type WorkspaceInfo struct {
 	WorkspaceFolders       []WorkspaceFolderSpec
 	WorkspaceRepositories  []WorkspaceRepositorySpec
 	DetachedWorkspaceRoots []string
+	ProjectWorkspace       *ProjectWorkspaceAccess
 	TaskDirName            string
 	WorkspaceID            string
 	AgentProfileID         string // Stable Office agent identity (or the execution profile for legacy sessions)

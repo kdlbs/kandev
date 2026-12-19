@@ -183,3 +183,4 @@ do not select every branch for each task.
 - System design: [Repository sets](../system-design/repository-sets.md)
 - Implementation plan: [Repository set base branches](../../../plans/repository-set-base-branches/plan.md)
 - Repair plan: [Preserve concurrent repository-set patches](../../../plans/repository-set-concurrent-patches/plan.md)
+- Repair plan: [Preserve applied set state](../../../plans/repository-set-apply-preservation/plan.md)

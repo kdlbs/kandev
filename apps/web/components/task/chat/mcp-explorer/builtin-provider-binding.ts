@@ -43,9 +43,14 @@ export function currentProviderBinding(view: BuiltinMCPSessionView | undefined) 
     parseStrictRfc3339Timestamp(binding.accepted_at) === null
   )
     return undefined;
-  if (!binding.catalog || Array.isArray(binding.catalog) || !completeCatalog(binding))
-    return undefined;
-  return binding;
+  return validProviderCatalog(binding) ? binding : undefined;
+}
+
+function validProviderCatalog(binding: BuiltinMCPProviderBinding) {
+  const { catalog, catalog_unverified: unverified } = binding;
+  if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) return false;
+  if (unverified !== undefined && typeof unverified !== "boolean") return false;
+  return unverified ? Object.keys(catalog).length === 0 : completeCatalog(binding);
 }
 
 function validProviderOwner(binding: BuiltinMCPProviderBinding, view: BuiltinMCPSessionView) {
@@ -118,6 +123,14 @@ export function providerAwareServers(
   const external = servers.filter((server) => !isKandevMcpServer(server));
   const current = binding.manifest.packages.map((id: BuiltinMCPPackage): MCPAttachmentServer => {
     const name = id === "core" ? "kandev" : `kandev-${id}`;
+    if (binding.catalog_unverified)
+      return {
+        name,
+        source: "kandev",
+        builtin_package: id,
+        status: "delivered",
+        accepted_at: binding.accepted_at,
+      };
     const tools = binding.catalog[name].map((name) => ({ name }));
     return {
       name,

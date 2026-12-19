@@ -14,13 +14,14 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 func (s *Server) handleProviderReplacement(c *gin.Context) {
 	if !c.GetBool(authenticatedControlContextKey) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "provider replacement requires authenticated control"})
+		c.JSON(http.StatusForbidden, gin.H{errKey: "provider replacement requires authenticated control"})
 		return
 	}
 	if c.Request.Method == http.MethodGet {
@@ -31,7 +32,7 @@ func (s *Server) handleProviderReplacement(c *gin.Context) {
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 65536))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&req) != nil || decoder.Decode(new(any)) != io.EOF || req.OperationID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid provider replacement request"})
+		c.JSON(http.StatusBadRequest, gin.H{errKey: "invalid provider replacement request"})
 		return
 	}
 	// Abandon and retire must observe the previous action's durable outcome.
@@ -50,7 +51,7 @@ func (s *Server) handleProviderReplacement(c *gin.Context) {
 	if err != nil {
 		code, reason := providerReplacementFailure(err)
 		s.logProviderReplacementFailure(req, reason)
-		c.JSON(code, gin.H{errKey: "provider replacement cannot advance", "reason": reason})
+		c.JSON(code, gin.H{errKey: "provider replacement cannot advance", providerReasonKey: reason})
 		return
 	}
 	c.JSON(http.StatusOK, replacementReceiptStatus(receipt))
@@ -72,7 +73,7 @@ func providerReplacementFailure(err error) (int, string) {
 
 // Provider errors can contain private arguments, credentials, and server URLs.
 func (s *Server) logProviderReplacementFailure(req types.ProviderReplacementRequest, reason string) {
-	fields := append(s.diagnosticIdentityFields(), zap.String("reason", reason))
+	fields := append(s.diagnosticIdentityFields(), zap.String(providerReasonKey, reason))
 	if isCanonicalUUID(req.OperationID) {
 		fields = append(fields, zap.String("operation_id", req.OperationID))
 	}
@@ -88,12 +89,12 @@ func (s *Server) logProviderReplacementFailure(req types.ProviderReplacementRequ
 func (s *Server) handleProviderReplacementStatus(c *gin.Context) {
 	storage, err := s.procMgr.DeliveryJournal()
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "provider replacement storage is unavailable"})
+		c.JSON(http.StatusConflict, gin.H{errKey: "provider replacement storage is unavailable"})
 		return
 	}
 	receipt, err := storage.ReadProviderReplacement(c.Request.Context(), c.Query("operation_id"))
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "provider replacement status is unavailable"})
+		c.JSON(http.StatusConflict, gin.H{errKey: "provider replacement status is unavailable"})
 		return
 	}
 	if receipt.OperationID != "" {
@@ -102,20 +103,17 @@ func (s *Server) handleProviderReplacementStatus(c *gin.Context) {
 	}
 	source, err := s.procMgr.ProviderReplacementSource()
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "provider replacement source is unavailable"})
+		c.JSON(http.StatusConflict, gin.H{errKey: "provider replacement source is unavailable"})
 		return
 	}
 	status := types.ProviderReplacementStatus{Phase: "idle", Source: source}
 	if id := c.Query("operation_id"); id != "" {
-		status.Phase = "missing"
+		status.Phase = types.ProviderReplacementPhaseMissing
 		status.OperationID = id
 	}
-	if support, ok := s.procMgr.GetAdapter().(interface{ ProviderMCPReplacementSupported() bool }); ok && support.ProviderMCPReplacementSupported() {
+	if provider, ok := s.procMgr.GetAdapter().(adapter.ProviderMCPReplacer); ok && provider.ProviderMCPReplacementSupported() {
 		status.Capability = types.ProviderMCPReplacementCapability
-	}
-	if err := s.verifyProviderReplacementSource(c.Request.Context(), source); err == nil {
-		status.Ready = true
-		status.Capability = types.ProviderMCPReplacementCapability
+		status.Ready = s.verifyProviderReplacementSource(c.Request.Context(), source) == nil
 	}
 	c.JSON(http.StatusOK, status)
 }
@@ -170,7 +168,7 @@ func replacementReceiptSource(r journal.ProviderReplacementReceipt) types.Provid
 }
 
 func replacementReceiptStatus(r journal.ProviderReplacementReceipt) types.ProviderReplacementStatus {
-	status := types.ProviderReplacementStatus{OperationID: r.OperationID, Phase: string(r.Phase), Version: r.Version, Source: replacementReceiptSource(r), FailureCode: r.FailureCode, SourceTerminated: r.SourceTerminated, NativeResumeConfirmed: r.NativeResumeConfirmed, Catalog: r.Catalog}
+	status := types.ProviderReplacementStatus{OperationID: r.OperationID, Phase: string(r.Phase), Version: r.Version, Source: replacementReceiptSource(r), FailureCode: r.FailureCode, SourceTerminated: r.SourceTerminated, NativeResumeConfirmed: r.NativeResumeConfirmed, Catalog: r.Catalog, CatalogUnverified: r.CatalogUnverified}
 	if r.TargetScope.BindingID != "" {
 		scope := r.TargetScope
 		status.Scope = &scope

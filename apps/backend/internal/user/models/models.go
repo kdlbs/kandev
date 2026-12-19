@@ -196,6 +196,7 @@ type UserSettings struct {
 	SidebarTaskColorAutomation        SidebarTaskColorAutomation        `json:"sidebar_task_color_automation"`
 	SidebarTaskColors                 map[string]*string                `json:"sidebar_task_colors"`
 	TaskCreateLastUsed                TaskCreateLastUsed                `json:"task_create_last_used"`
+	QuickChatLastUsedByWorkspace      map[string]QuickChatLastUsed      `json:"quick_chat_last_used_by_workspace"`
 	JiraSavedViews                    json.RawMessage                   `json:"jira_saved_views"`
 	JiraDefaultViewID                 string                            `json:"jira_default_view_id"`
 	JiraTaskPresets                   json.RawMessage                   `json:"jira_task_presets"`
@@ -224,6 +225,7 @@ type UserSettings struct {
 	QuickChatTabOrderByWorkspace      map[string][]string               `json:"quick_chat_tab_order_by_workspace"`
 	KanbanHiddenStepIDs               map[string][]string               `json:"kanban_hidden_step_ids"`
 	WorkflowIDsWithAutoHideEmptySteps []string                          `json:"workflow_ids_with_auto_hide_empty_steps"`
+	RepositoryPickerSort              string                            `json:"repository_picker_sort"`
 	KanbanSort                        string                            `json:"kanban_sort"`
 	KanbanPriorityFilterTokens        []string                          `json:"kanban_priority_filter_tokens"`
 	Revision                          int64                             `json:"revision"`
@@ -335,6 +337,13 @@ type TaskCreateLastUsed struct {
 	WorkspaceSourcesByWorkspace map[string][]TaskCreateLastUsedSource `json:"workspace_sources_by_workspace,omitempty"`
 }
 
+type QuickChatLastUsed struct {
+	AgentProfileID    string                     `json:"agent_profile_id"`
+	ExecutorID        string                     `json:"executor_id"`
+	ExecutorProfileID string                     `json:"executor_profile_id"`
+	WorkspaceSources  []TaskCreateLastUsedSource `json:"workspace_sources"`
+}
+
 // TaskCreateLastUsedSource is the durable, workspace-scoped source descriptor
 // used to restore the ordered contents of a new task draft.
 type TaskCreateLastUsedSource struct {
@@ -407,4 +416,30 @@ type AgentProfileRecentUse struct {
 	ProfileIDs []string                     `json:"profile_ids"`
 	Revision   int64                        `json:"revision"`
 	UpdatedAt  time.Time                    `json:"updated_at"`
+}
+
+const (
+	RepositoryRecentUseMaxRepositories = 25
+	RepositoryRecentUseMaxIDBytes      = 255
+)
+
+// RepositoryRecentUse is the bounded move-to-front history for one user and
+// workspace.
+type RepositoryRecentUse struct {
+	UserID        string    `json:"user_id"`
+	WorkspaceID   string    `json:"workspace_id"`
+	RepositoryIDs []string  `json:"repository_ids"`
+	Revision      int64     `json:"revision"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+const RepositoryPickerSortDefault = "recent"
+
+func NormalizeRepositoryPickerSort(value string) string {
+	switch value {
+	case "frequent", "alphabetical":
+		return value
+	default:
+		return RepositoryPickerSortDefault
+	}
 }

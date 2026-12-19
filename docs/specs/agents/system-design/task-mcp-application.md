@@ -12,30 +12,12 @@ owners:
 
 # Task MCP application design
 
-## Evidence and decision
+## Decision
 
-The user reported revision 3 with Configuration enabled on 2026-11-13.
-Session `668f7b96-5a3f-413a-9a81-0cb21d1fac0c` retained revision 0, accepted at 15:26:31 UTC.
-Its packages were Core, Diagnostics, Rich output, and Walkthroughs. Configuration appeared later.
-The user supplied this report. This investigation did not inspect that runtime or establish what caused the later availability.
-The separate originating task is `3ca9fad4-bd5b-4eda-ba73-47c918cf1b55`.
-
-Verified source behavior:
-
-- `lifecycle.prepareBuiltinWorkspaceExecution` verifies an existing binding instead of replacing it.
-- `orchestrator.ReadBuiltinSessionMCP` reports desired state separately from accepted execution evidence.
-- `BuiltinPolicyService.UpdateTask` authorizes a human and saves preferences with task and policy revision checks.
-- `BuiltinPendingPackages` renders `settings:builtinMcp.pending`. Current copy promises the next normal process start.
-- `runtime.Runtime.SuspendIdle` retains conversation inventory and has activity and prompt generation checks.
-  It can delete the standalone helper and stop its terminal or preview resources. It is not the replacement path for this feature.
-
-The observed delay is consistent with the current contract. A message, reconnect, or backend adoption does not change that contract.
-The proposed change creates a deliberate replacement boundary. It never edits a retained binding in place.
-Immediate cancellation risks work loss. Hot mutation cannot invalidate every provider's catalog.
-A next-start-only approach preserves safety but leaves idle users waiting indefinitely.
-The revised design restarts only the provider process inside the retained workspace runtime.
-The [provider lifetime decision](../../../decisions/2026-11-15-provider-refresh-workspace-lifetime.md) records this boundary and its alternatives.
-This design replaces the prior proposal to wait for an empty helper and then delete it. Open workspace resources must not block application.
+The original report showed revision 3 saved with Configuration enabled while the live session retained revision 0.
+A retained execution keeps its accepted tool set across messages. Human task saves trigger provider replacement at a safe boundary.
+The [provider lifetime decision](../../../decisions/2026-11-15-provider-refresh-workspace-lifetime.md) preserves independent workspace resources.
+The [initial plan](../../../plans/task-mcp-application/plan.md) records the first delivery. The [provider plan](../../../plans/task-mcp-providers/plan.md) extends coverage.
 
 ## Contract mapping
 
@@ -47,7 +29,7 @@ This design replaces the prior proposal to wait for an empty helper and then del
 
 The [existing package design](builtin-mcp-management.md), [profile continuity](mcp-profile-continuity.md),
 and [resume identity](agent-resume-runtime-recovery.md) remain dependencies.
-This draft changes automatic application timing only for human task preference saves.
+Only human task preference saves trigger automatic application.
 
 ## Saved intent and persistence
 
@@ -174,7 +156,7 @@ After start, a newer save becomes a separate pending target. It cannot rewrite t
 Keep provider mutation and user-prompt admission closed until backend acceptance commits.
 A changed target before acceptance supersedes that candidate and converges to the latest saved target without dispatching a user turn.
 A duplicate activate returns the recorded result and never launches again.
-After matching catalog/native identity evidence, recheck human access and current policy. Commit SQL acceptance with target revision and row-version checks.
+After matching native identity and configuration evidence, recheck human access and current policy. Commit SQL acceptance with target revision and row-version checks.
 `accept` opens provider admission only for that committed current binding and exact operation/generation.
 The coordinator reconciles a lost accept response idempotently. Until both sides agree, input remains queued.
 A newer save that wins before SQL acceptance keeps the candidate unaccepted and mutation admission closed.
@@ -235,17 +217,10 @@ Provider replacement emits maintenance status only, never task completion or wor
 A queue item received during refresh keeps its original identity and becomes dispatchable only after successor acceptance.
 No save, resume, catalog query, or recovery action inserts a synthetic user turn.
 
-## Provider experiment (2026-11-15)
+## Native evidence
 
-A disposable native probe tested installed Codex 0.162.1 and managed Codex 0.166.0.
-Each probe created one read-only initial turn, closed the provider process, and resumed the same thread in a replacement process.
-The replacement used a different sentinel MCP tool. Its provider catalog contained the new name and omitted the old name.
-Both responses retained one total turn after resume. The probes archived their completed disposable threads.
-This proves a native-provider mechanism, not Kandev orchestration, helper resource preservation, or adapter conformance.
-The scripts are temporary files under `/tmp/kandev-mcp-tools`. They are not permanent test coverage.
-The managed probe used an isolated npm cache after the shared cache returned ENOENT.
-An early probe with an empty conversation could not resume because no initial turn established durable history.
-A second early probe exposed buffered-output handling in the probe itself. The successful probe used a reader queue.
+A provider may require a completed turn before it persists a resumable conversation. Never create that turn for a settings change.
+The native conformance test below uses a completed conversation and counts model calls during replacement.
 
 ## Input ownership and cancellation
 
@@ -265,28 +240,54 @@ Test save-request cancellation before commit and after commit separately.
 
 ## Provider admission and catalog compatibility
 
-Existing `SupportsSessionResume` or `NativeSessionResume` flags are necessary evidence, not proof of this operation.
-Add an explicit adapter capability for idle native resume with fresh MCP attachment and observable catalog completion.
-Enable it only after provider-specific conformance tests pass. Unknown adapter versions remain unsupported.
+Resolve each session's provider and transport independently. Recheck support after initialization.
+Linux coverage includes Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
+ACP must accept the named restore request with all selected HTTP servers.
+Exclude project-only attachments and agents with disabled recovery.
 
-| Provider path | Current repository evidence | Required application proof | Fallback |
-| --- | --- | --- | --- |
-| Claude ACP | Native resume declaration and session resume flag | Exact conversation retained, fresh deferred tool discovery, no turn | Pending unsupported |
-| Codex app-server 0.166.0, 0.169.0, 0.172.0, Linux | Permanent native helper conformance passes | Same thread, fresh catalog, no turn, surviving workspace connections | Automatic application |
-| Codex ACP and other app-server versions | Resume declarations only | Each transport/version requires independent conformance | Pending unsupported |
-| Pi ACP | Native resume and prepared project delivery | Rewrite owned project attachment and observe its catalog after resume | Pending unsupported |
-| OpenCode / Cursor ACP | Resume declarations | Exact identity and authoritative new attachment for each adapter | Pending unsupported |
-| Gemini, custom TUI, plugins, legacy helpers | Generic resume or unknown semantics | No support inferred from a CLI resume flag | Next authorized start |
+### Eligibility before retirement
 
-The app-server row has native conformance evidence. The other rows remain unsupported. Remote executor launch and outage behavior are not claimed as browser coverage. The provider operation stays inside a compatible retained helper.
-All executor types must preserve the same invariants. An executor without a retained-runtime provider replacement capability remains pending unsupported.
+Use `adapter.ProviderMCPReplacer` and `TurnStartRecorder` at status, preparation and activation.
+Readiness cannot override missing support. Require native restore and private configuration delivery.
+Otherwise defer to the next normal start. Recheck busy sessions when work settles. Never retry a failed replacement automatically.
+
+Verify a durable native session ID, history, work ownership, permissions and settled delivery before retirement.
+A process ID, an idle label or a CLI resume flag cannot establish these facts.
+For ACP, start the activity window when a session attaches to the new process. Check provider work, unfinished turns,
+the helper journal and the host workload scan before allowing another replacement. Unknown activity keeps the target pending.
+
+### Transport integration
+
+- Codex app-server keeps its native thread, catalog and Code Mode checks. Prove additional versions with the same fixture.
+- ACP v1 uses `LoadSession` with the exact ID, working directory and replacement servers. Prefer negotiated session/resume.
+  Allow session/load replay only on a verified path, including the existing method-missing fallback. Suppress replay effects.
+  A timeout or ambiguous error cannot authorize another resume. Never use session/new or the latest conversation.
+- ACP v2 uses `ResumeSession` with the stored ID. Wait for replay to finish. Verify native identity and turn ownership independently.
+  Neither assigning the requested ID locally nor replaying unrelated history proves continuity.
+- Rebuild project or launch attachments for the new scope before the child reads them. Use existing ownership checks.
+  Preserve user entries, sibling sessions and third-party servers. Refuse shared or ambiguous writes before retirement.
+  Keep secrets in provider-private channels. Clean up only the candidate's owned changes on failure.
+- Evaluate custom, plugin and terminal providers by the same evidence. A plain terminal without MCP has no target.
+  Unsupported runtimes retain the saved selection for an authorized normal start. Never send keystrokes to simulate recovery.
+
+### Catalog evidence
+
+Use an authoritative provider inventory or a bridge observation of the complete tool set that the provider installed.
+Bind it to the native ID and current generation. Require a completion signal for deferred discovery.
+An MCP connection, a project file, a successful server response or an echoed request alone cannot establish that the agent installed tools.
+An adapter without a catalog reader must acknowledge the complete configuration through a successful named session request.
+Record catalog_unverified on the receipt. Write JSON null only for this explicit result in the accepted SQL snapshot.
+Expose an empty catalog with the flag to the client. Never import tools or green status from the old process.
+Connections shows Delivered. The composer reports the restart and explains that installed tools are unverified.
+When a reader exists, errors, incomplete results and mismatches never qualify for this path.
+Prove additions and removals against a real provider with an isolated home and controlled model endpoint.
+A mock proves protocol behavior only. The coverage test compares every registered provider to an explicit test case or documented blocker.
 
 ## Acceptance and stale observations
 
 Acceptance requires matching task/session, retained execution, helper incarnation, attempt, process/harness generations, binding ID, selection, and binding acknowledgement.
 The acceptance pointer updates only when the latest saved effective selection still matches the attempt.
-Also require the provider to resume the expected conversation and confirm a fresh attachment catalog for each selected package.
-Use adapter-specific catalog evidence. A successful helper `tools/list` alone cannot prove the model's catalog changed.
+Require native resume and a fresh catalog when the adapter supports one. Otherwise require explicit configuration acceptance.
 Partial or truncated observations leave the attempt verifying until a bounded timeout, then failed.
 A failed candidate remains unable to dispatch provider effects. Cleanup targets only its provider group and scope.
 Removed packages must be absent from attachment and registered routes. Old provider-scope credentials must no longer dispatch. Backend control credentials remain valid for workspace services.
@@ -312,6 +313,12 @@ After retirement failure, preserve workspace services, conversation, and queue. 
 An ambiguous stop blocks launch until the coordinator establishes liveness. An ambiguous start adopts only its matching persisted replacement identity.
 Otherwise fail closed. Never allocate a second process to resolve uncertainty.
 
+After helper loss, distinguish a new authorized launch from adoption of an existing owner.
+Normal Resume retains the SQL stream and harness generation. A different execution may use them only after a completed update,
+with no active receipt, matching incarnation, task, session, workspace and surface, and a fresh unscoped profile.
+Never copy the retired scope. Keep the newer-owner checks for explicit context changes.
+Live adoption and uncertain submissions still use durable delivery recovery. Test successful resume and rejection of stale owners.
+
 Backend startup reconciles nonterminal records against runtime inventory and durable delivery state.
 It resumes a known stage or records failure. It does not reset attempt counters or repeat a confirmed stop/start.
 Reuse the persisted verification deadline. Restarting the backend does not extend it.
@@ -334,8 +341,8 @@ on unsupported agents. Announce status politely without moving focus.
 Keep the same session evidence available after the explorer closes. Show a compact
 action above the editor and a marker on the MCP button (More on phones). The action
 opens Connections. Distinguish saving, waiting, preparation, restart with queued
-messages, and catalog checks. Show verified success for three seconds only after
-a change. Keep failures visible with authorized Retry and warn on inactive session
+messages, and catalog checks. Show the result for three seconds only after
+a change. Use a neutral information icon for unverified tools. Keep failures visible with authorized Retry and warn on inactive session
 tabs. Do not write progress to chat or disable the editor. Stop background polling
 at terminal results and when a new start or human action is required.
 
@@ -366,6 +373,8 @@ Explicit Retry resolves the latest saved task choices under current workspace po
 
 ### Permanent native conformance result
 
-`TestProviderReplacementManagedCodexConformance` uses a supported managed binary with an isolated provider home and local model fixture. It creates one completed turn. The real helper then replaces the provider, resumes the same native thread, enables Configuration, removes Diagnostics, and verifies the live catalog. Model calls remain one. The same PTY, preview URL/content, and editor subprocess connection survive. The 0.169.0 run also verifies generation URLs beneath the immutable `/i/<instance>` route prefix. The test requires `KANDEV_CODEX_MCP_CONFORMANCE_BIN`. No user account, conversation, or external model endpoint is used.
+`TestProviderReplacementManagedCodexConformance` uses an isolated home, managed binary and local model with one call.
+The same thread gains Configuration and loses Diagnostics. The PTY, preview and editor connection survive.
+The 0.169.0 case also tests the `/i/<instance>` prefix. Set `KANDEV_CODEX_MCP_CONFORMANCE_BIN` to run it.
 
 Retry records the authorized requester on the application row without changing task-preference attribution. Each application stage rechecks that requester. Equivalent saves can accept the same verified package selection under the same policy; the immutable binding retains its attempt revision as provenance. Failed preparation restores live tool admission, or returns closed admission to the prior failed operation. Read failures retain same-owner saved status and mark provider tools unavailable.

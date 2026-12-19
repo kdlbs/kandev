@@ -8,12 +8,17 @@ import (
 )
 
 const agentActionStderr = "agent.stderr"
+const agentActionListPermissions = "agent.permissions.list"
+const reasonProviderReplacementPending = "provider_replacement_pending"
+const agentActionCancel = "agent.cancel"
+const providerReasonKey = "reason"
+const agentActionBackgroundProbe = "agent.background.probe"
 
 func (s *Server) providerAdmissionMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		release, err := s.procMgr.BeginProviderOperation("")
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusConflict, gin.H{errKey: "provider replacement is in progress", "reason": "provider_replacement_pending"})
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{errKey: "provider replacement is in progress", providerReasonKey: reasonProviderReplacementPending})
 			return
 		}
 		defer release()
@@ -23,7 +28,7 @@ func (s *Server) providerAdmissionMiddleware() gin.HandlerFunc {
 
 func providerActionNeedsAdmission(action string) bool {
 	switch action {
-	case agentActionStderr, "agent.permissions.list", "agent.permissions.cancel", "agent.cancel", "agent.background.probe", "agent.auth.status":
+	case agentActionStderr, agentActionListPermissions, "agent.permissions.cancel", agentActionCancel, agentActionBackgroundProbe, "agent.auth.status":
 		return false
 	default:
 		return true
@@ -31,6 +36,6 @@ func providerActionNeedsAdmission(action string) bool {
 }
 
 func (s *Server) providerAdmissionError(msg *ws.Message) *ws.Message {
-	response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "provider replacement is in progress", map[string]any{"reason": "provider_replacement_pending"})
+	response, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, "provider replacement is in progress", map[string]any{providerReasonKey: reasonProviderReplacementPending})
 	return response
 }

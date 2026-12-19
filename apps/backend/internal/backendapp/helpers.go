@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -85,6 +86,7 @@ import (
 	"github.com/kandev/kandev/internal/plugins"
 	pluginstore "github.com/kandev/kandev/internal/plugins/store"
 	"github.com/kandev/kandev/internal/profiles"
+	agentprojects "github.com/kandev/kandev/internal/projects"
 	promptcontroller "github.com/kandev/kandev/internal/prompts/controller"
 	prompthandlers "github.com/kandev/kandev/internal/prompts/handlers"
 	"github.com/kandev/kandev/internal/promptsync"
@@ -1870,11 +1872,9 @@ func registerWorkspaceAndWorkflowRoutes(p routeParams) {
 	taskhandlers.RegisterWorkspaceRunningTaskCountRoutes(
 		p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
 	)
-	if p.features.IntegratedControl {
-		taskhandlers.RegisterWorkspaceOverviewRoutes(
-			p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
-		)
-	}
+	taskhandlers.RegisterWorkspaceOverviewRoutes(
+		p.router, p.taskSvc, p.log, workspaceOverviewBrowserOnly(p.authSvc),
+	)
 	if p.features.WorkspaceCollaboration {
 		taskhandlers.RegisterWorkspaceCollaborationRoutes(p.router, p.gateway.Dispatcher, p.taskSvc)
 	}
@@ -1900,7 +1900,9 @@ func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, hando
 	}
 	if p.services != nil && p.services.User != nil {
 		taskH.SetTaskCreateLastUsedRecorder(p.services.User)
+		taskH.SetQuickChatLastUsedRecorder(p.services.User)
 		taskH.SetAgentProfileRecentUseRecorder(p.services.User)
+		taskH.SetRepositoryRecentUseRecorder(p.services.User)
 		taskH.SetSidebarTaskSettingsReader(p.services.User)
 	}
 	if handoffSvc != nil {
@@ -1938,6 +1940,78 @@ func registerTaskRoutes(
 	handoffSvc *taskservice.HandoffService,
 	clarificationResolvers ...*clarification.Resolver,
 ) *taskhandlers.TaskHandlers {
+	projectService := agentprojects.NewService(
+		agentprojects.NewStore(p.taskRepo.DBX()), p.taskSvc, p.agentSettingsRepo, p.features.AgentProjects,
+	)
+	projectService.SetProjectWorkspaceProfileSupportChecker(func(ctx context.Context, agentID string) bool {
+		return projectWorkspaceAgentSupported(ctx, agentID, p.agentSettingsRepo, p.agentRegistry)
+	})
+	if p.services != nil {
+		projectService.SetWorkerChangeRequestReader(newTaskChangeRequestReader(
+			p.taskSvc, p.services.GitHub, p.services.GitLab,
+		))
+	}
+	if p.orchestratorSvc != nil {
+		projectService.SetWorkerStarter(agentProjectWorkerLauncher{service: p.orchestratorSvc})
+	}
+	if p.services != nil {
+		p.services.AgentProjects = projectService
+	}
+	projectService.SetContextStore(agentprojects.NewContextStore(filepath.Join(p.homeDir, "agent-projects")))
+	if handoffSvc != nil {
+		projectService.SetTaskLifecycleCoordinator(projectWorkerArchiveAdapter{
+			handoff: handoffSvc, tasks: p.taskSvc, orchestrator: p.orchestratorSvc,
+		})
+	}
+	p.taskSvc.SetAgentProjectContextPathResolver(projectService.ContextPath)
+	p.taskSvc.SetAgentProjectPrimaryRepositoryIDResolver(projectService.PrimaryRepositoryID)
+	if p.orchestratorSvc != nil {
+		p.orchestratorSvc.SetAgentProjectsEnabled(p.features.AgentProjects)
+		p.orchestratorSvc.SetAgentProjectLaunchResolver(projectService.ResolveTaskLaunch)
+		p.orchestratorSvc.SetAgentProjectContextPathResolver(func(_ context.Context, projectID string) (string, error) {
+			return projectService.ContextPath(projectID)
+		})
+		p.orchestratorSvc.SetAgentProjectDelegationPolicyResolver(projectService.DelegationPolicyForTask)
+	}
+	projectService.SetDelegationPolicy(enforcedCopilotPolicy{})
+	projectService.SetDeliveryQueue(projectDeliveryQueueAdapter{orchestrator: p.orchestratorSvc})
+	projectService.SetWorkerMessenger(projectWorkerMessengerAdapter{tasks: p.taskSvc, orchestrator: p.orchestratorSvc})
+	projectService.SetCoordinatorModeSwitcher(projectCoordinatorModeSwitcherAdapter{tasks: p.taskSvc, orchestrator: p.orchestratorSvc})
+	projectService.SetChangeBroadcaster(func(workspaceID string, payload map[string]interface{}) {
+		if p.gateway == nil || p.gateway.Hub == nil {
+			return
+		}
+		notification, err := ws.NewNotification(ws.ActionAgentProjectChanged, payload)
+		if err != nil {
+			p.log.Warn("failed to encode agent project change notification", zap.Error(err))
+			return
+		}
+		p.gateway.Hub.BroadcastToWorkspaceOrDrop(workspaceID, notification)
+	})
+	p.taskSvc.SetProjectTurnCompletedObserver(func(ctx context.Context, sessionID, turnID string) {
+		_ = projectService.MarkWorkerReportReady(ctx, sessionID, turnID)
+	})
+	p.taskSvc.SetProjectWorkerChatAdmitter(func(ctx context.Context, workspaceID, projectID, workerTaskID string) error {
+		return projectService.AdmitOperatorWorkerInput(ctx, workspaceID, projectID, workerTaskID, "")
+	})
+	p.taskSvc.SetProjectPendingInputChecker(func(ctx context.Context, taskID string) (bool, error) {
+		if p.orchestratorSvc == nil {
+			return false, errors.New("project worker queue is unavailable")
+		}
+		return projectTaskHasPendingQueueInput(ctx, p.taskSvc, p.orchestratorSvc.GetMessageQueue(), taskID)
+	})
+	if p.orchestratorSvc != nil {
+		p.orchestratorSvc.SetProjectQueueConsumedRecorder(func(ctx context.Context, eventID, messageID string) {
+			_ = projectService.MarkProjectQueueConsumed(ctx, eventID, messageID)
+		})
+	}
+	agentprojects.RegisterRoutes(p.router, projectService)
+	if p.ctx != nil {
+		startup.AfterReady(p.ctx, func() {
+			projectService.RecoverProjectDeliveries(p.ctx)
+			projectService.RecoverProjectArchive(p.ctx)
+		})
+	}
 	if attachmentSvc := p.taskSvc.AttachmentService(); attachmentSvc != nil {
 		taskhandlers.RegisterAttachmentRoutes(p.router, attachmentSvc, p.log)
 	} else {
@@ -2284,6 +2358,11 @@ func registerSecondaryRoutes(
 			// validated external identity on its webhook response and the host
 			// mints + sets the session cookie (the plugin never sees the token).
 			p.services.Plugins.SetAuthLoginBridge(pluginSSOBridge{auth: p.authSvc})
+			p.services.Plugins.SetSSOControlGuard(p.authSvc.SSOControlAuthority)
+			p.authSvc.SetSSOV2Adapter(pluginSSOV2Adapter{plugins: p.services.Plugins})
+			p.services.Plugins.SetSSOV2BindingCheck(func(ctx context.Context, binding plugins.SSOV2Binding) bool {
+				return p.authSvc.SSOV2BindingCurrent(ctx, authBindingFromPlugin(binding))
+			})
 		}
 		conversationReaders := make([]plugins.ConversationReader, 0, 1)
 		if p.services.Task != nil {
@@ -2322,6 +2401,10 @@ func registerSecondaryRoutes(
 	registerSystemRoutes(p)
 	registerRetentionRoutes(p)
 	if p.runtimeFlagsSvc != nil {
+		if p.authSvc != nil {
+			p.runtimeFlagsSvc.SetSSOControlGuard(p.authSvc.SSOControlAuthority)
+			p.runtimeFlagsSvc.SetSSOControlTxGuard(p.authSvc.SSOControlAuthorityInTransaction)
+		}
 		runtimeflags.RegisterRoutes(p.router, p.runtimeFlagsSvc)
 	}
 
@@ -2575,7 +2658,7 @@ func registerRetentionRoutes(p routeParams) {
 		return
 	}
 	read := p.router.Group("/api/v1/system")
-	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
+	admin := read.Group("", authn.RequireAdmin())
 	retention.RegisterRoutes(read, admin, p.services.Retention.Handler)
 }
 
@@ -2792,6 +2875,9 @@ func registerMCPAndDebugRoutes(
 	)
 	mcpHandlers.SetPluginService(p.services.Plugins)
 	mcpHandlers.SetPluginToolAuthEnabled(func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
+	if p.services.AgentProjects != nil {
+		mcpHandlers.SetAgentProjectService(p.services.AgentProjects)
+	}
 	if p.features.Canvases && p.services != nil && p.services.Canvas != nil && p.services.Plugins != nil {
 		mcpHandlers.SetCanvasAuthoringService(newCanvasAuthoringService(
 			p.services.Canvas, p.services.Plugins, p.taskSvc,
@@ -2867,6 +2953,7 @@ func registerMCPAndDebugRoutes(
 	}
 	mcpHandlers.SetPromptReader(p.services.Prompts)
 	mcpHandlers.SetPromptWriter(p.services.Prompts, func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
+	mcpHandlers.SetPromptTransfer(p.services.Prompts)
 	mcpHandlers.SetTaskStopper(p.orchestratorSvc)
 	if p.orchestratorSvc != nil {
 		mcpHandlers.SetExternalSessionControl(p.orchestratorSvc)

@@ -106,10 +106,10 @@ func TestProviderReplacementSupportRequiresProvenNativeVersion(t *testing.T) {
 	a := NewAdapter(&shared.Config{}, logger.Default())
 	support, ok := any(a).(interface{ ProviderMCPReplacementSupported() bool })
 	require.True(t, ok, "support must be separate from current activity")
-	for _, version := range []string{"codex/0.162.1", "codex/0.166.0", "codex/0.167.0", "codex/0.169.0", "codex/0.169.1", ""} {
+	for _, version := range []string{"codex/0.162.1", "codex/0.166.0", "codex/0.167.0", "codex/0.169.0", "codex/0.169.1", "codex/0.172.0", "codex/0.174.0", "codex/0.174.1", ""} {
 		a.mu.Lock()
 		a.providerVersion = version
 		a.mu.Unlock()
-		require.Equal(t, (version == "codex/0.166.0" || version == "codex/0.169.0") && runtime.GOOS == "linux", support.ProviderMCPReplacementSupported())
+		require.Equal(t, (version == "codex/0.166.0" || version == "codex/0.169.0" || version == "codex/0.172.0" || version == "codex/0.174.0") && runtime.GOOS == "linux", support.ProviderMCPReplacementSupported())
 	}
 }

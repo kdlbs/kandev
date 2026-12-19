@@ -86,8 +86,8 @@ export function getCompactStaleWorkflowPRs(prInfo: TaskPRInfo) {
 export function getProjectedPRRepository(prInfo: TaskPRInfo | undefined, number: number) {
   if (!prInfo) return undefined;
   if (
-    prInfo.workflowApprovalRequired === true &&
-    (prInfo.workflowApprovalPRNumber ?? prInfo.number) === number
+    (prInfo.workflowApprovalPRNumber ?? prInfo.number) === number &&
+    prInfo.workflowApprovalRepository
   ) {
     return prInfo.workflowApprovalRepository;
   }
@@ -97,6 +97,7 @@ export function getProjectedPRRepository(prInfo: TaskPRInfo | undefined, number:
   ) {
     return prInfo.mergeConflictRepository;
   }
+  if (prInfo.ciPRNumber === number && prInfo.ciRepository) return prInfo.ciRepository;
   return undefined;
 }
 

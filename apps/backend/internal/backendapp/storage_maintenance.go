@@ -979,6 +979,19 @@ func (p goCacheCleanupProvider) CleanupExplicitWithSettings(
 	return toMap(result), err
 }
 
+func (p goCacheCleanupProvider) CleanupContinuationWithSettings(
+	ctx context.Context,
+	settings storagepkg.StorageMaintenanceSettings,
+	token string,
+) (map[string]any, bool, error) {
+	result, applied, err := p.provider.CleanupContinuationWithSettings(ctx, settings, token)
+	return toMap(result), applied, err
+}
+
+func (p goCacheCleanupProvider) ContinuationStatus() (string, uint64, bool) {
+	return p.provider.ContinuationStatus()
+}
+
 func (p namedCleanupProvider) Name() string { return p.name }
 func (p namedCleanupProvider) Cleanup(ctx context.Context) (map[string]any, error) {
 	return p.cleanup(ctx)

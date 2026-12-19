@@ -305,8 +305,28 @@ func indexedSourceLabel(block indexedDefinitionBlock) string {
 
 // selectDefinitions implements the resolution procedure: a deterministic
 // source sort, per-key identity merging, the secret veto, and tier
-// precedence over any remaining ambiguity.
+// precedence over any remaining ambiguity. It fails with the first
+// conflicting key in key order.
 func selectDefinitions(definitions []Definition) (map[string]Definition, []OverrideRecord, error) {
+	selected, records, conflicts := evaluateDefinitions(definitions)
+	if len(conflicts) > 0 {
+		return nil, nil, conflicts[0]
+	}
+	return selected, records, nil
+}
+
+// Conflicts reports every key that the resolution procedure rejects, sorted
+// by key. It reveals nothing and never fails on a single key, so callers can
+// show all conflicts before a launch.
+func Conflicts(definitions []Definition, policy ...*ProviderPolicy) []*ConflictError {
+	var providerPolicy *ProviderPolicy
+	if len(policy) > 0 {
+		providerPolicy = policy[0]
+	}
+	return SelectSources(definitions, providerPolicy).Conflicts
+}
+
+func evaluateDefinitions(definitions []Definition) (map[string]Definition, []OverrideRecord, []*ConflictError) {
 	ordered := append([]Definition(nil), definitions...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		return definitionLess(ordered[i], ordered[j])
@@ -326,15 +346,12 @@ func selectDefinitions(definitions []Definition) (map[string]Definition, []Overr
 
 	selected := make(map[string]Definition, len(keyOrder))
 	var records []OverrideRecord
-	var conflictKeys []string
-	conflicts := make(map[string]*ConflictError, len(keyOrder))
-
+	var conflicts []*ConflictError
 	for _, key := range keyOrder {
 		groups := buildIdentityGroups(buckets[key])
 		definition, record, conflictErr := resolveGroups(key, groups)
 		if conflictErr != nil {
-			conflictKeys = append(conflictKeys, key)
-			conflicts[key] = conflictErr
+			conflicts = append(conflicts, conflictErr)
 			continue
 		}
 		selected[key] = definition
@@ -343,13 +360,9 @@ func selectDefinitions(definitions []Definition) (map[string]Definition, []Overr
 		}
 	}
 
-	if len(conflictKeys) > 0 {
-		sort.Strings(conflictKeys)
-		return nil, nil, conflicts[conflictKeys[0]]
-	}
-
+	sort.Slice(conflicts, func(i, j int) bool { return conflicts[i].Key < conflicts[j].Key })
 	sort.Slice(records, func(i, j int) bool { return records[i].Key < records[j].Key })
-	return selected, records, nil
+	return selected, records, conflicts
 }
 
 // definitionLess provides a total source order so merged-identity survivorship

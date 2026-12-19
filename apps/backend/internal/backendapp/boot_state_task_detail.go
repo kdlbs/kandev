@@ -469,6 +469,7 @@ type bootSessionRuntimeProvider interface {
 	taskdto.ForegroundActivityProvider
 	taskdto.CancellationPendingProvider
 	taskdto.RuntimeStorageHealthProvider
+	taskdto.RecoverySummaryProvider
 	taskdto.ParkedProvider
 }
 
@@ -513,7 +514,7 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 			full.DefaultSessionID = destination
 			item = full
 		} else {
-			enrichBootSessionRuntime(&summaryDTO, projections)
+			enrichBootSessionRuntime(ctx, &summaryDTO, projections)
 			summaryDTO.PendingAction = bootPendingActionPtr(&session.ID, pendingActionsBySession)
 			item = summaryDTO
 		}
@@ -554,9 +555,14 @@ func (b bootStateBuilder) addTaskDetailSessionsState(
 	}
 }
 
-func enrichBootSessionRuntime(summary *taskdto.TaskSessionSummaryDTO, projections bootSessionRuntimeProvider) {
+func enrichBootSessionRuntime(
+	ctx context.Context,
+	summary *taskdto.TaskSessionSummaryDTO,
+	projections bootSessionRuntimeProvider,
+) {
 	taskdto.EnrichForegroundActivitySummary(summary, projections)
 	taskdto.EnrichCancellationPendingSummary(summary, projections)
+	taskdto.EnrichRecoverySummarySummary(ctx, summary, projections)
 	taskdto.EnrichParkedProjectionSummary(summary, projections)
 }
 
@@ -624,6 +630,7 @@ func (b bootStateBuilder) taskDetailActiveSessionDTO(ctx context.Context, sessio
 	taskdto.EnrichForegroundActivity(&fullDTO, projections)
 	taskdto.EnrichCancellationPending(&fullDTO, projections)
 	taskdto.EnrichRuntimeStorageHealth(&fullDTO, projections)
+	taskdto.EnrichRecoverySummary(ctx, &fullDTO, projections)
 	taskdto.EnrichParkedProjection(&fullDTO, projections)
 	fullDTO.PendingAction = bootPendingActionPtr(&session.ID, pending)
 	return fullDTO

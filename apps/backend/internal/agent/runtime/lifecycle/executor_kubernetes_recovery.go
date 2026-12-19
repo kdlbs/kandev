@@ -327,8 +327,9 @@ func kubernetesRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreateR
 	return &ExecutorCreateRequest{
 		workspaceSlotInventoryVersion: record.UpdatedAt,
 		InstanceID:                    record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
-		TaskEnvironmentID: getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID),
-		AuthToken:         record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
+		TaskEnvironmentID:     getMetadataString(metadata, MetadataKeyKubernetesResourceEnvironmentID),
+		DurableJournalOwnerID: getMetadataString(metadata, MetadataKeyDurableJournalOwnerID),
+		AuthToken:             record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
 		AgentAuthMode: mode, AgentAuthModeExplicit: explicit,
 		AgentProviderEnvKeys: providerKeys,
 		LLMProxy:             intent,

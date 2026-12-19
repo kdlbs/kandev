@@ -111,7 +111,6 @@ func (s *Service) installRuntimePackage(ctx context.Context, result *pkgtar.Inst
 		Manifest:    *result.Manifest,
 		Status:      StatusRegistered,
 		InstallPath: result.InstallPath,
-		Signed:      result.Signed,
 		InstalledAt: time.Now().UTC(),
 	}
 	// An in-place upgrade rebuilds the record from the new package's manifest,

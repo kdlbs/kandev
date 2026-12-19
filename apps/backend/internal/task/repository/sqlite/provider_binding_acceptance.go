@@ -47,7 +47,7 @@ func (r *Repository) CommitBuiltinProviderBinding(ctx context.Context, request m
 	}
 	metadata[p.ProviderMCPBindingMetadataKey] = request.Binding
 	metadata[p.ProviderMCPEffectsClosedMetadataKey] = true
-	metadata[p.ProviderMCPOperationMetadataKey] = map[string]any{"operation_id": app.OperationID, "stage": models.BuiltinMCPApplicationAccepting}
+	metadata[p.ProviderMCPOperationMetadataKey] = map[string]any{providerOperationIDKey: app.OperationID, providerOperationStageKey: models.BuiltinMCPApplicationAccepting}
 	delete(metadata, p.ProviderMCPRuntimeProfileMetadataKey)
 	if err := r.writeBuiltinExecutorMetadataTx(ctx, tx, app, metadata); err != nil {
 		return false, err
@@ -80,14 +80,14 @@ func (r *Repository) builtinApplicationOwnerTx(ctx context.Context, tx *sqlx.Tx,
 }
 
 func validateBuiltinProviderAcceptance(app *models.BuiltinMCPApplication, request models.BuiltinMCPAcceptance) (*p.Context, bool) {
-	if app.Stage != models.BuiltinMCPApplicationVerifying || app.OperationID != request.OperationID || app.RowVersion != request.RowVersion || !request.NativeResumeConfirmed || len(request.Catalog) == 0 {
+	if app.Stage != models.BuiltinMCPApplicationVerifying || app.OperationID != request.OperationID || app.RowVersion != request.RowVersion || !request.NativeResumeConfirmed {
 		return nil, false
 	}
 	binding, profile, err := p.ParseProviderMCPBinding(request.Binding)
 	if err != nil {
 		return nil, false
 	}
-	if !builtinProviderApplicationMatchesTarget(app, binding) || !builtinProviderCatalogComplete(profile.BuiltinPackages, request.Catalog) {
+	if !builtinProviderApplicationMatchesTarget(app, binding) || !validProviderCatalogEvidence(profile.BuiltinPackages, request) {
 		return nil, false
 	}
 
@@ -107,6 +107,14 @@ func validateBuiltinProviderAcceptance(app *models.BuiltinMCPApplication, reques
 		return nil, false
 	}
 	return profile, true
+}
+
+func validProviderCatalogEvidence(manifest *p.BuiltinManifest, request models.BuiltinMCPAcceptance) bool {
+	if request.CatalogUnverified {
+		// JSON null distinguishes acknowledged configuration from a tool listing.
+		return request.Catalog == nil
+	}
+	return len(request.Catalog) > 0 && builtinProviderCatalogComplete(manifest, request.Catalog)
 }
 
 func builtinProviderSuccessorMatches(app *models.BuiltinMCPApplication, source types.ProviderReplacementSource, target p.ProviderMCPScope, nativeID string) bool {

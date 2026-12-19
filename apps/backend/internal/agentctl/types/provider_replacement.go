@@ -51,6 +51,7 @@ type ProviderReplacementStatus struct {
 	Source                ProviderReplacementSource `json:"source"`
 	Scope                 *p.ProviderMCPScope       `json:"scope,omitempty"`
 	Catalog               map[string][]string       `json:"catalog,omitempty"`
+	CatalogUnverified     bool                      `json:"catalog_unverified,omitempty"`
 	FailureCode           string                    `json:"failure_code,omitempty"`
 	SourceTerminated      bool                      `json:"source_terminated"`
 	NativeResumeConfirmed bool                      `json:"native_resume_confirmed"`

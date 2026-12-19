@@ -20,9 +20,11 @@ function buildFullCommand(termAuth: RecoveryAuthMethod["terminal_auth"]): string
 export function AuthMethodsPanel({
   methods,
   executionHostGuidance = false,
+  executionEnvironmentLabel,
 }: {
   methods: RecoveryAuthMethod[];
   executionHostGuidance?: boolean;
+  executionEnvironmentLabel?: string;
 }) {
   const { t } = useTranslation();
   const terminalGuidanceRequired =
@@ -31,7 +33,7 @@ export function AuthMethodsPanel({
     <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
       <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
         {terminalGuidanceRequired
-          ? t("task:authenticationRequiredOnExecutionHost")
+          ? authenticationEnvironmentCopy(t, executionEnvironmentLabel)
           : t("task:authenticationRequiredLogInBeforeResuming")}
       </div>
       {methods.map((method) => (
@@ -39,6 +41,7 @@ export function AuthMethodsPanel({
           key={method.id}
           method={method}
           executionHostGuidance={terminalGuidanceRequired}
+          executionEnvironmentLabel={executionEnvironmentLabel}
         />
       ))}
     </div>
@@ -49,17 +52,19 @@ export function GenericAuthPanel({
   onOpenTerminal,
   allowTerminal = true,
   executionHostGuidance = false,
+  executionEnvironmentLabel,
 }: {
   onOpenTerminal: () => void;
   allowTerminal?: boolean;
   executionHostGuidance?: boolean;
+  executionEnvironmentLabel?: string;
 }) {
   const { t } = useTranslation();
   return (
     <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
       <div className="text-xs font-medium text-amber-600 dark:text-amber-400">
         {executionHostGuidance
-          ? t("task:authenticationRequiredOnExecutionHost")
+          ? authenticationEnvironmentCopy(t, executionEnvironmentLabel)
           : t("task:authenticationRequiredPleaseLogInVia")}
       </div>
       {allowTerminal && (
@@ -80,9 +85,11 @@ export function GenericAuthPanel({
 function AuthMethodRow({
   method,
   executionHostGuidance,
+  executionEnvironmentLabel,
 }: {
   method: RecoveryAuthMethod;
   executionHostGuidance: boolean;
+  executionEnvironmentLabel?: string;
 }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -132,10 +139,20 @@ function AuthMethodRow({
         <div className="wrap-anywhere text-xs text-muted-foreground">
           {method.description ||
             (executionHostGuidance
-              ? t("task:authenticationRequiredOnExecutionHost")
+              ? authenticationEnvironmentCopy(t, executionEnvironmentLabel)
               : t("task:loginRequired"))}
         </div>
       )}
     </div>
   );
+}
+
+function authenticationEnvironmentCopy(
+  t: ReturnType<typeof useTranslation>["t"],
+  environmentLabel: string | undefined,
+) {
+  if (environmentLabel) {
+    return t("task:authenticationRequiredOnEnvironment", { environment: environmentLabel });
+  }
+  return t("task:authenticationRequiredOnExecutionHost");
 }

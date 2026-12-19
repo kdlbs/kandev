@@ -40,6 +40,7 @@ func TestThemeManifestRejectsMixedAndUnknownFields(t *testing.T) {
 		"runtime:\n  type: binary\n  executables: {linux-amd64: server/main}\n",
 		"ui:\n  bundle: ui/main.js\n",
 		"capabilities:\n  secrets: true\n",
+		"auth_contract: 2\n",
 		"notification_formatters: [{}]\n",
 		"sidebar_groupings: [{}]\n",
 		"source_issue_providers: [tracker]\n",
@@ -88,7 +89,7 @@ func TestThemeProfileFieldDecisions(t *testing.T) {
 		"Icon": true, "BaseURL": true, "Endpoints": true, "Capabilities": true,
 		"AutomationConditions": true, "Webhooks": true, "Actions": true,
 		"SourceIssueProviders": true, "RepositoryProviders": true, "ExecutorProviders": true, "ReferenceSources": true,
-		"AuthProviders": true, "ConfigSchema": true, "AgentTools": true, "UI": true,
+		"AuthProviders": true, "AuthContract": true, "ConfigSchema": true, "AgentTools": true, "UI": true,
 		"Runtime": true, "NotificationFormatters": true, "SidebarGroupings": true,
 	}
 	typ := reflect.TypeOf(Manifest{})

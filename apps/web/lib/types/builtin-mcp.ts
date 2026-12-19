@@ -121,5 +121,6 @@ export type BuiltinMCPProviderBinding = {
   };
   manifest: BuiltinMCPManifest;
   catalog: Record<string, string[]>;
+  catalog_unverified?: boolean;
   accepted_at: string;
 };

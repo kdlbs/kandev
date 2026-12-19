@@ -5,10 +5,22 @@ description: Import, preview and select themes for Kandev and its code viewers.
 
 # Appearance and themes
 
-Choose **Settings → Preferences → Appearance → Color theme** to preview a theme.
-**Save changes** remembers it in this browser; **Reset** restores the saved choice.
-System, Light and Dark remain available alongside installed package variants.
 Themes can color the application, editors, diffs, highlighted code and terminals.
+
+## Change the theme
+
+1. Press **Ctrl+K** or **Cmd+K**. On a phone, open the app menu and select
+   **Search tasks** > **Commands**.
+2. Select **Change theme**. Type a theme or package name to filter the list.
+3. Select **System**, **Light**, **Dark** or an installed theme. Kandev saves
+   your choice in this browser.
+
+The checkmark shows the saved theme. Press **Esc** or select **Back** to
+leave the list without changing it.
+
+To preview a theme first, go to **Settings > Preferences > Appearance > Color Theme**.
+Select **Save changes** to keep the preview or **Reset** to discard your edits.
+Finish the preview before you use **Change theme**.
 
 ## Import a theme
 
@@ -22,8 +34,8 @@ as unsupported in the compatibility report.
 
 Choose **Review theme** to inspect variants, samples and compatibility findings,
 then **Install themes**. Installation does not change anyone's selected theme.
-Open Appearance, choose a variant and save it. Installed themes are available to
-all authenticated users; each browser keeps its own selection.
+Use **Change theme** to select a variant. All signed-in users can choose
+installed themes. Each browser keeps its own selection.
 
 A review expires after ten minutes. Review again if it expires or the installed
 package changes before confirmation. Retrying a successful confirmation does not
@@ -31,11 +43,20 @@ install another copy.
 
 ## Browse and manage themes
 
-The Plugins page's **Themes** tab searches theme listings from the configured
-marketplace sources. Administrators can review and install a listing. Manage
-sources in the existing plugin marketplace. Use the **Installed** tab to enable,
-disable, update or remove a theme package, just like other packages. Manual and
-automatic theme updates verify the selected release's kind, package ID, version
+Open **Settings > Plugins > Themes** to search and sort themes. Administrators
+can select **Install** on a card to make a theme available to everyone on the
+instance. Kandev verifies the package and installs it directly. File imports
+still have a review step.
+
+Installing a package leaves your current colors unchanged. Use
+[Change theme](#change-the-theme) to select a variant.
+
+Select **Remove** on the same card to remove all its variants from the
+instance. If a theme has no marketplace card, as can happen with an imported
+file, open **Settings > Plugins > Installed** and choose **Uninstall** for
+that package. You can also enable, disable or update a theme in **Installed**.
+
+Manual and automatic theme updates verify the selected release's kind, package ID, version
 and SHA-256 digest before installation. A rejected update keeps the installed
 version available.
 

@@ -12,6 +12,9 @@ owners:
 
 Explain what the capability does and why an actor or consumer needs it. State
 why this system owns the contract when another system exposes the behavior.
+Include observable unavailable-resource, failure and recovery outcomes when
+they affect the contract. Keep verification phases, proof and approvals in the
+plan; identify external prerequisites early without requesting credentials.
 
 ## Terminology
 

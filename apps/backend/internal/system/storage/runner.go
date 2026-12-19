@@ -87,9 +87,25 @@ func (r *Runner) Run(
 	trigger RunTrigger,
 	settings StorageMaintenanceSettings,
 ) (MaintenanceRun, error) {
+	outcome := r.runWithContinuationState(ctx, trigger, settings)
+	return outcome.Run, outcome.Err
+}
+
+func (r *Runner) RunScheduledWithState(
+	ctx context.Context,
+	settings StorageMaintenanceSettings,
+) ScheduledRunOutcome {
+	return r.runWithContinuationState(ctx, RunTriggerScheduled, settings)
+}
+
+func (r *Runner) runWithContinuationState(
+	ctx context.Context,
+	trigger RunTrigger,
+	settings StorageMaintenanceSettings,
+) ScheduledRunOutcome {
 	run, err := r.createRun(ctx, trigger, settings)
 	if err != nil {
-		return MaintenanceRun{}, err
+		return ScheduledRunOutcome{Err: err}
 	}
 	if r.shouldRunGoCacheWhileBusy(trigger, settings) {
 		return r.runGoCacheWhileBusy(ctx, run, trigger, settings)
@@ -98,35 +114,37 @@ func (r *Runner) Run(
 	lease, busy, err := r.acquireMaintenance(ctx, quietPeriod, trigger)
 	if errors.Is(err, activity.ErrBusy) {
 		result := marshalRunResult(map[string]any{"busy_resources": busy})
-		run, transitionErr := r.transitionRun(ctx, run.ID, RunStateSkippedBusy, result, "host resources are busy")
+		finished, transitionErr := r.transitionRun(ctx, run.ID, RunStateSkippedBusy, result, "host resources are busy")
 		if transitionErr != nil {
-			return MaintenanceRun{}, transitionErr
+			return ScheduledRunOutcome{Err: transitionErr}
 		}
 		if trigger == RunTriggerManual {
-			return run, &BusyError{
+			return ScheduledRunOutcome{Run: finished, Err: &BusyError{
 				Resources:      activity.BusyResourcesForKinds(busy),
 				ForceAvailable: forceAvailable(busy),
-			}
+			}}
 		}
-		return run, nil
+		return ScheduledRunOutcome{Run: finished}
 	}
 	if err != nil {
 		state := RunStateFailed
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			state = RunStateCancelled
 		}
-		run, transitionErr := r.transitionRun(ctx, run.ID, state, nil, err.Error())
+		finished, transitionErr := r.transitionRun(ctx, run.ID, state, nil, err.Error())
 		if transitionErr != nil {
-			return MaintenanceRun{}, transitionErr
+			return ScheduledRunOutcome{Err: transitionErr}
 		}
-		return run, err
+		return ScheduledRunOutcome{Run: finished, Err: err}
 	}
 	defer lease.Release()
 	if _, err := r.transitionRun(ctx, run.ID, RunStateRunning, nil, ""); err != nil {
-		return MaintenanceRun{}, err
+		return ScheduledRunOutcome{Err: err}
 	}
 	result, runErr := r.runProviders(lease.Context(), settings, r.providers)
-	return r.finishRun(ctx, run.ID, lease.Context(), result, runErr)
+	continuation := r.continuationState()
+	finished, finishErr := r.finishRun(ctx, run.ID, lease.Context(), result, runErr)
+	return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 }
 
 func (r *Runner) shouldRunGoCacheWhileBusy(
@@ -158,46 +176,52 @@ func (r *Runner) runGoCacheWhileBusy(
 	run MaintenanceRun,
 	trigger RunTrigger,
 	settings StorageMaintenanceSettings,
-) (MaintenanceRun, error) {
+) ScheduledRunOutcome {
 	releaseBusyMaintenance, busy, err := r.activity.TryAcquireMaintenanceWhileBusy(ctx)
 	if errors.Is(err, activity.ErrBusy) {
 		result := marshalRunResult(map[string]any{"busy_resources": activity.BusyResourcesForKinds(busy)})
-		run, transitionErr := r.transitionRun(ctx, run.ID, RunStateSkippedBusy, result, "another maintenance run is active")
+		finished, transitionErr := r.transitionRun(ctx, run.ID, RunStateSkippedBusy, result, "another maintenance run is active")
 		if transitionErr != nil {
-			return MaintenanceRun{}, transitionErr
+			return ScheduledRunOutcome{Err: transitionErr}
 		}
 		if trigger == RunTriggerManual {
-			return run, &BusyError{Resources: activity.BusyResourcesForKinds(busy)}
+			return ScheduledRunOutcome{Run: finished, Err: &BusyError{Resources: activity.BusyResourcesForKinds(busy)}}
 		}
-		return run, nil
+		return ScheduledRunOutcome{Run: finished}
 	}
 	if err != nil {
-		return r.finishRun(ctx, run.ID, ctx, nil, err)
+		finished, finishErr := r.finishRun(ctx, run.ID, ctx, nil, err)
+		return ScheduledRunOutcome{Run: finished, Err: finishErr}
 	}
 	if _, err := r.transitionRun(ctx, run.ID, RunStateRunning, nil, ""); err != nil {
 		releaseBusyMaintenance()
-		return MaintenanceRun{}, err
+		return ScheduledRunOutcome{Err: err}
 	}
 	goProviders, otherProviders := partitionGoCacheProviders(r.providers)
 	result, goErr := r.runProviders(ctx, settings, goProviders)
+	continuation := r.continuationState()
 	releaseBusyMaintenance()
 	if len(otherProviders) == 0 {
-		return r.finishRun(ctx, run.ID, ctx, result, goErr)
+		finished, finishErr := r.finishRun(ctx, run.ID, ctx, result, goErr)
+		return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 	}
 	lease, busy, err := r.acquireMaintenance(ctx, quietPeriodForTrigger(trigger, settings), trigger)
 	if errors.Is(err, activity.ErrBusy) {
 		result["skipped_providers"] = skippedProviders(otherProviders, busy)
-		return r.finishRun(ctx, run.ID, ctx, result, goErr)
+		finished, finishErr := r.finishRun(ctx, run.ID, ctx, result, goErr)
+		return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 	}
 	if err != nil {
-		return r.finishRun(ctx, run.ID, ctx, result, errors.Join(goErr, err))
+		finished, finishErr := r.finishRun(ctx, run.ID, ctx, result, errors.Join(goErr, err))
+		return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 	}
 	defer lease.Release()
 	otherResult, otherErr := r.runProviders(lease.Context(), settings, otherProviders)
 	for name, providerResult := range otherResult {
 		result[name] = providerResult
 	}
-	return r.finishRun(ctx, run.ID, lease.Context(), result, errors.Join(goErr, otherErr))
+	finished, finishErr := r.finishRun(ctx, run.ID, lease.Context(), result, errors.Join(goErr, otherErr))
+	return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 }
 
 func partitionGoCacheProviders(providers []CleanupProvider) ([]CleanupProvider, []CleanupProvider) {

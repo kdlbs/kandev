@@ -4,17 +4,22 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
 )
 
@@ -348,6 +353,234 @@ func TestStop_DoesNotReapStaleProcessGroupWhenStatusAlreadyStopped(t *testing.T)
 	require.True(t, processAlive(parentPID), "stopped manager should not signal a cached process PID")
 	require.False(t, observedLogsContain(observed, "agent process group SIGTERM requested"),
 		"stopped manager should not attempt process-group termination")
+}
+
+func newMissingGroupTestManager(t *testing.T, log *logger.Logger) *Manager {
+	t.Helper()
+	mgr := NewManager(&config.InstanceConfig{WorkDir: t.TempDir()}, log)
+	mgr.status.Store(StatusRunning)
+	mgr.cmd = &exec.Cmd{Process: &os.Process{Pid: 424242}}
+	mgr.adapter = &stubAdapter{
+		requiresProcessKill: true,
+		updatesCh:           make(chan adapter.AgentEvent, 1),
+	}
+	mgr.groupAliveFn = func(int) bool { return false }
+	return mgr
+}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.1
+func TestWaitForProcessExit_MissingGroupLateDrain(t *testing.T) {
+	t.Run("delayed worker completion finishes within grace without repeat signal", func(t *testing.T) {
+		mgr := newMissingGroupTestManager(t, newTestLogger(t))
+		workerRelease := make(chan struct{})
+		mgr.wg.Add(1)
+		go func() {
+			defer mgr.wg.Done()
+			<-workerRelease
+		}()
+		var terminations atomic.Int32
+		terminated := make(chan struct{}, 1)
+		mgr.terminateGroupFn = func(int) error {
+			terminations.Add(1)
+			select {
+			case terminated <- struct{}{}:
+			default:
+			}
+			return syscall.ESRCH
+		}
+		probed := make(chan struct{}, 1)
+		mgr.groupAliveFn = func(int) bool {
+			select {
+			case probed <- struct{}{}:
+			default:
+			}
+			return false
+		}
+
+		result := make(chan error, 1)
+		go func() { result <- mgr.Stop(context.Background()) }()
+		select {
+		case <-terminated:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stop did not attempt process-group termination")
+		}
+		// The worker is still blocked when the first missing-group observation
+		// runs. Release it only after that check has been observed.
+		select {
+		case <-probed:
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing-group cleanup did not inspect pending observations")
+		}
+		select {
+		case err := <-result:
+			t.Fatalf("stop returned before releasing the delayed worker: %v", err)
+		default:
+		}
+		releasedAt := time.Now()
+		close(workerRelease)
+		select {
+		case err := <-result:
+			require.NoError(t, err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("stop did not return after delayed worker completed")
+		}
+		require.Less(t, time.Since(releasedAt), time.Second,
+			"completed cleanup must not sleep for the rest of the grace window")
+		require.Equal(t, int32(1), terminations.Load(),
+			"a vanished process group must not be signalled again")
+		require.Equal(t, StatusStopped, mgr.Status())
+		require.False(t, mgr.mainReapPending.Load())
+	})
+
+	t.Run("immediate completion returns without grace delay or repeat signal", func(t *testing.T) {
+		mgr := newMissingGroupTestManager(t, newTestLogger(t))
+		var terminations atomic.Int32
+		mgr.terminateGroupFn = func(int) error {
+			terminations.Add(1)
+			return syscall.ESRCH
+		}
+		startedAt := time.Now()
+		require.NoError(t, mgr.Stop(context.Background()))
+		require.Less(t, time.Since(startedAt), 500*time.Millisecond,
+			"confirmed shutdown must not wait on the cleanup grace")
+		require.Equal(t, int32(0), terminations.Load(),
+			"confirmed shutdown must not signal a vanished process group")
+		require.Equal(t, StatusStopped, mgr.Status())
+		require.False(t, mgr.mainReapPending.Load())
+	})
+}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.1
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestSessionShutdownPendingCleanup(t *testing.T) {
+	t.Run("held worker expires bounded cleanup and retry succeeds after release", func(t *testing.T) {
+		mgr := newMissingGroupTestManager(t, newTestLogger(t))
+		workerRelease := make(chan struct{})
+		mgr.wg.Add(1)
+		go func() {
+			defer mgr.wg.Done()
+			<-workerRelease
+		}()
+		var terminations atomic.Int32
+		terminated := make(chan struct{}, 1)
+		mgr.terminateGroupFn = func(int) error {
+			terminations.Add(1)
+			select {
+			case terminated <- struct{}{}:
+			default:
+			}
+			return syscall.ESRCH
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+		defer cancel()
+		result := make(chan error, 1)
+		go func() { result <- mgr.Stop(ctx) }()
+		select {
+		case <-terminated:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stop did not attempt process-group termination")
+		}
+		select {
+		case err := <-result:
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "goroutines were not reaped")
+		case <-time.After(5 * time.Second):
+			t.Fatal("bounded cleanup wait did not expire")
+		}
+		require.Equal(t, int32(1), terminations.Load())
+		require.True(t, mgr.mainReapPending.Load())
+		require.ErrorContains(t, mgr.closePreparedRuntimeOwnersAfterTeardown(),
+			"retain private managed runtime")
+
+		close(workerRelease)
+		require.NoError(t, mgr.Stop(context.Background()))
+		require.False(t, mgr.mainReapPending.Load())
+		require.NoError(t, mgr.closePreparedRuntimeOwnersAfterTeardown())
+		require.Equal(t, int32(1), terminations.Load(),
+			"retry after confirmed completion must not signal a vanished group")
+	})
+
+	t.Run("live descendant expires bounded cleanup and retry succeeds after release", func(t *testing.T) {
+		mgr := newMissingGroupTestManager(t, newTestLogger(t))
+		var groupAlive atomic.Bool
+		groupAlive.Store(true)
+		probed := make(chan struct{}, 1)
+		mgr.groupAliveFn = func(int) bool {
+			select {
+			case probed <- struct{}{}:
+			default:
+			}
+			return groupAlive.Load()
+		}
+		workerRelease := make(chan struct{})
+		mgr.wg.Add(1)
+		go func() {
+			defer mgr.wg.Done()
+			<-workerRelease
+		}()
+		var terminations atomic.Int32
+		terminated := make(chan struct{}, 1)
+		mgr.terminateGroupFn = func(int) error {
+			terminations.Add(1)
+			select {
+			case terminated <- struct{}{}:
+			default:
+			}
+			return syscall.ESRCH
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+		defer cancel()
+		result := make(chan error, 1)
+		go func() { result <- mgr.Stop(ctx) }()
+		select {
+		case <-terminated:
+		case <-time.After(5 * time.Second):
+			t.Fatal("stop did not attempt process-group termination")
+		}
+		select {
+		case <-probed:
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing-group cleanup did not inspect the descendant group")
+		}
+		close(workerRelease)
+		select {
+		case err := <-result:
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "remains alive")
+			require.NotContains(t, err.Error(), "goroutines were not reaped")
+		case <-time.After(5 * time.Second):
+			t.Fatal("bounded cleanup wait did not expire")
+		}
+		require.True(t, mgr.mainReapPending.Load())
+		require.Equal(t, int32(1), terminations.Load())
+
+		groupAlive.Store(false)
+		require.NoError(t, mgr.Stop(context.Background()))
+		require.False(t, mgr.mainReapPending.Load())
+		require.Equal(t, int32(1), terminations.Load(),
+			"retry must not signal a group that is already absent")
+	})
+
+	t.Run("auxiliary cleanup errors remain joined with pending main cleanup", func(t *testing.T) {
+		mgr := newMissingGroupTestManager(t, newTestLogger(t))
+		workerRelease := make(chan struct{})
+		mgr.wg.Add(1)
+		go func() {
+			defer mgr.wg.Done()
+			<-workerRelease
+		}()
+		mgr.terminateGroupFn = func(int) error { return syscall.ESRCH }
+		auxErr := errors.New("auxiliary cleanup failed")
+		ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
+		defer cancel()
+		err := mgr.stopAgentProcessLocked(ctx, auxErr, false)
+		require.ErrorIs(t, err, auxErr)
+		require.Contains(t, err.Error(), "goroutines were not reaped")
+		require.True(t, mgr.mainReapPending.Load())
+		close(workerRelease)
+		require.NoError(t, mgr.Stop(context.Background()))
+		require.False(t, mgr.mainReapPending.Load())
+	})
 }
 
 // waitForChildPID polls pidFile until it contains a valid PID or timeout

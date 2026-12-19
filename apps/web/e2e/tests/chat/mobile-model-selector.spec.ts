@@ -232,9 +232,14 @@ test.describe("Mobile chat model selector", () => {
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
     const originalViewport = testPage.viewportSize()!;
+    const shell = testPage.getByTestId("chat-input-editor-shell");
+    const field = shell.locator(".composer-editor-field");
     for (const width of [320, 360, 390, 767]) {
       await testPage.setViewportSize({ ...originalViewport, width });
       await expectPhoneAction(trigger);
+      await expect(shell).toHaveCSS("min-height", "110px");
+      await expect(field).toHaveCSS("flex-basis", "0px");
+      await expect(field).toHaveCSS("min-height", "48px");
       const geometry = await leftActions.evaluate((row) => {
         const buttons = Array.from(row.querySelectorAll("button"), (button) =>
           button.getBoundingClientRect(),
@@ -253,6 +258,10 @@ test.describe("Mobile chat model selector", () => {
     await testPage.setViewportSize({ ...originalViewport, width: 768 });
     await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
     await expect(trigger).toBeVisible();
+    await expect(shell).toHaveCSS("min-height", "0px");
+    await expect(shell).toHaveCSS("height", "110px");
+    await expect(field).toHaveCSS("flex-basis", "0%");
+    await expect(field).toHaveCSS("min-height", "0px");
     await expect(trigger).not.toHaveCSS("border-top-width", "4px");
     await testPage.setViewportSize({ width: 320, height: 760 });
     await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
@@ -260,7 +269,6 @@ test.describe("Mobile chat model selector", () => {
     await testPage.evaluate(() => {
       document.documentElement.style.fontSize = "20px";
     });
-    const shell = testPage.getByTestId("chat-input-editor-shell");
     const toolbar = testPage.getByTestId("mobile-chat-input-toolbar");
     const shellBox = (await shell.boundingBox())!;
     const toolbarBox = (await toolbar.boundingBox())!;

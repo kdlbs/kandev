@@ -30,6 +30,7 @@ import {
 import { workspaceHomeHref } from "./app-sidebar-workspace-navigation";
 import { useSelectWorkspace } from "@/hooks/use-select-workspace";
 import { requestNavigation } from "@/lib/routing/navigation-guard";
+import { countKanbanWorkspaces } from "@/lib/workspaces/workspace-type";
 
 /**
  * Compact, secondary workspace switcher inlined after the Kandev brand in the
@@ -133,7 +134,8 @@ export function AppSidebarWorkspacePicker({
   const officeEnabled = useFeature("office");
   const integratedEnabled = useFeature("integratedControl");
   const pathname = usePathname();
-  const inControl = integratedEnabled && isIntegratedControlPath(pathname);
+  const inControl =
+    isWorkspaceOverviewPath(pathname) || (integratedEnabled && isIntegratedControlPath(pathname));
   const workspaces = useAppStore((s) => s.workspaces);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
   const selectWorkspace = useSelectWorkspace();
@@ -200,7 +202,7 @@ export function AppSidebarWorkspacePicker({
         align={contentAlign}
         className={cn("w-72", contentClassName)}
       >
-        <IntegratedControlPickerEntry
+        <WorkspacePickerNavigationEntries
           onSelected={() => {
             setOpen(false);
             onActionComplete?.();
@@ -226,13 +228,13 @@ function controlPickerTitle(pathname: string) {
     : "sidebar:integratedControl.title";
 }
 
-function IntegratedControlPickerEntry({ onSelected }: { onSelected: () => void }) {
+function WorkspacePickerNavigationEntries({ onSelected }: { onSelected: () => void }) {
   const { t } = useTranslation();
-  const enabled = useFeature("integratedControl");
-  // Workspace overview compares workspaces, so it needs at least two of them.
-  const overview = useAppStore((s) => s.workspaces.items.length >= 2);
+  const integratedEnabled = useFeature("integratedControl");
+  // Kanban overview compares boards, so it needs at least two readable Kanban workspaces.
+  const overview = useAppStore((s) => countKanbanWorkspaces(s.workspaces.items) >= 2);
   const router = useRouter();
-  if (!enabled) return null;
+  if (!overview && !integratedEnabled) return null;
   const open = (href: string) =>
     requestNavigation(() => {
       router.push(href);
@@ -250,14 +252,16 @@ function IntegratedControlPickerEntry({ onSelected }: { onSelected: () => void }
           {t("sidebar:workspaceOverview.title")}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem
-        data-testid="workspace-picker-integrated-control"
-        onSelect={() => open(INTEGRATED_CONTROL_HREF)}
-        className="cursor-pointer gap-2"
-      >
-        <IconLayoutDashboard className="size-3.5" aria-hidden />
-        {t("sidebar:integratedControl.title")}
-      </DropdownMenuItem>
+      {integratedEnabled && (
+        <DropdownMenuItem
+          data-testid="workspace-picker-integrated-control"
+          onSelect={() => open(INTEGRATED_CONTROL_HREF)}
+          className="cursor-pointer gap-2"
+        >
+          <IconLayoutDashboard className="size-3.5" aria-hidden />
+          {t("sidebar:integratedControl.title")}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuSeparator />
     </>
   );

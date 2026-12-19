@@ -1,0 +1,3 @@
+$ cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/backendapp -run '^(TestWorkspaceProfileSlots|TestMaintainer|TestResumeAfterInterruptedBackgroundStartup)'
+ok  	github.com/kandev/kandev/internal/backendapp	12.091s
+exit 0

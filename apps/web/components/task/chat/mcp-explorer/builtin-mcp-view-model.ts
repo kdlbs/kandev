@@ -113,25 +113,13 @@ export function builtinApplicationStatus(view: BuiltinMCPSessionView | undefined
           : "settings:builtinMcp.applicationFailedUnavailable",
     } as const;
   }
-  if (savedSelectionAlreadyCurrent(view)) {
-    return {
-      state: "applied",
-      retry: false,
-      messageKey: "settings:builtinMcp.applicationApplied",
-    } as const;
-  }
-  if (application.stage === "applied" && !providerSelectionApplied(view)) {
+  if (savedSelectionAlreadyCurrent(view)) return appliedStatus(view);
+  if (application.stage === "applied") {
+    if (providerSelectionApplied(view)) return appliedStatus(view);
     return {
       state: "pending",
       retry: false,
       messageKey: "settings:builtinMcp.applicationSaved",
-    } as const;
-  }
-  if (application.stage === "applied") {
-    return {
-      state: "applied",
-      retry: false,
-      messageKey: "settings:builtinMcp.applicationApplied",
     } as const;
   }
   if (["preparing", "retiring", "starting", "verifying", "accepting"].includes(application.stage)) {
@@ -145,6 +133,16 @@ export function builtinApplicationStatus(view: BuiltinMCPSessionView | undefined
     state: "pending",
     retry: false,
     messageKey: pendingApplicationMessage(application.reason),
+  } as const;
+}
+
+function appliedStatus(view: BuiltinMCPSessionView) {
+  return {
+    state: "applied",
+    retry: false,
+    messageKey: currentProviderBinding(view)?.catalog_unverified
+      ? "settings:builtinMcp.applicationUnverified"
+      : "settings:builtinMcp.applicationApplied",
   } as const;
 }
 
@@ -176,6 +174,7 @@ function savedSelectionAlreadyCurrent(view: BuiltinMCPSessionView) {
 export function builtinComposerPhase(view: BuiltinMCPSessionView | undefined) {
   const status = builtinApplicationStatus(view);
   if (status.state === "unknown") return null;
+  if (status.messageKey === "settings:builtinMcp.applicationUnverified") return "unverified";
   if (status.state === "failed" || status.state === "applied") return status.state;
   const stage = view?.application?.stage;
   if (stage === "preparing") return "preparing";

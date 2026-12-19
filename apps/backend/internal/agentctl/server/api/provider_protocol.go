@@ -8,10 +8,13 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
+const providerProtocolCodeKey = "code"
+const providerStreamPath = "/api/v1/agent/stream"
+
 func (s *Server) providerProtocolGuard() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if s.procMgr.ProviderMCPProtocolRequired() && providerProtocolRequired(c.Request.URL.Path, c.Request.Method) && c.GetHeader(types.ProviderMCPReplacementHeader) != "1" {
-			c.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "PROVIDER_MCP_PROTOCOL_REQUIRED", "capability": types.ProviderMCPReplacementCapability})
+			c.AbortWithStatusJSON(http.StatusConflict, gin.H{providerProtocolCodeKey: "PROVIDER_MCP_PROTOCOL_REQUIRED", "capability": types.ProviderMCPReplacementCapability})
 			return
 		}
 		c.Next()
@@ -19,7 +22,7 @@ func (s *Server) providerProtocolGuard() gin.HandlerFunc {
 }
 
 func providerProtocolRequired(path, method string) bool {
-	if path == "/api/v1/agent/stream" {
+	if path == providerStreamPath {
 		return true
 	}
 	if method != http.MethodPost && method != http.MethodPut {

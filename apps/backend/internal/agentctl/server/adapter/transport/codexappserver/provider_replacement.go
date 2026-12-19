@@ -13,7 +13,7 @@ import (
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 )
 
-var replacementProviderVersion = regexp.MustCompile(`(?:^|[/ ])0\.(166|169|172)\.0(?:[ /(;]|$)`)
+var replacementProviderVersion = regexp.MustCompile(`(?:^|[/ ])0\.(166|169|172|174)\.0(?:[ /(;]|$)`)
 
 // ProviderMCPReplacementReady requires a persisted, settled native conversation
 // and fresh background evidence. A missing observation cannot authorize a stop.

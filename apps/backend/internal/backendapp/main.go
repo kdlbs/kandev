@@ -821,6 +821,7 @@ func startAgentInfrastructure(
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
 	lifecycleMgr.SetExecutorProfileReader(repos.Task)
+	lifecycleMgr.SetLaunchEnvironmentRecordStore(repos.Task)
 	services.LLMProxyBroker = wireLLMProxyBroker(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
@@ -1330,6 +1331,7 @@ func startGatewayAndServe(
 	addCleanup(func() error { notificationSvc.CloseFormatterCaptures(); return nil })
 
 	gateways.RegisterSessionStreamNotifications(ctx, eventBus, gateway.Hub, log)
+	gateways.RegisterSecretNotifications(ctx, eventBus, gateway.Hub, log)
 	if cfg.Features.Canvases {
 		gateways.RegisterCanvasNotifications(ctx, eventBus, gateway.Hub, log)
 	}
@@ -1779,6 +1781,7 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetBroadcaster(gateway.Hub.BroadcastToSystemMetrics)
 		gateway.Hub.SetSystemMetricsInterestTracker(systemSvc.Metrics)
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
+		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
@@ -3346,6 +3349,7 @@ func buildHTTPServer(
 	// value is stripped with a warning, so the resolver falls back to Host).
 	trusted := configureTrustedProxies(router, log, cfg.Server.TrustedProxies)
 	router.Use(authhttpmw.StripUntrustedForwardedHost(trusted, log))
+	router.Use(authhttpmw.BindTrustedProxies(trusted))
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())
@@ -3392,6 +3396,7 @@ func buildHTTPServer(
 	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
 	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
 	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
+	secretsSvc.SetChangePublisher(secretChangePublisher(eventBus, log))
 	services.Task.SetOrgSecretAuthority(secretsSvc)
 	services.Task.SetWorkspaceProfileSecretAuthority(secretsSvc)
 	agentSettingsController.SetOrgSecretAuthority(secretsSvc)

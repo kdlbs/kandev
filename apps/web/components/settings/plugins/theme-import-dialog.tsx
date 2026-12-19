@@ -23,7 +23,6 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useThemeImport } from "@/hooks/domains/plugins/use-theme-import";
 import { useTheme } from "@/components/theme/app-theme";
 import { APPEARANCE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/preferences";
-import type { MarketplaceEntry } from "@/lib/types/plugins";
 import type { ThemeReview } from "@/lib/api/domains/themes-api";
 
 // i18n-exempt: file extensions consumed by the browser upload control.
@@ -33,12 +32,10 @@ const THEME_ACCEPT = ".json,.jsonc,.tar.gz,.tgz";
 export function ThemeImportDialog({
   open,
   onOpenChange,
-  entry,
   onInstalled,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
-  entry?: MarketplaceEntry | null;
   onInstalled?: () => void;
 }) {
   const { t } = useTranslation();
@@ -51,19 +48,13 @@ export function ThemeImportDialog({
     reset();
     setFile(null);
     setBase("auto");
-  }, [open, entry?.id, entry?.version, reset]);
+  }, [open, reset]);
   const changeOpen = (value: boolean) => {
     if (install.busy) return;
     onOpenChange(value);
   };
   const body = (
-    <ThemeImportBody
-      install={install}
-      entry={entry}
-      base={base}
-      setBase={setBase}
-      setFile={setFile}
-    />
+    <ThemeImportBody install={install} base={base} setBase={setBase} setFile={setFile} />
   );
   const footer = (
     <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -87,8 +78,8 @@ export function ThemeImportDialog({
             variant="outline"
             data-testid="theme-review"
             className="min-h-11 cursor-pointer"
-            disabled={install.busy || (!file && !entry)}
-            onClick={() => void install.prepare(file, base === "auto" ? undefined : base, entry)}
+            disabled={install.busy || !file}
+            onClick={() => void install.prepare(file, base === "auto" ? undefined : base)}
           >
             {t("plugins:themeReview")}
           </Button>
@@ -220,13 +211,11 @@ function ThemeReviewContent({ review }: { review: ThemeReview }) {
 
 function ThemeImportBody({
   install,
-  entry,
   base,
   setBase,
   setFile,
 }: {
   install: ReturnType<typeof useThemeImport>;
-  entry?: MarketplaceEntry | null;
   base: string;
   setBase: (value: string) => void;
   setFile: (file: File | null) => void;
@@ -234,45 +223,37 @@ function ThemeImportBody({
   const { t } = useTranslation();
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4">
-      {entry ? (
-        <p className="break-words font-medium">
-          {entry.name} · {entry.version}
-        </p>
-      ) : (
-        <>
-          <label className="block space-y-2 text-sm" htmlFor="theme-import-file">
-            <span>{t("plugins:themeFile")}</span>
-            <Input
-              id="theme-import-file"
-              data-testid="theme-import-file"
-              type="file"
-              accept={THEME_ACCEPT}
-              disabled={install.busy}
-              onChange={(e) => {
-                install.reset();
-                setFile(e.target.files?.[0] ?? null);
-              }}
-            />
-          </label>
-          <Select
-            value={base}
-            onValueChange={(value) => {
-              install.reset();
-              setBase(value);
-            }}
-            disabled={install.busy}
-          >
-            <SelectTrigger className="min-h-11" aria-label={t("plugins:themeBase")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="auto">{t("plugins:themeBase")}</SelectItem>
-              <SelectItem value="dark">{t("settings:dark")}</SelectItem>
-              <SelectItem value="light">{t("settings:light")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </>
-      )}
+      <label className="block space-y-2 text-sm" htmlFor="theme-import-file">
+        <span>{t("plugins:themeFile")}</span>
+        <Input
+          id="theme-import-file"
+          data-testid="theme-import-file"
+          type="file"
+          accept={THEME_ACCEPT}
+          disabled={install.busy}
+          onChange={(e) => {
+            install.reset();
+            setFile(e.target.files?.[0] ?? null);
+          }}
+        />
+      </label>
+      <Select
+        value={base}
+        onValueChange={(value) => {
+          install.reset();
+          setBase(value);
+        }}
+        disabled={install.busy}
+      >
+        <SelectTrigger className="min-h-11" aria-label={t("plugins:themeBase")}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="auto">{t("plugins:themeBase")}</SelectItem>
+          <SelectItem value="dark">{t("settings:dark")}</SelectItem>
+          <SelectItem value="light">{t("settings:light")}</SelectItem>
+        </SelectContent>
+      </Select>
       {install.error && (
         <p role="alert" className="break-words text-sm text-destructive">
           {install.error}

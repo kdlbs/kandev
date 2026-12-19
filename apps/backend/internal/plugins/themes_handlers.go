@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/themes"
 )
@@ -17,8 +16,31 @@ func (c *Controller) registerThemeRoutes(api *gin.RouterGroup) {
 	api.GET("/themes", func(ctx *gin.Context) { ctx.JSON(http.StatusOK, c.svc.ThemeInventory()) })
 	api.GET("/themes/schema/v1", func(ctx *gin.Context) { ctx.Data(http.StatusOK, "application/schema+json", themes.Schema) })
 	api.GET("/themes/:packageId/:key", c.themeContent)
-	api.POST("/themes/prepare", authn.RequireAdmin(), c.prepareTheme)
-	api.POST("/themes/commit", authn.RequireAdmin(), c.commitTheme)
+	api.POST("/themes/prepare", c.svc.requireNativeAdmin(), c.prepareTheme)
+	api.POST("/themes/commit", c.svc.requireNativeAdmin(), c.commitTheme)
+	api.DELETE("/themes/:packageId", c.svc.requireNativeAdmin(), c.removeTheme)
+}
+
+func (c *Controller) removeTheme(ctx *gin.Context) {
+	version := ctx.Query("version")
+	if version == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_version_required"})
+		return
+	}
+	installationID := ctx.Query("installation_id")
+	if installationID == "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_installation_id_required"})
+		return
+	}
+	err := c.svc.removeTheme(ctx.Param("packageId"), version, installationID)
+	switch {
+	case errors.Is(err, errThemeTargetChanged):
+		ctx.JSON(http.StatusConflict, gin.H{actionErrorField: err.Error()})
+	case err != nil:
+		c.writeLookupError(ctx, err)
+	default:
+		ctx.JSON(http.StatusOK, gin.H{"deleted": true})
+	}
 }
 
 func (c *Controller) themeContent(ctx *gin.Context) {
@@ -86,13 +108,14 @@ func (c *Controller) themeUpload(ctx *gin.Context) ([]byte, string, *themeURLReq
 func (c *Controller) commitTheme(ctx *gin.Context) {
 	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 4096)
 	var request struct {
-		ID string `json:"id"`
+		ID         string `json:"id"`
+		CreateOnly bool   `json:"create_only"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{actionErrorField: "theme_review_id_required"})
 		return
 	}
-	rec, err := c.svc.CommitTheme(ctx.Request.Context(), request.ID)
+	rec, err := c.svc.commitTheme(ctx.Request.Context(), request.ID, request.CreateOnly)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, ErrThemeReviewConflict) {

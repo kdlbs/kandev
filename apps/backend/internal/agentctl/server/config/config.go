@@ -520,6 +520,10 @@ type InstanceConfig struct {
 	// DurableJournalPath is an optional owner-scoped bbolt path on retained
 	// executor storage. Empty means the instance uses legacy delivery.
 	DurableJournalPath string
+	// DurableJournalInitialize authorizes creating a fresh owner journal when
+	// true or requires an existing journal when false. Nil allows prepared
+	// marker-authorized initialization for legacy callers.
+	DurableJournalInitialize *bool
 
 	// DeliveryStreamID is the generation-scoped durable event stream identity.
 	// It remains stable when agentctl is replaced within the same generation.
@@ -967,6 +971,10 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.DurableJournalPath != "" {
 		cfg.DurableJournalPath = overrides.DurableJournalPath
 	}
+	if overrides.DurableJournalInitialize != nil {
+		value := *overrides.DurableJournalInitialize
+		cfg.DurableJournalInitialize = &value
+	}
 	if overrides.DeliveryStreamID != "" {
 		cfg.DeliveryStreamID = overrides.DeliveryStreamID
 	}
@@ -1043,6 +1051,7 @@ type InstanceOverrides struct {
 	WorkspaceExcludedRoots       []string
 	TaskWorkspaceRoot            string
 	DurableJournalPath           string
+	DurableJournalInitialize     *bool
 	DeliveryStreamID             string
 	DeliveryIncarnationID        string
 	DeliveryHarnessGeneration    uint64

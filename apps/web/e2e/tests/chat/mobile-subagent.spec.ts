@@ -1,6 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  expectLateSubagentReadyAfterChild,
   expectNoBackgroundJobsChip,
   expectSingleCompletedSubagentWorkload,
   expectSubagentWorkloadPreserved,
@@ -172,5 +175,23 @@ test.describe("Mobile subagent card", () => {
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(overflow).toBe(false);
+  });
+
+  test("stays ready after late subagent child activity", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const signalFile = path.join(
+      backend.tmpDir,
+      `mobile-late-subagent-${Date.now()}-${testInfo.workerIndex}.signal`,
+    );
+    try {
+      await expectLateSubagentReadyAfterChild(testPage, apiClient, seedData, signalFile, testInfo);
+    } finally {
+      fs.rmSync(signalFile, { force: true });
+    }
   });
 });

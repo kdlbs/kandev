@@ -34,6 +34,7 @@ import {
   updateTaskStatusSummaryInBothKanbans,
 } from "@/lib/ws/handlers/task-status-summary";
 import { taskRemovalOwnsDepartureForTask } from "@/lib/state/task-removal";
+import { publishAgentProjectTaskEvent } from "@/lib/ws/handlers/agent-project-events";
 import { applyTaskOverviewEvent, applyTaskOverviewPatch } from "./task-overview";
 import {
   admitTaskEvent,
@@ -548,6 +549,7 @@ function invalidateRunningTaskCounts(store: StoreApi<AppState>, workspaceId?: st
 export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
     "task.created": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.created", store, message);
       if (taskCountsVisible(message.payload)) {
@@ -555,6 +557,7 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       }
     },
     "task.updated": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       // A transfer reaches destination readers as task.updated, not the
       // source-only task.deleted marker. Invalidate both sides before
       // admission can turn the event into a deferred canonical read.
@@ -567,6 +570,7 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       handleTaskUpdated(store, message);
     },
     "task.deleted": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       // A transfer moves the task, it does not delete it: only workspace
       // membership is reconciled, and task-owned data is kept. The transfer
       // marker is not part of the shared task payload type.
@@ -583,6 +587,7 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
       }
     },
     "task.state_changed": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
       if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.state_changed", store, message);
     },

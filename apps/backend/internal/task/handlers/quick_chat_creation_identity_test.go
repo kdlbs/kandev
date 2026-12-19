@@ -98,6 +98,8 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	t.Run("same token returns original settled chat before retry validation", func(t *testing.T) {
 		h, orch, repo := quickChatTestIdentityRepo(t)
+		recorder := &quickChatLastUsedCapture{}
+		h.SetQuickChatLastUsedRecorder(recorder)
 		orch.startCreatedCalled = make(chan struct{}, 1)
 		c, rec := quickChatCreationContext(t, http.MethodPost, "/workspaces/ws-1/quick-chat",
 			`{"creation_id":"`+quickChatCreationTestID+`","agent_profile_id":"profile-1"}`, "user-a")
@@ -108,6 +110,7 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 		require.Equal(t, quickChatCreationTestID, first.CreationID)
 		require.NotNil(t, first.CreationComplete)
 		require.True(t, *first.CreationComplete)
+		require.Equal(t, 1, recorder.calls)
 		select {
 		case <-orch.startCreatedCalled:
 		case <-time.After(time.Second):
@@ -127,6 +130,7 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 		require.Equal(t, quickChatCreationTestID, repeated.CreationID)
 		require.NotNil(t, repeated.CreationComplete)
 		require.True(t, *repeated.CreationComplete)
+		require.Equal(t, 1, recorder.calls, "a keyed retry must not rewrite remembered setup")
 		require.Equal(t, 1, repo.createTaskCalls)
 		require.Equal(t, 1, quickChatIntentCount(orch, orchestrator.IntentPrepare))
 		require.Equal(t, 1, quickChatIntentCount(orch, orchestrator.IntentStartCreated))
@@ -153,6 +157,8 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 
 	t.Run("same token resumes preparation after an incomplete response", func(t *testing.T) {
 		h, orch, repo := quickChatTestIdentityRepo(t)
+		recorder := &quickChatLastUsedCapture{}
+		h.SetQuickChatLastUsedRecorder(recorder)
 		orch.prepErr = errors.New("temporary preparation failure")
 		orch.startCreatedCalled = make(chan struct{}, 1)
 		body := `{"creation_id":"` + quickChatCreationTestID + `","agent_profile_id":"profile-1","prompt":"accepted opening"}`
@@ -162,6 +168,7 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 		var incomplete httpStartQuickChatResponse
 		require.NoError(t, jsonUnmarshal(firstRec.Body.Bytes(), &incomplete))
 		require.False(t, *incomplete.CreationComplete)
+		require.Zero(t, recorder.calls, "incomplete allocation must not be remembered")
 		require.NotNil(t, repo.task)
 		require.Nil(t, repo.task.ExternalIDSettledAt)
 
@@ -175,6 +182,7 @@ func TestQuickChatCreationIdentity(t *testing.T) {
 		require.Equal(t, incomplete.TaskID, recovered.TaskID)
 		require.Equal(t, "sess-1", recovered.SessionID)
 		require.True(t, *recovered.CreationComplete)
+		require.Zero(t, recorder.calls, "retry of an existing allocation must not be remembered")
 		require.NotNil(t, repo.task.ExternalIDSettledAt)
 		require.Equal(t, 1, repo.createTaskCalls)
 		require.Equal(t, 2, quickChatIntentCount(orch, orchestrator.IntentPrepare))

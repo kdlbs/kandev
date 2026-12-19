@@ -411,7 +411,12 @@ func TestProcessOnEnter_ResetFailureSettlementOwnsSuccessorAdmission(t *testing.
 			entered:   make(chan struct{}),
 			release:   make(chan struct{}),
 		}
-		manager := &mockAgentManager{restartProcessErr: errors.New("provider reset failed")}
+		manager := &mockAgentManager{
+			restartProcessErr: errors.New("provider reset failed"),
+			stopAgentWithReasonFunc: func(stopCtx context.Context, _, _ string, _ bool) error {
+				return repo.UpdateExecutorRunningStatus(stopCtx, "s1", models.ExecutorRunningStatusStopped)
+			},
+		}
 		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
 		svc.repo = barrier
 		svc.eventBus = &mockEventBus{}
@@ -446,9 +451,14 @@ func TestResetAgentContext_BlocksDeletionWhileProviderCallIsInFlight(t *testing.
 	require.NoError(t, repo.UpdateTaskSession(context.Background(), session))
 
 	manager := &blockingWorkflowResetAgentManager{
-		mockAgentManager: &mockAgentManager{repoForExecutionLookup: repo},
-		resetStarted:     make(chan struct{}),
-		resetRelease:     make(chan struct{}),
+		mockAgentManager: &mockAgentManager{
+			repoForExecutionLookup: repo,
+			stopAgentWithReasonFunc: func(stopCtx context.Context, _, _ string, _ bool) error {
+				return repo.UpdateExecutorRunningStatus(stopCtx, "s1", models.ExecutorRunningStatusStopped)
+			},
+		},
+		resetStarted: make(chan struct{}),
+		resetRelease: make(chan struct{}),
 	}
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
 	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))

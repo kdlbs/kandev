@@ -235,6 +235,7 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 | `data/master.key` | Owner-only AES-256 key used to decrypt database secrets and derive the default managed Git reissue signer; losing it makes existing secrets unreadable and outstanding default capabilities unverifiable |
 | `data/backups/` | SQLite snapshots when the database uses the default path |
 | `tasks/` and legacy `worktrees/` | Managed Git worktrees and per-task files; may contain uncommitted or untracked work |
+| `agent-projects/` | Shared Agent Project context files; not included in database snapshots |
 | `repos/` | Kandev-managed source clones |
 | `sessions/`, `quick-chat/`, `agent-sessions/` | Session history, ephemeral workspaces, and isolated agent homes when used |
 | `logs/` | Service and optional ACP debug logs |
@@ -242,7 +243,7 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 | `lsp-servers/`, `runtime/`, `workspaces/` | Installed tools and feature-specific materialized state |
 | `plugins/webapps/` | Immutable static web-app release artifacts, required with the database for canvas recovery |
 
-Database snapshots do not contain Git worktrees, clones, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
+Database snapshots do not contain Git worktrees, clones, Agent Project context, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
 
 The **Data & Logs > Database** tab and its Backups section use the configured SQLite file path. They use `backups/` under the parent directory of that file. The default remains `<home>/data/kandev.db` with snapshots in `<home>/data/backups/`. A custom path can place the database and snapshots outside the Kandev home. Kandev does not move snapshots from another directory automatically.
 
@@ -303,13 +304,10 @@ manual database compaction are separate maintenance operations.
 <details>
 <summary>Storage maintenance details</summary>
 
-Open **Settings > System > Storage > Host** to inspect Kandev-managed disk usage and
-configure cleanup. When Office is enabled, open **Storage > Office retention** for Office history policy and status.
-**Analyze** is read-only. **Run now** applies only the enabled cleanup rules and refuses to start
-while another maintenance run owns the cleanup gate. Cleanup normally waits for active task
+Open **Settings > System > Storage** to inspect Kandev-managed disk usage and configure cleanup. When Office is enabled, the page has **Host** and **Office retention** tabs; when Office is disabled, the tabs are hidden and only the storage controls appear.
+**Analyze** is read-only. **Review cleanup** opens a scoped review of applicable cleanup choices. Only the selected resources run, and **Clean selected** stays disabled when nothing is selected or while policy edits are unsaved. The review shows estimates where reliable and **Unknown** otherwise. It refuses to start while another maintenance run owns the cleanup gate or when the selected resource is busy. Cleanup normally waits for active task
 resources to become idle. If they are active, the page names the work and offers **Run anyway**
-after an explicit disruption warning. Use that override only when the active work can tolerate
-cleanup running alongside it.
+only when permitted, after an explicit disruption warning. Use that override only when the active work can tolerate cleanup running alongside it. Desktop uses a dialog and phones use a bottom drawer; canceling or dismissing either returns focus to the control that opened it. Partial and failed cleanup jobs remain in the review with **View history** and **Close** actions. The review sends one deduplicated allowlist and never replays an ambiguous request.
 
 ![Settings > System > Storage showing disk capacity, storage analysis, and cleanup controls.](../screenshots/system-storage.png)
 
@@ -325,10 +323,7 @@ snapshot shows the scan duration, the 15-minute cache lifetime, and the next ref
 that remains open requests a new overview at that time. Restarting the backend clears the
 in-memory snapshot, so the next Storage-page read starts a new scan.
 
-The page also shows the current percentage used on the filesystem containing Kandev's storage,
-along with used, available, and total capacity. This is host-volume capacity, not just the bytes
-that Kandev can classify. The card warns at 80% full and uses a critical style at 90%; these
-thresholds do not trigger cleanup.
+The page groups two compact capacity meters: the filesystem containing Kandev's storage and the effective temporary filesystem. Additional temporary volumes appear as extra rows. Each meter shows the current percentage used, numeric free and total capacity, the last measured time, and stale or unavailable states. Known temporary path aliases collapse into one meter; expand **Details** to read all paths, warnings and the relationship to Kandev home, including when that relationship is unknown. This is host-volume capacity, not just the bytes that Kandev can classify. The meters warn at 80% used and use a critical style at 90% or when no space is available; these thresholds do not trigger cleanup.
 
 The storage analysis total is a classified Kandev total. It does not represent all host filesystem
 usage. In addition to workspaces, caches, quarantine, temporary artifacts, and Docker resources,
@@ -347,16 +342,18 @@ added to the total and is marked as unavailable. Database rows are not applicabl
 drivers. During a first scan, pending or active rows show their measurement progress.
 
 Scheduled cleanup is disabled by default. It normally starts only after the configured resource-idle
-period. Orphaned task workspaces and eligible temporary artifacts move into Kandev's quarantine
+period. **Automatic cleanup** provides **Conservative**, **Balanced**, **Aggressive** and **Custom** presets. Choosing a preset changes only the check interval, idle period, orphan grace period and quarantine retention; it does not enable permissions, dependencies, Docker cleanup, external cache adoption or Go cleanup during active builds. A matching preset is derived from saved timing fields. Manual timing edits select **Custom** and keep it selected until you reset or reload, even when the edited values match a named preset. **Custom** reveals the check interval and idle-period fields. The schedule summary shows the saved schedule, and the draft summary shows the changed periods before you save. Six collapsible cleanup rules show each provider's status and known size, keep disabled rules editable, and reveal inline validation errors by opening the owning rule and focusing the invalid field or its enabling switch.
+
+Orphaned task workspaces and eligible temporary artifacts move into Kandev's quarantine
 before permanent deletion. Each entry shows its `delete_after` retention deadline: **Delete** and
 **Clear eligible** cannot remove it before that time. The deadline is the earliest safe deletion
-time, not an exact promise. The first scheduled or full manual maintenance run that reaches the
+time, not an exact promise. The first scheduled maintenance run or explicit quarantine action that reaches the
 quarantine provider after the deadline performs the purge. That provider still must pass the idle
 gate and avoid preemption. A run that cleans only the Go cache does not purge quarantine entries.
 
 **Maintenance history** lists each run with a localized status and trigger. **Incomplete** means the
 run reached its bounded entry limit and can continue on a later run. **Partial** means some cleanup
-succeeded before a genuine error. **Failed** means no successful cleanup was recorded. The expanded
+succeeded before a genuine error. **Failed** means no successful cleanup was recorded. The cleanup outcome strip above the rules shows the latest cleanup result and measured removal when available; **History** expands and focuses that row. The expanded
 Go-cache result shows removed and remaining bytes, or an unknown remaining size, with one
 explanation per distinct issue. Other providers show their own result facts when available. Skipped
 resources are reported separately and do not turn bounded progress into a failure.
@@ -370,15 +367,20 @@ corpus, while the cleanup-eligible size and trigger exclude it.
 
 - The configured size is a cleanup trigger, not a quota. The cache can grow between maintenance
   runs.
+- Above the trigger, cleanup targets 75 percent of the trigger (`floor(3 * max_bytes / 4)`). The rule shows the trigger, physical usage and target separately.
 - Cleanup permanently deletes eligible build-cache data without a restorable quarantine entry. It
   keeps the cache root and ownership marker, and preserves Go's `fuzz` corpus.
+- Cleanup uses UTC modification-hour buckets for deletion order and protects entries modified within the hour before the scan starts. Only critically low disk capacity (less than 10 percent available) may release protected hot entries; it still does not waive the trigger or the opt-in.
+- Before deleting a file, cleanup rechecks its parent, mount, identity, size and timestamp. If observed changes could invalidate the scan, cleanup stops that pass with a partial result instead of deleting stale data. A scan examines at most 100,000 candidates per pass and may report a partial result when it reaches that bound or when protection prevents reaching the target.
 - Deleted build-cache data cannot be restored.
 
 The Go-cache policy includes an off-by-default **Allow cleanup while tasks are running** switch.
 When enabled, Go-cache cleanup skips task-activity and idle-period checks, but it still waits for
 other maintenance runs to finish. Scheduled cleanup still requires scheduling and Go-cache cleanup
 to be enabled and the cleanup-eligible size to exceed its trigger. Explicit Go-cache cleanup can
-also use this setting without a second force prompt.
+also use this setting without a second force prompt. **Advanced options** holds the external path adoption flow and remains separate from saving the policy draft.
+
+Scheduled Go-only cleanup may continue after a bounded pass with forward progress. After a scheduled run reports only Go budget exhaustion with progress, the scheduler arms a 30-second follow-up and permits at most eight follow-ups per full interval. A full due run supersedes a pending follow-up. Follow-ups run only the Go provider through the existing scheduled activity and mutation gates; they require a matching live session token and recheck the saved settings before dispatch. Continuation stops on no progress, a real error, a policy wake, cancellation or loss of the session, and it is never used to retry a manual request or purge quarantine. A backend restart waits for the next normal interval.
 
 Other cleanup providers keep their existing admission rules. A build can fail if cleanup removes a
 file that it needs, and Kandev does not retry the build automatically. A later build can repopulate
@@ -419,8 +421,8 @@ If a historical Go-cache quarantine payload is already missing, **Delete**, **Cl
 zero deleted bytes for that entry. **Restore** remains unavailable because Kandev cannot prove which
 cache contents are currently live.
 
-If scheduled cleanup is disabled, no independent quarantine sweeper runs. Use a full **Run now** or
-a quarantine action to purge eligible historical entries.
+If scheduled cleanup is disabled, no independent quarantine sweeper runs. Use a quarantine action or
+enable scheduling for a scheduled run to purge eligible historical entries.
 
 Archived Git worktrees use the task cleanup worker, not the optional storage schedule. Archive
 removes eligible managed worktrees and all local changes during its cleanup attempt, including
@@ -451,10 +453,7 @@ Do not enable those rules on a daemon shared with unrelated workloads.
 
 ![Settings > System > Storage showing Docker cleanup controls, cache retention, unused image cleanup, and quarantine safety.](../screenshots/system-docker-cleanup.png)
 
-The Host tab reports capacity for the filesystem containing Kandev home and for the service's
-effective temporary folder. On Unix, it also reports `/tmp` when it resolves to a separate root.
-Capacity loads independently of the folder analysis and refreshes every 30 seconds while the Host
-tab is visible. A warning starts at 80% used; a critical warning starts at 90% used or when no space
+The top capacity group reports the filesystem containing Kandev home and the service's effective temporary folder. On Unix, it also reports `/tmp` when it resolves to a separate root, with additional rows for extra volumes. Capacity loads independently of the folder analysis and refreshes every 30 seconds while the Host tab is visible, or while the untabbed Storage page is visible when Office is disabled. A warning starts at 80% used; a critical warning starts at 90% used or when no space
 is available. Temporary-file operations can fail when this filesystem is full, even if task
 workspaces have free space. When Kandev can identify a shared filesystem, the page shows the
 relationship and does not add its capacity twice. These measurements do not change temporary
@@ -491,11 +490,11 @@ eligibility and confirmation rules remain in effect. It does not start cleanup o
 entry to a delete action. Reported candidate bytes do not predict how much filesystem capacity
 cleanup will free.
 
-The Host tab separately reports **Temporary Kandev files** created by services that need a short-lived
+The Storage page separately reports **Temporary Kandev files** created by services that need a short-lived
 directory under the host temporary root. Each current file is registered in the Kandev database
 and carries an owner-only marker in its exact directory. Active files and files created within the
 last 24 hours are protected. The **Clean inactive Kandev temporary files** policy is off
-by default. When enabled, scheduled maintenance and a full **Run now** may move eligible, registered
+by default. When enabled, scheduled maintenance and an explicit review cleanup may move eligible, registered
 files into Kandev quarantine. Kandev uses a same-filesystem rename when possible. If the
 quarantine is on another filesystem, it stages and verifies a copy before publishing it and removes
 the original only after revalidating its identity. An explicit **Clean inactive files** action is
@@ -1134,9 +1133,13 @@ After restart, verify `/ready`, **System > About**, **System > Status**, the dat
 
 Configure sampling at **Settings > Preferences > Appearance > Resource Metrics**. Defaults are CPU, memory, and disk percentage every five seconds, backend disk path `/`, and execution-environment collection off. Valid intervals are 1–300 seconds; at least one of CPU, memory, disk, CPU temperature, or 1-minute system load remains selected. System load is the average number of tasks running or waiting for CPU during the last minute; compare it with the host's CPU core count. Enable **Simplified metrics** to show only each metric icon and value in the status bar, fallback top bar, or phone Status drawer, without the Host marker or percentage progress bars.
 
-On phones, detailed readings appear together in a **System metrics** card, with labelled CPU, memory, and disk readings on one row. Additional enabled metrics continue below. Open **Status** when the status bar is enabled, or **Menu** when **Show status bar** is off but host metrics are enabled.
+On phones, detailed readings appear together in a **System metrics** card, with labelled CPU, memory, and disk readings on one row. Additional enabled metrics continue below. Open **Status** when the status bar is enabled, or **Menu** when **Show status bar** is off but resource metrics are enabled.
 
-Collection starts only while at least one connected client displays metrics in the status bar, fallback top bar, or an open phone Status drawer. Phone clients subscribe only while their Status drawer is open. The built-in status surface renders the Kandev host source only. Enabling execution metrics also adds active Docker, Kubernetes, SSH, and Sprites `agentctl` sources to the metrics stream for separately owned consumers such as plugins; execution disk sampling uses `/`. A provider hook also exists for remote Docker, but creating that runtime currently returns a not-implemented error. Missing platform APIs, container permissions, an invalid disk path, a disconnected executor, macOS/Windows temperature support, or Windows load-average support produce unavailable samples rather than quotas.
+Enable **Show resource metrics in status bar** to follow the selected task. Local tasks show host readings. A cloud icon marks readings for the selected remote session. Turn on **Collect execution environment metrics** to collect remote samples across the instance. If collection is off, the session disconnects, or a sample expires, dashes replace the remote readings. A zero is a valid measurement.
+
+Open the task cloud to see connection details, CPU, memory and disk usage, and the machine specifications the executor reports. On Linux, visible logical CPUs and a lower CPU quota can both appear. The quota limits how much processor time the session can use. Execution disk usage covers the filesystem mounted at `/`.
+
+Collection runs while a connected client subscribes to metrics. Missing platform APIs, insufficient permissions or an invalid disk path can make individual readings unavailable.
 
 These metrics are lightweight UI observability. Set alerts, retention, CPU/memory limits, and disk quotas in the host, container platform, or external monitoring stack.
 
@@ -1146,7 +1149,7 @@ These metrics are lightweight UI observability. Set alerts, retention, CPU/memor
 
 The status surface is off by default for each user. Open **Settings > Preferences > Appearance > Status Bar**, enable **Show status bar**, and use the page's shared **Save changes** action. The portable preference applies immediately without restarting Kandev. It shows a 24 px bottom bar on desktop and fine-pointer tablets; phones use native Status controls and an inset Status drawer.
 
-Turning it off removes ordinary status chrome. Host metrics remain controlled separately by **Show host metrics in status bar** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
+Turning it off removes ordinary status chrome. Resource metrics remain controlled separately by **Show resource metrics in status bar** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
 
 ## WebSocket connectivity warnings
 

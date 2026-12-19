@@ -70,7 +70,7 @@ func TestProviderReplacementManagedCodexConformance(t *testing.T) {
 		require.NotEmpty(t, nativeID)
 		require.NoError(t, provider.Prompt(ctx, "Reply MCP_CONFORMANCE. Do not use tools.", nil, 1))
 	})
-	awaitConformanceTurn(t, s)
+	awaitConformanceTurn(t, s, 0)
 	source, err := s.procMgr.ProviderReplacementSource()
 	require.NoError(t, err)
 	require.Equal(t, nativeID, source.NativeSessionID)
@@ -90,31 +90,12 @@ func TestProviderReplacementManagedCodexConformance(t *testing.T) {
 	defer settledCancel()
 	// Model completion can precede provider background settlement.
 	require.Eventually(t, func() bool { return s.verifyProviderReplacementSource(settledCtx, source) == nil }, 15*time.Second, 50*time.Millisecond, "native provider safe-boundary evidence")
-	request := types.ProviderReplacementRequest{Action: "prepare", OperationID: "native-conformance", Source: source}
-	prepared := replacementControlRequest(t, s, request, http.StatusOK)
-	request.Action = "retire"
-	request.ExpectedVersion = prepared.Version
-	retired := replacementControlRequest(t, s, request, http.StatusOK)
-	checkConformanceWorkspace(t, s, terminalPID, terminal.Status().Pid, preview.Port, preview.Path)
-	profile := s.mcpServer.Profile()
-	profile.BuiltinPackages = profile.BuiltinPackages.Clone()
-	profile.BuiltinPackages.Packages = []p.PackageID{p.PackageCore, p.PackageConfiguration}
-	profile.BuiltinPackages.Origins = map[p.PackageID]string{p.PackageCore: "required", p.PackageConfiguration: "task"}
-	digest, err := p.BuiltinBindingDigest(profile)
+	replaceConformancePackages(t, s, source, "enable", p.PackageConfiguration, p.PackageDiagnostics)
+	next, err := s.procMgr.ProviderReplacementSource()
 	require.NoError(t, err)
-	request.Action = "activate"
-	request.ExpectedVersion = retired.Version
-	request.Profile = profile
-	request.Scope = p.ProviderMCPScope{BindingID: "conforming-native", ExecutionID: source.ExecutionID, HelperID: source.HelperID, ProcessGeneration: source.ProcessGeneration + 1, HarnessGeneration: source.HarnessGeneration, ProfileDigest: digest}
-	request.TargetStreamID = source.StreamID
-	started := replacementControlRequest(t, s, request, http.StatusOK)
-	require.Equal(t, "started", started.Phase)
-	require.True(t, started.NativeResumeConfirmed)
-	require.Contains(t, started.Catalog, "kandev-configuration")
-	require.NotContains(t, started.Catalog, "kandev-diagnostics")
-	request.Action = "accept"
-	request.ExpectedVersion = started.Version
-	replacementControlRequest(t, s, request, http.StatusOK)
+	require.Equal(t, nativeID, next.NativeSessionID)
+	require.Eventually(t, func() bool { return s.verifyProviderReplacementSource(t.Context(), next) == nil }, 15*time.Second, 50*time.Millisecond, "a second save must not need a prompt")
+	replaceConformancePackages(t, s, next, "disable", p.PackageDiagnostics, p.PackageConfiguration)
 	require.Equal(t, nativeID, s.procMgr.GetSessionID())
 	require.Equal(t, source.StreamID, s.procMgr.DeliveryStreamID())
 	require.Equal(t, source.HarnessGeneration, s.procMgr.DeliveryHarnessGeneration())
@@ -136,14 +117,14 @@ func TestProviderReplacementManagedCodexConformance(t *testing.T) {
 	}
 }
 
-func awaitConformanceTurn(t *testing.T, s *Server) {
+func awaitConformanceTurn(t *testing.T, s *Server, after uint64) uint64 {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	storage, err := s.procMgr.DeliveryJournal()
 	require.NoError(t, err)
 	for {
-		events, stream, err := storage.Replay(ctx, s.procMgr.DeliveryStreamID(), 0, 1000)
+		events, stream, err := storage.Replay(ctx, s.procMgr.DeliveryStreamID(), after, 1000)
 		if !errors.Is(err, journal.ErrStreamNotFound) {
 			require.NoError(t, err)
 		}
@@ -160,7 +141,7 @@ func awaitConformanceTurn(t *testing.T, s *Server) {
 		}
 		if complete {
 			require.NoError(t, storage.Acknowledge(ctx, stream.StreamID, stream.HighWater))
-			return
+			return stream.HighWater
 		}
 		select {
 		case <-s.procMgr.DeliveryWakeups():
@@ -200,4 +181,42 @@ func checkConformanceTerminal(t *testing.T, terminal *shell.Session) {
 			t.Fatal("retained terminal did not execute a command")
 		}
 	}
+}
+
+func replaceConformancePackages(t *testing.T, s *Server, source types.ProviderReplacementSource, operation string, include, exclude p.PackageID) {
+	t.Helper()
+	request := types.ProviderReplacementRequest{Action: "prepare", OperationID: operation, Source: source}
+	prepared := replacementControlRequest(t, s, request, http.StatusOK)
+	request.Action = "retire"
+	request.ExpectedVersion = prepared.Version
+	retired := replacementControlRequest(t, s, request, http.StatusOK)
+	profile := s.mcpServer.Profile()
+	profile.BuiltinPackages = profile.BuiltinPackages.Clone()
+	profile.BuiltinPackages.Packages = []p.PackageID{p.PackageCore, include}
+	profile.BuiltinPackages.Origins = map[p.PackageID]string{p.PackageCore: "required", include: "task"}
+	digest, err := p.BuiltinBindingDigest(profile)
+	require.NoError(t, err)
+	request.Action = "activate"
+	request.ExpectedVersion = retired.Version
+	request.Profile = profile
+	request.Scope = p.ProviderMCPScope{BindingID: operation + "-binding", ExecutionID: source.ExecutionID, HelperID: source.HelperID, ProcessGeneration: source.ProcessGeneration + 1, HarnessGeneration: source.HarnessGeneration, ProfileDigest: digest}
+	request.TargetStreamID = source.StreamID
+	started := replacementControlRequest(t, s, request, http.StatusOK)
+	for deadline := time.Now().Add(10 * time.Second); started.Phase == "starting" && time.Now().Before(deadline); {
+		time.Sleep(150 * time.Millisecond)
+		started = replacementControlRequest(t, s, request, http.StatusOK)
+	}
+	require.Equal(t, "started", started.Phase)
+	require.True(t, started.NativeResumeConfirmed)
+	if s.cfg.Protocol == "acp" {
+		require.True(t, started.CatalogUnverified)
+		require.Nil(t, started.Catalog)
+	} else {
+		require.False(t, started.CatalogUnverified)
+		require.Contains(t, started.Catalog, "kandev-"+string(include))
+		require.NotContains(t, started.Catalog, "kandev-"+string(exclude))
+	}
+	request.Action = "accept"
+	request.ExpectedVersion = started.Version
+	replacementControlRequest(t, s, request, http.StatusOK)
 }

@@ -13,6 +13,7 @@ import { waitForStableActiveSession } from "../../helpers/session-store";
 import { routeMainWebSocketWithMessageListResponseHold } from "../../helpers/ws-response-hold";
 import {
   HOLD_ROW_STEP_MARKER,
+  checkThinkingPosition,
   buildHeldTurnScript,
   expandPreparationStatus,
   multilineHeldPrompt,
@@ -1199,3 +1200,14 @@ test.describe("Transcript auto-scroll toggle", () => {
     }
   });
 });
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24
+for (const mode of ["animated", "instant", "reduced"] as const) {
+  test(`Thinking stays still through expansion and recovery (${mode})`, async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await checkThinkingPosition(testPage, apiClient, seedData, false, mode);
+  });
+}

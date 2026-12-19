@@ -4,6 +4,7 @@ import type {
   BuiltinMCPManifest,
   BuiltinMCPSessionView,
 } from "@/lib/types/builtin-mcp";
+import { providerAwareServers } from "./builtin-provider-binding";
 import * as model from "./builtin-mcp-view-model";
 const application = {
   session_id: "session",
@@ -148,4 +149,33 @@ it("only announces a restart after preparation and success after catalog verific
   expect(phase("applied", undefined, false)).toBe("unconfirmed");
   expect(phase("applied")).toBe("applied");
   expect(model.builtinComposerPhase(undefined)).toBeNull();
+});
+
+it("distinguishes accepted settings from installed tools and drops the stale catalog", () => {
+  const binding = { ...applied.provider_binding, catalog: {}, catalog_unverified: true };
+  const accepted = { ...applied, provider_binding: binding };
+  expect(model.builtinApplicationStatus(accepted)).toMatchObject({
+    state: "applied",
+    messageKey: "settings:builtinMcp.applicationUnverified",
+  });
+  expect(model.builtinComposerPhase(accepted)).toBe("unverified");
+  const old = providerAwareServers([], applied);
+  expect(providerAwareServers(old, accepted)).toEqual([
+    {
+      name: "kandev",
+      builtin_package: "core",
+      source: "kandev",
+      status: "delivered",
+      accepted_at: binding.accepted_at,
+    },
+  ]);
+  expect(
+    status({ ...applied, provider_binding: { ...binding, catalog_unverified: undefined } }).state,
+  ).toBe("pending");
+  expect(
+    status({
+      ...applied,
+      provider_binding: { ...binding, catalog: applied.provider_binding.catalog },
+    }).state,
+  ).toBe("pending");
 });

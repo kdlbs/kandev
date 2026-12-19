@@ -73,6 +73,42 @@ Queued creation with `start_agent: false` omits the materialized workspace until
 
 Omit `workspace_mode` to create an isolated subtask by default; send `inherit_parent` to share the parent's existing files and checkout. Use omission instead of an empty string to request defaulting. MCP schema validation rejects empty, whitespace-only, and padded values before backend dispatch, even though the backend policy resolver still trims strings. `shared` and `shared_group` are not supported by this MCP endpoint.
 
+## Agent Project task MCP
+
+When **Agent Projects** is enabled in **Settings > System > Feature Toggles**, a
+coordinator session gets project-scoped MCP tools. A coordinator can read its
+project with `get_agent_project_kandev` and list direct workers with
+`list_agent_project_workers_kandev`.
+
+Use `create_agent_project_worker_kandev` to create and start an economy or
+frontier worker. The project supplies the worker profile and executor. Omit
+`repositories` to use all repositories selected for the project. If you pass a
+repository list, each repository must belong to the project and each selected
+base branch must exist on the remote.
+
+Use `message_agent_project_worker_kandev` or
+`stop_agent_project_worker_kandev` with a direct worker ID returned by the
+project tools. A worker session gets `get_agent_project_task_kandev` to read its
+own task, result, and repository branch status. These tools cannot select an
+arbitrary workspace, parent task, profile, or executor.
+
+A worker sends a summary and optional artifact references with
+`report_agent_project_worker_kandev`. Reuse the same `submission_id` when
+retrying a report. Reserve `ask_parent_question_kandev` for decisions that
+block the worker. The coordinator answers through
+`message_agent_project_worker_kandev` with the matching `reply_to_question_id`.
+
+Use `revise_agent_project_worker_kandev` with a message for another round or
+`accept_agent_project_worker_kandev` to record the handoff. Supply the direct
+worker ID, latest report ID, generation and a stable request ID. Workers
+created with `auto_archive: true` become eligible for cleanup after acceptance.
+Use `retry_agent_project_cleanup_kandev` or `cancel_agent_project_cleanup_kandev`
+when cleanup is blocked.
+
+Read shared notes with `read_agent_project_notes_kandev`. Pass the returned
+revision as `expected_revision` to `write_agent_project_notes_kandev` so a
+concurrent edit cannot silently overwrite newer notes.
+
 ## Quick path
 
 - Use a **workflow event** for predictable transitions on existing tasks.
@@ -1614,6 +1650,27 @@ back both the prompts and steps. Successful writes refresh open prompt settings
 pages and affect future `@name` expansions. They preserve unsaved editor drafts
 and do not rewrite instructions already captured by a running turn.
 There is no shared-prompt deletion tool.
+
+### Transfer saved prompts
+
+`export_shared_prompts_kandev` and `import_shared_prompts_kandev` move saved
+prompts between installations as one portable `kandev_prompts` document. The
+same document and rules back the prompts page's **Export all** and **Import**
+actions; see [Prompt Sync](prompt-sync.md#import-and-export).
+
+`export_shared_prompts_kandev` is read-only. Without arguments it returns every
+saved prompt as JSON text, built-ins first and then by name. With an optional
+`names` array of exact prompt names it returns only those prompts in list
+order; surrounding whitespace in names is ignored, and an unknown name fails
+the call with no document.
+
+`import_shared_prompts_kandev` requires `org.config.manage` and takes a
+required `document` string: the YAML or JSON envelope produced by the export
+tool. It validates the whole document before creating anything, creates each
+new name as a manual prompt, and skips names that already exist without
+changing them. It returns the `created` and `skipped` names. A document that
+is invalid, contains two entries with the same name, or would exceed the
+2,000-prompt list limit is rejected with an error and creates nothing.
 
 ### Answer a pending clarification question
 

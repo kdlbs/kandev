@@ -17,7 +17,7 @@ func (s *Server) currentBuiltinContext() (p.Context, error) {
 func (s *Server) handleGetBuiltinContext(c *gin.Context) {
 	profile, err := s.currentBuiltinContext()
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "bound built-in MCP context is unavailable"})
+		c.JSON(http.StatusConflict, gin.H{errKey: "bound built-in MCP context is unavailable"})
 		return
 	}
 	c.JSON(http.StatusOK, profile)

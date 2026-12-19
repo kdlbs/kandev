@@ -127,7 +127,7 @@ type SessionMessageTimestampReader interface {
 }
 
 type MessageCreator interface {
-	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	CreateUserMessage(ctx context.Context, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	CreateUserMessageIdempotent(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	// SetUserMessageDeliveryStatus sets the delivery status on an exact
@@ -160,11 +160,11 @@ type MessageCreator interface {
 	FinalizePermissionResolution(ctx context.Context, request models.PermissionResolutionFinalizeRequest) (*models.PermissionResolutionFinalizeResult, error)
 	GetPermissionResolutionAudit(ctx context.Context, taskID, sessionID, requestID, pendingID string) (*models.PermissionResolutionAudit, error)
 	// CreateAgentMessageStreaming creates a new agent message with a pre-generated ID for streaming updates
-	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendAgentMessage appends additional content to an existing streaming message
 	AppendAgentMessage(ctx context.Context, messageID, additionalContent string) error
 	// CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID for streaming updates
-	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendThinkingMessage appends additional content to an existing streaming thinking message
 	AppendThinkingMessage(ctx context.Context, messageID, additionalContent string) error
 	// InvalidateModelCache clears any cached model for a session, forcing the next
@@ -782,6 +782,8 @@ type Service struct {
 	deliverySessionStateTestHook func()
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
+	// remoteContinuity owns the revisioned recovery projection per session.
+	remoteContinuity remoteContinuityProjectionState
 
 	// Components
 	queue     *queue.TaskQueue
@@ -850,7 +852,10 @@ type Service struct {
 	// subagentContexts optionally persists a relational record of subagent
 	// (Task tool) invocations recognized on the tool-call frame paths. Nil is
 	// safe: both call sites guard on it. See SetSubagentContextRecorder.
-	subagentContexts SubagentContextRecorder
+	subagentContexts           SubagentContextRecorder
+	projectTaskAdmissions      sync.Map
+	agentProjectsEnabled       bool
+	agentProjectLaunchResolver func(context.Context, *models.Task, *models.TaskSession, string, string, string) (string, string, string, error)
 
 	// agentProfileRecentUseRecorder optionally persists the task_create profile
 	// selected by a deferred launch after its agent starts successfully.
@@ -1102,6 +1107,7 @@ type Service struct {
 	// reservation. It lets tests wait for the full worker lifecycle instead of
 	// observing only the prompt call.
 	onQueuedMessageExecutionComplete func()
+	projectQueueConsumedRecorder     func(context.Context, string, string)
 	// queuedMoveLifecycleLocks serializes source-exit work per task. The
 	// completion marker remains durable so a restart can safely resume work.
 	queuedMoveLifecycleLocks sync.Map
@@ -1593,6 +1599,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent
@@ -2091,7 +2099,7 @@ func NewService(
 		s.settleBackgroundWorkLocked(ctx, sessionID, "")
 	})
 	exec.SetOnCancelledResumeExecutionCleanup(s.cleanupCancelledResumeExecution)
-	exec.SetOnExecutionStopOwnerRegistration(s.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(s.registerExecutionStopOwnerWithRollback)
 	exec.SetOnExecutionReplacementStopOwnerRegistration(s.RegisterExecutionReplacementStopOwner)
 	exec.SetOnTaskReviewStateReconcile(func(ctx context.Context, taskID, completedSessionID string) {
 		s.writeTaskReviewState(ctx, taskID, completedSessionID)
@@ -2255,6 +2263,32 @@ func (s *Service) SetWorkspaceCollaborationEnabled(enabled bool) {
 func (s *Service) SetCoordinatorLookup(lookup executor.CoordinatorLookup) {
 	if s.executor != nil {
 		s.executor.SetCoordinatorLookup(lookup)
+	}
+}
+
+// SetAgentProjectsEnabled gates every task launch carrying project identity.
+func (s *Service) SetAgentProjectsEnabled(enabled bool) {
+	s.agentProjectsEnabled = enabled
+}
+
+// SetAgentProjectLaunchResolver supplies the stored project profile and
+// executor after validating the task's project membership and caller choices.
+// existingSession is non-nil only when admission loaded a persisted session.
+func (s *Service) SetAgentProjectLaunchResolver(resolver func(context.Context, *models.Task, *models.TaskSession, string, string, string) (string, string, string, error)) {
+	s.agentProjectLaunchResolver = resolver
+}
+
+func (s *Service) SetAgentProjectContextPathResolver(resolver executor.AgentProjectContextPathResolver) {
+	if s.executor != nil {
+		s.executor.SetAgentProjectContextPathResolver(resolver)
+	}
+}
+
+// SetAgentProjectDelegationPolicyResolver supplies the enforced delegation
+// policy check for project coordinator launches and resumes.
+func (s *Service) SetAgentProjectDelegationPolicyResolver(resolver executor.AgentProjectDelegationPolicyResolver) {
+	if s.executor != nil {
+		s.executor.SetAgentProjectDelegationPolicyResolver(resolver)
 	}
 }
 
@@ -4551,6 +4585,12 @@ func (s *Service) GetStatus() *Status {
 }
 
 // GetMessageQueue returns the message queue service
+// SetProjectQueueConsumedRecorder records persisted consumption of queued
+// project reports and questions for durable delivery reconciliation.
+func (s *Service) SetProjectQueueConsumedRecorder(recorder func(context.Context, string, string)) {
+	s.projectQueueConsumedRecorder = recorder
+}
+
 func (s *Service) GetMessageQueue() *messagequeue.Service {
 	return s.messageQueue
 }

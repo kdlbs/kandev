@@ -146,6 +146,7 @@ function renderBannerTree(actions: SessionRecoveryActions) {
 function continuationRecoveryActions(): SessionRecoveryActions {
   return {
     busyAction: null,
+    resumeAvailable: true,
     recoveryError: null,
     branchDetails: null,
     guardDetails: null,

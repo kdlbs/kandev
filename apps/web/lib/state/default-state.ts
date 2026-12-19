@@ -23,6 +23,7 @@ import {
   defaultFailedInboxState,
   defaultPreviewFeedbackState,
   defaultInboxHistoryState,
+  defaultAgentProjectsState,
 } from "./slices";
 import { mergeHydratedQuickChatSessions } from "@/lib/state/slices/ui/quick-chat-sync";
 import type { AgentRuntimeAvailability } from "@/lib/types/agent-runtime";
@@ -31,29 +32,14 @@ import type { HydrationState } from "./store";
 import { seedSettledSessionBoundaries } from "@/lib/state/slices/session/turn-actions";
 import { migrateSidebarViewDraft, migrateView } from "./slices/ui/ui-slice";
 import { mergeAgentProfileRecentUseState } from "@/lib/agent-profile-recent-use";
+import { mergeRepositoryRecentUseState } from "@/lib/repository-recent-use";
 import { normalizeThreadViews } from "./slices/ui/thread-view-builtins";
-import { normalizeAgentProfiles } from "@/lib/api/domains/agent-profile-normalize";
-import { hydrateSelectorProfileOptions } from "@/lib/settings/agent-profile-selector-order";
-
-function mergeHydratedSettingsAgents(
-  incoming: HydrationState["settingsAgents"],
-): DefaultState["settingsAgents"] {
-  if (!incoming) return defaultState.settingsAgents;
-  return {
-    ...defaultState.settingsAgents,
-    ...incoming,
-    items: incoming.items.map(normalizeAgentProfiles),
-  };
-}
-
-function mergeHydratedAgentProfiles(initialState: HydrationState): DefaultState["agentProfiles"] {
-  const incoming = { ...defaultState.agentProfiles, ...initialState.agentProfiles };
-  const agents = initialState.settingsAgents?.items ?? [];
-  return {
-    ...incoming,
-    items: hydrateSelectorProfileOptions(incoming.items, agents),
-  };
-}
+import {
+  mergeHydratedAgentProfiles,
+  mergeHydratedSettingsAgents,
+  mergeHydratedTaskSessionsState,
+} from "./hydration/default-state-merges";
+import { mergeAgentProjectsState } from "./slices/agent-projects/hydration";
 
 export const defaultState = {
   themeInventory: null as ThemeInventory | null,
@@ -86,6 +72,7 @@ export const defaultState = {
   sleepInhibition: defaultSettingsState.sleepInhibition,
   userSettings: defaultSettingsState.userSettings,
   agentProfileRecentUse: defaultSettingsState.agentProfileRecentUse,
+  repositoryRecentUse: defaultSettingsState.repositoryRecentUse,
   messages: defaultSessionState.messages,
   messagePrompts: defaultSessionState.messagePrompts,
   turns: defaultSessionState.turns,
@@ -152,6 +139,7 @@ export const defaultState = {
   jiraIssueWatches: defaultJiraState.jiraIssueWatches,
   linearIssueWatches: defaultLinearState.linearIssueWatches,
   office: defaultOfficeState.office,
+  agentProjects: defaultAgentProjectsState.agentProjects,
   features: defaultFeaturesState.features,
   auth: defaultAuthState.auth,
   sessionHostnames: defaultAuthState.sessionHostnames,
@@ -174,6 +162,8 @@ export const defaultState = {
   systemHealth: defaultUIState.systemHealth,
   quickChat: defaultUIState.quickChat,
   sessionFailureNotification: defaultUIState.sessionFailureNotification,
+  environmentApplyPending: defaultUIState.environmentApplyPending,
+  environmentFreshnessBySession: defaultUIState.environmentFreshnessBySession,
   bottomTerminal: defaultUIState.bottomTerminal,
   sidebarViews: defaultUIState.sidebarViews,
   sidebarViewsByWorkspace: defaultUIState.sidebarViewsByWorkspace,
@@ -412,36 +402,6 @@ function mergeTurnsState(
   return { ...merged, loadedBySession, settledBoundaryBySession };
 }
 
-function mergeTaskSessionState(initialState: HydrationState) {
-  return {
-    taskSessions: { ...defaultState.taskSessions, ...initialState.taskSessions },
-    taskSessionsByTask: {
-      ...defaultState.taskSessionsByTask,
-      ...initialState.taskSessionsByTask,
-      itemsByTaskId: {
-        ...defaultState.taskSessionsByTask.itemsByTaskId,
-        ...initialState.taskSessionsByTask?.itemsByTaskId,
-      },
-      loadingByTaskId: {
-        ...defaultState.taskSessionsByTask.loadingByTaskId,
-        ...initialState.taskSessionsByTask?.loadingByTaskId,
-      },
-      loadedByTaskId: {
-        ...defaultState.taskSessionsByTask.loadedByTaskId,
-        ...initialState.taskSessionsByTask?.loadedByTaskId,
-      },
-      errorByTaskId: {
-        ...defaultState.taskSessionsByTask.errorByTaskId,
-        ...initialState.taskSessionsByTask?.errorByTaskId,
-      },
-    },
-    pendingActionProjectionsBySessionId: {
-      ...defaultState.pendingActionProjectionsBySessionId,
-      ...initialState.pendingActionProjectionsBySessionId,
-    },
-  };
-}
-
 /**
  * Builds the full default state from the SSR/boot hydration payload, merging
  * per-slice (kanban, turns, settings, ...) so partial payloads never clobber
@@ -497,10 +457,13 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     repositoryBranches: { ...defaultState.repositoryBranches, ...initialState.repositoryBranches },
     repositoryScripts: { ...defaultState.repositoryScripts, ...initialState.repositoryScripts },
     executors: { ...defaultState.executors, ...initialState.executors },
-    settingsAgents: mergeHydratedSettingsAgents(initialState.settingsAgents),
+    settingsAgents: mergeHydratedSettingsAgents(
+      defaultState.settingsAgents,
+      initialState.settingsAgents,
+    ),
     agentDiscovery: { ...defaultState.agentDiscovery, ...initialState.agentDiscovery },
     availableAgents: { ...defaultState.availableAgents, ...initialState.availableAgents },
-    agentProfiles: mergeHydratedAgentProfiles(initialState),
+    agentProfiles: mergeHydratedAgentProfiles(defaultState.agentProfiles, initialState),
     editors: { ...defaultState.editors, ...initialState.editors },
     prompts: { ...defaultState.prompts, ...initialState.prompts },
     secrets: { ...defaultState.secrets, ...initialState.secrets },
@@ -515,10 +478,14 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
       defaultState.agentProfileRecentUse,
       initialState.agentProfileRecentUse ?? {},
     ),
+    repositoryRecentUse: mergeRepositoryRecentUseState(
+      defaultState.repositoryRecentUse,
+      initialState.repositoryRecentUse ?? {},
+    ),
     messages: { ...defaultState.messages, ...initialState.messages },
     messagePrompts: mergePromptHistoryState(initialState),
     turns: mergeTurnsState(defaultState.turns, initialState.turns, initialState.taskSessions),
-    ...mergeTaskSessionState(initialState),
+    ...mergeHydratedTaskSessionsState(defaultState, initialState),
     sessionAgentctl: { ...defaultState.sessionAgentctl, ...initialState.sessionAgentctl },
     ...mergeWorktreeState(initialState),
     pendingModel: { ...defaultState.pendingModel, ...initialState.pendingModel },
@@ -576,6 +543,7 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
       ...initialState.linearIssueWatches,
     },
     office: { ...defaultState.office, ...initialState.office },
+    agentProjects: mergeAgentProjectsState(initialState.agentProjects, defaultState.agentProjects),
     needsYouInbox: { ...defaultState.needsYouInbox, ...initialState.needsYouInbox },
     prAttention: { ...defaultState.prAttention, ...initialState.prAttention },
     failedInbox: {

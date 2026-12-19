@@ -117,6 +117,8 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"agent_delivery_effects.turn_id", `ALTER TABLE agent_delivery_effects ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''`},
 		{"agent_delivery_effects.outcome", `ALTER TABLE agent_delivery_effects ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.capabilities", `ALTER TABLE task_session_background_work ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''`},
+		{"task_session_background_work.source_provenance", `ALTER TABLE task_session_background_work ADD COLUMN source_provenance TEXT NOT NULL DEFAULT ''`},
+		{"task_session_background_work.command", `ALTER TABLE task_session_background_work ADD COLUMN command TEXT NOT NULL DEFAULT ''`},
 		{"task_session_turns.usage_binding_id", `ALTER TABLE task_session_turns ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.usage_execution_binding_id", `ALTER TABLE task_sessions ADD COLUMN usage_execution_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_usage_events.usage_binding_id", `ALTER TABLE task_usage_events ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
@@ -221,6 +223,22 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("tasks.autopilot_enabled", `ALTER TABLE tasks ADD COLUMN autopilot_enabled INTEGER NOT NULL DEFAULT 0`)
 	// Remove FK constraint on workflow_id to allow ephemeral tasks without workflows
 	if err := r.migrateTasksRemoveWorkflowFK(); err != nil {
+		return err
+	}
+	// This follows the table rebuild so upgraded databases retain project identity.
+	if err := r.migrate.Apply("tasks.agent_project_id", `ALTER TABLE tasks ADD COLUMN agent_project_id TEXT REFERENCES agent_projects(id) ON DELETE RESTRICT`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("idx_tasks_agent_project_id", `CREATE INDEX IF NOT EXISTS idx_tasks_agent_project_id ON tasks(agent_project_id)`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("idx_tasks_agent_project_coordinator", `CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_agent_project_coordinator ON tasks(agent_project_id) WHERE agent_project_id IS NOT NULL AND parent_id = ''`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("tasks.agent_project_tier", `ALTER TABLE tasks ADD COLUMN agent_project_tier TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	if err := r.migrate.Apply("tasks.agent_project_profile_id", `ALTER TABLE tasks ADD COLUMN agent_project_profile_id TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
 	// Store task-local fixed-step profile substitutions after the workflow-FK

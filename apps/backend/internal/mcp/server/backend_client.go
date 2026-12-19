@@ -186,7 +186,7 @@ func (c *ChannelBackendClient) FailRequest(requestID string, err error) {
 	c.completeRequest(requestID, backendResponse{err: err})
 }
 
-// FailStreamRequests releases requests delivered by one disconnected stream.
+// FailStreamRequests releases requests owned by one disconnected stream.
 func (c *ChannelBackendClient) FailStreamRequests(streamID string, err error) {
 	c.pendingMu.Lock()
 	failed := make([]*pendingRequest, 0)

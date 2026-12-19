@@ -443,3 +443,8 @@ func TestMergePluginExecutorRuntimeMetadataMarksRemote(t *testing.T) {
 		t.Fatalf("merged metadata %q = %v, want true", MetadataKeyIsRemote, merged[MetadataKeyIsRemote])
 	}
 }
+
+func TestRemoteContinuityPlugin(t *testing.T) {
+	t.Run("plugins-recovery", testRemoteContinuityPluginRecovery)
+	t.Run("plugins-failure", testRemoteContinuityPluginFailure)
+}

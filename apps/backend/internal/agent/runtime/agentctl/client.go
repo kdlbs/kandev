@@ -29,6 +29,9 @@ import (
 	"go.uber.org/zap"
 )
 
+// ErrMCPCatalogRefreshUnsupported reports that agentctl predates the refresh route.
+var ErrMCPCatalogRefreshUnsupported = errors.New("agentctl MCP catalog refresh is unsupported")
+
 // Client communicates with agentctl via HTTP and WebSocket
 type Client struct {
 	updateStage atomic.Pointer[updateStreamStage]
@@ -1093,6 +1096,30 @@ func (c *Client) SetPluginTools(ctx context.Context, snapshot plugintools.Snapsh
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := readResponseBody(resp)
 		return fmt.Errorf("set plugin tools failed with status %d: %s", resp.StatusCode, string(respBody))
+	}
+	return nil
+}
+
+// RefreshMCPCatalog notifies active MCP clients that the tool catalog changed.
+func (c *Client) RefreshMCPCatalog(ctx context.Context) error {
+	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/mcp/refresh-catalog", c.executionID)
+	defer span.End()
+
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/v1/mcp/refresh-catalog", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		respBody, _ := readResponseBody(resp)
+		if resp.StatusCode == http.StatusNotFound {
+			return fmt.Errorf("%w: %s", ErrMCPCatalogRefreshUnsupported, string(respBody))
+		}
+		return fmt.Errorf("refresh MCP catalog failed with status %d: %s", resp.StatusCode, string(respBody))
 	}
 	return nil
 }

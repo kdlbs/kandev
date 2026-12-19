@@ -20,6 +20,7 @@ import { useJiraAvailable } from "@/hooks/domains/jira/use-jira-availability";
 import { useLinearAvailable } from "@/hooks/domains/linear/use-linear-availability";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
+import { hasTaskCloudDisclosure } from "@/components/task/task-cloud-availability";
 import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { TaskAssigneeControl } from "@/components/task/task-assignee-control";
 import { WorkflowStepper, type WorkflowStepperStep } from "@/components/task/workflow-stepper";
@@ -49,6 +50,8 @@ type TaskTopBarProps = {
   workflowSteps?: WorkflowStepperStep[];
   currentStepId?: string | null;
   workflowId?: string | null;
+  isAgentProjectTask?: boolean;
+  isAgentProjectWorker?: boolean;
   taskState?: string | null;
   workspaceId?: string | null;
   projectId?: string | null;
@@ -68,6 +71,43 @@ type TaskTopBarProps = {
   subjectPrimaryExecutorType?: string | null;
 };
 
+function renderWorkflowStepper({
+  isAgentProjectTask,
+  workflowSteps,
+  currentStepId,
+  taskId,
+  workflowId,
+  taskState,
+  isArchived,
+  onMoveStart,
+  onMoveError,
+}: Pick<
+  TaskTopBarProps,
+  | "isAgentProjectTask"
+  | "workflowSteps"
+  | "currentStepId"
+  | "taskId"
+  | "workflowId"
+  | "taskState"
+  | "isArchived"
+  | "onMoveStart"
+  | "onMoveError"
+>): ReactNode {
+  if (isAgentProjectTask || !workflowSteps?.length) return undefined;
+  return (
+    <WorkflowStepper
+      steps={workflowSteps}
+      currentStepId={currentStepId ?? null}
+      taskId={taskId ?? null}
+      workflowId={workflowId ?? null}
+      taskState={taskState}
+      isArchived={isArchived}
+      onMoveStart={onMoveStart}
+      onMoveError={onMoveError}
+    />
+  );
+}
+
 const TaskTopBar = memo(function TaskTopBar({
   taskId,
   activeSessionId,
@@ -79,6 +119,8 @@ const TaskTopBar = memo(function TaskTopBar({
   workflowSteps,
   currentStepId,
   workflowId,
+  isAgentProjectTask = false,
+  isAgentProjectWorker = false,
   taskState,
   workspaceId,
   projectId,
@@ -102,8 +144,7 @@ const TaskTopBar = memo(function TaskTopBar({
   const repositoryProviderLabel = useRemoteRepositoryProviderLabel(
     topbarRepository?.provider ?? "",
   );
-  const showExecutorSettings =
-    !isArchived && shouldShowExecutorEnvironmentControls(remoteExecutorType);
+  const showExecutorSettings = !isArchived && hasTaskCloudDisclosure(remoteExecutorType);
   const repositoryAccessibleName = topbarRepository
     ? t("task:remoteRepositoryIdentity", {
         provider: repositoryProviderLabel,
@@ -134,20 +175,17 @@ const TaskTopBar = memo(function TaskTopBar({
           <ExecutorSettingsButton taskId={taskId} sessionId={activeSessionId ?? null} />
         ) : undefined
       }
-      center={
-        workflowSteps && workflowSteps.length > 0 ? (
-          <WorkflowStepper
-            steps={workflowSteps}
-            currentStepId={currentStepId ?? null}
-            taskId={taskId ?? null}
-            workflowId={workflowId ?? null}
-            taskState={taskState}
-            isArchived={isArchived}
-            onMoveStart={onMoveStart}
-            onMoveError={onMoveError}
-          />
-        ) : undefined
-      }
+      center={renderWorkflowStepper({
+        isAgentProjectTask,
+        workflowSteps,
+        currentStepId,
+        taskId,
+        workflowId,
+        taskState,
+        isArchived,
+        onMoveStart,
+        onMoveError,
+      })}
       // The stepper handles its own truncation (`w-full min-w-0 overflow-hidden`),
       // so the center zone may shrink instead of pushing chrome out of the bar.
       centerClassName="min-w-0 shrink"
@@ -168,6 +206,8 @@ const TaskTopBar = memo(function TaskTopBar({
           actionsMenuBoardRow={actionsMenuBoardRow}
           subjectWorkflowStepId={subjectWorkflowStepId}
           subjectPrimaryExecutorType={subjectPrimaryExecutorType}
+          isAgentProjectTask={isAgentProjectTask}
+          isAgentProjectWorker={isAgentProjectWorker}
         />
       }
     />
@@ -408,6 +448,18 @@ function TopbarToolsGroup({
 /** Right section: status/attention + tools rendered inline.
  *  The former overflow popover was removed in the UI overhaul — every cluster
  *  is always visible so users don't have to discover the dots menu. */
+function TopBarOfficeTaskLink({ href }: { href?: string | null }) {
+  const { t } = useTranslation();
+  if (!href) return null;
+  return (
+    <TopbarCluster label={t("task:openInOfficeView")} className="[&_a]:h-7 [&_a]:text-xs">
+      <Button asChild size="sm" variant="outline" className="cursor-pointer px-2">
+        <Link href={href}>{t("task:openInOfficeView")}</Link>
+      </Button>
+    </TopbarCluster>
+  );
+}
+
 function TopBarRight({
   taskId,
   activeSessionId,
@@ -424,6 +476,8 @@ function TopBarRight({
   actionsMenuBoardRow,
   subjectWorkflowStepId,
   subjectPrimaryExecutorType,
+  isAgentProjectTask,
+  isAgentProjectWorker,
 }: {
   taskId?: string | null;
   activeSessionId?: string | null;
@@ -440,6 +494,8 @@ function TopBarRight({
   actionsMenuBoardRow?: TaskActionsMenuBoardRow | null;
   subjectWorkflowStepId?: string | null;
   subjectPrimaryExecutorType?: string | null;
+  isAgentProjectTask?: boolean;
+  isAgentProjectWorker?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -466,13 +522,7 @@ function TopBarRight({
           <TaskUnarchiveButton taskId={taskId} onUnarchived={onTaskUnarchived} />
         </TopbarCluster>
       )}
-      {officeTaskHref && (
-        <TopbarCluster label={t("task:openInOfficeView")} className="[&_a]:h-7 [&_a]:text-xs">
-          <Button asChild size="sm" variant="outline" className="cursor-pointer px-2">
-            <Link href={officeTaskHref}>{t("task:openInOfficeView")}</Link>
-          </Button>
-        </TopbarCluster>
-      )}
+      <TopBarOfficeTaskLink href={officeTaskHref} />
       <TopbarCluster label={t("task:assignedTo")} className="[&_button]:h-7 [&_button]:text-xs">
         <TaskAssigneeControl taskId={taskId} workspaceId={workspaceId} isArchived={isArchived} />
       </TopbarCluster>
@@ -492,31 +542,20 @@ function TopBarRight({
         isArchived={isArchived}
         embeddedVscodeSupported={embeddedVscodeSupported}
       />
-      <TaskTopBarActionsMenu
-        taskId={taskId ?? null}
-        taskTitle={taskTitle ?? ""}
-        boardRow={actionsMenuBoardRow ?? null}
-        workspaceId={workspaceId ?? null}
-        isArchived={isArchived}
-        subjectWorkflowStepId={subjectWorkflowStepId}
-        subjectPrimaryExecutorType={subjectPrimaryExecutorType}
-      />
+      {(!isAgentProjectTask || isAgentProjectWorker) && (
+        <TaskTopBarActionsMenu
+          taskId={taskId ?? null}
+          taskTitle={taskTitle ?? ""}
+          boardRow={actionsMenuBoardRow ?? null}
+          workspaceId={workspaceId ?? null}
+          isArchived={isArchived}
+          subjectWorkflowStepId={subjectWorkflowStepId}
+          subjectPrimaryExecutorType={subjectPrimaryExecutorType}
+          isAgentProjectWorker={isAgentProjectWorker}
+        />
+      )}
     </div>
   );
-}
-
-function shouldShowExecutorEnvironmentControls(executorType?: string | null): boolean {
-  switch (executorType) {
-    case "local_docker":
-    case "remote_docker":
-    case "sprites":
-    case "ssh":
-    case "k8s":
-    case "plugin_remote":
-      return true;
-    default:
-      return false;
-  }
 }
 
 export { TaskTopBar };

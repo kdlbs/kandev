@@ -32,6 +32,7 @@ import { MobileTerminalKeybar, KEYBAR_HEIGHT_PX } from "./mobile-terminal-keybar
 import { MobileTerminalPane } from "./mobile-terminal-pane";
 import { MobileSessionsPicker } from "./mobile-sessions-section";
 import { BackgroundWorkMobilePanel } from "../chat/background-work/background-work-mobile-surface";
+import { EnvironmentMobileArea } from "../environment/environment-panel";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { useSessionLayoutState } from "@/hooks/use-session-layout-state";
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
@@ -375,6 +376,7 @@ export function MobilePanelArea({
   onSelectReview,
 }: MobilePanelAreaProps) {
   const { keyboardOpen, bottomOffset } = useVisualViewportOffset();
+  const needsChatClearance = currentMobilePanel === "chat" && (keyboardOpen || isPassthroughMode);
   return (
     <div
       ref={contentRef}
@@ -383,10 +385,9 @@ export function MobilePanelArea({
       className="flex flex-col outline-none"
       style={{
         paddingTop: topPadding,
-        paddingBottom:
-          currentMobilePanel === "chat" && isPassthroughMode
-            ? `max(${BOTTOM_SAFE_AREA}, ${bottomOffset}px)`
-            : BOTTOM_SAFE_AREA,
+        paddingBottom: needsChatClearance
+          ? `max(${BOTTOM_SAFE_AREA}, ${bottomOffset}px)`
+          : BOTTOM_SAFE_AREA,
         height: "100%",
       }}
     >
@@ -403,7 +404,7 @@ export function MobilePanelArea({
       )}
       {currentMobilePanel === "plan" && <MobilePlanPanel taskId={activeTaskId} />}
       {currentMobilePanel === "changes" && (
-        <div className="flex-1 min-h-0 flex flex-col p-2">
+        <div className="flex-1 min-h-0 flex flex-col">
           <MobileChangesPanel
             selectedDiff={selectedDiff}
             onClearSelected={handleClearSelectedDiff}
@@ -427,6 +428,7 @@ export function MobilePanelArea({
           paddingBottom={terminalPaddingBottom(keyboardOpen, bottomOffset)}
         />
       )}
+      {currentMobilePanel === "environment" && <EnvironmentMobileArea />}
       {currentMobilePanel === "background-work" && (
         <MobileBackgroundWorkArea
           sessionId={effectiveSessionId}

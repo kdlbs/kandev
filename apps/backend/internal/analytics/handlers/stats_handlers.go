@@ -479,18 +479,11 @@ func repositoryStatsToDTOs(items []*models.RepositoryStats) []dto.RepositoryStat
 }
 
 func parseStatsRange(rangeKey string) (*time.Time, int) {
-	now := time.Now().UTC()
-	switch rangeKey {
-	case "week":
-		start := now.AddDate(0, 0, -7)
-		return &start, 7
-	case "month":
-		start := now.AddDate(0, 0, -30)
-		return &start, 30
-	case "all":
+	if rangeKey == "all" {
 		return nil, allTimeActivityDays
-	default:
-		start := now.AddDate(0, 0, -30)
-		return &start, 30
 	}
+	if start, days := analytics.RollingStatsRange(rangeKey); start != nil {
+		return start, days
+	}
+	return analytics.RollingStatsRange("month")
 }

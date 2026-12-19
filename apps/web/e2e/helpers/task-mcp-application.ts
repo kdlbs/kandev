@@ -131,6 +131,19 @@ export async function checkTaskMCPApplication(
     await expect(catalog).toBeVisible();
   }
   expect((await builtinView(api, "tasks", task.id)).preferences?.packages.configuration).toBe("on");
+  current = {
+    ...current,
+    provider_binding: { ...current.provider_binding!, catalog: {}, catalog_unverified: true },
+  };
+  await page.reload();
+  await sessionPage.waitForLoad();
+  await openComposerMCP(page);
+  await activate(explorer.getByTestId("mcp-connections-tab"), touch);
+  await expect(feedback).toContainText("Installed tools are unverified");
+  await expect(explorer).not.toContainText("get_settings_kandev");
+  await expect(explorer).toContainText("Delivered, connection unverified");
+  await assertNoDocumentHorizontalOverflow(page, "MCP configuration accepted");
+  await explorer.screenshot({ path: info.outputPath("mcp-unverified.png") });
 }
 function applicationView(
   saved: BuiltinMCPSessionView,
@@ -201,7 +214,9 @@ async function checkRetry(page: Page, touch: boolean, info: TestInfo) {
       await page.setViewportSize({ width, height: 852 });
       if (!(await explorer.isVisible())) await openComposerMCP(page);
       await expect(retry).toBeVisible();
-      expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(() => retry.evaluate((element) => element.getBoundingClientRect().height))
+        .toBeGreaterThanOrEqual(44);
       await assertNoDocumentHorizontalOverflow(page, `MCP application Retry ${width}`);
     }
     await page.setViewportSize({ width: 393, height: 852 });

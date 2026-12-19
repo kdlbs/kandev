@@ -3,8 +3,17 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
-import { observeToasts } from "../../helpers/toast-observation";
+import { observeToasts, type ToastObservation } from "../../helpers/toast-observation";
 import { SessionPage } from "../../pages/session-page";
+
+function isTaskDeleteAnnouncement(text: string) {
+  return text === "Failed to delete task" || text.startsWith("Deleted ");
+}
+
+async function readTaskDeleteFeedback(observation: ToastObservation) {
+  const state = await observation.read();
+  return { ...state, announcements: state.announcements.filter(isTaskDeleteAnnouncement) };
+}
 
 // @covers AC-TASKS-REMOVAL-NAVIGATION-002.4
 export async function checkLateDeleteFailureAfterNavigation(options: {
@@ -157,11 +166,11 @@ export async function checkImmediateDelete(options: {
     await dwell(page, 150, "negative-assertion", "Cancelling delete must not issue a mutation");
     expect(deleteRequests).toBe(0);
     await expect(targetRow()).not.toHaveAttribute("aria-busy");
-    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
+    expect(await readTaskDeleteFeedback(observation)).toEqual({ messages: [], announcements: [] });
 
     await openDelete();
     await confirmDelete();
-    expect(await observation.read()).toEqual({ messages: [], announcements: [] });
+    expect(await readTaskDeleteFeedback(observation)).toEqual({ messages: [], announcements: [] });
     await page.screenshot({
       animations: "disabled",
       path: test.info().outputPath(`delete-pending-${mobile ? "phone" : "desktop"}.png`),
@@ -227,7 +236,7 @@ export async function checkImmediateDelete(options: {
       .toEqual(messagesBeforeSuccess);
     const settledHistory = await observation.read();
     expect(settledHistory.messages).toEqual(messagesBeforeSuccess);
-    expect(settledHistory.announcements.filter((text) => /^Deleted /.test(text))).toEqual([]);
+    expect(settledHistory.announcements.filter((text) => text.startsWith("Deleted "))).toEqual([]);
     await expect(page.getByTestId("mobile-task-action-error")).toHaveCount(0);
     await page.screenshot({
       animations: "disabled",

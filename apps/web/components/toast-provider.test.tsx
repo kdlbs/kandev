@@ -192,6 +192,43 @@ describe("ToastProvider action", () => {
   });
 });
 
+describe("ToastProvider onDismiss", () => {
+  it("runs onDismiss once when the dismiss control removes a failed toast", () => {
+    const api = renderProvider();
+    const onDismiss = vi.fn();
+    act(() => {
+      api.toast({ title: "Failed", variant: "error", duration: 15_000, onDismiss });
+    });
+    const toast = screen.getByTestId(TOAST_MESSAGE_TEST_ID);
+    fireEvent.click(within(toast).getByRole("button", { name: "Dismiss notification" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed")).toBeNull();
+  });
+
+  it("runs the updated onDismiss when a failed toast auto-expires", () => {
+    vi.useFakeTimers();
+    const api = renderProvider();
+    const onDismiss = vi.fn();
+    let id = "";
+    act(() => {
+      id = api.toast({ title: "Stopping session...", variant: "loading" });
+    });
+    act(() => {
+      api.updateToast(id, {
+        title: "Failed",
+        variant: "error",
+        duration: 15_000,
+        onDismiss,
+      });
+    });
+    act(() => vi.advanceTimersByTime(14_999));
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed")).toBeNull();
+  });
+});
+
 describe("ToastProvider modal outlets", () => {
   // @covers AC-UI-TOAST-INTERACTION-001.4, AC-UI-TOAST-INTERACTION-001.5, AC-UI-TOAST-INTERACTION-001.6, AC-UI-TOAST-INTERACTION-001.7
   it("keeps new and existing toasts in the page across nested modals", () => {

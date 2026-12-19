@@ -1047,6 +1047,9 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		req.canvasGuidanceResolved = canvasGuidanceResolved
 		req.includeCanvasGuidance = includeCanvasGuidance
 	}
+	if err := h.service.AdmitProjectWorkerChat(admissionCtx, req.TaskID); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), nil)
+	}
 	initialBriefRequest := req
 	initialTaskBrief := h.prepareInitialTaskBriefCandidate(
 		ctx, initialBriefRequest, sessionResp, task, configMode, startCreatedSession, titleOwner, hasMessageContent,

@@ -24,6 +24,8 @@ type PendingRead<T> = {
 const countReads: PendingRead<OverviewCounts>[] = [];
 const taskReads: Array<PendingRead<OverviewWaitingTasks> & { workspaceId: string }> = [];
 let store: StoreApi<AppState>;
+const BOB_WORKSPACE = "Bob workspace";
+const BOB_SECOND = "Bob second";
 const alice = {
   id: "alice",
   email: "alice@example.com",
@@ -46,6 +48,7 @@ function Providers({ children }: { children: ReactNode }) {
             id,
             name: id,
             owner_id: "alice",
+            office_workflow_id: "",
             created_at: "2026-01-01T00:00:00Z",
             updated_at: "2026-01-01T00:00:00Z",
           })),
@@ -125,8 +128,8 @@ it("hides prior-account data immediately and ignores its late task response", as
   await resolveCount(
     1,
     readyCounts([
-      ["gamma", "Bob workspace"],
-      ["delta", "Bob second"],
+      ["gamma", BOB_WORKSPACE],
+      ["delta", BOB_SECOND],
     ]),
   );
   await waitFor(() => expect(taskReads).toHaveLength(4));
@@ -134,7 +137,7 @@ it("hides prior-account data immediately and ignores its late task response", as
   await resolveTasks(3);
   await waitFor(() => expect(view.result.current.status).toBe("ready"));
   expect(view.result.current).toMatchObject({
-    rows: [{ name: "Bob workspace" }, { name: "Bob second" }],
+    rows: [{ name: BOB_WORKSPACE }, { name: BOB_SECOND }],
   });
 });
 
@@ -167,4 +170,67 @@ it("refreshes the overview after a workspace is deleted", async () => {
   expect(view.result.current).toMatchObject({ rows: [{ workspace_id: "alpha" }] });
   await resolveTasks(0);
   expect(view.result.current).toMatchObject({ rows: [{ workspace_id: "alpha" }] });
+});
+
+it("rechecks overview eligibility after a workspace type changes", async () => {
+  const view = renderHook(() => useWorkspaceOverview(0), { wrapper: Providers });
+  await waitFor(() => expect(countReads).toHaveLength(1));
+  await resolveCount(
+    0,
+    readyCounts([
+      ["alpha", "Alpha"],
+      ["beta", "Beta"],
+    ]),
+  );
+  await waitFor(() => expect(taskReads).toHaveLength(2));
+
+  act(() =>
+    store.setState((state) => ({
+      workspaces: {
+        ...state.workspaces,
+        items: state.workspaces.items.map((workspace) =>
+          workspace.id === "beta" ? { ...workspace, office_workflow_id: "wf-office" } : workspace,
+        ),
+      },
+    })),
+  );
+  expect(view.result.current).toEqual({ status: "loading" });
+  await waitFor(() => expect(countReads).toHaveLength(2));
+  await resolveCount(1, readyCounts([["alpha", "Alpha"]]));
+  expect(view.result.current).toMatchObject({ rows: [{ workspace_id: "alpha" }] });
+});
+
+it("ignores a late count response after the auth scope changes", async () => {
+  const view = renderHook(() => useWorkspaceOverview(0), { wrapper: Providers });
+  await waitFor(() => expect(countReads).toHaveLength(1));
+  await act(async () =>
+    store
+      .getState()
+      .setAuthState({ mode: "enabled", authenticated: true, user: { ...alice, id: "bob" } }),
+  );
+  expect(countReads[0].signal?.aborted).toBe(true);
+  await waitFor(() => expect(countReads).toHaveLength(2));
+  await resolveCount(
+    0,
+    readyCounts([
+      ["alpha", "Alice workspace"],
+      ["beta", "Alice second"],
+    ]),
+  );
+  expect(view.result.current).toEqual({ status: "loading" });
+  await resolveCount(
+    1,
+    readyCounts([
+      ["gamma", BOB_WORKSPACE],
+      ["delta", BOB_SECOND],
+    ]),
+  );
+  await waitFor(() => expect(taskReads).toHaveLength(2));
+  await resolveTasks(0);
+  await resolveTasks(1);
+  await waitFor(() =>
+    expect(view.result.current).toMatchObject({
+      rows: [{ name: BOB_WORKSPACE }, { name: BOB_SECOND }],
+    }),
+  );
 });

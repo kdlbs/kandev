@@ -52,6 +52,7 @@ func (s *Server) activateProviderReplacement(ctx context.Context, storage *journ
 		return s.failProviderActivation(ctx, storage, receipt, "provider_resume_or_catalog_failed")
 	}
 	receipt.Catalog = catalog
+	receipt.CatalogUnverified = catalog == nil
 	receipt.NativeResumeConfirmed = true
 	receipt.Phase = journal.ProviderReplacementStarted
 	return storage.UpdateProviderReplacement(ctx, receipt.Version, receipt)
@@ -78,22 +79,21 @@ func (s *Server) verifyProviderActivation(ctx context.Context, receipt journal.P
 			return nil, err
 		}
 	}
-	if support, ok := provider.(interface{ ProviderMCPReplacementSupported() bool }); ok && !support.ProviderMCPReplacementSupported() {
+	if !replacement.ProviderMCPReplacementSupported() {
 		return nil, errors.New("provider replacement version is unverified")
 	}
-	if provider.GetSessionID() == "" {
-		var servers []types.McpServer
-		for _, server := range s.cfg.McpServers {
-			servers = append(servers, types.McpServer{Name: server.Name, Type: server.Type, URL: server.URL, Command: server.Command, Args: slices.Clone(server.Args), Env: maps.Clone(server.Env), Headers: maps.Clone(server.Headers), BuiltinPackage: p.BuiltinPackageForRuntimeName(server.Name)})
-		}
-		if err := provider.LoadSession(ctx, receipt.NativeSessionID, servers); err != nil {
-			return nil, err
-		}
+	if err := s.resumeProviderActivation(ctx, provider, receipt.NativeSessionID); err != nil {
+		return nil, err
 	}
-	if provider.GetSessionID() != receipt.NativeSessionID {
-		return nil, errors.New("provider resumed a different native conversation")
+	if !s.providerActivationMatches(receipt) {
+		return nil, journal.ErrProviderReplacementConflict
 	}
-	catalog, err := replacement.ProviderMCPCatalog(ctx, receipt.NativeSessionID)
+	reader, ok := provider.(adapter.ProviderMCPCatalogReader)
+	if !ok {
+		// resumeProviderActivation required an explicit configuration acknowledgement.
+		return nil, nil
+	}
+	catalog, err := reader.ProviderMCPCatalog(ctx, receipt.NativeSessionID)
 	if err != nil {
 		return nil, errProviderActivationCatalogUnavailable
 	}
@@ -108,6 +108,39 @@ func (s *Server) verifyProviderActivation(ctx context.Context, receipt journal.P
 		return nil, journal.ErrProviderReplacementConflict
 	}
 	return catalog, nil
+}
+
+func (s *Server) resumeProviderActivation(ctx context.Context, provider adapter.AgentAdapter, id string) error {
+	if id == "" {
+		return errors.New("provider conversation is missing")
+	}
+	_, readsCatalog := provider.(adapter.ProviderMCPCatalogReader)
+	if provider.GetSessionID() != "" {
+		if !readsCatalog {
+			return errors.New("provider has no acknowledgement for this configuration")
+		}
+	} else if err := s.loadProviderConfiguration(ctx, provider, id, readsCatalog); err != nil {
+		return err
+	}
+	if provider.GetSessionID() != id {
+		return errors.New("provider resumed a different native conversation")
+	}
+	return nil
+}
+
+func (s *Server) loadProviderConfiguration(ctx context.Context, provider adapter.AgentAdapter, id string, readsCatalog bool) error {
+	var servers []types.McpServer
+	for _, server := range s.cfg.McpServers {
+		servers = append(servers, types.McpServer{Name: server.Name, Type: server.Type, URL: server.URL, Command: server.Command, Args: slices.Clone(server.Args), Env: maps.Clone(server.Env), Headers: maps.Clone(server.Headers), BuiltinPackage: p.BuiltinPackageForRuntimeName(server.Name)})
+	}
+	if readsCatalog {
+		return provider.LoadSession(ctx, id, servers)
+	}
+	resumer, ok := provider.(adapter.ProviderMCPConfigResumer)
+	if !ok {
+		return errors.New("provider cannot acknowledge MCP configuration")
+	}
+	return resumer.ResumeWithMCPConfig(ctx, id, servers)
 }
 
 func verifyProviderBuiltinCatalog(expected, actual map[string][]string) error {

@@ -71,6 +71,7 @@ function purgePerSessionRuntime(state: SessionRuntimeSliceState, sessionId: stri
   delete state.backgroundWork.activeWorkIdBySessionId[sessionId];
   delete state.backgroundWork.loadingBySessionId[sessionId];
   delete state.backgroundWork.readGenerationBySessionId[sessionId];
+  delete state.backgroundWork.retiredWorkIdsBySessionId[sessionId];
 }
 
 /** Process status + output for every process owned by the session. */
@@ -175,6 +176,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
     loadingBySessionId: {},
     readGenerationBySessionId: {},
     nextReadGeneration: 1,
+    retiredWorkIdsBySessionId: {},
   },
 };
 

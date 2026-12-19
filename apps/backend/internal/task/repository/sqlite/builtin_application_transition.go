@@ -11,6 +11,9 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+const providerOperationIDKey = "operation_id"
+const providerOperationStageKey = "stage"
+
 func (r *Repository) stageBuiltinRetirementTx(ctx context.Context, tx *sqlx.Tx, app, request *models.BuiltinMCPApplication, metadata map[string]any) (bool, error) {
 	matches, err := r.builtinSavedTargetMatchesTx(ctx, tx, app)
 	if err != nil {
@@ -25,7 +28,7 @@ func (r *Repository) stageBuiltinRetirementTx(ctx context.Context, tx *sqlx.Tx, 
 	}
 	app.AttemptSource = request.AttemptSource
 	metadata[p.ProviderMCPEffectsClosedMetadataKey] = true
-	metadata[p.ProviderMCPOperationMetadataKey] = map[string]any{"operation_id": app.OperationID, "stage": models.BuiltinMCPApplicationRetiring}
+	metadata[p.ProviderMCPOperationMetadataKey] = map[string]any{providerOperationIDKey: app.OperationID, providerOperationStageKey: models.BuiltinMCPApplicationRetiring}
 	if err := r.writeBuiltinExecutorMetadataTx(ctx, tx, app, metadata); err != nil {
 		return false, err
 	}

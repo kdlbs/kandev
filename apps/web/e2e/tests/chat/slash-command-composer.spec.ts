@@ -517,7 +517,7 @@ test.describe("Slash command composer", () => {
       .toBe(true);
 
     const chatList = session.chat.locator(".chat-message-list:visible");
-    await expect(chatList.getByText("/$retro with context", { exact: false })).toBeVisible({
+    await expect(chatList.getByText("/$retro with context", { exact: true })).toBeVisible({
       timeout: 15_000,
     });
     await editor.click();

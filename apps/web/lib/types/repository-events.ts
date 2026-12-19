@@ -2,6 +2,16 @@
 export type RepositoryDeletedPayload = { id: string; workspace_id?: string };
 
 /**
+ * A `repository.updated` event carries the repository's stored fields. It omits
+ * fields the repository list response adds, such as `scripts` and `remote_url`.
+ */
+export type RepositoryUpdatedPayload = {
+  id: string;
+  workspace_id: string;
+  secret_bindings?: Array<{ key: string; secret_id: string }>;
+} & Record<string, unknown>;
+
+/**
  * A `repository_set.*` event. `repositories` is absent on the delete event, whose
  * payload only has to identify the set and its workspace.
  */

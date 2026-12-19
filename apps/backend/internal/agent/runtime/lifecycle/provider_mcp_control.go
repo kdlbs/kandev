@@ -23,8 +23,9 @@ type ProviderMCPControl interface {
 }
 
 type providerMCPControl struct {
-	execution *AgentExecution
-	client    *agentctl.Client
+	execution        *AgentExecution
+	client           *agentctl.Client
+	recoveryDisabled bool
 }
 
 func (m *Manager) WithProviderMCPReplacement(ctx context.Context, sessionID, executionID string, fn func(ProviderMCPControl) error) error {
@@ -51,10 +52,19 @@ func (m *Manager) WithProviderMCPReplacement(ctx context.Context, sessionID, exe
 	if client == nil {
 		return errors.New("provider helper is unavailable")
 	}
-	return fn(&providerMCPControl{execution: execution, client: client})
+	control := &providerMCPControl{execution: execution, client: client}
+	if m.registry != nil {
+		if ag, ok := m.registry.Get(execution.AgentID); ok && ag.Runtime() != nil {
+			control.recoveryDisabled = !ag.Runtime().SessionConfig.SupportsRecovery()
+		}
+	}
+	return fn(control)
 }
 
 func (c *providerMCPControl) Status(ctx context.Context, operationID string) (types.ProviderReplacementStatus, error) {
+	if operationID == "" && c.recoveryDisabled {
+		return types.ProviderReplacementStatus{}, nil
+	}
 	return c.client.GetProviderReplacementStatus(ctx, operationID)
 }
 func (c *providerMCPControl) Command(ctx context.Context, request types.ProviderReplacementRequest) (types.ProviderReplacementStatus, error) {

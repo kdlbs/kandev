@@ -56,6 +56,7 @@ type ProviderReplacementReceipt struct {
 	ActivationHash          string                   `json:"activation_hash,omitempty"`
 	TargetCredential        string                   `json:"target_credential,omitempty"`
 	Catalog                 map[string][]string      `json:"catalog,omitempty"`
+	CatalogUnverified       bool                     `json:"catalog_unverified,omitempty"`
 	TargetStreamID          string                   `json:"target_stream_id"`
 	NativeSessionID         string                   `json:"native_session_id"`
 	SourceTerminated        bool                     `json:"source_terminated"`
@@ -293,7 +294,7 @@ func validProviderReceiptUpdate(current, next ProviderReplacementReceipt) bool {
 	if current.SourceTerminated && !next.SourceTerminated || current.NativeResumeConfirmed && !next.NativeResumeConfirmed {
 		return false
 	}
-	if current.Phase != ProviderReplacementStarting && !reflect.DeepEqual(current.Catalog, next.Catalog) {
+	if current.Phase != ProviderReplacementStarting && (current.CatalogUnverified != next.CatalogUnverified || !reflect.DeepEqual(current.Catalog, next.Catalog)) {
 		return false
 	}
 	return validProviderReceiptEvidence(next)
@@ -333,5 +334,8 @@ func sameProviderReceiptTarget(a, b ProviderReplacementReceipt) bool {
 	return a.TargetScope == b.TargetScope && a.TargetProfile == b.TargetProfile && a.TargetStreamID == b.TargetStreamID && a.TargetCredential == b.TargetCredential && a.ActivationHash == b.ActivationHash
 }
 func validProviderReceiptConfirmation(r ProviderReplacementReceipt) bool {
+	if r.CatalogUnverified {
+		return r.SourceTerminated && r.NativeResumeConfirmed && r.Catalog == nil && validProviderReceiptTarget(r)
+	}
 	return r.SourceTerminated && r.NativeResumeConfirmed && len(r.Catalog) > 0 && validProviderReceiptTarget(r)
 }

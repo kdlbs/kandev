@@ -51,10 +51,14 @@ func builtinProviderView(snapshot *models.ProviderMCPBindingSnapshot) (*mcpconfi
 	if err := json.Unmarshal([]byte(snapshot.CatalogJSON), &catalog); err != nil {
 		return nil, err
 	}
-	if snapshot.AcceptedAt == nil || len(catalog) == 0 {
+	unverified := snapshot.CatalogJSON == "null"
+	if unverified {
+		catalog = map[string][]string{}
+	}
+	if snapshot.AcceptedAt == nil || (!unverified && len(catalog) == 0) {
 		return nil, errors.New("provider MCP snapshot is unconfirmed")
 	}
-	return &mcpconfig.BuiltinProviderBindingView{SessionID: snapshot.SessionID, Scope: binding.Scope, Manifest: profile.BuiltinPackages.Clone(), Catalog: catalog, AcceptedAt: *snapshot.AcceptedAt}, nil
+	return &mcpconfig.BuiltinProviderBindingView{SessionID: snapshot.SessionID, Scope: binding.Scope, Manifest: profile.BuiltinPackages.Clone(), Catalog: catalog, CatalogUnverified: unverified, AcceptedAt: *snapshot.AcceptedAt}, nil
 }
 
 func (s *Service) canRetryBuiltinApplication(ctx context.Context, view *mcpconfig.BuiltinSessionView, session *models.TaskSession) bool {

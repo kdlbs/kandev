@@ -69,19 +69,27 @@ func (s *Server) verifyProviderReplacementSource(ctx context.Context, expected t
 	}
 	provider := s.procMgr.GetAdapter()
 	replacement, ok := provider.(adapter.ProviderMCPReplacer)
-	if !ok {
+	if !ok || !replacement.ProviderMCPReplacementSupported() {
 		return errors.New("provider replacement is unsupported")
 	}
 	if err := replacement.ProviderMCPReplacementReady(ctx); err != nil {
 		return err
 	}
-	catalog, err := replacement.ProviderMCPCatalog(ctx, expected.NativeSessionID)
-	if err != nil {
-		return err
+	if reader, ok := provider.(adapter.ProviderMCPCatalogReader); ok {
+		catalog, err := reader.ProviderMCPCatalog(ctx, expected.NativeSessionID)
+		if err != nil {
+			return err
+		}
+		if len(catalog) == 0 {
+			return errors.New("provider MCP catalog is unavailable")
+		}
+	} else if _, ok := provider.(adapter.ProviderMCPConfigResumer); !ok {
+		return errors.New("provider cannot acknowledge MCP configuration")
 	}
-	if len(catalog) == 0 {
-		return errors.New("provider MCP catalog is unavailable")
-	}
+	return s.verifyProviderSettlement(ctx, provider, expected)
+}
+
+func (s *Server) verifyProviderSettlement(ctx context.Context, provider adapter.AgentAdapter, expected types.ProviderReplacementSource) error {
 	recorder, ok := provider.(adapter.TurnStartRecorder)
 	if !ok {
 		return errors.New("provider background evidence is unavailable")

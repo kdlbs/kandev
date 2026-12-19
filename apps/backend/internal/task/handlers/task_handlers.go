@@ -46,6 +46,7 @@ type TaskHandlers struct {
 	foregroundActivity            dto.ForegroundActivityProvider
 	cancellationPending           dto.CancellationPendingProvider
 	runtimeStorageHealth          dto.RuntimeStorageHealthProvider
+	recoverySummary               dto.RecoverySummaryProvider
 	parkedProjection              dto.ParkedProvider
 	taskParkedProjection          dto.TaskParkedProvider
 	repo                          handlerRepo
@@ -54,7 +55,9 @@ type TaskHandlers struct {
 	workspaceRestorer             WorkspaceQuarantineRestorer
 	unarchiveRecoveryTimeout      time.Duration
 	taskCreateLastUsedRecorder    taskCreateLastUsedRecorder
+	quickChatLastUsedRecorder     quickChatLastUsedRecorder
 	agentProfileRecentUseRecorder agentProfileRecentUseRecorder
+	repositoryRecentUseRecorder   repositoryRecentUseRecorder
 	sidebarSettingsReader         sidebarTaskSettingsReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
 	officeTaskPolicy              OfficeTaskPolicy
@@ -131,12 +134,24 @@ type taskCreateLastUsedRecorder interface {
 	RecordTaskCreateLastUsed(ctx context.Context, patch usermodels.TaskCreateLastUsed) error
 }
 
+type quickChatLastUsedRecorder interface {
+	RecordQuickChatLastUsed(ctx context.Context, workspaceID string, value usermodels.QuickChatLastUsed) error
+}
+
 type agentProfileRecentUseRecorder interface {
 	RecordAgentProfileRecentUse(
 		ctx context.Context,
 		contextValue usermodels.AgentProfileRecentUseContext,
 		profileID string,
 	) (*usermodels.AgentProfileRecentUse, error)
+}
+
+type repositoryRecentUseRecorder interface {
+	RecordRepositoryRecentUse(
+		ctx context.Context,
+		workspaceID string,
+		repositoryIDs []string,
+	) (*usermodels.RepositoryRecentUse, error)
 }
 
 type sidebarTaskSettingsReader interface {
@@ -175,8 +190,41 @@ func (h *TaskHandlers) SetTaskCreateLastUsedRecorder(recorder taskCreateLastUsed
 	h.taskCreateLastUsedRecorder = recorder
 }
 
+func (h *TaskHandlers) SetQuickChatLastUsedRecorder(recorder quickChatLastUsedRecorder) {
+	h.quickChatLastUsedRecorder = recorder
+}
+
 func (h *TaskHandlers) SetAgentProfileRecentUseRecorder(recorder agentProfileRecentUseRecorder) {
 	h.agentProfileRecentUseRecorder = recorder
+}
+
+func (h *TaskHandlers) SetRepositoryRecentUseRecorder(recorder repositoryRecentUseRecorder) {
+	h.repositoryRecentUseRecorder = recorder
+}
+
+func (h *TaskHandlers) recordTaskRepositoryRecentUseAsync(ctx context.Context, workspaceID string, repositoryIDs []string) {
+	if h.repositoryRecentUseRecorder == nil || workspaceID == "" || len(repositoryIDs) == 0 {
+		return
+	}
+	ids := append([]string(nil), repositoryIDs...)
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), agentProfileRecentUseTimeout)
+	go func() {
+		defer cancel()
+		if _, err := h.repositoryRecentUseRecorder.RecordRepositoryRecentUse(recordCtx, workspaceID, ids); err != nil {
+			h.logger.Warn("failed to record repository recent use after successful task mutation",
+				zap.String("workspace_id", workspaceID), zap.Error(err))
+		}
+	}()
+}
+
+func taskRepositoryIDs(repositories []dto.TaskRepositoryDTO) []string {
+	ids := make([]string, 0, len(repositories))
+	for _, repository := range repositories {
+		if repository.RepositoryID != "" {
+			ids = append(ids, repository.RepositoryID)
+		}
+	}
+	return ids
 }
 
 func (h *TaskHandlers) SetSidebarTaskSettingsReader(reader sidebarTaskSettingsReader) {
@@ -243,6 +291,9 @@ func NewTaskHandlers(svc *service.Service, orchestrator OrchestratorStarter, rep
 	}
 	if runtimeStorage, ok := orchestrator.(dto.RuntimeStorageHealthProvider); ok {
 		h.runtimeStorageHealth = runtimeStorage
+	}
+	if recoverySummary, ok := orchestrator.(dto.RecoverySummaryProvider); ok {
+		h.recoverySummary = recoverySummary
 	}
 	if parked, ok := orchestrator.(dto.ParkedProvider); ok {
 		h.parkedProjection = parked

@@ -36,3 +36,21 @@ func TestProviderReplacementFinalizationCannotFailTaskTurn(t *testing.T) {
 	require.Equal(t, v1.AgentStatusRunning, execution.Status)
 	require.Empty(t, bus.PublishedEvents, "replacement failure must remain separate from task completion and workflow routing")
 }
+
+func TestProviderReplacementRespectsDisabledRecovery(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("unexpected helper request")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	_, execution := workspaceSourceTestManager(t, server.URL, nil)
+	execution.AgentID = "gemini"
+	manager, _ := createTestManagerWithTracking()
+	require.NoError(t, manager.executionStore.Add(execution))
+	require.NoError(t, manager.WithProviderMCPReplacement(t.Context(), execution.SessionID, execution.ID, func(control ProviderMCPControl) error {
+		status, err := control.Status(t.Context(), "")
+		require.False(t, status.Ready)
+		require.Empty(t, status.Capability)
+		return err
+	}))
+}

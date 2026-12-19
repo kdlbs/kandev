@@ -3,6 +3,7 @@ import type { QueuedMessage } from "@/lib/state/slices/session/types";
 import type { FileChangeNotificationPayload } from "./workspace-files";
 import type { ForegroundActivity } from "./activity";
 import type {
+  RecoverySummary,
   RuntimeStorageHealth,
   SessionNotice,
   TaskPendingAction,
@@ -297,6 +298,8 @@ export type SessionRuntimeStorageChangedPayload = RuntimeStorageHealth & {
   session_id: string;
 };
 
+export type SessionRecoverySummaryChangedPayload = RecoverySummary;
+
 export type SessionBackendMessageMap = {
   "session.message.added": BackendMessage<"session.message.added", MessageAddedPayload>;
   "session.message.updated": BackendMessage<"session.message.updated", MessageAddedPayload>;
@@ -323,6 +326,10 @@ export type SessionBackendMessageMap = {
   "task_session.runtime_storage_changed": BackendMessage<
     "task_session.runtime_storage_changed",
     SessionRuntimeStorageChangedPayload
+  >;
+  "task_session.recovery_summary_changed": BackendMessage<
+    "task_session.recovery_summary_changed",
+    SessionRecoverySummaryChangedPayload
   >;
   "session.clarification_requested": BackendMessage<
     "session.clarification_requested",

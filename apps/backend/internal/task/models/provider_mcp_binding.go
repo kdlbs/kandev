@@ -30,6 +30,7 @@ type BuiltinMCPAcceptance struct {
 	RowVersion            int64
 	Binding               p.ProviderMCPBinding
 	Catalog               map[string][]string
+	CatalogUnverified     bool
 	NativeSessionID       string
 	NativeResumeConfirmed bool
 }

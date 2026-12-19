@@ -112,7 +112,10 @@ export function RemoteRepoChipsRow({
   );
 }
 
-export function retryRemoteResolution(fs: DialogFormState, url: string): void {
+export function retryRemoteResolution(
+  fs: Pick<DialogFormState, "branchesByUrl" | "prInfoByUrl">,
+  url: string,
+): void {
   fs.branchesByUrl.clear(url);
   fs.prInfoByUrl.clear(url);
   fs.branchesByUrl.ensure(url);

@@ -108,7 +108,9 @@ function repositoryToggle(repositoryName: string): HTMLElement {
 
 function expectFreshWorkingTree() {
   expect(
-    screen.getByTestId("unstaged-files-section-collapse-toggle").getAttribute("aria-expanded"),
+    screen
+      .getAllByTestId("unstaged-files-section-collapse-toggle")[0]
+      .getAttribute("aria-expanded"),
   ).toBe(TRUE_ATTRIBUTE);
   for (const repository of screen.getAllByTestId("changes-repo-header")) {
     expect(repository.getAttribute("aria-expanded")).toBe(TRUE_ATTRIBUTE);
@@ -127,7 +129,7 @@ describe("ChangesWorkingTree context ownership", () => {
     );
     fireEvent.click(screen.getByTestId("tree-dir-src"));
     fireEvent.click(repositoryToggle("frontend"));
-    fireEvent.click(screen.getByTestId("unstaged-files-section-collapse-toggle"));
+    fireEvent.click(screen.getAllByTestId("unstaged-files-section-collapse-toggle")[0]);
 
     view.rerender(<WorkingTreeOwner contextKey={TASK_B_ENV_B} />);
     expectFreshWorkingTree();
@@ -144,7 +146,7 @@ describe("ChangesWorkingTree context ownership", () => {
     expectFreshWorkingTree();
 
     fireEvent.click(screen.getByTestId(FRONTEND_FILE_TEST_ID), { ctrlKey: true });
-    fireEvent.click(screen.getByTestId("unstaged-files-section-collapse-toggle"));
+    fireEvent.click(screen.getAllByTestId("unstaged-files-section-collapse-toggle")[0]);
     view.rerender(<WorkingTreeOwner contextKey={TASK_A_ENV_B} />);
     expectFreshWorkingTree();
   });

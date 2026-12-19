@@ -33,6 +33,7 @@ import (
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/hostnames"
+	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 )
@@ -79,6 +80,12 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	users.GET("", h.listUsers)
 	users.POST("", h.createUser)
 	users.PATCH("/:id", h.updateUser)
+
+	router.GET("/api/v1/sso/:binding/start", h.ssoStart)
+	router.POST("/api/v1/sso/:binding/connect", h.ssoConnect)
+	router.GET("/api/v1/sso/:binding/callback", h.ssoCallback)
+	router.GET("/api/v1/sso/admin/bindings", authn.RequireRealIdentity(), h.ssoControlBindings)
+	router.PUT("/api/v1/sso/admin/bindings/:binding/policy", authn.RequireRealIdentity(), h.updateSSOPolicy)
 }
 
 type credentialsRequest struct {
@@ -108,12 +115,25 @@ func (h *Handlers) login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
 		return
 	}
-	user, token, err := h.svc.Login(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent(), c.ClientIP())
+	browserCookieName := h.svc.SSOBrowserCookieNameForRequest(c.Request)
+	browserSecret, _ := c.Cookie(browserCookieName)
+	user, token, browserSecret, generation, err := h.svc.LoginWithBrowser(c.Request.Context(), req.Email, req.Password, c.Request.UserAgent(), c.ClientIP(), browserSecret)
 	if err != nil {
 		h.writeAuthError(c, err)
 		return
 	}
-	setSessionCookie(c, h.svc.CookieNameForRequest(c.Request), token, h.svc.SessionTTL())
+	baseName := h.svc.CookieNameForRequest(c.Request)
+	cookieName := baseName
+	if h.svc.SSOMode() == store.SSOModeActive {
+		cookieName = h.svc.SessionCookieNameForGeneration(c.Request, generation)
+		if baseToken, err := c.Cookie(baseName); err == nil && baseToken != "" {
+			_ = h.svc.RevokeLegacySessionToken(c.Request.Context(), baseToken)
+			clearSessionCookie(c, baseName)
+		}
+		clearSupersededGenerationCookies(c, baseName, generation)
+		setSSOBrowserCookie(c, browserCookieName, browserSecret, h.svc.SessionTTL())
+	}
+	setSessionCookie(c, cookieName, token, h.svc.SessionTTL())
 	c.JSON(http.StatusOK, gin.H{"user": user})
 }
 
@@ -123,19 +143,41 @@ func (h *Handlers) login(c *gin.Context) {
 // session cookie (see spec: no proactive legacy scrubbing).
 func (h *Handlers) logout(c *gin.Context) {
 	identity, ok := authn.FromGin(c)
-	if ok && identity.SessionID != "" {
-		if err := h.svc.Logout(c.Request.Context(), identity.SessionID, identity.UserID); err != nil {
+	browserCookieName := h.svc.SSOBrowserCookieNameForRequest(c.Request)
+	browserSecret, _ := c.Cookie(browserCookieName)
+	baseName := h.svc.CookieNameForRequest(c.Request)
+	cookieName := baseName
+	active := h.svc.SSOMode() == store.SSOModeActive
+	if active && browserSecret != "" {
+		if generationName, err := h.svc.SessionCookieNameForBrowser(c.Request.Context(), c.Request, browserSecret); err == nil {
+			cookieName = generationName
+		}
+	}
+	if (ok && identity.SessionID != "") || (active && browserSecret != "") {
+		if err := h.svc.LogoutWithBrowser(c.Request.Context(), identity.SessionID, identity.UserID, browserSecret); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "logout failed"})
 			return
 		}
 	}
-	// Clear only the effective (port-scoped) name. The unprefixed base name is
-	// deliberately left alone: on a host serving a default-port instance (or a
-	// not-yet-upgraded one), it is that instance's LIVE session cookie, not an
-	// inert legacy jar — expiring it would log the other instance out (see
-	// docs/specs/auth/requirements/fix-multi-instance-cookie-isolation.md: the upgraded
-	// instance does not proactively delete the legacy cookie).
-	clearSessionCookie(c, h.svc.CookieNameForRequest(c.Request))
+	if active && cookieName != baseName {
+		if baseToken, err := c.Cookie(baseName); err == nil && baseToken != "" {
+			if err := h.svc.RevokeLegacySessionToken(c.Request.Context(), baseToken); err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "logout failed"})
+				return
+			}
+		}
+	}
+	// Clear only this instance's effective (port-scoped) cookies. The unprefixed
+	// base name on a non-default port belongs to another instance and is never
+	// touched (see docs/specs/auth/requirements/fix-multi-instance-cookie-isolation.md).
+	clearSessionCookie(c, cookieName)
+	if active {
+		if cookieName != baseName {
+			clearSessionCookie(c, baseName)
+		}
+		clearRequestGenerationCookies(c, baseName, cookieName)
+		clearSSOBrowserCookie(c, browserCookieName)
+	}
 	c.Status(http.StatusNoContent)
 }
 

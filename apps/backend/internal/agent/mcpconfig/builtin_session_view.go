@@ -25,9 +25,10 @@ type BuiltinSessionView struct {
 }
 
 type BuiltinProviderBindingView struct {
-	SessionID  string              `json:"session_id"`
-	Scope      p.ProviderMCPScope  `json:"scope"`
-	Manifest   *p.BuiltinManifest  `json:"manifest"`
-	Catalog    map[string][]string `json:"catalog"`
-	AcceptedAt time.Time           `json:"accepted_at"`
+	SessionID         string              `json:"session_id"`
+	Scope             p.ProviderMCPScope  `json:"scope"`
+	Manifest          *p.BuiltinManifest  `json:"manifest"`
+	Catalog           map[string][]string `json:"catalog"`
+	CatalogUnverified bool                `json:"catalog_unverified,omitempty"`
+	AcceptedAt        time.Time           `json:"accepted_at"`
 }

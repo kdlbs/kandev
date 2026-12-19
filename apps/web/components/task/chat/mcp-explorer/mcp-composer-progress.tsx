@@ -1,7 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { IconAlertCircle, IconCheck, IconClock, IconLoader2 } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconCheck,
+  IconInfoCircle,
+  IconClock,
+  IconLoader2,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useAppStore } from "@/components/state-provider";
@@ -20,6 +26,7 @@ const PhaseContext = createContext<Phase | null>(null);
 function ProgressIcon({ phase }: { phase: Phase }) {
   if (phase === "failed" || phase === "saveFailed")
     return <IconAlertCircle className="text-destructive" />;
+  if (phase === "unverified") return <IconInfoCircle className="text-muted-foreground" />;
   if (phase === "applied") return <IconCheck className="text-green-600 dark:text-green-400" />;
   if (phase === "waiting" || phase === "deferred" || phase === "unconfirmed")
     return <IconClock className="text-amber-600 dark:text-amber-400" />;
@@ -55,23 +62,24 @@ function useProgressPhase(props: ProgressProps) {
   const retry = useBuiltinRetry();
   const [following, setFollowing] = useState<string>();
   const phase = builtinComposerPhase(view);
+  const settled = phase === "applied" || phase === "unverified";
   useEffect(() => {
-    if (saving || awaitingReceipt || (phase && phase !== "applied")) {
+    if (saving || awaitingReceipt || (phase && !settled)) {
       setFollowing(owner);
       return;
     }
-    if (phase !== "applied") {
+    if (!settled) {
       setFollowing(undefined);
       return;
     }
     const timer = setTimeout(() => setFollowing(undefined), 3000);
     return () => clearTimeout(timer);
-  }, [owner, phase, saving, awaitingReceipt]);
+  }, [owner, phase, saving, awaitingReceipt, settled]);
   if (saving) return "saving";
   if (saveFailed) return "saveFailed";
   if (awaitingReceipt) return "waiting";
   if (retry?.pending) return "retrying";
-  if (phase === "applied" && following !== owner) return null;
+  if (settled && following !== owner) return null;
   return phase;
 }
 
@@ -111,7 +119,9 @@ function ProgressLine({
   const retry = useBuiltinRetry();
   const status = builtinApplicationStatus(view);
   let message =
-    phase === "deferred" ? t(status.messageKey) : t(`settings:builtinMcp.progress.${phase}`);
+    phase === "deferred" || phase === "unverified"
+      ? t(status.messageKey)
+      : t(`settings:builtinMcp.progress.${phase}`);
   if (phase === "failed" && retry?.failed)
     message = t("settings:builtinMcp.applicationRetryFailed");
   return (

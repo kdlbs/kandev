@@ -13,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -640,4 +641,88 @@ func TestHTTPExecutorProfileSlotConflictReturnsConflict(t *testing.T) {
 	c.Params = gin.Params{{Key: "profileId", Value: "pr-1"}}
 	h.httpUpdateProfile(c)
 	require.Equal(t, http.StatusConflict, rec.Code)
+}
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.1
+func TestRemoteContinuityProfile(t *testing.T) {
+	repo := executorFixture()
+	sprites := &models.Executor{ID: "ex-sprites", Name: "Sprites", Type: models.ExecutorTypeSprites, IsSystem: true}
+	k8s := &models.Executor{ID: "ex-k8s", Name: "Kubernetes", Type: models.ExecutorTypeKubernetes, IsSystem: true}
+	plugin := &models.Executor{ID: "ex-plugin", Name: "Plugin", Type: models.ExecutorTypePluginRemote, IsSystem: true,
+		Provider: &models.ExecutorProvider{Capabilities: models.ExecutorProviderCapabilities{Retention: "bounded"}}}
+	spritesProfile := &models.ExecutorProfile{ID: "pr-sprites", ExecutorID: sprites.ID, Name: "Sprite",
+		Config: map[string]string{"offline_budget_minutes": "15"}}
+	pvcProfile := &models.ExecutorProfile{ID: "pr-k8s-pvc", ExecutorID: k8s.ID, Name: "PVC retained",
+		OwnerUserID: "alice",
+		Config:      map[string]string{"workspace.mode": "managed_pvc", "offline_budget_minutes": "45"}}
+	ephemeralProfile := &models.ExecutorProfile{ID: "pr-k8s-empty", ExecutorID: k8s.ID, Name: "Empty dir",
+		Config: map[string]string{"workspace.mode": "empty_dir"}}
+	pluginProfile := &models.ExecutorProfile{ID: "pr-plugin", ExecutorID: plugin.ID, Name: "Plugin bounded"}
+	repo.executors = append(repo.executors, sprites, k8s, plugin)
+	repo.byID[sprites.ID], repo.byID[k8s.ID], repo.byID[plugin.ID] = sprites, k8s, plugin
+	repo.profiles = append(repo.profiles, spritesProfile, pvcProfile, ephemeralProfile, pluginProfile)
+	repo.profilesByExecutor[sprites.ID] = []*models.ExecutorProfile{spritesProfile}
+	repo.profilesByExecutor[k8s.ID] = []*models.ExecutorProfile{pvcProfile, ephemeralProfile}
+	repo.profilesByExecutor[plugin.ID] = []*models.ExecutorProfile{pluginProfile}
+	for _, profile := range []*models.ExecutorProfile{spritesProfile, pvcProfile, ephemeralProfile, pluginProfile} {
+		repo.profileByID[profile.ID] = profile
+	}
+	h := newProfileHandlers(t, repo, nil)
+
+	aliceCtx, aliceRec := newWorkflowRequest(t, http.MethodGet, "/api/v1/executor-profiles", "")
+	aliceCtx.Request = aliceCtx.Request.WithContext(authn.WithIdentity(
+		aliceCtx.Request.Context(), authn.Identity{UserID: "alice", Role: authn.RoleMember}))
+	h.httpListAllProfiles(aliceCtx)
+	require.Equal(t, http.StatusOK, aliceRec.Code)
+	var authorized dto.ListExecutorProfilesResponse
+	require.NoError(t, json.Unmarshal(aliceRec.Body.Bytes(), &authorized))
+	byID := make(map[string]dto.ExecutorProfileDTO, len(authorized.Profiles))
+	for _, profile := range authorized.Profiles {
+		byID[profile.ID] = profile
+	}
+	require.Contains(t, byID, pvcProfile.ID)
+	require.Equal(t, dto.WorkspaceLifetimeResource, byID[spritesProfile.ID].RecoveryEstimate.WorkspaceLifetime)
+	require.Equal(t, dto.OutputRecoveryJournaled, byID[spritesProfile.ID].RecoveryEstimate.OutputRecovery)
+	require.NotNil(t, byID[spritesProfile.ID].RecoveryEstimate.OfflineBudgetMinutes)
+	require.Equal(t, 15, *byID[spritesProfile.ID].RecoveryEstimate.OfflineBudgetMinutes)
+	require.Equal(t, dto.WorkspaceLifetimePersistentVolume, byID[pvcProfile.ID].RecoveryEstimate.WorkspaceLifetime)
+	require.Equal(t, dto.OutputRecoveryJournaled, byID[pvcProfile.ID].RecoveryEstimate.OutputRecovery)
+	require.Equal(t, 45, *byID[pvcProfile.ID].RecoveryEstimate.OfflineBudgetMinutes)
+	require.Equal(t, dto.WorkspaceLifetimeEphemeral, byID[ephemeralProfile.ID].RecoveryEstimate.WorkspaceLifetime)
+	require.Equal(t, dto.OutputRecoveryLimited, byID[ephemeralProfile.ID].RecoveryEstimate.OutputRecovery)
+	require.Equal(t, dto.OfflineCancellationUnsupported, byID[ephemeralProfile.ID].RecoveryEstimate.OfflineCancellation)
+	require.Equal(t, dto.WorkspaceLifetimeResource, byID[pluginProfile.ID].RecoveryEstimate.WorkspaceLifetime)
+	require.Equal(t, dto.OutputRecoveryLimited, byID[pluginProfile.ID].RecoveryEstimate.OutputRecovery)
+	require.NotContains(t, aliceRec.Body.String(), "journal_root")
+	require.NotContains(t, aliceRec.Body.String(), "/var/lib/")
+
+	bobCtx, bobRec := newWorkflowRequest(t, http.MethodGet, "/api/v1/executor-profiles", "")
+	bobCtx.Request = bobCtx.Request.WithContext(authn.WithIdentity(
+		bobCtx.Request.Context(), authn.Identity{UserID: "bob", Role: authn.RoleMember}))
+	h.httpListAllProfiles(bobCtx)
+	require.Equal(t, http.StatusOK, bobRec.Code)
+	var unauthorized dto.ListExecutorProfilesResponse
+	require.NoError(t, json.Unmarshal(bobRec.Body.Bytes(), &unauthorized))
+	for _, profile := range unauthorized.Profiles {
+		require.NotEqual(t, pvcProfile.ID, profile.ID, "a private profile estimate must not be disclosed")
+		if profile.RecoveryEstimate != nil {
+			require.NotEqual(t, "private", profile.RecoveryEstimate.WorkspaceLifetime)
+		}
+	}
+	require.NotContains(t, bobRec.Body.String(), pvcProfile.ID)
+
+	execCtx, execRec := newWorkflowRequest(t, http.MethodGet, "/api/v1/executors", "")
+	execCtx.Request = execCtx.Request.WithContext(authn.WithIdentity(
+		execCtx.Request.Context(), authn.Identity{UserID: "alice", Role: authn.RoleMember}))
+	NewExecutorHandlers(newExecutorService(t, repo), newTestLogger(t)).httpListExecutors(execCtx)
+	require.Equal(t, http.StatusOK, execRec.Code)
+	var executors dto.ListExecutorsResponse
+	require.NoError(t, json.Unmarshal(execRec.Body.Bytes(), &executors))
+	for _, executor := range executors.Executors {
+		if executor.ID != sprites.ID {
+			continue
+		}
+		require.Len(t, executor.Profiles, 1)
+		require.Equal(t, dto.WorkspaceLifetimeResource, executor.Profiles[0].RecoveryEstimate.WorkspaceLifetime)
+	}
 }

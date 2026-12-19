@@ -75,6 +75,7 @@ describe("initial prompt preview rendering", () => {
           historyInitialized: true,
           hasOlderMessages: false,
           initialPromptPreview: preview,
+          taskDescriptionEligible: false,
         }),
       {
         initialProps: { preview: undefined as unknown, messages: [] as Message[], sessionId: "s1" },

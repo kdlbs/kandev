@@ -68,6 +68,7 @@ type replacementReadyAdapter struct {
 	catalogError error
 }
 
+func (*replacementReadyAdapter) ProviderMCPReplacementSupported() bool               { return true }
 func (a *replacementReadyAdapter) GetSessionID() string                              { return "native-session" }
 func (a *replacementReadyAdapter) ProviderMCPReplacementReady(context.Context) error { return nil }
 func (a *replacementReadyAdapter) ProviderMCPCatalog(context.Context, string) (map[string][]string, error) {
@@ -501,4 +502,28 @@ func TestProviderReplacementFailureDiagnostics(t *testing.T) {
 			require.NotContains(t, fmt.Sprint(fields), secret)
 		})
 	}
+}
+
+type unsupportedReplacementAdapter struct{ *replacementReadyAdapter }
+
+func (*unsupportedReplacementAdapter) ProviderMCPReplacementSupported() bool { return false }
+
+func TestProviderReplacementReadinessCannotOverrideUnsupportedProvider(t *testing.T) {
+	s := newProviderReplacementServer(t)
+	s.procMgr.SetAdapterForTest(&unsupportedReplacementAdapter{&replacementReadyAdapter{AgentAdapter: s.procMgr.GetAdapter()}})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/agent/provider-replacement", nil)
+	req.Header.Set("Authorization", "Bearer control")
+	req.Header.Set(types.ProviderMCPReplacementHeader, "1")
+	response := httptest.NewRecorder()
+	s.Router().ServeHTTP(response, req)
+	require.Equal(t, http.StatusOK, response.Code)
+	var status types.ProviderReplacementStatus
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &status))
+	if status.Ready || status.Capability != "" {
+		t.Error("an unsupported provider advertised replacement")
+	}
+	replacementControlRequest(t, s, types.ProviderReplacementRequest{Action: "prepare", OperationID: "unsupported", Source: status.Source}, http.StatusConflict)
+	release, err := s.procMgr.BeginProviderOperation("")
+	require.NoError(t, err)
+	release()
 }
