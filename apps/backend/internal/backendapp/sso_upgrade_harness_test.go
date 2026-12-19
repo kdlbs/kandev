@@ -83,9 +83,11 @@ func ssoUpgradeEditorOverlaySource(t *testing.T) string {
 
 func assertSSOEditorStoreSourceMatchesCandidate(t *testing.T, sourceDir, buildName string) {
 	t.Helper()
-	repoRoot, err := runGitCommand("rev-parse", "--show-toplevel")
+	command := exec.Command("git", "rev-parse", "--show-toplevel")
+	command.Dir = filepath.Join("..", "..", "..")
+	repoRoot, err := command.Output()
 	require.NoError(t, err)
-	candidatePath := filepath.Join(strings.TrimSpace(repoRoot), "apps/backend/internal/editors/store/sqlite.go")
+	candidatePath := filepath.Join(strings.TrimSpace(string(repoRoot)), "apps/backend/internal/editors/store/sqlite.go")
 	buildPath := filepath.Join(sourceDir, "apps/backend/internal/editors/store/sqlite.go")
 	candidateSource, err := os.ReadFile(candidatePath)
 	require.NoError(t, err, "read candidate editor store source")
