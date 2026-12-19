@@ -18,7 +18,8 @@ func (r *SpritesExecutor) reconnectSprite(ctx context.Context, client *sprites.C
 	defer cancel()
 	sprite, err := client.GetSprite(stepCtx, name)
 	if err != nil {
-		return nil, fmt.Errorf("failed to reconnect sprite %q: %w", name, spritesutil.WrapNotFound(err))
+		wrapped := spritesutil.WrapNotFound(err)
+		return nil, fmt.Errorf("failed to reconnect sprite %q: %w", name, safeSpriteProviderError(wrapped))
 	}
 	return sprite, nil
 }
@@ -52,7 +53,7 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 			token = r.resolveTokenFromMetadata(ctx, instance)
 		}
 		if token != "" {
-			r.runTerminalCleanupScript(ctx, sprites.New(token).Sprite(spriteName), instance)
+			r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), sprites.New(token).Sprite(spriteName), instance)
 		}
 	}
 
@@ -82,12 +83,12 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	}
 	client := sprites.New(token)
 	sprite := client.Sprite(spriteName)
-	r.runTerminalCleanupScript(ctx, sprite, instance)
+	r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), sprite, instance)
 	if err := sprite.Destroy(); err != nil {
 		r.logger.Warn("failed to destroy sprite",
 			zap.String(MetadataKeySpriteName, spriteName),
-			zap.Error(err))
-		return fmt.Errorf("failed to destroy sprite: %w", err)
+			zap.Error(safeSpriteProviderError(err)))
+		return fmt.Errorf("failed to destroy sprite: %w", safeSpriteProviderError(err))
 	}
 
 	r.mu.Lock()
@@ -99,7 +100,7 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 	return nil
 }
 
-func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *sprites.Sprite, instance *ExecutorInstance) {
+func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, token string, backend spriteBackend, sprite *sprites.Sprite, instance *ExecutorInstance) {
 	if sprite == nil || instance == nil {
 		return
 	}
@@ -129,7 +130,7 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, sprite *
 	stepCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	out, err := sprite.CommandContext(stepCtx, "sh", "-c", resolved).CombinedOutput()
+	out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", nil, "-c", resolved)
 	if err != nil {
 		r.logger.Warn("cleanup script failed in sprite",
 			zap.String("instance_id", instance.InstanceID),
@@ -214,7 +215,7 @@ func (r *SpritesExecutor) GetRemoteStatus(ctx context.Context, instance *Executo
 	stepCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	client := sprites.New(token, sprites.WithDisableControl())
+	client := r.newSpritesClient(token)
 	sprite, err := client.GetSprite(stepCtx, spriteName)
 	if err != nil {
 		return nil, err
@@ -289,7 +290,16 @@ func (r *SpritesExecutor) closeProxySession(proxy *SpritesProxySession) {
 	if proxy.cancel != nil {
 		proxy.cancel()
 	}
+	if proxy.listener != nil {
+		_ = proxy.listener.Close()
+	}
 	if proxy.proxySession != nil {
 		_ = proxy.proxySession.Close()
+	}
+	if proxy.done != nil {
+		select {
+		case <-proxy.done:
+		case <-time.After(6 * time.Second):
+		}
 	}
 }

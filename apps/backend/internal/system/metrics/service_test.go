@@ -75,6 +75,37 @@ func TestServiceCollectExecutionsUsesContainerRootDiskPath(t *testing.T) {
 	}
 }
 
+func TestServiceCollectExecutionsPreservesTimestampedPressureForSession(t *testing.T) {
+	svc := newTestService(t)
+	observedAt := time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
+	pressure := &MemoryPressureEvidence{
+		ObservedAt:          observedAt,
+		AssessmentAvailable: true,
+		Sustained:           true,
+	}
+	svc.SetExecutionProvider(staticExecutionProvider{sources: []ExecutionSource{{
+		ID:        "exec-pressure",
+		Label:     "Executor",
+		SessionID: "session-pressure",
+		Client: &recordingMetricsClient{
+			source: &SourceSnapshot{Metrics: []MetricSample{}, MemoryPressure: pressure},
+		},
+	}}})
+
+	sources := svc.collectExecutions(context.Background(), DefaultSettings())
+	if len(sources) != 1 {
+		t.Fatalf("sources=%d, want 1", len(sources))
+	}
+	if sources[0].SessionID != "session-pressure" {
+		t.Fatalf("session_id=%q, want session-pressure", sources[0].SessionID)
+	}
+	if sources[0].MemoryPressure == nil || !sources[0].MemoryPressure.Sustained ||
+		!sources[0].MemoryPressure.AssessmentAvailable ||
+		!sources[0].MemoryPressure.ObservedAt.Equal(observedAt) {
+		t.Fatalf("pressure evidence=%+v, want the timestamped session sample", sources[0].MemoryPressure)
+	}
+}
+
 func newTestService(t *testing.T) *Service {
 	t.Helper()
 	conn, err := sqlx.Open("sqlite3", ":memory:")
@@ -153,11 +184,15 @@ func (p staticExecutionProvider) MetricExecutions() []ExecutionSource {
 type recordingMetricsClient struct {
 	mu       sync.Mutex
 	diskPath string
+	source   *SourceSnapshot
 }
 
 func (c *recordingMetricsClient) SystemMetrics(_ context.Context, _ []string, diskPath string) (*SourceSnapshot, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.diskPath = diskPath
+	if c.source != nil {
+		return c.source, nil
+	}
 	return &SourceSnapshot{Metrics: []MetricSample{}}, nil
 }

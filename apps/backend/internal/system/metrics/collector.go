@@ -14,6 +14,8 @@ type Collector struct {
 	cgroupRoot string
 	prevCPU    *cpuTimes
 	lastCPUAt  time.Time
+	now        func() time.Time
+	pressure   memoryPressureState
 	mu         sync.Mutex
 }
 
@@ -22,10 +24,15 @@ func NewCollector() *Collector {
 		procRoot:   "/proc",
 		sysRoot:    "/sys",
 		cgroupRoot: "/sys/fs/cgroup",
+		now:        time.Now,
 	}
 }
 
 func (c *Collector) Sample(ctx context.Context, metricIDs []string, diskPath string) SourceSnapshot {
+	return c.sample(ctx, metricIDs, diskPath, c.currentTime())
+}
+
+func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath string, sampledAt time.Time) SourceSnapshot {
 	if err := ctx.Err(); err != nil {
 		return canceledBackendSnapshot(metricIDs, err)
 	}
@@ -49,10 +56,11 @@ func (c *Collector) Sample(ctx context.Context, metricIDs []string, diskPath str
 		samples = append(samples, c.sampleMetric(ctx, id, diskPath))
 	}
 	return SourceSnapshot{
-		ID:      "kandev-backend",
-		Label:   "Kandev backend",
-		Kind:    "backend",
-		Metrics: samples,
+		ID:             "kandev-backend",
+		Label:          "Kandev backend",
+		Kind:           "backend",
+		Metrics:        samples,
+		MemoryPressure: c.sampleMemoryPressure(sampledAt),
 	}
 }
 
@@ -61,6 +69,7 @@ func (c *Collector) Reset() {
 	defer c.mu.Unlock()
 	c.prevCPU = nil
 	c.lastCPUAt = time.Time{}
+	c.pressure = memoryPressureState{}
 }
 
 func (c *Collector) sampleMetric(ctx context.Context, id string, diskPath string) MetricSample {
@@ -144,7 +153,7 @@ func (c *Collector) cpuPercent() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now()
+	now := c.currentTime()
 	if c.prevCPU != nil && !c.lastCPUAt.IsZero() && now.Sub(c.lastCPUAt) > 2*time.Duration(MaxIntervalSeconds)*time.Second {
 		c.prevCPU = nil
 	}
@@ -169,12 +178,178 @@ func calculateCPUPercent(prev, current cpuTimes) float64 {
 }
 
 func (c *Collector) SampleWithTimestamp(ctx context.Context, settings GlobalSettings) Snapshot {
-	source := c.Sample(ctx, settings.Metrics, settings.BackendDiskPath)
+	now := c.currentTime()
+	source := c.sample(ctx, settings.Metrics, settings.BackendDiskPath, now)
 	return Snapshot{
-		Timestamp:       time.Now().UTC(),
+		Timestamp:       now.UTC(),
 		IntervalSeconds: settings.IntervalSeconds,
 		Sources:         []SourceSnapshot{source},
 	}
+}
+
+func (c *Collector) currentTime() time.Time {
+	if c.now == nil {
+		return time.Now()
+	}
+	return c.now()
+}
+
+const (
+	memoryPressureStartRatio = 0.90
+	memoryPressureClearRatio = 0.80
+	memoryPressureStartPSI   = 5.0
+	memoryPressureClearPSI   = 1.0
+	memoryPressureSamples    = 3
+	memoryPressureStaleAfter = 2 * MaxIntervalSeconds * time.Second
+)
+
+type memoryPressureReading struct {
+	bootID        string
+	currentBytes  *uint64
+	limitBytes    *uint64
+	highBytes     *uint64
+	psiSomeAvg10  *float64
+	reclaimEvents *uint64
+	oomKillCount  *uint64
+}
+
+type memoryPressureState struct {
+	bootID            string
+	lastSampleAt      time.Time
+	lastReclaimEvents *uint64
+	lastOOMKillCount  *uint64
+	constrainedCount  int
+	healthyCount      int
+	sustained         bool
+}
+
+func (c *Collector) sampleMemoryPressure(now time.Time) *MemoryPressureEvidence {
+	reading := readMemoryPressure(c)
+	state := &c.pressure
+	if pressureStateNeedsReset(state, reading.bootID, now) {
+		*state = memoryPressureState{bootID: reading.bootID}
+	}
+
+	reclaimDelta, reclaimReset := counterDelta(state.lastReclaimEvents, reading.reclaimEvents, reading.bootID != "")
+	oomKillDelta, oomReset := counterDelta(state.lastOOMKillCount, reading.oomKillCount, reading.bootID != "")
+	if reclaimReset || oomReset {
+		resetPressureTrend(state)
+		reclaimDelta = nil
+		oomKillDelta = nil
+	}
+
+	limit := effectiveMemoryLimit(reading.limitBytes, reading.highBytes)
+	evidence := memoryPressureEvidence(now, reading, limit, reclaimDelta, oomKillDelta)
+	if evidence.AssessmentAvailable {
+		updatePressureTrend(state, reading, limit, reclaimDelta)
+	}
+
+	evidence.Sustained = state.sustained
+	state.bootID = reading.bootID
+	state.lastSampleAt = now
+	state.lastReclaimEvents = cloneUint64(reading.reclaimEvents)
+	state.lastOOMKillCount = cloneUint64(reading.oomKillCount)
+	return evidence
+}
+
+func pressureStateNeedsReset(state *memoryPressureState, bootID string, now time.Time) bool {
+	stale := !state.lastSampleAt.IsZero() &&
+		(now.Before(state.lastSampleAt) || now.Sub(state.lastSampleAt) > memoryPressureStaleAfter)
+	bootChanged := state.bootID != "" && bootID != state.bootID
+	return stale || bootChanged || bootID == ""
+}
+
+func resetPressureTrend(state *memoryPressureState) {
+	state.constrainedCount = 0
+	state.healthyCount = 0
+	state.sustained = false
+}
+
+func memoryPressureEvidence(
+	now time.Time,
+	reading memoryPressureReading,
+	limit, reclaimDelta, oomKillDelta *uint64,
+) *MemoryPressureEvidence {
+	return &MemoryPressureEvidence{
+		ObservedAt: now.UTC(),
+		AssessmentAvailable: reading.currentBytes != nil && limit != nil &&
+			(reading.psiSomeAvg10 != nil || reclaimDelta != nil),
+		MemoryCurrentBytes:  reading.currentBytes,
+		MemoryLimitBytes:    reading.limitBytes,
+		MemoryHighBytes:     reading.highBytes,
+		PSISomeAvg10Percent: reading.psiSomeAvg10,
+		ReclaimEventsDelta:  reclaimDelta,
+		OOMKillDelta:        oomKillDelta,
+	}
+}
+
+func updatePressureTrend(
+	state *memoryPressureState,
+	reading memoryPressureReading,
+	limit, reclaimDelta *uint64,
+) {
+	used := float64(*reading.currentBytes) / float64(*limit)
+	if used >= memoryPressureStartRatio && pressureCorroborated(reading.psiSomeAvg10, reclaimDelta) {
+		state.constrainedCount++
+		state.healthyCount = 0
+		if state.constrainedCount >= memoryPressureSamples {
+			state.sustained = true
+		}
+		return
+	}
+	if used < memoryPressureClearRatio && pressureSignalsHealthy(reading.psiSomeAvg10, reclaimDelta) {
+		state.healthyCount++
+		state.constrainedCount = 0
+		if state.healthyCount >= memoryPressureSamples {
+			state.sustained = false
+		}
+		return
+	}
+	state.constrainedCount = 0
+	state.healthyCount = 0
+}
+
+func pressureCorroborated(psiSomeAvg10 *float64, reclaimDelta *uint64) bool {
+	return (psiSomeAvg10 != nil && *psiSomeAvg10 >= memoryPressureStartPSI) ||
+		(reclaimDelta != nil && *reclaimDelta > 0)
+}
+
+func pressureSignalsHealthy(psiSomeAvg10 *float64, reclaimDelta *uint64) bool {
+	psiHealthy := psiSomeAvg10 == nil || *psiSomeAvg10 < memoryPressureClearPSI
+	reclaimHealthy := reclaimDelta == nil || *reclaimDelta == 0
+	return psiHealthy && reclaimHealthy
+}
+
+func effectiveMemoryLimit(limit, high *uint64) *uint64 {
+	switch {
+	case limit == nil && high == nil:
+		return nil
+	case limit == nil:
+		return cloneUint64(high)
+	case high == nil || *limit <= *high:
+		return cloneUint64(limit)
+	default:
+		return cloneUint64(high)
+	}
+}
+
+func counterDelta(previous, current *uint64, sameBoot bool) (*uint64, bool) {
+	if !sameBoot || previous == nil || current == nil {
+		return nil, false
+	}
+	if *current < *previous {
+		return nil, true
+	}
+	delta := *current - *previous
+	return &delta, false
+}
+
+func cloneUint64(value *uint64) *uint64 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }
 
 func unavailableExecutionSource(id, label, kind, errText string) SourceSnapshot {

@@ -1,6 +1,9 @@
 import path from "node:path";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { RecoverySummary } from "../../lib/types/http";
+import type { SystemMetricsSnapshot } from "../../lib/types/system";
+import type { AppState } from "../../lib/state/store";
+import type { StoreApi } from "zustand";
 import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
@@ -23,6 +26,40 @@ type ScenarioOptions = {
   testInfo: TestInfo;
   prCapture: PrAssetCapture;
 };
+
+function sessionPressureSnapshot(
+  sessionId: string,
+  options: { sustained: boolean; observedAt?: string },
+): SystemMetricsSnapshot {
+  const observedAt = options.observedAt ?? new Date().toISOString();
+  return {
+    timestamp: observedAt,
+    interval_seconds: 30,
+    sources: [
+      {
+        id: `execution-${sessionId}`,
+        label: "Sprite",
+        kind: "execution",
+        session_id: sessionId,
+        task_id: `task-${sessionId}`,
+        metrics: [],
+        memory_pressure: {
+          observed_at: observedAt,
+          assessment_available: true,
+          sustained: options.sustained,
+        },
+      },
+    ],
+  };
+}
+
+async function setSessionPressure(page: Page, snapshot: SystemMetricsSnapshot) {
+  await page.evaluate((nextSnapshot) => {
+    const store = (window as Window & { __KANDEV_E2E_STORE__: StoreApi<AppState> })
+      .__KANDEV_E2E_STORE__;
+    store.getState().setSystemMetricsSnapshot(nextSnapshot);
+  }, snapshot);
+}
 
 function seedRemoteContinuityTaskState(options: {
   backend: BackendContext;
@@ -259,6 +296,9 @@ type TaskRecoveryRuntime = {
   initialA: RecoverySummary;
   pushSummaryA: (overrides: Partial<RecoverySummary>) => Promise<void>;
   triggerUpdate: (payload: RecoverySummary) => void;
+  waitForResumeRequest: () => Promise<void>;
+  resumeRequestCount: () => number;
+  releaseResumeWithError: () => void;
 };
 
 async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
@@ -272,6 +312,9 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
     initialA,
     pushSummaryA,
     triggerUpdate,
+    waitForResumeRequest,
+    resumeRequestCount,
+    releaseResumeWithError,
   } = runtime;
   await pushSummaryA({
     connection: "connected",
@@ -290,7 +333,52 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   await expect(summaryRow.getByTestId("remote-continuity-storage-details")).toHaveCount(0);
   await expect(page.getByTestId("submit-message-button")).toBeDisabled();
   await expect(editor).toHaveText("Keep this remote continuity draft");
-  await verifyTaskDetailsPanel(page, mobile);
+
+  const pressureNotice = page.getByTestId("session-memory-pressure-notice");
+  const activePressure = sessionPressureSnapshot(initialA.session_id, { sustained: true });
+  await setSessionPressure(page, activePressure);
+  await expect(pressureNotice).toHaveAttribute("data-state", "active");
+  await expect(pressureNotice).toContainText("Memory pressure is affecting this session.");
+  await expect(pressureNotice.getByTestId("session-memory-pressure-time")).toHaveAttribute(
+    "datetime",
+    activePressure.sources[0]!.memory_pressure!.observed_at,
+  );
+  await expect(pressureNotice).not.toContainText(/OOM|saved work|files are safe/i);
+  await prCapture.screenshot(`remote-continuity-pressure-${testInfo.project.name}`, {
+    caption: "A sustained pressure reading is visible for this session.",
+  });
+  await verifyTaskResponsiveLayout(page, pressureNotice.locator("span").first(), testInfo);
+
+  await setSessionPressure(
+    page,
+    sessionPressureSnapshot(initialA.session_id, { sustained: false }),
+  );
+  await expect(pressureNotice).toHaveCount(0);
+
+  const stalePressureAt = new Date(Date.now() - 11 * 60_000).toISOString();
+  const stalePressure = sessionPressureSnapshot(initialA.session_id, {
+    sustained: true,
+    observedAt: stalePressureAt,
+  });
+  await setSessionPressure(page, stalePressure);
+  await expect(pressureNotice).toHaveAttribute("data-state", "stale");
+  await expect(pressureNotice).toContainText("This sample is stale");
+  await expect(pressureNotice.getByTestId("session-memory-pressure-time")).toHaveAttribute(
+    "datetime",
+    stalePressureAt,
+  );
+  await expect(pressureNotice).not.toContainText(/OOM|saved work|files are safe/i);
+  await prCapture.screenshot(`remote-continuity-pressure-stale-${testInfo.project.name}`, {
+    caption: "An old pressure reading is labeled stale and does not claim current state.",
+  });
+  await assertNoDocumentHorizontalOverflow(page, "remote continuity stale pressure notice");
+  await verifyTaskDetailsPanel(page, mobile, prCapture, testInfo);
+  await setSessionPressure(
+    page,
+    sessionPressureSnapshot(initialA.session_id, { sustained: false }),
+  );
+  await expect(pressureNotice).toHaveCount(0);
+
   await prCapture.screenshot(`remote-continuity-warning-${testInfo.project.name}`, {
     caption: "One clear warning explains why sending is paused, with recovery details available.",
   });
@@ -309,6 +397,10 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   await expect(summaryRow.getByRole("status")).toHaveCount(1);
   await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
   await expect(editor).toHaveText("Keep this remote continuity draft");
+  await prCapture.screenshot(`remote-continuity-reconnecting-${testInfo.project.name}`, {
+    caption:
+      "The reconnecting session explains the current recovery state without offering a second action.",
+  });
 
   triggerUpdate({
     ...initialA,
@@ -334,6 +426,37 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
       (await page.getByTestId("remote-continuity-resume").boundingBox())!.height,
     ).toBeGreaterThanOrEqual(44);
   }
+  const resumeButton = page.getByTestId("remote-continuity-resume");
+  await prCapture.screenshot(`remote-continuity-resume-${testInfo.project.name}`, {
+    caption: "A stopped session offers one Resume action while preserving the draft.",
+  });
+  if (mobile) await resumeButton.tap();
+  else await resumeButton.click();
+  await waitForResumeRequest();
+  await expect(resumeButton).toBeDisabled();
+  await expect(resumeButton).toHaveText("Resuming...");
+  await expect(resumeButton).toHaveAttribute("aria-label", "Resume");
+  await expect(summaryRow.getByRole("status")).toContainText("Resuming...");
+  await resumeButton.evaluate((element) => (element as HTMLButtonElement).click());
+  await expect.poll(resumeRequestCount).toBe(1);
+  await prCapture.screenshot(`remote-continuity-busy-${testInfo.project.name}`, {
+    caption: "Resume disables duplicate submissions while its request is pending.",
+  });
+  releaseResumeWithError();
+  await expect(resumeButton).toBeEnabled();
+
+  await pushSummaryA({
+    connection: "stopped",
+    history_integrity: "unverified",
+    safe_action: "none",
+    workspace_lost: false,
+    send_blocked: true,
+  });
+  await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
+  await expect(page.getByTestId("remote-continuity-start-fresh")).toHaveCount(0);
+  await prCapture.screenshot(`remote-continuity-blocked-${testInfo.project.name}`, {
+    caption: "Unknown ownership keeps both recovery actions hidden.",
+  });
 
   await pushSummaryA({
     connection: "stopped",
@@ -349,9 +472,32 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   await expect(page.getByTestId("remote-continuity-start-fresh")).toBeVisible();
   await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
   await expect(page.getByTestId("submit-message-button")).toBeDisabled();
+  await prCapture.screenshot(`remote-continuity-deleted-${testInfo.project.name}`, {
+    caption: "Confirmed workspace loss explains the risk before a replacement action is selected.",
+  });
+  const startFresh = page.getByTestId("remote-continuity-start-fresh");
+  if (mobile) await startFresh.tap();
+  else await startFresh.click();
+  const confirmation = page.getByTestId("remote-continuity-start-fresh-confirmation");
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toContainText(
+    "Files that were not pushed to your repository cannot be recovered.",
+  );
+  await prCapture.screenshot(`remote-continuity-fresh-confirm-${testInfo.project.name}`, {
+    caption: "Starting fresh after confirmed workspace loss requires an explicit confirmation.",
+  });
+  const cancel = confirmation.getByRole("button", { name: "Cancel", exact: true });
+  if (mobile) await cancel.tap();
+  else await cancel.click();
+  await expect(confirmation).toBeHidden();
 }
 
-async function verifyTaskDetailsPanel(page: Page, mobile: boolean) {
+async function verifyTaskDetailsPanel(
+  page: Page,
+  mobile: boolean,
+  prCapture: PrAssetCapture,
+  testInfo: TestInfo,
+) {
   const details = page.getByTestId("remote-continuity-details");
   if (mobile) expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   if (mobile) await details.tap();
@@ -360,10 +506,16 @@ async function verifyTaskDetailsPanel(page: Page, mobile: boolean) {
   const detailsPanel = page.getByTestId("remote-continuity-details-panel");
   await expect(detailsPanel).toContainText("Details");
   await expect(detailsPanel).toContainText("Last saved time is unknown");
+  await expect(detailsPanel.getByTestId("remote-continuity-detail-memory-pressure")).toContainText(
+    "stale",
+  );
   await expect(detailsPanel).not.toContainText(
     /offline|budget|minutes?|cancellation|journal|output recovery/i,
   );
   await assertLocatorWithinViewportX(detailsPanel, "remote continuity details");
+  await prCapture.screenshot(`remote-continuity-pressure-details-${testInfo.project.name}`, {
+    caption: "Session details include the last reported pressure state.",
+  });
   if (mobile) {
     const close = detailsPanel.getByRole("button", { name: "Close", exact: true });
     expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -376,10 +528,35 @@ async function verifyTaskDetailsPanel(page: Page, mobile: boolean) {
   await expect(details).toBeFocused();
 }
 
-async function verifyTaskResponsiveLayout(page: Page, advice: Locator, testInfo: TestInfo) {
+async function verifyTaskResponsiveLayout(
+  page: Page,
+  advice: Locator,
+  testInfo: TestInfo,
+  capture?: { prCapture: PrAssetCapture; name: string },
+) {
   const initialViewport = page.viewportSize();
   await assertNoDocumentHorizontalOverflow(page, "remote continuity active task");
   if (testInfo.project.name === "chromium") {
+    if (capture) {
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      await capture.prCapture.screenshot(`${capture.name}-desktop-200`, {
+        caption: "Long Portuguese recovery copy wraps at 200% text size on desktop.",
+      });
+      await assertNoDocumentHorizontalOverflow(
+        page,
+        "remote continuity localized desktop 200% zoom",
+      );
+      await assertTextWrapsNaturallyWithoutHorizontalOverflow(
+        advice,
+        "remote continuity localized desktop 200% text",
+      );
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "";
+      });
+      return;
+    }
     await page.setViewportSize({ width: 390, height: 900 });
     await assertNoDocumentHorizontalOverflow(page, "remote continuity desktop narrow");
     await assertTextWrapsNaturallyWithoutHorizontalOverflow(advice, "remote continuity warning");
@@ -403,7 +580,91 @@ async function verifyTaskResponsiveLayout(page: Page, advice: Locator, testInfo:
       );
     }
   }
+  if (capture) {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await capture.prCapture.screenshot(`${capture.name}-phone-200`, {
+      caption: "Long Portuguese recovery copy wraps at 200% text size on a narrow phone.",
+    });
+    await assertNoDocumentHorizontalOverflow(page, "remote continuity localized phone 200% zoom");
+    await assertScrollableLocalizedPhoneConfirmation(page, advice);
+    await capture.prCapture.screenshot(`${capture.name}-phone-200-bottom`, {
+      caption:
+        "The final Portuguese recovery copy is reachable while both confirmation actions stay visible.",
+    });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+  }
   if (initialViewport) await page.setViewportSize(initialViewport);
+}
+
+async function assertScrollableLocalizedPhoneConfirmation(page: Page, advice: Locator) {
+  const body = page.getByTestId("mobile-confirmation-body");
+  const initial = await body.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return {
+      clientHeight: element.clientHeight,
+      clientWidth: element.clientWidth,
+      overflowY: style.overflowY,
+      scrollHeight: element.scrollHeight,
+      scrollWidth: element.scrollWidth,
+    };
+  });
+  expect(initial.overflowY).toMatch(/auto|scroll/);
+  expect(initial.scrollHeight).toBeGreaterThan(initial.clientHeight);
+  expect(initial.scrollWidth).toBeLessThanOrEqual(initial.clientWidth + 1);
+
+  const text = await advice.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return {
+      height: element.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(style.lineHeight),
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    };
+  });
+  expect(text.height).toBeGreaterThan(text.lineHeight * 1.5);
+  expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth + 1);
+
+  const bottom = await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    return {
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+      scrollTop: element.scrollTop,
+    };
+  });
+  expect(bottom.scrollTop).toBeGreaterThan(0);
+  expect(bottom.scrollTop + bottom.clientHeight).toBeGreaterThanOrEqual(bottom.scrollHeight - 1);
+
+  const bodyBox = await body.boundingBox();
+  const textBox = await advice.boundingBox();
+  expect(bodyBox).not.toBeNull();
+  expect(textBox).not.toBeNull();
+  const textBottom = textBox!.y + textBox!.height;
+  const bodyBottom = bodyBox!.y + bodyBox!.height;
+  expect(textBottom).toBeLessThanOrEqual(bodyBottom + 1);
+  expect(textBottom).toBeGreaterThan(bodyBox!.y);
+
+  const viewport = page.viewportSize();
+  if (!viewport)
+    throw new Error("Phone viewport is unavailable during localized confirmation review");
+  const confirmation = page.getByTestId("remote-continuity-start-fresh-confirmation");
+  const controls = [
+    page.getByTestId("remote-continuity-confirm-start-fresh"),
+    confirmation.locator("footer button").nth(1),
+  ];
+  for (const control of controls) {
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+  }
 }
 
 async function verifyTaskBState(options: {
@@ -413,8 +674,9 @@ async function verifyTaskBState(options: {
   initialA: RecoverySummary;
   revisionA: number;
   summaryRow: Locator;
+  sessionAId: string;
 }) {
-  const { page, taskBId, notify, initialA, revisionA, summaryRow } = options;
+  const { page, taskBId, notify, initialA, revisionA, summaryRow, sessionAId } = options;
   await page.goto(`/t/${taskBId}`);
   await expect(page.getByTestId("chat-input-area")).toBeVisible();
   await expect(summaryRow).toHaveAttribute("data-state", "stopped");
@@ -424,6 +686,8 @@ async function verifyTaskBState(options: {
   );
   await expect(summaryRow).not.toContainText("18:20");
   await expect(page.getByTestId("remote-continuity-resume")).toBeVisible();
+  await setSessionPressure(page, sessionPressureSnapshot(sessionAId, { sustained: true }));
+  await expect(page.getByTestId("session-memory-pressure-notice")).toHaveCount(0);
 
   notify?.({
     ...initialA,
@@ -517,6 +781,12 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     let revisionA = initialA.revision;
 
     let notify: ((payload: RecoverySummary) => void) | undefined;
+    let resumeRequestCountValue = 0;
+    let resolveResumeRequestSeen: (() => void) | undefined;
+    let releaseResumeRequest: (() => void) | undefined;
+    let resumeRequestSeen = new Promise<void>((resolve) => {
+      resolveResumeRequestSeen = resolve;
+    });
     await page.routeWebSocket(/\/ws$/, (socket) => {
       const server = socket.connectToServer();
       notify = (payload) =>
@@ -528,7 +798,40 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
             payload,
           }),
         );
-      socket.onMessage((data) => server.send(data));
+      socket.onMessage((data) => {
+        const raw = typeof data === "string" ? data : data.toString();
+        let frame: { id?: string; type?: string; action?: string; payload?: { action?: string } };
+        try {
+          frame = JSON.parse(raw) as typeof frame;
+        } catch {
+          server.send(data);
+          return;
+        }
+        if (
+          frame.type === "request" &&
+          frame.action === "session.recover" &&
+          frame.payload?.action === "resume" &&
+          typeof frame.id === "string"
+        ) {
+          resumeRequestCountValue += 1;
+          resolveResumeRequestSeen?.();
+          resolveResumeRequestSeen = undefined;
+          releaseResumeRequest = () => {
+            socket.send(
+              JSON.stringify({
+                id: frame.id,
+                type: "response",
+                payload: {
+                  success: false,
+                  error: "The recovery request is held by this E2E fixture.",
+                },
+              }),
+            );
+          };
+          return;
+        }
+        server.send(data);
+      });
       server.onMessage((data) => socket.send(data));
     });
 
@@ -562,6 +865,14 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
       initialA,
       pushSummaryA,
       triggerUpdate: (payload) => notify?.(payload),
+      waitForResumeRequest: () => resumeRequestSeen,
+      resumeRequestCount: () => resumeRequestCountValue,
+      releaseResumeWithError: () => {
+        if (!releaseResumeRequest) throw new Error("Resume request did not reach the E2E fixture");
+        releaseResumeRequest();
+        releaseResumeRequest = undefined;
+        resumeRequestSeen = Promise.resolve();
+      },
     });
 
     // After verification, collapse to the compact connected summary.
@@ -584,6 +895,38 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
       initialA,
       revisionA,
       summaryRow,
+      sessionAId: taskA.sessionId,
+    });
+
+    await page
+      .context()
+      .addCookies([{ name: "kandev_locale", value: "pt-pt", url: backend.baseUrl }]);
+    await page.goto(`/t/${taskA.task.id}`);
+    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "pt-pt");
+    await expect.poll(() => Boolean(notify)).toBe(true);
+    await pushSummaryA({
+      connection: "stopped",
+      history_integrity: "incomplete",
+      safe_action: "start_fresh",
+      workspace_lost: true,
+      send_blocked: true,
+    });
+    const localizedWarning = page.getByTestId("remote-continuity-warning");
+    await expect(localizedWarning).toContainText(
+      "A área de trabalho anterior já não está disponível. Começar de novo não recupera ficheiros que não tenham sido enviados para o repositório.",
+    );
+    const startFresh = page.getByTestId("remote-continuity-start-fresh");
+    if (mobile) await startFresh.tap();
+    else await startFresh.click();
+    const localizedConfirmation = page.getByTestId("remote-continuity-start-fresh-confirmation");
+    await expect(localizedConfirmation).toBeVisible();
+    await expect(localizedConfirmation).toContainText(
+      "A área de trabalho anterior foi confirmada como perdida. Os ficheiros que não foram enviados para o repositório não podem ser recuperados.",
+    );
+    await verifyTaskResponsiveLayout(page, localizedConfirmation.locator("p"), testInfo, {
+      prCapture,
+      name: "remote-continuity-localized-confirmation",
     });
   } finally {
     for (const taskId of taskIds) await apiClient.deleteTask(taskId).catch(() => undefined);

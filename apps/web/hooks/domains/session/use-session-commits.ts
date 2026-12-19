@@ -4,9 +4,11 @@ import type { SessionCommit } from "@/lib/state/slices/session-runtime/types";
 import { useSessionRead } from "./use-session-read";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { SESSION_GIT_READ_TIMEOUT_MS, withSessionGitReadRetry } from "./session-git-read";
+import { useSessionGitReadDelay } from "./session-git-pressure";
 
 export function useSessionCommits(sessionId: string | null) {
   const store = useAppStoreApi();
+  const backgroundDelay = useSessionGitReadDelay(sessionId);
   const envKey = useAppStore((state) =>
     sessionId ? (state.environmentIdBySessionId[sessionId] ?? sessionId) : null,
   );
@@ -23,6 +25,7 @@ export function useSessionCommits(sessionId: string | null) {
           key: JSON.stringify([sessionId, envKey]),
           environmentId: envKey,
           sessionId,
+          backgroundDelay: () => backgroundDelay,
           onLoading: (loading) => store.getState().setSessionCommitsLoading(sessionId, loading),
           fetch: withSessionGitReadRetry(async (isCurrent) => {
             const commitsBeforeRead = store.getState().sessionCommits.byEnvironmentId[envKey];
@@ -57,7 +60,7 @@ export function useSessionCommits(sessionId: string | null) {
   );
   useEffect(() => {
     read?.ensure(refetchTrigger, commits === undefined);
-  }, [read, scope, refetchTrigger, commits]);
+  }, [read, scope, refetchTrigger, commits, backgroundDelay]);
   return {
     commits: commits ?? [],
     loaded: snapshot.data !== undefined || commits !== undefined,

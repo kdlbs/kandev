@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
 import {
   IconAlertTriangle,
   IconCircleCheck,
@@ -21,10 +22,22 @@ import {
 } from "@/lib/recovery-display";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
+import { useAppStore } from "@/components/state-provider";
+import { getSessionMemoryPressureNotice } from "@/hooks/domains/session/session-git-pressure";
 import { RecoveryDetailsControl } from "@/components/recovery-details-control";
+import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kandev/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-
-const REMOTE_RUNTIMES = new Set(["sprites", "ssh", "remote_docker", "k8s", "plugin_remote"]);
+import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
 
 function summaryForSession(session: TaskSession): RecoverySummary | null {
   const raw = session.recovery_summary;
@@ -36,7 +49,7 @@ function summaryForSession(session: TaskSession): RecoverySummary | null {
 }
 
 function isRemoteSession(session: TaskSession): boolean {
-  return Boolean(session.execution_runtime && REMOTE_RUNTIMES.has(session.execution_runtime));
+  return isRemoteExecutionRuntime(session.execution_runtime);
 }
 
 function adviceKeyForSummary(summary: RecoverySummary | null): string | null {
@@ -138,7 +151,13 @@ function SummaryConnectionBadge({
   );
 }
 
-function RecoveryDetailRows({ summary }: { summary: RecoverySummary | null }) {
+function RecoveryDetailRows({
+  summary,
+  pressure,
+}: {
+  summary: RecoverySummary | null;
+  pressure: ReturnType<typeof getSessionMemoryPressureNotice>;
+}) {
   const { t } = useTranslation();
   const rows: Array<{ key: string; label: string; value: string }> = [
     {
@@ -167,6 +186,18 @@ function RecoveryDetailRows({ summary }: { summary: RecoverySummary | null }) {
       value: recoveryConnectionText(summary?.connection, t),
     },
     {
+      key: "memory-pressure",
+      label: t("task:sessionMemoryPressureDetails"),
+      value: pressure
+        ? t(
+            pressure.state === "active"
+              ? "task:sessionMemoryPressureActiveDetails"
+              : "task:sessionMemoryPressureStaleDetails",
+            { time: formatDateTime(pressure.observedAt) },
+          )
+        : t("task:sessionMemoryPressureUnavailable"),
+    },
+    {
       key: "last-sync",
       label: t("task:recoveryFieldLastSync"),
       value: summaryLastSyncText(summary, t),
@@ -193,48 +224,61 @@ function RecoveryNotice({
   adviceKey,
   warning,
   summary,
+  resuming,
 }: {
   adviceKey: string | null;
   warning: boolean;
   summary: RecoverySummary | null;
+  resuming: boolean;
 }) {
   const { t } = useTranslation();
-  if (!adviceKey) return null;
+  const hasAdvice = adviceKey !== null;
+  if (!hasAdvice && !resuming) return null;
   const connection = summary?.connection ?? "unknown";
   const active = connectionIsActive(summary, connection);
   const { Icon } = connectionVisualState(summary, false);
   return (
     <p
       role="status"
-      data-testid="remote-continuity-warning"
+      data-testid={hasAdvice ? "remote-continuity-warning" : "remote-continuity-busy-status"}
       className={cn(
-        "flex min-w-0 flex-1 items-start gap-1.5 break-words [overflow-wrap:anywhere]",
-        warning ? "text-amber-700 dark:text-amber-500" : "text-muted-foreground",
+        hasAdvice && "flex min-w-0 flex-1 items-start gap-1.5 break-words [overflow-wrap:anywhere]",
+        hasAdvice && warning ? "text-amber-700 dark:text-amber-500" : "text-muted-foreground",
+        !hasAdvice && "sr-only",
       )}
     >
-      <Icon
-        aria-hidden="true"
-        className={cn("mt-0.5 size-3.5 shrink-0", active && "animate-spin")}
-      />
-      <span className="min-w-0">{t(adviceKey)}</span>
+      {hasAdvice && (
+        <Icon
+          aria-hidden="true"
+          className={cn("mt-0.5 size-3.5 shrink-0", active && "animate-spin")}
+        />
+      )}
+      {hasAdvice && <span className="min-w-0">{t(adviceKey)}</span>}
+      {resuming && <span className={hasAdvice ? "sr-only" : undefined}>{t("task:resuming")}</span>}
     </p>
   );
 }
 
 function RecoveryControls({
   summary,
+  pressure,
   showResume,
   showStartFresh,
   busy,
+  resuming,
   onRecovery,
 }: {
   summary: RecoverySummary | null;
+  pressure: ReturnType<typeof getSessionMemoryPressureNotice>;
   showResume: boolean;
   showStartFresh: boolean;
   busy: boolean;
+  resuming: boolean;
   onRecovery: (action: "resume" | "fresh_start") => void;
 }) {
   const { t } = useTranslation();
+  const [confirmFreshOpen, setConfirmFreshOpen] = useState(false);
+  const confirmDescription: ReactNode = <p>{t("task:recoveryConfirmStartFreshBody")}</p>;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <RecoveryDetailsControl
@@ -243,7 +287,7 @@ function RecoveryControls({
         title={t("task:recoveryDetailsTitle")}
         label={recoverySummaryDetailsLabel(t)}
       >
-        <RecoveryDetailRows summary={summary} />
+        <RecoveryDetailRows summary={summary} pressure={pressure} />
       </RecoveryDetailsControl>
       {showResume && (
         <Button
@@ -251,11 +295,13 @@ function RecoveryControls({
           variant="outline"
           size="sm"
           data-testid="remote-continuity-resume"
+          aria-label={t("task:resume")}
+          aria-busy={resuming}
           disabled={busy}
           onClick={() => onRecovery("resume")}
           className={controlSizingClassName("standard", "cursor-pointer")}
         >
-          {t("task:resume")}
+          {resuming ? t("task:resuming") : t("task:resume")}
         </Button>
       )}
       {showStartFresh && (
@@ -265,12 +311,49 @@ function RecoveryControls({
           size="sm"
           data-testid="remote-continuity-start-fresh"
           disabled={busy}
-          onClick={() => onRecovery("fresh_start")}
+          onClick={() => setConfirmFreshOpen(true)}
           className={controlSizingClassName("standard", "cursor-pointer")}
         >
           {t("task:recoveryStartFresh")}
         </Button>
       )}
+      <MobileActionConfirmation
+        open={confirmFreshOpen}
+        targetKey="remote-workspace-lost"
+        onOpenChange={setConfirmFreshOpen}
+        onConfirm={() => onRecovery("fresh_start")}
+        title={t("task:recoveryConfirmStartFreshTitle")}
+        description={confirmDescription}
+        cancelLabel={t("common:cancel")}
+        confirmLabel={t("task:recoveryStartFresh")}
+        confirmTestId="remote-continuity-confirm-start-fresh"
+        testId="remote-continuity-start-fresh-confirmation"
+        disabled={busy}
+        completionPolicy="close-before-dispatch"
+        fallback={
+          <AlertDialog open={confirmFreshOpen} onOpenChange={setConfirmFreshOpen}>
+            <AlertDialogContent data-testid="remote-continuity-start-fresh-confirmation">
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("task:recoveryConfirmStartFreshTitle")}</AlertDialogTitle>
+                <AlertDialogDescription asChild>{confirmDescription}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={busy} className="cursor-pointer">
+                  {t("common:cancel")}
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={busy}
+                  data-testid="remote-continuity-confirm-start-fresh"
+                  className="cursor-pointer"
+                  onClick={() => onRecovery("fresh_start")}
+                >
+                  {t("task:recoveryStartFresh")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        }
+      />
     </div>
   );
 }
@@ -316,11 +399,39 @@ function RemoteContinuitySummaryContent({
     taskId: session.task_id,
     sessionId: session.id,
   });
+  const metrics = useAppStore((state) => state.system.metrics);
+  const connected = useAppStore((state) => state.connection.status === "connected");
+  const pressure = getSessionMemoryPressureNotice(metrics, session.id, connected, Date.now());
   const view = summarizeRecoveryView(session, summary, t);
   const onRecovery = (action: "resume" | "fresh_start") => {
     invokeRecoveryAction(recoveryActions, action);
   };
   const hasNotice = view.adviceKey !== null;
+  const resuming = recoveryActions.busyAction === "resume";
+  let statusContent: ReactNode;
+  if (hasNotice) {
+    statusContent = (
+      <RecoveryNotice
+        adviceKey={view.adviceKey}
+        warning={view.warning}
+        summary={summary}
+        resuming={resuming}
+      />
+    );
+  } else if (resuming) {
+    statusContent = (
+      <RecoveryNotice adviceKey={null} warning={false} summary={summary} resuming={resuming} />
+    );
+  } else {
+    statusContent = (
+      <>
+        <SummaryConnectionBadge summary={summary} compact={view.compact} />
+        <span className="min-w-0 break-words tabular-nums [overflow-wrap:anywhere]">
+          {view.lastSyncText}
+        </span>
+      </>
+    );
+  }
 
   return (
     <div
@@ -338,21 +449,14 @@ function RemoteContinuitySummaryContent({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        {hasNotice ? (
-          <RecoveryNotice adviceKey={view.adviceKey} warning={view.warning} summary={summary} />
-        ) : (
-          <>
-            <SummaryConnectionBadge summary={summary} compact={view.compact} />
-            <span className="min-w-0 break-words tabular-nums [overflow-wrap:anywhere]">
-              {view.lastSyncText}
-            </span>
-          </>
-        )}
+        {statusContent}
         <RecoveryControls
           summary={summary}
+          pressure={pressure}
           showResume={view.showResume}
           showStartFresh={view.showStartFresh}
           busy={recoveryActions.busyAction !== null}
+          resuming={recoveryActions.busyAction === "resume"}
           onRecovery={onRecovery}
         />
       </div>

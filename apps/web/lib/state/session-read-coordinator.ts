@@ -17,6 +17,7 @@ export type SessionReadOptions<T> = {
    */
   publishKey?: string;
   sessionId?: string;
+  backgroundDelay?: () => number;
   fetch: (isCurrent: () => boolean) => Promise<SessionReadResult<T>>;
   isCurrent: () => boolean;
   onLoading?: (loading: boolean) => void;
@@ -29,6 +30,12 @@ export class SessionRead<T> {
   private listeners = new Set<() => void>();
   private flight: { promise?: Promise<void> } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private timerBaseDelay = 0;
+  private timerEffectiveDelay = 0;
+  private timerForced = false;
+  private timerBackground = false;
+  private forceNextRead = false;
+  private backgroundNextRead = false;
   private revision = 0;
   private observedRevision: number | undefined;
   private initialized = false;
@@ -76,6 +83,10 @@ export class SessionRead<T> {
   private clearTimer() {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    this.timerBaseDelay = 0;
+    this.timerEffectiveDelay = 0;
+    this.timerForced = false;
+    this.timerBackground = false;
   }
 
   retire() {
@@ -83,6 +94,8 @@ export class SessionRead<T> {
     this.clearTimer();
     this.revision++;
     this.initialized = false;
+    this.forceNextRead = false;
+    this.backgroundNextRead = false;
     this.update({ data: undefined, loading: false, error: null });
   }
 
@@ -97,30 +110,66 @@ export class SessionRead<T> {
       this.scope.claim(this);
       this.initialized = false;
     }
-    if (!this.initialized && !this.flight && this.timer === null) this.start();
+    if (this.flight) return;
+    if (this.timer !== null) {
+      this.schedule(this.timerBaseDelay, this.timerForced, this.timerBackground);
+      return;
+    }
+    if (!this.initialized) this.schedule(0);
   };
 
-  invalidate = (delay = 0) => {
+  invalidate = (delay = 0, force = false, applyBackgroundDelay = true) => {
     this.initialized = false;
     this.revision++;
     this.clearTimer();
-    if (this.flight || this.listeners.size === 0 || !this.current()) return;
-    if (delay > 0) {
-      this.timer = setTimeout(() => {
-        this.timer = null;
-        this.ensure();
-      }, delay);
-    } else {
-      this.ensure();
+    if (this.flight) {
+      this.forceNextRead ||= force;
+      this.backgroundNextRead ||= applyBackgroundDelay && !force;
+      return;
     }
+    if (this.listeners.size === 0 || !this.current()) return;
+    this.schedule(delay, force, applyBackgroundDelay);
   };
 
   refetch = async () => {
-    this.invalidate();
+    this.invalidate(0, true, false);
     await this.flight?.promise;
   };
 
+  private schedule(delay: number, force = false, applyBackgroundDelay = false) {
+    const backgroundDelay =
+      force || !applyBackgroundDelay ? 0 : Math.max(0, this.options.backgroundDelay?.() ?? 0);
+    const effectiveDelay = Math.max(delay, backgroundDelay);
+    if (effectiveDelay === 0) {
+      this.clearTimer();
+      this.start();
+      return;
+    }
+    if (
+      this.timer !== null &&
+      this.timerBaseDelay === delay &&
+      this.timerEffectiveDelay === effectiveDelay &&
+      this.timerForced === force &&
+      this.timerBackground === applyBackgroundDelay
+    ) {
+      return;
+    }
+    this.clearTimer();
+    this.timerBaseDelay = delay;
+    this.timerEffectiveDelay = effectiveDelay;
+    this.timerForced = force;
+    this.timerBackground = applyBackgroundDelay;
+    this.timer = setTimeout(() => {
+      this.clearTimer();
+      if (this.current() && this.scope.owns(this) && this.listeners.size > 0 && !this.flight) {
+        this.start();
+      }
+    }, effectiveDelay);
+  }
+
   private start() {
+    if (!this.current() || !this.scope.owns(this) || this.listeners.size === 0 || this.flight)
+      return;
     const flight: { promise?: Promise<void> } = {};
     const revision = this.revision;
     this.flight = flight;
@@ -132,10 +181,7 @@ export class SessionRead<T> {
         if (!isCurrent()) return;
         if (result.retryAfter !== undefined) {
           if (this.listeners.size > 0) {
-            this.timer = setTimeout(() => {
-              this.timer = null;
-              this.ensure();
-            }, result.retryAfter);
+            this.schedule(result.retryAfter);
           }
           return;
         }
@@ -155,7 +201,13 @@ export class SessionRead<T> {
         }
         if (this.revision !== revision && this.listeners.size > 0) {
           this.clearTimer();
-          this.ensure();
+          const force = this.forceNextRead;
+          const background = this.backgroundNextRead;
+          this.forceNextRead = false;
+          this.backgroundNextRead = false;
+          if (force) this.start();
+          else if (background) this.schedule(0, false, true);
+          else this.ensure();
         } else if (this.timer === null) {
           this.update({ loading: false });
         }
