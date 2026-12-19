@@ -17,7 +17,7 @@ projection; the agent runtime owns actual provider acceptance.
 [Requirements](../requirements/workflow-move-preview.md) define the outcome.
 [Lifecycle design](workflow-profile-session-lifecycle.md) defines recipients.
 [Conditional settings](../requirements/workflow-session-settings.md) defines
-set, keep, restore-original, original-session eligibility, and partial failure.
+set, keep, both restore operations, active-session eligibility, and partial failure.
 
 ## Requirement mapping
 
@@ -67,8 +67,14 @@ Factor pure rule selection and configuration projection out of
 preview must instead collect structured diagnostic codes without calling that
 side-effecting path. Share decisions, not warning publication.
 
-Evaluate original-session eligibility, canonical family matching and ambiguity,
-keep/no-match, set's named fields, and restore's immutable original snapshot.
+Evaluate active-session eligibility, canonical family matching and ambiguity,
+keep/no-match, set's named fields, and the two per-session restore targets.
+In `workflow_move_preview.go` retain initial identity only for routing. Remove
+the original-ID comparison in `previewConfigureSessionRule`. For predicted
+creation keep launch values and omit `missing_original_snapshot`. For an
+existing target without a snapshot report that notice for both restores,
+even with saved manual fields. Preserve source `original` for starting values
+and use `step_rule` for a restore applying manual choices.
 Report skipped rules accurately. Preserve restrictions on model/mode options.
 Use available model-aware capability snapshots only. Provider acceptance remains
 uncertain until application; do not synthesize capabilities or restore defaults.
@@ -142,7 +148,7 @@ Use these projection boundaries for active and background workflow snapshots:
 | --- | --- | --- |
 | Task | Identity, placement, primary session/state, archive eligibility, task profile fallback, initial-session and routing metadata | Title, description, position, unrelated metadata, status-summary counters and timestamps |
 | Sessions belonging to the task | Membership, identity/name, profile identities, state, primary/passthrough flags, configuration and original-session provenance | Read cursor, command counts, error prose, activity counters, workspace paths |
-| Configuration | Runtime configuration, overrides, original effective snapshot, profile snapshot fields used by preview, model/capability/config-option data | Unrelated session metadata and capability-fetch bookkeeping |
+| Configuration | Runtime configuration, overrides, manual preferences, original effective snapshot, profile snapshot fields used by preview, model/capability/config-option data | Unrelated session metadata and capability-fetch bookkeeping |
 | Workflow and steps | Default profile; source end policy; destination profile, target, start policy, entry actions; referenced target-step inputs | Workflow/step colors and unrelated presentation fields |
 | Profiles | Prediction-relevant identity, display name, family, model, mode, config options, passthrough and dynamic-routing configuration; scoped profile revision when the normalized option lacks a full field | Global profile version counters and capability error prose without a projected change |
 | Context | Connection status, workspace generation, requested task/workflow/step, normalized move options | Unrelated store activity |
@@ -151,7 +157,7 @@ Keep both session stores and both task projections observable. Do not choose a
 new authority or collapse conflicting snapshots as part of this repair.
 Project metadata keys explicitly, including `agent_profile_id`,
 `workflow_initial_session`, `workflow_session_route`, `runtime_config`,
-`runtime_config_overrides`, `original_effective_config`, and
+`runtime_config_overrides`, `original_effective_config`, `user_session_settings`, and
 `completion_follow_up` where the backend reads them. Trace the preview's helper
 calls when maintaining this list; arbitrary metadata is not an invalidation key.
 
@@ -267,7 +273,7 @@ model through fixture API state. See the [plan](../../../plans/workflow-move-pre
 ## Related decisions
 
 - [Profile session lifecycle](../../../decisions/2026-08-31-workflow-profile-session-switch-policy.md)
-- [Original configuration](../../../decisions/2026-08-01-workflow-session-original-configuration.md)
+- [Session preferences](../../../decisions/2026-12-19-workflow-user-settings.md)
 
 This projection preserves those decisions. Shared read-only resolution avoids
 frontend routing duplication; an independent frontend approximation would drift

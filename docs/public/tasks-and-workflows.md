@@ -1385,11 +1385,37 @@ resuming a session while another session is active.
 
 When a workflow keeps the same conversation across steps, it can change that session's model and provider options:
 
-- Add one rule for each agent family that needs an override. Kandev ignores rules for other families.
-- Use **Set**, **Keep**, or **Restore original** to select each step's behavior.
-- Kandev applies the rule before the step's automatic prompt. A rejected field shows a warning; accepted fields remain active.
-- A fixed agent profile creates a separate session and cannot use these rules.
+- Add one rule for each agent family that needs an override. Kandev applies only the rule for the active conversation's matching agent family.
+- Use **Set**, **Keep**, **Restore original**, or **Restore user settings** to select each step's behavior.
+- **Set** changes only the fields named by the rule. **Keep** leaves the current values unchanged. **Restore original** reapplies the conversation's starting model and selectable options. **Restore user settings** uses your latest manual choice for each field and falls back to the conversation's starting value for fields you have not chosen.
+- Each conversation keeps its own starting configuration and latest manual choices. Chat edits and workflow rules share the same effective session settings without erasing those choices. A start-step **Set** is excluded from the starting values.
+- Kandev applies the rule before the step's automatic prompt. A rejected field shows one warning with the failed fields while accepted fields remain active and the step continues. An existing session without a trustworthy starting configuration skips both restoration actions and warns instead of guessing.
+- A fixed agent profile creates a separate session and cannot use these rules. Explicit session targets also remain mutually exclusive with conditional session options.
 - Synced workflows show the rules but cannot edit them.
+
+A conditional rule is stored in the step's `on_enter` action. For example:
+
+```json
+{
+  "type": "configure_session",
+  "config": {
+    "rules": [
+      {
+        "agent_name": "codex",
+        "operation": "set",
+        "model": "gpt-5.6-luna",
+        "config_options": { "reasoning_effort": "max" }
+      },
+      {
+        "agent_name": "claude",
+        "operation": "restore_user_settings"
+      }
+    ]
+  }
+}
+```
+
+Existing `restore_original` rules retain their meaning and now also apply to later reused conversations of the matching agent family. Upgraded sessions that predate per-session starting snapshots do not infer starting values from older overrides; they warn that restoration is unavailable.
 
 For event actions, completion signals, and human gates, see [Workflow Tips](workflow-tips.md#events-and-actions).
 

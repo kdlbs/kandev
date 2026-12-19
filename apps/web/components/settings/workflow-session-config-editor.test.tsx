@@ -15,6 +15,7 @@ const DYNAMIC_ONLY_AGENT = "dynamic-only";
 const DYNAMIC_ONLY_MODEL = "dynamic-model";
 const EFFORT_OPTION = "reasoning_effort";
 const MODEL_ID = "gpt-5.6-sol";
+const OVERRIDE_TOGGLE_LABEL = "Override session options";
 
 vi.mock("@/hooks/domains/settings/use-healthy-agent-profiles", () => ({
   useHealthyAgentProfiles: () => [
@@ -253,7 +254,7 @@ describe("SessionConfigEditor", () => {
     );
 
     expect(screen.queryByTestId("work-session-config-editor")).toBeNull();
-    const toggle = screen.getByLabelText("Override original session options");
+    const toggle = screen.getByLabelText(OVERRIDE_TOGGLE_LABEL);
     expect(toggle).toBeTruthy();
 
     fireEvent.click(toggle);
@@ -276,7 +277,7 @@ describe("SessionConfigEditor", () => {
       />,
     );
     expect(screen.getByTestId("work-session-config-editor")).toBeTruthy();
-    expect(screen.getByText("Configure original settings options")).toBeTruthy();
+    expect(screen.getByText("Conditional session options")).toBeTruthy();
     fireEvent.click(screen.getByTestId("session-config-agent-0"));
     expect(screen.getAllByText("Codex").length).toBeGreaterThan(0);
     expect(screen.queryByText("Grok")).toBeNull();
@@ -302,9 +303,10 @@ describe("SessionConfigEditor", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Override original session options")).toBeTruthy();
+    expect(screen.getByLabelText(OVERRIDE_TOGGLE_LABEL)).toBeTruthy();
     expect(screen.getByTestId("session-config-carry-warning")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(screen.getByRole("button", { name: "Restore user settings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore original" }));
     expect(onUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         events: expect.objectContaining({
@@ -330,10 +332,66 @@ describe("SessionConfigEditor", () => {
       </>,
     );
 
-    expect(
-      screen.getByLabelText("Override original session options").getAttribute("disabled"),
-    ).not.toBeNull();
+    expect(screen.getByLabelText(OVERRIDE_TOGGLE_LABEL).getAttribute("disabled")).not.toBeNull();
     expect(screen.queryByTestId("work-session-config-editor")).toBeNull();
+  });
+});
+
+describe("SessionConfigEditor restore operations", () => {
+  it("disables conditional configuration when an explicit session target is selected", () => {
+    const targetedStep = {
+      ...step("work", 0),
+      session_target: { kind: "initial" as const },
+    };
+    render(<SessionConfigToggle step={targetedStep} onUpdate={vi.fn()} readOnly={false} />);
+    expect(screen.getByLabelText(OVERRIDE_TOGGLE_LABEL).getAttribute("disabled")).not.toBeNull();
+  });
+
+  it("explains both restore operations on their rule cards", () => {
+    const restoreUserStep = step("work", 0, {
+      on_enter: [
+        {
+          type: "configure_session",
+          config: {
+            rules: [{ agent_name: CODEX_AGENT, operation: "restore_user_settings" }],
+          },
+        },
+      ],
+    });
+    const restoreOriginalStep = step("review", 1, {
+      on_enter: [
+        {
+          type: "configure_session",
+          config: {
+            rules: [{ agent_name: CODEX_AGENT, operation: "restore_original" }],
+          },
+        },
+      ],
+    });
+    render(
+      <SessionConfigEditorHarness
+        currentStep={restoreUserStep}
+        steps={[restoreUserStep, restoreOriginalStep]}
+        onUpdate={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Use your latest chat choices. Other settings return to their starting values.",
+      ),
+    ).toBeTruthy();
+
+    cleanup();
+    render(
+      <SessionConfigEditorHarness
+        currentStep={restoreOriginalStep}
+        steps={[restoreUserStep, restoreOriginalStep]}
+        onUpdate={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("Reapply the active conversation's starting model and selectable options."),
+    ).toBeTruthy();
   });
 });
 

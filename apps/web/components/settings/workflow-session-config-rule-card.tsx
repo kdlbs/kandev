@@ -115,6 +115,8 @@ export function SessionConfigRuleCard({
         onRemove={onRemove}
       />
 
+      <SessionConfigRuleRestoreHelp index={index} operation={rule.operation} />
+
       {rule.operation === "set" && (
         <SessionConfigRuleSettings
           rule={rule}
@@ -134,6 +136,37 @@ export function SessionConfigRuleCard({
       )}
     </div>
   );
+}
+
+function SessionConfigRuleRestoreHelp({
+  index,
+  operation,
+}: {
+  index: number;
+  operation: ConfigureSessionOperation;
+}) {
+  const { t } = useTranslation();
+  if (operation === "restore_original") {
+    return (
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid={`session-config-restore-help-${index}`}
+      >
+        {t("workflows:sessionConfigRestoreOriginalHelp")}
+      </p>
+    );
+  }
+  if (operation === "restore_user_settings") {
+    return (
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid={`session-config-restore-help-${index}`}
+      >
+        {t("workflows:sessionConfigRestoreUserSettingsHelp")}
+      </p>
+    );
+  }
+  return null;
 }
 
 function useSessionConfigRuleModelState({
@@ -303,6 +336,9 @@ function SessionConfigRuleHeader({
           <SelectItem value="set">{t("workflows:setSettings")}</SelectItem>
           <SelectItem value="keep">{t("workflows:keepCurrent")}</SelectItem>
           <SelectItem value="restore_original">{t("workflows:restoreOriginal")}</SelectItem>
+          <SelectItem value="restore_user_settings">
+            {t("workflows:restoreUserSettings")}
+          </SelectItem>
         </SelectContent>
       </Select>
       <Button

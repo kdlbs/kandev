@@ -1178,7 +1178,7 @@
   "workflowMovePreviewValueMedium": "中",
   "workflowMovePreviewValueHigh": "高",
   "workflowMovePreviewValueMax": "最高",
-  "workflowMovePreviewNoticeMissingOriginal": "原会话设置不可用。",
+  "workflowMovePreviewNoticeMissingOriginal": "此对话的起始会话设置不可用。",
   "workflowMovePreviewNoticeAmbiguous": "有多个会话设置规则匹配。",
   "workflowMovePreviewNoticeConflicting": "会话设置规则存在冲突。",
   "workflowMovePreviewNoticeInapplicable": "该会话设置不适用于此对话，已跳过。",

@@ -1392,6 +1392,7 @@ func (r *Repository) applyInitialRuntimeSeedTx(ctx context.Context, tx *sqlx.Tx,
 		session.Metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == session.AgentProfileID {
 			session.Metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
+			session.Metadata[models.MetaKeyInitialSessionRuntimeConfig] = initialRuntimeConfig
 		}
 	} else if models.IsOriginalTaskSession(session.Metadata) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
@@ -1530,6 +1531,22 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 	}
 	if session.State == "" {
 		session.State = models.TaskSessionStateCreated
+	}
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	if !session.IsPassthrough {
+		if _, exists := session.Metadata[models.SessionMetaKeyStartingConfigCapturePending]; !exists {
+			session.Metadata[models.SessionMetaKeyStartingConfigCapturePending] = true
+		}
+		if _, recorded := session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID]; !recorded && session.TaskID != "" {
+			var workflowStepID string
+			if err := exec.QueryRowContext(ctx, r.db.Rebind(
+				`SELECT COALESCE(workflow_step_id, '') FROM tasks WHERE id = ?`,
+			), session.TaskID).Scan(&workflowStepID); err == nil && workflowStepID != "" {
+				session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID] = workflowStepID
+			}
+		}
 	}
 	// A new row always carries an explicit layout value, even when it is empty.
 	// SQL NULL is reserved for historical rows that predate the column.
@@ -4302,6 +4319,37 @@ func (r *Repository) RemoveSessionMetadataKeyIfStamp(
 				AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = ?
 		`
 		args = []interface{}{path, now, sessionID, path + ".stamp", expectedStamp}
+	}
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
+}
+
+// RemoveSessionMetadataKey removes one metadata key without replacing
+// concurrent metadata written to the session row.
+func (r *Repository) RemoveSessionMetadataKey(ctx context.Context, sessionID, key string) (bool, error) {
+	now := time.Now().UTC()
+	driver := r.db.DriverName()
+	var args []interface{}
+	var query string
+	if dialect.IsPostgres(driver) {
+		query = `
+			UPDATE task_sessions
+			SET metadata = (CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END - ?)::text,
+				updated_at = ?
+			WHERE id = ?`
+		args = []interface{}{key, now, sessionID}
+	} else {
+		path := "$." + key
+		query = `
+			UPDATE task_sessions
+			SET metadata = json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?),
+				updated_at = ?
+			WHERE id = ?`
+		args = []interface{}{path, now, sessionID}
 	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {

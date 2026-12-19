@@ -878,6 +878,19 @@ const SessionMetaKeyRuntimeConfig = "runtime_config"
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
 const SessionMetaKeyRuntimeConfigOverrides = "runtime_config_overrides"
 
+// SessionMetaKeyUserSessionSettings records the latest manual model and
+// selectable option choices for one conversation. Workflow writes never
+// update it.
+const SessionMetaKeyUserSessionSettings = "user_session_settings"
+
+// SessionMetaKeyStartingConfigCapturePending marks a newly created ACP
+// session whose starting configuration has not yet been captured.
+const SessionMetaKeyStartingConfigCapturePending = "starting_config_capture_pending"
+
+// SessionMetaKeyStartingConfigCaptureStepID records the step entry that owns
+// the pending first-launch capture.
+const SessionMetaKeyStartingConfigCaptureStepID = "starting_config_capture_step_id"
+
 // SessionMetaKeyOriginalEffectiveConfig stores the write-once effective model
 // and selectable ACP option values after profile settings settle. It is the
 // restore source for workflow rules and is intentionally separate from the
@@ -1540,6 +1553,24 @@ func LoadSessionRuntimeConfig(metadata map[string]interface{}) (SessionRuntimeCo
 // LoadSessionRuntimeConfigOverrides decodes explicit user runtime selections.
 func LoadSessionRuntimeConfigOverrides(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
 	return loadSessionRuntimeConfig(metadata, SessionMetaKeyRuntimeConfigOverrides)
+}
+
+// SessionStartingConfigCapturePending reports whether a newly created ACP
+// session still needs its first trustworthy settled configuration captured.
+func SessionStartingConfigCapturePending(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	pending, _ := metadata[SessionMetaKeyStartingConfigCapturePending].(bool)
+	return pending
+}
+
+// LoadUserSessionSettings decodes the latest manual model and selectable
+// option choices recorded for one conversation.
+func LoadUserSessionSettings(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	settings, ok := loadSessionRuntimeConfig(metadata, SessionMetaKeyUserSessionSettings)
+	settings.Mode = ""
+	return settings, ok && !settings.IsZero()
 }
 
 func loadSessionRuntimeConfig(metadata map[string]interface{}, key string) (SessionRuntimeConfig, bool) {

@@ -303,7 +303,11 @@ describe("WorkflowMovePreviewDisclosure localization", () => {
     expect(screen.getByText(/Esforço de raciocínio/)).toBeTruthy();
     expect(screen.getByText(/Médio/)).toBeTruthy();
     expect(screen.getByText(/Máximo/)).toBeTruthy();
-    expect(screen.getByText("As definições da sessão original estão indisponíveis.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "As definições iniciais da sessão não estão disponíveis para esta conversa.",
+      ),
+    ).toBeTruthy();
     expect(
       screen.getByText("Mais do que uma regra de definições da sessão corresponde."),
     ).toBeTruthy();

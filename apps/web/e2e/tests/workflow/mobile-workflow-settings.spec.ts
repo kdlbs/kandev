@@ -124,7 +124,7 @@ test.describe("Workflow settings on mobile", () => {
       .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
     expect(helpOrder).toEqual([agentProfileHelpId, originalSessionHelpId]);
 
-    await card.getByLabel("Override original session options").tap();
+    await card.getByLabel("Override session options").tap();
     const editor = card.getByTestId(`${workStep.id}-session-config-editor`);
     const rule = editor.getByTestId("session-config-rule-0");
     await expect(rule).toBeVisible();
@@ -164,6 +164,38 @@ test.describe("Workflow settings on mobile", () => {
           },
         ],
       },
+    });
+
+    await rule.getByTestId("session-config-operation-0").tap();
+    await expect(
+      testPage.getByRole("option", { name: "Restore original", exact: true }),
+    ).toBeVisible();
+    await expect(
+      testPage.getByRole("option", { name: "Restore user settings", exact: true }),
+    ).toBeVisible();
+    await testPage.getByRole("option", { name: "Restore user settings", exact: true }).tap();
+    const restoreHelp = rule.getByTestId("session-config-restore-help-0");
+    await expect(restoreHelp).toContainText(
+      "Use your latest chat choices. Other settings return to their starting values.",
+    );
+    const restoreHelpBox = await restoreHelp.boundingBox();
+    expect(restoreHelpBox).not.toBeNull();
+    expect(restoreHelpBox!.x).toBeGreaterThanOrEqual(0);
+    expect(restoreHelpBox!.x + restoreHelpBox!.width).toBeLessThanOrEqual(viewportWidth);
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+    await prCapture.screenshot("mobile-restore-user-settings", {
+      caption: "Mobile workflow step editor with Restore user settings selected and fallback help.",
+    });
+
+    await page.saveChanges(true);
+    const restoredSteps = await apiClient.listWorkflowSteps(workflow.id);
+    expect(
+      restoredSteps.steps.find((step) => step.id === workStep.id)?.events?.on_enter?.[0],
+    ).toMatchObject({
+      type: "configure_session",
+      config: { rules: [{ agent_name: "mock-agent", operation: "restore_user_settings" }] },
     });
   });
 

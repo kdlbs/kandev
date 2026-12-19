@@ -1572,6 +1572,7 @@ func (s *Service) recordSessionLaunchFailure(ctx context.Context, taskID, sessio
 		ctx, taskID, sessionID, models.TaskSessionStateFailed, launchErr.Error(), false,
 		nil, preloadedSession...,
 	)
+	s.retireStartingConfigCapture(ctx, sessionID, false)
 	if !changed {
 		return false, false, nil
 	}
@@ -4410,6 +4411,7 @@ func (s *Service) loadResumeSessionCandidate(
 	if session.TaskID != taskID {
 		return nil, fmt.Errorf("task session does not belong to task")
 	}
+	s.retireStartingConfigCaptureBeforeResume(ctx, session)
 	// A claim still "starting" behind a live, prompt-ready runtime is an
 	// unfinished activation write, so this admission attempt retries the durable
 	// completion for the current generation before the pending-route guard can

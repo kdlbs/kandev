@@ -141,7 +141,7 @@ test.describe("Workflow settings", () => {
       .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
     expect(helpOrder).toEqual([agentProfileHelpId, originalSessionHelpId]);
 
-    await card.getByLabel("Override original session options").click();
+    await card.getByLabel("Override session options").click();
     const editor = card.getByTestId(`${workStep.id}-session-config-editor`);
     await expect(editor.getByTestId("session-config-rule-0")).toBeVisible();
     const profileSelector = page.stepAgentProfileSelect(card);
@@ -200,6 +200,44 @@ test.describe("Workflow settings", () => {
         },
       },
     ]);
+
+    await editor.getByTestId("session-config-operation-0").click();
+    await expect(
+      testPage.getByRole("option", { name: "Restore original", exact: true }),
+    ).toBeVisible();
+    await expect(
+      testPage.getByRole("option", { name: "Restore user settings", exact: true }),
+    ).toBeVisible();
+    await testPage.getByRole("option", { name: "Restore user settings", exact: true }).click();
+    await expect(editor.getByTestId("session-config-restore-help-0")).toContainText(
+      "Use your latest chat choices. Other settings return to their starting values.",
+    );
+    await prCapture.screenshot("desktop-restore-user-settings", {
+      caption:
+        "Workflow step editor offering Restore original and Restore user settings with fallback help.",
+    });
+
+    await page.saveChanges();
+    const restored = await apiClient.listWorkflowSteps(workflow.id);
+    expect(restored.steps.find((step) => step.id === workStep.id)?.events?.on_enter).toEqual([
+      {
+        type: "configure_session",
+        config: {
+          rules: [{ agent_name: agent!.name, operation: "restore_user_settings" }],
+        },
+      },
+    ]);
+
+    await page.goto(seedData.workspaceId);
+    const reloadedCard = await page.findWorkflowCard("Conditional Session Settings");
+    await page.selectStep(reloadedCard, "Work");
+    const reloadedEditor = reloadedCard.getByTestId(`${workStep.id}-session-config-editor`);
+    await expect(reloadedEditor.getByTestId("session-config-operation-0")).toContainText(
+      "Restore user settings",
+    );
+    await expect(reloadedEditor.getByTestId("session-config-restore-help-0")).toContainText(
+      "Use your latest chat choices.",
+    );
   });
 
   test("creates a workflow from template only after Save", async ({

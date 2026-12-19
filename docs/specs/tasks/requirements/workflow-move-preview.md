@@ -46,8 +46,10 @@ with a Luna profile can retain a later Astra model selection when reused.
 - **AC-TASKS-WORKFLOW-MOVE-PREVIEW-001.3:** Applicable conditional settings shall
   produce a before/after model summary without implying a new conversation.
   Set shall retain unnamed fields; keep and no-match shall retain current
-  values; restore-original shall use the original effective snapshot. Rules
-  inapplicable to a different session or passthrough shall not predict application.
+  values; Restore original shall show starting values. Restore user settings shall overlay manual choices.
+  Predicted new sessions shall show unchanged launch values without a missing snapshot warning.
+  Existing sessions missing the snapshot shall show either restore as unavailable, even with manual choices.
+  Unmatched and passthrough rules shall not predict application.
 - **AC-TASKS-WORKFLOW-MOVE-PREVIEW-001.4:** Additional effective setting changes
   shall appear as a count with accessible details showing field names and
   before/after values. Context reset and source-session retirement shall be
