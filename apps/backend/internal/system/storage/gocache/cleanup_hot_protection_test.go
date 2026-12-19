@@ -63,7 +63,8 @@ func TestCleanupHotProtection(t *testing.T) {
 			)
 			writeCleanupFixtureAt(
 				t, filepath.Join(cachePath, "01", "hot-b"), strings.Repeat("b", 30),
-				scanTime.Add(-20*time.Minute),
+				// Keep both 30-byte entries in the UTC hour before hot-c, regardless of scan order.
+				scanTime.Add(-40*time.Minute),
 			)
 			writeCleanupFixtureAt(
 				t, filepath.Join(cachePath, "01", "hot-c"), strings.Repeat("c", 70),
