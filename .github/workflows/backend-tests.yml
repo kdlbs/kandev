@@ -49,9 +49,15 @@ jobs:
   # the same last-match-wins semantics GitHub applies to `paths:`.
   changes:
     name: Detect relevant changes
-    # Checkout receives the short-lived job token. Keep this credential-bearing
-    # path on GitHub-hosted capacity during the external-runner pilot.
-    runs-on: ubuntu-latest
+    # Select before checkout. Only canonical positive percentages enable burst prerequisites.
+    runs-on: >-
+      ${{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' &&
+          contains(fromJSON('["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20",
+          "21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40",
+          "41","42","43","44","45","46","47","48","49","50","51","52","53","54","55","56","57","58","59","60",
+          "61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80",
+          "81","82","83","84","85","86","87","88","89","90","91","92","93","94","95","96","97","98","99","100"]'), vars.KANDEV_CI_EXTERNAL_PERCENT) &&
+          vars.KANDEV_CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
@@ -74,7 +80,17 @@ jobs:
           workflow: backend
           run-id: ${{ github.run_id }}
           families: >-
-            [{"name":"test","tier":"light"}]
+            [
+              {"name":"test","tier":"light"},
+              {"name":"static_checks","tier":"standard"},
+              {"name":"test_shards","tier":"standard","instances":[
+                {"shard":1,"index":0},{"shard":2,"index":1},
+                {"shard":3,"index":2},{"shard":4,"index":3}
+              ]},
+              {"name":"repository_tests","tier":"standard","instances":[
+                {"shard":1},{"shard":2},{"shard":3}
+              ]}
+            ]
           burst: ${{ vars.KANDEV_CI_EXTERNAL_ENABLED }}
           percent: ${{ vars.KANDEV_CI_EXTERNAL_PERCENT }}
           light-label: ${{ vars.KANDEV_CI_RUNNER_LIGHT }}
@@ -225,9 +241,7 @@ jobs:
     name: Backend Static Checks
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    # Checkout receives the short-lived job token. Keep this credential-bearing
-    # path on GitHub-hosted capacity during the external-runner pilot.
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.changes.outputs.plan).static_checks_runner }}
     # Include cold builds, SDK consumers, the 20-minute lint budget, and cache cleanup.
     timeout-minutes: 35
     # Pre-baked image bundles Go, golangci-lint, go-licenses, Docker CLI, Node,
@@ -381,21 +395,10 @@ jobs:
     name: Backend Tests (${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    # Checkout receives the short-lived job token. Keep this credential-bearing
-    # path on GitHub-hosted capacity during the external-runner pilot.
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - shard: 1
-            index: 0
-          - shard: 2
-            index: 1
-          - shard: 3
-            index: 2
-          - shard: 4
-            index: 3
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).test_shards_matrix }}
     # Pre-baked image bundles Go and jq, so test shards can start immediately
     # without repeating tool installation.
     container: ghcr.io/kdlbs/kandev-ci:build-latest
@@ -803,11 +806,10 @@ jobs:
     name: Backend Repository (${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+      matrix: ${{ fromJSON(needs.changes.outputs.plan).repository_tests_matrix }}
     container: ghcr.io/kdlbs/kandev-ci:build-latest
     defaults:
       run:

@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskRepositoryOrderProvider } from "@/components/task-repository-order-context";
 import { useCallback, useState, type RefObject, type ReactNode } from "react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -130,18 +131,20 @@ export function AddWorkspaceSourcesDialog({
         <WorkspaceChangeConsequences restartsWorkspace={placementState.restartsWorkspace} />
       }
       form={
-        <WorkspaceSourceForm
-          sourceRows={sourceRows}
-          workspaceId={workspaceId}
-          repositories={selectableRepositories(repositories, capabilities)}
-          repositoriesRefreshing={repositoriesRefreshing}
-          onRefreshRepositories={refreshRepositoryOptions}
-          capabilities={capabilities}
-          discoveredRepositories={discoveredRepositories}
-          placement={placementState}
-          isMobile={isMobile}
-          onClearError={() => setSubmitError(null)}
-        />
+        <TaskRepositoryOrderProvider workspaceId={workspaceId} repositories={repositories}>
+          <WorkspaceSourceForm
+            sourceRows={sourceRows}
+            workspaceId={workspaceId}
+            repositories={selectableRepositories(repositories, capabilities)}
+            repositoriesRefreshing={repositoriesRefreshing}
+            onRefreshRepositories={refreshRepositoryOptions}
+            capabilities={capabilities}
+            discoveredRepositories={discoveredRepositories}
+            placement={placementState}
+            isMobile={isMobile}
+            onClearError={() => setSubmitError(null)}
+          />
+        </TaskRepositoryOrderProvider>
       }
       submitting={submitting}
       canSubmit={canSubmitWorkspaceSources(sourceRows.rows.length, placementState)}

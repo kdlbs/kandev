@@ -965,6 +965,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"quick_chat_tab_order_by_workspace":        quickChatTabOrderByWorkspace,
 		"kanban_hidden_step_ids":                   settings.KanbanHiddenStepIDs,
 		"workflow_ids_with_auto_hide_empty_steps":  settings.WorkflowIDsWithAutoHideEmptySteps,
+		"repository_picker_sort":                   models.NormalizeRepositoryPickerSort(settings.RepositoryPickerSort),
 		"kanban_sort":                              models.NormalizeKanbanSort(settings.KanbanSort),
 		"kanban_priority_filter_tokens":            settings.KanbanPriorityFilterTokens,
 	})
@@ -1056,6 +1057,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		QuickChatTabOrderByWorkspace:      map[string][]string{},
 		KanbanHiddenStepIDs:               map[string][]string{},
 		WorkflowIDsWithAutoHideEmptySteps: []string{},
+		RepositoryPickerSort:              models.RepositoryPickerSortDefault,
 		KanbanSort:                        models.KanbanSortDefault,
 		KanbanPriorityFilterTokens:        []string{},
 	}
@@ -1170,6 +1172,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		QuickChatTabOrderByWorkspace      map[string][]string                     `json:"quick_chat_tab_order_by_workspace"`
 		KanbanHiddenStepIDs               json.RawMessage                         `json:"kanban_hidden_step_ids"`
 		WorkflowIDsWithAutoHideEmptySteps json.RawMessage                         `json:"workflow_ids_with_auto_hide_empty_steps"`
+		RepositoryPickerSort              string                                  `json:"repository_picker_sort"`
 		KanbanSort                        string                                  `json:"kanban_sort"`
 		KanbanPriorityFilterTokens        json.RawMessage                         `json:"kanban_priority_filter_tokens"`
 	}
@@ -1393,6 +1396,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.AgentTabCloseBehavior = normalizeAgentTabCloseBehaviorStored(payload.AgentTabCloseBehavior)
 	settings.KanbanHiddenStepIDs = decodeKanbanHiddenStepIDs(payload.KanbanHiddenStepIDs)
 	settings.WorkflowIDsWithAutoHideEmptySteps = decodeStringIDs(payload.WorkflowIDsWithAutoHideEmptySteps)
+	settings.RepositoryPickerSort = models.NormalizeRepositoryPickerSort(payload.RepositoryPickerSort)
 	settings.KanbanSort = models.NormalizeKanbanSort(payload.KanbanSort)
 	settings.KanbanPriorityFilterTokens = decodeKanbanPriorityFilterTokens(payload.KanbanPriorityFilterTokens)
 	return settings, nil

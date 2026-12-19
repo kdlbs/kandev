@@ -9,6 +9,8 @@ afterEach(() => {
   inspectRepositoryCloneSource.mockReset();
 });
 
+const workspaceId = "workspace-1";
+
 const ready = {
   ready: true,
   origin: "https://github.com/acme/api.git",
@@ -30,7 +32,7 @@ describe("useRepositoryCloneSource", () => {
     );
     const view = renderHook(
       ({ candidates }: { candidates: Array<{ key: string; repositoryId?: string }> }) =>
-        useRepositoryCloneSource("workspace-1", candidates),
+        useRepositoryCloneSource(workspaceId, candidates),
       { initialProps: { candidates: [{ key: "row-1", repositoryId: "repo-1" }] } },
     );
     await waitFor(() => expect(inspectRepositoryCloneSource).toHaveBeenCalledTimes(1));
@@ -55,7 +57,7 @@ describe("useRepositoryCloneSource", () => {
       }: {
         enabled: boolean;
         candidates: [{ key: string; localPath: string }];
-      }) => useRepositoryCloneSource("workspace-1", candidates, enabled),
+      }) => useRepositoryCloneSource(workspaceId, candidates, enabled),
       {
         initialProps: {
           enabled: true,
@@ -75,7 +77,7 @@ describe("useRepositoryCloneSource", () => {
     inspectRepositoryCloneSource.mockResolvedValue(ready);
     const view = renderHook(
       ({ candidates }: { candidates: Array<{ key: string; localPath: string }> }) =>
-        useRepositoryCloneSource("workspace-1", candidates),
+        useRepositoryCloneSource(workspaceId, candidates),
       { initialProps: { candidates: [{ key: "row-1", localPath: "/work/api" }] } },
     );
     await waitFor(() => expect(view.result.current.states["row-1"]?.status).toBe("ready"));
@@ -84,4 +86,17 @@ describe("useRepositoryCloneSource", () => {
     expect(view.result.current.states["row-1"]?.status).toBe("ready");
     expect(inspectRepositoryCloneSource).toHaveBeenCalledTimes(1);
   });
+});
+
+it("keeps ready inspections when only the display order changes", async () => {
+  inspectRepositoryCloneSource.mockResolvedValue(ready);
+  const items = ["a", "b"].map((key) => ({ key, repositoryId: key }));
+  const view = renderHook(
+    (candidates: typeof items) => useRepositoryCloneSource(workspaceId, candidates),
+    { initialProps: items },
+  );
+  await waitFor(() => expect(view.result.current.states.b?.status).toBe("ready"));
+  view.rerender([...items].reverse());
+  expect(view.result.current.states.b?.status).toBe("ready");
+  expect(inspectRepositoryCloneSource).toHaveBeenCalledTimes(2);
 });

@@ -1,7 +1,7 @@
 import { type Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { assertLocatorWithinViewportX } from "../../helpers/layout-assertions";
-import { closeQuickTerminalTab } from "./terminal-test-helpers";
+import { closeQuickTerminalTab, expectQuickTerminalFits } from "./terminal-test-helpers";
 
 const QUICK_CHAT_TITLE = "Quick Chat";
 
@@ -95,13 +95,25 @@ test.describe("quick terminal tabs", () => {
       // retain the same host shell while toggling the shortcut presentation.
       const desktopViewport = testPage.viewportSize()!;
       await expect(dialog.getByTestId("mobile-terminal-keybar")).toHaveCount(0);
+      await expectQuickTerminalFits(dialog);
+      await testPage.setViewportSize({ width: 1280, height: 900 });
+      await runCommandAndWaitForOutput(
+        testPage,
+        "printf '\\033[999;1HLAST%s' _ROW && read marker",
+        "LAST_ROW",
+      );
+      await expectQuickTerminalFits(dialog, "LAST_ROW");
+      await testPage.keyboard.press("Enter");
       await testPage.setViewportSize({ width: 767, height: desktopViewport.height });
       const ctrl = dialog.getByTestId("keybar-key-ctrl");
       await expect(ctrl).toBeVisible();
       expect((await ctrl.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await expectQuickTerminalFits(dialog);
       await testPage.setViewportSize({ width: 768, height: desktopViewport.height });
       await expect(dialog.getByTestId("mobile-terminal-keybar")).toHaveCount(0);
+      await expectQuickTerminalFits(dialog);
       await testPage.setViewportSize(desktopViewport);
+      await expectQuickTerminalFits(dialog);
       await runCommandAndWaitForOutput(testPage, "echo $KANDEV_QT_ONE", "QUICK_TERMINAL_ONE");
 
       // The descriptor and detached PTY survive a full page reload. The

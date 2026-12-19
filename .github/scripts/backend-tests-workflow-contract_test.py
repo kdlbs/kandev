@@ -469,10 +469,13 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             self.assertEqual(set(re.findall(r"\./internal/[\w/.-]+", warmup)), selected)
             self.assertNotIn("continue-on-error", warmup)
 
+    def planned_instances(self, name):
+        families = json.loads(self.workflow.split("families: >-", 1)[1].split("burst:", 1)[0])
+        return next(family["instances"] for family in families if family["name"] == name)
+
     def test_four_ordinary_shards_cover_native_packages_once_except_repository(self) -> None:
-        source = self.workflow.split("  test_shards:\n", 1)[1].split("  repository_tests:\n", 1)[0]
-        self.assertEqual(re.findall(r"- shard: (\d+)\n            index: (\d+)", source),
-                         [(str(n + 1), str(n)) for n in range(4)])
+        instances = self.planned_instances("test_shards")
+        self.assertEqual(instances, [{"shard": n + 1, "index": n} for n in range(4)])
         script = self.run_tests_script()
         script = script.split("# Keep complete JSON", 1)[0]
         script += "\nprintf '%s\\n' \"${shard_packages[@]}\"\n"
@@ -696,7 +699,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertIn('if [[ "${package}" == github.com/kandev/kandev/internal/task/repository/sqlite ]]; then continue; fi', normal)
         self.assertIn("  repository_tests:\n", self.workflow)
         repository = self.workflow.split("  repository_tests:\n", 1)[1].split("  test_ambient_env:\n", 1)[0]
-        self.assertIn("shard: [1, 2, 3]", repository)
+        self.assertEqual(self.planned_instances("repository_tests"), [{"shard": n} for n in (1, 2, 3)])
         self.assertIn("--mode normal", repository)
         self.assertIn("if-no-files-found: error", repository)
         self.assertIn("fail-fast: false", repository)
