@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"go.uber.org/zap"
 
@@ -234,8 +235,9 @@ type Service struct {
 	// login directive is rejected.
 	authLogin AuthLoginBridge
 	// ssoControlGuard checks persisted local authority before shared plugin
-	// configuration can change during active SSO.
-	ssoControlGuard func(context.Context, authn.Identity) (bool, bool, error)
+	// configuration can change during active SSO. Stored atomically so
+	// lifecycle/config locks never invert lock order with s.mu.
+	ssoControlGuard atomic.Pointer[func(context.Context, authn.Identity) (bool, bool, error)]
 
 	// Only the private exchange tests supply a current approval. An attempt
 	// cannot establish its own authority, and production leaves this nil.
@@ -816,15 +818,19 @@ func (s *Service) SetAuthLoginBridge(b AuthLoginBridge) {
 }
 
 func (s *Service) SetSSOControlGuard(guard func(context.Context, authn.Identity) (bool, bool, error)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ssoControlGuard = guard
+	if guard == nil {
+		s.ssoControlGuard.Store(nil)
+		return
+	}
+	s.ssoControlGuard.Store(&guard)
 }
 
 func (s *Service) ssoControlAuthorityGuard() func(context.Context, authn.Identity) (bool, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.ssoControlGuard
+	guard := s.ssoControlGuard.Load()
+	if guard == nil {
+		return nil
+	}
+	return *guard
 }
 
 // authLoginBridge returns the wired SSO login bridge, or nil when auth is not
