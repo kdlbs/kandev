@@ -27,6 +27,7 @@ export const defaultFeatureFlags = {
   coordinatorPhase31: false,
   codexAppServer: false,
   acpV2: false,
+  sessionMemoryGuard: false,
   opencodePlugin: false,
   usageHistory: false,
 } as const;
