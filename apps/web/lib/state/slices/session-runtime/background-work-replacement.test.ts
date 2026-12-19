@@ -10,6 +10,7 @@ function makeStore() {
 }
 
 const SESSION_ID = "session-replacement";
+const CANONICAL_ID = "native:shell-launch";
 
 function declaredCapabilities(): WorkloadCapabilities {
   return {
@@ -24,7 +25,7 @@ function declaredCapabilities(): WorkloadCapabilities {
 
 function observation(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
   return {
-    work_id: "native:shell-launch",
+    work_id: CANONICAL_ID,
     title: "Disposable job",
     kind: "shell",
     state: "running",
@@ -43,7 +44,7 @@ describe("background workload replacement updates", () => {
 
   it("removes consolidated identities from a live replacement update", () => {
     const legacyId = "native:shell:terminal-1";
-    const canonicalId = "native:shell-launch";
+    const canonicalId = CANONICAL_ID;
     store
       .getState()
       .setBackgroundWorkloads(SESSION_ID, [
@@ -72,7 +73,7 @@ describe("background workload replacement updates", () => {
 
   it("removes consolidated identities even when the canonical update is stale", () => {
     const legacyId = "native:shell:terminal-1";
-    const canonicalId = "native:shell-launch";
+    const canonicalId = CANONICAL_ID;
     store
       .getState()
       .setBackgroundWorkloads(SESSION_ID, [
@@ -94,5 +95,34 @@ describe("background workload replacement updates", () => {
     expect(workloads.map((work) => work.work_id)).toEqual([canonicalId]);
     expect(workloads[0]!.state).toBe("ended");
     expect(workloads[0]!.revision).toBe(4);
+  });
+
+  it("keeps unrelated workloads named like Object prototype properties", () => {
+    store
+      .getState()
+      .setBackgroundWorkloads(SESSION_ID, [
+        observation({ work_id: "constructor", state: "running", revision: 1 }),
+        observation({ work_id: CANONICAL_ID, state: "running", revision: 1 }),
+      ]);
+
+    store.getState().updateBackgroundWorkload(
+      SESSION_ID,
+      observation({
+        work_id: "launch",
+        state: "ended",
+        revision: 2,
+        replaced_work_ids: ["constructor"],
+      }),
+    );
+    store
+      .getState()
+      .updateBackgroundWorkload(
+        SESSION_ID,
+        observation({ work_id: "toString", state: "running", revision: 1 }),
+      );
+
+    expect(
+      store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]?.map((work) => work.work_id),
+    ).toEqual([CANONICAL_ID, "launch", "toString"]);
   });
 });

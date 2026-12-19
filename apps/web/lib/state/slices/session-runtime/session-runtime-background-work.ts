@@ -47,9 +47,11 @@ function retireBackgroundWorkloads(
   replaced: Set<string>,
 ) {
   if (!replaced.size) return;
-  const retired = (backgroundWork.retiredWorkIdsBySessionId[sessionId] ??= {});
+  const retired = (backgroundWork.retiredWorkIdsBySessionId[sessionId] ??= []);
   for (const workId of replaced) {
-    retired[workId] = true;
+    if (!retired.includes(workId)) {
+      retired.push(workId);
+    }
   }
 }
 
@@ -104,7 +106,7 @@ function applyBackgroundWorkloadUpdate(
   const list = backgroundWork.workloadsBySessionId[sessionId] ?? [];
   const previous = [...list];
   const { replaced_work_ids: replacedWorkIds, ...incoming } = workload;
-  if (backgroundWork.retiredWorkIdsBySessionId[sessionId]?.[incoming.work_id]) {
+  if (backgroundWork.retiredWorkIdsBySessionId[sessionId]?.includes(incoming.work_id)) {
     return;
   }
   const replaced = new Set((replacedWorkIds ?? []).filter((workId) => workId !== incoming.work_id));
@@ -141,13 +143,13 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
       workloads: Parameters<SessionRuntimeSlice["setBackgroundWorkloads"]>[1],
     ) =>
       set((draft) => {
-        const retired = draft.backgroundWork.retiredWorkIdsBySessionId[sessionId] ?? {};
+        const retired = draft.backgroundWork.retiredWorkIdsBySessionId[sessionId] ?? [];
         const existingList = (draft.backgroundWork.workloadsBySessionId[sessionId] ?? []).filter(
-          (work) => !retired[work.work_id],
+          (work) => !retired.includes(work.work_id),
         );
         const existingMap = new Map(existingList.map((w) => [w.work_id, w]));
         const merged = workloads
-          .filter((work) => !retired[work.work_id])
+          .filter((work) => !retired.includes(work.work_id))
           .map((incoming) => {
             const existing = existingMap.get(incoming.work_id);
             if (!existing) {
