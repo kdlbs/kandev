@@ -1172,3 +1172,38 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `0c18a4de277b0849a49b87304db48d83a646221a257afafa9c2bee418ac0a9e7` is stale;
 the corrected candidate requires renewed approval.
+
+## Thirtieth PR delivery review correction
+
+The independent review of PR #6010 head
+`bed6ece10e761575104b3d2baee2f5027419b18f` found that versioned report links
+with abbreviated names (`qa1/12,cfg]`, `qa1/12,qtr]`) were consumed as math,
+the near-alphabet product `ab/2,uvwz]` became a false link, and price-list
+resources with alphanumeric path segments (`25,src1/ui2]`) lost their anchors
+because the pure-letter slash check skipped both segments. Hidden paired
+controls also require `qa/7,kpi]` to remain a link while a word-like function
+name `ab/2,ratio]` remains a formula.
+
+Report filename structure now keeps a same-run check for alphabet sequences of
+three or more letters, so `uvwz`/`uvwx` and short/symbolic products stay math.
+Versioned directories, punctuated names, and localized CJK names qualify with a
+three-letter non-running abbreviation (`cfg`, `qtr`, `config`), while
+unversioned standalone report paths qualify only when the candidate follows an
+`or` price-list connector in parsed prose and has a non-running abbreviation.
+This preserves both `qa/7,kpi]` and the `ab/2,ratio]` formula without changing
+either established render. Slash-word ownership now accepts a pure-letter
+segment of two letters or at least two multi-character letter-bearing segments,
+so `25,src1/ui2]` keeps its complete anchor while a single letter-bearing
+numerator `ab1/2]` remains math. The deprecated attempt-48 ADR remains
+withdrawn and both restored baseline outputs are unchanged.
+
+Parser and ReactMarkdown regressions cover `cfg`, `qtr`, `config`, titled and
+localized controls, `uvwz`, `uvwx`, `kpi`, `ratio`, `25,src1/ui2]` with and
+without later formula, `ab1/2]` controls, and all prior cases. Attempt 51
+passes 504 focused tests across 8 test files; all 128 latest endpoint probes
+and 303 historical renderer probe inputs pass locally; typecheck, full/targeted
+lint, Prettier, specification and public-document checks, desktop Chromium (3),
+and Pixel 5 browser emulation (2) pass with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`879764eb98bf68cc2148e30c04e024f903483c9293a9a735e39476feaec1c16f` is stale;
+the corrected candidate requires renewed approval.

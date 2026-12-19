@@ -2,14 +2,17 @@ import { parenthesisCharacterReference } from "./remark-math-compat-prose-contex
 import {
   cjkLetterPattern,
   codePointCharacter,
-  filenameVowelPattern,
-  hasSequentialAlphabetRun,
+  findIntervalSeparator,
+  hasAlphabetRun,
+  hasLeadingPathSyntax,
+  hasValidBracesAndCommas,
   isHighSurrogate,
   isLowSurrogate,
   isProbeFormattingDelimiter,
   isProbeProseCharacter,
   isProbeWhitespace,
-  findIntervalSeparator,
+  isYearLikeEndpoint,
+  precedingProseConnector,
   reportFilenameShapePattern,
 } from "./remark-math-compat-link-shape-helpers";
 
@@ -273,10 +276,6 @@ function resourceProbeInfo(events: MathTokenizerContext["events"]): ResourceProb
   return { destination, hasTitle };
 }
 
-function isYearLikeEndpoint(endpoint: string): boolean {
-  return /^\d{4,}$/u.test(endpoint.trim());
-}
-
 function stripTeXGroups(value: string): string {
   const removalDelta = new Int32Array(value.length + 1);
   const openBraces: number[] = [];
@@ -314,7 +313,11 @@ function hasSlashWordSegment(endpoint: string): boolean {
   if (hasTeXCommand(endpoint)) return false;
   const withoutGroups = stripTeXGroups(endpoint);
   if (!withoutGroups.includes("/")) return false;
-  return withoutGroups.split("/").some((segment) => /^\p{L}{2,}$/u.test(segment));
+  const letterSegments = withoutGroups.split("/").filter((segment) => /\p{L}/u.test(segment));
+  return (
+    letterSegments.some((segment) => /^\p{L}{2,}$/u.test(segment)) ||
+    (letterSegments.length >= 2 && letterSegments.every((segment) => segment.length >= 2))
+  );
 }
 
 function hasPathWordText(value: string): boolean {
@@ -328,26 +331,6 @@ function hasPathWordText(value: string): boolean {
 function hasDottedWordSegment(endpoint: string): boolean {
   if (hasTeXCommand(endpoint)) return false;
   return /\p{L}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\p{L}/u.test(stripTeXGroups(endpoint));
-}
-
-function hasLeadingPathSyntax(body: string): boolean {
-  const trimmed = body.trim();
-  return /^(?:\/|#|\?|\.{1,2}\/)/u.test(trimmed) || /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(trimmed);
-}
-
-function hasValidBracesAndCommas(value: string): boolean {
-  let braceDepth = 0;
-  for (const character of value) {
-    if (character === "{") {
-      braceDepth++;
-    } else if (character === "}") {
-      braceDepth--;
-      if (braceDepth < 0) return false;
-    } else if (character === "," && braceDepth === 0) {
-      return false;
-    }
-  }
-  return braceDepth === 0;
 }
 
 const texFactorEndpointPattern = /^[\p{L}\p{N}\p{M}\p{S}.+*^_=()\s/{},-]+$/u;
@@ -378,23 +361,6 @@ function hasReportFilenameStructure(endpoint: string): boolean {
   return other.split(/[-_.]/).some((segment) => (segment.match(/\p{L}/gu)?.length ?? 0) >= 2);
 }
 
-function hasReportWordlikeShape(endpoint: string): boolean {
-  if (!hasReportFilenameStructure(endpoint)) return false;
-  const other = stripTeXGroups(endpoint.trim());
-  if (cjkLetterPattern.test(other)) return true;
-  const letters = other.match(/\p{L}/gu) ?? [];
-  if (letters.length < 4) return false;
-  const joined = letters.join("");
-  if (hasSequentialAlphabetRun(joined)) return false;
-  let hasVowel = false;
-  let hasConsonant = false;
-  for (const letter of letters) {
-    if (filenameVowelPattern.test(letter)) hasVowel = true;
-    else hasConsonant = true;
-  }
-  return hasVowel && hasConsonant;
-}
-
 function hasReportPathEndpoints(slashEndpoint: string, otherEndpoint: string): boolean {
   if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
   const segments = stripTeXGroups(slashEndpoint).split("/");
@@ -409,19 +375,41 @@ function hasReportPathShape(left: string, right: string): boolean {
   return hasReportPathEndpoints(left, right) || hasReportPathEndpoints(right, left);
 }
 
-function hasStandaloneReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
-  return (
-    hasReportPathEndpoints(slashEndpoint, otherEndpoint) && hasReportWordlikeShape(otherEndpoint)
-  );
+function hasAbbreviatedReportFilename(endpoint: string): boolean {
+  if (!hasReportFilenameStructure(endpoint)) return false;
+  const other = stripTeXGroups(endpoint.trim());
+  if (cjkLetterPattern.test(other)) return true;
+  const letters = other.match(/\p{L}/gu) ?? [];
+  return letters.length >= 3 && !hasAlphabetRun(letters.join(""));
 }
 
-function hasClearPathShape(left: string, right: string): boolean {
+function hasVersionedReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
+  if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
+  const segments = stripTeXGroups(slashEndpoint).split("/");
+  const directory = segments.find((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment));
+  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
+  if (!directory || !hasNumericId || !hasAbbreviatedReportFilename(otherEndpoint)) return false;
+  const other = stripTeXGroups(otherEndpoint.trim());
+  return /\d/u.test(directory) || /[-_]/u.test(other) || cjkLetterPattern.test(other);
+}
+
+function hasStandaloneReportEndpoint(
+  slashEndpoint: string,
+  otherEndpoint: string,
+  preferUnversionedReport: boolean,
+): boolean {
+  if (!hasReportPathEndpoints(slashEndpoint, otherEndpoint)) return false;
+  if (hasVersionedReportEndpoint(slashEndpoint, otherEndpoint)) return true;
+  return preferUnversionedReport && hasAbbreviatedReportFilename(otherEndpoint);
+}
+
+function hasClearPathShape(left: string, right: string, preferUnversionedReport: boolean): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasStandaloneReportEndpoint(left, right) ||
-    hasStandaloneReportEndpoint(right, left)
+    hasStandaloneReportEndpoint(left, right, preferUnversionedReport) ||
+    hasStandaloneReportEndpoint(right, left, preferUnversionedReport)
   );
 }
 
@@ -474,12 +462,13 @@ function isTeXFactorDestination(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
+  preferUnversionedReport: boolean,
 ): boolean {
   if (hasTitle || hasLinkContext) return false;
   const endpoints = intervalEndpoints(source);
   if (!endpoints) return false;
   const { left, right } = endpoints;
-  if (hasClearPathShape(left, right)) return false;
+  if (hasClearPathShape(left, right, preferUnversionedReport)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
   if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
   return true;
@@ -490,10 +479,17 @@ function isTeXFactorResource(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
+  preferUnversionedReport: boolean,
 ): boolean {
   return (
     source !== undefined &&
-    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener)
+    isTeXFactorDestination(
+      source,
+      hasTitle,
+      hasLinkContext,
+      explicitMathOpener,
+      preferUnversionedReport,
+    )
   );
 }
 
@@ -569,11 +565,16 @@ function scanNumericBracketLabel({
   return labelStart.tokenize.call(context, probeEffects, scanLabel, nok);
 }
 
+type NumericBracketProbeOptions = {
+  openingOffset: number;
+  proseDepth: number;
+  mathTextConstruct: MarkdownTextConstruct | undefined;
+  explicitMathOpener: boolean;
+};
+
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
-  proseDepth: number,
-  mathTextConstruct: MarkdownTextConstruct | undefined,
-  explicitMathOpener: boolean,
+  { openingOffset, proseDepth, mathTextConstruct, explicitMathOpener }: NumericBracketProbeOptions,
   setLinkEnd: (
     endOffset: number,
     destinationEndOffset: number | undefined,
@@ -599,12 +600,17 @@ export function numericBracketLinkProbe(
         const destinationSource = destination ? this.sliceSerialize(destination) : undefined;
         const reportPathDestination =
           destinationSource !== undefined && hasReportPathDestination(destinationSource);
+        const preferUnversionedReport =
+          precedingProseConnector(context.events, openingOffset, (token) =>
+            context.sliceSerialize(token),
+          ) === "or";
         const finish = (nextCode: TokenizerCode, hasLinkContext: boolean) => {
           const destinationIsTeXFactor = isTeXFactorResource(
             destinationSource,
             hasTitle,
             hasLinkContext,
             explicitMathOpener,
+            preferUnversionedReport,
           );
           setLinkEnd(endOffset, destinationEndOffset, hasLinkContext, destinationIsTeXFactor);
           return ok(nextCode);

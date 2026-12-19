@@ -10,6 +10,8 @@ const localizedContinuationDestination = "qa1/12,report]$";
 const localizedContinuationLink = `[pricing](${localizedContinuationDestination})`;
 const unversionedReportDestination = "qa/7,report]$";
 const unversionedReportLink = `[pricing](${unversionedReportDestination})`;
+const src1Ui2Destination = "25,src1/ui2]$";
+const src1Ui2Link = `[pricing](${src1Ui2Destination})`;
 const qtrDestination = "qa1/12,qtr]$";
 const qtrLink = `[pricing](${qtrDestination})`;
 const cfgDestination = "qa1/12,cfg]$";
@@ -477,5 +479,100 @@ export const currencyReportCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [unversionedReportLink],
     linkUrls: [unversionedReportDestination],
+  },
+  {
+    name: "a versioned report link with a three-letter abbreviation at sentence end",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,cfg]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,cfg]$)"],
+    linkUrls: ["qa1/12,cfg]$"],
+  },
+  {
+    name: "a versioned report link with a consonant abbreviation at sentence end",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,qtr]$)"],
+    linkUrls: ["qa1/12,qtr]$"],
+  },
+  {
+    name: "a spelled configuration filename control at sentence end",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,config]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,config]$)"],
+    linkUrls: ["qa1/12,config]$"],
+  },
+  {
+    name: "a titled abbreviated filename control",
+    source: 'Compare ($100 and $200, or $300 [pricing](qa1/12,cfg]$ "Price sheet").',
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [`[pricing](qa1/12,cfg]$ "Price sheet")`],
+    linkUrls: ["qa1/12,cfg]$"],
+  },
+  {
+    name: "a non-sequential symbolic product beside a left quotient",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,uvwz]$).",
+    formulas: ["$2 [f](ab/2,uvwz]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a non-sequential symbolic product beside a right quotient",
+    source: "Cost: ($100 and $200, and $2 [f](uvwz,ab/2]$).",
+    formulas: ["$2 [f](uvwz,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a sequential product control",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,uvwx]$).",
+    formulas: ["$2 [f](ab/2,uvwx]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a complete report link with alphanumeric path segments",
+    source: "Compare $100 and $200 [pricing](25,src1/ui2]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [src1Ui2Link],
+    linkUrls: [src1Ui2Destination],
+  },
+  {
+    name: "a complete report link with alphanumeric path segments and later formula",
+    source: "Compare $100 and $200 [pricing](25,src1/ui2]$). Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [src1Ui2Link],
+    linkUrls: [src1Ui2Destination],
+  },
+  {
+    name: "an unversioned KPI report at sentence end",
+    source: "Compare ($100 and $200, or $300 [pricing](qa/7,kpi]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa/7,kpi]$)"],
+    linkUrls: ["qa/7,kpi]$"],
+  },
+  {
+    name: "a word-like function name beside a fraction",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,ratio]$).",
+    formulas: ["$2 [f](ab/2,ratio]$"],
+    strong: [],
+    code: [],
+    links: [],
   },
 ];

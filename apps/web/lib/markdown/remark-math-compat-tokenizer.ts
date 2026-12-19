@@ -453,9 +453,12 @@ function continueGuardedMath(
     let markdownLinkDestinationIsTeXFactor = false;
     const linkProbe = numericBracketLinkProbe(
       retry.context,
-      retry.proseParenthesisDepth,
-      retry.mathTextConstruct,
-      retry.explicitMathOpener,
+      {
+        openingOffset: retry.openingOffset,
+        proseDepth: retry.proseParenthesisDepth,
+        mathTextConstruct: retry.mathTextConstruct,
+        explicitMathOpener: retry.explicitMathOpener,
+      },
       (endOffset, destinationEndOffset, _hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
         markdownLinkDestinationEndOffset = destinationEndOffset;
