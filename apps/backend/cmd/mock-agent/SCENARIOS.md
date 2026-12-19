@@ -31,6 +31,8 @@ The `/prompt-error*` fixtures return generic retained-turn errors. Their optiona
 Set `E2E_MOCK_AGENT_ACP_TRACE_FILE` to record opt-in ACP traces. They include process, connection,
 and session IDs and request types. Prompt blocks record lengths and digests, not raw image or audio bytes.
 Set `E2E_MOCK_AGENT_FAIL_INITIALIZE=true` to fail before a native session exists; remove it before recovery.
+Set `E2E_MOCK_AGENT_INITIALIZE_DELAY` to a positive Go duration to hold a new ACP handshake in
+progress for deterministic startup UI checks. The delay is context-cancellable.
 
 The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed

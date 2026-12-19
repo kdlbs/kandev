@@ -1567,6 +1567,15 @@ export class SessionPage {
    * compact disclosure instead of rendering every step in the top bar.
    */
   async moveToWorkflowStep(step: { id: string; name: string }): Promise<void> {
+    const touchLayout = (this.page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) <= 640;
+    if (touchLayout) {
+      const nextStepButton = this.page.getByTestId("proceed-next-step");
+      if (await nextStepButton.isVisible()) {
+        await expect(nextStepButton).toContainText(step.name);
+        await nextStepButton.tap();
+        return;
+      }
+    }
     const fullStep = this.page
       .locator(`[data-testid=${JSON.stringify(`workflow-step-${step.name}`)}]:visible`)
       .first();
@@ -1590,18 +1599,25 @@ export class SessionPage {
       .toBe(true);
 
     if (presentation === "full") {
-      await fullStep.hover();
-      await this.page.getByRole("button", { name: "Move here", exact: true }).click();
+      if (touchLayout) {
+        await fullStep.tap();
+        await this.page.getByRole("button", { name: "Move here", exact: true }).tap();
+      } else {
+        await fullStep.hover();
+        await this.page.getByRole("button", { name: "Move here", exact: true }).click();
+      }
       return;
     }
 
     await expect(async () => {
       const moveButton = this.page.getByTestId(`workflow-step-disclosure-move-${step.id}`);
       if (!(await moveButton.isVisible())) {
-        await compactStepper.click();
+        if (touchLayout) await compactStepper.tap();
+        else await compactStepper.click();
       }
       await expect(moveButton).toBeVisible({ timeout: 3_000 });
-      await moveButton.click({ timeout: 3_000 });
+      if (touchLayout) await moveButton.tap({ timeout: 3_000 });
+      else await moveButton.click({ timeout: 3_000 });
     }).toPass({
       timeout: 15_000,
       intervals: [100, 250, 500],

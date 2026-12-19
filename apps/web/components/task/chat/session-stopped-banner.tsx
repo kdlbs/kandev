@@ -106,7 +106,7 @@ function sessionRecoveryChoices(
   const { recoveryError, handleRecover, handleRetry } = props.actions;
   const completed = props.mode === "completed";
 
-  if (props.taskId && props.sessionId) {
+  if (props.taskId && props.sessionId && props.actions.resumeAvailable !== false) {
     choices.push({
       kind: "resume",
       label: props.resumeLabel ?? t("task:resume"),

@@ -22,6 +22,7 @@ type RecoveryDetailsControlProps = {
   title: string;
   label: string;
   children: ReactNode;
+  triggerText?: ReactNode;
   triggerClassName?: string;
 };
 
@@ -67,6 +68,7 @@ export function RecoveryDetailsControl({
   title,
   label,
   children,
+  triggerText,
   triggerClassName,
 }: RecoveryDetailsControlProps) {
   const { t } = useTranslation();
@@ -82,7 +84,7 @@ export function RecoveryDetailsControl({
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           <DrawerTrigger asChild>
             <RecoveryDetailsTrigger testId={testId} label={label} triggerClassName={triggerClass}>
-              {triggerLabel}
+              {triggerText ?? triggerLabel}
             </RecoveryDetailsTrigger>
           </DrawerTrigger>
         </div>
@@ -98,7 +100,7 @@ export function RecoveryDetailsControl({
                 variant="ghost"
                 size="icon"
                 aria-label={t("common:close")}
-                className="h-11 w-11 shrink-0 cursor-pointer"
+                className="h-12 w-12 shrink-0 cursor-pointer"
               >
                 <IconX aria-hidden="true" className="size-4" />
               </Button>
@@ -116,7 +118,7 @@ export function RecoveryDetailsControl({
       <span className="flex min-w-0 flex-wrap items-center gap-1">
         <PopoverTrigger asChild>
           <RecoveryDetailsTrigger testId={testId} label={label} triggerClassName={triggerClass}>
-            {triggerLabel}
+            {triggerText ?? triggerLabel}
           </RecoveryDetailsTrigger>
         </PopoverTrigger>
       </span>
