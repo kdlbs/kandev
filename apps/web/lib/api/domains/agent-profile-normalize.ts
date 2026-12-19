@@ -244,7 +244,8 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const tiersActivation = normalizeTiersActivation(
     document.tiersActivation ?? document.tiers_activation,
   );
-  const autoRetry = document.failedRouteAutoRetryEnabled ?? document.failed_route_auto_retry_enabled;
+  const autoRetry =
+    document.failedRouteAutoRetryEnabled ?? document.failed_route_auto_retry_enabled;
   const autoRetryMax = document.failedRouteAutoRetryMax ?? document.failed_route_auto_retry_max;
   return {
     version,
@@ -395,7 +396,6 @@ function setProviderPayloadFields(
   );
 }
 
-
 function dynamicRecoveryWireFields(dynamic: NonNullable<AgentProfile["dynamic"]>) {
   return {
     ...(dynamic.midTurnFailoverEnabled === undefined
@@ -407,9 +407,7 @@ function dynamicRecoveryWireFields(dynamic: NonNullable<AgentProfile["dynamic"]>
     ...(dynamic.failedRouteAutoRetryMax === undefined
       ? {}
       : { failed_route_auto_retry_max: dynamic.failedRouteAutoRetryMax }),
-    ...(dynamic.tiersActivation === undefined
-      ? {}
-      : { tiers_activation: dynamic.tiersActivation }),
+    ...(dynamic.tiersActivation === undefined ? {} : { tiers_activation: dynamic.tiersActivation }),
     ...(dynamic.tiersActivation === "active" ? { activate_tiers: true } : {}),
   };
 }

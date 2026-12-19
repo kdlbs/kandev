@@ -150,10 +150,12 @@ function hasDraftSaveInputs(
   draft: ReturnType<typeof useDynamicAgentProfileEditorDraft>,
   failedRouteAutoRetryMaxValid: boolean,
 ): boolean {
-  return Boolean(draft.name.trim()) &&
+  return (
+    Boolean(draft.name.trim()) &&
     draft.candidates.length > 0 &&
     !draft.hasExternalConflict &&
-    failedRouteAutoRetryMaxValid;
+    failedRouteAutoRetryMaxValid
+  );
 }
 
 // eslint-disable-next-line max-lines-per-function -- coordinates persistence and the shared save surface.

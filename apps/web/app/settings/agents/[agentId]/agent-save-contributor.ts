@@ -109,7 +109,8 @@ export function useAgentSaveContributor(params: {
     id: `agent:${draftAgent.id}`,
     revision: saveRevision.revision,
     isDirty: isCreateMode ? isAgentDirty : saveRevision.revision !== saveRevision.saved,
-    canSave: canManage && profilesValid && retryLimitsValid && !hasInvalidMcpConfig && !providerBlockKey,
+    canSave:
+      canManage && profilesValid && retryLimitsValid && !hasInvalidMcpConfig && !providerBlockKey,
     invalidReason: saveInvalidReason,
     save: async () => {
       const savedDraft = await handleSave();

@@ -582,4 +582,3 @@ describe(SUITE_NAME, () => {
     expect(h.coordinator.hasDirty).toBe(false);
   });
 });
-

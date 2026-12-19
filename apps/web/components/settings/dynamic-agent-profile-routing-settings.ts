@@ -16,7 +16,9 @@ export function isValidFailedRouteAutoRetryMax(value: string): boolean {
   return /^[1-3]$/.test(value.trim());
 }
 
-export function failedRouteAutoRetryFromProfile(profile: AgentProfile): DynamicFailedRouteAutoRetryDraft {
+export function failedRouteAutoRetryFromProfile(
+  profile: AgentProfile,
+): DynamicFailedRouteAutoRetryDraft {
   return {
     enabled: profile.dynamic?.failedRouteAutoRetryEnabled === true,
     max: String(profile.dynamic?.failedRouteAutoRetryMax ?? DEFAULT_FAILED_ROUTE_AUTO_RETRY_MAX),

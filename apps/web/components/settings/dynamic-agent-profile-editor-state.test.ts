@@ -272,19 +272,25 @@ describe("dynamic profile automatic failed-route retry setting", () => {
     for (const invalid of ["", "0", "4", "2.0", "1.5"]) {
       expect(settings.isValidFailedRouteAutoRetryMax(invalid)).toBe(false);
       expect(
-        Number.isNaN(
-          settings.failedRouteAutoRetryMaxDraftValue({ enabled: true, max: invalid }),
-        ),
+        Number.isNaN(settings.failedRouteAutoRetryMaxDraftValue({ enabled: true, max: invalid })),
       ).toBe(true);
     }
     expect(settings.failedRouteAutoRetryMaxDraftValue({ enabled: true, max: "2" })).toBe(2);
   });
 
   it("sends the enable flag and limit with the dynamic document", () => {
-    const dynamic = editorState.dynamicProfilePayload("Dynamic", true, 2, [candidate], false, false, {
-      enabled: true,
-      max: "2",
-    }).dynamic;
+    const dynamic = editorState.dynamicProfilePayload(
+      "Dynamic",
+      true,
+      2,
+      [candidate],
+      false,
+      false,
+      {
+        enabled: true,
+        max: "2",
+      },
+    ).dynamic;
     expect(dynamic).toMatchObject({
       failed_route_auto_retry_enabled: true,
       failed_route_auto_retry_max: 2,
@@ -317,4 +323,3 @@ describe("dynamic profile automatic failed-route retry setting", () => {
     });
   });
 });
-
