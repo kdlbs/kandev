@@ -30,8 +30,13 @@ func emitClaudeNotificationRecoveryFixture(e *emitter, cmd string) {
 		background.finishDetachedBackgroundShell(taskID, "Detached shell finished.")
 		background.completeDetachedWork()
 		time.Sleep(150 * time.Millisecond)
-		background.text("Background follow-up started.")
 		var checkID acp.ToolCallId
+		if noBoundary {
+			// Keep foreground work active until the test releases the follow-up.
+			checkID = nextToolID()
+			background.startTool(checkID, "Read", acp.ToolKindRead, map[string]any{"file_path": "/etc/hostname"})
+		}
+		background.text("Background follow-up started.")
 		if !noBoundary {
 			background.startTool(nextToolID(), "Bash", acp.ToolKindExecute, map[string]any{"command": "rm -rf /"})
 			background.startTool(nextToolID(), "Read", acp.ToolKindRead, map[string]any{"file_path": "/etc/shadow"})
@@ -40,10 +45,6 @@ func emitClaudeNotificationRecoveryFixture(e *emitter, cmd string) {
 			background.completeToolWithMeta(wakeupID, acp.ToolCallStatus("cancelled"), "cancelled", map[string]any{
 				"claudeCode": map[string]any{"toolName": "ScheduleWakeup"},
 			})
-		} else {
-			// Keep the turn active until the browser has observed it and released the fixture.
-			checkID = nextToolID()
-			background.startTool(checkID, "Read", acp.ToolKindRead, map[string]any{"file_path": "/etc/hostname"})
 		}
 		if releasePath != "" {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -54,11 +55,10 @@ func emitClaudeNotificationRecoveryFixture(e *emitter, cmd string) {
 		} else {
 			time.Sleep(250 * time.Millisecond)
 		}
+		background.text("Background follow-up final reply.")
 		if noBoundary {
 			background.completeTool(checkID, "completed")
-		}
-		background.text("Background follow-up final reply.")
-		if !noBoundary {
+		} else {
 			background.completeDetachedWork()
 		}
 	}()
