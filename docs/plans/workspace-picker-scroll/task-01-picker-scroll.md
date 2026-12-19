@@ -151,7 +151,8 @@ height limit, safe-area padding, 44px touch targets and shared filtering.
     "apps/web/components/task-create-dialog.tsx",
     "apps/web/e2e/tests/task/mobile-create-task-remote-repo.spec.ts",
     "apps/web/e2e/helpers/task-repository-picker.ts",
-    "apps/web/e2e/helpers/repository-picker-navigation.ts"
+    "apps/web/e2e/helpers/repository-picker-navigation.ts",
+    ".changelog/pr-6017.json"
   ],
   "scenarios": [
     {
@@ -322,7 +323,7 @@ The shared results viewport and arrow navigation were verified with the managed 
     "id": "wheel",
     "attempt": 2,
     "revision": "b5d683e292 plus working tree implementation and tests",
-    "digest": "9fa814024d524c9c45dcf67422d0000967fcfecfaef0b07044ced8b65220e0a6",
+    "digest": "3f8b926d32c241ab7bc046cdee115d911d8dba3b2ba40f5d844c9932ad0c0abc",
     "observed": "Chromium settings picker scrolled to the final mock-user/zz-25 row by wheel only; document and settings scroll offsets and search position stayed fixed; registration persisted after reload and API readback with no task created.",
     "verdict": "pass",
     "evidence": [
@@ -384,7 +385,7 @@ The shared results viewport and arrow navigation were verified with the managed 
     "id": "filtered",
     "attempt": 2,
     "revision": "b5d683e292 plus working tree implementation and tests",
-    "digest": "9fa814024d524c9c45dcf67422d0000967fcfecfaef0b07044ced8b65220e0a6",
+    "digest": "3f8b926d32c241ab7bc046cdee115d911d8dba3b2ba40f5d844c9932ad0c0abc",
     "observed": "Chromium filtered query with 20 matches traversed from search by ArrowDown; the final focused match mock-user/shared-20 stayed visible; Enter selected it, the dialog stayed open with confirm enabled, and no registration POST occurred.",
     "verdict": "pass",
     "evidence": [
@@ -414,7 +415,7 @@ The shared results viewport and arrow navigation were verified with the managed 
     "id": "touch",
     "attempt": 1,
     "revision": "b5d683e292 plus working tree implementation and tests",
-    "digest": "9fa814024d524c9c45dcf67422d0000967fcfecfaef0b07044ced8b65220e0a6",
+    "digest": "3f8b926d32c241ab7bc046cdee115d911d8dba3b2ba40f5d844c9932ad0c0abc",
     "observed": "mobile-chrome touch test passed: the 45-row sheet scrolled by real touch events to mock-user/zz-25, the last row was fully visible and contained, tap returned to the dialog, and registration persisted after reload and API readback without horizontal overflow.",
     "verdict": "pass",
     "evidence": [
@@ -466,7 +467,7 @@ The shared results viewport and arrow navigation were verified with the managed 
     "id": "task-desktop",
     "attempt": 2,
     "revision": "b5d683e292 plus working tree implementation and tests",
-    "digest": "9fa814024d524c9c45dcf67422d0000967fcfecfaef0b07044ced8b65220e0a6",
+    "digest": "3f8b926d32c241ab7bc046cdee115d911d8dba3b2ba40f5d844c9932ad0c0abc",
     "observed": "Chromium New Task Add menu scrolled by wheel to the final GitHub match with tabs and search fixed; the remote row was built, filtered to 20 matches, Escape preserved the draft and returned focus to the opener; reopening reached the final filtered match by arrows and Enter replaced only that row without creating a task.",
     "verdict": "pass",
     "evidence": [
@@ -519,7 +520,7 @@ The shared results viewport and arrow navigation were verified with the managed 
     "id": "task-phone",
     "attempt": 2,
     "revision": "b5d683e292 plus working tree implementation and tests",
-    "digest": "9fa814024d524c9c45dcf67422d0000967fcfecfaef0b07044ced8b65220e0a6",
+    "digest": "3f8b926d32c241ab7bc046cdee115d911d8dba3b2ba40f5d844c9932ad0c0abc",
     "observed": "mobile-chrome New Task Add sheet swiped by real touch to the last GitHub row and tapped it; the remote row picker filtered to 20 matches, Escape preserved the draft and returned focus to the opener; reopening replaced the row by touch with no task submitted.",
     "verdict": "pass",
     "evidence": [
