@@ -86,6 +86,8 @@ Both warning criteria use tests/session/acp-prompt-error-continuity.spec.ts (chr
 
 ## Verification results
 
+Fixup round 11 fixed worker-scoped mobile E2E fixture isolation exposed when the branch's added suites moved `mobile-plugin-identity-links.spec.ts` ahead of `mobile-list-preview-conformance.spec.ts` in CI shard 10: the plugin identity test now uninstalls the fixture plugin in `afterEach`, and a fresh combined mobile-chrome run passed both specs (4 tests). Web typecheck, oxlint, i18n guard, Prettier and E2E sleep guard passed; round-11 evidence is in `/root/.cache/kdev-control/runs/acp-policy-warning-r11-plugin-isolation-20261219/`.
+
 Fixup round 10 replaced object-key retirement tombstones with prototype-safe array membership after renewed review found prototype-named unrelated workload IDs were silently filtered; opaque-ID regression coverage and fresh web checks passed.
 
 Fixup round 9 merged `origin/main` (`646780c2ebfc1aee72c57e29e9b9678f1246d198`), preserving both projection field sets in `acpv2/updates.go` and extracting the warning pairing helper for the merged web lint limit. It also fixed both renewed-review shell regressions: retired provider identities are retained as per-session tombstones so delayed snapshots cannot restore them, and rejected Claude shell alias observations preserve the existing provider source identity so replays cannot become mergeable. Fresh merged-tree targeted Go race suites, all shell identity, warning, and v1/v2 notification recovery desktop/mobile E2E specs with refreshed captures, web Vitest, typecheck, oxlint, i18n guard, Prettier, specification lint, and plan validation passed. Round-9 evidence is retained in `/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/`.
