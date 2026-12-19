@@ -45,8 +45,9 @@ rows, including their saved bases, remain in the draft.
 
 Thread each row's saved base into branch autoselection as an optional
 `savedBaseBranch`. Check it after the preferred default and before the global
-last-used branch. Rows without a saved base keep the existing defaulting
-chain.
+last-used branch for worktree execution. Local execution keeps the saved base
+in `row.baseBranch` and selects its checkout from the current or normal task
+branch defaults.
 
 ## Tests
 
@@ -54,6 +55,7 @@ chain.
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `AC-WORKSPACES-REPOSITORY-SETS-003.2`, `.10`         | `task-create-dialog-repository-sets-apply-effect.test.tsx` keeps applied rows against empty and stale snapshots. |
 | `AC-WORKSPACES-REPOSITORY-SETS-003.4`                | `task-create-dialog-helpers.test.ts` and `task-create-dialog-repository-branch-data.test.tsx` cover saved-base precedence and passthrough. |
+| `AC-WORKSPACES-REPOSITORY-SETS-003.6`                | `task-create-dialog-repository-branch-data.test.tsx` keeps Local saved bases out of checkout autoselection; `task-create-dialog-helpers-saved-base.test.ts` checks two Local payload rows. |
 
 ## Work orders
 
@@ -72,5 +74,5 @@ chain.
 
 - The touched marker must stay scoped to the set application path so ordinary
   snapshot restoration still works.
-- Saved-base precedence changes autoselection only when a saved base exists.
-  Rows without one keep the prior defaulting chain.
+- Saved-base precedence changes worktree autoselection only when a saved base
+  exists. Local rows keep the checkout branch separate from the saved base.

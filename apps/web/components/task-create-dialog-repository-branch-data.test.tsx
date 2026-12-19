@@ -1,9 +1,10 @@
 import { renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Branch } from "@/lib/types/http";
 import type { TaskRepoRow } from "./task-create-dialog-types";
 
 const WORKSPACE_ID = "workspace-1";
+const SAVED_BASE_BRANCH = "origin/develop";
 
 const hostBranches: Branch[] = [{ name: "local-only", type: "local" }];
 
@@ -22,6 +23,10 @@ vi.mock("./task-create-dialog-repo-branch-autoselect", () => ({
 
 import { useRepositoryBranchData } from "./task-create-dialog-repository-branch-data";
 import { useRepoBranchAutoselect } from "./task-create-dialog-repo-branch-autoselect";
+
+beforeEach(() => {
+  vi.mocked(useRepoBranchAutoselect).mockClear();
+});
 
 const row: TaskRepoRow = {
   key: "row-1",
@@ -86,7 +91,7 @@ describe("useRepositoryBranchData saved base passthrough", () => {
       key: "row-2",
       repositoryId: "repo-1",
       branch: "",
-      baseBranch: "origin/develop",
+      baseBranch: SAVED_BASE_BRANCH,
     };
 
     renderHook(() =>
@@ -98,7 +103,66 @@ describe("useRepositoryBranchData saved base passthrough", () => {
     );
 
     expect(useRepoBranchAutoselect).toHaveBeenCalledWith(
-      expect.objectContaining({ savedBaseBranch: "origin/develop" }),
+      expect.objectContaining({ savedBaseBranch: SAVED_BASE_BRANCH }),
+    );
+  });
+
+  it("keeps saved bases out of Local checkout autoselection for multiple rows", () => {
+    const localRows: TaskRepoRow[] = [
+      {
+        key: "row-local-1",
+        repositoryId: "repo-1",
+        branch: "",
+        baseBranch: SAVED_BASE_BRANCH,
+      },
+      {
+        key: "row-local-2",
+        repositoryId: "repo-2",
+        branch: "",
+        baseBranch: "origin/release",
+      },
+    ];
+
+    localRows.forEach((localRow) => {
+      renderHook(() =>
+        useRepositoryBranchData({
+          row: localRow,
+          workspaceId: WORKSPACE_ID,
+          onBranchChange: vi.fn(),
+          isLocalExecutor: true,
+        }),
+      );
+    });
+
+    expect(useRepoBranchAutoselect).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ rowBranch: "", savedBaseBranch: undefined }),
+    );
+    expect(useRepoBranchAutoselect).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ rowBranch: "", savedBaseBranch: undefined }),
+    );
+  });
+
+  it("keeps an explicit Local checkout branch in the autoselect input", () => {
+    const localRow: TaskRepoRow = {
+      key: "row-local-explicit",
+      repositoryId: "repo-1",
+      branch: "feature/work",
+      baseBranch: SAVED_BASE_BRANCH,
+    };
+
+    renderHook(() =>
+      useRepositoryBranchData({
+        row: localRow,
+        workspaceId: WORKSPACE_ID,
+        onBranchChange: vi.fn(),
+        isLocalExecutor: true,
+      }),
+    );
+
+    expect(useRepoBranchAutoselect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rowBranch: "feature/work", savedBaseBranch: undefined }),
     );
   });
 });

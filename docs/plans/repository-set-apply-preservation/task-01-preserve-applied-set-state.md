@@ -32,7 +32,8 @@ and selection fixes.
 - Mark repository state as touched when a set application dispatches so the
   last-used snapshot effect cannot reset applied rows.
 - Thread each row's saved base into branch autoselection ahead of the global
-  last-used branch.
+  last-used branch for worktree execution. Keep Local checkout selection
+  separate from the saved integration base.
 - Add regression tests for application against an empty or stale snapshot and
   for saved-base precedence and passthrough.
 
@@ -48,6 +49,8 @@ and selection fixes.
   last-used snapshot arrives afterwards.
 - A row with a saved base autoselects that base; a row without one keeps the
   existing defaulting chain.
+- Local rows preserve their saved base separately from their checkout branch,
+  including when the current local branch is unknown.
 - Applying a set over existing rows still skips duplicates and preserves
   existing rows.
 
@@ -78,6 +81,7 @@ pnpm --filter @kandev/web typecheck
 - `apps/web/components/task-create-dialog-repository-sets-apply-effect.test.tsx`
 - `apps/web/components/task-create-dialog-repository-branch-data.test.tsx`
 - `apps/web/components/task-create-dialog-helpers.test.ts`
+- `apps/web/components/task-create-dialog-helpers-saved-base.test.ts`
 
 ## Dependencies
 
@@ -119,3 +123,13 @@ pnpm --filter @kandev/web typecheck
   regression passes 786 files and 7707 tests. `oxlint` deny-warnings and the
   web typecheck pass. Live verification on an isolated instance reproduced
   both bugs before the fix and confirmed both behaviors after it.
+- Follow-up correction: Local execution no longer passes `row.baseBranch` into
+  checkout autoselection. The saved base remains in the task payload's
+  `base_branch`, while each selected `row.branch` remains the Local checkout.
+- Follow-up regression: the two added tests first failed because both Local
+  rows passed their saved base to autoselection. After the fix, the focused
+  command `cd apps && pnpm --filter @kandev/web test -- --run
+  components/task-create-dialog-repository-branch-data.test.tsx
+  components/task-create-dialog-helpers-saved-base.test.ts
+  components/task-create-dialog-repository-sets-apply-effect.test.tsx
+  components/task-create-dialog-helpers.test.ts` passed 4 files and 56 tests.
