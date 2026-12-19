@@ -104,6 +104,8 @@ Verified repository routing, stage and commit isolation, history, and recovery o
 
 PR follow-up verified 579 focused tests, the web build, type checking and lint. Browser checks passed for the six desktop and ten phone Changes journeys, primary checkout attachment, both mobile review layouts and mobile repository attachment. The chat goal test retains both reload checks and removes duplicate page navigation.
 
+The shared PR selector assertion passed on desktop, phone and tablet with retries disabled. The assertion checks that each checkout contains its own copy of the shared file before opening Review.
+
 ## Risks
 
 Identical paths or missing repository IDs can misroute actions. Late history

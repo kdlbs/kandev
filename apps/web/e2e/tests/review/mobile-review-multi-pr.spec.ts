@@ -1,6 +1,7 @@
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import {
+  expectReviewPRFiles,
   REVIEW_OWNER,
   REVIEW_PRS,
   REVIEW_SHARED_FILE,
@@ -68,17 +69,7 @@ async function openMobileReview(
       await switchMobileTaskView(testPage, /Changes$/);
       const changesPanel = testPage.getByTestId("mobile-changes-panel");
       await expect(changesPanel).toBeVisible({ timeout: 15_000 });
-      const groups = changesPanel.getByTestId("changes-repo-group");
-      await expect(groups).toHaveCount(REVIEW_PRS.length, { timeout: 20_000 });
-      for (const pr of REVIEW_PRS) {
-        const group = groups.filter({ has: testPage.locator(`a[href$="/pull/${pr.number}"]`) });
-        const file = group
-          .getByTestId("pr-files-section")
-          .locator(
-            `[data-changes-file=${JSON.stringify(REVIEW_SHARED_FILE)}][data-pr-key="${REVIEW_OWNER}/${repositoryName}/${pr.number}"]`,
-          );
-        await expect(file).toBeVisible({ timeout: 30_000 });
-      }
+      await expectReviewPRFiles(changesPanel, repositoryName);
       await changesPanel.getByRole("button", { name: "Review", exact: true }).tap();
       await expect(session.reviewDialog()).toBeVisible({ timeout: 15_000 });
       return;

@@ -93,6 +93,7 @@ v Unstaged Stage all             a.go                          a.go
     "apps/web/components/task/changes-timeline-working-tree.tsx",
     "apps/web/e2e/fixtures/test-base.ts",
     "apps/web/e2e/helpers/git-helper.ts",
+    "apps/web/e2e/helpers/multi-pr-review.ts",
     "apps/web/e2e/pages/session-page.ts",
     "apps/web/e2e/tests/git/changes-history-regression-helpers.ts",
     "apps/web/e2e/tests/git/changes-history-regression.spec.ts",
@@ -100,6 +101,7 @@ v Unstaged Stage all             a.go                          a.go
     "apps/web/e2e/tests/git/changes-panel-roots.ts",
     "apps/web/e2e/tests/git/changes-panel-section-order.spec.ts",
     "apps/web/e2e/tests/git/large-changes-virtualization.spec.ts",
+    "apps/web/e2e/tests/review/review-multi-pr.spec.ts",
     "apps/web/e2e/tests/review/mobile-review-multi-pr.spec.ts",
     "apps/web/e2e/tests/task/mobile-changes-panel.spec.ts"
   ],
@@ -210,6 +212,8 @@ make -C apps/backend e2e-plugin-package build-e2e-delivery-fixture build-e2e-sen
 (cd apps/web && pnpm e2e:run --no-build --host --project chromium tests/task/add-workspace-sources.spec.ts -g 'adds a local repository and folder successively' --retries=0)
 (cd apps/web && pnpm e2e:run --no-build --host --project mobile-chrome tests/review/mobile-review-multi-pr.spec.ts tests/task/mobile-live-repository-attachment.spec.ts --retries=0)
 (cd apps/web && pnpm e2e:run --no-build --host --project chromium tests/chat/agent-goal.spec.ts -g 'keeps an active goal visible in task chat' --retries=0)
+(cd apps/web && pnpm e2e:run --no-build --host --project chromium tests/review/review-multi-pr.spec.ts --retries=0)
+(cd apps/web && pnpm e2e:run --no-build --host --project mobile-chrome tests/review/mobile-review-multi-pr.spec.ts --retries=0)
 git diff --check
 ```
 
@@ -1029,6 +1033,230 @@ multi-repository Git fixture. Reuse the mobile Changes entry and scroll owner.
     "resolution": "Restored grouping for an unnamed primary root, scoped Create PR to active branches, remeasured late links and verified separate mobile PR sections.",
     "revision": "89d33ca2f7376dd1b34a875436575e50d76d8915 + working tree",
     "digest": "2abedfe5249cb8540db4adfe27bb64fe2f3a3ae14df3ed3c174c1bbaed7a1969",
+    "observed": "Search retained the explicit history expansion. A locked index kept MM status, retry staged the edit and unstaging restored an unstaged edit. The second checkout remained clean.",
+    "evidence": [
+      ".kandev/proof/desktop14",
+      ".kandev/proof/mobile14"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/pending": {
+        "capture": ".kandev/proof/d14/changes-panel-multi-repo-indent--pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Git work and history stay available while PR links are missing.",
+        "visual_verdict": "pass",
+        "visual": "Commit rows remain indented below the local trees."
+      },
+      "desktop/failure": {
+        "capture": ".kandev/proof/d14/changes-panel-multi-repo-indent--failure.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failure identifies the affected repository and retains the retry action.",
+        "visual_verdict": "pass",
+        "visual": "The error message leaves Stage all visible."
+      },
+      "desktop/recovered": {
+        "capture": ".kandev/proof/d14/changes-panel-multi-repo-indent--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The PR links return after reload and the first history can be expanded.",
+        "visual_verdict": "pass",
+        "visual": "The header separates the PR state from file counts and commit actions."
+      },
+      "phone/pending": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Git work and history stay available while PR links are missing.",
+        "visual_verdict": "pass",
+        "visual": "Commit rows remain indented below the local trees. Single-file sections show the folder and filename next to the section label."
+      },
+      "phone/failure": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--failure.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The failure identifies the affected repository and retains the retry action.",
+        "visual_verdict": "pass",
+        "visual": "The error message leaves Stage all visible. Single-file sections show the folder and filename next to the section label."
+      },
+      "phone/recovered": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The PR links return after reload and the first history can be expanded.",
+        "visual_verdict": "pass",
+        "visual": "The header separates the PR state from file counts and commit actions. Single-file sections show the folder and filename next to the section label."
+      }
+    },
+    "sha256": {
+      ".kandev/proof/desktop14": "ecab25b597d2d2cb3003081e2200711ba095b271e87879f184ee23bc539bb8a3",
+      ".kandev/proof/mobile14": "c3f20fd674566be9d90b86bd80062e75812cd4cb8b95662783b1b05982a8e9de",
+      ".kandev/proof/d14/changes-panel-multi-repo-indent--pending.png": "1f6caa64f4c05a2d412fe8fe81d04e3b67f721caa79284554a9a04a548a6d9b1",
+      ".kandev/proof/d14/changes-panel-multi-repo-indent--failure.png": "47ad62365f3eb96b9d5aed4685c70fa75d6094fd877536daa2923b0dcddc2ca2",
+      ".kandev/proof/d14/changes-panel-multi-repo-indent--recovered.png": "08feddcacbd26c2ecb2342423704576b177d556769fab0441d4d046cc20a3b4c",
+      ".kandev/proof/m14/mobile-changes-panel--pending.png": "127e5dc1f1b7d0d0afa26cf11c6ad6b2cd2ced04a8a10766c2da70aab8686bfc",
+      ".kandev/proof/m14/mobile-changes-panel--failure.png": "de8797ad13bc2d26e45a6c693be6d46f1a9f1047e6e435aeeb4d42b2da59ac41",
+      ".kandev/proof/m14/mobile-changes-panel--recovered.png": "84e44a94f19730ac9d2feeeded1dfcc89bea68e98db0f6ee82030a1245d49098"
+    }
+  },
+  {
+    "id": "identity",
+    "attempt": 5,
+    "resolution": "Desktop and mobile selector tests now check each PR file under its own checkout. All three selector tests passed with retries disabled. The rendered product is unchanged, so the existing browser captures and panel checks still apply.",
+    "revision": "8a76368a6f3ffebd4a84e332b04c767e7f018316 + working tree",
+    "digest": "47b49182309ce85fefb6a4af3419217d4b15fe5d5331f8fb6f2fe2617192c162",
+    "observed": "Separate selection keys for identical paths. Historical links stay visible without blocking Create PR. Empty Git keys and live branch names survive grouping. Both mobile PRs expose their own shared file.",
+    "evidence": [
+      ".kandev/proof/unit14",
+      ".kandev/proof/all14",
+      ".kandev/proof/check14",
+      ".kandev/proof/web14",
+      ".kandev/proof/large3",
+      ".kandev/proof/history",
+      ".kandev/proof/public13",
+      ".kandev/proof/workspace14",
+      ".kandev/proof/multi14",
+      ".kandev/proof/goal14",
+      ".kandev/proof/desktop15",
+      ".kandev/proof/mobile15",
+      ".kandev/proof/type15"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      ".kandev/proof/unit14": "6d3124827cc73cd6656c09a1d14beb91d3ae515c28de4c351150213987c7e109",
+      ".kandev/proof/all14": "8b63a69480181b4a65b6ba854e35c08cfdd9fed2c2b7b6e715e5db81ae08aab9",
+      ".kandev/proof/check14": "1f86d5230979bafe198a7277e8e92ab6a373a8f2d1d324120342500abe2126e0",
+      ".kandev/proof/web14": "5cf31400c1caace2d7faa0c389ec3e38ec04954359804f59faef0c6c02e95eda",
+      ".kandev/proof/large3": "f1591a99905f8f543fcb2024f96036fc62ad8fb2a1b1e87ec8c105079b356f7e",
+      ".kandev/proof/history": "753fbc6aec60052fd05db6df7cbd0a8ba7af85c85c90eea9bbd81c262552554f",
+      ".kandev/proof/public13": "5ff289b41abb6654d6ba9074653d665b1ec624b4c4881d57a4ab340a398e077a",
+      ".kandev/proof/workspace14": "26502b619c5f629dd9d1da70b5c3febd56a353406b0224c2a61280e67b9bde91",
+      ".kandev/proof/multi14": "1d7400555f085bdd0caffe41bac4557ace37425a9e3ab469d4b68fd5430a9ec0",
+      ".kandev/proof/goal14": "55aa1dca1fb0e09a64e1a648bfc97c9629bc86987ba6ed558a3fbb7397eea863",
+      ".kandev/proof/desktop15": "5d13c7c5cb46199dbbd5ac418936dedec69acca6751e1a067d692002b40201c8",
+      ".kandev/proof/mobile15": "5f0da325e95a190447211a5df35a827edbfa27e7f2247b57780a6dd22b16d034",
+      ".kandev/proof/type15": "98116f51000f1c5d7659df440f86e9accd3054f749dd4f796342611fa50f0dec"
+    }
+  },
+  {
+    "id": "local",
+    "attempt": 5,
+    "resolution": "Desktop and mobile selector tests now check each PR file under its own checkout. All three selector tests passed with retries disabled. The rendered product is unchanged, so the existing browser captures and panel checks still apply.",
+    "revision": "8a76368a6f3ffebd4a84e332b04c767e7f018316 + working tree",
+    "digest": "47b49182309ce85fefb6a4af3419217d4b15fe5d5331f8fb6f2fe2617192c162",
+    "observed": "One root moves from unstaged to mixed to staged with both files still reachable.",
+    "evidence": [
+      ".kandev/proof/desktop14",
+      ".kandev/proof/mobile14"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/unstaged": {
+        "capture": ".kandev/proof/d14/changes-panel-section-order--unstaged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Unstaged offers Stage all.",
+        "visual_verdict": "pass",
+        "visual": "File icons, names and line counts fit on one row."
+      },
+      "desktop/mixed": {
+        "capture": ".kandev/proof/d14/changes-panel-section-order--mixed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both groups stay open so staging does not hide remaining edits.",
+        "visual_verdict": "pass",
+        "visual": "Staged sits above Unstaged. Counts and actions align."
+      },
+      "desktop/staged": {
+        "capture": ".kandev/proof/d14/changes-panel-section-order--staged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Staged remains after Stage all.",
+        "visual_verdict": "pass",
+        "visual": "Both filenames remain visible below the commit control."
+      },
+      "phone/unstaged": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--unstaged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Unstaged offers Stage all.",
+        "visual_verdict": "pass",
+        "visual": "File icons, names and line counts fit on one row."
+      },
+      "phone/mixed": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--mixed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both groups stay open so staging does not hide remaining edits. The menu keeps unstaging within reach.",
+        "visual_verdict": "pass",
+        "visual": "Staged sits above Unstaged. Counts and actions align."
+      },
+      "phone/staged": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--staged.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only Staged remains after Stage all. The menu keeps unstaging within reach.",
+        "visual_verdict": "pass",
+        "visual": "Both filenames remain visible below the commit control."
+      }
+    },
+    "sha256": {
+      ".kandev/proof/desktop14": "ecab25b597d2d2cb3003081e2200711ba095b271e87879f184ee23bc539bb8a3",
+      ".kandev/proof/mobile14": "c3f20fd674566be9d90b86bd80062e75812cd4cb8b95662783b1b05982a8e9de",
+      ".kandev/proof/d14/changes-panel-section-order--unstaged.png": "ff8f98cf796e8d8347d849826ba82c3d36a366e61b287066ef9a8419c8e1eff8",
+      ".kandev/proof/d14/changes-panel-section-order--mixed.png": "339777d320b6089108f8ac5f487d3c2cccfd84a443465499182fd933470b3a85",
+      ".kandev/proof/d14/changes-panel-section-order--staged.png": "0b82f6ff754f16196c18cd4f950bafc8cb9ada5ae7abdb147db37714fcd84426",
+      ".kandev/proof/m14/mobile-changes-panel--unstaged.png": "770d31772b0b8b4f178f2d6809d294d2b199cb87ac48a97beed9c0d51de049d7",
+      ".kandev/proof/m14/mobile-changes-panel--mixed.png": "f43c4f60a2398f99c94766543141ac35e766f6baeb78e0644386c2f43fcfcfbc",
+      ".kandev/proof/m14/mobile-changes-panel--staged.png": "64943b9d5d4e0af93ee1822ff624f3a1249fc4e531e0fb0ed0c29cddcab1f8f2"
+    }
+  },
+  {
+    "id": "roots",
+    "attempt": 5,
+    "resolution": "Desktop and mobile selector tests now check each PR file under its own checkout. All three selector tests passed with retries disabled. The rendered product is unchanged, so the existing browser captures and panel checks still apply.",
+    "revision": "8a76368a6f3ffebd4a84e332b04c767e7f018316 + working tree",
+    "digest": "47b49182309ce85fefb6a4af3419217d4b15fe5d5331f8fb6f2fe2617192c162",
+    "observed": "Both linked PRs and independent toggles survived reload. The same file path showed 21 and 12 in the respective diffs. The first HEAD changed on commit while the second kept its HEAD and unstaged edit.",
+    "evidence": [
+      ".kandev/proof/desktop14",
+      ".kandev/proof/mobile14"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/expanded": {
+        "capture": ".kandev/proof/d14/changes-panel-multi-repo-indent--expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The two PRs are reachable without expanding history.",
+        "visual_verdict": "pass",
+        "visual": "The open and draft labels fit next to their numbers and both folders indent under each root."
+      },
+      "desktop/collapsed": {
+        "capture": ".kandev/proof/d14/changes-panel-multi-repo-indent--collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Collapsing the first repository leaves the other editable.",
+        "visual_verdict": "pass",
+        "visual": "Both PRs remain visible on their header rows."
+      },
+      "phone/expanded": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The two PRs are reachable without expanding history.",
+        "visual_verdict": "pass",
+        "visual": "The open and draft labels fit next to their numbers and both folders indent under each root. Single-file sections show the folder and filename next to the section label."
+      },
+      "phone/collapsed": {
+        "capture": ".kandev/proof/m14/mobile-changes-panel--collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Collapsing the first repository leaves the other editable.",
+        "visual_verdict": "pass",
+        "visual": "Both PRs remain visible on their header rows. Single-file sections show the folder and filename next to the section label."
+      }
+    },
+    "sha256": {
+      ".kandev/proof/desktop14": "ecab25b597d2d2cb3003081e2200711ba095b271e87879f184ee23bc539bb8a3",
+      ".kandev/proof/mobile14": "c3f20fd674566be9d90b86bd80062e75812cd4cb8b95662783b1b05982a8e9de",
+      ".kandev/proof/d14/changes-panel-multi-repo-indent--expanded.png": "045bb51bb23d55a167ccc75be74da5de9bf643d28b87fcd002e92d3c3d995e8f",
+      ".kandev/proof/d14/changes-panel-multi-repo-indent--collapsed.png": "d8b472ac15b848592b2ca40f366d32024aefaa11786e9bc4fa4533bf91f81128",
+      ".kandev/proof/m14/mobile-changes-panel--expanded.png": "912824cc689c58e6dfa2a7b4e3c2730d48e41c729c68c9333df45a5d2a26cd74",
+      ".kandev/proof/m14/mobile-changes-panel--collapsed.png": "b3747ebad805fdc06d4db9f3bb4d6400d7a688cd6cb76b50d1f8793670b6cf32"
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 5,
+    "resolution": "Desktop and mobile selector tests now check each PR file under its own checkout. All three selector tests passed with retries disabled. The rendered product is unchanged, so the existing browser captures and panel checks still apply.",
+    "revision": "8a76368a6f3ffebd4a84e332b04c767e7f018316 + working tree",
+    "digest": "47b49182309ce85fefb6a4af3419217d4b15fe5d5331f8fb6f2fe2617192c162",
     "observed": "Search retained the explicit history expansion. A locked index kept MM status, retry staged the edit and unstaging restored an unstaged edit. The second checkout remained clean.",
     "evidence": [
       ".kandev/proof/desktop14",
