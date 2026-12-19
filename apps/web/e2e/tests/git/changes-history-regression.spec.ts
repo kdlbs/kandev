@@ -112,12 +112,11 @@ test.describe("Changes history regression", () => {
     await expectDivergedHistory(testPage);
     await expectHeaderGeometry(testPage, 44);
     await seedHistoryRelation(testPage, "diverged", ["frontend", "backend"]);
-    await testPage.getByTestId("local-checkout-commits-section-collapse-toggle").click();
     await expectRepositoryToggleTouchTarget(testPage, "frontend");
     await prCapture.screenshot("history-repository-targets-fine-pointer-phone", {
       caption: "44px repository controls on a fine-pointer phone",
     });
-    await testPage.getByTestId("local-checkout-commits-section-collapse-toggle").click();
+    await seedHistoryRelation(testPage, "diverged");
     await testPage.setViewportSize({ width: 767, height: 851 });
     await expectHeaderGeometry(testPage, 44);
     await testPage.setViewportSize({ width: 768, height: 900 });

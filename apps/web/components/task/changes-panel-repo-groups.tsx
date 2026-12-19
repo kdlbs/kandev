@@ -3,10 +3,17 @@
 import { useState } from "react";
 import {
   IconChevronDown,
+  IconDots,
   IconChevronRight,
   IconCloudUpload,
   IconGitPullRequest,
 } from "@tabler/icons-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@kandev/ui/dropdown-menu";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { CommitRow, type CommitItem } from "./commit-row";
@@ -107,23 +114,24 @@ export function RepoGroupItem({
   );
 }
 
-// Inline action buttons rendered in the file-list section header for single-repo
-// workspaces. Mirrors the per-repo buttons that RepoGroupItem renders for
-// multi-repo. Handlers receive an empty repo string which routes to the
-// workspace root in single-repo mode.
 export function FileSectionActions({
+  repositoryName = "",
+  touchMode = false,
   primaryLabel,
   secondaryLabel,
   onAction,
   onSecondaryAction,
   disabled = false,
 }: {
+  repositoryName?: string;
+  touchMode?: boolean;
   primaryLabel: string;
   secondaryLabel?: string;
   onAction?: (repo: string) => void;
   onSecondaryAction?: (repo: string) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   if (!onAction && !onSecondaryAction) return null;
   return (
     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -131,22 +139,42 @@ export function FileSectionActions({
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[10px] px-1.5 cursor-pointer"
+          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[11px] max-md:min-h-11 px-1.5 cursor-pointer"
           data-testid="repo-group-action"
           disabled={disabled}
-          onClick={() => onAction("")}
+          onClick={() => onAction(repositoryName)}
         >
           {primaryLabel}
         </Button>
       )}
-      {onSecondaryAction && secondaryLabel && (
+      {onSecondaryAction && secondaryLabel && touchMode && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 cursor-pointer"
+              disabled={disabled}
+              aria-label={t("common:showMoreActions")}
+            >
+              <IconDots className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem onSelect={() => onSecondaryAction(repositoryName)}>
+              {secondaryLabel}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {onSecondaryAction && secondaryLabel && !touchMode && (
         <Button
           size="sm"
           variant="ghost"
-          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[10px] px-1.5 cursor-pointer text-muted-foreground"
+          className="h-6 min-h-6 [@media(pointer:coarse)]:min-h-11 text-[11px] max-md:min-h-11 px-1.5 cursor-pointer text-muted-foreground"
           data-testid="repo-group-secondary-action"
           disabled={disabled}
-          onClick={() => onSecondaryAction("")}
+          onClick={() => onSecondaryAction(repositoryName)}
         >
           {secondaryLabel}
         </Button>
@@ -256,17 +284,7 @@ export function CommitsRepoGroup({
   const { t } = useTranslation();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const label = displayName || repositoryName || t("common:repository");
-  // Bug 10 acknowledged trade-off: `existingPrUrl` is sourced from a
-  // workspace-scoped `prByRepo` map keyed only by "" today — the kandev task
-  // model has one PR per task, not one PR per repo. As a result every per-
-  // repo group inherits the same PR URL. When the backend grows per-repo PR
-  // tracking, callers should key `prByRepo` by `repositoryName` and the
-  // `?? prByRepo[""]` fallback in CommitsSection should be removed so each
-  // group surfaces only its own PR. Until then, the visual is "PR exists for
-  // this task" rather than "PR exists for this repo" — accept the imprecision.
   const prExists = !!existingPrUrl;
-  // The PR scope today is workspace-wide (one PR per task). Disable per-repo
-  // Create PR once a PR exists; the user can update it via push instead.
   const canCreatePR = !!onRepoCreatePR && !prExists;
   const rows = groupCommits.map((commit, index) => (
     <CommitRow

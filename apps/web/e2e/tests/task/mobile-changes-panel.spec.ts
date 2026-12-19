@@ -1,3 +1,4 @@
+import { exerciseRepositoryChanges } from "../git/changes-panel-roots";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -463,6 +464,7 @@ test.describe("Mobile changes panel", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -488,7 +490,6 @@ test.describe("Mobile changes panel", () => {
     git.commit("mobile commit seed");
     git.createFile("mobile-unstaged.txt", "UNSTAGED_MARKER");
     git.createFile("mobile-staged.txt", "STAGED_MARKER");
-    git.stageFile("mobile-staged.txt");
 
     await openMobileChangesPanel(testPage);
 
@@ -496,7 +497,20 @@ test.describe("Mobile changes panel", () => {
     await expect(testPage.locator("diffs-container")).toHaveCount(0);
     await expect(testPage.getByTestId("mobile-changes-panel").getByRole("tab")).toHaveCount(0);
     await expect(testPage.getByTestId("unstaged-files-section")).toBeVisible({ timeout: 20_000 });
+    await expect(
+      testPage
+        .getByTestId("unstaged-files-section")
+        .getByText("mobile-staged.txt", { exact: true }),
+    ).toBeVisible();
+    await prCapture.screenshot("unstaged");
+    git.stageFile("mobile-staged.txt");
     await expect(testPage.getByTestId("staged-files-section")).toBeVisible({ timeout: 20_000 });
+    await prCapture.screenshot("mixed");
+    await testPage.getByTestId("unstaged-files-section").getByTestId("repo-group-action").tap();
+    await expect(testPage.getByTestId("unstaged-files-section")).toHaveCount(0);
+    await prCapture.screenshot("staged");
+    git.exec("git reset HEAD -- mobile-unstaged.txt");
+    await expect(testPage.getByTestId("unstaged-files-section")).toBeVisible();
     await expect(testPage.getByTestId("commits-section")).toBeVisible({ timeout: 20_000 });
 
     const mobileChangesPanel = testPage.getByTestId("mobile-changes-panel");
@@ -1005,4 +1019,15 @@ test.describe("Mobile changes panel", () => {
 
     await closeButton.tap();
   });
+});
+
+test("keeps repository actions scoped on touch screens", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}) => {
+  test.setTimeout(180_000);
+  await exerciseRepositoryChanges({ testPage, apiClient, seedData, backend, prCapture }, true);
 });
