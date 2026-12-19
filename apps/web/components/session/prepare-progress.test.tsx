@@ -10,6 +10,8 @@ let mockMessages: Message[] = [];
 let mockPrepareError: string | undefined;
 let mockExecutorName: string | undefined;
 let mockExecutorProfileName: string | undefined;
+let mockHasPrepareState = true;
+let mockSessionError: string | undefined;
 const CREATE_WORKTREE = "Create worktree";
 const MCP_VERIFICATION_KIND = "agent_mcp_verification";
 const SHOW_PREPARATION_DETAILS = "Show preparation details";
@@ -18,14 +20,16 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
       prepareProgress: {
-        bySessionId: {
-          "session-1": {
-            sessionId: "session-1",
-            status: mockPrepareStatus,
-            steps: mockSteps,
-            errorMessage: mockPrepareError,
-          },
-        },
+        bySessionId: mockHasPrepareState
+          ? {
+              "session-1": {
+                sessionId: "session-1",
+                status: mockPrepareStatus,
+                steps: mockSteps,
+                errorMessage: mockPrepareError,
+              },
+            }
+          : {},
       },
       taskSessions: {
         items: {
@@ -35,6 +39,7 @@ vi.mock("@/components/state-provider", () => ({
             state: mockSessionState,
             executor_name: mockExecutorName,
             executor_profile_name: mockExecutorProfileName,
+            error_message: mockSessionError,
           },
         },
       },
@@ -74,6 +79,8 @@ function resetPrepareProgressMocks() {
   mockPrepareError = undefined;
   mockExecutorName = undefined;
   mockExecutorProfileName = undefined;
+  mockSessionError = undefined;
+  mockHasPrepareState = true;
 }
 
 describe("PrepareProgress", () => {
@@ -202,6 +209,26 @@ describe("PrepareProgress failure details", () => {
 
     expect(screen.getByText(/branch feature\/very-long-name not found/)).toBeTruthy();
     expect(screen.getByText(CREATE_WORKTREE)).toBeTruthy();
+  });
+});
+
+describe("PrepareProgress failed preparation reload", () => {
+  afterEach(resetPrepareProgressMocks);
+
+  it("retains a failed preparation error from the session after reload clears prepare progress", () => {
+    mockHasPrepareState = false;
+    mockSessionState = "FAILED";
+    mockSessionError = "Sprite agent controller upload failed: HTTP 400: fixture denied";
+
+    render(<PrepareProgress sessionId="session-1" />);
+
+    expect(screen.getByTestId("prepare-progress-panel").getAttribute("data-status")).toBe("failed");
+    expect(screen.getByText("Environment setup failed")).toBeTruthy();
+    expect(screen.queryByText(/fixture denied/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
+
+    expect(screen.getByText(/fixture denied/)).toBeTruthy();
   });
 });
 

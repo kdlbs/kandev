@@ -9,6 +9,7 @@ import {
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { launchSession } from "@/lib/services/session-launch-service";
 import { buildRestoreWorkspaceRequest } from "@/lib/services/session-launch-helpers";
+import { readLastAgentErrorIncludingDismissed } from "@/lib/session-last-agent-error";
 import { useSessionRecoveryFeedback } from "./use-session-recovery-feedback";
 import {
   clearArchiveRecovery,
@@ -137,6 +138,17 @@ function applyStatusResponseOutcome(status: SessionStatus, setters: ResumeStateS
     return true;
   }
   return false;
+}
+
+function hasActiveAgentStartAttempt(session: SessionLike): boolean {
+  if (session?.state !== "STARTING" || session.error_message?.trim()) return false;
+  const attemptID = session.metadata?.agent_start_attempt_id;
+  if (typeof attemptID !== "string" || !attemptID.trim()) return false;
+  if (session.session_recovery_blocks?.length) return false;
+  const recovery = session.metadata?.agent_delivery_recovery;
+  if (!recovery || typeof recovery !== "object" || Array.isArray(recovery)) return true;
+  const phase = (recovery as Record<string, unknown>).phase;
+  return phase !== "reconnecting" && phase !== "uncertain";
 }
 
 type LiveSessionLike = (SessionLike & { state?: string }) | null;
@@ -459,6 +471,11 @@ async function processResumeStatus({
   canContinue,
 }: ProcessResumeStatusParams): Promise<boolean> {
   if (applyStatusResponseOutcome(status, setters)) return false;
+  const currentSession = setters.getLiveSession?.(sessionId) ?? session;
+  if (hasPersistedBootstrapFailure(currentSession) || hasActiveAgentStartAttempt(currentSession)) {
+    setters.setResumptionState("idle");
+    return false;
+  }
   applyStatusToState(status, taskId, sessionId, session, setters);
   if (status.is_agent_running && setters.setAgentctlReady) {
     setters.setAgentctlReady(sessionId);
@@ -472,6 +489,12 @@ async function processResumeStatus({
     preventAutoStart,
     canContinue,
   });
+}
+
+function hasPersistedBootstrapFailure(session: SessionLike): boolean {
+  if (session?.state !== "FAILED") return false;
+  const lastError = readLastAgentErrorIncludingDismissed(session.metadata);
+  return lastError?.scope === "session" && lastError.phase === "bootstrap";
 }
 
 // eslint-disable-next-line complexity -- status, restore, archive, and stale-request outcomes share one guarded transition.
@@ -617,8 +640,11 @@ function useSessionResetAndCheck({
   preventAutoStart,
   preventAutoResume,
   taskArchiveState,
-  skipAutomaticRecovery,
+  skipAutomaticRecovery: skipByPolicy,
 }: ResetAndCheckParams): SessionResetAndCheckResult {
+  // An in-flight resume can itself enter STARTING. Suppress duplicate launches
+  // without invalidating that request or its workspace fallback.
+  const skipAutomaticRecovery = skipByPolicy || hasActiveAgentStartAttempt(session);
   const requestKey = getSessionRequestKey(taskId, sessionId, taskArchiveState);
   const [sessionStatusState, setSessionStatus] = useState<{
     requestKey: string;
@@ -648,7 +674,7 @@ function useSessionResetAndCheck({
       generation: requestGenerationRef.current,
     };
     setCommittedRequest(activeRequestRef.current);
-  }, [requestKey, preventAutoResume, skipAutomaticRecovery]);
+  }, [requestKey, preventAutoResume, skipByPolicy]);
 
   // Reset all local state when session or task changes to prevent stale data
   // from a previous session leaking into the new one (e.g. topbar branch).

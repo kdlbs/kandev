@@ -749,6 +749,7 @@ export type OfflineCancellationSupport = "supported" | "unsupported" | "unknown"
 export type RecoveryConnection =
   | "connected"
   | "disconnected"
+  | "preparing"
   | "reconnecting"
   | "catching_up"
   | "stopped"
@@ -777,6 +778,7 @@ export type RecoverySummary = {
   session_id: string;
   generation: number;
   revision: number;
+  launch_attempt_id?: string;
   workspace_lifetime: WorkspaceLifetime;
   output_recovery: OutputRecovery;
   offline_budget_minutes?: number | null;

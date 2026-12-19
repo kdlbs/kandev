@@ -3744,6 +3744,8 @@
   "recoveryOutputUnknown": "État des messages inconnu",
   "recoveryEstimateOutputJournaled": "Les messages manquants peuvent être restaurés",
   "recoveryEstimateOutputLimited": "Des messages peuvent manquer si la connexion est perdue",
+  "recoveryEstimateInfoLabel": "Voir les estimations de récupération",
+  "recoveryEstimateInfoTitle": "Estimations de récupération",
   "recoveryEstimateOutputUnavailable": "Impossible d'enregistrer des messages pour le moment",
   "recoveryConnectionConnected": "Connecté",
   "recoveryConnectionDisconnected": "Déconnecté",

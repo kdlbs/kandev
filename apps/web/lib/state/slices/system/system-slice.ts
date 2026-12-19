@@ -1,4 +1,5 @@
 import type { SliceCreator } from "@/lib/state/slice-creator";
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 import type { SystemSlice, SystemSliceState } from "./types";
 
@@ -42,7 +43,22 @@ export const createSystemSlice: SliceCreator<SystemSlice> = (set: ImmerSet) => (
     }),
   setSystemMetricsSnapshot: (snapshot) =>
     set((draft) => {
+      const current = draft.system.metrics;
+      if (current) {
+        const currentTimestamp = parseStrictRfc3339Timestamp(current.timestamp);
+        const nextTimestamp = parseStrictRfc3339Timestamp(snapshot.timestamp);
+        if (
+          currentTimestamp !== null &&
+          (nextTimestamp === null || nextTimestamp < currentTimestamp)
+        ) {
+          return;
+        }
+      }
       draft.system.metrics = snapshot;
+    }),
+  clearSystemMetricsSnapshot: () =>
+    set((draft) => {
+      draft.system.metrics = null;
     }),
   setSystemStoragePolicy: (policy) =>
     set((draft) => {

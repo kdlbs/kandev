@@ -78,7 +78,7 @@ type PromptSeedRuntime = {
   promptGeneration: number;
 };
 
-type SeededPrompt = {
+export type SeededPrompt = {
   blockId: string;
   submissionId: string;
   messageId: string | undefined;
@@ -86,6 +86,71 @@ type SeededPrompt = {
   submission: JournalRecord;
   originalRuntime: Record<string, unknown> | undefined;
 };
+
+export function findOpenInterruptedPrompt(tmpDir: string, sessionId: string): SeededPrompt | null {
+  const recovery = withDatabase(tmpDir, (db) => ({
+    blocks: db
+      .prepare(
+        `SELECT id, delivery_submission_id, delivery_stream_id, incarnation_id,
+                expected_generation, reason, state
+         FROM session_recovery_blocks
+         WHERE session_id = ? AND state = 'open'
+         ORDER BY created_at DESC`,
+      )
+      .all(sessionId) as Array<{
+      id: string;
+      delivery_submission_id: string;
+      delivery_stream_id: string;
+      incarnation_id: string;
+      expected_generation: number;
+      reason: string;
+      state: string;
+    }>,
+    submissions: db
+      .prepare(
+        `SELECT id, incarnation_id, harness_generation, state, outcome
+         FROM agent_delivery_submissions
+         WHERE session_id = ? ORDER BY created_at DESC LIMIT 8`,
+      )
+      .all(sessionId) as Array<{
+      id: string;
+      incarnation_id: string;
+      harness_generation: number;
+      state: string;
+      outcome: string;
+    }>,
+  }));
+  const block = recovery.blocks.find((item) => item.reason === "unknown_prompt_outcome");
+  if (!block) {
+    throw new Error(
+      `session ${sessionId} has no open unknown_prompt_outcome block: ${JSON.stringify(recovery)}`,
+    );
+  }
+  const submissionId = block.delivery_submission_id;
+  const submission = recovery.submissions.find(
+    (item) => item.id === submissionId && item.state === "interrupted_unknown",
+  );
+  if (!submission) {
+    throw new Error(
+      `open recovery block ${block.id} has no interrupted_unknown submission ${submissionId}: ${JSON.stringify(recovery.submissions)}`,
+    );
+  }
+  const journalPath = findSessionJournal(tmpDir, sessionId);
+  const journalSubmission = journalFixture("read", journalPath, { id: submission.id });
+  if (journalSubmission.state !== "interrupted_unknown") {
+    throw new Error(
+      `journal submission ${submission.id} is ${journalSubmission.state}, expected interrupted_unknown`,
+    );
+  }
+  return {
+    blockId: block.id,
+    submissionId: submission.id,
+    messageId: undefined,
+    journalPath,
+    submission: journalSubmission,
+    originalRuntime: undefined,
+  };
+}
 
 export function journalFixture(
   mode: "seed" | "read",
@@ -478,7 +543,7 @@ function persistUncertainRecoveryMetadata({
 export async function expectJournalRetirement(journalPath: string, submission: JournalRecord) {
   await expect
     .poll(() => journalFixture("read", journalPath, submission))
-    .toMatchObject({ ...submission, retired: true });
+    .toMatchObject({ ...submission, updated_at: expect.any(String), retired: true });
 }
 
 export function readRecovery(tmpDir: string, blockId: string, submissionId: string) {

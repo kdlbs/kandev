@@ -3599,6 +3599,8 @@
   "recoveryOutputUnknown": "Estado das mensagens desconhecido",
   "recoveryEstimateOutputJournaled": "As mensagens em falta podem ser restauradas",
   "recoveryEstimateOutputLimited": "Algumas mensagens podem perder-se se a ligação cair",
+  "recoveryEstimateInfoLabel": "Ver estimativas de recuperação",
+  "recoveryEstimateInfoTitle": "Estimativas de recuperação",
   "recoveryEstimateOutputUnavailable": "Não é possível guardar mensagens neste momento",
   "recoveryConnectionConnected": "Ligado",
   "recoveryConnectionDisconnected": "Desligado",

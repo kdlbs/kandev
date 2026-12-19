@@ -3599,6 +3599,8 @@
   "recoveryOutputUnknown": "메시지 상태를 알 수 없습니다",
   "recoveryEstimateOutputJournaled": "놓친 메시지를 복구할 수 있습니다",
   "recoveryEstimateOutputLimited": "연결이 끊기면 일부 메시지가 사라질 수 있습니다",
+  "recoveryEstimateInfoLabel": "복구 예상 정보 보기",
+  "recoveryEstimateInfoTitle": "복구 예상 정보",
   "recoveryEstimateOutputUnavailable": "지금은 메시지를 저장할 수 없습니다",
   "recoveryConnectionConnected": "연결됨",
   "recoveryConnectionDisconnected": "연결 끊김",

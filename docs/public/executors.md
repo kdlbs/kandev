@@ -308,7 +308,7 @@ It does not silently use a less durable path.
 
 ### Recovery guarantees and status
 
-When you select a remote executor, look below its name to see how long your
+In **New task**, open the info button beside the remote executor to see how long your
 files stay available and whether Kandev can restore missed messages. These
 are separate. The agent can save changes on the remote machine even if some
 messages never reach Kandev.
@@ -329,8 +329,13 @@ errors, and unavailable journals never qualify as confirmed loss. When delivery
 storage is blocked, unsafe sending is disabled and storage details remain
 available.
 
-When everything is back in sync, the task shows **Connected** and **Last
-saved**. This time refers to saved messages. It tells you nothing about when
+While Kandev prepares the environment or starts a new workflow agent, follow
+the progress in chat. If startup fails, check the failed step before retrying.
+
+Open the cloud icon beside the task title to check the connection, recovery
+details, [resource usage](operations.md#resource-metrics) and available machine
+specifications. When everything is back in sync, the panel shows **Connected**
+and **Last saved**. This time refers to saved messages. It tells you nothing about when
 your files were last committed or pushed.
 
 ### Offline budget

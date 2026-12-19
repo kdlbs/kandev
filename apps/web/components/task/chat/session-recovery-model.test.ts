@@ -54,6 +54,21 @@ describe("recovery choices without a restorable workspace", () => {
     expect(choices().map((choice) => choice.kind)).toContain("restore");
   });
 
+  it("omits Resume when preparation failed before an agent launch", () => {
+    const { result } = renderHook(() =>
+      useRecoveryChoices({
+        model: model(),
+        actions: { ...actions, resumeAvailable: false } as SessionRecoveryActions,
+        profileExists: true,
+        onNewSession: vi.fn(),
+        onRelocateRequested: vi.fn(),
+      }),
+    );
+
+    expect(result.current.map((choice) => choice.kind)).not.toContain("resume");
+    expect(result.current.map((choice) => choice.kind)).toContain("fresh_start");
+  });
+
   it("uses the fresh-start label after a fresh-start request fails", () => {
     const { result } = renderHook(() =>
       useRecoveryPresentation(
