@@ -1311,3 +1311,37 @@ emulation (2) pass with fresh captures inspected. No acceptance criterion is
 replaced. Review approval for identity
 `991bc5fd2e2153c90d90ab108ce199b5bd263f78c35d5969593323e94520c1aa` is stale;
 the corrected candidate requires renewed approval.
+
+## Thirty-fourth PR delivery review correction
+
+The independent review of PR #6010 head
+`fcd066a46c050a117495545e273059af6127ed96` found that the vowel, run, script,
+and directory-digit filename classifier changed working report links
+(`revenue`, `overview`, `audit`, `πλάνο`) into math and symbolic intervals
+(`uv/2,avg`, `ab/2,beta`, `avg,uv/2`, `ab1/2,uvwz`) into links. Multiline
+rejected prices were also recorded on the token's opening line rather than
+the closer's line.
+
+Standalone report ownership now ignores bracket labels and endpoint filename
+spelling completely. Report-shaped destinations qualify only when the parsed
+candidate numeric prefix is price-like (at least three integer digits), while
+single- or two-digit coefficient candidates leave valid overlapping intervals
+as math. Rejection evidence is keyed by the rejected closer token's ending
+source line, restoring multiline LF, CRLF, and CR report links while same-line
+and intervening-line controls stay unchanged. The per-parser line-set lookup
+remains constant time with no offset scans. The deprecated attempt-48 ADR
+remains withdrawn and all established renders are preserved.
+
+The focused parser and ReactMarkdown regressions cover the new report
+filenames, symbolic interval endpoints, and multiline rejection cases. A red
+run against the published source reproduced eleven parser failures and two
+ReactMarkdown failures. Attempt 55 passes 544 focused tests across 8 test
+files; all 200 endpoint probe inputs and 303 historical renderer probe inputs
+pass locally; the scaling probe confirms linear line-set adds/lookups and
+correct closer-line traces; the prose-depth oracle and zero-round nested
+TeX-group scan pass; typecheck, full/targeted lint, Prettier, specification
+and public-document checks, desktop Chromium (3), and Pixel 5 browser
+emulation (2) pass with fresh captures inspected. No acceptance criterion is
+replaced. Review approval for identity
+`56fd8458c8d843ddaee492d67bbba22c50b774c2c7e520f273dc0009e0ca876a` is stale;
+the corrected candidate requires renewed approval.

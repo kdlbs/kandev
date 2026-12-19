@@ -358,3 +358,56 @@ describe("label-independent report filenames and formula prose boundaries", () =
     }
   });
 });
+
+describe("resource filename independence and multiline rejected prices", () => {
+  it("keeps report filenames as links and symbolic intervals as math", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200, or $300 [pricing](qa/7,revenue]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,overview]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,audit]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,πλάνο]$).",
+          "Cost: ($100 and $200, and $2 [f](uv/2,avg]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,beta]$).",
+          "Cost: ($100 and $200, and $2 [f](avg,uv/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab1/2,uvwz]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(8);
+    for (const [index, href] of [
+      [0, "qa/7,revenue%5D$"],
+      [1, "qa/7,overview%5D$"],
+      [2, "qa/7,audit%5D$"],
+      [3, "qa/7,%CF%80%CE%BB%CE%AC%CE%BD%CE%BF%5D$"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, annotation] of [
+      [4, "2 [f](uv/2,avg]"],
+      [5, "2 [f](ab/2,beta]"],
+      [6, "2 [f](avg,uv/2]"],
+      [7, "2 [f](ab1/2,uvwz]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+  });
+
+  it("keeps a report link after multiline rejected prices", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={"Compare ($100 and\n$200. Report:\n$300 [pricing](qa/7,report]$)."}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const paragraph = view.container.querySelector("p");
+    expect(paragraph?.querySelector("a")?.getAttribute("href")).toBe(unversionedReportHref);
+    expect(paragraph?.querySelectorAll(".katex")).toHaveLength(0);
+  });
+});

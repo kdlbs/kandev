@@ -95,6 +95,8 @@ type RetryTokenizer = {
   proseParenthesisDepth: number;
   mathTextConstruct: MarkdownTextConstruct;
   explicitMathOpener: boolean;
+  openingIntegerDigits: number;
+  openingAmountScanning: boolean;
   openingRunLength: number;
   closingRunLength: number;
 };
@@ -252,21 +254,30 @@ function startBracketGroup(
   };
 }
 
+function advanceOpeningAmount(retry: RetryTokenizer, code: number): RetryTokenizer {
+  if (!retry.openingAmountScanning) return retry;
+  if (isAsciiDigit(code)) {
+    return { ...retry, openingIntegerDigits: retry.openingIntegerDigits + 1 };
+  }
+  return { ...retry, openingAmountScanning: false };
+}
+
 function advanceRetryPosition(retry: RetryTokenizer, code: number): RetryTokenizer {
-  const recentCharacters = `${retry.recentCharacters}${tokenizerCodeCharacter(code) ?? ""}`.slice(
+  const current = advanceOpeningAmount(retry, code);
+  const recentCharacters = `${current.recentCharacters}${tokenizerCodeCharacter(code) ?? ""}`.slice(
     -5,
   );
-  if (retry.bracketDepth > 0) {
-    return advanceBracketGroup(retry, code, recentCharacters);
+  if (current.bracketDepth > 0) {
+    return advanceBracketGroup(current, code, recentCharacters);
   }
 
-  if (retry.followingParenDepth > 0) {
-    return advanceFollowingParenthesis(retry, code, recentCharacters);
+  if (current.followingParenDepth > 0) {
+    return advanceFollowingParenthesis(current, code, recentCharacters);
   }
 
-  if (retry.afterNumericBracketGroup && code === 40) {
+  if (current.afterNumericBracketGroup && code === 40) {
     return {
-      ...retry,
+      ...current,
       followingParenDepth: 1,
       afterNumericBracketGroup: false,
       escapeNext: false,
@@ -274,9 +285,9 @@ function advanceRetryPosition(retry: RetryTokenizer, code: number): RetryTokeniz
     };
   }
 
-  if (retry.afterNumericBracketGroup && code === 91) {
+  if (current.afterNumericBracketGroup && code === 91) {
     return {
-      ...retry,
+      ...current,
       bracketDepth: 1,
       afterNumericBracketGroup: false,
       recentCharacters,
@@ -284,17 +295,17 @@ function advanceRetryPosition(retry: RetryTokenizer, code: number): RetryTokeniz
     };
   }
 
-  const startsNumericBracket = isNumericBracketOpener(retry.numericBracketPrefix, code);
-  const startsSizedTexBracket = code === 91 && retry.recentCharacters.endsWith("\\left");
+  const startsNumericBracket = isNumericBracketOpener(current.numericBracketPrefix, code);
+  const startsSizedTexBracket = code === 91 && current.recentCharacters.endsWith("\\left");
   if (startsNumericBracket || startsSizedTexBracket) {
-    return startBracketGroup(retry, recentCharacters, startsNumericBracket);
+    return startBracketGroup(current, recentCharacters, startsNumericBracket);
   }
 
   return {
-    ...retry,
+    ...current,
     afterNumericBracketGroup: false,
     recentCharacters,
-    numericBracketPrefix: advanceNumericBracketPrefix(retry.numericBracketPrefix, code),
+    numericBracketPrefix: advanceNumericBracketPrefix(current.numericBracketPrefix, code),
     numericBracketLabel: undefined,
   };
 }
@@ -463,6 +474,7 @@ function continueGuardedMath(
         proseDepth: retry.proseParenthesisDepth,
         mathTextConstruct: retry.mathTextConstruct,
         explicitMathOpener: retry.explicitMathOpener,
+        candidatePriceLike: retry.openingIntegerDigits >= 3,
       },
       (endOffset, destinationEndOffset, _hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
@@ -582,7 +594,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
               state: rejectedClosers,
               events: this.events,
               closeOffset: token.end.offset - 1,
-              line: token.start.line,
+              line: token.end.line,
               followsRejectedCloser,
               isCurrency,
             });
@@ -608,6 +620,8 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       nok,
       openingOffset,
       explicitMathOpener: (nestedRejectedCloser || freshLineGuarded) && proseParenthesisDepth > 0,
+      openingIntegerDigits: 0,
+      openingAmountScanning: true,
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,

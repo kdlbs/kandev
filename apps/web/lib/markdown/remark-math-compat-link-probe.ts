@@ -3,7 +3,6 @@ import {
   codePointCharacter,
   findIntervalSeparator,
   hasLeadingPathSyntax,
-  hasStandaloneReportFilename,
   hasTeXCommand,
   hasValidBracesAndCommas,
   isHighSurrogate,
@@ -342,20 +341,21 @@ function hasReportPathShape(left: string, right: string): boolean {
   return hasReportPathEndpoints(left, right) || hasReportPathEndpoints(right, left);
 }
 
-function hasStandaloneReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
-  return (
-    hasReportPathEndpoints(slashEndpoint, otherEndpoint) &&
-    hasStandaloneReportFilename(slashEndpoint, otherEndpoint)
-  );
+function hasStandaloneReportEndpoint(
+  slashEndpoint: string,
+  otherEndpoint: string,
+  candidatePriceLike: boolean,
+): boolean {
+  return candidatePriceLike && hasReportPathEndpoints(slashEndpoint, otherEndpoint);
 }
 
-function hasClearPathShape(left: string, right: string): boolean {
+function hasClearPathShape(left: string, right: string, candidatePriceLike: boolean): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasStandaloneReportEndpoint(left, right) ||
-    hasStandaloneReportEndpoint(right, left)
+    hasStandaloneReportEndpoint(left, right, candidatePriceLike) ||
+    hasStandaloneReportEndpoint(right, left, candidatePriceLike)
   );
 }
 
@@ -408,12 +408,13 @@ function isTeXFactorDestination(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
+  candidatePriceLike: boolean,
 ): boolean {
   if (hasTitle || hasLinkContext) return false;
   const endpoints = intervalEndpoints(source);
   if (!endpoints) return false;
   const { left, right } = endpoints;
-  if (hasClearPathShape(left, right)) return false;
+  if (hasClearPathShape(left, right, candidatePriceLike)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
   if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
   return true;
@@ -424,10 +425,11 @@ function isTeXFactorResource(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
+  candidatePriceLike: boolean,
 ): boolean {
   return (
     source !== undefined &&
-    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener)
+    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener, candidatePriceLike)
   );
 }
 
@@ -507,11 +509,17 @@ type NumericBracketProbeOptions = {
   proseDepth: number;
   mathTextConstruct: MarkdownTextConstruct | undefined;
   explicitMathOpener: boolean;
+  candidatePriceLike: boolean;
 };
 
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
-  { proseDepth, mathTextConstruct, explicitMathOpener }: NumericBracketProbeOptions,
+  {
+    proseDepth,
+    mathTextConstruct,
+    explicitMathOpener,
+    candidatePriceLike,
+  }: NumericBracketProbeOptions,
   setLinkEnd: (
     endOffset: number,
     destinationEndOffset: number | undefined,
@@ -543,6 +551,7 @@ export function numericBracketLinkProbe(
             hasTitle,
             hasLinkContext,
             explicitMathOpener,
+            candidatePriceLike,
           );
           setLinkEnd(endOffset, destinationEndOffset, hasLinkContext, destinationIsTeXFactor);
           return ok(nextCode);
