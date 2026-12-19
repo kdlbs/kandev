@@ -1,5 +1,8 @@
 import { parenthesizedLinkBoundaryCases } from "./remark-math-compat-currency-prose-link-cases";
 import { currencyContextCases } from "./remark-math-compat-currency-context-cases";
+import { currencyClauseCases } from "./remark-math-compat-currency-clause-cases";
+import { currencyReportCases } from "./remark-math-compat-currency-report-cases";
+import { currencyConnectorCases } from "./remark-math-compat-currency-connector-cases";
 import { currencyReviewCases } from "./remark-math-compat-currency-review-cases";
 
 export const formattedCurrencyStrongSource = ["**$123.45**", "**$67/day**"];
@@ -554,4 +557,7 @@ export const currencyBoundaryCases: CurrencyBoundaryCase[] = [
   },
   ...currencyReviewCases,
   ...currencyContextCases,
+  ...currencyClauseCases,
+  ...currencyReportCases,
+  ...currencyConnectorCases,
 ];
