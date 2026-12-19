@@ -173,6 +173,7 @@ bash scripts/lint-go-changed apps/backend/internal/analytics/stats_range.go apps
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
+git status --short -- docs/plans/stats-github-range
 ```
 
 ## Files likely touched
@@ -860,6 +861,176 @@ The first phone review identified clipping. The follow-up checks cover the heade
       "~/.cache/kdev-control/runs/stats-971b53bd-pr/phone-empty.png": "3bc9549ff39f55cc575b5056c14cb6b41bfcd8b35b3327e2d263c11074062d9a",
       "~/.cache/kdev-control/runs/stats-971b53bd-pr/phone-error.png": "29fc3974a83d7d2ce8a97c74caa41232b0d8e33580f5cd69add1aba3ab6bacc1",
       "~/.cache/kdev-control/runs/stats-971b53bd-pr/phone-recovered.png": "b3b3cbefbd651acb260d205ff254defd906c68e9472c640bb5dc0aa578c0b0fc"
+    }
+  },
+  {
+    "id": "github-window",
+    "attempt": 5,
+    "revision": "701cfba34adf83f2b16c3e3ecd260d5bc67f3e53",
+    "digest": "e349cf6880b03f62345ddb554d5057ab9f3766c3089142802cfebe79bf89ff38",
+    "observed": "SQLite HTTP tests passed for rolling cutoffs, daily totals, malformed dates and workspace isolation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/go.txt",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/lintgo.txt"
+    ],
+    "verdict": "pass",
+    "resolution": "Repeat validation after adding the scoped Git status check to the work order.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/go.txt": "f5edee0df96ff585999ecd44f6d3042f441aa5a133a915bb06f1794b2b79e307",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/lintgo.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "github-selection",
+    "attempt": 5,
+    "revision": "701cfba34adf83f2b16c3e3ecd260d5bc67f3e53",
+    "digest": "e349cf6880b03f62345ddb554d5057ab9f3766c3089142802cfebe79bf89ff38",
+    "observed": "Six web tests passed, including disabled Copy Stats during recovery, obsolete responses and Settings.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/web.txt",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/types.txt",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/lintweb.txt"
+    ],
+    "verdict": "pass",
+    "resolution": "Repeat validation after adding the scoped Git status check to the work order.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/web.txt": "9a402f1326d7fd543f965085b284eb314a83e81fdad1a5f4b8473d4dba0885ab",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/types.txt": "8dbb11659bbb0ca28a226953108bb8b599d1b05c6efe8bf716056819406c2f33",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/lintweb.txt": "382f3e6cee770e8dd99f2681ec7a89dacc2933d5ae61b6d84ccba915cfa457a2"
+    }
+  },
+  {
+    "id": "github-range-journey",
+    "attempt": 9,
+    "revision": "701cfba34adf83f2b16c3e3ecd260d5bc67f3e53",
+    "digest": "e349cf6880b03f62345ddb554d5057ab9f3766c3089142802cfebe79bf89ff38",
+    "observed": "The range and navigation journeys passed on desktop and phone after integration. The full range and Copy Stats fit through the sidebar transition. The adjacent mobile usage history suite passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop.txt",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone.txt"
+    ],
+    "verdict": "pass",
+    "resolution": "Repeat validation after adding the scoped Git status check to the work order.",
+    "proof_kind": "simulated",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/month": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-month.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. Default selection needs no extra input.",
+        "visual_verdict": "pass",
+        "visual": "Last Month is selected and the first card shows two records. All six cards align in three columns above the daily bars."
+      },
+      "desktop/week": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-week.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. One selection narrows results and reload preserves the choice.",
+        "visual_verdict": "pass",
+        "visual": "Last Week is selected with one record. All six cards align in three columns above the daily bars."
+      },
+      "desktop/all": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-all.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. All Time is fully visible before the tap or click.",
+        "visual_verdict": "pass",
+        "visual": "The final segment is selected and three records appear. All six cards align in three columns above the daily bars."
+      },
+      "desktop/loading": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-loading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. The previous totals disappear during the request.",
+        "visual_verdict": "pass",
+        "visual": "The centered spinner has clear space below GitHub."
+      },
+      "desktop/empty": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. No obsolete chart remains after an empty response.",
+        "visual_verdict": "pass",
+        "visual": "Zero counts fit the grid. The existing duration formatter shows < 1h."
+      },
+      "desktop/error": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. A failed read leaves the range control available.",
+        "visual_verdict": "pass",
+        "visual": "The existing fallback appears between GitHub and Workload."
+      },
+      "desktop/recovered": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The controls stay in the top bar. Selecting Last Month restores the panel without a separate retry.",
+        "visual_verdict": "pass",
+        "visual": "Two records replace the fallback. All six cards align in three columns above the daily bars."
+      },
+      "phone/month": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-month.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. Default selection needs no extra input.",
+        "visual_verdict": "pass",
+        "visual": "Last Month is selected and the first card shows two records. The title row and all date labels fit. The two-column grid fits above the chart, which is further down the page."
+      },
+      "phone/week": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-week.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. One selection narrows results and reload preserves the choice.",
+        "visual_verdict": "pass",
+        "visual": "Last Week is selected with one record. The title row and all date labels fit. The two-column grid fits above the chart, which is further down the page."
+      },
+      "phone/all": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-all.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. All Time is fully visible before the tap or click.",
+        "visual_verdict": "pass",
+        "visual": "The final segment is selected and three records appear. The title row and all date labels fit. The two-column grid fits above the chart, which is further down the page."
+      },
+      "phone/loading": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-loading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. The previous totals disappear during the request.",
+        "visual_verdict": "pass",
+        "visual": "The centered spinner has clear space below GitHub. The title row and all date labels fit."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. No obsolete chart remains after an empty response.",
+        "visual_verdict": "pass",
+        "visual": "Zero counts fit the grid. The existing duration formatter shows < 1h. The title row and all date labels fit."
+      },
+      "phone/error": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. A failed read leaves the range control available.",
+        "visual_verdict": "pass",
+        "visual": "The existing fallback appears between GitHub and Workload. The title row and all date labels fit."
+      },
+      "phone/recovered": {
+        "capture": "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The date options remain together below the tabs. Selecting Last Month restores the panel without a separate retry.",
+        "visual_verdict": "pass",
+        "visual": "Two records replace the fallback. The title row and all date labels fit. The two-column grid fits above the chart, which is further down the page."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop.txt": "e06e9b6104035bac659de5651faccaede47e81ea3bf773810447b07e6d34dd63",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone.txt": "5f9ba3ddb988048a38ff3f7b7448a365d3f6e50e4cb2bc7a563dd0e3a3e3647c",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-month.png": "3575d97cb846a7eabeee86a2bae3bec93c0aeed09a2c979daa9f40934ba09e16",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-week.png": "b88c5607403020e902bff53f3cea9518a8d34c824cf73e0f32f862909bdc11a8",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-all.png": "bf37c59f090de5c75f052b1a8ac94b2323c3cdb7628b9d22409ee24d4a1a0965",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-loading.png": "3d5037b908eaf00cfa3b1f429aeb7d5d4754aca8da6b0458f11ad9655f81d0da",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-empty.png": "e73d398e2ac433070300c4fec92c95434e5e6415969f57232b4e90c0d09ed18e",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-error.png": "46f4691811503dae7a121fb6e47ecfdf0eaa96418652212ea67154299ded5446",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/desktop-recovered.png": "78a8ee74ff8ca7d3f9c5e0296e7392d0687a1a716c3736cb5aac5c1d4c847bff",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-month.png": "c5ba1cb497cfcb7fe73d3530e1174bc614281201bb0d51ba76ef64019494f530",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-week.png": "af5a71a403fd6f45683acd9e9ac86df348108c04bfe3ed053d6c09d00260fb38",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-all.png": "2fcc5178bff7f2d754f2d44913cf8f5545e97f688469527c3f08579f479c3942",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-loading.png": "4e5bdadccb17851abd116dbdda66bbec406758dff10fae5699799e1516bc2aec",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-empty.png": "733f995ba04a29a1b4d404078a41c89bb8c82bb3e7ec3579749e0bc37dc5c688",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-error.png": "d17b86f146aa69feb8fd036e5ad23de2088fce5ec2493c140b7af61b5076854f",
+      "~/.cache/kdev-control/runs/stats-971b53bd-pr/renew/phone-recovered.png": "b3b3cbefbd651acb260d205ff254defd906c68e9472c640bb5dc0aa578c0b0fc"
     }
   }
 ]
