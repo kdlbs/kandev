@@ -1102,3 +1102,35 @@ public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
 Review approval for identity
 `5ee8365be637d10f6933fdf2531a3ca302ec881d49060c3abc27ba15bb6688af` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-eighth PR delivery review correction
+
+The independent review of PR #6010 head
+`22bbcd1080395abcfc921d54107541705385c908` found that the prose-continuation
+probe recognized only ASCII letters and whitespace, so report links followed by
+Greek, Japanese, accented-Latin, or Cyrillic continuation prose or by default,
+non-breaking, narrow non-breaking, or ideographic spacing were consumed as
+math. The review also found no recorded user or product approval for the
+attempt-48 precedence ADR's changes to two previously working outputs.
+
+No separate approval record exists for that trade-off. The precedence ADR is
+deprecated, and the implementation now preserves both prior outputs:
+trailing-prose formula intervals without report path shape remain math, and
+versioned report links remain anchors at sentence end. The continuation probe
+recognizes Unicode prose letters (`\p{L}`) and Unicode whitespace (`\s`) with
+tokenizer-safe code-point guards, and is scoped to report-shaped destinations.
+Versioned-directory, punctuated-filename, and CJK report path structure
+preserves prior sentence-end link outputs. The incremental prose-depth cache
+and zero-round linear TeX-group scan are unchanged.
+
+Parser and ReactMarkdown regressions cover Greek, Japanese, accented-Latin, and
+Cyrillic continuation prose; non-breaking, narrow non-breaking, and ideographic
+spacing; Greek filenames; trailing-prose formula intervals; sentence-end
+versioned report links; and all prior cases. Attempt 49 passes 477 focused
+tests across 7 test files; all 303 historical and 12 latest independent
+reviewer probe inputs pass locally; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. No acceptance
+criterion is replaced. Review approval for identity
+`021f7992385c98778dcf11f8ce1fe1303f500270dd9b9e027b66d2cab94e9a84` is stale;
+the corrected candidate requires renewed approval.

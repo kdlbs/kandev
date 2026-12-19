@@ -1,8 +1,14 @@
 # ADR-2026-12-19-markdown-math-resource-prose-precedence: Use prose continuation to resolve overlapping Markdown resources and TeX intervals
 
-**Status:** accepted
+**Status:** deprecated
 **Date:** 2026-12-19
 **Area:** frontend
+
+> **Withdrawn:** No separate user or product approval authorized this ADR's
+> changes to two existing outputs (trailing-prose formula becoming a link and
+> a sentence-end versioned report link becoming math). The implementation now
+> preserves both outputs and scopes Unicode prose continuation to report path
+> shapes, as described in the Markdown math system design and plan attempt 49.
 
 ## Context
 

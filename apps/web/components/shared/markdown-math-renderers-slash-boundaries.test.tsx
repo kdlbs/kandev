@@ -529,3 +529,42 @@ describe("currency non-consecutive products and abbreviated report filenames", (
     }
   });
 });
+
+describe("currency Unicode continuation and baseline precedence", () => {
+  it("keeps localized continuations as links and trailing-prose formulas as math", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) για λεπτομέρειες. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)詳細はこちら。 Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)\u00a0for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) élément. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) подробности. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)\u202ffor details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)\u3000for details. Later $x^2$.",
+          "Cost: ($100 and $200, and $2 [f](0,x/2]$) is expected.",
+          "Cost: ($100 and $200, and $2 [f](0,ab/2]$) is expected.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(10);
+    for (let index = 0; index < 7; index++) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe("qa1/12,report%5D$");
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+    }
+    for (const [index, annotation] of [
+      [7, "2 [f](0,x/2]"],
+      [8, "2 [f](0,ab/2]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    expect(paragraphs[9].querySelector("a")?.getAttribute("href")).toBe("qa1/12,report%5D$");
+    expect(paragraphs[9].querySelectorAll(".katex")).toHaveLength(0);
+  });
+});

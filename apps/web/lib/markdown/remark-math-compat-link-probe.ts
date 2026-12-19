@@ -367,12 +367,79 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
+function intervalEndpoints(source: string): { left: string; right: string } | undefined {
+  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
+  if (!destination.endsWith("]")) return undefined;
+  const body = destination.slice(0, -1);
+  if (hasLeadingPathSyntax(body)) return undefined;
+  const separator = findIntervalSeparator(body);
+  if (separator <= 0 || separator >= body.length - 1) return undefined;
+  return { left: body.slice(0, separator), right: body.slice(separator + 1) };
+}
+
+function reportPathSlashEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
+  if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
+  const segments = stripTeXGroups(slashEndpoint).split("/");
+  const hasDirectory = segments.some((segment) =>
+    /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment),
+  );
+  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
+  const other = stripTeXGroups(otherEndpoint.trim());
+  return hasDirectory && hasNumericId && /\p{L}/u.test(other) && !/^\p{L}$/u.test(other);
+}
+
+function hasReportPathShape(left: string, right: string): boolean {
+  return reportPathSlashEndpoint(left, right) || reportPathSlashEndpoint(right, left);
+}
+
+function hasVersionedReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
+  if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
+  const segments = stripTeXGroups(slashEndpoint).split("/");
+  const directory = segments.find((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment));
+  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
+  const other = stripTeXGroups(otherEndpoint.trim());
+  if (!directory || !hasNumericId || !/\p{L}/u.test(other) || /^\p{L}$/u.test(other)) return false;
+  return (
+    /\d/u.test(directory) ||
+    /[-_]/u.test(other) ||
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(other)
+  );
+}
+
 function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right)))
+    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
+    hasVersionedReportEndpoint(left, right) ||
+    hasVersionedReportEndpoint(right, left)
   );
+}
+
+function hasReportPathDestination(source: string): boolean {
+  const endpoints = intervalEndpoints(source);
+  return endpoints !== undefined && hasReportPathShape(endpoints.left, endpoints.right);
+}
+
+function codePointCharacter(code: number): string | undefined {
+  if (code < 0 || code > 0x10ffff) return undefined;
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return undefined;
+  }
+}
+
+function isProbeWhitespace(code: number): boolean {
+  if (code < 0) return true;
+  const character = codePointCharacter(code);
+  return character !== undefined && /\s/u.test(character);
+}
+
+function isProbeProseLetter(code: number): boolean {
+  if (code < 32) return false;
+  const character = codePointCharacter(code);
+  return character !== undefined && /\p{L}/u.test(character);
 }
 
 function proseContinuationProbe(): MarkdownTextConstruct {
@@ -391,8 +458,8 @@ function proseContinuationProbe(): MarkdownTextConstruct {
       };
       function scan(code: TokenizerCode): TokenizerState | undefined {
         if (code === null) return failure(code);
-        if (code < 0 || code === 32 || (code >= 9 && code <= 13)) return consume(code);
-        if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) return success(code);
+        if (isProbeWhitespace(code)) return consume(code);
+        if (isProbeProseLetter(code)) return success(code);
         return failure(code);
       }
       return scan;
@@ -407,14 +474,9 @@ function isTeXFactorDestination(
   explicitMathOpener: boolean,
 ): boolean {
   if (hasTitle || hasLinkContext) return false;
-  const destination = source.endsWith("$") ? source.slice(0, -1) : source;
-  if (!destination.endsWith("]")) return false;
-  const body = destination.slice(0, -1);
-  if (hasLeadingPathSyntax(body)) return false;
-  const separator = findIntervalSeparator(body);
-  if (separator <= 0 || separator >= body.length - 1) return false;
-  const left = body.slice(0, separator);
-  const right = body.slice(separator + 1);
+  const endpoints = intervalEndpoints(source);
+  if (!endpoints) return false;
+  const { left, right } = endpoints;
   if (hasClearPathShape(left, right)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
   if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
@@ -533,6 +595,8 @@ export function numericBracketLinkProbe(
         const { destination, hasTitle } = resourceProbeInfo(this.events);
         const destinationEndOffset = destination?.end.offset;
         const destinationSource = destination ? this.sliceSerialize(destination) : undefined;
+        const reportPathDestination =
+          destinationSource !== undefined && hasReportPathDestination(destinationSource);
         const finish = (nextCode: TokenizerCode, hasLinkContext: boolean) => {
           const destinationIsTeXFactor = isTeXFactorResource(
             destinationSource,
@@ -552,7 +616,7 @@ export function numericBracketLinkProbe(
           (nextCode) =>
             probeEffects.check(
               [continuationProbe],
-              (continuationCode) => finish(continuationCode, true),
+              (continuationCode) => finish(continuationCode, reportPathDestination),
               (continuationCode) => finish(continuationCode, false),
             )(nextCode),
         )(code);

@@ -6,6 +6,8 @@ const greekDirDestination = "λογ/12,report]$";
 const greekDirLink = `[pricing](${greekDirDestination})`;
 const plainIdReportDestination = "qa/7,report]$";
 const plainIdReportLink = `[pricing](${plainIdReportDestination})`;
+const localizedContinuationDestination = "qa1/12,report]$";
+const localizedContinuationLink = `[pricing](${localizedContinuationDestination})`;
 const qtrDestination = "qa1/12,qtr]$";
 const qtrLink = `[pricing](${qtrDestination})`;
 const cfgDestination = "qa1/12,cfg]$";
@@ -271,5 +273,97 @@ export const currencyReportCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [qtrLink],
     linkUrls: [qtrDestination],
+  },
+  {
+    name: "a Greek prose continuation after a report link",
+    source:
+      "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) για λεπτομέρειες. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "a Japanese prose continuation after a report link",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)詳細はこちら。 Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "a non-breaking space prose continuation after a report link",
+    source:
+      "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)\u00a0for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "an accented Latin prose continuation after a report link",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) élément. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "a Cyrillic prose continuation after a report link",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$) подробности. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "a narrow non-breaking space prose continuation after a report link",
+    source:
+      "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)\u202ffor details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "an ideographic space prose continuation after a report link",
+    source:
+      "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$)\u3000for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
+  },
+  {
+    name: "a formula followed by trailing prose keeps its interval",
+    source: "Cost: ($100 and $200, and $2 [f](0,x/2]$) is expected.",
+    formulas: ["$2 [f](0,x/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a numeric-endpoint formula followed by trailing prose keeps its interval",
+    source: "Cost: ($100 and $200, and $2 [f](0,ab/2]$) is expected.",
+    formulas: ["$2 [f](0,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a report link at sentence end keeps its anchor",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,report]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [localizedContinuationLink],
+    linkUrls: [localizedContinuationDestination],
   },
 ];
