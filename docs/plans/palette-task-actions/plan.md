@@ -195,6 +195,12 @@ The shortcut test also checks the scope marker on both focused fields. The opene
 The panel restores the saved scroll position after the list applies its filter. Archive, Move, Change workflow and the flag editor receive the original focus target. Browser tests cover a filtered branch and archive cancellation.
 The guide identifies the default shortcuts. Phone tests check the full touch target height without rounding.
 
+### CI verification
+
+Two browser tests on the updated base missed short-lived agent states. The base now keeps the mock notification tool active until the test releases it.
+For workflow promotion, the browser releases mock initialization after the reload and startup checks. The success case no longer depends on a 20-second delay.
+These changes affect the test setup only. The product requirements and the state assertions stay the same.
+
 ## Risks
 
 - The most serious error is applying Delete to the open task when the user chose another result. Check both records and the route after confirmation.
