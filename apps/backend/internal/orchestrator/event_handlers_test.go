@@ -3185,8 +3185,9 @@ func TestHandleAgentStartFailed(t *testing.T) {
 			t.Error("expected handled=false so default FAILED transition runs")
 		}
 		v, ok := svc.suppressToast.Load("s1")
-		if !ok || v.(bool) != true {
-			t.Errorf("expected suppressToast[s1]=true, got ok=%v val=%v", ok, v)
+		want := sessionFailureToastSuppression{attemptID: "exec-1", agentExecutionID: "exec-1"}
+		if !ok || v != want {
+			t.Errorf("expected attempt-scoped toast suppression, got ok=%v val=%v", ok, v)
 		}
 	})
 

@@ -2416,8 +2416,8 @@ func (s *Service) publishTaskSessionStateChanged(
 	if len(session.Metadata) > 0 {
 		eventData["session_metadata"] = session.Metadata
 	}
-	if suppressed, ok := s.suppressToast.LoadAndDelete(sessionID); ok && suppressed.(bool) {
-		eventData["suppress_toast"] = true
+	if nextState == models.TaskSessionStateFailed {
+		s.applySessionFailureToastSuppression(eventData, sessionID, session.Metadata)
 	}
 	if session.TaskEnvironmentID != "" {
 		eventData["task_environment_id"] = session.TaskEnvironmentID
@@ -2432,6 +2432,46 @@ func (s *Service) publishTaskSessionStateChanged(
 	}
 	_ = s.eventBus.Publish(ctx, events.TaskSessionStateChanged, bus.NewEvent(events.TaskSessionStateChanged, "task-session", eventData))
 	s.publishRecoverySummary(ctx, sessionID)
+}
+
+func (s *Service) applySessionFailureToastSuppression(
+	eventData map[string]any,
+	sessionID string,
+	metadata map[string]any,
+) {
+	failure, ok := models.LoadLastAgentError(metadata)
+	if !ok {
+		return
+	}
+	executionID := failure.AgentExecutionID
+	if executionID == "" {
+		executionID = failure.ExecutionID
+	}
+	current, found := s.suppressToast.Load(sessionID)
+	if !found {
+		return
+	}
+	suppression, typed := current.(sessionFailureToastSuppression)
+	if !typed || suppression.attemptID != failure.AttemptID || suppression.agentExecutionID != executionID {
+		return
+	}
+	if s.suppressToast.CompareAndDelete(sessionID, suppression) {
+		eventData["suppress_toast"] = true
+	}
+}
+
+func (s *Service) clearSessionFailureToastSuppression(sessionID, attemptID string) {
+	if sessionID == "" || attemptID == "" {
+		return
+	}
+	current, found := s.suppressToast.Load(sessionID)
+	if !found {
+		return
+	}
+	suppression, ok := current.(sessionFailureToastSuppression)
+	if ok && suppression.attemptID == attemptID {
+		s.suppressToast.CompareAndDelete(sessionID, suppression)
+	}
 }
 
 // maybePromotePrimary promotes the next best active session to primary when the

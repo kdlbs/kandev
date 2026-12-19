@@ -5171,8 +5171,14 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 			s.logger.Info("suppressing toast for resume bootstrap failure",
 				zap.String("task_id", taskID),
 				zap.String("session_id", sessionID),
+				zap.String("attempt_id", failureData.AttemptID),
+				zap.String("agent_execution_id", agentExecutionID),
 				zap.Error(err))
-			s.suppressToast.Store(sessionID, true)
+			if sessionID != "" && failureData.AttemptID != "" && agentExecutionID != "" {
+				s.suppressToast.Store(sessionID, sessionFailureToastSuppression{
+					attemptID: failureData.AttemptID, agentExecutionID: agentExecutionID,
+				})
+			}
 		}
 		return false
 	}

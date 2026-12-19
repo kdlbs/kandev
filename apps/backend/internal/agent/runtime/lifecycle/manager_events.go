@@ -1541,6 +1541,14 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
 }
 
+func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {
+	if execution == nil || m.executionStore == nil {
+		return false
+	}
+	current, exists := m.executionStore.Get(execution.ID)
+	return exists && current == execution
+}
+
 // handleStreamDisconnect handles unexpected updates stream disconnections.
 // It proactively updates execution status and publishes an error event so the
 // orchestrator can transition the session state without waiting for a future prompt.
@@ -1559,6 +1567,15 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	attemptID string,
 	startupGeneration *uint64,
 ) {
+	if execution == nil {
+		m.logger.Debug("ignoring stream disconnect without an execution")
+		return
+	}
+	if !m.streamDisconnectExecutionIsCurrent(execution) {
+		m.logger.Debug("ignoring stream disconnect from a removed execution",
+			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+		return
+	}
 	if !m.runtimeExecutionCurrent(execution) && !errors.Is(err, agentctl.ErrRuntimeLeaseRetired) {
 		m.logger.Debug("ignoring stream disconnect from a retired local runtime generation",
 			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID),
@@ -1636,6 +1653,11 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 		})
 		if statusErr != nil {
 			execution.promptLifecycleMu.Unlock()
+			if errors.Is(statusErr, ErrExecutionNotFound) {
+				m.logger.Debug("ignoring stream disconnect after execution removal",
+					zap.String("execution_id", execution.ID))
+				return
+			}
 			m.logger.Warn("failed to persist stream disconnect failed status",
 				zap.String("execution_id", execution.ID),
 				zap.Error(statusErr))
@@ -1696,10 +1718,15 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	m.flushMessageBuffer(execution, execution.promptGenerationSnapshot(), attemptID)
 	m.flushAssistantHistory(execution)
 
-	if err := m.UpdateStatus(execution.ID, v1.AgentStatusFailed); err != nil {
+	if statusErr := m.UpdateStatus(execution.ID, v1.AgentStatusFailed); statusErr != nil {
+		if errors.Is(statusErr, ErrExecutionNotFound) {
+			m.logger.Debug("ignoring stream disconnect after execution removal",
+				zap.String("execution_id", execution.ID))
+			return
+		}
 		m.logger.Warn("failed to persist stream disconnect failed status",
 			zap.String("execution_id", execution.ID),
-			zap.Error(err))
+			zap.Error(statusErr))
 	}
 
 	m.publishStreamDisconnectErrorWithAttempt(execution, err, attemptID)
@@ -1711,6 +1738,15 @@ func (m *Manager) handleStreamDisconnectWithStartupGeneration(
 	promptGeneration uint64,
 	startupGeneration uint64,
 ) {
+	if execution == nil {
+		m.logger.Debug("ignoring stream disconnect without an execution")
+		return
+	}
+	if !m.streamDisconnectExecutionIsCurrent(execution) {
+		m.logger.Debug("ignoring stream disconnect from a removed execution",
+			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+		return
+	}
 	if !m.runtimeExecutionCurrent(execution) && !errors.Is(err, agentctl.ErrRuntimeLeaseRetired) {
 		m.logger.Debug("ignoring stream disconnect from a retired local runtime generation",
 			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID),

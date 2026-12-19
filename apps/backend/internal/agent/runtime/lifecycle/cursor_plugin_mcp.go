@@ -338,7 +338,7 @@ func (m *Manager) verifyCursorProjectMCPImport(
 	}
 	started := time.Now().UTC()
 	index := appendCursorMCPProgress(progress, target.serverID, PrepareStepKindAgentMCPVerification, PrepareStepRunning, "", &started, nil)
-	readiness := adapter.Verify(ctx, execution.WorkspacePath, execution.RuntimeEnvironment(), target.serverID)
+	readiness := m.beginCursorNativeMCPDiscovery(ctx, execution, progress, target, adapter).wait(ctx)
 	ended := time.Now().UTC()
 	failure := cursorMCPPreparationFence(ctx, m, execution, workspaceKey, generation, target, home, sourceRepository, sourceAvailable)
 	if failure != "" {

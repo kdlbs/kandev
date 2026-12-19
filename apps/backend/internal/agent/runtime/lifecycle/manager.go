@@ -52,19 +52,20 @@ const (
 
 // Manager manages agent instance lifecycles
 type Manager struct {
-	executionPolicy          *policy.Policy
-	openCodeCredentialSource openCodeCredentialSource
-	registry                 *registry.Registry
-	eventBus                 bus.EventBus
-	credsMgr                 CredentialsManager
-	profileResolver          ProfileResolver
-	ownerAdmission           OwnerAdmission
-	worktreeMgr              *worktree.Manager
-	mcpProvider              McpConfigProvider
-	mcpResolver              MCPResolutionProvider
-	mcpStateRepo             mcpconfig.SessionMCPSelectionStateRepository
-	cursorInventoryLoader    func(context.Context) (mcpconfig.CursorNativeInventory, error)
-	cursorNativeMCPRunner    mcpconfig.NativeMCPCommandRunner
+	executionPolicy           *policy.Policy
+	openCodeCredentialSource  openCodeCredentialSource
+	registry                  *registry.Registry
+	eventBus                  bus.EventBus
+	credsMgr                  CredentialsManager
+	profileResolver           ProfileResolver
+	ownerAdmission            OwnerAdmission
+	worktreeMgr               *worktree.Manager
+	mcpProvider               McpConfigProvider
+	mcpResolver               MCPResolutionProvider
+	mcpStateRepo              mcpconfig.SessionMCPSelectionStateRepository
+	cursorInventoryLoader     func(context.Context) (mcpconfig.CursorNativeInventory, error)
+	cursorNativeMCPRunner     mcpconfig.NativeMCPCommandRunner
+	cursorMCPDiscoveryFlights cursorNativeMCPDiscoveryFlightGroup
 	// copilotPlugins is the bounded native inventory runner. Tests inject a
 	// fake so plugin resolution never requires an installed Copilot runtime.
 	copilotPlugins copilotplugins.Runner
