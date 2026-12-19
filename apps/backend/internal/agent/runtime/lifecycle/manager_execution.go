@@ -1386,7 +1386,7 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 		return nil, err
 	}
 	openCodePluginRuntime, pluginSkipReason := openCodePluginRuntimeFor(
-		agentConfig, managedRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+		agentConfig, managedRuntimeOptions,
 	)
 	logOpenCodePluginEligibility(m.logger, pluginSkipReason, managedRuntimeOptions)
 	launchWrapper := launchwrapper.Spec{}

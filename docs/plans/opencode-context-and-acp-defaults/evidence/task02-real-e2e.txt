@@ -1,0 +1,25 @@
+=== RUN   TestOpenCodePluginContextWindow
+=== RUN   TestOpenCodePluginContextWindow/v2.5.1
+    opencode_plugin_context_test.go:504: OpenCode 2.5.1 first plugin sample at 2026-12-19T16:54:04.778098126Z, refresh after 10.008319786s (step2 response completed at 2026-12-19T16:54:06.767732735Z)
+    opencode_plugin_context_test.go:539: OpenCode 2.5.1 committed ordered context trace: session_mode{at=2026-12-19T16:54:04.392427186Z}, session_models{at=2026-12-19T16:54:04.423438511Z}, session_status{at=2026-12-19T16:54:04.44643201Z}, available_commands{at=2026-12-19T16:54:04.469386947Z}, session_mode{at=2026-12-19T16:54:04.487227639Z}, session_models{at=2026-12-19T16:54:04.508069345Z}, turn_started{at=2026-12-19T16:54:04.52777152Z}, session_info{at=2026-12-19T16:54:04.593595924Z}, tool_call{at=2026-12-19T16:54:04.602477589Z}, tool_update{at=2026-12-19T16:54:04.620343207Z}, tool_update{at=2026-12-19T16:54:04.719275969Z}, context{plugin=true,size=200000,used=120,at=2026-12-19T16:54:04.778098126Z}, shell_output_update{at=2026-12-19T16:54:04.797074831Z}, tool_call{at=2026-12-19T16:54:06.800110843Z}, tool_update{at=2026-12-19T16:54:06.805712084Z}, tool_update{at=2026-12-19T16:54:06.809501745Z}, shell_output_update{at=2026-12-19T16:54:06.859447918Z}, context{plugin=true,size=200000,used=250,at=2026-12-19T16:54:14.786417912Z}, message_chunk{at=2026-12-19T16:54:14.886648939Z}, context{plugin=false,size=200000,used=380,at=2026-12-19T16:54:14.898306277Z}, complete{at=2026-12-19T16:54:14.903178482Z}
+2026/12/19 16:54:15 INFO connection closed component=acp-conn cause="peer connection closed"
+=== RUN   TestOpenCodePluginContextWindow/v2.4.2
+    opencode_plugin_context_test.go:465: OpenCode 2.4.2 (context ineligible) completed ordinary chat with no plugin context events
+2026/12/19 16:54:34 INFO connection closed component=acp-conn cause="peer connection closed"
+--- PASS: TestOpenCodePluginContextWindow (49.37s)
+    --- PASS: TestOpenCodePluginContextWindow/v2.5.1 (29.66s)
+    --- PASS: TestOpenCodePluginContextWindow/v2.4.2 (19.70s)
+=== RUN   TestOpenCodePluginPackagedShellOutcome
+=== RUN   TestOpenCodePluginPackagedShellOutcome/v2.2.0
+2026/12/19 16:54:48 INFO connection closed component=acp-conn cause="peer connection closed"
+=== RUN   TestOpenCodePluginPackagedShellOutcome/v2.4.2
+2026/12/19 16:55:02 INFO connection closed component=acp-conn cause="peer connection closed"
+--- PASS: TestOpenCodePluginPackagedShellOutcome (27.46s)
+    --- PASS: TestOpenCodePluginPackagedShellOutcome/v2.2.0 (13.30s)
+    --- PASS: TestOpenCodePluginPackagedShellOutcome/v2.4.2 (14.16s)
+=== RUN   TestOpenCodePluginScheduledTurn
+2026/12/19 16:55:14 INFO connection closed cause="read |0: file already closed"
+2026/12/19 16:55:18 INFO connection closed component=acp-conn cause="peer connection closed"
+--- PASS: TestOpenCodePluginScheduledTurn (16.27s)
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/e2e	93.130s

@@ -6,6 +6,11 @@ var SHELL_OUTCOMES_BEHAVIOR = "shell-outcomes";
 var SHELL_OUTCOMES_VERSION = 1;
 var SCHEDULED_TURNS_BEHAVIOR = "scheduled-turns";
 var SCHEDULED_TURNS_VERSION = 1;
+var CONTEXT_WINDOW_BEHAVIOR = "context-window";
+var CONTEXT_WINDOW_VERSION = 1;
+var CONTEXT_WINDOW_BUDGET_MS = 1e4;
+var MAX_CONTEXT_BUFFER_EVENTS = 128;
+var MAX_CONTEXT_STEP_STARTS = 64;
 var SCHEDULED_LOST_OWNERSHIP_REASON = "scheduled turn ownership was lost before replay";
 var MAX_SCHEDULED_RECOVERED_RUNS = 8;
 var MAX_SCHEDULED_BUFFER_EVENTS = 256;
@@ -146,6 +151,23 @@ function decodeClaim(value, path) {
     throw new ProtocolError("config_invalid", `${path}.nativeGeneration must be positive`);
   }
   return claim;
+}
+function decodeContextWindowBinding(data) {
+  if (data === void 0 || data === null) return void 0;
+  const record = asRecord(data, "context binding");
+  const sessionValue = record.nativeSessionId;
+  const generationValue = record.nativeGeneration;
+  const turnValue = record.turnId;
+  if (sessionValue === void 0 && generationValue === void 0 && turnValue === void 0) {
+    return void 0;
+  }
+  const nativeSessionId = asString(sessionValue, "context binding.nativeSessionId");
+  const nativeGeneration = asInteger(generationValue, "context binding.nativeGeneration");
+  if (nativeGeneration <= 0) {
+    throw new ProtocolError("config_invalid", "context binding.nativeGeneration must be positive");
+  }
+  const turnId = asString(turnValue, "context binding.turnId");
+  return { nativeSessionId, nativeGeneration, turnId };
 }
 function decodeScheduledBinding(data) {
   if (data === void 0 || data === null) return void 0;
@@ -447,7 +469,7 @@ var Outbox = class {
   }
   trim() {
     while (this.queue.length > MAX_OUTBOX_OBSERVATIONS || this.bytes > MAX_OUTBOX_BYTES) {
-      const dropped = this.queue.shift();
+      const dropped = this.takeOverflowItem();
       if (!dropped) break;
       this.bytes -= dropped.bytes;
       if (!this.gapReported) {
@@ -457,6 +479,15 @@ var Outbox = class {
       this.notifyGap(dropped.observation, "outbox_capacity");
     }
     if (this.queue.length === 0) this.retryAt = 0;
+  }
+  takeOverflowItem() {
+    const contextIndex = this.queue.findIndex(
+      (item) => item.observation.behaviorId === CONTEXT_WINDOW_BEHAVIOR
+    );
+    if (contextIndex >= 0) {
+      return this.queue.splice(contextIndex, 1)[0];
+    }
+    return this.queue.shift();
   }
   notify() {
     const wake = this.wake;
@@ -615,8 +646,10 @@ function abortableSleep(ms, signal) {
 }
 
 // src/core/core.ts
-async function startCore(context, behaviors) {
+async function startCore(context, requestedBehaviors) {
   const bootstrap = await readBootstrapFile(bootstrapOption(context.options));
+  const hosted = new Set(bootstrap.behaviors.map((behavior) => behavior.id));
+  const behaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
   const controller = new AbortController();
   const client = new BridgeClient({
     endpoint: bootstrap.endpoint,
@@ -629,6 +662,10 @@ async function startCore(context, behaviors) {
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  if (behaviors.length === 0) {
+    log("no_negotiated_behaviors");
+    throw new Error("no_negotiated_behaviors");
+  }
   let sequence = 0;
   const startedBehaviors = [];
   const reportDeliveryGap = (observation, reason) => {
@@ -883,6 +920,373 @@ function sleep(ms, signal) {
   });
 }
 
+// src/behaviors/context-window.ts
+var MAX_SAFE_TOKEN_COUNT = Number.MAX_SAFE_INTEGER;
+var ContextWindowBehavior = class {
+  id = CONTEXT_WINDOW_BEHAVIOR;
+  version = CONTEXT_WINDOW_VERSION;
+  eventTypes = ["session.step.started", "session.step.ended"];
+  lookup;
+  now;
+  schedule;
+  cancel;
+  budgetMs;
+  context;
+  binding;
+  disposed = false;
+  buffered = [];
+  stepStarts = /* @__PURE__ */ new Map();
+  nextStepOrdinal = 0;
+  latestEndedOrdinal = 0;
+  currentModelKey = "";
+  lookupEpoch = 0;
+  modelLimits = /* @__PURE__ */ new Map();
+  inflight;
+  candidate;
+  outstanding;
+  lastAccepted;
+  nextEligibleAt = 0;
+  timer;
+  timerScheduled = false;
+  constructor(options = {}) {
+    this.lookup = options.lookupModelLimit;
+    this.now = options.now ?? (() => performance.now());
+    this.schedule = options.setTimeout ?? ((callback, ms) => globalThis.setTimeout(callback, ms));
+    this.cancel = options.clearTimeout ?? ((handle) => globalThis.clearTimeout(handle));
+    this.budgetMs = options.budgetMs ?? CONTEXT_WINDOW_BUDGET_MS;
+  }
+  start(context) {
+    this.context = context;
+  }
+  configure(config) {
+    if (this.disposed) return;
+    let next;
+    try {
+      next = decodeContextWindowBinding(config.data);
+    } catch (error) {
+      this.resetBindingState();
+      this.binding = void 0;
+      this.buffered.length = 0;
+      throw error;
+    }
+    const previous = this.binding;
+    if (sameBinding(previous, next)) return;
+    const replay = previous === void 0 && next !== void 0 ? this.buffered.slice() : [];
+    this.buffered.length = 0;
+    this.resetBindingState();
+    this.binding = next;
+    for (const event of replay) this.handleBoundEvent(event);
+  }
+  observationKey(payload, nativeSessionId, nativeGeneration) {
+    if (!isContextWindowPayload(payload)) return "";
+    return [
+      nativeSessionId,
+      String(nativeGeneration),
+      payload.turnId,
+      payload.stepId,
+      String(payload.stepOrdinal)
+    ].join(":");
+  }
+  handleEvent(event) {
+    if (this.disposed) return;
+    const native = {
+      type: event.type,
+      ...event.data === void 0 ? {} : { data: event.data }
+    };
+    if (!this.binding) {
+      if (this.buffered.length >= MAX_CONTEXT_BUFFER_EVENTS) {
+        this.buffered.shift();
+        this.context?.log("context_buffer_gap");
+      }
+      this.buffered.push(native);
+      return;
+    }
+    this.handleBoundEvent(native);
+  }
+  handleDeliveryAccepted(observation) {
+    if (!this.matchesCurrentObservation(observation)) return;
+    const payload = observation.payload;
+    const outstanding = this.outstanding;
+    if (!outstanding || outstanding.turnId !== payload.turnId || outstanding.stepId !== payload.stepId || outstanding.stepOrdinal !== payload.stepOrdinal) {
+      return;
+    }
+    this.outstanding = void 0;
+    this.lastAccepted = outstanding;
+    if (this.candidate && sameValue(this.candidate, outstanding)) {
+      this.candidate = void 0;
+      this.clearTimer();
+      return;
+    }
+    this.drain(this.now());
+  }
+  handleDeliveryGap(observation, _reason) {
+    if (!this.matchesCurrentObservation(observation)) return;
+    const payload = observation.payload;
+    const outstanding = this.outstanding;
+    if (!outstanding || outstanding.turnId !== payload.turnId || outstanding.stepId !== payload.stepId || outstanding.stepOrdinal !== payload.stepOrdinal) {
+      return;
+    }
+    this.outstanding = void 0;
+    this.drain(this.now());
+  }
+  dispose() {
+    this.disposed = true;
+    this.resetBindingState();
+    this.binding = void 0;
+    this.buffered.length = 0;
+    this.context = void 0;
+  }
+  resetBindingState() {
+    this.clearTimer();
+    this.lookupEpoch += 1;
+    this.inflight = void 0;
+    this.modelLimits.clear();
+    this.stepStarts.clear();
+    this.nextStepOrdinal = 0;
+    this.latestEndedOrdinal = 0;
+    this.currentModelKey = "";
+    this.candidate = void 0;
+    this.outstanding = void 0;
+    this.lastAccepted = void 0;
+    this.nextEligibleAt = 0;
+  }
+  matchesCurrentObservation(observation) {
+    const binding = this.binding;
+    if (!binding || observation.behaviorId !== this.id || observation.behaviorVersion !== this.version) {
+      return false;
+    }
+    if (observation.nativeSessionId !== binding.nativeSessionId || observation.nativeGeneration !== binding.nativeGeneration || !isContextWindowPayload(observation.payload)) {
+      return false;
+    }
+    return observation.payload.turnId === binding.turnId;
+  }
+  handleBoundEvent(event) {
+    const binding = this.binding;
+    const data = asRecord2(event.data);
+    if (!binding || !data) return;
+    const sessionID = stringValue(data.sessionID);
+    if (!sessionID || sessionID !== binding.nativeSessionId) return;
+    if (event.type === "session.step.started") {
+      this.onStepStarted(data);
+      return;
+    }
+    if (event.type === "session.step.ended") {
+      this.onStepEnded(data);
+    }
+  }
+  onStepStarted(data) {
+    const stepId = stringValue(data.assistantMessageID);
+    const model = asRecord2(data.model);
+    const providerId = stringValue(model?.providerID);
+    const modelId = stringValue(model?.id);
+    if (!stepId || !providerId || !modelId) return;
+    if (this.stepStarts.has(stepId)) return;
+    const ordinal = ++this.nextStepOrdinal;
+    const modelKey = `${providerId}\0${modelId}`;
+    if (this.currentModelKey && this.currentModelKey !== modelKey) {
+      this.invalidateForModelChange();
+    }
+    this.currentModelKey = modelKey;
+    this.stepStarts.set(stepId, { stepId, ordinal, providerId, modelId, modelKey });
+    while (this.stepStarts.size > MAX_CONTEXT_STEP_STARTS) {
+      const oldest = this.stepStarts.keys().next().value;
+      if (!oldest) break;
+      this.stepStarts.delete(oldest);
+    }
+  }
+  invalidateForModelChange() {
+    this.candidate = void 0;
+    this.clearTimer();
+    this.lookupEpoch += 1;
+    this.inflight = void 0;
+    this.modelLimits.clear();
+  }
+  onStepEnded(data) {
+    const binding = this.binding;
+    if (!binding) return;
+    const stepId = stringValue(data.assistantMessageID);
+    if (!stepId) return;
+    const start = this.stepStarts.get(stepId);
+    if (!start) return;
+    this.stepStarts.delete(stepId);
+    this.latestEndedOrdinal = Math.max(this.latestEndedOrdinal, start.ordinal);
+    if (start.modelKey !== this.currentModelKey) return;
+    const used = totalTokens(data.tokens);
+    if (used === void 0) return;
+    const capturedBinding = binding;
+    const ordinal = start.ordinal;
+    void this.lookupLimit(start.providerId, start.modelId).then((limit) => {
+      if (this.disposed) return;
+      if (!sameBinding(this.binding, capturedBinding)) return;
+      if (this.latestEndedOrdinal !== ordinal) return;
+      if (this.currentModelKey !== start.modelKey) return;
+      if (limit === void 0 || !isPositiveSafeInteger(limit) || used > limit) return;
+      this.acceptCandidate({
+        turnId: capturedBinding.turnId,
+        stepId: start.stepId,
+        stepOrdinal: ordinal,
+        providerId: start.providerId,
+        modelId: start.modelId,
+        size: limit,
+        used
+      });
+    });
+  }
+  lookupLimit(providerId, modelId) {
+    const key = `${providerId}\0${modelId}`;
+    const cached = this.modelLimits.get(key);
+    if (cached !== void 0) return Promise.resolve(cached);
+    if (this.inflight && this.inflight.key === key && this.inflight.epoch === this.lookupEpoch) {
+      return this.inflight.promise;
+    }
+    if (!this.lookup) return Promise.resolve(void 0);
+    const epoch = this.lookupEpoch;
+    let raw;
+    try {
+      raw = Promise.resolve(this.lookup(providerId, modelId));
+    } catch {
+      this.context?.log("context_model_lookup_failed");
+      return Promise.resolve(void 0);
+    }
+    const promise = raw.then(
+      (limit) => {
+        if (this.inflight?.promise === promise) this.inflight = void 0;
+        if (this.disposed || epoch !== this.lookupEpoch) return void 0;
+        if (limit === void 0 || !isPositiveSafeInteger(limit)) {
+          this.context?.log("context_model_limit_invalid");
+          return void 0;
+        }
+        this.modelLimits.set(key, limit);
+        return limit;
+      },
+      () => {
+        if (this.inflight?.promise === promise) this.inflight = void 0;
+        if (!this.disposed && epoch === this.lookupEpoch) {
+          this.context?.log("context_model_lookup_failed");
+        }
+        return void 0;
+      }
+    );
+    this.inflight = { key, epoch, promise };
+    return promise;
+  }
+  acceptCandidate(sample) {
+    if (!this.binding) return;
+    if (this.lastAccepted && sameValue(sample, this.lastAccepted)) {
+      this.candidate = void 0;
+      this.clearTimer();
+      return;
+    }
+    this.candidate = sample;
+    const now = this.now();
+    if (now >= this.nextEligibleAt && !this.outstanding) {
+      this.emitCandidate(now);
+      return;
+    }
+    if (now < this.nextEligibleAt) {
+      this.scheduleDeadline(this.nextEligibleAt, now);
+    }
+  }
+  drain(now) {
+    if (!this.binding || !this.candidate) return;
+    if (this.lastAccepted && sameValue(this.candidate, this.lastAccepted)) {
+      this.candidate = void 0;
+      this.clearTimer();
+      return;
+    }
+    if (this.outstanding) return;
+    if (now < this.nextEligibleAt) {
+      this.scheduleDeadline(this.nextEligibleAt, now);
+      return;
+    }
+    this.emitCandidate(now);
+  }
+  emitCandidate(now) {
+    const binding = this.binding;
+    const candidate = this.candidate;
+    const context = this.context;
+    if (!binding || !candidate || !context) return;
+    this.clearTimer();
+    this.candidate = void 0;
+    this.outstanding = candidate;
+    this.nextEligibleAt = now + this.budgetMs;
+    const payload = {
+      kind: "context.window",
+      turnId: candidate.turnId,
+      stepId: candidate.stepId,
+      stepOrdinal: candidate.stepOrdinal,
+      providerId: candidate.providerId,
+      modelId: candidate.modelId,
+      size: candidate.size,
+      used: candidate.used
+    };
+    context.emit(payload, binding.nativeSessionId, binding.nativeGeneration);
+  }
+  scheduleDeadline(deadline, now) {
+    if (this.timerScheduled) return;
+    const delay = Math.max(0, Math.ceil(deadline - now));
+    this.timerScheduled = true;
+    this.timer = this.schedule(() => {
+      this.timerScheduled = false;
+      this.timer = void 0;
+      if (this.disposed || !this.binding) return;
+      this.drain(this.now());
+    }, delay);
+  }
+  clearTimer() {
+    if (!this.timerScheduled) return;
+    this.timerScheduled = false;
+    const handle = this.timer;
+    this.timer = void 0;
+    this.cancel(handle);
+  }
+};
+function sameBinding(left, right) {
+  if (!left || !right) return left === right;
+  return left.nativeSessionId === right.nativeSessionId && left.nativeGeneration === right.nativeGeneration && left.turnId === right.turnId;
+}
+function sameValue(left, right) {
+  return left.providerId === right.providerId && left.modelId === right.modelId && left.size === right.size && left.used === right.used;
+}
+function isContextWindowPayload(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value;
+  return record.kind === "context.window" && typeof record.turnId === "string" && typeof record.stepId === "string" && typeof record.stepOrdinal === "number" && typeof record.providerId === "string" && typeof record.modelId === "string" && typeof record.size === "number" && typeof record.used === "number";
+}
+function totalTokens(value) {
+  const tokens = asRecord2(value);
+  const cache = asRecord2(tokens?.cache);
+  if (!tokens || !cache) return void 0;
+  const input = safeToken(tokens.input);
+  const output = safeToken(tokens.output);
+  const reasoning = safeToken(tokens.reasoning);
+  const cacheRead = safeToken(cache.read);
+  const cacheWrite = safeToken(cache.write);
+  if (input === void 0 || output === void 0 || reasoning === void 0 || cacheRead === void 0 || cacheWrite === void 0) {
+    return void 0;
+  }
+  const total = input + output + reasoning + cacheRead + cacheWrite;
+  if (!Number.isSafeInteger(total) || total <= 0 || total > MAX_SAFE_TOKEN_COUNT) {
+    return void 0;
+  }
+  return total;
+}
+function safeToken(value) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return void 0;
+  if (value > MAX_SAFE_TOKEN_COUNT) return void 0;
+  return value;
+}
+function isPositiveSafeInteger(value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_SAFE_TOKEN_COUNT;
+}
+function asRecord2(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return void 0;
+  return value;
+}
+function stringValue(value) {
+  return typeof value === "string" && value !== "" ? value : void 0;
+}
+
 // src/behaviors/scheduled-turns.ts
 var NATIVE_EVENT_TYPES = [
   "session.inbox.enqueued",
@@ -928,7 +1332,7 @@ var ScheduledTurnsBehavior = class {
       this.revoke();
       throw error;
     }
-    if (binding && this.binding && sameBinding(binding, this.binding)) {
+    if (binding && this.binding && sameBinding2(binding, this.binding)) {
       return;
     }
     if (!binding && !this.binding) {
@@ -1069,11 +1473,11 @@ var ScheduledTurnsBehavior = class {
   handleNativeEvent(event) {
     const binding = this.binding;
     if (!binding) return;
-    const data = asRecord2(event.data);
+    const data = asRecord3(event.data);
     if (!data) return;
-    const sessionId = stringValue(data.sessionID);
+    const sessionId = stringValue2(data.sessionID);
     if (!sessionId || sessionId !== binding.nativeSessionId) return;
-    const eventId = stringValue(event.id);
+    const eventId = stringValue2(event.id);
     if (eventId) {
       if (this.seenEventIds.has(eventId)) return;
       this.rememberEventId(eventId);
@@ -1105,7 +1509,7 @@ var ScheduledTurnsBehavior = class {
         this.settleActiveRun({
           kind: "scheduled.turn.interrupted",
           stopReason: "cancelled",
-          reason: truncateUtf8(stringValue(data.reason) ?? "unknown", MAX_SCHEDULED_VALUE_BYTES)
+          reason: truncateUtf8(stringValue2(data.reason) ?? "unknown", MAX_SCHEDULED_VALUE_BYTES)
         });
         break;
       case "session.text.started":
@@ -1134,18 +1538,18 @@ var ScheduledTurnsBehavior = class {
     }
   }
   onInboxEnqueued(data) {
-    const inboxId = stringValue(data.inboxID);
-    const item = asRecord2(data.item);
-    const payload = asRecord2(item?.payload);
-    const metadata = asRecord2(payload?.metadata);
-    const automation = asRecord2(metadata?.automation);
-    const automationId = stringValue(automation?.id);
+    const inboxId = stringValue2(data.inboxID);
+    const item = asRecord3(data.item);
+    const payload = asRecord3(item?.payload);
+    const metadata = asRecord3(payload?.metadata);
+    const automation = asRecord3(metadata?.automation);
+    const automationId = stringValue2(automation?.id);
     const run = positiveInteger(automation?.run);
     if (!inboxId || item?.type !== "user" || !automationId || run === void 0) return;
     this.pendingInbox.set(inboxId, { automationId, run, inboxId });
   }
   onInboxDelivered(data) {
-    const inboxId = stringValue(data.inboxID);
+    const inboxId = stringValue2(data.inboxID);
     const pending = inboxId ? this.pendingInbox.get(inboxId) : void 0;
     if (inboxId) this.pendingInbox.delete(inboxId);
     const awaiting = this.awaitingExecution;
@@ -1161,7 +1565,7 @@ var ScheduledTurnsBehavior = class {
     this.startRun(pending);
   }
   onInboxCancelled(data) {
-    const inboxId = stringValue(data.inboxID);
+    const inboxId = stringValue2(data.inboxID);
     if (inboxId) this.pendingInbox.delete(inboxId);
   }
   onExecutionStarted() {
@@ -1266,7 +1670,7 @@ var ScheduledTurnsBehavior = class {
   }
   onTextStarted(data) {
     const run = this.activeRun;
-    const messageId = stringValue(data.assistantMessageID);
+    const messageId = stringValue2(data.assistantMessageID);
     const ordinal = nonNegativeInteger(data.ordinal) ?? 0;
     if (!run || !messageId) return;
     const key = `${messageId}:${ordinal}`;
@@ -1275,7 +1679,7 @@ var ScheduledTurnsBehavior = class {
   }
   onTextDelta(data) {
     const run = this.activeRun;
-    const messageId = stringValue(data.assistantMessageID);
+    const messageId = stringValue2(data.assistantMessageID);
     const ordinal = nonNegativeInteger(data.ordinal) ?? 0;
     const delta = stringValueAllowEmpty(data.delta);
     if (!run || !messageId || !delta) return;
@@ -1285,7 +1689,7 @@ var ScheduledTurnsBehavior = class {
   }
   onTextEnded(data) {
     const run = this.activeRun;
-    const messageId = stringValue(data.assistantMessageID);
+    const messageId = stringValue2(data.assistantMessageID);
     const ordinal = nonNegativeInteger(data.ordinal) ?? 0;
     if (!run || !messageId) return;
     const key = `${messageId}:${ordinal}`;
@@ -1329,20 +1733,20 @@ var ScheduledTurnsBehavior = class {
   }
   onToolInputStarted(data) {
     const run = this.activeRun;
-    const id = stringValue(data.id);
-    const name = stringValue(data.name);
+    const id = stringValue2(data.id);
+    const name = stringValue2(data.name);
     if (!run || !id || !name) return;
     run.toolNames.set(id, name);
   }
   onToolCalled(data) {
     const run = this.activeRun;
-    const id = stringValue(data.id);
+    const id = stringValue2(data.id);
     if (!run || !id) return;
     if (run.openTools.has(id) || run.completedTools.has(id)) return;
     const name = run.toolNames.get(id) ?? "tool";
-    const input = boundedToolInput(asRecord2(data.input) ?? data.input);
+    const input = boundedToolInput(asRecord3(data.input) ?? data.input);
     const title = toolTitle(name, input);
-    const assistantMessageId = stringValue(data.assistantMessageID);
+    const assistantMessageId = stringValue2(data.assistantMessageID);
     run.openTools.add(id);
     const payload = {
       kind: "scheduled.tool.started",
@@ -1358,7 +1762,7 @@ var ScheduledTurnsBehavior = class {
   }
   onToolTerminal(data, status) {
     const run = this.activeRun;
-    const id = stringValue(data.id);
+    const id = stringValue2(data.id);
     if (!run || !id) return;
     if (!run.openTools.has(id) || run.completedTools.has(id)) {
       this.context?.log("scheduled_tool_terminal_without_start", {
@@ -1372,7 +1776,7 @@ var ScheduledTurnsBehavior = class {
     }
     run.openTools.delete(id);
     run.completedTools.add(id);
-    const assistantMessageId = stringValue(data.assistantMessageID);
+    const assistantMessageId = stringValue2(data.assistantMessageID);
     let output;
     if (status === "completed") {
       output = truncateUtf8(extractToolOutput(data.content), MAX_SCHEDULED_TOOL_TEXT_BYTES);
@@ -1404,7 +1808,7 @@ var ScheduledTurnsBehavior = class {
     }
   }
 };
-function sameBinding(left, right) {
+function sameBinding2(left, right) {
   return left.nativeSessionId === right.nativeSessionId && left.nativeGeneration === right.nativeGeneration;
 }
 function isTerminalPayloadKind(kind) {
@@ -1461,10 +1865,10 @@ function boundedToolInput(input) {
   return truncateUtf8(encoded, MAX_SCHEDULED_TOOL_INPUT_BYTES);
 }
 function toolTitle(name, input) {
-  const record = asRecord2(input);
-  const description = stringValue(record?.description);
+  const record = asRecord3(input);
+  const description = stringValue2(record?.description);
   if (description) return truncateText(description, 160);
-  const command = stringValue(record?.command);
+  const command = stringValue2(record?.command);
   if (command) return truncateText(command, 160);
   return truncateText(name, 160);
 }
@@ -1476,7 +1880,7 @@ function extractToolOutput(content) {
   if (!Array.isArray(content)) return "";
   const pieces = [];
   for (const item of content) {
-    const record = asRecord2(item);
+    const record = asRecord3(item);
     if (record?.type === "text") {
       const text = stringValueAllowEmpty(record.text);
       if (text) pieces.push(text);
@@ -1487,16 +1891,16 @@ function extractToolOutput(content) {
   return pieces.join("");
 }
 function nativeErrorMessage(value) {
-  const direct = stringValue(value);
+  const direct = stringValue2(value);
   if (direct) return direct;
-  const record = asRecord2(value);
-  return stringValue(record?.message) ?? "scheduled execution failed";
+  const record = asRecord3(value);
+  return stringValue2(record?.message) ?? "scheduled execution failed";
 }
-function asRecord2(value) {
+function asRecord3(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return void 0;
   return value;
 }
-function stringValue(value) {
+function stringValue2(value) {
   return typeof value === "string" && value !== "" ? value : void 0;
 }
 function stringValueAllowEmpty(value) {
@@ -1544,7 +1948,7 @@ var ShellOutcomesBehavior = class {
     ].join(":");
   }
   handleEvent(event) {
-    const data = asRecord3(event.data);
+    const data = asRecord4(event.data);
     if (event.type === "shell.created") {
       this.observeCreated(data);
       return;
@@ -1554,7 +1958,7 @@ var ShellOutcomesBehavior = class {
       return;
     }
     if (event.type === "shell.deleted") {
-      const shellId = stringValue2(data?.id);
+      const shellId = stringValue3(data?.id);
       if (shellId) this.facts.delete(shellId);
     }
   }
@@ -1565,10 +1969,10 @@ var ShellOutcomesBehavior = class {
     this.claims.clear();
   }
   observeCreated(data) {
-    const info = asRecord3(data?.info);
-    const shellId = stringValue2(info?.id);
-    const metadata = asRecord3(info?.metadata);
-    const nativeSessionId = stringValue2(metadata?.sessionID);
+    const info = asRecord4(data?.info);
+    const shellId = stringValue3(info?.id);
+    const metadata = asRecord4(info?.metadata);
+    const nativeSessionId = stringValue3(metadata?.sessionID);
     if (!shellId || !nativeSessionId) return;
     const now = Date.now();
     const startedAt = numberValue(info?.time, "started") ?? now;
@@ -1587,7 +1991,7 @@ var ShellOutcomesBehavior = class {
     this.trimFacts();
   }
   observeExited(data, eventCreated) {
-    const shellId = stringValue2(data?.id);
+    const shellId = stringValue3(data?.id);
     const status = terminalStatus(data?.status);
     if (!shellId || !status) return;
     const fact = this.facts.get(shellId);
@@ -1669,40 +2073,54 @@ function terminalStatus(value) {
   if (value === "exited" || value === "timeout" || value === "killed") return value;
   return void 0;
 }
-function asRecord3(value) {
+function asRecord4(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return void 0;
   return value;
 }
-function stringValue2(value) {
+function stringValue3(value) {
   return typeof value === "string" && value !== "" ? value : void 0;
 }
 function integerValue(value) {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : void 0;
 }
 function numberValue(value, key) {
-  const record = asRecord3(value);
+  const record = asRecord4(value);
   const raw = record?.[key];
   return typeof raw === "number" && Number.isFinite(raw) ? raw : void 0;
 }
 
 // src/behaviors/registry.ts
 var SCHEDULED_TURNS_MINIMUM_VERSION = { major: 2, minor: 5, patch: 1 };
-function supportsScheduledTurns(runtimeVersion) {
+var CONTEXT_WINDOW_MINIMUM_VERSION = { major: 2, minor: 5, patch: 1 };
+function supportsMinimumVersion(runtimeVersion, minimum) {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/.exec(runtimeVersion);
   if (!match) return false;
   const major = Number(match[1]);
   const minor = Number(match[2]);
   const patch = Number(match[3]);
-  if (major !== SCHEDULED_TURNS_MINIMUM_VERSION.major) return false;
-  if (minor !== SCHEDULED_TURNS_MINIMUM_VERSION.minor) {
-    return minor > SCHEDULED_TURNS_MINIMUM_VERSION.minor;
+  if (major !== minimum.major) return false;
+  if (minor !== minimum.minor) {
+    return minor > minimum.minor;
   }
-  return patch >= SCHEDULED_TURNS_MINIMUM_VERSION.patch;
+  return patch >= minimum.patch;
 }
-function productionBehaviors(runtimeVersion) {
+function supportsScheduledTurns(runtimeVersion) {
+  return supportsMinimumVersion(runtimeVersion, SCHEDULED_TURNS_MINIMUM_VERSION);
+}
+function supportsContextWindow(runtimeVersion) {
+  return supportsMinimumVersion(runtimeVersion, CONTEXT_WINDOW_MINIMUM_VERSION);
+}
+function productionBehaviors(runtimeVersion, options = {}) {
   const behaviors = [new ShellOutcomesBehavior()];
   if (runtimeVersion === void 0 || supportsScheduledTurns(runtimeVersion)) {
     behaviors.push(new ScheduledTurnsBehavior());
+  }
+  if (runtimeVersion === void 0 || supportsContextWindow(runtimeVersion)) {
+    behaviors.push(
+      new ContextWindowBehavior(
+        options.lookupModelLimit === void 0 ? {} : { lookupModelLimit: options.lookupModelLimit }
+      )
+    );
   }
   return behaviors;
 }
@@ -1715,7 +2133,9 @@ var plugin = {
       const runtimeVersion = context.app?.version ?? "";
       return await startCore(
         context,
-        productionBehaviors(runtimeVersion)
+        productionBehaviors(runtimeVersion, {
+          lookupModelLimit: createModelLimitLookup(context)
+        })
       );
     } catch {
       console.warn("[kandev-opencode-plugin] integration_unavailable");
@@ -1723,6 +2143,21 @@ var plugin = {
     }
   }
 };
+function createModelLimitLookup(context) {
+  return async (providerId, modelId) => {
+    if (typeof context.model?.list !== "function") return void 0;
+    const result = await context.model.list();
+    const entries = Array.isArray(result) ? result : result.data;
+    if (!entries) return void 0;
+    for (const entry of entries) {
+      if (entry.providerID !== providerId) continue;
+      if (entry.id !== modelId && entry.modelID !== modelId) continue;
+      const limit = entry.limit?.context;
+      return typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0 ? limit : void 0;
+    }
+    return void 0;
+  };
+}
 var index_default = plugin;
 export {
   index_default as default

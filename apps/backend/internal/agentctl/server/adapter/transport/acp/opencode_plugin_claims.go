@@ -177,6 +177,9 @@ func (a *Adapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admis
 	if a == nil {
 		return false
 	}
+	if admission.BehaviorID == opencodeplugin.BehaviorContextWindow {
+		return a.contextWindowOwnership.ValidateAdmission(admission)
+	}
 	if admission.BehaviorID == opencodeplugin.BehaviorScheduledTurns {
 		a.promptTurnMu.Lock()
 		defer a.promptTurnMu.Unlock()
@@ -209,6 +212,9 @@ func (a *Adapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admis
 func (a *Adapter) BeginOpenCodePluginAdmission(admission opencodeplugin.Admission) (func(), bool) {
 	if a == nil {
 		return nil, false
+	}
+	if admission.BehaviorID == opencodeplugin.BehaviorContextWindow {
+		return a.contextWindowOwnership.BeginAdmission(admission)
 	}
 	if admission.BehaviorID == opencodeplugin.BehaviorScheduledTurns {
 		a.promptTurnMu.Lock()
@@ -446,6 +452,9 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	a.nativeGeneration++
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
+	if a.contextWindowOwnership != nil {
+		a.contextWindowOwnership.DetachSession()
+	}
 	if a.pendingCopilotWarningEcho != nil &&
 		a.pendingCopilotWarningEcho.SessionID != replacementSessionID {
 		a.clearCopilotSkillBudgetWarningEchoLocked()

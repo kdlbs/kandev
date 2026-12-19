@@ -11,7 +11,6 @@ test.describe("ACP v2 notification turn recovery (desktop)", () => {
     releaseFile = path.join(backend.tmpDir, `acp-v2-notification-${Date.now()}.release`);
     fs.rmSync(releaseFile, { force: true });
     await backend.restart({
-      KANDEV_FEATURES_ACP_V2: "true",
       KANDEV_MOCK_PROVIDERS: "claude-acp",
       E2E_MOCK_AGENT_CLAUDE_NOTIFICATION_RELEASE_FILE: releaseFile,
     });

@@ -174,7 +174,6 @@ export async function createCodexPolicyWarningFixture(
   try {
     await backend.restart({
       KANDEV_MOCK_PROVIDERS: "codex-acp",
-      KANDEV_FEATURES_ACP_V2: "true",
     });
     const { agents } = await apiClient.listAgents();
     const agent = agents.find((candidate) => candidate.name === "codex-acp");

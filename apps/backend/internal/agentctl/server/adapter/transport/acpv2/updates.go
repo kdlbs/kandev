@@ -373,6 +373,9 @@ func (a *Adapter) projectUsage(update *wire.UsageUpdate, batch *eventBatch) {
 	if update.Size == 0 {
 		return
 	}
+	if a.turn != nil {
+		a.markNativeContextWindow(string(a.session), a.turn.generation)
+	}
 	used := min(update.Used, update.Size)
 	batch.add(streams.AgentEvent{
 		Type: streams.EventTypeContextWindow, SessionID: string(a.session),

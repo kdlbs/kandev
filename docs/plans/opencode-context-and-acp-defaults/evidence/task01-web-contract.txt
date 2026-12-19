@@ -1,0 +1,19 @@
+
+> @kandev/web@0.1.0 pretest /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] version pluginsdk/v0.9.0 not in CHANGELOG.md — fell back to 0.109.0
+[changelog] parsed 131 version entries
+
+> @kandev/web@0.1.0 test /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> vitest run lib/state/slices/features/features-contract.test.ts
+
+
+ RUN  v4.1.11 /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  13 passed (13)
+   Start at  16:14:18
+   Duration  175ms (transform 27ms, setup 22ms, import 23ms, tests 6ms, environment 0ms)
+

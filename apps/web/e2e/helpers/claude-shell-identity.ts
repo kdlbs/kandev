@@ -53,7 +53,6 @@ export async function createClaudeShellIdentityFixture(
   try {
     await backend.restart({
       KANDEV_MOCK_PROVIDERS: "claude-acp",
-      KANDEV_FEATURES_ACP_V2: "true",
       E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE: signalFile,
     });
     profileId = await createClaudeV2Profile(apiClient, signalFile);

@@ -24,6 +24,8 @@ type Admission struct {
 	ClaimKey         string
 	Sequence         uint64
 	Scheduled        *ScheduledTurnPayload
+	// ContextWindow carries one validated per-step context measurement.
+	ContextWindow *ContextWindowPayload
 	// Uncertain marks a terminal admitted after ordered evidence was lost.
 	Uncertain       bool
 	UncertainReason string
@@ -63,7 +65,7 @@ func NewRegistry(behaviors ...Behavior) *Registry {
 
 // ProductionRegistry returns the reviewed production behavior set.
 func ProductionRegistry() *Registry {
-	return NewRegistry(ShellOutcomesBehavior{}, ScheduledTurnsBehavior{})
+	return NewRegistry(ShellOutcomesBehavior{}, ScheduledTurnsBehavior{}, ContextWindowBehavior{})
 }
 
 // Get resolves an exact compiled version.
@@ -103,7 +105,7 @@ type shellOutcomesConfig struct {
 
 // DecodeConfig validates a complete shell-outcomes configuration.
 func (ShellOutcomesBehavior) DecodeConfig(raw json.RawMessage) (any, error) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 || string(raw) == jsonNullLiteral {
 		return []Claim{}, nil
 	}
 	var config shellOutcomesConfig

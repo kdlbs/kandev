@@ -136,6 +136,7 @@ func (a *Adapter) commitAttachment(
 ) wire.SessionID {
 	var previous wire.SessionID
 	a.detachOpenCodePluginScheduledSession()
+	a.detachOpenCodePluginContextSession()
 	a.project(func(batch *eventBatch) {
 		previous = a.session
 		a.session = session
@@ -166,6 +167,7 @@ func (a *Adapter) commitAttachment(
 		}
 	})
 	a.bindOpenCodePluginScheduledSession(string(session))
+	a.bindOpenCodePluginContextSession(string(session))
 	return previous
 }
 

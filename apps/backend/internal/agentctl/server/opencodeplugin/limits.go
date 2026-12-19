@@ -20,6 +20,14 @@ const (
 	// ScheduledLostOwnershipReason explains uncertainty after a restart loses
 	// scheduled ownership before the committed start is replayed.
 	ScheduledLostOwnershipReason = "scheduled turn ownership was lost before replay"
+	// BehaviorContextWindow reports measured context usage for a bound turn.
+	BehaviorContextWindow = "context-window"
+	// ContextWindowVersion is the reviewed context window behavior version.
+	ContextWindowVersion = 1
+	// ContextWindowKind identifies one context window observation payload.
+	ContextWindowKind = "context.window"
+	// MaxContextValueBytes bounds identity and model fields in a context payload.
+	MaxContextValueBytes = 256
 
 	// MaxScheduledTextBytes bounds one assistant text delta chunk.
 	MaxScheduledTextBytes = 16 << 10

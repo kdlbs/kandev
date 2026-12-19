@@ -172,6 +172,9 @@ func (p *previewFixture) prompt(ctx context.Context, raw json.RawMessage) (wire.
 	if strings.Contains(promptText, "/e2e:claude-shell-identity") {
 		return p.promptShellIdentity(ctx)
 	}
+	if lines := previewScriptLines(promptText); len(lines) > 0 {
+		return p.startPreviewScript(ctx, p.session, lines)
+	}
 	entry := previewHistoryEntry{ID: uuid.NewString(), Text: "ACP v2 completed response"}
 	if strings.Contains(promptText, "/e2e:simple-message") {
 		entry.Text = "This is a simple mock response for e2e testing."

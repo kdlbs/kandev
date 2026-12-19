@@ -1,0 +1,439 @@
+---
+id: "01-agent-defaults"
+specification_version: 1
+title: "Retire both switches and preserve launch compatibility"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AGENTS-ACP-V2-001
+  - REQ-AGENTS-ACP-V2-003
+  - REQ-AGENTS-OPENCODE-PLUGIN-001
+  - REQ-AGENTS-OPENCODE-PLUGIN-004
+acceptance_criteria:
+  - AC-AGENTS-ACP-V2-001.2
+  - AC-AGENTS-ACP-V2-001.3
+  - AC-AGENTS-ACP-V2-003.2
+  - AC-AGENTS-ACP-V2-003.3
+  - AC-AGENTS-OPENCODE-PLUGIN-001.1
+  - AC-AGENTS-OPENCODE-PLUGIN-001.3
+  - AC-AGENTS-OPENCODE-PLUGIN-001.6
+  - AC-AGENTS-OPENCODE-PLUGIN-001.7
+  - AC-AGENTS-OPENCODE-PLUGIN-004.2
+  - AC-AGENTS-OPENCODE-PLUGIN-004.7
+  - AC-AGENTS-OPENCODE-PLUGIN-004.8
+  - AC-AGENTS-ACP-V2-001.1
+  - AC-AGENTS-OPENCODE-PLUGIN-004.1
+system_design:
+  - ../../specs/agents/system-design/acp-v2-preview.md
+  - ../../specs/agents/system-design/opencode-kandev-plugin.md
+---
+
+# Task 01: Retire both switches and preserve launch compatibility
+
+## Summary
+
+Retire both switches and preserve launch compatibility. Preserve ordinary chat when the peer lacks optional capabilities.
+
+## In scope
+
+Remove both live identities from profiles, config, registry, boot payload,
+web defaults, card special cases and every locale. Append retired pairs,
+preserve stale rows, and replace any flag-specific restart fixture with a
+live restart-required control. Update both public guides and obsolete links.
+Check all env, JSON and key references including scripts and mocks.
+
+Remove the lifecycle setter, rollback-only prompt fences and plugin enable
+parameter through startup, instance, promotion and executor paths. Keep
+per-launch preference, task and auth checks, runtime evidence, handshake,
+lease replacement and executable choice. Verify older helper compatibility
+and existing shell and scheduled behavior. Keep unrelated capability gates.
+
+## Out of scope
+
+Protocol expansion to new executor types, runtime upgrades and usage billing changes.
+
+## Acceptance
+
+- Eligible launches offer v2. Legacy gets one fresh v1 and same ID. Ambiguity stops. Retained sessions accept once.
+- One eligible lease per fresh process. Old lease revoked. No injection on adoption or ineligible launches. Ordinary chat survives failure.
+- Both controls absent. Old keys inert. Live restart behavior still works.
+
+## ASCII UI preview
+
+[Full preview](plan.md#ascii-ui-preview)
+
+### UI-01 Feature Toggles
+
+Settings > System on desktop and phone, after upgrade (AC-AGENTS-ACP-V2-001.1 and AC-AGENTS-OPENCODE-PLUGIN-004.1).
+
+```text
+Before                    After
+Feature Toggles           Feature Toggles
+  ACP v2 preview  [ ]       Other live toggle  [ ]
+  OpenCode plugin [ ]
+  Other live toggle [ ]
+```
+
+Remove both cards and their pending restart notices. Keep the remaining
+scrolling list, order and controls. The neighboring label is illustrative.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/cmd/mock-agent/acp_preview.go",
+    "apps/backend/cmd/mock-agent/acp_preview_script.go",
+    "apps/backend/cmd/mock-agent/acp_preview_script_test.go",
+    "apps/backend/cmd/mock-agent/context_window_script.go",
+    "apps/backend/cmd/mock-agent/context_window_script_test.go",
+    "apps/backend/cmd/mock-agent/script.go",
+    "apps/backend/internal/agent/runtime/lifecycle/acp_preview.go",
+    "apps/backend/internal/agent/runtime/lifecycle/acp_preview_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/event_types.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events_context_window_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
+    "apps/backend/internal/agent/runtime/lifecycle/fallback_opencode_options_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/opencode_plugin_runtime.go",
+    "apps/backend/internal/agent/runtime/lifecycle/opencode_plugin_runtime_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/llm_proxy_qualification_layers_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/llm_proxy_qualification_run_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/llm_proxy_qualification_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/opencode_plugin_context_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/opencode_plugin_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_context.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_context_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_context.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_context_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/context_window_ownership.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/context_window_ownership_test.go",
+    "apps/backend/internal/agentctl/server/config/config.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/assets/artifact.json",
+    "apps/backend/internal/agentctl/server/opencodeplugin/assets/index.mjs",
+    "apps/backend/internal/agentctl/server/opencodeplugin/context_window.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/context_window_test.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/limits.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/registry.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/registry_test.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/scheduled_turns.go",
+    "apps/backend/internal/agentctl/server/process/acp_preview.go",
+    "apps/backend/internal/agentctl/server/process/acp_preview_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_context.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery_test.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_launch.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_launch_test.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/backendapp/agents.go",
+    "apps/backend/internal/common/config/agentctl.go",
+    "apps/backend/internal/common/config/config.go",
+    "apps/backend/internal/common/config/opencode_plugin_test.go",
+    "apps/backend/internal/common/opencodeplugin/version.go",
+    "apps/backend/internal/common/opencodeplugin/version_test.go",
+    "apps/backend/internal/orchestrator/context_window_budget_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_git.go",
+    "apps/backend/internal/orchestrator/watcher/context_window_test.go",
+    "apps/backend/internal/orchestrator/watcher/watcher.go",
+    "apps/backend/internal/profiles/opencode_plugin_test.go",
+    "apps/backend/internal/profiles/profiles.yaml",
+    "apps/backend/internal/runtimeflags/registry.go",
+    "apps/backend/internal/runtimeflags/registry_test.go",
+    "apps/backend/internal/runtimeflags/service_test.go",
+    "apps/backend/internal/task/repository/sqlite/context_window_query.go",
+    "apps/backend/internal/task/repository/sqlite/session.go",
+    "apps/backend/internal/task/repository/sqlite/session_context_window_test.go",
+    "apps/packages/opencode-plugin/package.json",
+    "apps/packages/opencode-plugin/src/behaviors/context-window.ts",
+    "apps/packages/opencode-plugin/src/behaviors/registry.ts",
+    "apps/packages/opencode-plugin/src/core/core.ts",
+    "apps/packages/opencode-plugin/src/core/outbox.ts",
+    "apps/packages/opencode-plugin/src/index.ts",
+    "apps/packages/opencode-plugin/src/protocol.ts",
+    "apps/packages/opencode-plugin/test/context-window.test.mjs",
+    "apps/packages/opencode-plugin/test/outbox.test.mjs",
+    "apps/packages/opencode-plugin/test/registry.test.mjs",
+    "apps/web/components/settings/system/feature-toggle-card.tsx",
+    "apps/web/e2e/helpers/acp-prompt-error-continuity.ts",
+    "apps/web/e2e/helpers/claude-shell-identity.ts",
+    "apps/web/e2e/tests/chat/acp-v2-preview.spec.ts",
+    "apps/web/e2e/tests/chat/context-window-source-helpers.ts",
+    "apps/web/e2e/tests/chat/context-window-source.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-context-window-source.spec.ts",
+    "apps/web/e2e/tests/chat/ordered-context-window-fixture.ts",
+    "apps/web/e2e/tests/session/acp-v2-notification-recovery.spec.ts",
+    "apps/web/e2e/tests/session/mobile-acp-v2-notification-recovery.spec.ts",
+    "apps/web/e2e/tests/settings/candidate-flags.spec.ts",
+    "apps/web/e2e/tests/settings/feature-toggles-restart-helpers.ts",
+    "apps/web/e2e/tests/settings/feature-toggles-restart.spec.ts",
+    "apps/web/e2e/tests/settings/mobile-feature-toggles-restart.spec.ts",
+    "apps/web/lib/state/slices/features/features-contract.test.ts",
+    "apps/web/lib/state/slices/features/types.ts",
+    "apps/web/src/locales/en/system.json",
+    "apps/web/src/locales/fr/system.json",
+    "apps/web/src/locales/ja/system.json",
+    "apps/web/src/locales/ko/system.json",
+    "apps/web/src/locales/pseudo/system.json",
+    "apps/web/src/locales/pt-pt/system.json",
+    "apps/web/src/locales/zh-cn/system.json",
+    "apps/web/src/locales/zh-hk/system.json",
+    "apps/web/src/locales/zh-tw/system.json",
+    "docs/public/agents-and-profiles.md",
+    "docs/public/configuration.md",
+    "docs/specs/agents/README.md",
+    "docs/specs/agents/requirements/acp-v2-preview.md",
+    "docs/specs/agents/requirements/opencode-kandev-plugin.md",
+    "docs/specs/agents/system-design/acp-v2-preview.md",
+    "docs/specs/agents/system-design/opencode-kandev-plugin.md"
+  ],
+  "scenarios": [
+    {
+      "id": "negotiate",
+      "ac": [
+        "AC-AGENTS-ACP-V2-001.2",
+        "AC-AGENTS-ACP-V2-001.3",
+        "AC-AGENTS-ACP-V2-003.2",
+        "AC-AGENTS-ACP-V2-003.3"
+      ],
+      "setup": "Local task with saved ID and legacy, v2 and malformed peers",
+      "action": "Launch, promote, restore and adopt. Send one prompt after restart.",
+      "expected": "Eligible launches offer v2. Legacy gets one fresh v1 and same ID. Ambiguity stops. Retained sessions accept once.",
+      "check": "TestLocalACPSelection, TestLegacyRestart and TestRetainedACPAdmission with process and submission counts",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early",
+      "owner": "01-agent-defaults"
+    },
+    {
+      "id": "plugin-launch",
+      "ac": [
+        "AC-AGENTS-OPENCODE-PLUGIN-001.1",
+        "AC-AGENTS-OPENCODE-PLUGIN-001.3",
+        "AC-AGENTS-OPENCODE-PLUGIN-001.6",
+        "AC-AGENTS-OPENCODE-PLUGIN-001.7",
+        "AC-AGENTS-OPENCODE-PLUGIN-004.2",
+        "AC-AGENTS-OPENCODE-PLUGIN-004.7",
+        "AC-AGENTS-OPENCODE-PLUGIN-004.8"
+      ],
+      "setup": "Managed and native versions, remote executor configs, user plugin and incompatible peer",
+      "action": "Start, fail handshake, fall back and adopt",
+      "expected": "One eligible lease per fresh process. Old lease revoked. No injection on adoption or ineligible launches. Ordinary chat survives failure.",
+      "check": "TestOpenCodePluginRuntimeEligibility, TestOpenCodePluginLaunch and TestLegacyRestartReplacesLaunchScopedPluginLease",
+      "surfaces": [],
+      "risk": "standard",
+      "cadence": "focused",
+      "owner": "01-agent-defaults"
+    },
+    {
+      "id": "retire",
+      "ac": [
+        "AC-AGENTS-ACP-V2-001.1",
+        "AC-AGENTS-OPENCODE-PLUGIN-004.1"
+      ],
+      "setup": "All profiles with both old false env values and persisted overrides plus an unrelated live flag",
+      "action": "Restart, inspect API, try stale writes and open Settings on both layouts",
+      "expected": "Both controls absent. Old keys inert. Live restart behavior still works.",
+      "check": "TestGraduatedAgentDefaults, features contract and managed settings Playwright",
+      "surfaces": [
+        "desktop/settings",
+        "phone/settings"
+      ],
+      "risk": "standard",
+      "cadence": "focused",
+      "owner": "01-agent-defaults"
+    }
+  ]
+}
+```
+
+## Verification
+
+A fallback could create a second prompt or leak the first plugin lease. Record both process IDs, lease revocation, saved conversation ID and one submission. Save sanitized test output, observed versions, and desktop
+and phone screenshots for each named surface. Reject skipped or empty runs.
+Add any newly touched inputs to the manifest before collecting proof.
+
+```bash
+set -e
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/backend && go test -tags fts5 ./internal/runtimeflags ./internal/common/config ./internal/profiles -count=1)
+(cd apps/backend && go test -tags fts5 ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/agentctl/server/config -run 'ACP|LegacyRestart|OpenCodePlugin' -count=1)
+(cd apps && pnpm --filter @kandev/web test -- lib/state/slices/features/features-contract.test.ts)
+(cd apps/web && pnpm run typecheck && pnpm run lint)
+pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/feature-toggles-restart.spec.ts tests/settings/candidate-flags.spec.ts
+pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-feature-toggles-restart.spec.ts
+node scripts/validate-public-docs.mjs
+git diff --check
+```
+
+## Files likely touched
+
+- `apps/backend/internal/profiles/profiles.yaml`
+- `apps/backend/internal/profiles/opencode_plugin_test.go`
+- `apps/backend/internal/runtimeflags/registry.go`
+- `apps/backend/internal/runtimeflags/registry_test.go`
+- `apps/backend/internal/runtimeflags/service_test.go`
+- `apps/backend/internal/common/config/config.go`
+- `apps/backend/internal/common/config/agentctl.go`
+- `apps/backend/internal/common/config/opencode_plugin_test.go`
+- `apps/backend/internal/backendapp/agents.go`
+- `apps/backend/internal/agent/runtime/lifecycle/session.go`
+- `apps/backend/internal/agent/runtime/lifecycle/executor_backend.go`
+- `apps/backend/internal/agent/runtime/lifecycle/acp_preview.go`
+- `apps/backend/internal/agent/runtime/lifecycle/acp_preview_test.go`
+- `apps/backend/internal/agent/runtime/lifecycle/manager_launch.go`
+- `apps/backend/internal/agent/runtime/lifecycle/manager_execution.go`
+- `apps/backend/internal/agent/runtime/lifecycle/opencode_plugin_runtime.go`
+- `apps/backend/internal/agent/runtime/lifecycle/opencode_plugin_runtime_test.go`
+- `apps/backend/internal/agentctl/server/config/config.go`
+- `apps/backend/internal/agentctl/server/process/acp_preview.go`
+- `apps/backend/internal/agentctl/server/process/acp_preview_test.go`
+- `apps/backend/internal/agentctl/server/process/opencode_plugin_launch.go`
+- `apps/backend/internal/agentctl/server/process/opencode_plugin_launch_test.go`
+- `apps/backend/internal/agentctl/server/adapter/e2e/opencode_plugin_test.go`
+- `apps/web/lib/state/slices/features/types.ts`
+- `apps/web/lib/state/slices/features/features-contract.test.ts`
+- `apps/web/components/settings/system/feature-toggle-card.tsx`
+- `apps/web/e2e/tests/settings/feature-toggles-restart.spec.ts`
+- `apps/web/e2e/tests/settings/mobile-feature-toggles-restart.spec.ts`
+- `apps/web/e2e/tests/settings/feature-toggles-restart-helpers.ts`
+- `apps/web/e2e/tests/settings/candidate-flags.spec.ts`
+- `apps/web/src/locales/en/system.json`
+- `apps/web/src/locales/fr/system.json`
+- `apps/web/src/locales/ja/system.json`
+- `apps/web/src/locales/ko/system.json`
+- `apps/web/src/locales/pseudo/system.json`
+- `apps/web/src/locales/pt-pt/system.json`
+- `apps/web/src/locales/zh-cn/system.json`
+- `apps/web/src/locales/zh-hk/system.json`
+- `apps/web/src/locales/zh-tw/system.json`
+- `docs/public/configuration.md`
+- `docs/public/agents-and-profiles.md`
+
+## Dependencies
+
+None.
+
+## Risks
+
+A fallback could create a second prompt or leak the first plugin lease. Record both process IDs, lease revocation, saved conversation ID and one submission.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Use the linked designs and the scenario manifest above. Run in an isolated
+workspace with Go, pnpm and managed Playwright. Packaged tests require npm
+access to exact CLI versions and an isolated local provider stub.
+
+## Results
+
+Implementation and verification checks passed on the final working tree. Evidence files and hashes are retained beside the captures.
+
+```json
+[
+  {
+    "id": "negotiate",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "TestLocalACPSelection, TestLegacyRestart and TestRetainedACPAdmission passed on the final tree. Eligible local launches offered ACP v2, legacy peers kept one fresh v1 retry with the saved ID, ambiguity failed closed, and retained sessions accepted admission once.",
+    "digest": "f6cb60b1961e5ade2a742f2275b2ce0c5e4e81d16eadbd57302a18c8da5d931e",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt": "17c0e28cedcae9abdd058548695126c95ce1401ca567aed543a1d976b688a744"
+    }
+  },
+  {
+    "id": "plugin-launch",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "Runtime eligibility, launch and lease replacement tests passed for managed and native versions, fallback and adoption. The real packaged run also passed OpenCode 2.2.0 and 2.4.2 shell outcomes plus the scheduled-turn case, preserving ordinary chat and existing shell/scheduled behavior.",
+    "digest": "f6cb60b1961e5ade2a742f2275b2ce0c5e4e81d16eadbd57302a18c8da5d931e",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt": "17c0e28cedcae9abdd058548695126c95ce1401ca567aed543a1d976b688a744",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "3c2db8b2ea36529ef08c9af789742983f34b3351ccd0bb0ca4f998781aae102c"
+    }
+  },
+  {
+    "id": "retire",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "TestGraduatedAgentDefaults and the features contract test passed, confirming both retired identities are inert while unrelated live restart flags remain. Managed chromium passed 7/7 settings tests and mobile-chrome passed 3/3; desktop and phone captures were inspected and contain no retired ACP v2 or OpenCode plugin cards or restart notices.",
+    "digest": "f6cb60b1961e5ade2a742f2275b2ce0c5e4e81d16eadbd57302a18c8da5d931e",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-desktop-settings.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/git-diff-check.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png"
+    ],
+    "review": {
+      "desktop/settings": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The Feature Toggles list keeps its existing card structure and controls; the retired ACP v2 and OpenCode plugin cards are absent.",
+        "visual": "Desktop cards keep aligned spacing and readable controls without clipping or retired restart notices."
+      },
+      "phone/settings": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone Feature Toggles list keeps full-width experimental cards and touch-sized controls without adding a new control.",
+        "visual": "Cards fit the narrow viewport with readable typography and no horizontal overflow or retired notices."
+      }
+    },
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png": "79a2dc962c94c376087374fb08046146a03ab6a6d763aa39a6cf52dade18d21c",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png": "54460ead3ecca5a6c400098a4090be3e4a95ca0badedf07335e134225cdba757",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-desktop-settings.txt": "b2f2ceb736083cab0bf5ae59cdf93abaa82664d61f4ac4a9b18085f98a30deb5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt": "f34e31d39ab1ac56aad5c8735afff4c50d7f6f87edb8db678475388e57e3196d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt": "4dc0ff251d6ab3d7da76bbb148340d7fe3657aa8836ed2fd7454f45158e7ee06",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "76323cceb91a0f5cbb4549c9d3f6578d2460edca8df9138fefedee8ec71c3e93",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-typecheck-lint.txt": "4cb38effcc6ec78cc7f13dabc8ec2bc1de29e9b824aeb007347893382afae47a"
+    }
+  }
+]
+```

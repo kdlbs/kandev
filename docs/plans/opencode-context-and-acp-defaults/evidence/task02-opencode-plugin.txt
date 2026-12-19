@@ -1,0 +1,102 @@
+
+> @kandev/opencode-plugin@0.1.0 typecheck /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/packages/opencode-plugin
+> tsc --noEmit
+
+
+> @kandev/opencode-plugin@0.1.0 test /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/packages/opencode-plugin
+> node --import tsx --test test/registry.test.mjs test/core.test.mjs test/shell-outcomes.test.mjs test/scheduled-turns.test.mjs test/context-window.test.mjs test/outbox.test.mjs
+
+✔ first completed step publishes total tokens and model limit immediately (4.364016ms)
+✔ invalid token evidence and limits publish nothing (1.157493ms)
+✔ model lookup failure skips one sample and recovers on the next step (1.560001ms)
+✔ 100 distinct readings 100 ms apart emit first immediately and latest at ten seconds (10.434496ms)
+✔ identical readings for one minute produce one emission (20.390484ms)
+✔ continuous distinct steps for sixty seconds stay within seven emissions (19.105895ms)
+✔ stalled acceptance keeps one outstanding and one pending with no catch-up burst (0.900195ms)
+✔ delivery gap releases the slot and a newer step recovers within the budget (1.003957ms)
+✔ returning to the last accepted value clears pending work and its timer (2.374797ms)
+✔ new arrivals do not postpone an existing deadline (0.808294ms)
+✔ child sessions, foreign bindings, and ends without starts are ignored (0.570742ms)
+✔ delayed lookup for an obsolete step cannot replace a newer step (4.356803ms)
+✔ later ended step wins when one shared lookup finishes after both (0.489791ms)
+✔ model switch invalidates candidates and lookups without resetting the deadline (4.853968ms)
+✔ revoking the binding cancels timers, ignores late callbacks, and reopens on the next turn (0.973431ms)
+✔ a lookup from an old generation cannot publish into the next turn (0.519326ms)
+✔ startup buffering is bounded and replays only once an active binding arrives (4.943314ms)
+✔ two sessions keep independent publication deadlines on one clock (0.799708ms)
+✔ a lower valid reading on a later step replaces the published value (3.457ms)
+✔ missing model limit skips the sample and recovers on a later step (0.363917ms)
+✔ core starts the subscription before hello and delivers a claimed fact (144.74745ms)
+✔ cleanup stops the subscription and no later fact is delivered (128.663266ms)
+[kandev-opencode-plugin] no_negotiated_behaviors
+✔ no negotiated behaviors leave the plugin unavailable (3.826848ms)
+✔ a malformed bootstrap file fails before any request (2.766896ms)
+[kandev-opencode-plugin] subscription_failed
+✔ a subscription setup failure rejects startup before hello (2.504508ms)
+[kandev-opencode-plugin] subscription_failed
+✔ an immediately failed first read rejects startup before hello (2.893833ms)
+[kandev-opencode-plugin] subscription_failed
+✔ an immediately closed subscription rejects startup before hello (4.301841ms)
+[kandev-opencode-plugin] subscription_failed
+✔ a first-read rejection during hello cancels activation and config startup (18.187346ms)
+[kandev-opencode-plugin] subscription_failed
+✔ a first-read closure during hello cancels activation and config startup (17.470663ms)
+✔ activation failure disposes behaviors that already started (17.625832ms)
+✔ hello reports the selected launch version (15.977937ms)
+[kandev-opencode-plugin] behavior_version_mismatch {"behavior":"shell-outcomes"}
+[kandev-opencode-plugin] no_negotiated_behaviors
+✔ a behavior version mismatch leaves the behavior inactive (8.601538ms)
+✔ a compiled non-shell behavior negotiates and delivers without core shell branches (29.94342ms)
+✔ outbox awaits exponential backoff before retrying a failed batch (83.471085ms)
+✔ outbox drains the queue after a bounded failure recovers (9.734084ms)
+✔ outbox cancellation stops a pending backoff without another send (24.763116ms)
+✔ outbox reports rejected observations as gaps with the host code (4.335974ms)
+✔ outbox capacity trimming never evicts an in-flight observation (6.322669ms)
+✔ outbox external abort stops retries (25.590014ms)
+✔ outbox pressure drops context observations before shell or scheduled observations (5.579458ms)
+✔ production registry exposes the approved shell, scheduled and context behaviors (3.076993ms)
+✔ older eligible runtimes keep only shell outcomes (0.641683ms)
+✔ a second compiled behavior needs no core rewrite (0.470976ms)
+✔ each production behavior declares required lifecycle methods (0.32275ms)
+✔ an attributed root execution emits ordered text, tool and terminal observations (8.083604ms)
+✔ foreign, child and ordinary client executions never open a scheduled turn (0.426242ms)
+✔ duplicate native events and mirrored tool terminals produce one logical part (0.585569ms)
+✔ recovered binding signals uncertainty without native events and ignores unverified executions (0.558989ms)
+✔ events are buffered before the root binding arrives and replayed once (0.320526ms)
+✔ a replacement binding revokes the previous run and drops stale events (0.556986ms)
+✔ large assistant text is split within bridge limits with stable offsets (2.932093ms)
+✔ local reconciliation gaps emit one uncertainty observation without a terminal (4.167601ms)
+✔ a completed native run keeps delivery state until pending parts settle (1.525747ms)
+✔ a deferred terminal keeps later native events ordered behind it (1.106148ms)
+✔ a lost terminal reports uncertainty until its delivery settles (1.481245ms)
+✔ pending inbox attributions survive more than 128 queued items (2.244595ms)
+[kandev-opencode-plugin] observation_rejected {"eventId":"scheduled-turns:1:scheduled-turns:1:ses_root:aut_core:1:text:msg_final:0:0","code":"invalid_observation"}
+✔ a rejected final text part reaches the host before its terminal (176.07789ms)
+✔ stable scheduled identities survive lease and native generation changes (164.784547ms)
+✔ failed and interrupted executions settle with their own terminal reason (0.552378ms)
+✔ execution failure errors and interruption reasons fit host UTF-8 limits (0.866882ms)
+✔ core delivers scheduled observations only after the bound config revision (81.14044ms)
+✔ a claimed successful shell emits one completed fact (3.821357ms)
+✔ a nonzero exit and timeout/killed status keep their native facts (2.850803ms)
+✔ an early terminal fact is retained until its claim arrives (0.329523ms)
+✔ an unclaimed foreground shell never emits background work (0.240668ms)
+✔ a deleted shell without an exit event remains unknown (0.30636ms)
+✔ a claim for a different native session has no effect (0.379516ms)
+ℹ tests 67
+ℹ suites 0
+ℹ pass 67
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1005.969874
+
+> @kandev/opencode-plugin@0.1.0 build /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/packages/opencode-plugin
+> node scripts/build.mjs
+
+opencode plugin artifact written: sha256=0d2139651ac6588aa896f819e529627e537fb0ee1e4799e9c12b1970e13344e0 bytes=73836
+
+> @kandev/opencode-plugin@0.1.0 check:artifact /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/packages/opencode-plugin
+> node scripts/build.mjs --check
+
+opencode plugin artifact verified: sha256=0d2139651ac6588aa896f819e529627e537fb0ee1e4799e9c12b1970e13344e0

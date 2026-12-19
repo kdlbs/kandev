@@ -538,6 +538,12 @@ func (a *Adapter) handleACPUpdateWithNoticeBinding(
 			cursorWatchEvent.Type, rawData, cursorWatchEvent)
 		a.sendUpdate(*cursorWatchEvent)
 	}
+	if leadingEvent != nil && leadingEvent.Type == streams.EventTypeContextWindow {
+		a.markNativeContextWindow(leadingEvent.SessionID, promptGeneration)
+	}
+	if event != nil && event.Type == streams.EventTypeContextWindow {
+		a.markNativeContextWindow(event.SessionID, promptGeneration)
+	}
 	if leadingEvent != nil {
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, leadingEvent)
 		shared.TraceProtocolEvent(a.getPromptTraceCtx(), shared.ProtocolACP, a.agentID,
@@ -726,6 +732,7 @@ func (a *Adapter) emitDialectContextWindow(sessionID string, meta map[string]any
 	}
 	a.contextSamples[sessionID] = sample
 	a.mu.Unlock()
+	a.markNativeContextWindow(sessionID, a.currentPromptGeneration())
 	a.sendUpdate(event)
 	return &event
 }

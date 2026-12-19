@@ -15,14 +15,15 @@ import (
 
 type promptTurn struct {
 	foregroundTurn
-	session      wire.SessionID
-	submissionID string
-	generation   uint64
-	ctx          context.Context
-	cancel       context.CancelFunc
-	started      chan struct{}
-	done         chan struct{}
-	result       error
+	session          wire.SessionID
+	submissionID     string
+	generation       uint64
+	ctx              context.Context
+	cancel           context.CancelFunc
+	started          chan struct{}
+	done             chan struct{}
+	result           error
+	contextTurnToken uint64
 }
 
 func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
@@ -36,6 +37,9 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 		return err
 	}
 	defer turn.cancel()
+	if turn.contextTurnToken != 0 {
+		defer a.endContextWindowTurn(turn.contextTurnToken)
+	}
 	key := turn.submissionID
 	if key == "" {
 		key = rand.Text()
@@ -89,8 +93,10 @@ func (a *Adapter) beginPrompt(
 		cancel()
 		return nil, nil, err
 	}
+	contextTurnToken := a.beginContextWindowTurn(string(session), generation)
 	a.mu.Lock()
 	a.turn = turn
+	turn.contextTurnToken = contextTurnToken
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
 	a.mu.Unlock()

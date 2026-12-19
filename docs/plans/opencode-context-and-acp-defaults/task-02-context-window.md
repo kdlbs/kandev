@@ -1,0 +1,558 @@
+---
+id: "02-context-window"
+specification_version: 1
+title: "Keep OpenCode context current during long turns"
+status: done
+wave: 2
+depends_on: ["01-agent-defaults"]
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AGENTS-OPENCODE-PLUGIN-006
+acceptance_criteria:
+  - AC-AGENTS-OPENCODE-PLUGIN-006.1
+  - AC-AGENTS-OPENCODE-PLUGIN-006.2
+  - AC-AGENTS-OPENCODE-PLUGIN-006.3
+  - AC-AGENTS-OPENCODE-PLUGIN-006.4
+  - AC-AGENTS-OPENCODE-PLUGIN-006.5
+system_design:
+  - ../../specs/agents/system-design/acp-v2-preview.md
+  - ../../specs/agents/system-design/opencode-kandev-plugin.md
+---
+
+# Task 02: Keep OpenCode context current during long turns
+
+## Summary
+
+Keep OpenCode context current during long turns. Preserve ordinary chat when the peer lacks optional capabilities.
+
+## In scope
+
+First exercise the packaged plugin against the real CLI with the existing
+isolated provider fixture. Verify event shape, root attribution, model limit
+and timing before relying on them. Extend the static TS and Go behavior
+registries, binding, authenticated delivery and artifact together. Include
+the new test in the explicit package test script. Regenerate embedded assets.
+
+Calculate locally per step. Apply the design's ten-second budget before
+the outbox. Keep one pending value, one timer and one outstanding observation.
+Use the existing acceptance and gap callbacks. Cancel on takeover or teardown.
+Preserve native report precedence in both transports.
+Separate host eligibility from shell support for context-only launches.
+Check bounded buffering, rebind, duplicate and out-of-order delivery,
+compaction, failure recovery and persistence. Drive browser fixtures through
+normal session events with final text held. Reuse the current ring.
+
+## Out of scope
+
+Protocol expansion to new executor types, runtime upgrades and usage billing changes.
+
+## Acceptance
+
+- Real step samples and model limit precede completion. Equivalent final sample matches native ACP where present.
+- Lower valid sample wins. Invalid or old samples ignored. Native reading preserved. No extra accounting or terminal event.
+- Ring appears immediately on first evidence and refreshes within the publication budget. Counts survive reload, recover on native report and fit both layouts.
+
+## ASCII UI preview
+
+[Full preview](plan.md#ascii-ui-preview)
+
+### UI-02 Running OpenCode chat
+
+Desktop and phone composer during one turn (AC-AGENTS-OPENCODE-PLUGIN-006.1 through .5).
+
+```text
+Before first sample     [ Message ... ]       [ Stop ]
+After a tool step       [ Message ... ] (12%) [ Stop ]
+Hover or tap details    [ 120,000 / 1,000,000 tokens ]
+After refresh           [ Message ... ] (12%) [ Stop ]
+After refresh interval  [ Message ... ] (15%) [ Stop ]
+```
+
+Reuse the existing ring, position and anchored details in the fixed composer.
+Numbers and spacing illustrate states. On phone keep the trigger reachable
+by touch and the details inside the viewport. Missing evidence preserves
+the existing empty or pending state. During a burst the ring holds its last
+reading until the next eligible update. No new control or text is required.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/cmd/mock-agent/acp_preview.go",
+    "apps/backend/cmd/mock-agent/acp_preview_script.go",
+    "apps/backend/cmd/mock-agent/acp_preview_script_test.go",
+    "apps/backend/cmd/mock-agent/context_window_script.go",
+    "apps/backend/cmd/mock-agent/context_window_script_test.go",
+    "apps/backend/cmd/mock-agent/script.go",
+    "apps/backend/internal/agent/runtime/lifecycle/acp_preview.go",
+    "apps/backend/internal/agent/runtime/lifecycle/acp_preview_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/event_types.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/events_context_window_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
+    "apps/backend/internal/agent/runtime/lifecycle/fallback_opencode_options_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/opencode_plugin_runtime.go",
+    "apps/backend/internal/agent/runtime/lifecycle/opencode_plugin_runtime_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/llm_proxy_qualification_layers_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/llm_proxy_qualification_run_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/llm_proxy_qualification_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/opencode_plugin_context_test.go",
+    "apps/backend/internal/agentctl/server/adapter/e2e/opencode_plugin_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_context.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_context_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_context.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_context_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/context_window_ownership.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/context_window_ownership_test.go",
+    "apps/backend/internal/agentctl/server/config/config.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/assets/artifact.json",
+    "apps/backend/internal/agentctl/server/opencodeplugin/assets/index.mjs",
+    "apps/backend/internal/agentctl/server/opencodeplugin/context_window.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/context_window_test.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/host.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/limits.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/protocol.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/registry.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/registry_test.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/scheduled_turns.go",
+    "apps/backend/internal/agentctl/server/process/acp_preview.go",
+    "apps/backend/internal/agentctl/server/process/acp_preview_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_context.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery_test.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_launch.go",
+    "apps/backend/internal/agentctl/server/process/opencode_plugin_launch_test.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/backendapp/agents.go",
+    "apps/backend/internal/common/config/agentctl.go",
+    "apps/backend/internal/common/config/config.go",
+    "apps/backend/internal/common/config/opencode_plugin_test.go",
+    "apps/backend/internal/common/opencodeplugin/version.go",
+    "apps/backend/internal/common/opencodeplugin/version_test.go",
+    "apps/backend/internal/orchestrator/context_window.go",
+    "apps/backend/internal/orchestrator/context_window_budget_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_git.go",
+    "apps/backend/internal/orchestrator/event_handlers_git_test.go",
+    "apps/backend/internal/orchestrator/watcher/context_window_test.go",
+    "apps/backend/internal/orchestrator/watcher/watcher.go",
+    "apps/backend/internal/profiles/opencode_plugin_test.go",
+    "apps/backend/internal/profiles/profiles.yaml",
+    "apps/backend/internal/runtimeflags/registry.go",
+    "apps/backend/internal/runtimeflags/registry_test.go",
+    "apps/backend/internal/runtimeflags/service_test.go",
+    "apps/backend/internal/task/repository/sqlite/context_window_query.go",
+    "apps/backend/internal/task/repository/sqlite/session.go",
+    "apps/backend/internal/task/repository/sqlite/session_context_window_test.go",
+    "apps/packages/opencode-plugin/package.json",
+    "apps/packages/opencode-plugin/src/behaviors/context-window.ts",
+    "apps/packages/opencode-plugin/src/behaviors/registry.ts",
+    "apps/packages/opencode-plugin/src/behaviors/types.ts",
+    "apps/packages/opencode-plugin/src/core/core.ts",
+    "apps/packages/opencode-plugin/src/core/outbox.ts",
+    "apps/packages/opencode-plugin/src/index.ts",
+    "apps/packages/opencode-plugin/src/protocol.ts",
+    "apps/packages/opencode-plugin/test/conformance.test.mjs",
+    "apps/packages/opencode-plugin/test/context-window.test.mjs",
+    "apps/packages/opencode-plugin/test/outbox.test.mjs",
+    "apps/packages/opencode-plugin/test/registry.test.mjs",
+    "apps/web/components/settings/system/feature-toggle-card.tsx",
+    "apps/web/components/task/chat/token-usage-display.tsx",
+    "apps/web/e2e/helpers/acp-prompt-error-continuity.ts",
+    "apps/web/e2e/helpers/claude-shell-identity.ts",
+    "apps/web/e2e/tests/chat/acp-v2-preview.spec.ts",
+    "apps/web/e2e/tests/chat/context-window-source-helpers.ts",
+    "apps/web/e2e/tests/chat/context-window-source.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-context-window-source.spec.ts",
+    "apps/web/e2e/tests/chat/ordered-context-window-fixture.ts",
+    "apps/web/e2e/tests/session/acp-v2-notification-recovery.spec.ts",
+    "apps/web/e2e/tests/session/mobile-acp-v2-notification-recovery.spec.ts",
+    "apps/web/e2e/tests/settings/candidate-flags.spec.ts",
+    "apps/web/e2e/tests/settings/feature-toggles-restart-helpers.ts",
+    "apps/web/e2e/tests/settings/feature-toggles-restart.spec.ts",
+    "apps/web/e2e/tests/settings/mobile-feature-toggles-restart.spec.ts",
+    "apps/web/hooks/domains/session/use-session-context-window.ts",
+    "apps/web/lib/state/slices/features/features-contract.test.ts",
+    "apps/web/lib/state/slices/features/types.ts",
+    "apps/web/src/locales/en/system.json",
+    "apps/web/src/locales/fr/system.json",
+    "apps/web/src/locales/ja/system.json",
+    "apps/web/src/locales/ko/system.json",
+    "apps/web/src/locales/pseudo/system.json",
+    "apps/web/src/locales/pt-pt/system.json",
+    "apps/web/src/locales/zh-cn/system.json",
+    "apps/web/src/locales/zh-hk/system.json",
+    "apps/web/src/locales/zh-tw/system.json",
+    "docs/public/agents-and-profiles.md",
+    "docs/public/configuration.md",
+    "docs/specs/agents/README.md",
+    "docs/specs/agents/requirements/acp-v2-preview.md",
+    "docs/specs/agents/requirements/opencode-kandev-plugin.md",
+    "docs/specs/agents/system-design/acp-v2-preview.md",
+    "docs/specs/agents/system-design/opencode-kandev-plugin.md"
+  ],
+  "scenarios": [
+    {
+      "id": "native-step",
+      "ac": [
+        "AC-AGENTS-OPENCODE-PLUGIN-006.1",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.2"
+      ],
+      "setup": "Packaged 2.5.1 and managed default with deterministic tool calls, cache and reasoning",
+      "action": "Pause after two tool steps before final text and then release",
+      "expected": "Real step samples and model limit precede completion. Equivalent final sample matches native ACP where present.",
+      "check": "TestOpenCodePluginContextWindow using real CLI and local provider fixture",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early",
+      "owner": "02-context-window"
+    },
+    {
+      "id": "burst-budget",
+      "ac": [
+        "AC-AGENTS-OPENCODE-PLUGIN-006.5",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.3"
+      ],
+      "setup": "Fake monotonic clock, fixed model, immediate acceptance, one bound turn and counting repository and event bus",
+      "action": "Emit 100 distinct readings 100 ms apart, then idle. Repeat with duplicates, continuous steps, stalled outbox, native takeover and cancellation.",
+      "expected": "Healthy burst emits first at 0 and latest at 10 s only. Two metadata writes and two publications. Bounded queue and no stale timer emission.",
+      "check": "context-window.test.mjs, outbox.test.mjs and TestOpenCodeContextBudget with recorded counts",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early",
+      "owner": "02-context-window"
+    },
+    {
+      "id": "ordering",
+      "ac": [
+        "AC-AGENTS-OPENCODE-PLUGIN-006.2",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.3",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.4"
+      ],
+      "setup": "Bound root plus child, old generation, delayed lookup, retries and missing limits",
+      "action": "Switch model, compact, reorder observations, detach and deliver native ACP before a delayed sample",
+      "expected": "Lower valid sample wins. Invalid or old samples ignored. Native reading preserved. No extra accounting or terminal event.",
+      "check": "TestOpenCodeContextOrdering in process plus context-window.test.mjs on both adapter paths",
+      "surfaces": [],
+      "risk": "standard",
+      "cadence": "focused",
+      "owner": "02-context-window"
+    },
+    {
+      "id": "running-ring",
+      "ac": [
+        "AC-AGENTS-OPENCODE-PLUGIN-006.1",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.2",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.3",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.4",
+        "AC-AGENTS-OPENCODE-PLUGIN-006.5"
+      ],
+      "setup": "Open first turn with empty context on desktop and phone, then hold final response",
+      "action": "Release first sample, burst and pause past deadline. Inspect details, reload, deliver native usage with a timer pending and reconnect.",
+      "expected": "First reading appears before completion, remains steady through burst then shows latest. Native report wins immediately and survives reload on both layouts.",
+      "check": "Managed context-window-source Playwright with ordered fixture and matching agentctl trace",
+      "surfaces": [
+        "desktop/empty",
+        "desktop/running",
+        "desktop/details",
+        "desktop/recovered",
+        "phone/empty",
+        "phone/running",
+        "phone/details",
+        "phone/recovered"
+      ],
+      "risk": "standard",
+      "cadence": "integrated",
+      "owner": "02-context-window"
+    }
+  ]
+}
+```
+
+## Verification
+
+For burst-budget, record fake timestamps, lookup calls, new observations,
+metadata writes, session reads and state publications. In the healthy burst
+expect one model lookup, two emissions, two writes, two authoritative reads
+and two publications. Feed the emitted samples through the real handler with
+counting doubles. Repeat the same value for one minute and expect one
+emission. Run continuously for 60 seconds and expect at most seven emissions
+including both endpoints. Verify independent deadlines for two sessions.
+Stall acceptance past a deadline and check one outstanding plus one pending,
+no catch-up burst, and no loss of sibling terminal observations. Cancel,
+replace the model and inject native takeover just before expiry in separate
+runs. Check cleanup and equal native compaction counts with plugin on and off.
+Capture actual first-sample and refresh times separately in packaged tests.
+Keep the turn open through a deadline and reject a timer that slides on input.
+
+A delayed step can replace a newer native reading. Hold the lookup until after native delivery and reload. Record the ordered event trace, unchanged usage totals and last visible value. Save sanitized test output, observed versions, and desktop
+and phone screenshots for each named surface. Reject skipped or empty runs.
+Add any newly touched inputs to the manifest before collecting proof.
+
+```bash
+set -e
+(cd apps/packages/opencode-plugin && pnpm run typecheck && pnpm test && pnpm run build && pnpm run check:artifact)
+(cd apps/backend && go test -tags fts5 ./internal/agentctl/server/{opencodeplugin,process,adapter/transport/acp,adapter/transport/acpv2} -run 'OpenCode|ContextWindow|LegacyRestart' -count=1)
+(cd apps/backend && go test -tags fts5 ./internal/orchestrator -run 'TestOpenCodeContextBudget|TestContextWindow' -count=1)
+(cd apps/backend && KANDEV_OPENCODE_REAL_E2E=1 go test -tags=e2e ./internal/agentctl/server/adapter/e2e -run '^TestOpenCodePlugin(ContextWindow|PackagedShellOutcome|ScheduledTurn)$' -count=1 -v)
+pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/chat/context-window-source.spec.ts
+pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-context-window-source.spec.ts
+git diff --check
+```
+
+## Files likely touched
+
+- `apps/packages/opencode-plugin/package.json`
+- `apps/packages/opencode-plugin/src/index.ts`
+- `apps/packages/opencode-plugin/src/protocol.ts`
+- `apps/packages/opencode-plugin/src/core/core.ts`
+- `apps/packages/opencode-plugin/src/behaviors/types.ts`
+- `apps/packages/opencode-plugin/src/behaviors/registry.ts`
+- `apps/packages/opencode-plugin/src/behaviors/context-window.ts`
+- `apps/packages/opencode-plugin/test/context-window.test.mjs`
+- `apps/packages/opencode-plugin/test/registry.test.mjs`
+- `apps/packages/opencode-plugin/test/conformance.test.mjs`
+- `apps/backend/internal/agentctl/server/opencodeplugin/protocol.go`
+- `apps/backend/internal/agentctl/server/opencodeplugin/registry.go`
+- `apps/backend/internal/agentctl/server/opencodeplugin/host.go`
+- `apps/backend/internal/agentctl/server/opencodeplugin/assets/index.mjs`
+- `apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go`
+- `apps/backend/internal/agentctl/server/process/opencode_plugin_delivery_test.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go`
+- `apps/web/hooks/domains/session/use-session-context-window.ts`
+- `apps/web/components/task/chat/token-usage-display.tsx`
+- `apps/web/e2e/tests/chat/context-window-source-helpers.ts`
+- `apps/web/e2e/tests/chat/context-window-source.spec.ts`
+- `apps/web/e2e/tests/chat/mobile-context-window-source.spec.ts`
+- `apps/backend/internal/agentctl/server/adapter/e2e/opencode_plugin_test.go`
+- `apps/backend/internal/agentctl/server/process/opencode_plugin_launch.go`
+
+## Dependencies
+
+01-agent-defaults establishes production launch and fallback paths.
+
+## Risks
+
+For burst-budget, record fake timestamps, lookup calls, new observations,
+metadata writes, session reads and state publications. In the healthy burst
+expect one model lookup, two emissions, two writes, two authoritative reads
+and two publications. Feed the emitted samples through the real handler with
+counting doubles. Repeat the same value for one minute and expect one
+emission. Run continuously for 60 seconds and expect at most seven emissions
+including both endpoints. Verify independent deadlines for two sessions.
+Stall acceptance past a deadline and check one outstanding plus one pending,
+no catch-up burst, and no loss of sibling terminal observations. Cancel,
+replace the model and inject native takeover just before expiry in separate
+runs. Check cleanup and equal native compaction counts with plugin on and off.
+Capture actual first-sample and refresh times separately in packaged tests.
+Keep the turn open through a deadline and reject a timer that slides on input.
+
+A delayed step can replace a newer native reading. Hold the lookup until after native delivery and reload. Record the ordered event trace, unchanged usage totals and last visible value.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Use the linked designs and the scenario manifest above. Run in an isolated
+workspace with Go, pnpm and managed Playwright. Packaged tests require npm
+access to exact CLI versions and an isolated local provider stub.
+
+## Results
+
+Implementation and verification checks passed on the final working tree. Evidence files and hashes are retained beside the captures.
+
+```json
+[
+  {
+    "id": "native-step",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "The packaged real-CLI test passed on OpenCode 2.5.1: plugin context appeared at used=120 size=200000 before completion, refreshed to used=250 after 10.008s from the first sample while the turn stayed open, and native ACP delivered used=380 before complete. OpenCode 2.4.2 stayed on ordinary chat with no plugin context events, and the adapter unit tests passed.",
+    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "3c2db8b2ea36529ef08c9af789742983f34b3351ccd0bb0ca4f998781aae102c"
+    }
+  },
+  {
+    "id": "burst-budget",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "The opencode plugin suite passed 67/67 tests, covering fake-clock timestamps, cached model lookup, the 100-step burst emitting at 0 and 10s, duplicate suppression, continuous 60s emission count, independent session deadlines, stalled outbox pressure, cancellation, model change and native takeover. TestOpenCodeContextBudget passed with counting persistence and publication doubles: two plugin samples produced two metadata writes, two authoritative reads and two publications while preserving native compaction counts.",
+    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-orchestrator-budget.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "9a352a92e63d517e94ae74ac4c3e83d9ebbd6ddf3d445747c0bd1eed9ae9e49d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-orchestrator-budget.txt": "28e5e9d08b22ea40b74541c6a3e778da482eff8d71ead99149b7752c6cdce19f"
+    }
+  },
+  {
+    "id": "ordering",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "TestOpenCodeContextOrdering passed for both adapter protocols, rejecting stale generations, out-of-order and duplicate steps while native ACP took precedence immediately and terminal states revoked sampling. Plugin behavior ordering tests, repository SQLite compaction/persistence tests, watcher and mock-agent fixture tests all passed on the final tree.",
+    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt": "bc13e677aa303da3948749915db9c24fc9ba42cce7a59579178c309293057db0",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "9a352a92e63d517e94ae74ac4c3e83d9ebbd6ddf3d445747c0bd1eed9ae9e49d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt": "dbc7d2da7f55eac99de5bcf00c8e779281caf74d520b4f6001ab2f2f76345eb7"
+    }
+  },
+  {
+    "id": "running-ring",
+    "attempt": 1,
+    "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
+    "observed": "The ordered event-driven browser specs passed 4/4 on desktop chromium and 4/4 on mobile-chrome: first evidence appeared during the held turn, burst values kept the ring steady, the existing details showed 120.0K of 1.0M tokens, the native ACP reading recovered to 180.0K immediately, and reload retained the value on both layouts. The real packaged trace and fixture tests passed alongside browser evidence; the 8 captured desktop and phone states were visually inspected and fit their viewports.",
+    "digest": "ffbe1fa8904e2b94ad039d55883306a9d259240f1040d9a8e2f8d8aed1f1a8b3",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-mobile-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/git-diff-check.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--context-source-help.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--context-window-unmeasured.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--large-text.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--long-draft.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--shortened.png",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--usage.png"
+    ],
+    "review": {
+      "desktop/empty": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop running chat before the first context sample shows no ring and keeps the existing composer layout.",
+        "visual": "Desktop running chat before the first context sample shows no ring and keeps the existing composer layout."
+      },
+      "desktop/running": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop running composer keeps the ring compact and anchored without shifting controls.",
+        "visual": "Desktop running composer keeps the ring compact and anchored without shifting controls."
+      },
+      "desktop/details": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) in the anchored popover without overflow.",
+        "visual": "Desktop context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) in the anchored popover without overflow."
+      },
+      "desktop/recovered": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with native precedence retained.",
+        "visual": "Desktop recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with native precedence retained."
+      },
+      "phone/empty": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone running chat before the first sample keeps the empty state and reachable composer controls.",
+        "visual": "Phone running chat before the first sample keeps the empty state and reachable composer controls."
+      },
+      "phone/running": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone running composer shows the compact ring without overflowing the fixed composer.",
+        "visual": "Phone running composer shows the compact ring without overflowing the fixed composer."
+      },
+      "phone/details": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) inside the viewport.",
+        "visual": "Phone context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) inside the viewport."
+      },
+      "phone/recovered": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with touch access preserved.",
+        "visual": "Phone recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with touch access preserved."
+      }
+    },
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--context-source-help.png": "7f11928b31b77487109810cac2ef436b4d5246a9cbb7e986af1d8d870b088ff3",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--context-window-unmeasured.png": "6e286eeba0bd40ea865a31739c87e65c8c5f1d08fa16b9014586bc7c3e779538",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png": "9681814207515fded31589f98438f2426ba9220ad67476142a7a792ebc8fda6d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png": "921be19407d07a14ea0e352bbbc26b804ab7b5567b8785fea484475fd379c018",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png": "e7c4330437aebaab5b7f3c38028c174bdf49daad4211b938dae80cacb2996210",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png": "1a31fd2793d3976e053165debc5295032da1eac826da11dd5607bb6fcfc7c33c",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--large-text.png": "fa6fa9c14d3a9b75533ec5cee250bf560383c09651e8fefc51eb484315110fa2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--long-draft.png": "cd94bfcacc0ef20d6f698999bb66ccee861c6ff5d86f48b90f5f2903aba97ea2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png": "62f9ae9a2b672950abb0552717702eb3648928eb54bbba3521df6f3ec1f951ec",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png": "6b441f78899befd2cfe6c96fc6f13386aecdb24850410b35cdea89842339fa26",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png": "50c2ce3f92024df8fe25bea008e75963811b4d6ece469b35bf866c74df1ae017",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png": "42774a63147d06fb18e49016f965e0c837a36f6bb06272177c7c9802f57436e2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--shortened.png": "e0c39caedd46ab8f49004bb7db579085906125b3aea4be7f1f7671e9c336d3d2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--usage.png": "10265a5afb94ea8b70dd7784f03ed97b3f7bd8e43e2d8717efbdeedf8a8c9a8a",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt": "6cff96a10dc3880d028d92558ad274a20b4261c95231df13e5dee68d27968afc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-mobile-context.txt": "6d78200300413b922c144bc9b4cab31b6d95e3122b29ad91e0a67fd9094fc7e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "90f649eacd8164fff4a2fdeb9573a656c433f1024a025947f5cce0875cea0a8d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt": "bc13e677aa303da3948749915db9c24fc9ba42cce7a59579178c309293057db0",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "9a352a92e63d517e94ae74ac4c3e83d9ebbd6ddf3d445747c0bd1eed9ae9e49d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "3c2db8b2ea36529ef08c9af789742983f34b3351ccd0bb0ca4f998781aae102c"
+    }
+  }
+]
+```

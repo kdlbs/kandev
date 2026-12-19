@@ -1762,7 +1762,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	} else {
 		var pluginSkipReason string
 		openCodePluginRuntime, pluginSkipReason = openCodePluginRuntimeFor(
-			agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+			agentConfig, pluginRuntimeOptions,
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}

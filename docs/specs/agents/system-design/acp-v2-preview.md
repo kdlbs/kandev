@@ -13,7 +13,7 @@ requirements:
   - REQ-AGENTS-BACKGROUND-WORK-006
 ---
 
-# ACP v2 preview system design
+# ACP version negotiation system design
 
 ## Purpose and boundaries
 
@@ -31,15 +31,16 @@ prompt submission and event identity.
 
 ## Launch admission and negotiation
 
-Use `features.acpV2` and `KANDEV_FEATURES_ACP_V2`. Set all profile defaults
-to false. Register an experimental toggle named **ACP v2 preview** with
-restart-required metadata. The existing settings route reads the registry and
-renders the same toggle on desktop and phone. Runtime precedence follows
+Retire `features.acpV2` and `KANDEV_FEATURES_ACP_V2` in the append-only
+runtime flag registry. Remove profile, config, admin, boot and translation
+entries. Leave old override rows inert under
 [ADR 0018](../../../decisions/0018-runtime-settings-overrides.md).
+Remove the startup setter and flag-only prompt admission checks. Preserve
+the per-launch preference and selected connection version.
 
 The lifecycle manager resolves eligibility before it sends the local standalone
-launch configuration. Offer v2 on every local structured ACP task launch with the
-effective preview enabled and ordinary local credentials. Apply the same
+launch configuration. Offer v2 on every local structured ACP task launch with
+ordinary local credentials. Apply the same
 decision to cold, promoted and restored connections. Remove agent ID, package
 version and native binary preference checks from protocol selection. Keep the
 chosen executable, arguments, auth and installation policy unchanged. Never
@@ -171,10 +172,9 @@ Keep the saved identity if replay or resume fails. Reuse the existing
 
 The agentctl instance reports its selected version through authenticated
 instance information. Adoption reads that version and the delivery cursor
-while keeping the existing connection. If the effective flag is off for
-a retained v2 connection, fence new submissions at the backend dispatch
-boundary. Keep delivery reconciliation, pending replies, and Stop available.
-A later fresh launch selects v1 and attempts to restore the saved ID.
+while keeping the existing connection. Both negotiated versions stay usable
+under normal admission rules across restart. Neither old overrides nor
+adoption force a reconnect. Never upgrade a running transport in place.
 
 A correlated RPC error before acceptance can reject the submission. A loss
 of transport before a correlated reply leaves the acceptance outcome unknown.
