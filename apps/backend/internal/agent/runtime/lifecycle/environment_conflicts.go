@@ -80,16 +80,20 @@ func (m *Manager) TaskEnvironmentPending(ctx context.Context, sessionID string, 
 		return nil, false, nil
 	}
 	if m.executorAdmission != nil {
-		ctx, err = m.executorAdmission(ctx, req.SessionID, req.ExecutorID, req.ExecutorProfileID)
+		ctx, err = m.executorAdmission(models.WithReadOnlyExecutorAdmission(ctx), req.SessionID, req.ExecutorID, req.ExecutorProfileID)
 		if err != nil {
 			return nil, false, err
 		}
+	}
+	trust, valid, err := m.loadPendingSlotTrust(ctx, sessionID, &req)
+	if err != nil || !valid {
+		return nil, false, err
 	}
 	record, executionID, current, err := m.pendingLaunchExecution(ctx, sessionID, req)
 	if err != nil || !current {
 		return nil, false, err
 	}
-	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record)
+	changes, comparable, err := m.pendingTaskEnvironmentChanges(ctx, req, record, trust)
 	if err != nil {
 		return nil, false, err
 	}
@@ -126,17 +130,26 @@ func (m *Manager) pendingTaskEnvironmentChanges(
 	ctx context.Context,
 	req TaskEnvironmentConflictRequest,
 	record *runtimeenv.LaunchRecord,
+	trust pendingSlotTrust,
 ) ([]runtimeenv.KeyChange, bool, error) {
 	req.Draft = nil
 	definitions, comparable, err := m.taskEnvironmentDefinitionsForPending(ctx, req, record)
 	if err != nil || !comparable {
 		return nil, false, err
 	}
+	slots, ok := m.resolvePendingSlotEvidence(ctx, record, definitions, trust)
+	if !ok {
+		return nil, false, nil
+	}
 	revision, err := m.secretValueRevisions(ctx, definitions)
 	if err != nil {
 		return nil, false, err
 	}
-	return runtimeenv.DiffLaunchRecord(*record, definitions, revision), true, nil
+	changes, ok := runtimeenv.DiffLaunchRecordWithSlots(*record, definitions, revision, slots)
+	if !ok {
+		return nil, false, nil
+	}
+	return changes, true, nil
 }
 
 func (m *Manager) taskEnvironmentExecutionMatches(

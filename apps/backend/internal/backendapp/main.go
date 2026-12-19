@@ -852,6 +852,16 @@ func startAgentInfrastructure(
 		}
 		services.Automation.Service.SetCredentialValidator(credentialValidator)
 		services.Automation.Service.SetPersonalCredentialBindingValidator(credentialValidator)
+		lifecycleMgr.SetExecutionPrincipalVerifier(func(ctx context.Context, taskID, userID string) error {
+			task, err := repos.Task.GetTask(ctx, taskID)
+			if err != nil {
+				return err
+			}
+			if task == nil || taskmodels.StringFromAny(task.Metadata[taskmodels.MetaKeyAutomationRunID]) == "" {
+				return nil
+			}
+			return services.Automation.Service.VerifyExecutionPrincipalForTask(ctx, taskID, userID)
+		})
 		lifecycleMgr.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: services.Automation.Service})
 		credentialSecretStore, _ := userSecretStore.(automation.CredentialSecretStore)
 		services.Automation.Service.SetWorkspaceCredentialGrantDependencies(
@@ -3441,11 +3451,13 @@ func buildHTTPServer(
 		automationSecretReferences = services.Automation.Service.Store()
 	}
 	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
-	secretsSvc.SetReferenceChecker(secretReferenceChecker{
+	referenceChecker := secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
 		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
-	}.list)
+	}
+	secretsSvc.SetReferenceChecker(referenceChecker.list)
+	secretsSvc.SetWorkspaceProfileSlotRouter(referenceChecker.workspacesReferencingProfileSlot)
 	// Workspace classification happens here, at the wiring boundary, where both
 	// packages are importable: the task service's not-found sentinel becomes
 	// the secrets sentinel (404), while raw lookup/storage errors pass through

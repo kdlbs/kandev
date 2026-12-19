@@ -333,7 +333,7 @@ func (s *Service) RevealOrgSecret(ctx context.Context, id string) (string, error
 	if err != nil {
 		return "", err
 	}
-	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
+	_, value, _, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
 		_, e := s.orgManagerContext(checkCtx, identity.OrgID)
 		return e
 	})
@@ -410,43 +410,48 @@ func (s *Service) ListOrgSecrets(ctx context.Context, workspaceID string) ([]*Se
 
 // ResolveOrgValue checks current eligibility and records task exposure before release.
 func (s *Service) ResolveOrgValue(ctx context.Context, use WorkspaceSecretUse, id, workspaceID string) (string, error) {
+	value, _, err := s.resolveOrgValueWithRevision(ctx, use, id, workspaceID)
+	return value, err
+}
+
+func (s *Service) resolveOrgValueWithRevision(ctx context.Context, use WorkspaceSecretUse, id, workspaceID string) (string, string, error) {
 	identity, err := s.orgIdentity(ctx)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	ctx = authn.WithIdentity(ctx, identity)
 	if use.ActorUserID != "" && use.ActorUserID != identity.UserID {
-		return "", ErrOrgSecretNotPermitted
+		return "", "", ErrOrgSecretNotPermitted
 	}
 
 	store, err := s.orgStore()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	_, value, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, s.orgUseCheck(workspaceID, identity.UserID))
+	_, value, revision, err := store.RevealOrgSnapshot(ctx, id, identity.OrgID, s.orgUseCheck(workspaceID, identity.UserID))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if strings.TrimSpace(value) == "" || strings.ContainsRune(value, '\x00') {
-		return "", ErrOrgSecretNotPermitted
+		return "", "", ErrOrgSecretNotPermitted
 	}
 	if use.ValidateOnly {
-		return "", nil
+		return "", revision, nil
 	}
 	if use.TaskID != "" {
 		if workspaceID == "" {
-			return "", ErrOrgSecretNotPermitted
+			return "", "", ErrOrgSecretNotPermitted
 		}
 		shared := s.sharedStore()
 		if shared == nil {
-			return "", fmt.Errorf("secret use storage is unavailable")
+			return "", "", fmt.Errorf("secret use storage is unavailable")
 		}
 		err = shared.InsertSharedSecretUse(ctx, &SharedSecretUse{OrgID: identity.OrgID, OwnerKind: OwnerKindOrg, SecretID: id, WorkspaceID: workspaceID, TaskID: use.TaskID, SessionID: use.SessionID, AutomationRunID: use.AutomationRunID, ActorUserID: identity.UserID, EnvKey: use.EnvKey})
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
-	return value, nil
+	return value, revision, nil
 }
 
 // findOrgSecret probes only the exact current tenant and leaves legacy personal paths unchanged.

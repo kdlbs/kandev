@@ -6,7 +6,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -369,4 +372,324 @@ func TestTaskEnvironmentPendingFailedRecordWriteRemainsUnknown(t *testing.T) {
 	if recorded || len(changes) != 0 {
 		t.Fatalf("failed record write: changes=%v recorded=%v, want unknown", changes, recorded)
 	}
+}
+
+func TestTaskEnvironmentPendingSlotSelection(t *testing.T) {
+	f := newSlotTestFixture(t)
+	sharedA := f.createShared("slot-a", "same-value")
+	sharedB := f.createShared("slot-b", "same-value")
+	rotated := f.createShared("slot-rotated", "rotated-v1")
+	stable := f.createShared("slot-stable", "stable-v1")
+	direct := f.createGlobal("direct-key", "direct-v1")
+	unrelated := f.createShared("unrelated", "unrelated-v1")
+	f.bindSlot(f.profile, "SLOT_REBOUND", "slot-rebound", "ws-1", sharedA)
+	f.bindSlot(f.profile, "SLOT_ROTATED", "slot-rotated", "ws-1", rotated)
+	f.bindSlot(f.profile, "SLOT_STABLE", "slot-stable", "ws-1", stable)
+	f.profile.EnvVars = append(f.profile.EnvVars, models.ProfileEnvVar{Key: "DIRECT_KEY", SecretID: direct})
+	_, env := f.launch("execution-1")
+	require.Equal(t, "same-value", env["SLOT_REBOUND"])
+
+	f.resetLookups()
+	changes, recorded, err := f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Empty(t, changes)
+	require.Equal(t, 2, f.lookupCount("ws-1", "slot-rebound"))
+	require.Equal(t, 2, f.lookupCount("ws-1", "slot-rotated"))
+	require.Equal(t, 2, f.lookupCount("ws-1", "slot-stable"))
+	require.Zero(t, f.lookupCount("ws-1", "unrelated"))
+
+	// An equal-valued repoint changes the definition, not the value.
+	f.setBinding("ws-1", "slot-rebound", sharedB)
+	f.resetLookups()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{{Key: "SLOT_REBOUND", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseDefinition}}, changes)
+	require.Equal(t, 2, f.lookupCount("ws-1", "slot-rebound"))
+
+	// Fresh provisioning records the rebound delivery.
+	f.launch("execution-2")
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Empty(t, changes)
+
+	// A same-target value write is a rotation even when the stored text is
+	// identical, and an unrelated secret does not contribute evidence.
+	f.resetLookups()
+	f.rotateShared(sharedB, "same-value")
+	f.rotateShared(unrelated, "unrelated-v2")
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{{Key: "SLOT_REBOUND", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue}}, changes)
+	require.Equal(t, 2, f.lookupCount("ws-1", "slot-rotated"), "only effective slot bindings are looked up")
+
+	f.rotateShared(rotated, "rotated-v2")
+	f.rotateGlobal(direct, "direct-v2")
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{
+		{Key: "DIRECT_KEY", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue},
+		{Key: "SLOT_REBOUND", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue},
+		{Key: "SLOT_ROTATED", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue},
+	}, changes)
+
+	// Re-saving unchanged bindings contributes no change.
+	f.resetLookups()
+	f.setBinding("ws-1", "slot-stable", stable)
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.NotContains(t, slotChangeMap(changes), "SLOT_STABLE")
+
+	f.launch("execution-3")
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Empty(t, changes)
+}
+
+func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
+	f := newSlotTestFixture(t)
+	sharedID := f.createShared("slot-shared", "shared-value")
+	f.bindSlot(f.profile, "SLOT_SHARED", "slot-shared", "ws-1", sharedID)
+	f.profile.EnvVars = append(f.profile.EnvVars, models.ProfileEnvVar{Key: "STABLE_KEY", Value: "fixed"})
+	f.launch("execution-1")
+
+	stored := string(f.records.records["session-1"])
+	require.NotContains(t, stored, sharedID)
+	require.NotContains(t, stored, "shared-value")
+	require.NotContains(t, stored, "ws-1")
+	require.NotContains(t, stored, "slot-shared")
+
+	// Recreate the manager over the same durable row and rotate the delivered
+	// target; a different eligible viewer can compare using one authorized
+	// revision metadata read.
+	f.recreateManager()
+	f.rotateShared(sharedID, "shared-v2")
+	f.store.resetReadCounts()
+	changes, recorded, err := f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{{Key: "SLOT_SHARED", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue}}, changes)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+
+	// Revoking either authority independently yields unknown without reading
+	// revision metadata.
+	f.roles["viewer"] = authz.WorkspaceRoleViewer
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.roles["viewer"] = authz.WorkspaceRoleCollaborator
+
+	f.active["launcher"] = false
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.active["launcher"] = true
+
+	// A wrong actor or missing trusted principal is never replaced by the
+	// viewer.
+	originalLauncher := f.session.ExecutorActorUserID
+	f.session.ExecutorActorUserID = "stranger"
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.session.ExecutorActorUserID = originalLauncher
+	f.session.ExecutorActorUserID = ""
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.session.ExecutorActorUserID = originalLauncher
+
+	// Unbound, missing and deleted targets remain unknown without a revision
+	// read; the declaration stays present so it cannot become a removed key.
+	originalBinding := f.bindings["ws-1|slot-shared"]
+	f.setBinding("ws-1", "slot-shared", "")
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.setBinding("ws-1", "slot-shared", "missing-target")
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.setBinding("ws-1", "slot-shared", originalBinding)
+
+	// Removing the definition yields a removed key, not an unknown state.
+	originalVars := append([]models.ProfileEnvVar(nil), f.profile.EnvVars...)
+	filtered := make([]models.ProfileEnvVar, 0, len(originalVars))
+	for _, entry := range originalVars {
+		if entry.Key != "SLOT_SHARED" {
+			filtered = append(filtered, entry)
+		}
+	}
+	f.profile.EnvVars = filtered
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{{Key: "SLOT_SHARED", Change: runtimeenv.KeyRemoved}}, changes)
+	f.profile.EnvVars = originalVars
+
+	// Missing revision metadata yields unknown.
+	f.runtime.emptyRevision = true
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	f.runtime.emptyRevision = false
+
+	// A legacy version 3 record remains unverified until fresh provisioning.
+	legacy := []byte(`{"version":3,"execution_id":"execution-1","environment_id":"environment-1","salt":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","keys":{},"definitions":{}}`)
+	f.records.records["session-1"] = legacy
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+
+	// A superseded execution record is unknown without revision access.
+	f.launch("execution-2")
+	f.manager.runningWriter.(*launchFreshnessRunningReader).running.AgentExecutionID = "execution-3"
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.launch("execution-4")
+
+	// Automation run authority requires a provable creator and current grant
+	// before revision metadata is read.
+	f.task.Metadata[models.MetaKeyAutomationRunID] = "run-1"
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	grantValid := true
+	var verifiedTask, verifiedUser string
+	f.manager.SetExecutionPrincipalVerifier(func(_ context.Context, taskID, userID string) error {
+		verifiedTask, verifiedUser = taskID, userID
+		if !grantValid {
+			return errors.New("automation grant or creator unavailable")
+		}
+		return nil
+	})
+	f.store.resetReadCounts()
+	require.NoError(t, f.pendingExpectRecorded(f.contextFor("viewer")))
+	require.Equal(t, "task-1", verifiedTask)
+	require.Equal(t, "launcher", verifiedUser)
+	require.Equal(t, [3]int{1, 0, 0}, f.store.readCounts())
+	grantValid = false
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	delete(f.task.Metadata, models.MetaKeyAutomationRunID)
+
+	// A warm resume preserves the recorded difference; only a fresh
+	// provisioning replaces the baseline.
+	f.rotateShared(sharedID, "shared-v3")
+	baseline := string(f.records.records["session-1"])
+	f.launchWarmResume("execution-5")
+	require.Equal(t, baseline, string(f.records.records["session-1"]))
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.NotEmpty(t, changes)
+	f.launch("execution-6")
+	require.NoError(t, f.pendingExpectRecorded(f.contextFor("viewer")))
+}
+
+func TestTaskEnvironmentPendingOrgSlotTrust(t *testing.T) {
+	f := newSlotTestFixture(t)
+	orgID := f.createOrg("slot-org", "org-value")
+	f.bindSlot(f.profile, "SLOT_ORG", "slot-org", "ws-1", orgID)
+	f.launch("execution-1")
+	f.rotateOrg(orgID, "org-v2")
+	f.store.resetReadCounts()
+	changes, recorded, err := f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{{Key: "SLOT_ORG", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseSecretValue}}, changes)
+	require.Equal(t, [3]int{0, 2, 0}, f.store.readCounts())
+
+	f.identitiesLockSetOrgID(t, "launcher", "foreign")
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.identitiesLockSetOrgID(t, "launcher", "tenant")
+
+	f.identitiesLockSetOrgID(t, "viewer", "foreign")
+	f.store.resetReadCounts()
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.Empty(t, changes)
+	require.False(t, recorded)
+	require.Equal(t, [3]int{0, 0, 0}, f.store.readCounts())
+	f.identitiesLockSetOrgID(t, "viewer", "tenant")
+}
+
+func (f *slotTestFixture) pendingExpectRecorded(ctx context.Context) error {
+	changes, recorded, err := f.pending(ctx)
+	if err != nil {
+		return err
+	}
+	if !recorded || len(changes) != 0 {
+		return errors.New("pending comparison was not verified current")
+	}
+	return nil
+}
+
+func (f *slotTestFixture) launchWarmResume(executionID string) {
+	f.t.Helper()
+	definitions := executorProfileEnvironmentDefinitionsFromProfile(f.profile)
+	req := &LaunchRequest{
+		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
+		WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: "execution-old",
+		EnvironmentDefinitions: definitions,
+	}
+	_, err := f.manager.resolveStrictEnvironment(f.contextFor("launcher"), executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+	require.NoError(f.t, err)
+	require.Nil(f.t, req.launchEnvironmentRecord)
+	f.manager.persistLaunchEnvironmentRecord(f.contextFor("launcher"), &AgentExecution{
+		ID: executionID, SessionID: "session-1", TaskEnvironmentID: req.TaskEnvironmentID,
+	}, req.launchEnvironmentRecord)
+}
+
+func (f *slotTestFixture) identitiesLockSetOrgID(t *testing.T, userID, orgID string) {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	identity := f.idents[userID]
+	identity.OrgID = orgID
+	f.idents[userID] = identity
 }

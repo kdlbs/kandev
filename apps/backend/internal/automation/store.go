@@ -3380,6 +3380,24 @@ func (s *Store) GetRun(ctx context.Context, id string) (*AutomationRun, error) {
 	return &r, nil
 }
 
+// RunForTaskID returns the newest automation run bound to taskID, or nil.
+func (s *Store) RunForTaskID(ctx context.Context, taskID string) (*AutomationRun, error) {
+	if taskID == "" {
+		return nil, nil
+	}
+	var r AutomationRun
+	err := s.ro.GetContext(ctx, &r, s.ro.Rebind(
+		`SELECT * FROM automation_runs WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`), taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.TriggerData = json.RawMessage(r.TriggerDataJSON)
+	return &r, nil
+}
+
 // ProtectedCreatorForTask returns the fixed creator for a credential-bearing
 // automation run attached to taskID. An empty result means the task has no
 // protected automation run.

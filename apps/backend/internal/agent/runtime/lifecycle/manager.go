@@ -321,6 +321,7 @@ type Manager struct {
 	// terminal inherits only the backend process environment.
 	executorProfileReader         ExecutorProfileReader
 	launchEnvironmentStore        LaunchEnvironmentRecordStore
+	executionPrincipalVerifier    func(context.Context, string, string) error
 	sessionSettingsSnapshotWriter SessionSettingsSnapshotWriter
 	pluginExecutorProfileLoader   PluginExecutorProfileLoader
 	pluginRuntimeAPIURL           string

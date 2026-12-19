@@ -134,3 +134,88 @@ func TestNewLaunchRecordHoldsNoValuesOrSecretIDs(t *testing.T) {
 		t.Fatalf("record version or salt invalid: %+v", record)
 	}
 }
+
+func TestLaunchRecordValidRequiresCompleteDigests(t *testing.T) {
+	record, err := NewLaunchRecord(fpBase(), fpRevisions(map[string]string{fpSecretID: "rev-1"}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.ExecutionID = "execution-1"
+	record.EnvironmentID = "environment-1"
+	if !record.Valid() {
+		t.Fatal("fresh record must be valid")
+	}
+	missingDefinition := record
+	missingDefinition.Definitions = map[string]string{}
+	if missingDefinition.Valid() {
+		t.Fatal("record with missing definition digests must be invalid")
+	}
+	truncated := record
+	truncated.Keys = map[string]string{"API_URL": "abcd"}
+	if truncated.Valid() {
+		t.Fatal("record with truncated digests must be invalid")
+	}
+	legacy := record
+	legacy.Version = 3
+	if legacy.Valid() {
+		t.Fatal("legacy version must be invalid")
+	}
+}
+
+func TestEffectiveSlotDefinitionsAppliesPolicyAndSourceSelection(t *testing.T) {
+	slotDefs := []Definition{
+		{Key: "SELECTED", WorkspaceSecretSlotID: "slot-selected", WorkspaceID: "ws", Origin: OriginExecutorProfile},
+		{Key: "PROVIDER_KEY", WorkspaceSecretSlotID: "slot-provider", WorkspaceID: "ws", Origin: OriginExecutorProfile},
+		{Key: "PROVIDER_AGENT", WorkspaceSecretSlotID: "slot-provider-agent", WorkspaceID: "ws", Origin: OriginAgentProfile},
+		{Key: "LITERAL", Literal: "unused", WorkspaceID: "ws", Origin: OriginExecutorProfile},
+		{Key: "MERGED", WorkspaceSecretSlotID: "slot-merged", WorkspaceID: "ws", Origin: OriginAgentProfile},
+		{Key: "MERGED", WorkspaceSecretSlotID: "slot-merged", WorkspaceID: "ws", Origin: OriginExecutorProfile},
+	}
+	selected := EffectiveSlotDefinitions(slotDefs, &ProviderPolicy{Mode: ProviderPolicyProxy, Keys: []string{"PROVIDER_KEY", "PROVIDER_AGENT"}})
+	if len(selected) != 2 {
+		t.Fatalf("effective slots = %+v, want SELECTED and MERGED", selected)
+	}
+	keys := map[string]string{}
+	for _, definition := range selected {
+		keys[definition.Key] = definition.WorkspaceSecretSlotID
+	}
+	if keys["SELECTED"] != "slot-selected" || keys["MERGED"] != "slot-merged" {
+		t.Fatalf("effective slots = %+v", selected)
+	}
+}
+
+func TestSlotEvidenceDistinguishesTargetFromRevision(t *testing.T) {
+	defs := []Definition{{Key: "TOKEN", WorkspaceSecretSlotID: "slot-a", Origin: OriginExecutorProfile}}
+	key := SlotResolutionKey{Key: "TOKEN", SlotID: "slot-a"}
+	base := SlotResolution{WorkspaceID: "ws-a", TargetID: "secret-a", Revision: "rev-1"}
+	record, err := NewLaunchRecordWithSlots(defs, nil, SlotResolutions{key: base}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.ExecutionID, record.EnvironmentID = "execution-1", "environment-1"
+	if changes, ok := DiffLaunchRecordWithSlots(record, defs, nil, SlotResolutions{key: base}); !ok || len(changes) != 0 {
+		t.Fatalf("unchanged slot = %+v, %v", changes, ok)
+	}
+	repointed := base
+	repointed.TargetID = "secret-b"
+	changes, ok := DiffLaunchRecordWithSlots(record, defs, nil, SlotResolutions{key: repointed})
+	if !ok || len(changes) != 1 || changes[0].Cause != CauseDefinition {
+		t.Fatalf("repointed slot = %+v, %v, want definition change", changes, ok)
+	}
+	rotated := base
+	rotated.Revision = "rev-2"
+	changes, ok = DiffLaunchRecordWithSlots(record, defs, nil, SlotResolutions{key: rotated})
+	if !ok || len(changes) != 1 || changes[0].Cause != CauseSecretValue {
+		t.Fatalf("rotated slot = %+v, %v, want secret_value change", changes, ok)
+	}
+	missing := SlotResolutions{key: {WorkspaceID: "ws-a", TargetID: "secret-a"}}
+	if _, ok := DiffLaunchRecordWithSlots(record, defs, nil, missing); ok {
+		t.Fatal("missing slot revision evidence must be unverifiable")
+	}
+	moved := base
+	moved.WorkspaceID = "ws-b"
+	changes, ok = DiffLaunchRecordWithSlots(record, defs, nil, SlotResolutions{key: moved})
+	if !ok || len(changes) != 1 || changes[0].Cause != CauseDefinition {
+		t.Fatalf("workspace move = %+v, %v, want definition change", changes, ok)
+	}
+}

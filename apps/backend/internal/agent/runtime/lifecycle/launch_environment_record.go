@@ -26,18 +26,31 @@ func (m *Manager) SetLaunchEnvironmentRecordStore(store LaunchEnvironmentRecordS
 	m.launchEnvironmentStore = store
 }
 
-// newLaunchEnvironmentRecord fingerprints the user-manageable definitions as
-// the reset-needed check collects them: repository bindings and executor
-// profile values from the launch request plus agent profile values, filtered
-// by the launch's provider policy. A failure is logged and leaves the launch
-// unrecorded.
-func (m *Manager) newLaunchEnvironmentRecord(
+// launchEnvironmentCapture holds the pre-resolution direct secret revisions
+// and transient per-delivery slot evidence for one launch record. Slot
+// evidence is never attached to a Definition, serialized or logged.
+type launchEnvironmentCapture struct {
+	manager        *Manager
+	sessionID      string
+	executionID    string
+	environmentID  string
+	definitions    []runtimeenv.Definition
+	directRevision runtimeenv.RevisionFunc
+	policy         *runtimeenv.ProviderPolicy
+	slots          runtimeenv.SlotResolutions
+	incomplete     bool
+}
+
+// beginLaunchEnvironmentCapture collects the launch inputs and reads direct
+// secret revisions before any value is delivered. A failure disables recording
+// without failing the launch.
+func (m *Manager) beginLaunchEnvironmentCapture(
 	ctx context.Context,
 	executionID string,
 	req *LaunchRequest,
 	profileInfo *AgentProfileInfo,
 	policy *runtimeenv.ProviderPolicy,
-) *runtimeenv.LaunchRecord {
+) *launchEnvironmentCapture {
 	if m.launchEnvironmentStore == nil || !shouldCaptureLaunchEnvironmentRecord(req) || executionID == "" {
 		return nil
 	}
@@ -50,14 +63,79 @@ func (m *Manager) newLaunchEnvironmentRecord(
 		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
 		return nil
 	}
-	record, err := runtimeenv.NewLaunchRecord(definitions, revision, policy)
-	if err != nil {
-		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
+	return &launchEnvironmentCapture{
+		manager: m, sessionID: req.SessionID, executionID: executionID, environmentID: req.TaskEnvironmentID,
+		definitions: definitions, directRevision: revision, policy: policy,
+		slots: runtimeenv.SlotResolutions{},
+	}
+}
+
+// recordSlot records one effective slot delivery. Incomplete or inconsistent
+// evidence disables the whole record so the session stays unverifiable.
+func (c *launchEnvironmentCapture) recordSlot(definition runtimeenv.Definition, delivery workspaceSlotDelivery) {
+	if c == nil {
+		return
+	}
+	if delivery.workspaceID == "" || delivery.targetID == "" || delivery.revision == "" {
+		c.incomplete = true
+		return
+	}
+	key := runtimeenv.SlotResolutionKey{Key: definition.Key, SlotID: definition.WorkspaceSecretSlotID}
+	next := runtimeenv.SlotResolution{
+		WorkspaceID: delivery.workspaceID, TargetID: delivery.targetID, Revision: delivery.revision,
+	}
+	if existing, ok := c.slots[key]; ok && existing != next {
+		c.incomplete = true
+		return
+	}
+	c.slots[key] = next
+}
+
+// finalize builds the record only after successful resolution and discards all
+// transient evidence after hashing.
+func (c *launchEnvironmentCapture) finalize() *runtimeenv.LaunchRecord {
+	if c == nil {
 		return nil
 	}
-	record.ExecutionID = executionID
-	record.EnvironmentID = req.TaskEnvironmentID
+	slots := c.slots
+	c.slots = nil
+	if c.incomplete {
+		c.manager.logLaunchEnvironmentRecordFailure(c.sessionID, "fingerprint")
+		return nil
+	}
+	record, err := runtimeenv.NewLaunchRecordWithSlots(c.definitions, c.directRevision, slots, c.policy)
+	if err != nil {
+		c.manager.logLaunchEnvironmentRecordFailure(c.sessionID, "fingerprint")
+		return nil
+	}
+	record.ExecutionID = c.executionID
+	record.EnvironmentID = c.environmentID
 	return &record
+}
+
+func (c *launchEnvironmentCapture) discard() {
+	if c != nil {
+		c.slots = nil
+	}
+}
+
+// newLaunchEnvironmentRecord fingerprints the user-manageable definitions as
+// the reset-needed check collects them: repository bindings and executor
+// profile values from the launch request plus agent profile values, filtered
+// by the launch's provider policy. A failure is logged and leaves the launch
+// unrecorded.
+func (m *Manager) newLaunchEnvironmentRecord(
+	ctx context.Context,
+	executionID string,
+	req *LaunchRequest,
+	profileInfo *AgentProfileInfo,
+	policy *runtimeenv.ProviderPolicy,
+) *runtimeenv.LaunchRecord {
+	capture := m.beginLaunchEnvironmentCapture(ctx, executionID, req, profileInfo, policy)
+	if capture == nil {
+		return nil
+	}
+	return capture.finalize()
 }
 
 func shouldCaptureLaunchEnvironmentRecord(req *LaunchRequest) bool {
@@ -77,13 +155,16 @@ func (m *Manager) secretValueRevisions(ctx context.Context, definitions []runtim
 	ids := make([]string, 0)
 	seen := make(map[string]struct{})
 	for _, definition := range definitions {
-		if definition.SecretID == "" || !runtimeenv.UserManageableOrigin(definition.Origin) {
+		if definition.WorkspaceSecretSlotID != "" || definition.SecretID == "" || !runtimeenv.UserManageableOrigin(definition.Origin) {
 			continue
 		}
 		if _, dup := seen[definition.SecretID]; !dup {
 			seen[definition.SecretID] = struct{}{}
 			ids = append(ids, definition.SecretID)
 		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	revisions, err := reader.ValueRevisions(ctx, ids)
 	if err != nil {

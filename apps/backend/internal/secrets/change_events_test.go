@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 )
 
@@ -39,7 +41,7 @@ func TestSecretWritesPublishOneChangeWithoutSecretData(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	want := ChangeEvent{SecretID: created.ID, WorkspaceID: "ws-1", Personal: true}
+	want := ChangeEvent{WorkspaceID: "ws-1", Personal: true}
 	assertChanges(t, "create", recorder.take(), want)
 
 	rec = doTransferHTTP(t, router, http.MethodPut, "/api/v1/secrets/"+created.ID+"?workspace_id=ws-1", `{"value":"value-2"}`)
@@ -74,18 +76,33 @@ func TestSharedSecretChangeIsNotPersonal(t *testing.T) {
 	if rec.Code >= http.StatusBadRequest {
 		t.Fatalf("create status = %d: %s", rec.Code, rec.Body)
 	}
-	var created SecretListItem
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatal(err)
-	}
-	want := ChangeEvent{SecretID: created.ID, WorkspaceID: "ws", ActorUserID: "owner"}
+	id := itemID(t, rec)
+	want := ChangeEvent{WorkspaceID: "ws", ActorUserID: "owner"}
 	assertChanges(t, "create", recorder.take(), want)
 
-	rec = request(http.MethodDelete, "/api/v1/secrets/"+created.ID+"?workspace_id=ws", "")
+	rec = request(http.MethodPut, "/api/v1/secrets/"+id+"?workspace_id=ws", `{"value":"rotated"}`)
+	if rec.Code >= http.StatusBadRequest {
+		t.Fatalf("update status = %d: %s", rec.Code, rec.Body)
+	}
+	assertChanges(t, "update", recorder.take(), want)
+
+	rec = request(http.MethodDelete, "/api/v1/secrets/"+id+"?workspace_id=ws", "")
 	if rec.Code >= http.StatusBadRequest {
 		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body)
 	}
 	assertChanges(t, "delete", recorder.take(), want)
+}
+
+func itemID(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	var item SecretListItem
+	if err := json.Unmarshal(response.Body.Bytes(), &item); err != nil {
+		t.Fatal(err)
+	}
+	if item.ID == "" {
+		t.Fatal("response item has no id")
+	}
+	return item.ID
 }
 
 func TestGlobalSecretChangeHasNoWorkspace(t *testing.T) {
@@ -99,7 +116,7 @@ func TestGlobalSecretChangeHasNoWorkspace(t *testing.T) {
 		t.Fatalf("create status = %d: %s", rec.Code, rec.Body)
 	}
 	changes := recorder.take()
-	if len(changes) != 1 || changes[0].SecretID == "" || changes[0].WorkspaceID != "" {
+	if len(changes) != 1 || changes[0].WorkspaceID != "" || !changes[0].Personal {
 		t.Fatalf("global create changes = %+v", changes)
 	}
 }
@@ -117,6 +134,87 @@ func TestFailedSecretWritePublishesNothing(t *testing.T) {
 	if changes := recorder.take(); len(changes) != 0 {
 		t.Fatalf("failed update published %+v", changes)
 	}
+}
+
+func TestSecretRotationInvalidation(t *testing.T) {
+	svc, _ := newSharedTestService(t, map[string]authz.WorkspaceRole{
+		"owner": authz.WorkspaceRoleOwner, "manager": authz.WorkspaceRoleOwner,
+	})
+	var routedSecret, routedOrg string
+	routed := []string{"workspace-b", "workspace-a", "workspace-b"}
+	svc.SetWorkspaceProfileSlotRouter(func(_ context.Context, secretID, orgID string) ([]string, error) {
+		routedSecret, routedOrg = secretID, orgID
+		return routed, nil
+	})
+	recorder := &changeRecorder{}
+	svc.SetChangePublisher(recorder.publish)
+	router := newSecretsHTTPRouter(t, svc)
+	adminCtx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "manager", Role: authn.RoleAdmin, OrgID: "tenant"})
+	item, err := svc.Create(adminCtx, &CreateSecretRequest{
+		Name: "central", Value: "before", OwnerKind: OwnerKindOrg, AccessPolicy: AccessPolicyOrg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder.take()
+	request := httptest.NewRequest(http.MethodPut, "/api/v1/secrets/"+item.ID, bytes.NewBufferString(`{"value":"after"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request = request.WithContext(adminCtx)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code >= http.StatusBadRequest {
+		t.Fatalf("org rotation status = %d: %s", response.Code, response.Body)
+	}
+	if routedSecret != item.ID || routedOrg != "tenant" {
+		t.Fatalf("router arguments = %q %q", routedSecret, routedOrg)
+	}
+	changes := recorder.take()
+	if len(changes) != 3 || changes[0] != (ChangeEvent{ActorUserID: "manager"}) ||
+		changes[1] != (ChangeEvent{WorkspaceID: "workspace-a"}) ||
+		changes[2] != (ChangeEvent{WorkspaceID: "workspace-b"}) {
+		t.Fatalf("org rotation changes = %+v", changes)
+	}
+
+	svc.SetWorkspaceProfileSlotRouter(func(context.Context, string, string) ([]string, error) {
+		return []string{"workspace-c"}, errors.New("routing store unavailable")
+	})
+	request = httptest.NewRequest(http.MethodPut, "/api/v1/secrets/"+item.ID, bytes.NewBufferString(`{"value":"again"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request = request.WithContext(adminCtx)
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code >= http.StatusBadRequest {
+		t.Fatalf("org rotation with routing failure status = %d: %s", response.Code, response.Body)
+	}
+	failedLookup := recorder.take()
+	if len(failedLookup) != 1 || failedLookup[0] != (ChangeEvent{ActorUserID: "manager"}) {
+		t.Fatalf("routing failure widened audience: %+v", failedLookup)
+	}
+}
+
+func TestSharedRotationInvalidation(t *testing.T) {
+	svc, _ := newSharedTestService(t, map[string]authz.WorkspaceRole{"owner": authz.WorkspaceRoleOwner})
+	recorder := &changeRecorder{}
+	svc.SetChangePublisher(recorder.publish)
+	router := newSecretsHTTPRouter(t, svc)
+	ctx := sharedTestContext("owner")
+	item, err := svc.Create(ctx, &CreateSecretRequest{
+		Name: "team-key", Value: "before", Scope: ScopeWorkspace, WorkspaceID: "ws-1",
+		OwnerKind: OwnerKindWorkspace, UsePolicy: UsePolicyCollaborators,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder.take()
+	request := httptest.NewRequest(http.MethodPut, "/api/v1/secrets/"+item.ID+"?workspace_id=ws-1", bytes.NewBufferString(`{"value":"after"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request = request.WithContext(ctx)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code >= http.StatusBadRequest {
+		t.Fatalf("shared rotation status = %d: %s", response.Code, response.Body)
+	}
+	assertChanges(t, "shared rotation", recorder.take(), ChangeEvent{WorkspaceID: "ws-1", ActorUserID: "owner"})
 }
 
 func assertChanges(t *testing.T, step string, got []ChangeEvent, want ChangeEvent) {
