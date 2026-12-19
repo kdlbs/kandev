@@ -21,11 +21,11 @@ func (s *Service) measureVolumesFromDisk(ctx context.Context) (volumeMeasure, er
 	}
 	measured.Database = &databaseSize
 	walSize, walOK := optionalWALSize(s.opts.DatabasePath + "-wal")
-	if !walOK {
+	if walOK {
+		measured.WAL = &walSize
+	} else {
 		measured.Reason = "wal_unavailable"
-		return measured, nil
 	}
-	measured.WAL = &walSize
 	s.fillMeasuredVolumes(ctx, now, &measured)
 	if free, err := defaultFreeSpace(filepath.Dir(s.opts.DatabasePath)); err == nil {
 		measured.DiskFree = &free
@@ -52,7 +52,7 @@ func optionalWALSize(path string) (int64, bool) {
 		if info.Mode()&os.ModeSymlink == 0 && info.Mode().IsRegular() {
 			return info.Size(), true
 		}
-		return 0, true
+		return 0, false
 	}
 	if os.IsNotExist(err) {
 		return 0, true

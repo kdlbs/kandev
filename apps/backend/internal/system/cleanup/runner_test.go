@@ -85,7 +85,12 @@ func (c *runTestController) options() Options {
 			c.verifyCalls++
 			return c.verifyErr
 		},
-		Vacuum: func(context.Context) (VacuumResult, error) {
+		Vacuum: func(ctx context.Context, precheck func(context.Context) error) (VacuumResult, error) {
+			if precheck != nil {
+				if err := precheck(ctx); err != nil {
+					return VacuumResult{}, err
+				}
+			}
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			c.vacuumCalls++
@@ -343,8 +348,8 @@ func TestShrinkRecovery(t *testing.T) {
 		t.Cleanup(dbSvc.StopBackground)
 		options := Options{
 			Database: dbSvc, FreeSpace: func(string) (int64, error) { return 1 << 40, nil },
-			Vacuum: func(vctx context.Context) (VacuumResult, error) {
-				before, after, reclaimed, vacuumErr := dbSvc.VacuumNow(vctx)
+			Vacuum: func(vctx context.Context, precheck func(context.Context) error) (VacuumResult, error) {
+				before, after, reclaimed, vacuumErr := dbSvc.VacuumNow(vctx, precheck)
 				return VacuumResult{SizeBefore: before, SizeAfter: after, ReclaimedBytes: reclaimed}, vacuumErr
 			},
 		}
@@ -425,6 +430,21 @@ func TestShrinkRecovery(t *testing.T) {
 		require.Equal(t, 2, adapter.calls, "shrink retry must not call owner deletion again")
 		requireReduced(t, f, "retry-task-msg-a", true)
 		requireReduced(t, f, "retry-task-msg-b", true)
+
+		replayed, err := svc.Shrink(ctx, created.ID)
+		require.NoError(t, err)
+		require.Equal(t, created.ID, replayed.ID)
+		require.Equal(t, "succeeded", replayed.State)
+		require.NotNil(t, replayed.Shrink)
+		require.Equal(t, "succeeded", replayed.Shrink.State)
+		require.NotNil(t, replayed.Shrink.ReclaimedBytes)
+		require.Equal(t, int64(4_000), *replayed.Shrink.ReclaimedBytes)
+		require.Equal(t, 1, ctrl.vacuumCalls, "completed shrink replay must not vacuum again")
+		afterReplay, readErr := readRecord(ctx, f.pool.Reader())
+		require.NoError(t, readErr)
+		require.Nil(t, afterReplay.ActiveRun)
+		require.NotNil(t, afterReplay.LastRun)
+		require.Equal(t, created.ID, afterReplay.LastRun.ID)
 	})
 
 	t.Run("cancel preserves committed progress", func(t *testing.T) {

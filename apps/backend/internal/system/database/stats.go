@@ -111,6 +111,7 @@ type databaseMetadata struct {
 type databaseMetadataSnapshot struct {
 	metadata   databaseMetadata
 	measuredAt time.Time
+	generation uint64
 }
 
 // ResetDirs lists the on-disk directories factory-reset wipes. The Service
@@ -220,13 +221,13 @@ func (s *Service) InvalidateDatabase() {
 	s.metadataMu.Lock()
 	s.metadataGeneration++
 	s.metadata = nil
+	s.sizeSamplesMu.Lock()
+	s.sizeSamples = nil
+	s.sizeSamplesMu.Unlock()
 	s.metadataMu.Unlock()
 	if s.logicalStats != nil {
 		s.logicalStats.Invalidate(true)
 	}
-	s.sizeSamplesMu.Lock()
-	s.sizeSamples = nil
-	s.sizeSamplesMu.Unlock()
 }
 
 // Generation returns the database metadata generation. Restore and reset
@@ -258,9 +259,12 @@ func (s *Service) Stats() (Stats, error) {
 // StatsContext reads bounded live metadata and the current logical snapshot.
 // Logical totals are refreshed asynchronously by one process-local worker.
 func (s *Service) StatsContext(ctx context.Context) (Stats, error) {
-	metadata, measuredAt, stale, err := s.readMetadata(ctx)
+	metadata, measuredAt, stale, generation, err := s.readMetadata(ctx)
 	if err != nil {
 		return Stats{}, err
+	}
+	if s.metadataGenerationValue() != generation {
+		return Stats{}, errDatabaseMetadataInvalidated
 	}
 	var logical logicalStatsRead
 	if s.healthy != nil && !s.healthy() {
@@ -275,7 +279,7 @@ func (s *Service) StatsContext(ctx context.Context) (Stats, error) {
 		LogicalStatsState: logical.state, LogicalStatsError: logical.error,
 		MetadataStale: stale, MetadataMeasuredAt: measuredAt,
 		PageSize: metadata.pageSize, FreelistCount: metadata.freelistCount,
-		Generation: s.Generation(),
+		Generation: generation,
 	}
 	if metadata.pageSize > 0 {
 		reusable := metadata.pageSize * metadata.freelistCount
@@ -291,13 +295,21 @@ func (s *Service) StatsContext(ctx context.Context) (Stats, error) {
 	}
 	if !stale {
 		out.SampledAt = measuredAt
-		s.recordSizeSample(metadata, *measuredAt)
+		s.recordSizeSample(metadata, *measuredAt, generation)
 	}
 	s.attachSizeSamples(&out, metadata, stale, measuredAt)
+	if s.metadataGenerationValue() != generation {
+		return Stats{}, errDatabaseMetadataInvalidated
+	}
 	return out, nil
 }
 
-func (s *Service) recordSizeSample(metadata databaseMetadata, sampledAt time.Time) {
+func (s *Service) recordSizeSample(metadata databaseMetadata, sampledAt time.Time, generation uint64) {
+	s.metadataMu.RLock()
+	defer s.metadataMu.RUnlock()
+	if s.metadataGeneration != generation {
+		return
+	}
 	utc := sampledAt.UTC()
 	day := utc.Format("2006-01-02")
 	s.sizeSamplesMu.Lock()
@@ -377,14 +389,14 @@ func growthFromSizeSamples(samples []DailySizeSample) *SizeGrowth {
 
 func int64Pointer(value int64) *int64 { return &value }
 
-func (s *Service) readMetadata(ctx context.Context) (databaseMetadata, *time.Time, bool, error) {
+func (s *Service) readMetadata(ctx context.Context) (databaseMetadata, *time.Time, bool, uint64, error) {
 	generation := s.metadataGenerationValue()
 	metadata, err := s.metadataBase()
 	if err != nil {
-		return databaseMetadata{}, nil, false, err
+		return databaseMetadata{}, nil, false, generation, err
 	}
 	if s.pool == nil || s.pool.Reader() == nil {
-		return s.readMetadataWithoutPool(metadata)
+		return s.readMetadataWithoutPool(metadata, generation)
 	}
 	if !s.persistenceHealthy() {
 		return s.readCachedMetadata()
@@ -396,24 +408,26 @@ func (s *Service) readMetadata(ctx context.Context) (databaseMetadata, *time.Tim
 	}
 	measuredAt := time.Now().UTC()
 	if !s.storeMetadata(metadata, measuredAt, generation) {
-		return databaseMetadata{}, nil, false, errDatabaseMetadataInvalidated
+		return databaseMetadata{}, nil, false, generation, errDatabaseMetadataInvalidated
 	}
-	return metadata, &measuredAt, false, nil
+	return metadata, &measuredAt, false, generation, nil
 }
 
-func (s *Service) readMetadataWithoutPool(metadata databaseMetadata) (databaseMetadata, *time.Time, bool, error) {
-	s.addSQLiteMetadata(&metadata)
+func (s *Service) readMetadataWithoutPool(metadata databaseMetadata, generation uint64) (databaseMetadata, *time.Time, bool, uint64, error) {
+	if err := s.addSQLiteMetadata(&metadata); err != nil {
+		return databaseMetadata{}, nil, false, generation, err
+	}
 	measuredAt := time.Now().UTC()
-	return metadata, &measuredAt, false, nil
+	return metadata, &measuredAt, false, generation, nil
 }
 
-func (s *Service) readCachedMetadata() (databaseMetadata, *time.Time, bool, error) {
+func (s *Service) readCachedMetadata() (databaseMetadata, *time.Time, bool, uint64, error) {
 	cached, ok := s.cachedMetadata()
 	if !ok {
-		return databaseMetadata{}, nil, false, errors.New("database metadata unavailable")
+		return databaseMetadata{}, nil, false, 0, errors.New("database metadata unavailable")
 	}
 	measuredAt := cached.measuredAt
-	return cached.metadata, &measuredAt, true, nil
+	return cached.metadata, &measuredAt, true, cached.generation, nil
 }
 
 func (s *Service) measureMetadata(ctx context.Context, metadata databaseMetadata) (databaseMetadata, error) {
@@ -439,7 +453,9 @@ func (s *Service) measureMetadata(ctx context.Context, metadata databaseMetadata
 		}
 		metadata.pageSize, metadata.freelistCount = pageSize, freelist
 	}
-	s.addSQLiteMetadata(&metadata)
+	if err := s.addSQLiteMetadata(&metadata); err != nil {
+		return databaseMetadata{}, err
+	}
 	return metadata, nil
 }
 
@@ -454,16 +470,19 @@ func readSQLitePageFactsContext(ctx context.Context, d *sqlx.DB) (int64, int64, 
 	return pageSize, freelist, nil
 }
 
-func (s *Service) addSQLiteMetadata(metadata *databaseMetadata) {
+func (s *Service) addSQLiteMetadata(metadata *databaseMetadata) error {
 	if metadata.driver != databaseDriverSQLite {
-		return
+		return nil
 	}
-	if wal, err := walSize(s.databasePath); err == nil {
-		metadata.walSizeBytes = wal
+	wal, err := walSize(s.databasePath)
+	if err != nil {
+		return fmt.Errorf("read SQLite WAL size: %w", err)
 	}
+	metadata.walSizeBytes = wal
 	if last := lastBackupAt(metadata.backupDirectory); !last.IsZero() {
 		metadata.lastBackupAt = &last
 	}
+	return nil
 }
 
 func (s *Service) metadataGenerationValue() uint64 {
@@ -479,7 +498,7 @@ func (s *Service) storeMetadata(metadata databaseMetadata, measuredAt time.Time,
 	if s.metadataGeneration != generation {
 		return false
 	}
-	s.metadata = &databaseMetadataSnapshot{metadata: metadata, measuredAt: measuredAt}
+	s.metadata = &databaseMetadataSnapshot{metadata: metadata, measuredAt: measuredAt, generation: generation}
 	databaseSizeBytes.Set(metadata.sizeBytes)
 	databaseWALSizeBytes.Set(metadata.walSizeBytes)
 	return true
@@ -608,12 +627,15 @@ func readSchemaVersionContext(ctx context.Context, d *sqlx.DB) (string, error) {
 // walSize stats <dbPath>-wal and returns its size in bytes; a missing WAL
 // file is treated as zero (the DB may have been just checkpointed).
 func walSize(dbPath string) (int64, error) {
-	info, err := os.Stat(dbPath + "-wal")
+	info, err := os.Lstat(dbPath + "-wal")
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, nil
 		}
 		return 0, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("WAL path is not a regular file")
 	}
 	return info.Size(), nil
 }

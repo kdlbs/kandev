@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@/lib/api/client";
 import { useDatabaseSizeWarning } from "@/hooks/domains/system/use-database-size-warning";
-import type { DatabaseCleanupController } from "@/hooks/domains/system/use-database-cleanup";
+import {
+  trackedCleanupSettled,
+  type DatabaseCleanupController,
+} from "@/hooks/domains/system/use-database-cleanup";
 import type { DatabaseStatsQueryResult } from "@/hooks/domains/system/use-database-stats";
 import type { CleanupRunRequest, DatabaseCleanupStatus } from "@/lib/types/database-cleanup";
 import {
@@ -115,6 +118,17 @@ export function useCleanupWorkspace(
     cleanup.acceptedOperationId,
     cleanup.acceptedKind,
   );
+  const trackedRunId =
+    cleanup.acceptedKind === "run" || cleanup.acceptedKind === "shrink"
+      ? cleanup.acceptedOperationId
+      : null;
+  const trackedRunSettled =
+    trackedRunId !== null &&
+    trackedCleanupSettled(status ?? undefined, trackedRunId, cleanup.acceptedKind);
+  useEffect(() => {
+    if (!trackedRunSettled) return;
+    void stats.reload();
+  }, [cleanup.acceptedKind, stats.reload, trackedRunId, trackedRunSettled]);
   useReviewFocus(reviewOpen, reviewButtonRef);
   useEffect(() => {
     if (reviewOpen && outcome.kind !== "ready") setReviewOpen(false);

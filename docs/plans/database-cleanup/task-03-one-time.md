@@ -91,7 +91,8 @@ Recurring policy changes.
     "apps/backend/internal/task/changes/history_cleanup_expired.go",
     "apps/backend/internal/system/cleanup/review_followups_test.go",
     "apps/backend/internal/system/cleanup/goleak_test.go",
-    "apps/backend/internal/system/cleanup/runner_remove.go"
+    "apps/backend/internal/system/cleanup/runner_remove.go",
+    "apps/backend/internal/db/sqlguard/exemptions.json"
   ],
   "scenarios": [
     {

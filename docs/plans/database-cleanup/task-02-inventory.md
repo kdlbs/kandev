@@ -85,7 +85,10 @@ Mutating source rows or dropping indexes.
     "apps/backend/internal/task/repository/sqlite/cleanup_preview_eligibility_test.go",
     "apps/backend/internal/system/cleanup/review_fixes_test.go",
     "apps/backend/internal/system/cleanup/preview_cache.go",
-    "apps/backend/internal/system/cleanup/review_followups_test.go"
+    "apps/backend/internal/system/cleanup/review_followups_test.go",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/system/database/stats_scanner_test.go",
+    "apps/backend/internal/system/database/stats_test.go"
   ],
   "scenarios": [
     {

@@ -517,7 +517,7 @@ func (r *Repository) scanCleanupDuplicateSnapshots(
 			        COALESCE(LENGTH(s.triggered_by),0)+96) AS bytes, s.created_at
 			FROM task_session_git_snapshots s
 			LEFT JOIN task_sessions ts ON ts.id = s.session_id
-			WHERE s.id > ? AND (? = '' OR s.id <= ?)
+			WHERE s.id > ? AND s.id <= ?
 			  AND s.content_digest <> '' AND s.snapshot_type <> 'archive' AND s.triggered_by <> 'agent_completed'
 			  AND EXISTS (
 				SELECT 1 FROM task_session_git_snapshots newer
@@ -526,7 +526,7 @@ func (r *Repository) scanCleanupDuplicateSnapshots(
 				  AND %s = %s AND newer.content_digest = s.content_digest
 				  AND (newer.created_at > s.created_at OR (newer.created_at = s.created_at AND newer.id > s.id)))
 			ORDER BY s.id LIMIT ?`, repositoryExpr, newerRepositoryExpr, repositoryExpr)
-		err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), cursor.KeyAfter, upper.UpperSnapshotID, upper.UpperSnapshotID, limit)
+		err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), cursor.KeyAfter, upper.UpperSnapshotID, limit)
 		if err != nil {
 			return false, err
 		}

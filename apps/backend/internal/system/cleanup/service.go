@@ -46,7 +46,7 @@ type Options struct {
 	VerifyBackup        func(context.Context, string) error
 	Changed             func(context.Context, []string)
 	HistoryCleanup      func(context.Context) error
-	Vacuum              func(context.Context) (VacuumResult, error)
+	Vacuum              func(context.Context, func(context.Context) error) (VacuumResult, error)
 	FreeSpace           func(string) (int64, error)
 	BackupRequirement   func(context.Context) (int64, error)
 	ShrinkReserve       int64
@@ -171,6 +171,14 @@ func (s *Service) notify() {
 	case s.wake <- struct{}{}:
 	default:
 	}
+}
+
+func (s *Service) changeAndInvalidateStorage(ctx context.Context, fn func(*record, *sqlx.Tx) error) (record, error) {
+	r, err := s.change(ctx, fn)
+	if err == nil {
+		s.invalidateStorageCache()
+	}
+	return r, err
 }
 
 func (s *Service) logFailure(ctx context.Context, message string, err error) {
@@ -663,9 +671,7 @@ func (s *Service) capabilities(ctx context.Context) []CategoryCapability {
 // generation cannot be advanced, so quiesce callers abort before replacing data.
 func (s *Service) InvalidateDatabase() error {
 	err := s.bumpPersistentGeneration()
-	s.storageMu.Lock()
-	s.storageCache = nil
-	s.storageMu.Unlock()
+	s.invalidateStorageCache()
 	s.mu.Lock()
 	if s.activeCancel != nil {
 		s.activeCancel()

@@ -25,6 +25,7 @@ func (s *Service) Shrink(ctx context.Context, operationID string) (RunView, erro
 	now := s.now()
 	generation := s.currentGeneration()
 	var activated *Run
+	var existing *Run
 	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
 		if r.ActiveRun != nil && r.ActiveRun.State == stateRunning {
 			return errors.New("busy")
@@ -38,6 +39,10 @@ func (s *Service) Shrink(ctx context.Context, operationID string) (RunView, erro
 		}
 		if target.Cleanup.State != stateSucceeded {
 			return errors.New("cleanup_required")
+		}
+		if target.Shrink.State == stateSucceeded {
+			existing = cloneRun(target)
+			return nil
 		}
 		copy := cloneRun(target)
 		copy.State = stateRunning
@@ -55,6 +60,9 @@ func (s *Service) Shrink(ctx context.Context, operationID string) (RunView, erro
 	})
 	if err != nil {
 		return RunView{}, err
+	}
+	if existing != nil {
+		return runView(existing), nil
 	}
 	s.notify()
 	return runView(activated), nil
@@ -96,19 +104,31 @@ func (s *Service) shrinkReadiness(ctx context.Context, id string, run *Run) (vol
 	if run.Shrink.State == stateRunning {
 		return volumeMeasure{}, 0, false, s.finishShrinkFailure(ctx, id, "shrink_interrupted")
 	}
-	before, _ := s.measureVolumes(ctx)
-	if before.Database == nil {
-		return volumeMeasure{}, 0, false, s.finishShrinkFailure(ctx, id, "capacity_unknown")
-	}
-	free, spaceErr := s.availableSpace()
-	if spaceErr != nil {
-		return volumeMeasure{}, 0, false, s.finishShrinkFailure(ctx, id, "capacity_unknown")
-	}
-	if free < 2*(*before.Database)+s.opts.ShrinkReserve {
-		return volumeMeasure{}, 0, false, s.finishShrinkFailure(ctx, id, "insufficient_space")
+	before, free, code := s.shrinkCapacity(ctx)
+	if code != "" {
+		return volumeMeasure{}, 0, false, s.finishShrinkFailure(ctx, id, code)
 	}
 	return before, free, true, nil
 }
+
+func (s *Service) shrinkCapacity(ctx context.Context) (volumeMeasure, int64, string) {
+	before, _ := s.measureVolumes(ctx)
+	if before.Database == nil {
+		return before, 0, "capacity_unknown"
+	}
+	free, spaceErr := s.availableSpace()
+	if spaceErr != nil {
+		return before, 0, "capacity_unknown"
+	}
+	if free < 2*(*before.Database)+s.opts.ShrinkReserve {
+		return before, free, "insufficient_space"
+	}
+	return before, free, ""
+}
+
+type shrinkAdmissionError struct{ code string }
+
+func (e shrinkAdmissionError) Error() string { return e.code }
 
 func (s *Service) markShrinkRunning(
 	ctx context.Context,
@@ -157,11 +177,28 @@ func (s *Service) vacuumAndFinishShrink(ctx context.Context, id string) error {
 	if s.opts.Vacuum == nil {
 		return s.finishShrinkFailure(ctx, id, "vacuum_unavailable")
 	}
-	result, vacuumErr := s.opts.Vacuum(ctx)
+	generation := current.ActiveRun.Generation
+	precheck := func(checkCtx context.Context) error {
+		if err := s.generationGuard(); err != nil {
+			return shrinkAdmissionError{code: "generation_unavailable"}
+		}
+		if s.currentGeneration() != generation {
+			return shrinkAdmissionError{code: errorCodeDatabaseChanged}
+		}
+		if _, _, code := s.shrinkCapacity(checkCtx); code != "" {
+			return shrinkAdmissionError{code: code}
+		}
+		return nil
+	}
+	result, vacuumErr := s.opts.Vacuum(ctx, precheck)
 	if ctx.Err() != nil {
 		return nil
 	}
 	if vacuumErr != nil {
+		var admission shrinkAdmissionError
+		if errors.As(vacuumErr, &admission) {
+			return s.finishShrinkFailure(ctx, id, admission.code)
+		}
 		return s.finishShrinkFailure(ctx, id, "vacuum_failed")
 	}
 	after, _ := s.measureVolumes(ctx)
@@ -169,7 +206,7 @@ func (s *Service) vacuumAndFinishShrink(ctx context.Context, id string) error {
 }
 
 func (s *Service) completeShrink(ctx context.Context, id string, result VacuumResult, after volumeMeasure, now time.Time) error {
-	_, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+	_, err := s.changeAndInvalidateStorage(ctx, func(r *record, tx *sqlx.Tx) error {
 		run := r.ActiveRun
 		if run == nil || run.ID != id || run.Phase != phaseShrinking || run.State != stateRunning {
 			return nil
@@ -217,7 +254,7 @@ func (s *Service) finishShrinkFailure(ctx context.Context, id, code string) erro
 	}
 	now := s.now()
 	after, _ := s.measureVolumes(ctx)
-	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+	_, err = s.changeAndInvalidateStorage(ctx, func(r *record, tx *sqlx.Tx) error {
 		run := r.ActiveRun
 		if run == nil || run.ID != id || run.State != stateRunning {
 			return nil

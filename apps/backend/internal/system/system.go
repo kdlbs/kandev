@@ -245,8 +245,8 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		CreateBackup: retentionBackupCreator(backupsSvc, log),
 		VerifyBackup: retentionBackupVerifier(backupsSvc, log),
 		Changed:      wiring.ToolPayloadChanged, HistoryCleanup: wiring.CleanupHistory,
-		Vacuum: func(ctx context.Context) (cleanup.VacuumResult, error) {
-			before, after, reclaimed, err := dbSvc.VacuumNow(ctx)
+		Vacuum: func(ctx context.Context, precheck func(context.Context) error) (cleanup.VacuumResult, error) {
+			before, after, reclaimed, err := dbSvc.VacuumNow(ctx, precheck)
 			return cleanup.VacuumResult{SizeBefore: before, SizeAfter: after, ReclaimedBytes: reclaimed}, err
 		},
 		BackupRequirement: func(ctx context.Context) (int64, error) {

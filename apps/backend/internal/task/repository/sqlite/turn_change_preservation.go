@@ -284,28 +284,33 @@ func (r *Repository) loadTurnHistoryRetentionCandidate(ctx context.Context, id s
 	return r.loadTurnHistoryRetentionCandidateQ(ctx, r.ro, id)
 }
 
+type turnHistoryRetentionQueryer interface {
+	sqlx.QueryerContext
+	Rebind(string) string
+}
+
 func (r *Repository) loadTurnHistoryRetentionCandidateQ(
 	ctx context.Context,
-	q sqlx.QueryerContext,
+	q turnHistoryRetentionQueryer,
 	id string,
 ) (*models.TurnHistoryRetentionCandidate, error) {
 	candidate := &models.TurnHistoryRetentionCandidate{ChangeSetID: id}
-	if err := sqlx.GetContext(ctx, q, candidate, `SELECT id AS change_set_id, task_id, terminal_at FROM turn_change_sets WHERE id = ?`, id); err != nil {
+	if err := sqlx.GetContext(ctx, q, candidate, q.Rebind(`SELECT id AS change_set_id, task_id, terminal_at FROM turn_change_sets WHERE id = ?`), id); err != nil {
 		return nil, err
 	}
 	var repositories []*models.TurnRepositoryChangeSet
-	if err := sqlx.SelectContext(ctx, q, &repositories, `
+	if err := sqlx.SelectContext(ctx, q, &repositories, q.Rebind(`
 		SELECT id, change_set_id, checkout_id, repository_id, hash_algorithm,
 			start_commit_oid, start_tree_oid, end_commit_oid, end_tree_oid,
 			source_git_dir, content_source, preservation_state, preservation_reason, preservation_attempts,
 			preservation_bytes, preservation_receipt, preservation_deadline, availability, reason, content_complete
 		FROM turn_repository_changes WHERE change_set_id = ? ORDER BY id
-	`, id); err != nil {
+	`), id); err != nil {
 		return nil, err
 	}
 	candidate.Repositories = repositories
 	var legacyBytes sql.NullInt64
-	if err := sqlx.GetContext(ctx, q, &legacyBytes, `
+	if err := sqlx.GetContext(ctx, q, &legacyBytes, q.Rebind(`
 		SELECT COALESCE(SUM(length(c.payload_bytes)), 0)
 		FROM turn_change_contents c
 		WHERE EXISTS (
@@ -314,7 +319,7 @@ func (r *Repository) loadTurnHistoryRetentionCandidateQ(
 			JOIN turn_repository_changes rc ON rc.id = f.repository_change_id
 			WHERE l.content_id = c.id AND rc.change_set_id = ?
 		)
-	`, id); err != nil {
+	`), id); err != nil {
 		return nil, err
 	}
 	if legacyBytes.Valid {

@@ -21,8 +21,14 @@ type storageCacheEntry struct {
 	generation uint64
 }
 
-var precompactRecoveryPattern = regexp.MustCompile(`^.*\.pre-compact-\d{8}T\d{6}\.\d{9}Z\.bak$`)
+var precompactRecoveryPattern = regexp.MustCompile(`^\d{8}T\d{6}\.\d{9}Z\.bak$`)
 var recoveryDirPattern = regexp.MustCompile(`^kandev-recovery-\d{8}$`)
+
+func (s *Service) invalidateStorageCache() {
+	s.storageMu.Lock()
+	s.storageCache = nil
+	s.storageMu.Unlock()
+}
 
 func (s *Service) storageStatus(ctx context.Context, admin bool) StorageStatus {
 	if ctx == nil {
@@ -52,7 +58,7 @@ func (s *Service) measureStorage(ctx context.Context, generation uint64) Storage
 	status := StorageStatus{LogicalOnly: true}
 	s.fillDatabaseStorage(measureCtx, now, &status)
 	status.PhysicalBreakdownAvailable = s.probePhysicalBreakdown(measureCtx)
-	if s.opts.DatabasePath != "" && (s.opts.Database == nil || s.databaseIsSQLite()) {
+	if s.opts.DatabasePath != "" && (s.opts.Database == nil || s.databaseIsSQLite(measureCtx)) {
 		status.Sources = append(status.Sources, s.measureBackups(measureCtx, now))
 		status.Sources = append(status.Sources, s.measureRecovery(measureCtx, now))
 	} else {
@@ -60,7 +66,7 @@ func (s *Service) measureStorage(ctx context.Context, generation uint64) Storage
 		status.Sources = append(status.Sources, SourceMeasurement{Key: "recovery", Status: "unavailable", Reason: errorCodeUnsupported})
 	}
 	status.Sources = orderedSources(status.Sources)
-	s.fillReviewCapacity(ctx, &status)
+	s.fillReviewCapacity(measureCtx, &status)
 	if s.currentGeneration() == generation {
 		s.storageMu.Lock()
 		s.storageCache = &storageCacheEntry{
@@ -167,9 +173,12 @@ func (s *Service) fillStorageRequirements(ctx context.Context, status *StorageSt
 	}
 }
 
-func (s *Service) databaseIsSQLite() bool {
+func (s *Service) databaseIsSQLite(ctx context.Context) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if s.opts.Database != nil {
-		stats, err := s.opts.Database.StatsContext(context.Background())
+		stats, err := s.opts.Database.StatsContext(ctx)
 		if err == nil {
 			return stats.Driver == "sqlite" || stats.Driver == ""
 		}
@@ -213,14 +222,17 @@ func (s *Service) measureBackups(ctx context.Context, now time.Time) SourceMeasu
 	return status
 }
 
-func (s *Service) measureRecovery(_ context.Context, now time.Time) SourceMeasurement {
+func (s *Service) measureRecovery(ctx context.Context, now time.Time) SourceMeasurement {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	status := SourceMeasurement{Key: "recovery", Status: sourceStatusMeasured}
-	total, ok := s.recoveryDatabaseBytes()
+	total, ok := s.recoveryDatabaseBytes(ctx)
 	if !ok {
 		return recoveryUnavailable(now)
 	}
 	if s.opts.HomeDir != "" {
-		homeTotal, homeOK := recoveryHomeBytes(s.opts.HomeDir)
+		homeTotal, homeOK := recoveryHomeBytes(ctx, s.opts.HomeDir)
 		if !homeOK {
 			return recoveryUnavailable(now)
 		}
@@ -235,17 +247,24 @@ func recoveryUnavailable(now time.Time) SourceMeasurement {
 	return SourceMeasurement{Key: "recovery", Status: "unavailable", Reason: "measurement_failed", MeasuredAt: &now}
 }
 
-func (s *Service) recoveryDatabaseBytes() (int64, bool) {
+func (s *Service) recoveryDatabaseBytes(ctx context.Context) (int64, bool) {
+	if ctx.Err() != nil {
+		return 0, false
+	}
 	databaseDir := filepath.Dir(s.opts.DatabasePath)
 	databaseBase := filepath.Base(s.opts.DatabasePath)
+	prefix := databaseBase + ".pre-compact-"
 	entries, err := os.ReadDir(databaseDir)
 	if err != nil {
 		return 0, false
 	}
 	total := int64(0)
 	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return 0, false
+		}
 		name := entry.Name()
-		if !strings.HasPrefix(name, databaseBase) || !precompactRecoveryPattern.MatchString(name) {
+		if !strings.HasPrefix(name, prefix) || !precompactRecoveryPattern.MatchString(strings.TrimPrefix(name, prefix)) {
 			continue
 		}
 		info, infoErr := os.Lstat(filepath.Join(databaseDir, name))
@@ -257,7 +276,10 @@ func (s *Service) recoveryDatabaseBytes() (int64, bool) {
 	return total, true
 }
 
-func recoveryHomeBytes(homeDir string) (int64, bool) {
+func recoveryHomeBytes(ctx context.Context, homeDir string) (int64, bool) {
+	if ctx.Err() != nil {
+		return 0, false
+	}
 	recoveryRoot := filepath.Join(homeDir, "recovery")
 	dirs, err := os.ReadDir(recoveryRoot)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -265,6 +287,9 @@ func recoveryHomeBytes(homeDir string) (int64, bool) {
 	}
 	total := int64(0)
 	for _, dir := range dirs {
+		if ctx.Err() != nil {
+			return 0, false
+		}
 		if !recoveryDirPattern.MatchString(dir.Name()) || dir.Type()&os.ModeSymlink != 0 || !dir.IsDir() {
 			continue
 		}

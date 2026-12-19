@@ -536,8 +536,7 @@ describe("storage controls", () => {
 
 describe("storage controls: editing", () => {
   it("edits custom category ages and wider scope while invalidating review", async () => {
-    const current = cleanupController();
-    renderView({ cleanup: { status: readyCleanupStatus() } });
+    const { controller } = renderView({ cleanup: { status: readyCleanupStatus() } });
     expectDisabled(ID.review, false);
     fireEvent.click(screen.getByTestId(ID.customTrigger));
     const dialog = await screen.findByTestId(ID.customDialog);
@@ -552,6 +551,60 @@ describe("storage controls: editing", () => {
     expect(screen.getByTestId("database-cleanup-inactive-warning").textContent).toContain(
       "unfinished tasks",
     );
-    expect(current.analyze).not.toHaveBeenCalled();
+    expect(controller.analyze).not.toHaveBeenCalled();
+  });
+});
+
+describe("storage controls: details freshness", () => {
+  it("uses the newer database sample from cleanup status over stale stats", async () => {
+    const statusSample = cleanupDatabaseStats({
+      path: "/data/fresh.db",
+      sampled_at: "2026-12-18T10:05:00Z",
+      generation: 2,
+    });
+    const olderStats = cleanupDatabaseStats({
+      path: "/data/stale.db",
+      sampled_at: "2026-12-18T10:00:00Z",
+      generation: 1,
+    });
+    renderView({
+      cleanup: {
+        status: cleanupStatus({
+          storage: { ...cleanupStatus().storage, database: statusSample },
+        }),
+      },
+      stats: { database: olderStats },
+    });
+    fireEvent.click(screen.getByTestId(ID.detailsButton));
+    const dialog = await screen.findByTestId(ID.detailsDialog);
+    expect(within(dialog).getByTestId("system-db-path").textContent).toBe("/data/fresh.db");
+  });
+
+  it("keeps a newer stats sample and refreshes stats when a tracked run settles", async () => {
+    const statusSample = cleanupDatabaseStats({
+      path: "/data/older-status.db",
+      sampled_at: "2026-12-18T10:00:00Z",
+      generation: 1,
+    });
+    const newerStats = cleanupDatabaseStats({
+      path: "/data/newer-stats.db",
+      sampled_at: "2026-12-18T10:05:00Z",
+      generation: 2,
+    });
+    const result = renderView({
+      cleanup: {
+        acceptedKind: "run",
+        acceptedOperationId: "run-1",
+        status: cleanupStatus({
+          run: terminalRun({ id: "run-1", state: "succeeded" }),
+          storage: { ...cleanupStatus().storage, database: statusSample },
+        }),
+      },
+      stats: { database: newerStats },
+    });
+    await waitFor(() => expect(result.stats.reload).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId(ID.detailsButton));
+    const dialog = await screen.findByTestId(ID.detailsDialog);
+    expect(within(dialog).getByTestId("system-db-path").textContent).toBe("/data/newer-stats.db");
   });
 });

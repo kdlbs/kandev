@@ -374,6 +374,29 @@ function SourcesSection({
   );
 }
 
+function sampledAtMs(database: DatabaseStats | null | undefined): number | undefined {
+  if (!database?.sampled_at) return undefined;
+  const parsed = Date.parse(database.sampled_at);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function selectDatabaseSample(
+  statsDatabase: DatabaseStats | null | undefined,
+  statusDatabase: DatabaseStats | null | undefined,
+): DatabaseStats | null {
+  if (!statsDatabase) return statusDatabase ?? null;
+  if (!statusDatabase) return statsDatabase;
+  const statsSampledAt = sampledAtMs(statsDatabase);
+  const statusSampledAt = sampledAtMs(statusDatabase);
+  if (statsSampledAt === undefined || statusSampledAt === undefined) return statsDatabase;
+  if (statusSampledAt !== statsSampledAt) {
+    return statusSampledAt > statsSampledAt ? statusDatabase : statsDatabase;
+  }
+  const statsGeneration = statsDatabase.generation ?? 0;
+  const statusGeneration = statusDatabase.generation ?? 0;
+  return statusGeneration > statsGeneration ? statusDatabase : statsDatabase;
+}
+
 export type DatabaseDetailsBodyProps = {
   status: DatabaseCleanupStatus | null;
   stats: DatabaseStatsQueryResult;
@@ -388,7 +411,7 @@ function DatabaseDetailsBody({
   onRefreshStorage,
 }: DatabaseDetailsBodyProps) {
   const { t } = useTranslation();
-  const database = stats.database ?? status?.storage.database ?? null;
+  const database = selectDatabaseSample(stats.database, status?.storage.database);
   const logicalOnly = status?.storage.logical_only ?? true;
   const physicalAvailable = status?.storage.physical_breakdown_available ?? false;
   const storageKind =

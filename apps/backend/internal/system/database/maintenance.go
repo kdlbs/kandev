@@ -52,7 +52,7 @@ func (s *Service) runVacuum(ctx context.Context) (map[string]interface{}, error)
 // VacuumNow runs VACUUM synchronously under the shared maintenance guard and
 // returns measured database sizes before and after. The cleanup coordinator
 // uses it for its independently authorized shrink stage.
-func (s *Service) VacuumNow(ctx context.Context) (int64, int64, int64, error) {
+func (s *Service) VacuumNow(ctx context.Context, precheck func(context.Context) error) (int64, int64, int64, error) {
 	release, err := maintenance.ForPool(s.pool).Acquire(ctx)
 	if err != nil {
 		return 0, 0, 0, err
@@ -60,6 +60,11 @@ func (s *Service) VacuumNow(ctx context.Context) (int64, int64, int64, error) {
 	defer release()
 	if err := s.requireSQLiteMaintenance("vacuum"); err != nil {
 		return 0, 0, 0, err
+	}
+	if precheck != nil {
+		if err := precheck(ctx); err != nil {
+			return 0, 0, 0, err
+		}
 	}
 	before, _ := readDatabaseSize(s.pool.Reader())
 	if _, err := s.pool.Writer().ExecContext(ctx, "VACUUM"); err != nil {

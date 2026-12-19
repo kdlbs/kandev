@@ -348,6 +348,8 @@ func deleteUnlinkedCleanupContents(ctx context.Context, tx *sqlx.Tx, contentIDs 
 	return freed, nil
 }
 
+var cleanupJobEligibility = SucceededCleanupJobEligible
+
 func (r *Repository) applyCleanupJob(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -373,7 +375,7 @@ func (r *Repository) applyCleanupJob(
 		state.skip(cleanupSkipChanged)
 		return nil
 	}
-	eligible, err := SucceededCleanupJobEligible(ctx, tx, r.db.DriverName(), item.Key, req.Cutoff)
+	eligible, err := cleanupJobEligibility(ctx, tx, r.db.DriverName(), item.Key, req.Cutoff)
 	if isCleanupEligibilityBudget(err) {
 		state.skip("eligibility_budget")
 		return nil

@@ -493,6 +493,50 @@ func TestScheduledIncompleteScanBlocksMutation(t *testing.T) {
 	})
 }
 
+func TestMeasureVolumesKeepsIndependentSourcesWhenWALUnavailable(t *testing.T) {
+	f := newCleanupFixture(t)
+	f.seedStorageFiles(t)
+	require.NoError(t, os.RemoveAll(f.path+"-wal"))
+	require.NoError(t, os.Symlink("target", f.path+"-wal"))
+	svc := New(f.pool, Options{
+		Candidates: repoPreviewAdapter{repo: f.tasks}, DatabasePath: f.path,
+		HomeDir: filepath.Dir(f.path),
+	})
+	measured, err := svc.measureVolumesFromDisk(context.Background())
+	require.NoError(t, err)
+	require.NotNil(t, measured.Database)
+	require.Nil(t, measured.WAL)
+	require.Equal(t, "wal_unavailable", measured.Reason)
+	require.NotNil(t, measured.Backups)
+	require.Equal(t, int64(6144), *measured.Backups)
+	require.NotNil(t, measured.Recovery)
+	require.Equal(t, int64(768), *measured.Recovery)
+	require.NotNil(t, measured.DiskFree)
+	require.False(t, measured.Measured)
+}
+
+func TestRecoveryMeasurementRequiresExactDatabasePrefixAndHonorsContext(t *testing.T) {
+	f := newCleanupFixture(t)
+	f.seedStorageFiles(t)
+	sibling := f.path + "-other.pre-compact-20261217T010203.000000000Z.bak"
+	require.NoError(t, os.WriteFile(sibling, make([]byte, 4096), 0o644))
+	svc := New(f.pool, Options{
+		Candidates: repoPreviewAdapter{repo: f.tasks}, DatabasePath: f.path,
+		HomeDir: filepath.Dir(f.path),
+	})
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	measured := svc.measureRecovery(context.Background(), now)
+	require.Equal(t, sourceStatusMeasured, measured.Status)
+	require.NotNil(t, measured.SizeBytes)
+	require.Equal(t, int64(768), *measured.SizeBytes)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	unavailable := svc.measureRecovery(ctx, now)
+	require.Equal(t, "unavailable", unavailable.Status)
+	require.Equal(t, "measurement_failed", unavailable.Reason)
+}
+
 func TestReviewCapacityStatus(t *testing.T) {
 	f := newCleanupFixture(t)
 	ctx := context.Background()

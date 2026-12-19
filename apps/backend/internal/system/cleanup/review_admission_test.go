@@ -110,6 +110,40 @@ func TestRetryShrinkRejectsStaleReceipt(t *testing.T) {
 	_ = createFailedShrink
 }
 
+func TestShrinkRechecksCapacityInsideAdmission(t *testing.T) {
+	f := newCleanupFixture(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	seedRunMessages(t, f, now, "admission-capacity-task", "payload one")
+	ctrl := newRunTestController()
+	opts := ctrl.options()
+	opts.Candidates = repoPreviewAdapter{repo: f.tasks}
+	baseVacuum := opts.Vacuum
+	opts.Vacuum = func(vctx context.Context, precheck func(context.Context) error) (VacuumResult, error) {
+		ctrl.mu.Lock()
+		ctrl.free = 100
+		ctrl.mu.Unlock()
+		if err := precheck(vctx); err != nil {
+			return VacuumResult{}, err
+		}
+		return baseVacuum(vctx, precheck)
+	}
+	svc := startRunService(t, f, opts, now)
+	previewID := approveToolSelection(t, svc, 30)
+	created, err := svc.Run(ctx, RunRequest{
+		PreviewID: previewID, RequestID: "admission-capacity", BackupChoice: "skip", Shrink: true,
+	}, "admin")
+	require.NoError(t, err)
+	view := waitRun(t, svc, created.ID, 10*time.Second)
+	require.Equal(t, "partial", view.State)
+	require.Equal(t, "shrink_failed", view.Phase)
+	require.Equal(t, "succeeded", view.Cleanup.State)
+	require.NotNil(t, view.Shrink)
+	require.Equal(t, "failed", view.Shrink.State)
+	require.Equal(t, "insufficient_space", view.Shrink.Error)
+	require.Zero(t, ctrl.vacuumCalls, "vacuum must not run after admission capacity recheck fails")
+}
+
 func TestStoppedServiceRejectsNewWork(t *testing.T) {
 	f := newCleanupFixture(t)
 	ctx := context.Background()

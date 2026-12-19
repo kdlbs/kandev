@@ -161,7 +161,7 @@ func (r *Repository) CleanupPreviewUpper(ctx context.Context) (CleanupUpper, err
 	if err := r.ro.GetContext(ctx, &upper.SchemaVersion, `PRAGMA schema_version`); err != nil {
 		return upper, err
 	}
-	if err := r.ro.GetContext(ctx, &upper.UpperTask, `SELECT COALESCE(MAX(id),'') FROM tasks`); err != nil {
+	if err := r.ro.GetContext(ctx, &upper.UpperTask, r.ro.Rebind(`SELECT COALESCE(MAX(id),'') FROM tasks`)); err != nil {
 		return upper, err
 	}
 	row, id, err := HistoryUpperMessageBoundary(ctx, r.ro)
@@ -169,20 +169,20 @@ func (r *Repository) CleanupPreviewUpper(ctx context.Context) (CleanupUpper, err
 		return upper, err
 	}
 	upper.UpperMessageRow, upper.UpperMessageID = row, id
-	if err := r.ro.GetContext(ctx, &upper.UpperJob, `SELECT COALESCE(MAX(id),'') FROM task_resource_cleanup_jobs WHERE state=?`, models.TaskResourceCleanupStateSucceeded); err != nil {
+	if err := r.ro.GetContext(ctx, &upper.UpperJob, r.ro.Rebind(`SELECT COALESCE(MAX(id),'') FROM task_resource_cleanup_jobs WHERE state=?`), models.TaskResourceCleanupStateSucceeded); err != nil {
 		return upper, err
 	}
-	_ = r.ro.QueryRowxContext(ctx, `
+	_ = r.ro.QueryRowxContext(ctx, r.ro.Rebind(`
 		SELECT task_id, id FROM turn_change_sets
 		WHERE terminal_at IS NOT NULL AND availability <> 'expired'
-		ORDER BY task_id DESC, id DESC LIMIT 1`).Scan(&upper.UpperHistoryTask, &upper.UpperHistoryChangeSet)
-	if err := r.ro.GetContext(ctx, &upper.UpperPlanTask, `SELECT COALESCE(MAX(task_id),'') FROM task_plan_revisions`); err != nil {
+		ORDER BY task_id DESC, id DESC LIMIT 1`)).Scan(&upper.UpperHistoryTask, &upper.UpperHistoryChangeSet)
+	if err := r.ro.GetContext(ctx, &upper.UpperPlanTask, r.ro.Rebind(`SELECT COALESCE(MAX(task_id),'') FROM task_plan_revisions`)); err != nil {
 		return upper, err
 	}
-	if err := r.ro.GetContext(ctx, &upper.UpperSnapshotID, `SELECT COALESCE(MAX(id),'') FROM task_session_git_snapshots WHERE content_digest <> ''`); err != nil {
+	if err := r.ro.GetContext(ctx, &upper.UpperSnapshotID, r.ro.Rebind(`SELECT COALESCE(MAX(id),'') FROM task_session_git_snapshots WHERE content_digest <> ''`)); err != nil {
 		return upper, err
 	}
-	if err := r.ro.GetContext(ctx, &upper.UpperPayloadDigest, `SELECT COALESCE(MAX(digest),'') FROM task_message_payloads`); err != nil {
+	if err := r.ro.GetContext(ctx, &upper.UpperPayloadDigest, r.ro.Rebind(`SELECT COALESCE(MAX(digest),'') FROM task_message_payloads`)); err != nil {
 		return upper, err
 	}
 	return upper, nil
@@ -363,7 +363,9 @@ func cleanupPreviewTaskEligible(ctx context.Context, q sqlx.QueryerContext, driv
 }
 
 func isCleanupEligibilityBudget(err error) bool {
-	return errors.Is(err, ErrArchivedTaskEligibilityBudget) || errors.Is(err, ErrPayloadEligibilityBudget)
+	return errors.Is(err, ErrArchivedTaskEligibilityBudget) ||
+		errors.Is(err, ErrPayloadEligibilityBudget) ||
+		errors.Is(err, ErrCleanupSnapshotEligibilityBudget)
 }
 
 func cleanupSHA(parts ...string) string {

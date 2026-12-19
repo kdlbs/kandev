@@ -188,7 +188,10 @@ Stack actions on phones. Inactive scope warns about unfinished tasks. Review rep
     "apps/backend/internal/task/changes/history_cleanup_expired.go",
     "apps/backend/internal/system/cleanup/runner_remove.go",
     "apps/web/lib/types/system-maintenance.ts",
-    ".changelog/pr-6020.json"
+    ".changelog/pr-6020.json",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/web/components/settings/system/cleanup-workspace-hooks.ts",
+    "apps/web/components/settings/system/database-details.tsx"
   ],
   "scenarios": [
     {

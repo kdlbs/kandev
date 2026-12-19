@@ -541,7 +541,7 @@ func (s *Service) finalizeActiveRun(
 	}
 	now := s.now()
 	after, _ := s.measureVolumes(ctx)
-	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+	_, err = s.changeAndInvalidateStorage(ctx, func(r *record, tx *sqlx.Tx) error {
 		run := r.ActiveRun
 		if run == nil || run.ID != id || run.State != stateRunning {
 			return nil
@@ -575,7 +575,7 @@ func (s *Service) failRunPhase(ctx context.Context, id, phase, code string) erro
 	}
 	now := s.now()
 	after, _ := s.measureVolumes(ctx)
-	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+	_, err = s.changeAndInvalidateStorage(ctx, func(r *record, tx *sqlx.Tx) error {
 		run := r.ActiveRun
 		if run == nil || run.ID != id || run.State != stateRunning {
 			return nil
