@@ -56,7 +56,9 @@ Use full-width root bands in the existing virtual groups. Retain the active
 header while scrolling until the next root takes over. Separate disclosure
 buttons with aria-expanded from sibling links and actions. Use localized
 status text and accessible names. Keep compact directory chains and preserve
-the saved tree or flat preference. In the mobile task Changes view reuse the
+the saved tree or flat preference. In the phone tree, an expanded top-level folder
+with a single file shares one row with that file. Keep separate 44px tap
+targets for disclosure, diff and actions. In the mobile task Changes view reuse the
 full-height panel and its safe-area inset and single scroll owner for deep
 trees. Keep the primary action visible, allow additional PRs on their own
 lines and use the shared responsive menu for secondary actions when crowded.

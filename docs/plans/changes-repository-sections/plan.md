@@ -100,7 +100,7 @@ the corresponding touch paths. See the work order for exact commands.
 
 ## Verification results
 
-Verified repository routing, stage and commit isolation, history, and recovery on desktop and phone. All 295 Changes tests and 29 browser tests passed. The web build, type check, lint, and public documentation checks passed. Browser tests used local Git worktrees and simulated PR metadata.
+Verified repository routing, stage and commit isolation, history, and recovery on desktop and phone. All 295 initial Changes tests and 29 browser tests passed. The compact phone layout passed 296 Changes tests and 16 browser tests. The web build, type check, lint, and public documentation checks passed. Browser tests used local Git worktrees and simulated PR metadata.
 
 ## Risks
 

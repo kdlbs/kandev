@@ -114,6 +114,7 @@ async function checkRecovery(context: Context, panel: Locator, git: GitHelper, m
   await panel.getByRole("button", { name: "Close search" }).click();
   await expect(commits).toHaveAttribute("aria-expanded", "true");
   await context.testPage.mouse.move(0, 0);
+  await context.testPage.keyboard.press("Escape");
   await expect(context.testPage.getByRole("tooltip")).toHaveCount(0);
   await context.prCapture.screenshot("pending");
   const lock = git.exec("git rev-parse --absolute-git-dir").trim() + "/index.lock";
@@ -161,6 +162,18 @@ async function checkRoots(context: Context, panel: Locator, mobile: boolean) {
   await context.prCapture.screenshot("collapsed");
   await toggle.click();
   await expect(primary.getByTestId(staged)).toBeVisible();
+  if (mobile) {
+    const scope = primary.getByTestId(staged);
+    const folder = scope.getByRole("button", { name: "src/usage" });
+    const file = scope.getByTitle(sharedPath, { exact: true });
+    const box = (await folder.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect((await file.boundingBox())!.y).toBeCloseTo(box.y, 0);
+    await folder.tap();
+    await expect(file).toHaveCount(0);
+    await folder.tap();
+    await expect(file).toBeVisible();
+  }
   await context.prCapture.screenshot("expanded");
   await checkDiff(context.testPage, secondary, mobile, 21);
   await checkDiff(context.testPage, primary, mobile, 12);

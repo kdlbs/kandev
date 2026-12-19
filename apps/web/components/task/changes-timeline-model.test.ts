@@ -608,3 +608,30 @@ function historyCommit(sha: string, repositoryName: string): CommitItem {
 function emptyDetail(): CommitInlineDetailSnapshot {
   return { expanded: false, status: "idle", files: [] };
 }
+
+it("shares a phone row only for an expanded top-level folder with one file", () => {
+  const leaf = file("src/usage/history.ts");
+  const rows = buildChangesTimelineRows({
+    layout: "tree",
+    compactFolders: true,
+    sections: [
+      {
+        variant: "unstaged",
+        files: [leaf, file("lib/a.ts"), file("lib/nested/b.ts")],
+        collapsed: false,
+        selectedKeys: [],
+      },
+    ],
+    collapsedRepositories: new Set(),
+    collapsedDirectories: new Set(),
+  });
+  expect(rows.map((row) => row.kind)).toEqual([
+    "section",
+    "directory",
+    "directory",
+    "file",
+    "file",
+    "directory",
+  ]);
+  expect(rows.at(-1)).toMatchObject({ row: { displayName: "src/usage" }, inlineFile: leaf });
+});

@@ -53,6 +53,7 @@ export type ChangesTimelineRow =
       repositoryName: string;
       row: VisibleRow<ChangesTreeNode>;
       nested: boolean;
+      inlineFile?: ChangedFile;
     }
   | {
       kind: "file";
@@ -102,6 +103,7 @@ function rowKey(...parts: unknown[]): string {
 }
 
 type TimelineInput = {
+  compactFolders?: boolean;
   layout: ChangesLayout;
   sections: ChangesTimelineSectionInput[];
   collapsedRepositories: ReadonlySet<string>;
@@ -204,6 +206,7 @@ function appendWorkingTreeSectionRows(
     section,
     files: section.files,
     layout: options.layout,
+    compactFolders: options.compactFolders,
     collapsedDirectories: options.collapsedDirectories,
     repositoryName,
     nested: !!repositoryName,
@@ -219,6 +222,7 @@ function appendWorkingTreeSectionRows(
 }
 
 function appendWorkingTreeFiles(options: {
+  compactFolders?: boolean;
   rows: ChangesTimelineRow[];
   section: ChangesTimelineSectionInput;
   files: ChangedFile[];
@@ -247,14 +251,25 @@ function appendWorkingTreeFiles(options: {
   const visibleRows = flattenChangesTree(tree, (path) =>
     collapsedDirectories.has(changesDirectoryExpansionKey(section.variant, repositoryName, path)),
   );
-  for (const treeRow of visibleRows) {
+  for (let index = 0; index < visibleRows.length; index++) {
+    const treeRow = visibleRows[index];
     if (treeRow.isDir) {
+      const inlineFile =
+        options.compactFolders &&
+        treeRow.depth === 0 &&
+        treeRow.isExpanded &&
+        treeRow.node.children?.length === 1
+          ? treeRow.node.children[0].file
+          : undefined;
+      // The expanded leaf shares the directory's virtual row and its measurement.
+      if (inlineFile) index++;
       rows.push({
         kind: "directory",
         key: rowKey("directory", section.variant, repositoryName, treeRow.path),
         variant: section.variant,
         repositoryName,
         row: treeRow,
+        inlineFile,
         nested,
       });
       continue;

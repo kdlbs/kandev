@@ -85,7 +85,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   const touchMode = isMobile || !isFinePointer;
   const disclosure = useWorkingTreeDisclosureState();
   const selection = useWorkingTreeSelection(props);
-  const rows = useWorkingTreeRows(props, layout, disclosure, selection);
+  const rows = useWorkingTreeRows(props, layout, disclosure, selection, isMobile);
   const unassigned = props.rootLinks?.get(null);
   const { focusRequest, historyRows } = props;
   const targetRoot = focusRequest
@@ -246,10 +246,12 @@ function useWorkingTreeRows(
   layout: string,
   disclosure: WorkingTreeDisclosureState,
   selection: WorkingTreeSelectionState,
+  compactFolders: boolean,
 ): ChangesTimelineRow[] {
   return useMemo(
     () =>
       buildChangesTimelineRows({
+        compactFolders,
         layout: layout === "tree" ? "tree" : "flat",
         sections: buildWorkingTreeSections(props, selection),
         collapsedSections: disclosure.collapsedSections,
@@ -262,6 +264,7 @@ function useWorkingTreeRows(
       }),
     [
       layout,
+      compactFolders,
       props.historyRows,
       props.rootLinks,
       props.rootOrder,
@@ -390,7 +393,7 @@ function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
     case "repository":
       return renderRepositoryTimelineRow(row, args);
     case "directory":
-      return renderDirectoryTimelineRow(row, args.toggleDirectory, args.touchMode);
+      return renderDirectoryTimelineRow(row, args);
     case "file":
       return renderFileTimelineRow(row, args);
     case "selection":
@@ -465,10 +468,10 @@ function renderRepositoryTimelineRow(
 
 function renderDirectoryTimelineRow(
   row: Extract<ChangesTimelineRow, { kind: "directory" }>,
-  toggleDirectory: ChangesTimelineRowRenderArgs["toggleDirectory"],
-  touchMode: boolean,
+  args: ChangesTimelineRowRenderArgs,
 ) {
-  return (
+  const { touchMode, toggleDirectory } = args;
+  const folder = (
     <TreeDirRow
       row={row.row}
       baseIndentPx={row.nested ? 12 : 0}
@@ -478,10 +481,25 @@ function renderDirectoryTimelineRow(
       }
     />
   );
+  if (!row.inlineFile) return folder;
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-11 max-w-[34%]">{folder}</div>
+      <div className="min-w-0 flex-1">
+        {renderFileTimelineRow(
+          { variant: row.variant, file: row.inlineFile, treeMode: true, indentPx: 0 },
+          args,
+        )}
+      </div>
+    </div>
+  );
 }
 
 function renderFileTimelineRow(
-  row: Extract<ChangesTimelineRow, { kind: "file" }>,
+  row: Pick<
+    Extract<ChangesTimelineRow, { kind: "file" }>,
+    "variant" | "file" | "treeMode" | "indentPx"
+  >,
   args: ChangesTimelineRowRenderArgs,
 ) {
   const selection = row.variant === "unstaged" ? args.unstagedSelection : args.stagedSelection;
