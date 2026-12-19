@@ -41,6 +41,12 @@ type Config struct {
 	// Used for logging and debug capture. Adapters should use this instead of hardcoded names.
 	AgentID string
 
+	// UsageAccountID optionally scopes durable provider counters to a verified
+	// provider account namespace. Empty keeps the local default scope.
+	UsageAccountID string
+	// UsageCounterEpoch optionally pins a verified provider counter epoch.
+	UsageCounterEpoch string
+
 	// AgentName is the human-readable agent name (e.g., "Auggie", "AMP", "Claude Code").
 	// Used for display purposes.
 	AgentName string

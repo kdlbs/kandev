@@ -2,7 +2,7 @@
 id: "04-office"
 specification_version: 1
 title: "Office projection and budget recovery"
-status: pending
+status: done
 wave: 4
 depends_on: ["01-acceptance"]
 finishes_after: []
@@ -39,18 +39,72 @@ No changes to taskless policy or historical correction. Follow the isolation lim
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/office/service/event_subscribers.go",
-    "apps/backend/internal/office/service/usage_recovery_test.go",
-    "apps/backend/internal/office/repository/sqlite/costs.go",
-    "apps/backend/internal/office/repository/sqlite/costs_test.go",
-    "apps/backend/internal/task/repository/sqlite/usage_events.go",
-    "apps/backend/internal/task/usage/writer.go",
+    ".changelog/pr-6031.json",
+    "apps/backend/cmd/usage-reconcile/main.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/load_burst_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/common/usagecorrection/types.go",
+    "apps/backend/internal/costs/reconcile/apply.go",
+    "apps/backend/internal/costs/reconcile/projection.go",
+    "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_test.go",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/office/costs/budgets.go",
+    "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
-    "apps/backend/internal/office/repository/sqlite/budgets.go",
-    "apps/backend/internal/office/repository/sqlite/cost_event_contract_postgres_test.go",
-    "apps/backend/internal/office/repository/sqlite/costs_window_postgres_test.go",
-    "apps/backend/internal/office/repository/sqlite/budget_claims_postgres_test.go"
+    "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
+    "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/usage_recovery.go",
+    "apps/backend/internal/office/service/usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/native_usage_binding.go",
+    "apps/backend/internal/orchestrator/native_usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_live_acceptance_test.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/task/models/usage_event.go",
+    "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_read.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_acceptance.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_recovery_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_unique.go",
+    "apps/backend/internal/task/repository/sqlite/usage_recovery_store.go",
+    "apps/backend/internal/task/repository/sqlite/usage_spend.go",
+    "apps/backend/internal/task/repository/sqlite/usage_totals.go",
+    "apps/backend/internal/task/repository/sqlite/usage_write_staging.go",
+    "apps/backend/internal/task/usage/build.go",
+    "apps/backend/internal/task/usage/decode.go",
+    "apps/backend/internal/task/usage/metrics.go",
+    "apps/backend/internal/task/usage/validate.go",
+    "apps/backend/internal/task/usage/writer.go",
+    "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
+    "docs/decisions/2026-12-19-accepted-usage.md",
+    "docs/public/coverage.json",
+    "docs/public/index.md",
+    "docs/public/meta.json",
+    "docs/public/usage-reconciliation.md",
+    "docs/specs/costs/requirements/conversation-usage.md",
+    "docs/specs/costs/system-design/conversation-usage.md"
   ],
   "scenarios": [
     {
@@ -117,6 +171,40 @@ sequential
 
 ## Results
 
-- Routed accepted task-backed usage to durable obligations delivered atomically with Office cost events, delivery receipts, bounded retries, original-period budget evaluation and no independent raw repricing.
-- `go test -trimpath -tags fts5 -count=1 -run 'TestOfficeUsageRecovery|TestCreateCostEvent|TestPeriodAwareRollups|TestPromptUsage|TestPostgresCostEventContractMigration|TestPostgresCostsWindowQueries|TestPostgresBudgetClaims|TestCheckBudget' ./internal/office/service ./internal/office/repository/sqlite ./internal/office/costs` passed; full Office costs and repository packages passed.
-- PostgreSQL contract/window/claims cases were skipped locally without `KANDEV_TEST_POSTGRES_DSN`.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+
+```json
+[
+  {
+    "id": "budget",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 04-office/budget",
+    "observed": "Office delivery drained one page, marked obligations settled before budget evaluation, and only logged budget failures.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt",
+      "docs/plans/live-usage-recovery/evidence/task04-red-base.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c",
+      "docs/plans/live-usage-recovery/evidence/task04-red-base.txt": "3c3f95c5446819813fe1bc976881addcc1bde30ddbcb4acf40b3fd36f1678973"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "budget",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "c78258834017b283165e1f7c94be3afdc6dab5c2ba54ccfe9117d83a4a4e4939",
+    "observed": "Office recovery, 150-obligation backlog drain, budget-failure pending/retry settlement, and Postgres budget/cost contract tests passed; obligations settle only after Office receipt and budget evaluation succeed, with no duplicate cost event.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task04-office-budget.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task04-office-budget.txt": "3e78238d5cbf3ed7c4fa9d3941390dd7d3686b87c3e705d18402adcd928b5bd6"
+    },
+    "verdict": "pass",
+    "resolution": "Drain bounded keyset pages, keep obligations pending through budget evaluation, settle atomically after success, and retry idempotently against the existing delivery receipt."
+  }
+]
+```

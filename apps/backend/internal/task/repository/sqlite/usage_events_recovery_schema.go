@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kandev/kandev/internal/db/dialect"
+	internaldb "github.com/kandev/kandev/internal/db"
 )
 
 // taskUsageRecoveryStatements is the additive schema for durable acceptance,
@@ -97,6 +97,37 @@ var taskUsageRecoveryStatements = []struct {
 		sql:  `CREATE INDEX IF NOT EXISTS idx_task_usage_turn_bindings_scope ON task_usage_turn_bindings(task_id, session_id, turn_id)`,
 	},
 	{
+		name: "task_usage_native_turn_modes",
+		sql: `CREATE TABLE IF NOT EXISTS task_usage_native_turn_modes (
+			scope_key TEXT PRIMARY KEY,
+			task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+			provider TEXT NOT NULL DEFAULT '',
+			provider_thread_id TEXT NOT NULL DEFAULT '',
+			provider_turn_id TEXT NOT NULL DEFAULT '',
+			mode TEXT NOT NULL,
+			usage_event_id TEXT NOT NULL DEFAULT '',
+			created_at TIMESTAMP NOT NULL
+		)`,
+	},
+	{
+		name: "task_usage_pending_writes",
+		sql: `CREATE TABLE IF NOT EXISTS task_usage_pending_writes (
+			pending_id TEXT PRIMARY KEY,
+			dedupe_key TEXT NOT NULL DEFAULT '',
+			task_id TEXT NOT NULL DEFAULT '',
+			payload TEXT NOT NULL,
+			payload_bytes BIGINT NOT NULL,
+			attempts INTEGER NOT NULL DEFAULT 0,
+			reason TEXT NOT NULL DEFAULT '',
+			created_at TIMESTAMP NOT NULL,
+			expires_at TIMESTAMP NOT NULL
+		)`,
+	},
+	{
+		name: "idx_task_usage_pending_writes_age",
+		sql:  `CREATE INDEX IF NOT EXISTS idx_task_usage_pending_writes_age ON task_usage_pending_writes(expires_at, created_at, pending_id)`,
+	},
+	{
 		name: "task_usage_pending_observations",
 		sql: `CREATE TABLE IF NOT EXISTS task_usage_pending_observations (
 			pending_id TEXT PRIMARY KEY,
@@ -178,15 +209,7 @@ func taskUsageRecoveryDDL() string {
 }
 
 func (r *Repository) taskUsageRecoverySchemaPresent() (bool, error) {
-	query := `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_usage_office_obligations')`
-	if dialect.IsPostgres(r.db.DriverName()) {
-		query = `SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'task_usage_office_obligations')`
-	}
-	var exists bool
-	if err := r.db.QueryRowxContext(r.migrationContext(), query).Scan(&exists); err != nil {
-		return false, err
-	}
-	return exists, nil
+	return internaldb.TableExistsContext(r.migrationContext(), r.db, "task_usage_pending_writes")
 }
 
 func (r *Repository) ensureTaskUsageRecoverySchema() error {

@@ -328,6 +328,8 @@ type UsageTokens struct {
 	CounterMode                            string `json:"counter_mode,omitempty"`
 	CounterEpoch                           string `json:"counter_epoch,omitempty"`
 	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
+	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
+	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
 	UsageTransport                         string `json:"usage_transport,omitempty"`
 	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
 	CorrelationID                          string `json:"correlation_id,omitempty"`

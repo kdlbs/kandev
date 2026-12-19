@@ -2,8 +2,11 @@ package orchestrator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sort"
 	"time"
 
 	"go.uber.org/zap"
@@ -35,6 +38,7 @@ type nativeUsageStreamFrame struct {
 }
 
 const (
+	nativeUsageScopeDirect       = "direct"
 	nativeUsagePendingScopeLimit = 32
 	nativeUsagePendingTotalLimit = 256
 	nativeUsagePendingByteLimit  = 1 << 20
@@ -48,6 +52,8 @@ type nativeUsageBindingStore interface {
 
 type nativeUsagePendingStore interface {
 	SaveTaskUsagePendingObservation(ctx context.Context, pendingID, scopeKey, taskID, sessionID string, payload []byte, expiresAt time.Time) error
+	ListTaskUsagePendingObservations(ctx context.Context, limit int) ([]*models.TaskUsagePendingObservation, error)
+	MarkTaskUsagePendingAttempt(ctx context.Context, pendingID string) error
 	DeleteTaskUsagePendingObservation(ctx context.Context, pendingID string) error
 	RecordTaskUsageGap(ctx context.Context, event *models.TaskUsageEvent, reason string) (*models.TaskUsageAcceptance, error)
 }
@@ -110,13 +116,8 @@ func (s *Service) persistNativeUsageBindingFrame(ctx context.Context, payload *n
 			turnID = ""
 		}
 	}
-	if turnID == "" && s.turnService != nil {
-		if turn, turnErr := s.turnService.GetActiveTurn(ctx, session.ID); turnErr == nil && turn != nil && turn.TaskID == payload.TaskID {
-			turnID = turn.ID
-			usageBindingID = turn.UsageBindingID
-		}
-	}
 	if turnID == "" {
+		// Never borrow an unrelated active turn for an unbound native frame.
 		return
 	}
 	model := payload.Data.CurrentModelID
@@ -127,12 +128,17 @@ func (s *Service) persistNativeUsageBindingFrame(ctx context.Context, payload *n
 	if task, taskErr := s.repo.GetTask(ctx, payload.TaskID); taskErr == nil && task != nil {
 		workflowStepID = task.WorkflowStepID
 	}
+	scope := nativeUsageScopeDirect
+	if payload.Data.ParentToolCallID != "" {
+		scope = "child"
+	}
 	binding := &models.TaskUsageTurnBinding{
 		BindingID: usageBindingID, TaskID: payload.TaskID, SessionID: payload.SessionID,
 		TurnID: turnID, UsageBindingID: usageBindingID, Provider: payload.AgentType,
 		ProviderThreadID: providerThreadID, ProviderTurnID: providerTurnID, Model: model,
-		PromptGeneration: payload.Data.PromptGeneration, Scope: "direct",
-		WorkflowStepID: workflowStepID, AgentProfileID: session.AgentProfileID,
+		PromptGeneration: payload.Data.PromptGeneration, Scope: scope,
+		ParentToolCallID: payload.Data.ParentToolCallID,
+		WorkflowStepID:   workflowStepID, AgentProfileID: session.AgentProfileID,
 		ExecutionID: payload.ExecutionID, CreatedAt: time.Now().UTC(),
 	}
 	if err := store.UpsertTaskUsageTurnBinding(ctx, binding); err != nil {
@@ -175,7 +181,7 @@ func (s *Service) resolveNativeUsageBinding(
 	if binding, err := store.FindTaskUsageTurnBinding(ctx, payload.TaskID, payload.SessionID, observation.ProviderThreadID, observation.ProviderTurnID); err != nil {
 		return "", nil, false, err
 	} else if binding != nil {
-		if binding.TaskID != payload.TaskID || binding.SessionID != payload.SessionID || binding.TurnID == "" {
+		if !validNativeUsageBindingForObservation(payload, binding) {
 			return "", nil, false, nil
 		}
 		return binding.TurnID, binding, true, nil
@@ -192,29 +198,103 @@ func (s *Service) resolveNativeUsageBinding(
 	if err != nil || turn == nil || turn.TaskSessionID != session.ID || turn.TaskID != payload.TaskID {
 		return "", nil, false, nil
 	}
-	if payload.Data.ACPSessionID != "" && observation.Scope != "child" &&
+	scope := observation.Scope
+	if scope == "" {
+		scope = nativeUsageScopeDirect
+	}
+	if payload.Data.ACPSessionID != "" && scope != "child" &&
 		payload.Data.ACPSessionID != observation.ProviderThreadID {
 		return "", nil, false, nil
+	}
+	if scope == "child" && payload.Data.ParentToolCallID == "" {
+		return "", nil, false, nil
+	}
+	model := observation.Model
+	if model == "" && scope != "child" {
+		model = payload.Data.CurrentModelID
+	}
+	if model == "" {
+		model = sessionModelFromSnapshot(session)
+	}
+	workflowStepID := ""
+	if task, taskErr := s.repo.GetTask(ctx, payload.TaskID); taskErr == nil && task != nil {
+		workflowStepID = task.WorkflowStepID
 	}
 	binding := &models.TaskUsageTurnBinding{
 		BindingID: turn.UsageBindingID, TaskID: payload.TaskID, SessionID: payload.SessionID,
 		TurnID: candidate, UsageBindingID: turn.UsageBindingID, Provider: payload.AgentType,
 		ProviderThreadID: observation.ProviderThreadID, ProviderTurnID: observation.ProviderTurnID,
-		Model: observation.Model, PromptGeneration: payload.Data.PromptGeneration,
-		Scope: observation.Scope, ParentToolCallID: payload.Data.ParentToolCallID,
-		AgentProfileID: session.AgentProfileID, ExecutionID: payload.ExecutionID, CreatedAt: time.Now().UTC(),
-	}
-	if binding.Scope == "" {
-		binding.Scope = "direct"
+		ProviderResponseID: observation.ProviderResponseID,
+		Model:              model, PromptGeneration: payload.Data.PromptGeneration,
+		Scope: scope, ParentToolCallID: payload.Data.ParentToolCallID,
+		WorkflowStepID: workflowStepID, AgentProfileID: session.AgentProfileID,
+		ExecutionID: payload.ExecutionID, CreatedAt: time.Now().UTC(),
 	}
 	if err := store.UpsertTaskUsageTurnBinding(ctx, binding); err != nil {
 		return "", nil, false, err
 	}
+	if !validNativeUsageBindingForObservation(payload, binding) {
+		return "", nil, false, nil
+	}
 	return candidate, binding, true, nil
 }
 
+//nolint:cyclop // Native binding validation checks independent child, model, generation, and scope fields.
+func validNativeUsageBindingForObservation(payload *nativeUsageStreamFrame, binding *models.TaskUsageTurnBinding) bool {
+	if binding == nil || payload == nil || payload.Data == nil || payload.Data.UsageObservation == nil {
+		return false
+	}
+	observation := payload.Data.UsageObservation
+	if binding.TaskID != payload.TaskID || binding.SessionID != payload.SessionID || binding.TurnID == "" {
+		return false
+	}
+	if binding.ProviderThreadID != observation.ProviderThreadID || binding.ProviderTurnID != observation.ProviderTurnID {
+		return false
+	}
+	scope := observation.Scope
+	if scope == "" {
+		scope = nativeUsageScopeDirect
+	}
+	bindingScope := binding.Scope
+	if bindingScope == "" {
+		bindingScope = nativeUsageScopeDirect
+	}
+	if bindingScope != scope {
+		return false
+	}
+	if payload.Data.ACPSessionID != "" && scope != "child" &&
+		payload.Data.ACPSessionID != observation.ProviderThreadID {
+		return false
+	}
+	if scope == "child" {
+		if payload.Data.ParentToolCallID != "" && binding.ParentToolCallID != "" &&
+			payload.Data.ParentToolCallID != binding.ParentToolCallID {
+			return false
+		}
+	}
+	if observation.Model != "" && binding.Model != "" && observation.Model != binding.Model {
+		return false
+	}
+	if payload.Data.PromptGeneration != 0 && binding.PromptGeneration != 0 &&
+		payload.Data.PromptGeneration != binding.PromptGeneration {
+		return false
+	}
+	return true
+}
+
 func pendingObservationID(observation *streams.NativeUsageObservation, sessionID, turnID string) string {
-	return sessionID + "\x00" + observation.ProviderThreadID + "\x00" + observation.ProviderTurnID + "\x00" + observation.Source + "\x00" + observation.ProviderResponseID + "\x00" + turnID
+	raw := "pending-native:" + sessionID + "\x00" + observation.ProviderThreadID + "\x00" + observation.ProviderTurnID + "\x00" + observation.Source + "\x00" + observation.ProviderResponseID + "\x00" + turnID
+	sum := sha256.Sum256([]byte(raw))
+	return "pending-" + hex.EncodeToString(sum[:16])
+}
+
+type persistedPendingNativeUsage struct {
+	TaskID      string                 `json:"task_id"`
+	SessionID   string                 `json:"session_id"`
+	ExecutionID string                 `json:"execution_id"`
+	AgentID     string                 `json:"agent_id,omitempty"`
+	AgentType   string                 `json:"agent_type,omitempty"`
+	Data        *nativeUsageStreamData `json:"data"`
 }
 
 func (s *Service) queuePendingNativeUsageObservation(ctx context.Context, payload *nativeUsageStreamFrame) {
@@ -225,11 +305,10 @@ func (s *Service) queuePendingNativeUsageObservation(ctx context.Context, payloa
 	id := pendingObservationID(observation, payload.SessionID, payload.Data.TurnID)
 	scopeKey := payload.TaskID + "\x00" + payload.SessionID
 	now := time.Now().UTC()
-	encoded, _ := json.Marshal(struct {
-		Observation streams.NativeUsageObservation `json:"observation"`
-		Usage       *streams.PromptUsage           `json:"usage"`
-		Model       string                         `json:"model,omitempty"`
-	}{Observation: *observation, Usage: payload.Data.Usage, Model: payload.Data.CurrentModelID})
+	encoded, _ := json.Marshal(persistedPendingNativeUsage{
+		TaskID: payload.TaskID, SessionID: payload.SessionID, ExecutionID: payload.ExecutionID,
+		AgentID: payload.AgentID, AgentType: payload.AgentType, Data: payload.Data,
+	})
 	s.nativeUsagePendingMu.Lock()
 	if s.nativeUsagePending == nil {
 		s.nativeUsagePending = make(map[string]*pendingNativeUsageObservation)
@@ -252,17 +331,24 @@ func (s *Service) queuePendingNativeUsageObservation(ctx context.Context, payloa
 		s.recordNativeUsageGap(ctx, payload, "pending_overflow")
 		return
 	}
-	s.nativeUsagePending[id] = &pendingNativeUsageObservation{
-		ID: id, ScopeKey: scopeKey, TaskID: payload.TaskID, SessionID: payload.SessionID,
-		Payload: cloneNativeUsageFrame(payload), Bytes: len(encoded), CreatedAt: now, ExpiresAt: now.Add(nativeUsagePendingTTL),
-	}
-	s.nativeUsagePendingMu.Unlock()
+	expiresAt := now.Add(nativeUsagePendingTTL)
 	if store := s.pendingStore(); store != nil {
-		if err := store.SaveTaskUsagePendingObservation(ctx, id, scopeKey, payload.TaskID, payload.SessionID, encoded, now.Add(nativeUsagePendingTTL)); err != nil && s.logger != nil {
-			s.logger.Warn("failed to persist pending native usage observation",
-				zap.String("correlation_id", payload.ExecutionID), zap.Error(err))
+		if err := store.SaveTaskUsagePendingObservation(ctx, id, scopeKey, payload.TaskID, payload.SessionID, encoded, expiresAt); err != nil {
+			s.nativeUsagePendingMu.Unlock()
+			if s.logger != nil {
+				s.logger.Warn("failed to persist pending native usage observation",
+					zap.String("stage", "binding"), zap.String("reason", "pending_store_failed"),
+					zap.String("correlation_id", payload.ExecutionID), zap.Error(err))
+			}
+			s.recordNativeUsageGap(ctx, payload, "pending_store_failed")
+			return
 		}
 	}
+	s.nativeUsagePending[id] = &pendingNativeUsageObservation{
+		ID: id, ScopeKey: scopeKey, TaskID: payload.TaskID, SessionID: payload.SessionID,
+		Payload: cloneNativeUsageFrame(payload), Bytes: len(encoded), CreatedAt: now, ExpiresAt: expiresAt,
+	}
+	s.nativeUsagePendingMu.Unlock()
 }
 
 func cloneNativeUsageFrame(payload *nativeUsageStreamFrame) *nativeUsageStreamFrame {
@@ -298,6 +384,7 @@ func (s *Service) prunePendingNativeUsageLocked(ctx context.Context, now time.Ti
 }
 
 func (s *Service) retryPendingNativeUsageObservations(ctx context.Context) {
+	s.loadPersistedPendingNativeUsage(ctx)
 	s.nativeUsagePendingMu.Lock()
 	s.prunePendingNativeUsageLocked(ctx, time.Now().UTC())
 	items := make([]*pendingNativeUsageObservation, 0, len(s.nativeUsagePending))
@@ -305,7 +392,19 @@ func (s *Service) retryPendingNativeUsageObservations(ctx context.Context) {
 		items = append(items, item)
 	}
 	s.nativeUsagePendingMu.Unlock()
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].ExpiresAt.Equal(items[j].ExpiresAt) {
+			return items[i].ID < items[j].ID
+		}
+		return items[i].ExpiresAt.Before(items[j].ExpiresAt)
+	})
 	for _, item := range items {
+		if time.Now().UTC().After(item.ExpiresAt) {
+			continue
+		}
+		if store := s.pendingStore(); store != nil {
+			_ = store.MarkTaskUsagePendingAttempt(ctx, item.ID)
+		}
 		if !s.publishNativeUsageObservationResolvedFrame(ctx, item.Payload) {
 			continue
 		}
@@ -315,6 +414,92 @@ func (s *Service) retryPendingNativeUsageObservations(ctx context.Context) {
 		if store := s.pendingStore(); store != nil {
 			_ = store.DeleteTaskUsagePendingObservation(ctx, item.ID)
 		}
+	}
+}
+
+// recoverPendingNativeUsageObservations is the startup hook for durable
+// pending native observations. It is bounded by the same caps and expiry as
+// live admission.
+func (s *Service) recoverPendingNativeUsageObservations(ctx context.Context) {
+	s.retryPendingNativeUsageObservations(ctx)
+}
+
+//nolint:gocognit,cyclop // Durable pending recovery enforces scope, byte, count, and expiry caps in one bounded pass.
+func (s *Service) loadPersistedPendingNativeUsage(ctx context.Context) {
+	store := s.pendingStore()
+	if store == nil {
+		return
+	}
+	rows, err := store.ListTaskUsagePendingObservations(ctx, nativeUsagePendingTotalLimit)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to list persisted pending native usage observations",
+				zap.String("stage", "binding"), zap.String("reason", "pending_load_failed"), zap.Error(err))
+		}
+		return
+	}
+	now := time.Now().UTC()
+	s.nativeUsagePendingMu.Lock()
+	if s.nativeUsagePending == nil {
+		s.nativeUsagePending = make(map[string]*pendingNativeUsageObservation)
+	}
+	type expiredGap struct {
+		payload *nativeUsageStreamFrame
+		reason  string
+	}
+	var gaps []expiredGap
+	for _, row := range rows {
+		if row == nil || row.PendingID == "" {
+			continue
+		}
+		if _, exists := s.nativeUsagePending[row.PendingID]; exists {
+			continue
+		}
+		var persisted persistedPendingNativeUsage
+		if err := json.Unmarshal([]byte(row.Payload), &persisted); err != nil || persisted.Data == nil ||
+			persisted.Data.UsageObservation == nil || persisted.TaskID == "" || persisted.SessionID == "" {
+			_ = store.DeleteTaskUsagePendingObservation(ctx, row.PendingID)
+			_ = store.MarkTaskUsagePendingAttempt(ctx, row.PendingID)
+			continue
+		}
+		frame := &nativeUsageStreamFrame{
+			TaskID: persisted.TaskID, SessionID: persisted.SessionID, ExecutionID: persisted.ExecutionID,
+			AgentID: persisted.AgentID, AgentType: persisted.AgentType, Data: persisted.Data,
+		}
+		if !row.ExpiresAt.IsZero() && !now.Before(row.ExpiresAt) {
+			_ = store.DeleteTaskUsagePendingObservation(ctx, row.PendingID)
+			gaps = append(gaps, expiredGap{payload: frame, reason: "pending_expired"})
+			continue
+		}
+		if len(s.nativeUsagePending) >= nativeUsagePendingTotalLimit || row.PayloadBytes > nativeUsagePendingByteLimit {
+			_ = store.DeleteTaskUsagePendingObservation(ctx, row.PendingID)
+			gaps = append(gaps, expiredGap{payload: frame, reason: "pending_overflow"})
+			continue
+		}
+		scopeCount, totalBytes := 0, 0
+		for _, item := range s.nativeUsagePending {
+			if item.ScopeKey == row.ScopeKey {
+				scopeCount++
+			}
+			totalBytes += item.Bytes
+		}
+		if scopeCount >= nativeUsagePendingScopeLimit || totalBytes+len(row.Payload) > nativeUsagePendingByteLimit {
+			_ = store.DeleteTaskUsagePendingObservation(ctx, row.PendingID)
+			gaps = append(gaps, expiredGap{payload: frame, reason: "pending_overflow"})
+			continue
+		}
+		expiresAt := row.ExpiresAt
+		if expiresAt.IsZero() {
+			expiresAt = row.CreatedAt.Add(nativeUsagePendingTTL)
+		}
+		s.nativeUsagePending[row.PendingID] = &pendingNativeUsageObservation{
+			ID: row.PendingID, ScopeKey: row.ScopeKey, TaskID: row.TaskID, SessionID: row.SessionID,
+			Payload: frame, Bytes: len(row.Payload), CreatedAt: row.CreatedAt, ExpiresAt: expiresAt,
+		}
+	}
+	s.nativeUsagePendingMu.Unlock()
+	for _, gap := range gaps {
+		s.recordNativeUsageGap(ctx, gap.payload, gap.reason)
 	}
 }
 

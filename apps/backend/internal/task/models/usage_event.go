@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // TaskUsageEvent is one immutable row of internal/task/repository/sqlite's
 // task_usage_events ledger (docs/specs/task-cost-ledger/spec.md). A pointer
@@ -162,6 +165,39 @@ type TaskUsageObligation struct {
 	DeliveryReceiptID string
 	CreatedAt         time.Time
 	DeliveredAt       *time.Time
+}
+
+// ErrTaskUsageWriteBackpressure reports that the durable writer staging area
+// reached its bounded count or byte cap.
+var ErrTaskUsageWriteBackpressure = errors.New("task usage write staging is at capacity")
+
+// TaskUsagePendingWrite is one validated typed writer payload staged durably
+// before it is acknowledged by the bus callback.
+type TaskUsagePendingWrite struct {
+	PendingID    string
+	DedupeKey    string
+	TaskID       string
+	Payload      string
+	PayloadBytes int64
+	Attempts     int
+	Reason       string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
+// TaskUsagePendingObservation is one bounded persisted unresolved native
+// observation. Payload is the allow-listed envelope, never a raw provider frame.
+type TaskUsagePendingObservation struct {
+	PendingID    string
+	ScopeKey     string
+	TaskID       string
+	SessionID    string
+	Payload      string
+	PayloadBytes int64
+	Attempts     int
+	Reason       string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
 }
 
 // TaskUsageTurnBinding persists immutable attribution captured when a native

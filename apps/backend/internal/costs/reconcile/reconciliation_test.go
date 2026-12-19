@@ -452,3 +452,220 @@ func TestUsageRepairRecovery(t *testing.T) {
 		}
 	})
 }
+
+func TestUsageAuditRejectsCrossOwnerAndConflictingEvidence(t *testing.T) {
+	ctx := context.Background()
+	f := newReconcileFixture(t)
+	if err := f.taskRepo.CreateTask(ctx, &models.Task{ID: "other", WorkspaceID: "separate", Title: "unrelated", Priority: "medium"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.taskRepo.CreateTaskSession(ctx, &models.TaskSession{ID: "other-session", TaskID: "other", State: models.TaskSessionStateWaitingForInput}); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(f.evidencePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstLine := strings.Split(string(original), "\n")[0]
+	backup := filepath.Join(t.TempDir(), "backup.db")
+	if err := dbutil.BackupSQLite(ctx, f.db.DB, backup); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("session ownership is checked on audit and apply", func(t *testing.T) {
+		evidencePath := filepath.Join(t.TempDir(), "scope.jsonl")
+		line := strings.ReplaceAll(firstLine, `"session_id":"s1"`, `"session_id":"other-session"`)
+		if err := os.WriteFile(evidencePath, []byte(line+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		opts := Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1", EvidencePath: evidencePath, Limit: 100, MaxBytes: 1 << 20}
+		audit, err := RunAudit(ctx, opts, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(audit.Proposals) != 0 || len(audit.Rejected) == 0 || audit.Rejected[0].Reason != "ownership_mismatch" {
+			t.Fatalf("scope audit = %#v", audit)
+		}
+		opts.ApplyDigest = audit.Digest
+		opts.BackupPath = backup
+		if _, err := RunRepair(ctx, opts); err == nil {
+			t.Fatal("repair accepted cross-owner evidence")
+		}
+		var cost int64
+		if err := f.db.Get(&cost, `SELECT cost_subcents FROM task_sessions WHERE id = 'other-session'`); err != nil || cost != 0 {
+			t.Fatalf("other workspace session cost = %d err=%v, want 0", cost, err)
+		}
+	})
+
+	t.Run("conflicting evidence group blocks repair", func(t *testing.T) {
+		evidencePath := filepath.Join(t.TempDir(), "conflict.jsonl")
+		second := strings.NewReplacer("item-adjust", "contradiction", `"cost_subcents":300`, `"cost_subcents":100`).Replace(firstLine)
+		if err := os.WriteFile(evidencePath, []byte(firstLine+"\n"+second+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		opts := Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1", EvidencePath: evidencePath, Limit: 100, MaxBytes: 1 << 20}
+		audit, err := RunAudit(ctx, opts, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(audit.Proposals) != 0 || len(audit.Rejected) != 1 || audit.Rejected[0].Reason != "conflicting_evidence" {
+			t.Fatalf("conflict audit = %#v", audit)
+		}
+		opts.ApplyDigest = audit.Digest
+		opts.BackupPath = backup
+		if _, err := RunRepair(ctx, opts); err == nil {
+			t.Fatal("repair accepted conflicting evidence")
+		}
+		if _, _, _, cost := effectiveSessionRollup(t, f); cost != 611 {
+			t.Fatalf("session rollup after rejected conflict = %d, want 611", cost)
+		}
+	})
+
+	t.Run("backup must be independent valid database", func(t *testing.T) {
+		opts := Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1", EvidencePath: f.evidencePath, Limit: 100, MaxBytes: 1 << 20}
+		audit, err := RunAudit(ctx, opts, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts.ApplyDigest = audit.Digest
+		opts.BackupPath = f.evidencePath
+		if _, err := RunRepair(ctx, opts); err == nil {
+			t.Fatal("repair accepted evidence file as backup")
+		}
+		notDB := filepath.Join(t.TempDir(), "not-a-db")
+		if err := os.WriteFile(notDB, []byte("pre-change-backup"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		opts.BackupPath = notDB
+		if _, err := RunRepair(ctx, opts); err == nil {
+			t.Fatal("repair accepted non-database backup")
+		}
+	})
+}
+
+func TestUsageAuditCursorBindingAndWorkflowOverlay(t *testing.T) {
+	ctx := context.Background()
+	f := newReconcileFixture(t)
+	occurred := f.originalOccurs
+	for i := 3; i <= 6; i++ {
+		id := "evt-" + string(rune('0'+i))
+		cached, out := int64(20), int64(10)
+		event := &models.TaskUsageEvent{
+			UsageEventID: id, TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
+			AgentProfileID: "agent-1", AgentType: "opencode-acp", Model: "gpt-5-mini",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-" + id,
+			ProviderResponseID: "resp-" + id, NativeScope: "direct", MeasurementSource: "response",
+			UsageCompleteness: "exact", UsageSchemaVersion: 1, TokensIn: 10,
+			TokensCachedRead: &cached, TokensCachedWrite: &out, TokensTotal: 40,
+			CostSubcents: 5, CostSource: "provider_reported", ContractVersion: 1,
+			OccurredAt: occurred.Add(time.Duration(i) * time.Minute), CreatedAt: occurred,
+		}
+		zero := int64(0)
+		event.TokensCachedWrite = &zero
+		if err := f.taskRepo.CreateTaskUsageEvent(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+		usageEventID := id
+		costSource := officemodels.CostSourceProviderReported
+		contract := int64(1)
+		if err := f.officeRepo.CreateCostEvent(ctx, &officemodels.CostEvent{
+			SessionID: "s1", TaskID: "t1", AgentProfileID: "agent-1", Model: "gpt-5-mini",
+			Provider: "opencode", TokensIn: 100, TokensCachedIn: 20, CostSubcents: 5,
+			UsageEventID: &usageEventID, CostSource: &costSource, CostContractVersion: &contract,
+			OccurredAt: event.OccurredAt,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := RunAudit(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		EvidencePath: f.evidencePath, Limit: 2, MaxBytes: 1 << 20}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Incomplete || first.Cursor == "" || first.RowsVisited != 2 {
+		t.Fatalf("first page rows=%d incomplete=%v cursor=%q", first.RowsVisited, first.Incomplete, first.Cursor)
+	}
+	second, err := RunAudit(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		EvidencePath: f.evidencePath, Limit: 2, MaxBytes: 1 << 20, Cursor: first.Cursor}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.RowsVisited != 2 {
+		t.Fatalf("second page rows=%d, want 2", second.RowsVisited)
+	}
+	// A database revision change invalidates the continuation cursor.
+	otherBackup := filepath.Join(t.TempDir(), "backup.db")
+	if err := dbutil.BackupSQLite(ctx, f.db.DB, otherBackup); err != nil {
+		t.Fatal(err)
+	}
+	dry, err := RunAudit(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		EvidencePath: f.evidencePath, Limit: 100, MaxBytes: 1 << 20, DryRun: true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := RunRepair(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		EvidencePath: f.evidencePath, Limit: 100, MaxBytes: 1 << 20,
+		ApplyDigest: dry.Digest, BackupPath: otherBackup})
+	if err != nil {
+		t.Fatalf("apply overlay fixture: %v", err)
+	}
+	events, err := f.taskRepo.ListTaskUsageEvents(ctx, "t1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var effectiveCost int64
+	for _, event := range events {
+		effectiveCost += event.CostSubcents
+	}
+	if effectiveCost != 681 {
+		t.Fatalf("effective ledger cost = %d, want 681", effectiveCost)
+	}
+	from, to := occurred.Add(-time.Hour), occurred.Add(2*time.Hour)
+	spend, err := f.taskRepo.SumUsageForTasks(ctx, []string{"t1"}, from, to)
+	if err != nil || spend.CostSubcents != 681 {
+		t.Fatalf("task spend = %+v err=%v, want 681", spend, err)
+	}
+	if _, err := RunAudit(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		EvidencePath: f.evidencePath, Limit: 2, MaxBytes: 1 << 20, Cursor: first.Cursor}, false); err == nil {
+		t.Fatal("stale continuation cursor remained valid after database revision changed")
+	}
+	totals, err := f.taskRepo.GetTaskUsageTotals(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if totals.CostSubcents != effectiveCost {
+		t.Fatalf("task totals cost = %d, want %d", totals.CostSubcents, effectiveCost)
+	}
+	sessionTotals, err := f.taskRepo.GetSessionUsageTotals(ctx, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sessionTotals.CostSubcents != effectiveCost {
+		t.Fatalf("session totals cost = %d, want %d", sessionTotals.CostSubcents, effectiveCost)
+	}
+	turnCost, err := f.taskRepo.SumUsageForTurn(ctx, "s1", "turn-1", occurred.Add(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Raw rows 611 plus -200 adjustment plus 250 added contribution, constrained
+	// by the turn window (added contribution occurred one minute after evt-1).
+	if turnCost != 681 {
+		t.Fatalf("turn spend = %d, want effective 681", turnCost)
+	}
+	undoDry, err := RunUndo(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		ReceiptID: applied.ReceiptID, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunUndo(ctx, Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
+		ReceiptID: applied.ReceiptID, ApplyDigest: undoDry.InverseDigest, BackupPath: otherBackup}); err != nil {
+		t.Fatalf("undo overlay fixture: %v", err)
+	}
+	restored, err := f.taskRepo.GetTaskUsageTotals(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.CostSubcents != 631 {
+		t.Fatalf("restored task totals cost = %d, want raw 631", restored.CostSubcents)
+	}
+}

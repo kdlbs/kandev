@@ -19,6 +19,14 @@ var usageDeliveryReceiptNamespace = uuid.MustParse("b8e34c17-3dc9-4b2a-9f22-7f2a
 // ListPendingUsageObligations returns bounded pending task usage obligations
 // in occurrence order. Empty workspaceID drains all workspaces.
 func (r *Repository) ListPendingUsageObligations(ctx context.Context, workspaceID string, limit int) ([]*models.UsageObligation, error) {
+	return r.ListPendingUsageObligationsPage(ctx, workspaceID, time.Time{}, "", limit)
+}
+
+// ListPendingUsageObligationsPage returns bounded pending task usage
+// obligations in occurrence order after the supplied keyset cursor.
+func (r *Repository) ListPendingUsageObligationsPage(
+	ctx context.Context, workspaceID string, afterOccurred time.Time, afterID string, limit int,
+) ([]*models.UsageObligation, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
@@ -32,6 +40,10 @@ func (r *Repository) ListPendingUsageObligations(ctx context.Context, workspaceI
 	if workspaceID != "" {
 		query += ` AND workspace_id = ?`
 		args = append(args, workspaceID)
+	}
+	if afterID != "" {
+		query += ` AND (occurred_at > ? OR (occurred_at = ? AND obligation_id > ?))`
+		args = append(args, afterOccurred.UTC(), afterOccurred.UTC(), afterID)
 	}
 	query += ` ORDER BY occurred_at ASC, obligation_id ASC LIMIT ?`
 	args = append(args, limit)
@@ -123,9 +135,10 @@ func (r *Repository) MarkUsageObligationFailure(ctx context.Context, obligationI
 	return err
 }
 
-// DeliverUsageObligation atomically inserts the Office cost event, the
-// deduplication delivery receipt and the obligation settlement. Replaying the
-// same obligation returns the prior receipt without adding another event.
+// DeliverUsageObligation atomically inserts the Office cost event and the
+// deduplication delivery receipt while leaving the obligation pending until
+// the service settles it after budget evaluation. Replaying the same
+// obligation returns the prior receipt without adding another event.
 func (r *Repository) DeliverUsageObligation(ctx context.Context, event *models.CostEvent) (string, bool, error) {
 	if event == nil || event.UsageEventID == nil || *event.UsageEventID == "" {
 		return "", false, errors.New("usage delivery requires accepted usage event id")
@@ -157,14 +170,14 @@ func (r *Repository) DeliverUsageObligation(ctx context.Context, event *models.C
 	if err != nil {
 		return "", false, err
 	}
-	receiptID, duplicate, err := r.deliverObligationTx(ctx, tx, &obligation, event)
+	receiptID, receiptCreated, err := r.deliverObligationTx(ctx, tx, &obligation, event)
 	if err != nil {
 		return "", false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, err
 	}
-	return receiptID, !duplicate, nil
+	return receiptID, receiptCreated, nil
 }
 
 func (r *Repository) deliverObligationTx(
@@ -175,15 +188,12 @@ func (r *Repository) deliverObligationTx(
 		SELECT receipt_id FROM office_usage_delivery_receipts WHERE obligation_id = ?
 	`), obligation.ObligationID).Scan(&existingReceipt)
 	if err == nil {
-		if err := markObligationDeliveredTx(ctx, r, tx, obligation.ObligationID, existingReceipt); err != nil {
-			return "", true, err
-		}
-		return existingReceipt, true, nil
+		return existingReceipt, false, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", false, err
 	}
-	costEventID, alreadyExists, err := r.ensureCostEventTx(ctx, tx, event)
+	costEventID, _, err := r.ensureCostEventTx(ctx, tx, event)
 	if err != nil {
 		return "", false, err
 	}
@@ -203,25 +213,30 @@ func (r *Repository) deliverObligationTx(
 		_ = tx.QueryRowxContext(ctx, r.db.Rebind(`
 			SELECT receipt_id FROM office_usage_delivery_receipts WHERE obligation_id = ?
 		`), obligation.ObligationID).Scan(&receiptID)
-		return receiptID, true, markObligationDeliveredTx(ctx, r, tx, obligation.ObligationID, receiptID)
+		return receiptID, false, nil
 	}
 	if err != nil {
 		return "", false, err
 	}
-	if err := markObligationDeliveredTx(ctx, r, tx, obligation.ObligationID, receiptID); err != nil {
-		return "", false, err
-	}
-	return receiptID, alreadyExists, nil
+	return receiptID, true, nil
 }
 
-func markObligationDeliveredTx(ctx context.Context, r *Repository, tx *sqlx.Tx, obligationID, receiptID string) error {
-	_, err := tx.ExecContext(ctx, r.db.Rebind(`
+// SettleUsageObligation marks a projected obligation delivered only after its
+// budget evaluation succeeds. A retry after a prior projection remains
+// idempotent through the delivery receipt.
+func (r *Repository) SettleUsageObligation(ctx context.Context, obligationID, receiptID string) (bool, error) {
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_usage_office_obligations
 		   SET status = 'delivered', delivery_receipt_id = ?, delivered_at = ?,
 		       attempts = attempts + 1, last_error = ''
-		 WHERE obligation_id = ? AND status <> 'delivered'
-	`), receiptID, time.Now().UTC(), obligationID)
-	return err
+		 WHERE obligation_id = ? AND status = 'pending'
+		   AND (delivery_receipt_id = '' OR delivery_receipt_id = ?)
+	`), receiptID, time.Now().UTC(), obligationID, receiptID)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := result.RowsAffected()
+	return affected > 0, nil
 }
 
 func (r *Repository) ensureCostEventTx(ctx context.Context, tx *sqlx.Tx, event *models.CostEvent) (string, bool, error) {

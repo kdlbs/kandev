@@ -6,10 +6,12 @@ package usage
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
@@ -249,15 +251,26 @@ func TestWriter_EndToEnd_LiveAcceptance(t *testing.T) {
 		t.Fatalf("unpriced session cost = %d, want 0", sessionCost)
 	}
 
-	// Queue overflow is an explicit dropped:overflow metric and never a write.
+	// The bounded queue is a wakeup; queued work is staged durably before
+	// admission and never dropped on a full channel.
 	beforeOverflow := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "overflow"))
 	blocked := NewWriter(repo, nil, log)
-	for i := 0; i < eventQueueCapacity+1; i++ {
-		blocked.admit(&usageEventPayload{TaskID: "task-live", UsageEventID: fmt.Sprintf("overflow-%d", i),
+	for i := 0; i < 3; i++ {
+		_ = blocked.admit(&usageEventPayload{TaskID: "task-live", UsageEventID: fmt.Sprintf("overflow-%d", i),
 			Usage: &promptUsagePayload{}})
 	}
-	if got := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "overflow")) - beforeOverflow; got != 1 {
-		t.Fatalf("overflow drop delta = %d, want 1", got)
+	if got := expvarMapValue(eventsDroppedTotal, usageMetricLabel("reason", "overflow")) - beforeOverflow; got != 0 {
+		t.Fatalf("overflow drop delta = %d, want 0 with durable staging", got)
+	}
+	var staged int
+	if err := db.Get(&staged, `SELECT COUNT(*) FROM task_usage_pending_writes WHERE task_id='task-live'`); err != nil {
+		t.Fatalf("staged count: %v", err)
+	}
+	if staged != 3 {
+		t.Fatalf("staged overflow rows = %d, want 3", staged)
+	}
+	if _, err := db.Exec(`DELETE FROM task_usage_pending_writes WHERE task_id='task-live'`); err != nil {
+		t.Fatalf("cleanup staged: %v", err)
 	}
 	blocked.cancelWork()
 
@@ -362,5 +375,88 @@ func TestWriter_EndToEnd_CounterBoundaries(t *testing.T) {
 	}
 	if legacySource != CostSourceProviderReported {
 		t.Fatalf("legacy explicit zero cost source = %q, want provider_reported", legacySource)
+	}
+}
+
+func waitForCount(t *testing.T, db *sqlx.DB, query string, args []interface{}, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var got int
+		if err := db.Get(&got, query, args...); err == nil && got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			var got int
+			_ = db.Get(&got, query, args...)
+			t.Fatalf("waitForCount query=%q got=%d want=%d", query, got, want)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+func TestWriterDurableStagingRecoveryAndLostWakeup(t *testing.T) {
+	repo, db := openLiveAcceptanceRepo(t)
+	ctx := context.Background()
+	seedLiveAcceptanceScope(t, repo, "task-staged", "session-staged")
+	if _, err := db.Exec(`CREATE TRIGGER fail_staged_retry BEFORE INSERT ON task_usage_events
+		WHEN NEW.usage_event_id = 'evt-staged-retry' BEGIN SELECT RAISE(ABORT, 'injected staged failure'); END`); err != nil {
+		t.Fatalf("trigger: %v", err)
+	}
+	w := NewWriter(repo, nil, nil)
+	w.Start()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := w.Subscribe(eb); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	publishLiveAcceptance(t, eb, "session-staged",
+		liveAcceptanceEvent("task-staged", "session-staged", "evt-staged-retry", "corr-staged"))
+	waitForCount(t, db, `SELECT COUNT(*) FROM task_usage_pending_writes WHERE task_id = ?`, []interface{}{"task-staged"}, 1)
+	if _, err := db.Exec(`DROP TRIGGER fail_staged_retry`); err != nil {
+		t.Fatalf("drop trigger: %v", err)
+	}
+	waitForCount(t, db, `SELECT COUNT(*) FROM task_usage_events WHERE usage_event_id = 'evt-staged-retry'`, nil, 1)
+	waitForCount(t, db, `SELECT COUNT(*) FROM task_usage_pending_writes WHERE task_id = ?`, []interface{}{"task-staged"}, 0)
+	w.Stop()
+
+	// A staged row written before a crash must drain without any new bus event.
+	raw, err := json.Marshal(liveAcceptanceEvent("task-staged", "session-staged", "evt-lost-wakeup", "corr-wake"))
+	if err != nil {
+		t.Fatalf("marshal staged payload: %v", err)
+	}
+	if err := repo.StageTaskUsageWrite(ctx, "staged-lost-wakeup", "evt-lost-wakeup", "task-staged",
+		raw, time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatalf("stage lost wakeup: %v", err)
+	}
+	w2 := NewWriter(repo, nil, nil)
+	w2.Start()
+	waitForCount(t, db, `SELECT COUNT(*) FROM task_usage_events WHERE usage_event_id = 'evt-lost-wakeup'`, nil, 1)
+	waitForCount(t, db, `SELECT COUNT(*) FROM task_usage_pending_writes WHERE pending_id = 'staged-lost-wakeup'`, nil, 0)
+	w2.Stop()
+}
+
+func TestWriterTrustedBaselineBoundsFirstObservation(t *testing.T) {
+	repo, db := openLiveAcceptanceRepo(t)
+	seedLiveAcceptanceScope(t, repo, "task-baseline", "session-baseline")
+	w := NewWriter(repo, nil, nil)
+	w.Start()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := w.Subscribe(eb); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	first := counterAcceptanceEvent("task-baseline", "session-baseline", "evt-base-1", "oc:review-restored", 197500, "fresh")
+	publishLiveAcceptance(t, eb, "session-baseline", first)
+	second := counterAcceptanceEvent("task-baseline", "session-baseline", "evt-base-2", "oc:review-restored", 197800, "fresh")
+	usage := second["usage"].(map[string]any)
+	usage["counter_baseline_present"] = true
+	usage["counter_baseline_subcents"] = 197750
+	publishLiveAcceptance(t, eb, "session-baseline", second)
+	w.Stop()
+	var cost int64
+	if err := db.Get(&cost, `SELECT cost_subcents FROM task_usage_events WHERE usage_event_id = 'evt-base-2'`); err != nil {
+		t.Fatalf("baseline event: %v", err)
+	}
+	if cost != 50 {
+		t.Fatalf("trusted baseline event cost = %d, want 50", cost)
 	}
 }

@@ -34,6 +34,10 @@ type usageEventPayload struct {
 	CorrelationID    string                         `json:"correlation_id,omitempty"`
 	Transport        string                         `json:"transport,omitempty"`
 	Lifecycle        string                         `json:"lifecycle,omitempty"`
+
+	// stagedID links a dequeued payload to its durable staging row. It is
+	// never serialized on the wire.
+	stagedID string
 }
 
 type nativeUsageObservationPayload struct {

@@ -2,6 +2,8 @@ package acp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -921,12 +923,26 @@ func (a *Adapter) usageCounterKey(sessionID, currency string) string {
 	if strings.TrimSpace(currency) == "" {
 		currency = acpUSDCurrency
 	}
-	return fmt.Sprintf("%s:acp:%s:usd_cost:%s", a.agentID, sessionID, currency)
+	account := strings.TrimSpace(a.cfg.UsageAccountID)
+	if account == "" {
+		account = codexDefaultModeValue
+	}
+	epoch := strings.TrimSpace(a.cfg.UsageCounterEpoch)
+	if epoch == "" {
+		epoch = "current"
+	}
+	return fmt.Sprintf("%s:acct:%s:acp:%s:epoch:%s:usd_cost:%s", a.agentID, account, sessionID, epoch, currency)
+}
+
+func acpOpaqueCorrelationID(sessionID string) string {
+	sum := sha256.Sum256([]byte("acp-usage-session:" + sessionID))
+	return "acp-" + hex.EncodeToString(sum[:8])
 }
 
 func (a *Adapter) clearUsageTrackers() {
 	a.mu.Lock()
 	clear(a.usageBySession)
+	clear(a.restoredUsage)
 	a.mu.Unlock()
 }
 
@@ -950,6 +966,7 @@ func (a *Adapter) retainConsumedUsageBaselineLocked(sessionID string) {
 	tracker.costObserved = false
 	tracker.latestCostSample = false
 	tracker.restored = false
+	delete(a.restoredUsage, sessionID)
 }
 
 // recordUsageAndMaxSize updates per-session usage/cost tracking and returns
@@ -960,6 +977,9 @@ func (a *Adapter) recordUsageAndMaxSize(sessionID string, size, used int64, cost
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	tr := a.ensureUsageTracker(sessionID)
+	if a.restoredUsage[sessionID] {
+		tr.restored = true
+	}
 	if size > tr.maxSize {
 		tr.maxSize = size
 	}
@@ -990,11 +1010,11 @@ func quantizeAcpUSDSubcents(amount float64) (int64, bool) {
 		return 0, false
 	}
 	const scale = 10000.0
-	if amount > float64(math.MaxInt64)/scale {
+	if amount >= float64(math.MaxInt64)/scale {
 		return 0, false
 	}
 	value := math.Trunc(amount * scale)
-	if value > float64(math.MaxInt64) {
+	if value >= float64(math.MaxInt64) {
 		return 0, false
 	}
 	return int64(value), true
@@ -1021,6 +1041,9 @@ func (a *Adapter) consumeUsageSample(sessionID string) usageSample {
 	defer a.mu.Unlock()
 	tr := a.usageBySession[sessionID]
 	if tr == nil {
+		if a.restoredUsage[sessionID] {
+			return usageSample{startMode: "restored"}
+		}
 		return usageSample{startMode: "fresh"}
 	}
 	sample := usageSample{
@@ -1034,7 +1057,7 @@ func (a *Adapter) consumeUsageSample(sessionID string) usageSample {
 		baselineSubcents:   tr.baselineCostSubcents,
 		startMode:          "fresh",
 	}
-	if tr.restored {
+	if tr.restored || a.restoredUsage[sessionID] {
 		sample.startMode = "restored"
 	}
 	tr.consumedUsed = tr.latestUsed
@@ -1091,6 +1114,10 @@ func (a *Adapter) consumeUsageDeltaWithPresence(sessionID string) (int64, int64,
 // the first prompt after session/load starts from the restored cumulative
 // sample. The caller must hold a.mu for writing.
 func (a *Adapter) consumeUsageBaselineLocked(sessionID string) {
+	if a.restoredUsage == nil {
+		a.restoredUsage = make(map[string]bool)
+	}
+	a.restoredUsage[sessionID] = true
 	if tr := a.usageBySession[sessionID]; tr != nil {
 		tr.consumedUsed = tr.latestUsed
 		tr.consumedCostSubcents = tr.latestCostSubcents

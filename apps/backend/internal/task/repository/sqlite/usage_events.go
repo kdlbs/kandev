@@ -216,7 +216,9 @@ func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, lim
 	if err != nil {
 		return nil, err
 	}
-	return applyUsageCorrectionOverlay(events, entries), nil
+	effective := applyUsageCorrectionOverlay(events, entries)
+	sortOverlayUsageEvents(effective)
+	return effective, nil
 }
 
 func (r *Repository) ListSessionUsageTurnCursors(ctx context.Context, sessionID string, afterID int64, limit int) ([]models.TaskUsageTurnCursor, error) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/usagecorrection"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -107,7 +108,24 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 		return nil, fmt.Errorf("parse last_event_at: %w", err)
 	}
 	totals.LastEventAt = lastEventAt
-
+	var entries []usagecorrection.Entry
+	var entryErr error
+	if scopeColumn == "task_id" {
+		entries, entryErr = r.activeCorrectionEntriesForTask(ctx, scopeValue)
+	} else {
+		entries, entryErr = r.activeCorrectionEntriesForSession(ctx, scopeValue)
+	}
+	if entryErr != nil {
+		return nil, entryErr
+	}
+	sessionScope := ""
+	if scopeColumn == "session_id" {
+		sessionScope = scopeValue
+	}
+	overlayUsageTotals(&totals, entries, sessionScope)
+	if totals.EventCount == 0 {
+		totals.FirstEventAt, totals.LastEventAt = nil, nil
+	}
 	return &totals, nil
 }
 

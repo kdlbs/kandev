@@ -62,6 +62,7 @@ var transferPreservationTables = []transferWorkspaceProjection{
 	{table: "task_usage_turn_bindings", taskColumn: "task_id", identityColumn: "binding_key", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_usage_office_obligations", taskColumn: "task_id", identityColumn: "obligation_id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_usage_corrections", taskColumn: "task_id", identityColumn: "correction_id", workspaceOwnership: transferWorkspaceCaptured},
+	{table: "task_usage_pending_writes", taskColumn: "task_id", identityColumn: "pending_id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "office_usage_delivery_receipts", taskColumn: "task_id", identityColumn: "receipt_id", workspaceOwnership: transferWorkspaceCaptured},
 	{table: "task_comments", taskColumn: "task_id", identityColumn: "id"},
 	{table: "exact_task_command_operations", taskColumn: "task_id", identityColumn: "operation_id"},

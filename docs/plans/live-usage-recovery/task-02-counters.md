@@ -2,7 +2,7 @@
 id: "02-counters"
 specification_version: 1
 title: "OpenCode cumulative spend across adapters"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-acceptance"]
 finishes_after: []
@@ -42,14 +42,72 @@ No changes to Codex native selection or historical writes. Follow the isolation 
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    ".changelog/pr-6031.json",
+    "apps/backend/cmd/usage-reconcile/main.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_transition.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/load_burst_test.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/new_session_usage_test.go",
-    "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/common/usagecorrection/types.go",
+    "apps/backend/internal/costs/reconcile/apply.go",
+    "apps/backend/internal/costs/reconcile/projection.go",
+    "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_test.go",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/office/costs/budgets.go",
+    "apps/backend/internal/office/models/models.go",
+    "apps/backend/internal/office/repository/sqlite/base.go",
+    "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
+    "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/usage_recovery.go",
+    "apps/backend/internal/office/service/usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/native_usage_binding.go",
+    "apps/backend/internal/orchestrator/native_usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_live_acceptance_test.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/task/models/usage_event.go",
+    "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_read.go",
     "apps/backend/internal/task/repository/sqlite/usage_events.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/usage_test.go"
+    "apps/backend/internal/task/repository/sqlite/usage_events_acceptance.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_recovery_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_unique.go",
+    "apps/backend/internal/task/repository/sqlite/usage_recovery_store.go",
+    "apps/backend/internal/task/repository/sqlite/usage_spend.go",
+    "apps/backend/internal/task/repository/sqlite/usage_totals.go",
+    "apps/backend/internal/task/repository/sqlite/usage_write_staging.go",
+    "apps/backend/internal/task/usage/build.go",
+    "apps/backend/internal/task/usage/decode.go",
+    "apps/backend/internal/task/usage/metrics.go",
+    "apps/backend/internal/task/usage/validate.go",
+    "apps/backend/internal/task/usage/writer.go",
+    "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
+    "docs/decisions/2026-12-19-accepted-usage.md",
+    "docs/public/coverage.json",
+    "docs/public/index.md",
+    "docs/public/meta.json",
+    "docs/public/usage-reconciliation.md",
+    "docs/specs/costs/requirements/conversation-usage.md",
+    "docs/specs/costs/system-design/conversation-usage.md"
   ],
   "scenarios": [
     {
@@ -126,6 +184,71 @@ sequential
 
 ## Results
 
-- Carried absolute cumulative USD samples through ACP load and prompt completion into the durable counter checkpoint with per-thread counter keys, restored baselines and stale decrease gaps.
-- `go test -trimpath -tags fts5 -count=1 -run 'TestOpenCodeCounterRecovery|TestWriter_EndToEnd_CounterBoundaries|TestLoadSession|TestNewSession|TestResetSession_ConsumesEachCreationBaseline|TestUsageTracker|TestConsumeUsage|TestFallbackUsage|TestExtractUsage' ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage` passed; full ACP package passed.
-- PostgreSQL counter cases were skipped locally without `KANDEV_TEST_POSTGRES_DSN`.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+
+```json
+[
+  {
+    "id": "counter",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 02-counters/counter",
+    "observed": "Restored sessions without a replay-created tracker reported fresh, and quantizer overflow was accepted.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "counter",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "5f0ca74495411f08838b0608d58314a98cb4eb289b6e1327bf7dd91a90075813",
+    "observed": "OpenCode counter recovery and restore-without-tracker passed with restored mode, checked quantization overflow rejection, account/epoch-scoped counter keys, and opaque correlation IDs. Reviewer regression tests also pass.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task02-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task02-counters.txt": "cb91b78fe70292ae0dd6075d31f5e89de3f8e3d23caee97ff27b1c40b6fcad4a",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt": "7615bf1fed5eb8d2cb21bb8c4cbe6e06f62400d7e8caf011ea41142bac14046b"
+    },
+    "verdict": "pass",
+    "resolution": "Persist restored intent separately, scope counter keys by provider account and epoch, reject overflowing USD quantization, and retain the durable high water."
+  },
+  {
+    "id": "boundary",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 02-counters/boundary",
+    "observed": "A trusted replay baseline of 197750 against high water 197500 charged 300 instead of the proved 50 delta.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "boundary",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "5f0ca74495411f08838b0608d58314a98cb4eb289b6e1327bf7dd91a90075813",
+    "observed": "TestWriter_EndToEnd_CounterBoundaries and TestWriterTrustedBaselineBoundsFirstObservation passed: trusted baseline bounds the delta to 50, stale decreases keep high water, and concurrent first insert/revision updates are fenced. Reviewer regression tests also pass.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task02-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task02-counters.txt": "cb91b78fe70292ae0dd6075d31f5e89de3f8e3d23caee97ff27b1c40b6fcad4a",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt": "7615bf1fed5eb8d2cb21bb8c4cbe6e06f62400d7e8caf011ea41142bac14046b"
+    },
+    "verdict": "pass",
+    "resolution": "Apply the trusted baseline as an effective start floor on existing and first-insert counters and fence counter revision updates."
+  }
+]
+```

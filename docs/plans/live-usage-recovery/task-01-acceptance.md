@@ -2,7 +2,7 @@
 id: "01-acceptance"
 specification_version: 1
 title: "Durable admission and atomic acceptance"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -41,21 +41,72 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/task/usage/writer.go",
+    ".changelog/pr-6031.json",
+    "apps/backend/cmd/usage-reconcile/main.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/load_burst_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/common/usagecorrection/types.go",
+    "apps/backend/internal/costs/reconcile/apply.go",
+    "apps/backend/internal/costs/reconcile/projection.go",
+    "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_test.go",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/office/costs/budgets.go",
+    "apps/backend/internal/office/models/models.go",
+    "apps/backend/internal/office/repository/sqlite/base.go",
+    "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
+    "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/usage_recovery.go",
+    "apps/backend/internal/office/service/usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/native_usage_binding.go",
+    "apps/backend/internal/orchestrator/native_usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_live_acceptance_test.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/task/models/usage_event.go",
+    "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_read.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_acceptance.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_migrations.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_recovery_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_unique.go",
+    "apps/backend/internal/task/repository/sqlite/usage_recovery_store.go",
+    "apps/backend/internal/task/repository/sqlite/usage_spend.go",
+    "apps/backend/internal/task/repository/sqlite/usage_totals.go",
+    "apps/backend/internal/task/repository/sqlite/usage_write_staging.go",
     "apps/backend/internal/task/usage/build.go",
     "apps/backend/internal/task/usage/decode.go",
-    "apps/backend/internal/task/usage/validate.go",
-    "apps/backend/internal/task/usage/writer_integration_test.go",
-    "apps/backend/internal/task/repository/sqlite/usage_events.go",
-    "apps/backend/internal/task/repository/sqlite/usage_events_migrations.go",
-    "apps/backend/internal/task/repository/sqlite/usage_events_atomicity_test.go",
-    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
-    "apps/backend/internal/agentctl/types/streams/agent.go",
-    "apps/backend/internal/agent/runtime/lifecycle/event_types.go",
-    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
     "apps/backend/internal/task/usage/metrics.go",
-    "apps/backend/internal/task/repository/sqlite/usage_events_deadlock_postgres_test.go",
-    "apps/backend/internal/task/repository/sqlite/usage_events_migration_postgres_test.go"
+    "apps/backend/internal/task/usage/validate.go",
+    "apps/backend/internal/task/usage/writer.go",
+    "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
+    "docs/decisions/2026-12-19-accepted-usage.md",
+    "docs/public/coverage.json",
+    "docs/public/index.md",
+    "docs/public/meta.json",
+    "docs/public/usage-reconciliation.md",
+    "docs/specs/costs/requirements/conversation-usage.md",
+    "docs/specs/costs/system-design/conversation-usage.md"
   ],
   "scenarios": [
     {
@@ -143,7 +194,73 @@ sequential
 
 ## Results
 
-- Implemented additive SQLite/PostgreSQL recovery schema, durable acceptance receipts/checkpoints/obligations, correlated sanitized stage logs, bounded queue metrics, and effective correction overlay.
-- `go test -trimpath -tags fts5 -count=1 -run 'TestWriter_EndToEnd_LiveAcceptance|TestPreviousStableUpgrade_LiveAcceptance|TestCreateTaskUsageEvent_NonTransient|TestPreviousStableUpgrade|TestUpgradeFixtureManifest|TestPostgresCreateTaskUsageEvent|TestPostgresTaskSessionsRollupColumns' ./internal/task/usage ./internal/persistence/storeconformance ./internal/task/repository/sqlite` passed.
-- `go run -trimpath ./cmd/sqlguard ./internal` passed.
-- PostgreSQL cases were skipped locally because `KANDEV_TEST_POSTGRES_DSN` was unset; the disposable PostgreSQL run remains a CI/environment check.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+
+```json
+[
+  {
+    "id": "atomic",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 01-acceptance/atomic",
+    "observed": "Writer overflow and failed writes were dropped without durable staging; queue saturation was not persisted for retry.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task01-red-base.txt",
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task01-red-base.txt": "3f511f430c2e78d7fbc3fdb9b4a0ad7d636f01794a62a093c14935b4d39e3d24",
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "atomic",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "377a7ae0d4ad5d6c6c5e758d36a70b7c16ca34c672ca44e3d79163a9b0d3f268",
+    "observed": "TestWriter_EndToEnd_LiveAcceptance, TestWriterDurableStagingRecoveryAndLostWakeup, sqlguard, and the live acceptance checks passed; durable staging retries failed writes and drains after restart without a new wakeup.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task01-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/task01-sqlguard.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task01-atomic.txt": "f085a7dea82963c7bec29fef6e32e4b0ce96c329ee3a28678b913d01734f4e5a",
+      "docs/plans/live-usage-recovery/evidence/task01-sqlguard.txt": "2d7f742451a34be5e600df8968889766e0b923322517fe1018455c9de47282a2"
+    },
+    "verdict": "pass",
+    "resolution": "Stage validated typed work before admission, retry staged rows in bounded pages, and delete only terminal outcomes."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 01-acceptance/upgrade",
+    "observed": "Legacy review found incomplete acceptance, bounded recovery, and missing upgrade evidence across both engines.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "upgrade",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "377a7ae0d4ad5d6c6c5e758d36a70b7c16ca34c672ca44e3d79163a9b0d3f268",
+    "observed": "TestPreviousStableUpgrade_LiveAcceptance passed on SQLite and disposable PostgreSQL 16, preserving legacy rows and creating the recovery schema without historical scans; repository acceptance tests passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task01-upgrade-both-engines.txt",
+      "docs/plans/live-usage-recovery/evidence/task01-repository-acceptance.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task01-upgrade-both-engines.txt": "51ce1a2e080fe5676ba65f1c51f0c809f8107ed6a46f3d56b1c369c3c4646be6",
+      "docs/plans/live-usage-recovery/evidence/task01-repository-acceptance.txt": "d3736816f8703b4d02b8d4f9eabd6ecba54eaae9b1e747969491ff1bf6759846"
+    },
+    "verdict": "pass",
+    "resolution": "Replayed additive recovery schema on both engines and verified fresh-reader preservation on pre-change fixtures."
+  }
+]
+```

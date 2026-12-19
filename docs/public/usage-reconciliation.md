@@ -7,17 +7,19 @@ description: Audit recorded conversation usage, review suggested corrections, ap
 
 Use `usage-reconcile` to compare conversation usage evidence against recorded
 ledger rows without changing the database. Repair and undo are explicit
-operator actions that require an explicit scope, a reviewed digest and a backup
-of a disposable copy. The command is built from the matching Kandev source
-revision. It is not a running service and has no default database.
+operator actions that require an explicit scope, a reviewed digest and an
+independently valid backup of a disposable copy. The command is built from the
+matching Kandev source revision. It is not a running service and has no default
+database.
 
 ## Prerequisites and build
 
 You need Go 1.26 and SQLite 3, or a disposable PostgreSQL database. Build the
-tool from the repository checkout you intend to operate:
+tool from the repository checkout you intend to operate. The Go command module
+lives in `apps/backend`:
 
 ```bash
-go build -trimpath -tags fts5 -o /tmp/usage-reconcile ./apps/backend/cmd/usage-reconcile
+(cd apps/backend && go build -trimpath -tags fts5 -o /tmp/usage-reconcile ./cmd/usage-reconcile)
 ```
 
 Verify the revision matches the running Kandev version before using a copy of
@@ -26,12 +28,42 @@ a live database, a provider account, an actual budget, or production state. Use
 synthetic fixtures, isolated storage and explicit workspace and task scopes.
 PostgreSQL connections use the same explicit `--db` DSN value.
 
+## Evidence manifest
+
+`--evidence` accepts an allow-listed JSON Lines manifest: one JSON object per
+line, with no unknown fields. Keep the manifest and the backup in separate
+files. Each record has these fields:
+
+- Identity and ownership: `id`, optional `target_event_id` for an existing row,
+  `workspace_id`, `task_id`, `session_id`, `turn_id`, `agent_profile_id`,
+  `agent_type`, `provider`, `model` and `occurred_at` (RFC 3339).
+- Provider proof for a missing contribution: `provider_thread_id`,
+  `provider_turn_id`, `provider_response_id`, `native_scope`,
+  `measurement_source` (`response` or `turn_fallback`) and
+  `usage_completeness`. A missing row needs a complete, unique provider proof
+  and a session owned by the task and workspace.
+- Effective components: nonnegative `tokens_in`, `tokens_cached_read`,
+  `tokens_cached_write`, `tokens_out` and `cost_subcents`, plus `cost_source`,
+  optional `pricing_catalog_version`, and `coverage` set to `complete`.
+- For an existing row, the attribution fields and occurrence time must match
+  that row and its session must belong to the task and workspace. For a missing
+  contribution, the record must not overlap an existing provider turn or
+  response.
+
+Records that share a target or provider identity must agree. Conflicting,
+malformed, partial or ambiguous groups are rejected together and block repair.
+A manifest example:
+
+```json
+{"id":"item-1","target_event_id":"evt-1","workspace_id":"demo","task_id":"t1","session_id":"s1","turn_id":"turn-1","agent_profile_id":"agent-1","agent_type":"opencode-acp","provider":"opencode","model":"gpt-5-mini","tokens_in":100,"tokens_cached_read":20,"tokens_cached_write":0,"tokens_out":10,"cost_subcents":300,"cost_source":"provider_reported","occurred_at":"2026-12-01T09:00:00Z","coverage":"complete"}
+```
+
 ## Read-only audit
 
 Audit opens SQLite in read-only mode and a PostgreSQL read-only transaction. It
 never migrates, starts services, scans history implicitly or writes a record.
-Supply an explicit workspace, optional task and an allow-listed JSON Lines
-evidence manifest. Bound the work with `--limit` and `--max-bytes`:
+Supply an explicit workspace, optional task and the evidence manifest. Bound the
+work with `--limit` and `--max-bytes`:
 
 ```bash
 usage-reconcile audit --db ./fixture.db --workspace demo --task t1 \
@@ -39,9 +71,12 @@ usage-reconcile audit --db ./fixture.db --workspace demo --task t1 \
 ```
 
 Reports use opaque references and before/after components. They list rows and
-bytes visited, elapsed milliseconds, an optional continuation cursor and
-incomplete counts. Pass `--cursor` from an incomplete page to continue. A
-truncated group is not a proved correction. Missing, revoked, erased,
+bytes visited, elapsed milliseconds, an optional continuation cursor,
+projection comparisons and incomplete counts. Pass `--cursor` from an
+incomplete page to continue; the cursor is bound to the explicit scope,
+evidence file identity and database revision, resumes evidence at its recorded
+byte offset and resumes ledger rows after the last visited key. A changed
+manifest or database revision invalidates the cursor. Missing, revoked, erased,
 overlapping or conflicting evidence remains rejected rather than guessed. No
 provider payloads or raw identifiers are written to the report.
 
@@ -55,23 +90,29 @@ usage-reconcile repair --dry-run --db ./fixture.db --workspace demo --task t1 \
 ```
 
 Review every proposed difference and confirm the evidence is unique. Before
-any write, create and verify a backup of the disposable database copy. Apply the
-reviewed digest only when the scope is unchanged and every dependent store can
-participate in one transaction:
+any write, create an independent SQLite backup of the disposable database copy.
+The backup must be a readable, integrity-checked database with the task usage
+ledger; the command refuses the evidence manifest, the live database file and
+non-database files. Apply the reviewed digest only when the scope is unchanged
+and every dependent store can participate in one transaction:
 
 ```bash
 usage-reconcile repair --apply "$digest" --backup "$backup" \
   --db ./fixture.db --workspace demo --task t1 --evidence ./fixture.jsonl
 ```
 
-Apply refuses missing scope, changed evidence, stale digests, incomplete pages,
-missing backup confirmation and targets that erase or move outside the scope.
+Apply refuses missing scope, moved or erased owners, changed evidence, stale
+digests, incomplete pages, invalid backup confirmation, stale rollups or
+targets that escape the scope. PostgreSQL applies lock the task, session and
+target rows in deterministic order before rechecking revisions and current
+effective values.
 
 The transaction appends one immutable correction receipt with the source
-digest, previous version, reason, old and new contribution and attribution.
-Raw evidence rows are never edited. Session rollups, applicable Office cost
-events and period windows update together or roll back together. Repeating an
-already-applied digest is an idempotent no-op.
+digest, previous digest, reason, old and new contribution and attribution. Raw
+evidence rows are never edited. Session rollups, task/workflow reads,
+applicable Office cost events and budget periods, and retained native
+projections update together or roll back together, and readback is verified
+before commit. Repeating an already-applied digest is an idempotent no-op.
 
 ## Verify and undo
 
@@ -86,8 +127,9 @@ usage-reconcile undo --apply "$inverse_digest" --backup "$backup" \
   --db ./fixture.db --workspace demo --task t1 --receipt "$receipt"
 ```
 
-Undo appends reversal effects, restores prior effective totals and never
-resurrects erased evidence. It refuses a stale digest or an already-reversed
+Undo verifies that no later correction changed the same targets, appends
+reversal effects, restores prior effective totals and never resurrects erased
+evidence. It refuses a stale digest, a moved owner or an already-reversed
 receipt. To discard all repair effects instead, restore the verified backup to
 a disposable copy and start again. Erasure fences remain in force; a later
 replay cannot move erased usage or repeat routing actions.

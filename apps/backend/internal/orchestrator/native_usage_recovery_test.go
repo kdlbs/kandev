@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -157,4 +158,84 @@ func TestNativeUsageRecoveryOwnership(t *testing.T) {
 	var gapCount int
 	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_usage_receipts WHERE task_id='task-own' AND status='gap' AND reason='pending_overflow'`).Scan(&gapCount))
 	require.GreaterOrEqual(t, gapCount, 1)
+}
+
+func TestNativeUsagePendingRestartAndExpiry(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-restart", "session-restart", "")
+	now := time.Now().UTC()
+	turn := &models.Turn{ID: "turn-restart", TaskID: "task-restart", TaskSessionID: "session-restart",
+		StartedAt: now, CreatedAt: now, UpdatedAt: now}
+	require.NoError(t, repo.CreateTurn(ctx, turn))
+
+	obs := &streams.NativeUsageObservation{
+		SchemaVersion: 1, Source: "response", ProviderThreadID: "thread-restart",
+		ProviderTurnID: "native-restart", ProviderResponseID: "resp-restart",
+		Scope: "direct", Completeness: "exact",
+	}
+	eb1 := &recordingEventBus{}
+	svc1 := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc1.eventBus = eb1
+	svc1.turnService = &repoTurnService{repo: repo}
+	svc1.publishNativeUsageObservation(ctx, nativeUsageFrame("task-restart", "session-restart", "", "exec-restart", obs))
+	var pending int
+	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_usage_pending_observations WHERE task_id='task-restart'`).Scan(&pending))
+	require.Equal(t, 1, pending)
+
+	// A fresh service recovers the persisted observation once the immutable
+	// binding is persisted; no RAM state survives from svc1.
+	eb2 := &recordingEventBus{}
+	svc2 := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc2.eventBus = eb2
+	svc2.turnService = &repoTurnService{repo: repo}
+	svc2.persistNativeUsageBinding(ctx, &lifecycle.AgentStreamEventPayload{
+		TaskID: "task-restart", SessionID: "session-restart", ExecutionID: "exec-restart-2",
+		AgentType: "codex-app-server",
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeTurnStarted, ACPSessionID: "thread-restart",
+			OperationID: "native-restart", TurnID: turn.ID, PromptGeneration: 2,
+			CurrentModelID: "gpt-5-codex",
+		},
+	})
+	require.Len(t, eb2.events, 1)
+	recovered := eb2.events[0].event.Data.(lifecycle.SessionPromptUsageEventPayload)
+	require.Equal(t, turn.ID, recovered.TurnID)
+	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_usage_pending_observations WHERE task_id='task-restart'`).Scan(&pending))
+	require.Equal(t, 0, pending)
+
+	// Expired persisted work becomes a reasoned gap and is removed.
+	expiredObs := *obs
+	expiredObs.ProviderTurnID = "native-expired"
+	expiredObs.ProviderResponseID = "resp-expired"
+	expired := persistedPendingNativeUsage{
+		TaskID: "task-restart", SessionID: "session-restart", ExecutionID: "exec-expired",
+		AgentID: "codex-app-server", AgentType: "codex-app-server",
+		Data: &nativeUsageStreamData{Usage: &streams.PromptUsage{InputTokens: 5, TotalTokens: 5},
+			UsageObservation: &expiredObs, CurrentModelID: "gpt-5"},
+	}
+	raw, err := json.Marshal(expired)
+	require.NoError(t, err)
+	require.NoError(t, repo.SaveTaskUsagePendingObservation(ctx, "pending-expired", "task-restart\x00session-restart",
+		"task-restart", "session-restart", raw, now.Add(-time.Minute)))
+	svc3 := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc3.eventBus = &recordingEventBus{}
+	svc3.turnService = &repoTurnService{repo: repo}
+	svc3.retryPendingNativeUsageObservations(ctx)
+	var gaps int
+	require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_usage_receipts WHERE task_id='task-restart' AND status='gap' AND reason='pending_expired'`).Scan(&gaps))
+	require.GreaterOrEqual(t, gaps, 1)
+
+	// A start without an explicit TurnID never binds to the active turn.
+	svc3.persistNativeUsageBinding(ctx, &lifecycle.AgentStreamEventPayload{
+		TaskID: "task-restart", SessionID: "session-restart", ExecutionID: "exec-no-turn",
+		AgentType: "codex-app-server",
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeTurnStarted, ACPSessionID: "thread-no-turn",
+			OperationID: "native-no-turn", PromptGeneration: 3,
+		},
+	})
+	unbound, err := repo.FindTaskUsageTurnBinding(ctx, "task-restart", "session-restart", "thread-no-turn", "native-no-turn")
+	require.NoError(t, err)
+	require.Nil(t, unbound)
 }

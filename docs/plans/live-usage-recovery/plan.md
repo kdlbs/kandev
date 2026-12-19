@@ -136,12 +136,12 @@ scripts/dev-isolated with synthetic profiles and temporary storage only.
 
 ## Work orders
 
-- [ ] [Task 01: Durable admission and atomic acceptance](task-01-acceptance.md)
-- [ ] [Task 02: OpenCode cumulative spend across adapters](task-02-counters.md)
-- [ ] [Task 03: Codex turn coverage and late ownership](task-03-native.md)
-- [ ] [Task 04: Office projection and budget recovery](task-04-office.md)
-- [ ] [Task 05: Read-only audit and reversible correction](task-05-repair.md)
-- [ ] [Task 06: Source selection and workflow readback](task-06-projections.md)
+- [x] [Task 01: Durable admission and atomic acceptance](task-01-acceptance.md)
+- [x] [Task 02: OpenCode cumulative spend across adapters](task-02-counters.md)
+- [x] [Task 03: Codex turn coverage and late ownership](task-03-native.md)
+- [x] [Task 04: Office projection and budget recovery](task-04-office.md)
+- [x] [Task 05: Read-only audit and reversible correction](task-05-repair.md)
+- [x] [Task 06: Source selection and workflow readback](task-06-projections.md)
 
 ## Verification results
 

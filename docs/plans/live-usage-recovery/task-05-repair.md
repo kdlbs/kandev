@@ -2,7 +2,7 @@
 id: "05-repair"
 specification_version: 1
 title: "Read-only audit and reversible correction"
-status: pending
+status: done
 wave: 5
 depends_on: ["02-counters","03-native","04-office"]
 finishes_after: []
@@ -42,23 +42,72 @@ No changes to collector ownership or automatic backfill. Follow the isolation li
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/task/repository/sqlite/usage_events.go",
-    "apps/backend/internal/office/repository/sqlite/costs.go",
-    "apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go",
+    ".changelog/pr-6031.json",
+    "apps/backend/cmd/usage-reconcile/main.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/load_burst_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/common/usagecorrection/types.go",
+    "apps/backend/internal/costs/reconcile/apply.go",
+    "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
-    "apps/backend/cmd/usage-reconcile/main.go",
-    "docs/public/usage-reconciliation.md",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/office/costs/budgets.go",
+    "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
-    "apps/backend/internal/office/repository/sqlite/budgets.go",
+    "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
+    "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/usage_recovery.go",
+    "apps/backend/internal/office/service/usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/native_usage_binding.go",
+    "apps/backend/internal/orchestrator/native_usage_recovery_test.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_live_acceptance_test.go",
+    "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/task/models/usage_event.go",
+    "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
+    "apps/backend/internal/task/repository/sqlite/usage_corrections_read.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_acceptance.go",
     "apps/backend/internal/task/repository/sqlite/usage_events_migrations.go",
-    "apps/backend/internal/analytics/repository/sqlite/usage_history.go",
-    "apps/backend/internal/analytics/repository/sqlite/usage_history_projection_contributions.go",
-    "apps/backend/internal/analytics/repository/sqlite/usage_history_projection_publication.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_recovery_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_schema.go",
+    "apps/backend/internal/task/repository/sqlite/usage_events_unique.go",
+    "apps/backend/internal/task/repository/sqlite/usage_recovery_store.go",
+    "apps/backend/internal/task/repository/sqlite/usage_spend.go",
+    "apps/backend/internal/task/repository/sqlite/usage_totals.go",
+    "apps/backend/internal/task/repository/sqlite/usage_write_staging.go",
+    "apps/backend/internal/task/usage/build.go",
+    "apps/backend/internal/task/usage/decode.go",
+    "apps/backend/internal/task/usage/metrics.go",
+    "apps/backend/internal/task/usage/validate.go",
+    "apps/backend/internal/task/usage/writer.go",
+    "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
+    "docs/decisions/2026-12-19-accepted-usage.md",
+    "docs/public/coverage.json",
     "docs/public/index.md",
     "docs/public/meta.json",
-    "docs/public/coverage.json"
+    "docs/public/usage-reconciliation.md",
+    "docs/specs/costs/requirements/conversation-usage.md",
+    "docs/specs/costs/system-design/conversation-usage.md"
   ],
   "scenarios": [
     {
@@ -148,6 +197,77 @@ sequential
 
 ## Results
 
-- Added source-built `cmd/usage-reconcile` and `internal/costs/reconcile` audit, dry-run, digest-approved apply, backup verification, atomic correction receipts, Office/rollup effects, idempotent replay and reviewed undo; registered `docs/public/usage-reconciliation.md`.
-- `go test -trimpath -tags fts5 -count=1 -run 'TestUsageAuditReadOnly|TestUsageRepairRecovery' ./internal/costs/reconcile` passed; `go build -trimpath -tags fts5 ./cmd/usage-reconcile` passed.
-- `node scripts/validate-public-docs.mjs` validated 62 pages; `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all` passed.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+
+```json
+[
+  {
+    "id": "audit",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 05-repair/audit",
+    "observed": "Audit accepted evidence whose session belonged to another task/workspace, accepted conflicting evidence, restarted evidence at byte zero, and rescanned ledger rows beyond the page limit.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "audit",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "116d8fe4bec35714046bbee9e5ccbe613a3f344bc7f4b17e308e3fc159e8b24c",
+    "observed": "Read-only audit, scope/conflict rejection, bounded keyset and evidence-offset cursor, revision-bound cursor invalidation, opaque references, comparison readback, and workflow overlay tests passed; SQL-guard and docs/spec validators passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task05-audit-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/task05-build-docs.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task05-audit-repair.txt": "daae05abbc23a86068533a041f73c5347d6a452e17f883c89f17f52351466cc9",
+      "docs/plans/live-usage-recovery/evidence/task05-build-docs.txt": "dccd1f9c092742918bab4c4d57cbd2722a3e2ca21be559bf994bec484e9c4c0d",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt": "7615bf1fed5eb8d2cb21bb8c4cbe6e06f62400d7e8caf011ea41142bac14046b"
+    },
+    "verdict": "pass",
+    "resolution": "Validate task/session ownership and provider proof, reject malformed/conflicting groups, bind cursor to scope/evidence/database revision, stream from byte offset, and compare session/workflow/Office/retained projections."
+  },
+  {
+    "id": "repair",
+    "attempt": 1,
+    "revision": "35e7a8b40b4f before review corrections",
+    "digest": "Historical red run before review corrections: 05-repair/repair",
+    "observed": "Repair updated only session and Office rows, accepted evidence files as backups, and its target verifier returned nil whenever any row was accessible.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/review-red-findings.txt": "fd02b309c9ccdb5859292f8fd12e4d9829890ede297d6e62ca12e7dc079d595c"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "repair",
+    "attempt": 2,
+    "revision": "35e7a8b40b4f with review-correction working tree changes",
+    "digest": "116d8fe4bec35714046bbee9e5ccbe613a3f344bc7f4b17e308e3fc159e8b24c",
+    "observed": "Atomic apply, repeat idempotency, undo readback, independent backup validation, session/workflow/Office/budget/retained projection updates, target lock and effective-value fences, and PostgreSQL dual-engine upgrade proof passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task05-audit-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/task05-build-docs.txt",
+      "docs/plans/live-usage-recovery/evidence/task01-upgrade-both-engines.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task05-audit-repair.txt": "daae05abbc23a86068533a041f73c5347d6a452e17f883c89f17f52351466cc9",
+      "docs/plans/live-usage-recovery/evidence/task05-build-docs.txt": "dccd1f9c092742918bab4c4d57cbd2722a3e2ca21be559bf994bec484e9c4c0d",
+      "docs/plans/live-usage-recovery/evidence/task01-upgrade-both-engines.txt": "51ce1a2e080fe5676ba65f1c51f0c809f8107ed6a46f3d56b1c369c3c4646be6",
+      "docs/plans/live-usage-recovery/evidence/reviewer-recheck.txt": "7615bf1fed5eb8d2cb21bb8c4cbe6e06f62400d7e8caf011ea41142bac14046b"
+    },
+    "verdict": "pass",
+    "resolution": "Lock and verify every target owner, attribution, revision and effective value, require independent valid backup, overwrite only applicable materialized projections atomically, and verify readback on apply and undo."
+  }
+]
+```

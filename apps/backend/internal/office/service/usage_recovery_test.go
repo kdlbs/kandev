@@ -3,13 +3,36 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	officemodels "github.com/kandev/kandev/internal/office/models"
+	"github.com/kandev/kandev/internal/office/shared"
 )
+
+type recoveryBudgetEvaluator struct {
+	fail bool
+}
+
+func (f *recoveryBudgetEvaluator) CheckPreExecutionBudget(context.Context, string, string, string) (bool, string, error) {
+	return true, "", nil
+}
+func (f *recoveryBudgetEvaluator) EvaluateBudget(context.Context, string, string, string) error {
+	if f.fail {
+		return errors.New("budget evaluator unavailable")
+	}
+	return nil
+}
+func (f *recoveryBudgetEvaluator) EvaluatePreLaunch(context.Context, string, string, string, bool, shared.RunProvenance, time.Time) (officemodels.PreLaunchResult, error) {
+	return officemodels.PreLaunchResult{}, nil
+}
+func (f *recoveryBudgetEvaluator) EvaluateDefaultCeiling(context.Context, string, time.Time) (officemodels.PreLaunchPolicyResult, error) {
+	return officemodels.PreLaunchPolicyResult{}, nil
+}
 
 func createObligationSchema(t *testing.T, svc interface {
 	ExecSQL(t *testing.T, query string, args ...interface{})
@@ -187,5 +210,76 @@ func TestOfficeUsageRecovery(t *testing.T) {
 	// Diagnostic must not include payload secrets.
 	if strings.Contains(settled.LastError, "SECRET") {
 		t.Fatal("obligation diagnostic leaked raw payload")
+	}
+}
+
+func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
+	svc, _ := newTestServiceWithBus(t)
+	ctx := context.Background()
+	createObligationSchema(t, svc)
+	svc.ExecSQL(t, `INSERT INTO tasks (id, workspace_id, project_id, title, created_at, updated_at)
+		VALUES ('task-backlog', 'ws-1', 'proj-1', 'Backlog task', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	svc.ExecSQL(t, `INSERT INTO task_sessions (id, task_id, agent_profile_id, state, started_at, updated_at)
+		VALUES ('session-backlog', 'task-backlog', 'agent-1', 'WAITING_FOR_INPUT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	base := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	const count = 150
+	for i := 0; i < count; i++ {
+		occurred := base.Add(time.Duration(i) * time.Minute)
+		id := "backlog-" + string(rune('a'+i%26)) + "-" + strings.Repeat("x", i/26)
+		svc.ExecSQL(t, `INSERT INTO task_usage_office_obligations (
+			obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,
+			workspace_id, occurred_at, payload, status, created_at
+		) VALUES (?, ?, ?, 'task-backlog', 'session-backlog', ?, 'ws-1', ?, ?, 'pending', ?)`,
+			id, "receipt-"+id, "usage-"+id, "turn-"+id, occurred,
+			obligationPayload("usage-"+id, "task-backlog", "session-backlog", "turn-"+id, occurred, 25), time.Now().UTC())
+	}
+	delivered, err := svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != count {
+		t.Fatalf("backlog delivered=%d err=%v want %d", delivered, err, count)
+	}
+	costs, err := svc.ListCostEvents(ctx, "ws-1")
+	if err != nil || len(costs) != count {
+		t.Fatalf("backlog cost events=%d err=%v want %d", len(costs), err, count)
+	}
+	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != 0 {
+		t.Fatalf("backlog replay delivered=%d err=%v want 0", delivered, err)
+	}
+
+	// A budget failure leaves the obligation pending and retryable; only a
+	// successful budget evaluation settles it, without duplicating the event.
+	budget := &recoveryBudgetEvaluator{fail: true}
+	svc.SetBudgetChecker(budget)
+	occurred := base.Add(24 * time.Hour)
+	svc.ExecSQL(t, `INSERT INTO task_usage_office_obligations (
+		obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,
+		workspace_id, occurred_at, payload, status, created_at
+	) VALUES ('obligation-budget', 'receipt-budget', 'usage-budget', 'task-backlog',
+		'session-backlog', 'turn-budget', 'ws-1', ?, ?, 'pending', ?)`,
+		occurred, obligationPayload("usage-budget", "task-backlog", "session-backlog", "turn-budget", occurred, 50), time.Now().UTC())
+	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != 0 {
+		t.Fatalf("budget failure delivered=%d err=%v want 0", delivered, err)
+	}
+	pending, err := svc.RepoForTest().GetUsageObligation(ctx, "obligation-budget")
+	if err != nil || pending == nil || pending.Status != "pending" || pending.Attempts == 0 || pending.LastError == "" {
+		t.Fatalf("budget-failed obligation=%#v err=%v want pending diagnostic", pending, err)
+	}
+	receipt, err := svc.RepoForTest().GetUsageDeliveryReceiptByObligation(ctx, "obligation-budget")
+	if err != nil || receipt == nil {
+		t.Fatalf("budget-failed projection receipt=%#v err=%v want durable receipt", receipt, err)
+	}
+	budget.fail = false
+	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
+	if err != nil || delivered != 1 {
+		t.Fatalf("budget recovery delivered=%d err=%v want 1", delivered, err)
+	}
+	settled, err := svc.RepoForTest().GetUsageObligation(ctx, "obligation-budget")
+	if err != nil || settled == nil || settled.Status != "delivered" || settled.DeliveryReceiptID != receipt.ReceiptID {
+		t.Fatalf("settled obligation=%#v err=%v want delivered", settled, err)
+	}
+	costs, err = svc.ListCostEvents(ctx, "ws-1")
+	if err != nil || len(costs) != count+1 {
+		t.Fatalf("cost events after budget recovery=%d err=%v want %d", len(costs), err, count+1)
 	}
 }

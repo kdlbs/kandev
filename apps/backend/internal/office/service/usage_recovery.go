@@ -43,8 +43,10 @@ type acceptedUsageObligationPayload struct {
 
 func isAcceptedTaskUsageEvent(data PromptUsageData) bool {
 	usage := data.Usage
-	return data.UsageObservation != nil || usage.CounterMode != "" || usage.UsageTransport != "" ||
-		usage.UsageLifecycle != "" || usage.CounterKey != ""
+	return data.UsageObservation != nil || usage.CounterMode != "" || usage.CounterKey != "" ||
+		usage.CounterStartMode != "" || usage.CounterBaselinePresent ||
+		usage.ProviderReportedCostCumulativePresent || usage.UsageTransport != "" ||
+		usage.UsageLifecycle != "" || usage.CorrelationID != ""
 }
 
 // handleSessionUsageUpdated drains committed obligations after a task writer
@@ -56,31 +58,47 @@ func (s *Service) handleSessionUsageUpdated(ctx context.Context, _ *bus.Event) e
 
 // DeliverPendingUsageObligations projects accepted task usage obligations into
 // Office cost events. Each obligation is delivered at most once, retains the
-// original accepted pricing and occurrence time, and remains pending for retry
-// until its Office receipt commits.
+// original accepted pricing and occurrence time, and remains pending until its
+// Office receipt, budget evaluation and durable settlement all succeed. The
+// drain walks bounded keyset pages so backlogs larger than one page recover
+// without another turn.
 func (s *Service) DeliverPendingUsageObligations(ctx context.Context, workspaceID string) (int, error) {
-	items, err := s.repo.ListPendingUsageObligations(ctx, workspaceID, 100)
-	if err != nil {
-		return 0, err
-	}
 	delivered := 0
-	for _, item := range items {
-		didDeliver, deliverErr := s.deliverUsageObligation(ctx, item)
-		if deliverErr != nil {
-			if markErr := s.repo.MarkUsageObligationFailure(ctx, item.ObligationID, deliverErr); markErr != nil && s.logger != nil {
-				s.logger.Warn("failed to persist usage delivery failure",
-					zap.String("stage", "office_delivery"), zap.String("correlation_id", item.ReceiptID), zap.Error(markErr))
-			}
-			if s.logger != nil {
-				s.logger.Warn("usage delivery pending",
-					zap.String("stage", "office_delivery"), zap.String("outcome", "pending"),
-					zap.String("correlation_id", item.ReceiptID), zap.Error(deliverErr))
-			}
-			continue
+	afterOccurred := time.Time{}
+	afterID := ""
+	for page := 0; page < 20; page++ {
+		items, err := s.repo.ListPendingUsageObligationsPage(ctx, workspaceID, afterOccurred, afterID, 100)
+		if err != nil {
+			return delivered, err
 		}
-		if didDeliver {
-			delivered++
+		if len(items) == 0 {
+			break
 		}
+		pageDelivered := 0
+		for _, item := range items {
+			afterOccurred, afterID = item.OccurredAt, item.ObligationID
+			didDeliver, deliverErr := s.deliverUsageObligation(ctx, item)
+			if deliverErr != nil {
+				if markErr := s.repo.MarkUsageObligationFailure(ctx, item.ObligationID, deliverErr); markErr != nil && s.logger != nil {
+					s.logger.Warn("failed to persist usage delivery failure",
+						zap.String("stage", "office_delivery"), zap.String("correlation_id", item.ReceiptID), zap.Error(markErr))
+				}
+				if s.logger != nil {
+					s.logger.Warn("usage delivery pending",
+						zap.String("stage", "office_delivery"), zap.String("outcome", "pending"),
+						zap.String("correlation_id", item.ReceiptID), zap.Error(deliverErr))
+				}
+				continue
+			}
+			if didDeliver {
+				delivered++
+				pageDelivered++
+			}
+		}
+		if len(items) < 100 {
+			break
+		}
+		_ = pageDelivered
 	}
 	return delivered, nil
 }
@@ -100,14 +118,26 @@ func (s *Service) deliverUsageObligation(ctx context.Context, obligation *models
 	if err != nil {
 		return false, err
 	}
-	receiptID, newlyDelivered, err := s.repo.DeliverUsageObligation(ctx, event)
+	receiptID, receiptCreated, err := s.repo.DeliverUsageObligation(ctx, event)
 	if err != nil {
 		return false, err
 	}
+	if obligation.WorkspaceID != "" {
+		if err := s.evaluateObligationBudget(ctx, obligation, event); err != nil {
+			return false, err
+		}
+	}
+	settled, err := s.repo.SettleUsageObligation(ctx, obligation.ObligationID, receiptID)
+	if err != nil {
+		return false, err
+	}
+	if !settled {
+		return false, nil
+	}
 	if s.logger != nil {
-		outcome := "duplicate"
-		if newlyDelivered {
-			outcome = "settled"
+		outcome := "settled"
+		if !receiptCreated {
+			outcome = "retry_settled"
 		}
 		s.logger.Info("usage admission outcome",
 			zap.String("stage", "office_delivery"), zap.String("outcome", outcome),
@@ -115,28 +145,25 @@ func (s *Service) deliverUsageObligation(ctx context.Context, obligation *models
 			zap.String("correlation_id", obligation.ReceiptID),
 			zap.String("delivery_receipt_id", receiptID))
 	}
-	if !newlyDelivered {
-		return false, nil
-	}
-	source := ""
-	if event.CostSource != nil {
-		source = string(*event.CostSource)
-	}
-	s.recordCostEventWritten(source, event.Provider)
-	s.publishCostRecorded(ctx, obligation.WorkspaceID, event)
-	if obligation.WorkspaceID != "" {
-		at := event.OccurredAt
-		if evaluator, ok := s.budgetChecker.(occurredBudgetEvaluator); ok {
-			if err := evaluator.EvaluateBudgetAt(ctx, obligation.WorkspaceID, event.AgentProfileID, event.ProjectID, at); err != nil {
-				s.logger.Warn("post-event budget check failed",
-					zap.String("correlation_id", obligation.ReceiptID), zap.Error(err))
-			}
-		} else if err := s.CheckBudget(ctx, obligation.WorkspaceID, event.AgentProfileID, event.ProjectID); err != nil {
-			s.logger.Warn("post-event budget check failed",
-				zap.String("correlation_id", obligation.ReceiptID), zap.Error(err))
+	if receiptCreated {
+		source := ""
+		if event.CostSource != nil {
+			source = string(*event.CostSource)
 		}
+		s.recordCostEventWritten(source, event.Provider)
+		s.publishCostRecorded(ctx, obligation.WorkspaceID, event)
 	}
 	return true, nil
+}
+
+func (s *Service) evaluateObligationBudget(ctx context.Context, obligation *models.UsageObligation, event *models.CostEvent) error {
+	if evaluator, ok := s.budgetChecker.(occurredBudgetEvaluator); ok {
+		return evaluator.EvaluateBudgetAt(ctx, obligation.WorkspaceID, event.AgentProfileID, event.ProjectID, event.OccurredAt)
+	}
+	if s.budgetChecker == nil {
+		return nil
+	}
+	return s.CheckBudget(ctx, obligation.WorkspaceID, event.AgentProfileID, event.ProjectID)
 }
 
 type occurredBudgetEvaluator interface {

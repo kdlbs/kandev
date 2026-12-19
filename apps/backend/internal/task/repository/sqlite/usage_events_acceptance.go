@@ -19,6 +19,11 @@ import (
 
 var usageAcceptanceNamespace = uuid.MustParse("c3a6f0f2-3f5b-4a0d-9b1d-3f89e0b3c7a1")
 
+const (
+	nativeResponseSource = "response"
+	counterDecreaseGap   = "counter_decrease"
+)
+
 const counterStartResume = "resume"
 
 type usageCounterDecision struct {
@@ -114,7 +119,7 @@ func (r *Repository) recordGapReceipt(ctx context.Context, event *models.TaskUsa
 // insertUsageEventAndRollupResult performs the complete transaction. The
 // caller owns retry classification.
 //
-//nolint:cyclop // The atomic acceptance transaction commits row, checkpoint, receipt, obligation, and rollup together.
+//nolint:cyclop,funlen // The atomic acceptance transaction commits row, checkpoint, receipt, obligation, and rollup together.
 func (r *Repository) insertUsageEventAndRollupResult(
 	ctx context.Context, event *models.TaskUsageEvent, mismatch bool,
 ) (*models.TaskUsageAcceptance, error) {
@@ -138,6 +143,18 @@ func (r *Repository) insertUsageEventAndRollupResult(
 
 	if err := r.admitUsageWriteTx(ctx, tx, event, mismatch); err != nil {
 		return nil, err
+	}
+	if conflict, err := r.enforceNativeTurnModeTx(ctx, tx, event); err != nil {
+		return nil, err
+	} else if conflict {
+		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, "mode_conflict", 0, 0)
+		if err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return &models.TaskUsageAcceptance{ReceiptID: receiptID, Status: models.UsageAcceptanceGap, Reason: "mode_conflict"}, nil
 	}
 
 	decision, err := r.applyUsageCounterTx(ctx, tx, event)
@@ -258,7 +275,46 @@ func usageDedupeKey(event *models.TaskUsageEvent) string {
 	if event.DedupeKey != "" {
 		return event.DedupeKey
 	}
+	if event.MeasurementSource != "" && event.ProviderThreadID != "" && event.ProviderTurnID != "" {
+		identity := event.ProviderResponseID
+		if identity == "" || event.MeasurementSource != nativeResponseSource {
+			identity = event.MeasurementSource
+		}
+		return "native-contrib:" + event.TaskID + "|" + event.Provider + "|" + event.ProviderThreadID + "|" + event.ProviderTurnID + "|" + identity
+	}
 	return event.UsageEventID
+}
+
+func nativeTurnModeScopeKey(event *models.TaskUsageEvent) string {
+	if event == nil || event.MeasurementSource == "" || event.ProviderThreadID == "" || event.ProviderTurnID == "" {
+		return ""
+	}
+	return event.TaskID + "|" + event.Provider + "|" + event.ProviderThreadID + "|" + event.ProviderTurnID
+}
+
+func (r *Repository) enforceNativeTurnModeTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) (bool, error) {
+	scopeKey := nativeTurnModeScopeKey(event)
+	if scopeKey == "" || (event.MeasurementSource != nativeResponseSource && event.MeasurementSource != "turn_fallback") {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
+		INSERT INTO task_usage_native_turn_modes (
+			scope_key, task_id, provider, provider_thread_id, provider_turn_id,
+			mode, usage_event_id, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(scope_key) DO NOTHING
+	`), scopeKey, event.TaskID, event.Provider, event.ProviderThreadID, event.ProviderTurnID,
+		event.MeasurementSource, event.UsageEventID, time.Now().UTC()); err != nil {
+		return false, err
+	}
+	var mode string
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT mode FROM task_usage_native_turn_modes WHERE scope_key = ?`), scopeKey).Scan(&mode); err != nil {
+		return false, err
+	}
+	if mode != event.MeasurementSource {
+		return true, nil
+	}
+	return false, nil
 }
 
 func (r *Repository) applyUsageCounterTx(
@@ -281,13 +337,17 @@ func (r *Repository) applyUsageCounterTx(
 	case err != nil:
 		return decision, err
 	}
-	decision.highWater = highWater
-	if cumulative < highWater {
-		decision.gapReason = "counter_decrease"
+	effectiveHighWater := highWater
+	if event.CounterBaselinePresent && event.CounterBaselineSubcents > effectiveHighWater {
+		effectiveHighWater = event.CounterBaselineSubcents
+	}
+	decision.highWater = effectiveHighWater
+	if cumulative < effectiveHighWater {
+		decision.gapReason = counterDecreaseGap
 		return decision, nil
 	}
-	decision.amount = cumulative - highWater
-	if err := r.updateUsageCounterTx(ctx, tx, event, cumulative, revision+1); err != nil {
+	decision.amount = cumulative - effectiveHighWater
+	if err := r.updateUsageCounterTx(ctx, tx, event, cumulative, revision, revision+1); err != nil {
 		return decision, err
 	}
 	decision.highWater = cumulative
@@ -299,31 +359,63 @@ func (r *Repository) insertUsageCounterTx(
 ) (usageCounterDecision, error) {
 	decision := usageCounterDecision{isCounter: true, counterKey: event.CounterKey}
 	now := time.Now().UTC()
+	initialHighWater := cumulative
+	if event.CounterBaselinePresent && event.CounterBaselineSubcents > cumulative {
+		initialHighWater = event.CounterBaselineSubcents
+	}
+	inserted, err := r.insertUsageCounterRowTx(ctx, tx, event, initialHighWater, 1, now)
+	if err != nil {
+		return decision, err
+	}
+	if !inserted {
+		return r.applyExistingCounterAfterInsertConflictTx(ctx, tx, event, cumulative)
+	}
 	if event.CounterBaselinePresent {
 		if event.CounterBaselineSubcents > cumulative {
-			decision.gapReason = "counter_decrease"
+			decision.gapReason = counterDecreaseGap
+			decision.highWater = event.CounterBaselineSubcents
 			return decision, nil
-		}
-		if err := r.insertUsageCounterRowTx(ctx, tx, event, cumulative, 1, now); err != nil {
-			return decision, err
 		}
 		decision.amount = cumulative - event.CounterBaselineSubcents
 		decision.highWater = cumulative
 		return decision, nil
 	}
 	if isRestoredCounterStart(event.CounterStartMode) {
-		if err := r.insertUsageCounterRowTx(ctx, tx, event, cumulative, 1, now); err != nil {
-			return decision, err
-		}
 		decision.highWater = cumulative
 		decision.gapReason = "missing_baseline"
 		decision.baselineOnly = true
 		return decision, nil
 	}
-	if err := r.insertUsageCounterRowTx(ctx, tx, event, cumulative, 1, now); err != nil {
+	decision.amount = cumulative
+	decision.highWater = cumulative
+	return decision, nil
+}
+
+func (r *Repository) applyExistingCounterAfterInsertConflictTx(
+	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, cumulative int64,
+) (usageCounterDecision, error) {
+	decision := usageCounterDecision{isCounter: true, counterKey: event.CounterKey}
+	query := `SELECT high_water, revision FROM task_usage_counters WHERE counter_key = ?`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		query += ` FOR UPDATE`
+	}
+	var highWater, revision int64
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(query), event.CounterKey).Scan(&highWater, &revision); err != nil {
 		return decision, err
 	}
-	decision.amount = cumulative
+	effectiveHighWater := highWater
+	if event.CounterBaselinePresent && event.CounterBaselineSubcents > effectiveHighWater {
+		effectiveHighWater = event.CounterBaselineSubcents
+	}
+	decision.highWater = effectiveHighWater
+	if cumulative < effectiveHighWater {
+		decision.gapReason = counterDecreaseGap
+		return decision, nil
+	}
+	decision.amount = cumulative - effectiveHighWater
+	if err := r.updateUsageCounterTx(ctx, tx, event, cumulative, revision, revision+1); err != nil {
+		return decision, err
+	}
 	decision.highWater = cumulative
 	return decision, nil
 }
@@ -339,26 +431,44 @@ func isRestoredCounterStart(mode string) bool {
 
 func (r *Repository) insertUsageCounterRowTx(
 	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, highWater, revision int64, now time.Time,
-) error {
-	_, err := tx.ExecContext(ctx, r.db.Rebind(`
+) (bool, error) {
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_usage_counters (
 			counter_key, task_id, session_id, provider, provider_thread_id,
 			currency, epoch, high_water, observed, revision, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(counter_key) DO NOTHING
 	`), event.CounterKey, event.TaskID, event.SessionID, event.Provider, event.ProviderThreadID,
 		event.CounterCurrency, event.CounterEpoch, highWater, 1, revision, now)
-	return err
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
 }
 
 func (r *Repository) updateUsageCounterTx(
-	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, highWater, revision int64,
+	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, highWater, expectedRevision, nextRevision int64,
 ) error {
-	_, err := tx.ExecContext(ctx, r.db.Rebind(`
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_usage_counters
 		   SET high_water = ?, observed = 1, revision = ?, updated_at = ?
-		 WHERE counter_key = ?
-	`), highWater, revision, time.Now().UTC(), event.CounterKey)
-	return err
+		 WHERE counter_key = ? AND revision = ?
+	`), highWater, nextRevision, time.Now().UTC(), event.CounterKey, expectedRevision)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return errors.New("usage counter revision changed concurrently")
+	}
+	return nil
 }
 
 func (r *Repository) insertReceiptTx(

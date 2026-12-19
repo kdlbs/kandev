@@ -2,6 +2,9 @@ package usage
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -42,6 +45,24 @@ type AcceptanceRepository interface {
 	AcceptTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) (*models.TaskUsageAcceptance, error)
 }
 
+// StagingRepository is the durable typed-work staging capability implemented
+// by production task repositories. When available, the bounded channel is
+// only a wakeup: validated payloads are persisted before admission and
+// retried in bounded pages after overflow, write failure, or restart.
+type StagingRepository interface {
+	StageTaskUsageWrite(ctx context.Context, pendingID, dedupeKey, taskID string, payload []byte, expiresAt time.Time) error
+	ListTaskUsagePendingWrites(ctx context.Context, limit int) ([]*models.TaskUsagePendingWrite, error)
+	MarkTaskUsagePendingWriteAttempt(ctx context.Context, pendingID string) error
+	DeleteTaskUsagePendingWrite(ctx context.Context, pendingID string) error
+}
+
+const (
+	stagedUsageWriteTTL    = 24 * time.Hour
+	stagedUsagePageSize    = 256
+	stagedUsageDrainPages  = 16
+	stagedUsageRetryPeriod = 100 * time.Millisecond
+)
+
 // Writer subscribes to the session-prompt-usage bus subject and records one
 // task_usage_events row per observed event. The bus callback only decodes
 // and hands off (AC-34); a single long-lived worker goroutine does the
@@ -54,6 +75,7 @@ type Writer struct {
 	eventBus bus.EventBus
 
 	events chan *usageEventPayload
+	wake   chan struct{}
 
 	// notices carries one (task, session) pair per committed row to the
 	// observer consumer. Only the worker sends and only Stop closes it, after
@@ -91,6 +113,7 @@ func NewWriter(repo Repository, pricing PricingLookup, log *logger.Logger) *Writ
 		pricing:    pricing,
 		log:        log,
 		events:     make(chan *usageEventPayload, eventQueueCapacity),
+		wake:       make(chan struct{}, 1),
 		workCtx:    workCtx,
 		cancelWork: cancel,
 	}
@@ -162,21 +185,114 @@ func (w *Writer) Subscribe(eb bus.EventBus) error {
 // Stop's drain-deadline timer), whichever comes first.
 func (w *Writer) run() {
 	defer w.wg.Done()
+	staging := w.stagingRepo() != nil
+	if staging {
+		w.drainStagedWrites(w.workCtx)
+	}
+	ticker := time.NewTicker(stagedUsageRetryPeriod)
+	defer ticker.Stop()
 	for {
 		select {
 		case payload, ok := <-w.events:
 			if !ok {
+				if staging {
+					w.drainStagedWrites(w.workCtx)
+				}
 				return
 			}
 			if w.workCtx.Err() != nil {
+				if payload != nil && payload.stagedID != "" {
+					continue
+				}
 				w.recordDroppedForPayload(dropReasonDrainTimeout, payload)
 				continue
 			}
 			w.processEvent(w.workCtx, payload)
+		case <-w.wake:
+			if staging && w.workCtx.Err() == nil {
+				w.drainStagedWrites(w.workCtx)
+			}
+		case <-ticker.C:
+			if staging && w.workCtx.Err() == nil {
+				w.drainStagedWrites(w.workCtx)
+			}
 		case <-w.workCtx.Done():
 			for payload := range w.events {
+				if payload != nil && payload.stagedID != "" {
+					continue
+				}
 				w.recordDroppedForPayload(dropReasonDrainTimeout, payload)
 			}
+			return
+		}
+	}
+}
+
+func (w *Writer) stagingRepo() StagingRepository {
+	if w == nil || w.repo == nil {
+		return nil
+	}
+	store, _ := w.repo.(StagingRepository)
+	return store
+}
+
+func stagedWriteID(dedupeKey, taskID string, raw []byte) string {
+	if dedupeKey == "" {
+		sum := sha256.Sum256(raw)
+		dedupeKey = hex.EncodeToString(sum[:])
+	}
+	sum := sha256.Sum256([]byte("task-usage-write:" + taskID + "|" + dedupeKey))
+	return "write-" + hex.EncodeToString(sum[:16])
+}
+
+//nolint:cyclop // Bounded staged pages enforce expiry, decode, retry, and progress in one drain loop.
+func (w *Writer) drainStagedWrites(ctx context.Context) {
+	store := w.stagingRepo()
+	if store == nil {
+		return
+	}
+	for page := 0; page < stagedUsageDrainPages; page++ {
+		if ctx.Err() != nil {
+			return
+		}
+		rows, err := store.ListTaskUsagePendingWrites(ctx, stagedUsagePageSize)
+		if err != nil || len(rows) == 0 {
+			return
+		}
+		progressed := false
+		retrySeen := false
+		for _, row := range rows {
+			if ctx.Err() != nil {
+				return
+			}
+			if row == nil || row.PendingID == "" {
+				continue
+			}
+			var payload usageEventPayload
+			if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+				_ = store.DeleteTaskUsagePendingWrite(ctx, row.PendingID)
+				w.recordStageOutcome("staged_decode", "dropped", dropReasonDecodeError, "", "")
+				w.recordDropped(dropReasonDecodeError, row.TaskID)
+				progressed = true
+				continue
+			}
+			payload.stagedID = row.PendingID
+			if !row.ExpiresAt.IsZero() && !time.Now().UTC().Before(row.ExpiresAt) {
+				_ = store.DeleteTaskUsagePendingWrite(ctx, row.PendingID)
+				w.recordStageOutcome("staged_age", "dropped", dropReasonStagedExpired,
+					payload.usageTransport(), correlationForPayload(&payload))
+				w.recordDropped(dropReasonStagedExpired, payload.TaskID)
+				progressed = true
+				continue
+			}
+			_ = store.MarkTaskUsagePendingWriteAttempt(ctx, row.PendingID)
+			if !w.processEvent(ctx, &payload) {
+				retrySeen = true
+				continue
+			}
+			progressed = true
+		}
+		if len(rows) < stagedUsagePageSize || !progressed || retrySeen {
 			return
 		}
 	}
@@ -193,8 +309,7 @@ func (w *Writer) handleBusEvent(_ context.Context, event *bus.Event) error {
 		w.recordDropped(dropReasonDecodeError, "")
 		return nil
 	}
-	w.admit(payload)
-	return nil
+	return w.admit(payload)
 }
 
 // admit hands payload to the worker over the bounded channel without
@@ -202,12 +317,15 @@ func (w *Writer) handleBusEvent(_ context.Context, event *bus.Event) error {
 // event offered after Stop has begun draining is refused as
 // dropped:shutdown. The send and the shutdown check share w.mu with Stop's
 // close(w.events), so a send can never race a close.
-func (w *Writer) admit(p *usageEventPayload) {
+func (w *Writer) admit(p *usageEventPayload) error {
+	if store := w.stagingRepo(); store != nil {
+		return w.admitStaged(store, p)
+	}
 	w.mu.Lock()
 	if w.draining {
 		w.mu.Unlock()
 		w.recordDroppedForPayload(dropReasonShutdown, p)
-		return
+		return nil
 	}
 	select {
 	case w.events <- p:
@@ -216,13 +334,69 @@ func (w *Writer) admit(p *usageEventPayload) {
 		w.mu.Unlock()
 		w.recordDroppedForPayload(dropReasonOverflow, p)
 	}
+	return nil
+}
+
+func (w *Writer) admitStaged(store StagingRepository, p *usageEventPayload) error {
+	if p == nil {
+		w.recordDroppedForPayload(dropReasonDecodeError, nil)
+		return errors.New("usage payload is missing")
+	}
+	w.mu.Lock()
+	if w.draining {
+		w.mu.Unlock()
+		w.recordDroppedForPayload(dropReasonShutdown, p)
+		return errors.New("usage writer is draining")
+	}
+	w.mu.Unlock()
+	raw, err := json.Marshal(p)
+	if err != nil {
+		w.recordDroppedForPayload(dropReasonDecodeError, p)
+		return err
+	}
+	dedupeKey := p.UsageEventID
+	if dedupeKey == "" {
+		dedupeKey = p.CorrelationID
+	}
+	pendingID := stagedWriteID(dedupeKey, p.TaskID, raw)
+	expiresAt := time.Now().UTC().Add(stagedUsageWriteTTL)
+	if err := store.StageTaskUsageWrite(context.Background(), pendingID, dedupeKey, p.TaskID, raw, expiresAt); err != nil {
+		reason := dropReasonStoreError
+		if errors.Is(err, models.ErrTaskUsageWriteBackpressure) {
+			reason = dropReasonStagedFull
+		}
+		w.recordStageOutcome("stage", "dropped", reason, p.usageTransport(), correlationForPayload(p))
+		w.recordDroppedForPayload(reason, p)
+		return err
+	}
+	staged := *p
+	staged.stagedID = pendingID
+	w.mu.Lock()
+	if w.draining {
+		w.mu.Unlock()
+		return nil
+	}
+	select {
+	case w.events <- &staged:
+	default:
+		// The bounded channel is only a wakeup; the durable row remains.
+		w.recordStageOutcome("queue", "pending", dropReasonOverflow, p.usageTransport(), correlationForPayload(p))
+	}
+	w.mu.Unlock()
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+	return nil
 }
 
 // processEvent implements AC-27's validate/ownership/insert stages for one
 // dequeued event. occurred_at is acquired exactly once here, on the single
 // serial worker, before the first (and only) repository call - the
 // repository's own AC-32 retries never re-acquire it.
-func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) {
+//
+//nolint:cyclop // Durable acceptance classifies terminal, retry, and staged cleanup outcomes together.
+func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) bool {
 	if reason := validateStage(p); reason != "" {
 		payload := &models.TaskUsageEvent{TaskID: p.TaskID, UsageEventID: p.UsageEventID, Transport: p.Transport}
 		if p.Usage != nil {
@@ -230,7 +404,8 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) {
 		}
 		w.recordStageOutcome("validation", "dropped", reason, p.usageTransport(), correlationForPayload(p))
 		w.recordDropped(reason, payload.TaskID)
-		return
+		w.finishStagedWrite(p)
+		return true
 	}
 
 	occurredAt := time.Now().UTC()
@@ -238,7 +413,8 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) {
 	if event == nil {
 		w.recordStageOutcome("build", "dropped", dropReasonOverflow, p.usageTransport(), correlationForPayload(p))
 		w.recordDroppedForPayload(dropReasonOverflow, p)
-		return
+		w.finishStagedWrite(p)
+		return true
 	}
 
 	var (
@@ -256,21 +432,38 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) {
 	switch {
 	case err != nil:
 		w.recordStageOutcome("write", "failed", dropReasonError, event.Transport, event.CorrelationID)
+		if p != nil && p.stagedID != "" {
+			return false
+		}
 		w.recordDroppedForPayload(dropReasonError, p)
 	case acceptance != nil && acceptance.Status == models.UsageAcceptanceDuplicate:
 		w.recordStageOutcome("receipt", "duplicate", dropReasonDuplicate, event.Transport, event.CorrelationID)
 		w.recordDropped(dropReasonDuplicate, event.TaskID)
+		w.finishStagedWrite(p)
 	case acceptance != nil && acceptance.Status == models.UsageAcceptanceGap:
 		w.recordStageOutcome("receipt", "gap", acceptance.Reason, event.Transport, event.CorrelationID)
 		eventsGapTotal.Add(usageMetricLabel("reason", acceptance.Reason), 1)
+		w.finishStagedWrite(p)
 	case acceptance != nil && !acceptance.WasWritten:
 		w.recordStageOutcome("receipt", "duplicate", dropReasonDuplicate, event.Transport, event.CorrelationID)
 		w.recordDropped(dropReasonDuplicate, event.TaskID)
+		w.finishStagedWrite(p)
 	default:
 		w.recordStageOutcome("write", "accepted", "", event.Transport, event.CorrelationID)
 		w.recordWritten(event.CostSource, event.Provider)
 		w.publishUsageUpdated(ctx, event)
 		w.offerNotice(event.TaskID, event.SessionID)
+		w.finishStagedWrite(p)
+	}
+	return true
+}
+
+func (w *Writer) finishStagedWrite(p *usageEventPayload) {
+	if p == nil || p.stagedID == "" {
+		return
+	}
+	if store := w.stagingRepo(); store != nil {
+		_ = store.DeleteTaskUsagePendingWrite(context.Background(), p.stagedID)
 	}
 }
 

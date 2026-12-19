@@ -98,7 +98,9 @@ type Adapter struct {
 	latestTokenTotals        map[string]protocol.TokenUsageBreakdown
 	latestContextWindows     map[string]int64
 	threadActiveTurn         map[string]string
+	threadTurnOrder          map[string][]string
 	turnSnapshots            map[string]protocol.TokenUsageBreakdown
+	turnBoundaryInvalid      map[string]bool
 	turnSnapshotOrder        map[string]uint64
 	turnSnapshotSeq          uint64
 	responseSeen             map[string]bool
@@ -131,7 +133,9 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		latestTokenTotals:      make(map[string]protocol.TokenUsageBreakdown),
 		latestContextWindows:   make(map[string]int64),
 		threadActiveTurn:       make(map[string]string),
+		threadTurnOrder:        make(map[string][]string),
 		turnSnapshots:          make(map[string]protocol.TokenUsageBreakdown),
+		turnBoundaryInvalid:    make(map[string]bool),
 		turnSnapshotOrder:      make(map[string]uint64),
 		responseSeen:           make(map[string]bool),
 		turnTokenBaselines:     make(map[string]protocol.TokenUsageBreakdown),

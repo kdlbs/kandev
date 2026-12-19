@@ -20,7 +20,7 @@ func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 	if err != nil || json.Unmarshal(encoded, &notification) != nil || notification.ThreadID == "" || notification.TurnID == "" {
 		return
 	}
-	if !validTokenUsageBreakdown(notification.TokenUsage.Total) {
+	if !tokenUsageParamsPresent(params) || !validTokenUsageBreakdown(notification.TokenUsage.Total) {
 		return
 	}
 	threadID := notification.ThreadID
@@ -34,8 +34,26 @@ func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 	}
 	activeTurn, hasActive := a.threadActiveTurn[threadID]
 	if hasActive && activeTurn != turnID {
-		// A stale notification for an earlier or unrelated turn must not
-		// replace the active turn's cumulative high-water snapshot.
+		// A late notification for an earlier known turn must not replace the
+		// active turn's high-water snapshot, but its completed final total can
+		// still settle the earlier turn and seed later unobserved baselines.
+		known := false
+		if _, begun := a.turnModels[key]; begun {
+			known = true
+		}
+		if a.completedProviderTurns[key] {
+			known = true
+		}
+		if !known || !a.storeTurnSnapshotLocked(key, total) {
+			a.mu.Unlock()
+			return
+		}
+		candidates := a.applyLateTurnBoundaryLocked(threadID, turnID, total)
+		for _, candidate := range a.settledFallbackCandidatesLocked(threadID, candidates) {
+			a.mu.Unlock()
+			a.emitFallbackObservation(threadID, candidate.turnID, candidate.baseline, candidate.current)
+			a.mu.Lock()
+		}
 		a.mu.Unlock()
 		return
 	}
@@ -46,20 +64,155 @@ func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 		a.mu.Unlock()
 		return
 	}
-	a.storeTurnSnapshotLocked(key, total)
-	a.latestTokenTotals[threadID] = total
-	shouldFallback := a.completedProviderTurns[key] && !a.turnResponseObserved[key] && !a.turnFallbackSelected[key]
-	baseline, hasBaseline := a.turnTokenBaselines[key], a.turnHasTokenBaseline[key]
-	a.mu.Unlock()
-	if shouldFallback && hasBaseline {
-		a.emitFallbackObservation(threadID, turnID, baseline, total)
+	if !a.storeTurnSnapshotLocked(key, total) {
+		a.mu.Unlock()
+		return
 	}
+	a.latestTokenTotals[threadID] = total
+	a.mu.Unlock()
+	candidates := []string{turnID}
+	// A previously completed successor may be waiting on this turn's final
+	// boundary. Re-evaluate it now that the predecessor total is known.
+	a.mu.Lock()
+	candidates = append(candidates, a.successorsLocked(threadID, turnID)...)
+	for _, candidate := range a.settledFallbackCandidatesLocked(threadID, candidates) {
+		a.mu.Unlock()
+		a.emitFallbackObservation(threadID, candidate.turnID, candidate.baseline, candidate.current)
+		a.mu.Lock()
+	}
+	a.mu.Unlock()
 }
 
-func (a *Adapter) storeTurnSnapshotLocked(key string, total protocol.TokenUsageBreakdown) {
+type fallbackCandidate struct {
+	turnID   string
+	baseline protocol.TokenUsageBreakdown
+	current  protocol.TokenUsageBreakdown
+}
+
+// applyLateTurnBoundaryLocked seeds baselines for successors that had no
+// observed predecessor and returns every turn that can now settle.
+func (a *Adapter) applyLateTurnBoundaryLocked(threadID, turnID string, total protocol.TokenUsageBreakdown) []string {
+	order := a.threadTurnOrder[threadID]
+	seen := false
+	candidates := []string{turnID}
+	for _, id := range order {
+		if id == turnID {
+			seen = true
+			continue
+		}
+		if !seen {
+			continue
+		}
+		key := nativeTurnKey(threadID, id)
+		candidates = append(candidates, id)
+		if a.turnResponseObserved[key] || a.turnFallbackSelected[key] {
+			continue
+		}
+		// The predecessor's verified final total is the only eligible start
+		// boundary for subsequent turns. A baseline seeded from the stale
+		// thread cache is replaced once that final boundary arrives.
+		a.turnTokenBaselines[key] = total
+		a.turnHasTokenBaseline[key] = true
+		a.turnBoundaryInvalid[key] = false
+	}
+	return candidates
+}
+
+func (a *Adapter) predecessorBoundaryFinalLocked(threadID, turnID string) bool {
+	order := a.threadTurnOrder[threadID]
+	index := -1
+	for i, id := range order {
+		if id == turnID {
+			index = i
+			break
+		}
+	}
+	if index <= 0 {
+		return true
+	}
+	previous := nativeTurnKey(threadID, order[index-1])
+	if !a.completedProviderTurns[previous] {
+		return false
+	}
+	if _, ok := a.turnSnapshots[previous]; ok {
+		return true
+	}
+	return a.turnResponseObserved[previous] || a.turnFallbackSelected[previous]
+}
+
+func (a *Adapter) successorsLocked(threadID, turnID string) []string {
+	order := a.threadTurnOrder[threadID]
+	out := []string{}
+	seen := false
+	for _, id := range order {
+		if id == turnID {
+			seen = true
+			continue
+		}
+		if seen {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (a *Adapter) settledFallbackCandidatesLocked(threadID string, turnIDs []string) []fallbackCandidate {
+	out := make([]fallbackCandidate, 0, len(turnIDs))
+	for _, turnID := range turnIDs {
+		key := nativeTurnKey(threadID, turnID)
+		if !a.completedProviderTurns[key] || a.turnResponseObserved[key] ||
+			a.turnFallbackSelected[key] || a.turnBoundaryInvalid[key] ||
+			!a.predecessorBoundaryFinalLocked(threadID, turnID) {
+			continue
+		}
+		baseline, hasBaseline := a.turnTokenBaselines[key], a.turnHasTokenBaseline[key]
+		current, hasCurrent := a.resolveFinalTurnSnapshotLocked(threadID, key, baseline, hasBaseline)
+		if !hasBaseline || !hasCurrent {
+			continue
+		}
+		out = append(out, fallbackCandidate{turnID: turnID, baseline: baseline, current: current})
+	}
+	return out
+}
+
+func tokenUsageParamsPresent(params map[string]any) bool {
+	raw, ok := params["tokenUsage"].(map[string]any)
+	if !ok {
+		return false
+	}
+	total, ok := raw["total"].(map[string]any)
+	if !ok {
+		return false
+	}
+	return usageBreakdownFieldsPresent(total)
+}
+
+func usageBreakdownFieldsPresent(raw map[string]any) bool {
+	for _, key := range []string{"inputTokens", "totalTokens"} {
+		if _, ok := raw[key]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *Adapter) storeTurnSnapshotLocked(key string, total protocol.TokenUsageBreakdown) bool {
+	if previous, ok := a.turnSnapshots[key]; ok && !tokenUsageBreakdownMonotonic(previous, total) {
+		return false
+	}
 	a.turnSnapshotSeq++
 	a.turnSnapshots[key] = total
 	a.turnSnapshotOrder[key] = a.turnSnapshotSeq
+	return true
+}
+
+func tokenUsageBreakdownMonotonic(previous, current protocol.TokenUsageBreakdown) bool {
+	return current.InputTokens >= previous.InputTokens &&
+		current.CachedInputTokens >= previous.CachedInputTokens &&
+		current.CacheWriteInputTokens >= previous.CacheWriteInputTokens &&
+		current.OutputTokens >= previous.OutputTokens &&
+		current.ReasoningOutputTokens >= previous.ReasoningOutputTokens &&
+		current.TotalTokens >= previous.TotalTokens
 }
 
 func (a *Adapter) beginProviderTurn(threadID, turnID string) {
@@ -81,14 +234,19 @@ func (a *Adapter) beginProviderTurn(threadID, turnID string) {
 	a.turnModels[key] = model
 	a.turnGenerations[key] = generation
 	a.threadActiveTurn[threadID] = turnID
+	a.threadTurnOrder[threadID] = append(a.threadTurnOrder[threadID], turnID)
 	if snapshot, ok := a.turnSnapshots[key]; ok {
 		// A snapshot that arrived before begin is the turn's own observation;
 		// it is not an eligible predecessor baseline.
 		_ = snapshot
 	}
-	if total, ok := a.latestTokenTotals[threadID]; ok {
-		a.turnTokenBaselines[key] = total
-		a.turnHasTokenBaseline[key] = true
+	if a.predecessorBoundaryFinalLocked(threadID, turnID) {
+		if total, ok := a.latestTokenTotals[threadID]; ok {
+			a.turnTokenBaselines[key] = total
+			a.turnHasTokenBaseline[key] = true
+		} else {
+			a.turnHasTokenBaseline[key] = false
+		}
 	} else {
 		a.turnHasTokenBaseline[key] = false
 	}
@@ -99,6 +257,10 @@ func (a *Adapter) handleRawResponseCompleted(params map[string]any) {
 	var notification protocol.RawResponseCompleted
 	encoded, err := json.Marshal(params)
 	if err != nil || json.Unmarshal(encoded, &notification) != nil || notification.ThreadID == "" || notification.TurnID == "" || notification.ResponseID == "" || notification.Usage == nil {
+		return
+	}
+	rawUsage, ok := params["usage"].(map[string]any)
+	if !ok || !usageBreakdownFieldsPresent(rawUsage) {
 		return
 	}
 	rootThreadID, parentToolCallID, isChild := a.eventScope(notification.ThreadID)
@@ -153,7 +315,11 @@ func (a *Adapter) finalizeProviderTurn(threadID, turnID string) {
 	key := nativeTurnKey(threadID, turnID)
 	a.mu.Lock()
 	a.completedProviderTurns[key] = true
-	if a.turnResponseObserved[key] || a.turnFallbackSelected[key] {
+	if a.turnResponseObserved[key] || a.turnFallbackSelected[key] || a.turnBoundaryInvalid[key] {
+		a.mu.Unlock()
+		return
+	}
+	if !a.predecessorBoundaryFinalLocked(threadID, turnID) {
 		a.mu.Unlock()
 		return
 	}

@@ -470,7 +470,7 @@ func (a *Adapter) sendPrompt(
 		usage.CounterBaselineSubcents = sample.baselineSubcents
 		usage.UsageTransport = "acp"
 		usage.UsageLifecycle = a.usageLifecycleEvidence()
-		usage.CorrelationID = sessionID
+		usage.CorrelationID = acpOpaqueCorrelationID(sessionID)
 	}
 	var configurationResult *streams.ConfigurationCommandResult
 	if stopReason == string(acp.StopReasonEndTurn) {

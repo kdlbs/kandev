@@ -456,3 +456,32 @@ func TestNativeUsageRecovery(t *testing.T) {
 		}
 	})
 }
+
+func TestNativeUsageLatePredecessorSeedsSuccessorBoundary(t *testing.T) {
+	a := NewAdapter(nil, nil)
+	a.threadID = "s"
+	defer func() { _ = a.Close() }()
+	send := func(turn string, input int) {
+		a.handleTokenUsageNotification(map[string]any{
+			"threadId": "s", "turnId": turn,
+			"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": input, "totalTokens": input}},
+		})
+	}
+	send("old", 100)
+	a.beginProviderTurn("s", "A")
+	a.finalizeProviderTurn("s", "A")
+	a.beginProviderTurn("s", "B")
+	send("A", 140)
+	send("B", 150)
+	a.finalizeProviderTurn("s", "B")
+	got := map[string]int64{}
+	for len(a.Updates()) > 0 {
+		event := <-a.Updates()
+		if event.Type == streams.EventTypeUsageObservation {
+			got[event.OperationID] += event.Usage.InputTokens
+		}
+	}
+	if got["A"] != 40 || got["B"] != 10 {
+		t.Fatalf("late predecessor observations = %v, want A=40 B=10", got)
+	}
+}

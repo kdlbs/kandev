@@ -31,6 +31,9 @@ const (
 	dropReasonDrainTimeout   = "drain_timeout"
 	dropReasonShutdown       = "shutdown"
 	dropReasonError          = "error"
+	dropReasonStagedExpired  = "staged_expired"
+	dropReasonStagedFull     = "staged_full"
+	dropReasonStoreError     = "store_error"
 )
 
 const (

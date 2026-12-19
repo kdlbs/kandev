@@ -3,9 +3,11 @@ package acp
 import (
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"testing"
 
+	sdk "github.com/coder/acp-go-sdk"
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -191,4 +193,18 @@ func rowCosts(rows []*models.TaskUsageEvent) []int64 {
 		out = append(out, row.CostSubcents)
 	}
 	return out
+}
+
+func TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow(t *testing.T) {
+	a := newTestAdapterForAgent(openCodeAgentID)
+	defer func() { _ = a.Close() }()
+	a.consumeUsageBaselineLocked("review-restored")
+	a.recordUsageAndMaxSize("review-restored", 1000, 11, &sdk.Cost{Amount: 19.75, Currency: "USD"})
+	sample := a.consumeUsageSample("review-restored")
+	if sample.startMode == "fresh" || !sample.cumulativePresent || sample.cumulativeSubcents != 197500 {
+		t.Fatalf("restored sample = %+v, want restored cumulative 197500", sample)
+	}
+	if value, ok := quantizeAcpUSDSubcents(float64(math.MaxInt64) / 10000); ok {
+		t.Fatalf("quantizer accepted overflow %d", value)
+	}
 }

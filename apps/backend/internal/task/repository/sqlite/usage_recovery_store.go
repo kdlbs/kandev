@@ -102,6 +102,45 @@ func (r *Repository) SaveTaskUsagePendingObservation(ctx context.Context, pendin
 	return err
 }
 
+// ListTaskUsagePendingObservations returns bounded persisted unresolved native
+// observations for restart recovery.
+func (r *Repository) ListTaskUsagePendingObservations(ctx context.Context, limit int) ([]*models.TaskUsagePendingObservation, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 256
+	}
+	rows, err := r.ro.QueryxContext(ctx, r.db.Rebind(`
+		SELECT pending_id, scope_key, task_id, session_id, payload, payload_bytes,
+		       attempts, reason, created_at, expires_at
+		  FROM task_usage_pending_observations
+		 ORDER BY expires_at ASC, pending_id ASC LIMIT ?
+	`), limit)
+	if err != nil {
+		if isMissingTableOrColumnError(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]*models.TaskUsagePendingObservation, 0)
+	for rows.Next() {
+		var item models.TaskUsagePendingObservation
+		if err := rows.Scan(&item.PendingID, &item.ScopeKey, &item.TaskID, &item.SessionID,
+			&item.Payload, &item.PayloadBytes, &item.Attempts, &item.Reason,
+			&item.CreatedAt, &item.ExpiresAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &item)
+	}
+	return out, rows.Err()
+}
+
+// MarkTaskUsagePendingAttempt increments the bounded retry counter.
+func (r *Repository) MarkTaskUsagePendingAttempt(ctx context.Context, pendingID string) error {
+	_, err := r.db.ExecContext(ctx, r.db.Rebind(`UPDATE task_usage_pending_observations
+		SET attempts = attempts + 1 WHERE pending_id = ?`), pendingID)
+	return err
+}
+
 // DeleteTaskUsagePendingObservation removes a resolved or expired pending
 // observation.
 func (r *Repository) DeleteTaskUsagePendingObservation(ctx context.Context, pendingID string) error {
