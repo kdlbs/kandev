@@ -5,53 +5,91 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 func TestRecoverSpriteControllerForResumeCancelsWhileWaiting(t *testing.T) {
-	locks := newSpriteControllerLocks()
-	releaseRaw, err := locks.lock(context.Background(), "sprite-a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var releaseOnce sync.Once
-	releaseOwner := func() { releaseOnce.Do(releaseRaw) }
-	t.Cleanup(releaseOwner)
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	started := make(chan struct{})
-	result := make(chan error, 1)
-	go func() {
-		close(started)
-		result <- recoverSpriteControllerForResume(ctx, locks, "sprite-a", "managed",
-			func(context.Context) (spriteControllerProbeResult, error) {
-				return spriteControllerProbeAbsent, nil
-			}, nil, nil)
-	}()
-	<-started
-	<-ctx.Done()
+	synctest.Test(t, func(t *testing.T) {
+		locks := newSpriteControllerLocks()
+		firstHealthEntered := make(chan struct{})
+		releaseFirstHealth := make(chan struct{})
+		var releaseOnce sync.Once
+		releaseFirst := func() { releaseOnce.Do(func() { close(releaseFirstHealth) }) }
+		t.Cleanup(releaseFirst)
 
-	select {
-	case err := <-result:
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("waiting recovery error = %v, want deadline exceeded", err)
+		firstResult := make(chan error, 1)
+		go func() {
+			firstResult <- recoverSpriteControllerForResume(
+				context.Background(), locks, "sprite-a", "managed",
+				func(context.Context) (spriteControllerProbeResult, error) {
+					return spriteControllerProbeAbsent, nil
+				},
+				func(context.Context) error { return nil },
+				func(context.Context) error {
+					close(firstHealthEntered)
+					<-releaseFirstHealth
+					return nil
+				},
+			)
+		}()
+		<-firstHealthEntered
+
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		secondProbeCalled := make(chan struct{}, 1)
+		secondResult := make(chan error, 1)
+		go func() {
+			secondResult <- recoverSpriteControllerForResume(
+				ctx, locks, "sprite-a", "managed",
+				func(context.Context) (spriteControllerProbeResult, error) {
+					secondProbeCalled <- struct{}{}
+					return spriteControllerProbeHealthy, nil
+				}, nil, nil,
+			)
+		}()
+
+		// The waiter is registered while the first recovery remains in health verification.
+		synctest.Wait()
+		<-ctx.Done()
+		synctest.Wait()
+		select {
+		case err := <-secondResult:
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("waiting recovery error = %v, want deadline exceeded", err)
+			}
+		default:
+			releaseFirst()
+			synctest.Wait()
+			t.Fatal("same-Sprite recovery remained blocked after its deadline")
 		}
-	case <-time.After(150 * time.Millisecond):
-		releaseOwner()
-		t.Fatalf("same-Sprite recovery remained blocked after its deadline; released owner result: %v", <-result)
-	}
+		select {
+		case <-secondProbeCalled:
+			t.Fatal("cancelled waiter probed the Sprite after the first owner")
+		default:
+		}
+		select {
+		case err := <-firstResult:
+			t.Fatalf("first owner left health verification before release: %v", err)
+		default:
+		}
 
-	if err := recoverSpriteControllerForResume(context.Background(), locks, "sprite-b", "managed",
-		func(context.Context) (spriteControllerProbeResult, error) {
-			return spriteControllerProbeHealthy, nil
-		}, nil, func(context.Context) error { return nil }); err != nil {
-		t.Fatalf("independent Sprite recovery: %v", err)
-	}
-	releaseOwner()
-	if err := recoverSpriteControllerForResume(context.Background(), locks, "sprite-a", "managed",
-		func(context.Context) (spriteControllerProbeResult, error) {
-			return spriteControllerProbeHealthy, nil
-		}, nil, func(context.Context) error { return nil }); err != nil {
-		t.Fatalf("same-Sprite recovery after owner release: %v", err)
-	}
+		if err := recoverSpriteControllerForResume(context.Background(), locks, "sprite-b", "managed",
+			func(context.Context) (spriteControllerProbeResult, error) {
+				return spriteControllerProbeHealthy, nil
+			}, nil, func(context.Context) error { return nil }); err != nil {
+			t.Fatalf("independent Sprite recovery: %v", err)
+		}
+
+		releaseFirst()
+		if err := <-firstResult; err != nil {
+			t.Fatalf("first recovery: %v", err)
+		}
+		if err := recoverSpriteControllerForResume(context.Background(), locks, "sprite-a", "managed",
+			func(context.Context) (spriteControllerProbeResult, error) {
+				return spriteControllerProbeHealthy, nil
+			}, nil, func(context.Context) error { return nil }); err != nil {
+			t.Fatalf("same-Sprite recovery after owner release: %v", err)
+		}
+	})
 }
