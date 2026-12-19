@@ -125,6 +125,9 @@ The [verification commands](task-01-filter-github.md#verification) ran on the lo
   wrapped within the control at 320 px. The shared title truncates at that width in French.
   The full desktop layout retained one row.
 - The documentation catalog, specification lint, documentation coverage and diff checks passed.
+- The mobile session recovery test failed when the retry inherited the simulated startup delay.
+  The test now waits for the delayed load before clearing the delay for the retry.
+  All three repetitions passed with retries disabled. This change only affects the test fixture.
 
 ## Risks
 
