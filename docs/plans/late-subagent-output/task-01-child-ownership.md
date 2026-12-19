@@ -85,6 +85,7 @@ admission rules, workflow transitions, new schema and visual design.
     "apps/backend/internal/orchestrator/dynamic_unclassified_stream_reset_test.go",
     "apps/backend/internal/backendapp/adapters.go",
     "apps/backend/internal/backendapp/adapters_parent_metadata_test.go",
+    "apps/backend/internal/backendapp/workspace_profile_slots_integration_test.go",
     "apps/backend/internal/integration/test_server_test.go",
     "apps/backend/cmd/mock-agent/scenarios.go",
     "apps/web/e2e/playwright.config.ts",
@@ -197,6 +198,8 @@ and [identity and persistence](../../specs/agents/system-design/background-work.
 Reuse the native async fixture and the existing late terminal regression.
 
 ## Results
+
+PR fixup attempt 8 corrected the CI failure on `4919d216a1` in Backend Postgres (packages): `TestWorkspaceProfileSlotsNativeSearchAndDataIsolation` failed during `TempDir` cleanup because the fixture's direct `launch` helper used `StartAgent: true` and returned before asynchronous agent process startup and stream teardown completed. The failure reproduced locally in 2/200 race repetitions (`review5-ci-pg-repro-red.txt`). Setting the direct fixture launch to `StartAgent: false` keeps the credential-delivery assertions at executor creation, leaves asynchronous start and teardown coverage to the background dispatch tests, and passed 200/200 race repetitions (`review5-ci-pg-repro-green.txt`); targeted workspace-slot, maintainer and interrupted-startup tests passed with race detection, and changed-Go lint reported 0 issues. Exact-head PR CI and renewed independent review were pending when this documentation commit was prepared. Earlier attempt 7 evidence and failures remain below.
 
 PR fixup attempt 7 passed all required checks on the working tree at `c3e459f59b` with the implementation changes. The reviewer high-severity cross-turn shell mutation was reproduced in `review4-shell-probe-red.txt` and fixed with a shared shell owner matcher for start and output frames: parented frames require the resolved child turn and parent, unparented frames reject child-owned cards and explicit conflicting TurnIDs before mutation, and valid same-owner incremental updates still apply. Added regressions for unparented conflicting output/start and same-owner shell updates. Reviewer probes, SQLite repository/foreground/replay/scoped controls, lifecycle callback controls, race orchestrator/native async controls, changed-Go lint (0 issues after preserved host-load timeout attempts), SQL guard, race storeconformance, frozen install, backend build and refreshed desktop/phone captures all passed; all four new captures were visually inspected with separate simplicity and visual verdicts. PostgreSQL cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is unset. Earlier attempts and failures remain listed below.
 
@@ -684,6 +687,118 @@ PR fixup attempt 7 passed all required checks on the working tree at `c3e459f59b
     },
     "verdict": "pass",
     "proof_environment": "Local host Playwright Chromium desktop 1280x720 and mobile-chrome Pixel 5 against freshly built corrected backend/frontend/fixture artifacts.",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png",
+        "simplicity": "The ready session keeps one completed subagent card with its child marker above the parent response and leaves the existing idle composer directly available; no extra dismissal, prompt or banner appears.",
+        "simplicity_verdict": "pass",
+        "visual": "At 1280x720 the expanded card, child command and parent response read in order above the occupied composer; sidebar, header and terminal pane remain aligned without clipping or overlap.",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-desktop-reloaded.png",
+        "simplicity": "Reload restores the same single card, child marker, parent response and idle composer without a queue chip or extra action.",
+        "simplicity_verdict": "pass",
+        "visual": "Layout matches the pre-reload capture at 1280x720; no duplicate card, shifted pane or obscured composer is visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/ready": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-phone-ready.png",
+        "simplicity": "The phone ready state shows one completed card with the child command and output above the parent response, with the existing composer fixed at the bottom and no queue chip.",
+        "simplicity_verdict": "pass",
+        "visual": "At the Pixel 5 viewport the long header truncates while the card status, child command and output remain legible; the bottom composer and send control stay unobscured.",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-phone-reloaded.png",
+        "simplicity": "Reload restores the same single card, child marker, parent response and idle composer with no extra action or queued state.",
+        "simplicity_verdict": "pass",
+        "visual": "The stacked phone layout keeps stable card spacing, readable child command and output, and an unobscured bottom composer after reload.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "child-origin",
+    "attempt": 5,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "96ba04d7141c9f264fc333a1e251eac5d15db7d5b407018db3c69a69a93bb70b",
+    "resolution": "CI fixture remediation: direct workspace-slot fixture launches now prepare the executor without starting the asynchronous agent process, so SQLite and temporary-directory teardown no longer races background startup or stream writes. Production child ownership projection and shell behavior are unchanged.",
+    "observed": "Before the fixture correction, 2/200 race repetitions failed with TempDir RemoveAll directory-not-empty cleanup errors while background startup goroutines still used the SQLite database. After the correction, 200/200 race repetitions passed, targeted workspace-slot, maintainer and interrupted-startup tests passed, and changed-Go lint reported 0 issues. Existing child-origin projection, shell-ownership and prior reviewer probe evidence is unchanged. PostgreSQL unavailable because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-red.txt",
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-child-origin.txt",
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt",
+      "docs/plans/late-subagent-output/evidence/review5-changed-go-lint.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-red.txt": "3cdc0fc48e8187b680db3125853ba56056deca388092e80160dd6ed93e675962",
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-green.txt": "6ee68e6ec453ea3cb27b7c1b7b1d2c6673d755cb29001e1d48a8ca1aad02433e",
+      "docs/plans/late-subagent-output/evidence/review4-child-origin.txt": "8649b18c07a3001687260af415858ec81de529fe8b8c788c5933000acb02bb99",
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-green.txt": "9aadfd61450b47df8bff978174759c032bdb54e622e6be866298c1a5e49cb16c",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt": "27d2682b0fe0a4b0ba8258b19b05dca6c56f38332a091b087604e865dfa2704c",
+      "docs/plans/late-subagent-output/evidence/review5-changed-go-lint.txt": "2f9f0b15098e0832dd46f01850dcf888f7e0b8d373c7e57aad1ea8f9b835a699"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Go test/lint runner with race detector and SQLite; PostgreSQL unavailable because env DSN is unset."
+  },
+  {
+    "id": "child-lifecycle",
+    "attempt": 5,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "96ba04d7141c9f264fc333a1e251eac5d15db7d5b407018db3c69a69a93bb70b",
+    "resolution": "CI fixture remediation: direct workspace-slot fixture launches now prepare the executor without starting the asynchronous agent process, and background startup/teardown coverage remains in the dedicated background dispatch and interrupted-startup tests. Production lifecycle delivery behavior is unchanged.",
+    "observed": "The failing TestWorkspaceProfileSlotsNativeSearchAndDataIsolation reproduced 2/200 failures before the correction and passed 200/200 race repetitions afterward. Targeted workspace-slot, maintainer and interrupted-startup tests passed with race detection, and changed-Go lint reported 0 issues. Existing lifecycle controls, orchestrator race controls and prior probe evidence remain unchanged. PostgreSQL unavailable because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-red.txt",
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-green.txt",
+      "docs/plans/late-subagent-output/evidence/review5-backendapp-fixture-tests.txt",
+      "docs/plans/late-subagent-output/evidence/review4-lifecycle-controls.txt",
+      "docs/plans/late-subagent-output/evidence/review4-orchestrator-race.txt",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt",
+      "docs/plans/late-subagent-output/evidence/review5-changed-go-lint.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-red.txt": "3cdc0fc48e8187b680db3125853ba56056deca388092e80160dd6ed93e675962",
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-green.txt": "6ee68e6ec453ea3cb27b7c1b7b1d2c6673d755cb29001e1d48a8ca1aad02433e",
+      "docs/plans/late-subagent-output/evidence/review5-backendapp-fixture-tests.txt": "559264df8bfd48d379a1585a8843333d248864edbb3b023dc33b7bfa09f5d254",
+      "docs/plans/late-subagent-output/evidence/review4-lifecycle-controls.txt": "b26e66dc0e2eec8e09cdd1f4237cdbec029b9642fdfcd16c1fcbb6e4c268914d",
+      "docs/plans/late-subagent-output/evidence/review4-orchestrator-race.txt": "3f80ca8210749e11a11a6a76bfc67f0f5546afe6239a24640c4c1fb3383a0b02",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt": "27d2682b0fe0a4b0ba8258b19b05dca6c56f38332a091b087604e865dfa2704c",
+      "docs/plans/late-subagent-output/evidence/review5-changed-go-lint.txt": "2f9f0b15098e0832dd46f01850dcf888f7e0b8d373c7e57aad1ea8f9b835a699"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Go test/lint runner with race detector and SQLite; PostgreSQL unavailable because env DSN is unset."
+  },
+  {
+    "id": "ready-after-child",
+    "attempt": 8,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "96ba04d7141c9f264fc333a1e251eac5d15db7d5b407018db3c69a69a93bb70b",
+    "resolution": "Current-digest entry for the CI fixture remediation. No rendered UI code changed; reused the previously inspected desktop/mobile E2E runs and captures.",
+    "observed": "Desktop Chromium passed 1/1 (12.0s) and mobile-chrome passed 1/1 (11.6s) on unchanged UI inputs; all four review4 captures were previously visually inspected with separate simplicity and visual verdicts. The fixture correction passed 200/200 race repetitions and targeted workspace-slot tests with race detection. PostgreSQL unavailable because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-e2e.txt",
+      "docs/plans/late-subagent-output/evidence/review4-phone-e2e.txt",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-reloaded.png",
+      "docs/plans/late-subagent-output/evidence/review4-phone-ready.png",
+      "docs/plans/late-subagent-output/evidence/review4-phone-reloaded.png"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review5-ci-pg-repro-green.txt": "6ee68e6ec453ea3cb27b7c1b7b1d2c6673d755cb29001e1d48a8ca1aad02433e",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-e2e.txt": "d6358ad8a7630fefdbec57cbbc4a154770a68f42030759ecdd48fd543b109b78",
+      "docs/plans/late-subagent-output/evidence/review4-phone-e2e.txt": "cc05404f9d4616b450e8825e54663b24075addb6704ce0f8829585cf8b8fc57e",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png": "65ad642147bbf16fd84e3e859a9af6a6b3217b0ae81269fb006e727e6eb5d977",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-reloaded.png": "434378e90fd1e2dd9f9a48bc8e66fc83625a77bc80cf0b5a5e0a1f7076d4476f",
+      "docs/plans/late-subagent-output/evidence/review4-phone-ready.png": "225b60c796a9599e112175ee789d3b437f5bc393a6f1ebbf6147c12f89c5c79b",
+      "docs/plans/late-subagent-output/evidence/review4-phone-reloaded.png": "62fac34cf0d084f1fc2519221d986af047e86a114c13f76cca97768525a82fdd"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Playwright Chromium desktop 1280x720 and mobile-chrome Pixel 5 against previously built artifacts; no rendered UI code changed.",
     "review": {
       "desktop/ready": {
         "capture": "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png",
