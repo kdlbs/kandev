@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -484,15 +485,41 @@ func normalizeSSOOrder03Type(value string) string {
 	}
 }
 
+const ssoOrder03IndexIdentifierPattern = `(?:"(?:[^"]|"")*"|` + "`(?:[^`]|``)*`" + `|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_$]*)`
+
+var ssoOrder03IndexDefinitionPattern = regexp.MustCompile(
+	`(?is)^\s*CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?` +
+		ssoOrder03IndexIdentifierPattern + `\s+ON\s+(?:` +
+		ssoOrder03IndexIdentifierPattern + `\s*\.\s*)?(?P<table>` +
+		ssoOrder03IndexIdentifierPattern + `)(?:\s+USING\s+(?P<using>` +
+		ssoOrder03IndexIdentifierPattern + `))?\s*\(\s*(?P<column>` +
+		ssoOrder03IndexIdentifierPattern + `)\s*\)\s*;?\s*$`,
+)
+
 func ssoOrder03IndexMatches(definition, table, column string) bool {
-	compact := strings.ToLower(definition)
-	compact = strings.NewReplacer(" ", "", "\t", "", "\n", "", "\r", "", `"`, "", "`", "", "ifnotexists", "", "usingbtree", "").Replace(compact)
-	compact = strings.ReplaceAll(compact, "public.", "")
-	if strings.Contains(compact, "unique") || strings.Contains(compact, "where") {
+	match := ssoOrder03IndexDefinitionPattern.FindStringSubmatch(definition)
+	if match == nil {
 		return false
 	}
-	return strings.Contains(compact, "on"+table+"("+column+")") ||
-		strings.Contains(compact, "."+table+"("+column+")")
+	using := match[ssoOrder03IndexDefinitionPattern.SubexpIndex("using")]
+	if using != "" && !ssoOrder03IndexIdentifierEqual(using, "btree") {
+		return false
+	}
+	return ssoOrder03IndexIdentifierEqual(match[ssoOrder03IndexDefinitionPattern.SubexpIndex("table")], table) &&
+		ssoOrder03IndexIdentifierEqual(match[ssoOrder03IndexDefinitionPattern.SubexpIndex("column")], column)
+}
+
+func ssoOrder03IndexIdentifierEqual(raw, want string) bool {
+	switch {
+	case len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"':
+		return strings.ReplaceAll(raw[1:len(raw)-1], `""`, `"`) == want
+	case len(raw) >= 2 && raw[0] == '`' && raw[len(raw)-1] == '`':
+		return strings.ReplaceAll(raw[1:len(raw)-1], "``", "`") == want
+	case len(raw) >= 2 && raw[0] == '[' && raw[len(raw)-1] == ']':
+		return raw[1:len(raw)-1] == want
+	default:
+		return strings.EqualFold(raw, want)
+	}
 }
 
 func testSSOOrder03Comparator(t *testing.T) {
@@ -724,4 +751,56 @@ func ssoOrder03CandidateFixture(control *ssoSnapshot, revision string) *ssoSnaps
 		}
 	}
 	return candidate
+}
+
+func TestSSOOrder03IndexMatches(t *testing.T) {
+	cases := []struct {
+		name, definition, table, column string
+		want                            bool
+	}{
+		{"sqlite", "CREATE INDEX idx_sso_unit_grants_user ON sso_unit_grants(user_id)", "sso_unit_grants", "user_id", true},
+		{"sqlite-if-not-exists", "CREATE INDEX IF NOT EXISTS idx_sso_unit_grants_user ON sso_unit_grants (user_id)", "sso_unit_grants", "user_id", true},
+		{"sqlite-quoted", `CREATE INDEX "idx_sso_unit_grants_user" ON "sso_unit_grants" ("user_id")`, "sso_unit_grants", "user_id", true},
+		{"sqlite-bracket", "CREATE INDEX [idx_sso_unit_grants_user] ON [sso_unit_grants] ([user_id])", "sso_unit_grants", "user_id", true},
+		{"sqlite-schema", "CREATE INDEX idx ON tenant_one.sso_unit_grants(user_id)", "sso_unit_grants", "user_id", true},
+		{"postgres-public", "CREATE INDEX idx_sso_unit_grants_user ON public.sso_unit_grants USING btree (user_id)", "sso_unit_grants", "user_id", true},
+		{"postgres-non-public", "CREATE INDEX idx_sso_unit_grants_user ON tenant_one.sso_unit_grants USING btree (user_id)", "sso_unit_grants", "user_id", true},
+		{"postgres-quoted", `CREATE INDEX "idx_sso_unit_grants_user" ON "tenant_one"."sso_unit_grants" USING btree ("user_id")`, "sso_unit_grants", "user_id", true},
+		{"postgres-uppercase", "CREATE INDEX IDX ON PUBLIC.SSO_UNIT_GRANTS USING BTREE (USER_ID)", "sso_unit_grants", "user_id", true},
+		{"postgres-token-schema", `CREATE INDEX idx ON "usingbtree"."sso_unit_grants" USING btree (user_id)`, "sso_unit_grants", "user_id", true},
+		{"wrong-column", "CREATE INDEX idx ON public.sso_unit_grants USING btree (unit_id)", "sso_unit_grants", "user_id", false},
+		{"quoted-uppercase-column", `CREATE INDEX idx ON "public"."sso_unit_grants" USING btree ("USER_ID")`, "sso_unit_grants", "user_id", false},
+		{"wrong-table", "CREATE INDEX idx ON public.sso_unit_grants_archive USING btree (user_id)", "sso_unit_grants", "user_id", false},
+		{"expression", "CREATE INDEX idx ON public.sso_unit_grants USING btree (lower(user_id))", "sso_unit_grants", "user_id", false},
+		{"extra-key", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id, unit_id)", "sso_unit_grants", "user_id", false},
+		{"include", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id) INCLUDE (unit_id)", "sso_unit_grants", "user_id", false},
+		{"sqlite-include", "CREATE INDEX idx ON sso_unit_grants(user_id) INCLUDE (unit_id)", "sso_unit_grants", "user_id", false},
+		{"unique", "CREATE UNIQUE INDEX idx ON public.sso_unit_grants USING btree (user_id)", "sso_unit_grants", "user_id", false},
+		{"partial", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id) WHERE user_id IS NOT NULL", "sso_unit_grants", "user_id", false},
+		{"non-btree", "CREATE INDEX idx ON public.sso_unit_grants USING hash (user_id)", "sso_unit_grants", "user_id", false},
+		{"descending", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id DESC)", "sso_unit_grants", "user_id", false},
+		{"collate", `CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id COLLATE "C")`, "sso_unit_grants", "user_id", false},
+		{"trailing-modifier", "CREATE INDEX idx ON sso_unit_grants(user_id) DESC", "sso_unit_grants", "user_id", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, ssoOrder03IndexMatches(tc.definition, tc.table, tc.column), tc.definition)
+		})
+	}
+	expected := map[string]string{
+		"idx_sso_unit_grants_user": "user_id",
+		"idx_sso_unit_grants_unit": "unit_id",
+	}
+	actual := ssoOrder03TableExpectations["sso_unit_grants"].Indexes
+	require.Len(t, actual, len(expected))
+	for name, column := range expected {
+		require.Equal(t, column, actual[name])
+		for _, definition := range []string{
+			"CREATE INDEX " + name + " ON sso_unit_grants(" + column + ")",
+			"CREATE INDEX " + name + " ON public.sso_unit_grants USING btree (" + column + ")",
+			`CREATE INDEX "` + name + `" ON "tenant_one"."sso_unit_grants" USING btree ("` + column + `")`,
+		} {
+			require.True(t, ssoOrder03IndexMatches(definition, "sso_unit_grants", column), definition)
+		}
+	}
 }

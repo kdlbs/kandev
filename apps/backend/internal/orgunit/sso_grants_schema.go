@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -499,13 +500,39 @@ func normalizeUnitGrantType(value string) string {
 	}
 }
 
+const unitGrantIndexIdentifierPattern = `(?:"(?:[^"]|"")*"|` + "`(?:[^`]|``)*`" + `|\[[^\]]*\]|[A-Za-z_][A-Za-z0-9_$]*)`
+
+var unitGrantIndexDefinitionPattern = regexp.MustCompile(
+	`(?is)^\s*CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?` +
+		unitGrantIndexIdentifierPattern + `\s+ON\s+(?:` +
+		unitGrantIndexIdentifierPattern + `\s*\.\s*)?(?P<table>` +
+		unitGrantIndexIdentifierPattern + `)(?:\s+USING\s+(?P<using>` +
+		unitGrantIndexIdentifierPattern + `))?\s*\(\s*(?P<column>` +
+		unitGrantIndexIdentifierPattern + `)\s*\)\s*;?\s*$`,
+)
+
 func unitGrantIndexMatches(definition, table, column string) bool {
-	compact := strings.ToLower(definition)
-	compact = strings.NewReplacer(" ", "", "\t", "", "\n", "", "\r", "", `"`, "", "`", "", "ifnotexists", "", "usingbtree", "").Replace(compact)
-	compact = strings.ReplaceAll(compact, "public.", "")
-	if strings.Contains(compact, "unique") || strings.Contains(compact, "where") {
+	match := unitGrantIndexDefinitionPattern.FindStringSubmatch(definition)
+	if match == nil {
 		return false
 	}
-	return strings.Contains(compact, "on"+table+"("+column+")") ||
-		strings.Contains(compact, "."+table+"("+column+")")
+	using := match[unitGrantIndexDefinitionPattern.SubexpIndex("using")]
+	if using != "" && !unitGrantIndexIdentifierEqual(using, "btree") {
+		return false
+	}
+	return unitGrantIndexIdentifierEqual(match[unitGrantIndexDefinitionPattern.SubexpIndex("table")], table) &&
+		unitGrantIndexIdentifierEqual(match[unitGrantIndexDefinitionPattern.SubexpIndex("column")], column)
+}
+
+func unitGrantIndexIdentifierEqual(raw, want string) bool {
+	switch {
+	case len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"':
+		return strings.ReplaceAll(raw[1:len(raw)-1], `""`, `"`) == want
+	case len(raw) >= 2 && raw[0] == '`' && raw[len(raw)-1] == '`':
+		return strings.ReplaceAll(raw[1:len(raw)-1], "``", "`") == want
+	case len(raw) >= 2 && raw[0] == '[' && raw[len(raw)-1] == ']':
+		return raw[1:len(raw)-1] == want
+	default:
+		return strings.EqualFold(raw, want)
+	}
 }

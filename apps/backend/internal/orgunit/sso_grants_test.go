@@ -622,3 +622,63 @@ func testSSOGrantMigrationReplay(t *testing.T, engine string) {
 		t.Fatalf("precommit marker = %d err=%v, want 0", version, err)
 	}
 }
+
+func TestUnitGrantIndexMatches(t *testing.T) {
+	cases := []struct {
+		name, definition, table, column string
+		want                            bool
+	}{
+		{"sqlite", "CREATE INDEX idx_sso_unit_grants_user ON sso_unit_grants(user_id)", "sso_unit_grants", "user_id", true},
+		{"sqlite-if-not-exists", "CREATE INDEX IF NOT EXISTS idx_sso_unit_grants_user ON sso_unit_grants (user_id)", "sso_unit_grants", "user_id", true},
+		{"sqlite-quoted", `CREATE INDEX "idx_sso_unit_grants_user" ON "sso_unit_grants" ("user_id")`, "sso_unit_grants", "user_id", true},
+		{"sqlite-bracket", "CREATE INDEX [idx_sso_unit_grants_user] ON [sso_unit_grants] ([user_id])", "sso_unit_grants", "user_id", true},
+		{"sqlite-schema", "CREATE INDEX idx ON tenant_one.sso_unit_grants(user_id)", "sso_unit_grants", "user_id", true},
+		{"postgres-public", "CREATE INDEX idx_sso_unit_grants_user ON public.sso_unit_grants USING btree (user_id)", "sso_unit_grants", "user_id", true},
+		{"postgres-non-public", "CREATE INDEX idx_sso_unit_grants_user ON tenant_one.sso_unit_grants USING btree (user_id)", "sso_unit_grants", "user_id", true},
+		{"postgres-quoted", `CREATE INDEX "idx_sso_unit_grants_user" ON "tenant_one"."sso_unit_grants" USING btree ("user_id")`, "sso_unit_grants", "user_id", true},
+		{"postgres-uppercase", "CREATE INDEX IDX ON PUBLIC.SSO_UNIT_GRANTS USING BTREE (USER_ID)", "sso_unit_grants", "user_id", true},
+		{"postgres-token-schema", `CREATE INDEX idx ON "usingbtree"."sso_unit_grants" USING btree (user_id)`, "sso_unit_grants", "user_id", true},
+		{"wrong-column", "CREATE INDEX idx ON public.sso_unit_grants USING btree (unit_id)", "sso_unit_grants", "user_id", false},
+		{"quoted-uppercase-column", `CREATE INDEX idx ON "public"."sso_unit_grants" USING btree ("USER_ID")`, "sso_unit_grants", "user_id", false},
+		{"wrong-table", "CREATE INDEX idx ON public.sso_unit_grants_archive USING btree (user_id)", "sso_unit_grants", "user_id", false},
+		{"expression", "CREATE INDEX idx ON public.sso_unit_grants USING btree (lower(user_id))", "sso_unit_grants", "user_id", false},
+		{"extra-key", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id, unit_id)", "sso_unit_grants", "user_id", false},
+		{"include", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id) INCLUDE (unit_id)", "sso_unit_grants", "user_id", false},
+		{"sqlite-include", "CREATE INDEX idx ON sso_unit_grants(user_id) INCLUDE (unit_id)", "sso_unit_grants", "user_id", false},
+		{"unique", "CREATE UNIQUE INDEX idx ON public.sso_unit_grants USING btree (user_id)", "sso_unit_grants", "user_id", false},
+		{"partial", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id) WHERE user_id IS NOT NULL", "sso_unit_grants", "user_id", false},
+		{"non-btree", "CREATE INDEX idx ON public.sso_unit_grants USING hash (user_id)", "sso_unit_grants", "user_id", false},
+		{"descending", "CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id DESC)", "sso_unit_grants", "user_id", false},
+		{"collate", `CREATE INDEX idx ON public.sso_unit_grants USING btree (user_id COLLATE "C")`, "sso_unit_grants", "user_id", false},
+		{"trailing-modifier", "CREATE INDEX idx ON sso_unit_grants(user_id) DESC", "sso_unit_grants", "user_id", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := unitGrantIndexMatches(tc.definition, tc.table, tc.column); got != tc.want {
+				t.Fatalf("unitGrantIndexMatches(%q, %q, %q) = %v, want %v", tc.definition, tc.table, tc.column, got, tc.want)
+			}
+		})
+	}
+	expected := map[string]string{
+		"idx_sso_unit_grants_user": "user_id",
+		"idx_sso_unit_grants_unit": "unit_id",
+	}
+	actual := unitGrantSchemaExpectations["sso_unit_grants"].Indexes
+	if len(actual) != len(expected) {
+		t.Fatalf("grant indexes = %v, want %v", actual, expected)
+	}
+	for name, column := range expected {
+		if actual[name] != column {
+			t.Fatalf("grant index %s = %q, want %q", name, actual[name], column)
+		}
+		for _, definition := range []string{
+			"CREATE INDEX " + name + " ON sso_unit_grants(" + column + ")",
+			"CREATE INDEX " + name + " ON public.sso_unit_grants USING btree (" + column + ")",
+			`CREATE INDEX "` + name + `" ON "tenant_one"."sso_unit_grants" USING btree ("` + column + `")`,
+		} {
+			if !unitGrantIndexMatches(definition, "sso_unit_grants", column) {
+				t.Fatalf("grant index %s definition rejected: %q", name, definition)
+			}
+		}
+	}
+}
