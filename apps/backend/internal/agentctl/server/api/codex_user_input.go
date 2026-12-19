@@ -20,9 +20,17 @@ import (
 func newCodexUserInputRequestHandler(
 	cfg *config.InstanceConfig,
 	backend *mcp.ChannelBackendClient,
+	deliveryOrigin func(context.Context) (string, uint64, bool),
 	log *logger.Logger,
 ) adapter.UserInputRequestHandler {
 	return func(ctx context.Context, request *adapter.UserInputRequest) (*adapter.UserInputResponse, error) {
+		if deliveryOrigin != nil {
+			if streamID, sequence, ok := deliveryOrigin(ctx); ok {
+				ctx = mcporigin.WithDeliveryOrigin(ctx, mcporigin.DeliveryOrigin{
+					StreamID: streamID, Sequence: sequence,
+				})
+			}
+		}
 		questions, err := clarificationQuestions(request.Questions)
 		if err != nil {
 			return nil, err

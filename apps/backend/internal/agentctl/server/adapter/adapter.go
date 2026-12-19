@@ -390,6 +390,10 @@ type Config struct {
 	// AutoApprove automatically approves permission requests
 	AutoApprove bool
 
+	// PermissionTimeout bounds provider permission callbacks. Zero uses the
+	// transport default.
+	PermissionTimeout time.Duration
+
 	// McpServers is a list of MCP servers to configure for the agent
 	McpServers []McpServerConfig
 
@@ -483,6 +487,7 @@ func (c *Config) ToSharedConfig() *shared.Config {
 		WorkDir:                    c.WorkDir,
 		ClaudeConfigDir:            c.ClaudeConfigDir,
 		AutoApprove:                c.AutoApprove,
+		PermissionTimeout:          c.PermissionTimeout,
 		McpServers:                 mcpServers,
 		ProjectMCPDelivery:         c.ProjectMCPDelivery.Clone(),
 		AgentID:                    c.AgentID,

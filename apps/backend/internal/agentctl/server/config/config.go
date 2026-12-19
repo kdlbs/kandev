@@ -353,6 +353,10 @@ type InstanceConfig struct {
 	// AutoApprovePermissions auto-approves permission requests
 	AutoApprovePermissions bool
 
+	// PermissionTimeout overrides how long provider permission callbacks wait.
+	// Zero uses the adapter default.
+	PermissionTimeout time.Duration `json:"-"`
+
 	// ShellEnabled enables auto-shell feature
 	ShellEnabled bool
 

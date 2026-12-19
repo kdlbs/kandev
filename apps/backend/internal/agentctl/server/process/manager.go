@@ -922,6 +922,62 @@ func (m *Manager) DeliveryStreamID() string {
 	return m.cfg.InstanceID
 }
 
+// DeliveryOrigin returns the current delivery stream identity and the exact
+// committed sequence preceding a bridge request. It fences the adapter update
+// queue so later notifications cannot advance the snapshot and earlier events
+// are committed first; unavailable storage fails closed.
+func (m *Manager) DeliveryOrigin(ctx context.Context) (string, uint64, bool) {
+	if m == nil || ctx == nil {
+		return "", 0, false
+	}
+	var result struct {
+		mu       sync.Mutex
+		streamID string
+		sequence uint64
+		ok       bool
+	}
+	capture := func() {
+		streamID, sequence, ok := m.deliveryOriginCommitted(context.WithoutCancel(ctx))
+		result.mu.Lock()
+		result.streamID, result.sequence, result.ok = streamID, sequence, ok
+		result.mu.Unlock()
+	}
+	m.mu.RLock()
+	adpt := m.adapter
+	m.mu.RUnlock()
+	if fence, ok := adpt.(interface {
+		WithDeliveryFence(context.Context, func()) error
+	}); ok {
+		fenceCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		err := fence.WithDeliveryFence(fenceCtx, capture)
+		cancel()
+		if err != nil {
+			return "", 0, false
+		}
+	} else {
+		capture()
+	}
+	result.mu.Lock()
+	defer result.mu.Unlock()
+	return result.streamID, result.sequence, result.ok
+}
+
+func (m *Manager) deliveryOriginCommitted(ctx context.Context) (string, uint64, bool) {
+	streamID := m.DeliveryStreamID()
+	if streamID == "" {
+		return "", 0, false
+	}
+	deliveryJournal, err := m.DeliveryJournal()
+	if err != nil {
+		return "", 0, false
+	}
+	stream, err := deliveryJournal.GetStream(ctx, streamID)
+	if err != nil || stream.HighWater == 0 {
+		return "", 0, false
+	}
+	return streamID, stream.HighWater, true
+}
+
 // RolloverDeliveryStream changes only the retained transport identity after
 // the current stream is idle and settled. Native harness generation and the
 // active ACP conversation remain unchanged; callers persist the corresponding
@@ -2970,6 +3026,7 @@ func (m *Manager) buildAdapterConfig() error {
 		WorkDir:                    m.cfg.WorkDir,
 		ClaudeConfigDir:            claudeConfigDirFromLaunch(m.cfg.AgentType, m.cfg.AgentEnv, m.cfg.StripEnv),
 		AutoApprove:                m.adapterAutoApprove(),
+		PermissionTimeout:          m.cfg.PermissionTimeout,
 		McpServers:                 mcpServers,
 		ProjectMCPDelivery:         projectDelivery.Clone(),
 		AgentID:                    m.cfg.AgentType, // From registry (e.g., "auggie", "amp", "claude-code")
@@ -3814,6 +3871,10 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 		}
 		if !ok {
 			return
+		}
+		if update.DeliveryFence != nil {
+			update.DeliveryFence()
+			continue
 		}
 		update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
 		m.syncOpenCodePluginClaims(agentAdapter)

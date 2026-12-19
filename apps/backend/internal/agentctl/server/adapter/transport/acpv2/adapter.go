@@ -89,6 +89,9 @@ func (a *Adapter) Connect(stdin io.Writer, stdout io.Reader) error {
 func (a *Adapter) watchConnection(client *wire.ClientSideConnection) {
 	select {
 	case <-client.Done():
+		if a.updateOrder != nil {
+			a.updateOrder.close()
+		}
 		a.mu.Lock()
 		if a.client == client {
 			a.retireInteractionScopeLocked("connection_lost")
@@ -214,6 +217,41 @@ func (a *Adapter) SetUserInputRequestHandler(handler types.UserInputRequestHandl
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.input = handler
+}
+
+// WithDeliveryFence runs capture after every update already emitted by the
+// adapter has crossed the manager's persistence barrier, while blocking later
+// emissions until capture returns. This gives bridge requests an exact causal
+// delivery position without relying on a lagging journal high-water mark.
+func (a *Adapter) WithDeliveryFence(ctx context.Context, capture func()) error {
+	if a == nil {
+		return errors.New("ACP v2 adapter is unavailable")
+	}
+	a.emitMu.Lock()
+	defer a.emitMu.Unlock()
+	if err := a.ctx.Err(); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	fence := streams.AgentEvent{DeliveryFence: func() {
+		capture()
+		close(done)
+	}}
+	select {
+	case a.updates <- fence:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-a.ctx.Done():
+		return a.ctx.Err()
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-a.ctx.Done():
+		return a.ctx.Err()
+	}
 }
 
 func (a *Adapter) Updates() <-chan streams.AgentEvent { return a.updates }

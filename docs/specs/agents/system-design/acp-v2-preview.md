@@ -133,12 +133,16 @@ permission or supported form dispatched to its configured handler **does**
 count as unsolicited foreground activity. Record it under the adapter lock
 before releasing the lock for the handler. This matters because the
 orchestrator can lazily start a Kandev turn while persisting the request.
-Even if the user declines and no text or tool update follows, a qualifying
-idle boundary must settle that turn exactly once through
-`settleUnsolicitedNotification`. Preserve the existing stop reason rules
-and error handling. Consume activity and freshness once, guard against
-duplicate idle, and prevent a late completion from settling a successor.
-A state change without any qualifying activity produces no completion.
+Persist the committed delivery stream and sequence that preceded the request
+on a request-created turn. Settlement requires the same stream and a terminal
+sequence strictly after that origin; missing, foreign, equal or older origins
+fail closed, and delayed duplicates cannot settle a successor. Even if the
+user declines and no text or tool update follows, a qualifying idle boundary
+must settle that turn exactly once through `settleUnsolicitedNotification`.
+Preserve the existing stop reason rules and error handling. Consume activity
+and freshness once, guard against duplicate idle, and prevent a late
+completion from settling a successor. A state change without any qualifying
+activity produces no completion.
 
 Keep ordinary follow-ups queued while the interaction is pending and until
 the cycle settles. Recheck admission before `beginPrompt` installs a prompt

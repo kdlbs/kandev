@@ -329,6 +329,11 @@ type AgentEvent struct {
 	// when agentctl can establish that association.
 	DeliverySubmissionID string `json:"delivery_submission_id,omitempty"`
 
+	// DeliveryFence is a process-local synchronization callback carried on the
+	// adapter update queue. It snapshots committed delivery progress after all
+	// earlier events and is never serialized.
+	DeliveryFence func() `json:"-"`
+
 	// DetachedAtCommit is stamped on a terminal event when the instance had no
 	// live backend stream at the moment agentctl committed it, and CommittedAt
 	// is the agentctl clock at that moment.

@@ -103,6 +103,58 @@ func TestWakeReconnect(t *testing.T) {
 		require.Equal(t, 1, fixture.traceCount("wake_form_request"))
 	})
 
+	t.Run("surviving stream keeps original permission deadline", func(t *testing.T) {
+		const permissionTimeout = 3 * time.Second
+		fixture := newWakeReconnectFixture(t, "wake-deadline", func(cfg *config.InstanceConfig) {
+			cfg.PermissionTimeout = permissionTimeout
+		})
+		snapshot, formPendingID := fixture.waitForPending(t)
+		require.Len(t, snapshot, 1)
+		original := snapshot[0]
+		require.WithinDuration(t, time.Now(), original.CreatedAt, 2*time.Second)
+
+		// Reattach about halfway through the permission deadline. A reconnect
+		// must preserve the original request and its remaining lifetime rather
+		// than issuing a fresh deadline.
+		remaining := time.Until(original.CreatedAt.Add(permissionTimeout))
+		if remaining > permissionTimeout/2 {
+			time.Sleep(remaining - permissionTimeout/2)
+		}
+		fixture.client.CloseUpdatesStream()
+		fixture.waitForReattach(t)
+		reattachedAt := time.Now()
+		require.Less(t, reattachedAt.Sub(original.CreatedAt), permissionTimeout*3/4,
+			"stream did not reattach within the permission deadline window")
+		require.Eventually(t, func() bool {
+			return fixture.backend.dispatchCount() >= 2
+		}, 5*time.Second, 10*time.Millisecond, "form callback was not retried over the reattached stream")
+
+		recovered, err := fixture.manager.ListPendingPermissionsBySessionID(t.Context(), fixture.execution.SessionID)
+		require.NoError(t, err)
+		require.Len(t, recovered, 1, "permission must survive the stream reattach with its original deadline")
+		require.Equal(t, original.RequestID, recovered[0].RequestID)
+		require.Equal(t, original.PendingID, recovered[0].PendingID)
+		require.Equal(t, original.CreatedAt, recovered[0].CreatedAt)
+
+		require.Eventually(t, func() bool {
+			pending, listErr := fixture.manager.ListPendingPermissionsBySessionID(
+				t.Context(), fixture.execution.SessionID,
+			)
+			return listErr == nil && len(pending) == 0
+		}, permissionTimeout, 25*time.Millisecond, "original permission deadline did not expire after reattach")
+		fixture.waitForTrace("permission_response", "cancelled")
+		require.Less(t, time.Since(reattachedAt), permissionTimeout*3/4,
+			"permission deadline appears to have been reset by the stream reattach")
+		require.Zero(t, fixture.traceCountValue("permission_response", "selected:allow"))
+		require.Zero(t, fixture.traceCountValue("permission_response", "selected:reject"))
+
+		// The unrelated form surviving the same reattach remains answerable.
+		require.True(t, fixture.backend.answer(formPendingID, protocol.Response{
+			Answers: []protocol.Answer{{QuestionID: "choice", SelectedOptions: []string{"yes"}}},
+		}))
+		fixture.waitForTrace("wake_form_response", "accept:yes")
+	})
+
 	t.Run("ACP replacement rejects obsolete replies", func(t *testing.T) {
 		fixture := newWakeReconnectFixture(t, "wake-replacement")
 		before, oldFormPendingID := fixture.waitForPending(t)
@@ -188,7 +240,7 @@ type wakeReconnectFixture struct {
 	stopped       sync.Once
 }
 
-func newWakeReconnectFixture(t *testing.T, prefix string) *wakeReconnectFixture {
+func newWakeReconnectFixture(t *testing.T, prefix string, configure ...func(*config.InstanceConfig)) *wakeReconnectFixture {
 	t.Helper()
 	tracePath := filepath.Join(t.TempDir(), prefix+".jsonl")
 	readyPath := filepath.Join(t.TempDir(), prefix+".ready")
@@ -204,6 +256,9 @@ func newWakeReconnectFixture(t *testing.T, prefix string) *wakeReconnectFixture 
 			"KANDEV_WAKE_RECONNECT_TRACE="+tracePath,
 			"KANDEV_WAKE_RECONNECT_READY="+readyPath,
 		),
+	}
+	for _, apply := range configure {
+		apply(cfg)
 	}
 	procMgr := process.NewManager(cfg, newTestLogger())
 	backendClient := mcpserver.NewChannelBackendClient(newTestLogger())

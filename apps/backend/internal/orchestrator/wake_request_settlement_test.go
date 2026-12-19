@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -75,18 +76,60 @@ func TestWakeRequestSettlement(t *testing.T) {
 	t.Run("form request turn closes once on synthetic idle", func(t *testing.T) {
 		svc, _, repo := wakeSettlementService(t)
 		ctx := context.Background()
-		turn, err := svc.turnService.StartTurn(ctx, "session-1")
-		require.NoError(t, err)
-		require.NoError(t, repo.CreateMessage(ctx, &models.Message{
-			ID: "clarification-message-1", TaskID: "task-1", TaskSessionID: "session-1",
-			TurnID: turn.ID, AuthorType: "agent", Type: models.MessageTypeClarificationRequest,
-			Content: "Continue?", Metadata: map[string]interface{}{"pending_id": "pending-form", "status": "answered"},
-		}))
+		turn := seedFormTurn(t, svc, repo, "stream-wake", 8)
+
 		svc.setSessionRunning(ctx, "task-1", "session-1")
 		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 9))
 		closed, err := repo.GetTurn(ctx, turn.ID)
 		require.NoError(t, err)
 		require.NotNil(t, closed.CompletedAt, "a decline with idle must close the form-created turn")
+
+		// A delayed duplicate of the settling terminal cannot close a successor
+		// form turn created after a newer causal position.
+		successor := seedFormTurn(t, svc, repo, "stream-wake", 10)
+		svc.setSessionRunning(ctx, "task-1", "session-1")
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 9))
+		storedSuccessor, err := repo.GetTurn(ctx, successor.ID)
+		require.NoError(t, err)
+		require.Nil(t, storedSuccessor.CompletedAt,
+			"an older delayed terminal must not close a newer successor form turn")
+
+		// The successor still closes once from a terminal after its own origin.
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 11))
+		closedSuccessor, err := repo.GetTurn(ctx, successor.ID)
+		require.NoError(t, err)
+		require.NotNil(t, closedSuccessor.CompletedAt)
+	})
+
+	t.Run("form turn requires matching causal origin", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			origin      bool
+			stream      string
+			originSeq   uint64
+			terminalSeq uint64
+		}{
+			{name: "untagged turn", origin: false, stream: "stream-wake", terminalSeq: 9},
+			{name: "foreign stream", origin: true, stream: "old-unrelated-stream", originSeq: 8, terminalSeq: 9},
+			{name: "same stream at origin", origin: true, stream: "stream-wake", originSeq: 8, terminalSeq: 8},
+			{name: "same stream older", origin: true, stream: "stream-wake", originSeq: 8, terminalSeq: 7},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				svc, _, repo := wakeSettlementService(t)
+				ctx := context.Background()
+				var turn *models.Turn
+				if tc.origin {
+					turn = seedFormTurn(t, svc, repo, "stream-wake", tc.originSeq)
+				} else {
+					turn = seedUntaggedFormTurn(t, svc, repo)
+				}
+				svc.setSessionRunning(ctx, "task-1", "session-1")
+				svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", tc.stream, tc.terminalSeq))
+				stored, err := repo.GetTurn(ctx, turn.ID)
+				require.NoError(t, err)
+				require.Nil(t, stored.CompletedAt, "non-qualifying terminal closed the form turn")
+			})
+		}
 	})
 
 	t.Run("cancellation expires only the matching persisted action", func(t *testing.T) {
@@ -149,4 +192,35 @@ func TestWakeRequestSettlement(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, closed.CompletedAt, again.CompletedAt)
 	})
+}
+
+func seedFormTurn(
+	t *testing.T,
+	svc *Service,
+	repo *sqliterepo.Repository,
+	streamID string,
+	sequence uint64,
+) *models.Turn {
+	t.Helper()
+	turn := seedUntaggedFormTurn(t, svc, repo)
+	updated, _, err := repo.PatchTurnMetadata(context.Background(), "session-1", turn.ID, map[string]interface{}{
+		models.TurnMetaKeyDeliveryStreamIDAtStart: streamID,
+		models.TurnMetaKeyDeliverySequenceAtStart: strconv.FormatUint(sequence, 10),
+	})
+	require.NoError(t, err)
+	require.True(t, updated)
+	return turn
+}
+
+func seedUntaggedFormTurn(t *testing.T, svc *Service, repo *sqliterepo.Repository) *models.Turn {
+	t.Helper()
+	ctx := context.Background()
+	turn, err := svc.turnService.StartTurn(ctx, "session-1")
+	require.NoError(t, err)
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "clarification-message-" + turn.ID, TaskID: "task-1", TaskSessionID: "session-1",
+		TurnID: turn.ID, AuthorType: "agent", Type: models.MessageTypeClarificationRequest,
+		Content: "Continue?", Metadata: map[string]interface{}{"pending_id": "pending-form", "status": "answered"},
+	}))
+	return turn
 }

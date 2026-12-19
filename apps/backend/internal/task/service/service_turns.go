@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,8 +50,17 @@ type sessionRuntimeConfigRouteWriter interface {
 
 // StartTurn creates a new turn for a session and publishes the turn.started event.
 // Returns the created turn.
+type turnDeliveryOrigin struct {
+	streamID string
+	sequence uint64
+}
+
+func (o turnDeliveryOrigin) valid() bool {
+	return o.streamID != "" && o.sequence > 0
+}
+
 func (s *Service) StartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
-	return s.createTurn(ctx, sessionID, true, nil)
+	return s.createTurn(ctx, sessionID, true, nil, turnDeliveryOrigin{})
 }
 
 // ReserveTurn durably creates a turn before an external prompt dispatch, but
@@ -63,7 +73,7 @@ func (s *Service) ReserveTurn(
 	if recovery == nil {
 		recovery = &models.PromptDispatchRecovery{}
 	}
-	return s.createTurn(ctx, sessionID, false, recovery)
+	return s.createTurn(ctx, sessionID, false, recovery, turnDeliveryOrigin{})
 }
 
 func (s *Service) createTurn(
@@ -71,6 +81,7 @@ func (s *Service) createTurn(
 	sessionID string,
 	publishStarted bool,
 	recovery *models.PromptDispatchRecovery,
+	origin turnDeliveryOrigin,
 ) (*models.Turn, error) {
 	session, err := s.sessions.GetTaskSession(ctx, sessionID)
 	if err != nil {
@@ -95,6 +106,10 @@ func (s *Service) createTurn(
 		metadata[models.TurnMetaKeyPromptDispatchClarificationPendingID] = recovery.PendingID
 		metadata[models.TurnMetaKeyPromptDispatchClarificationTurnID] = recovery.TurnID
 		metadata[models.TurnMetaKeyPromptDispatchClarificationMessageIDs] = recovery.MessageIDs
+	}
+	if origin.valid() {
+		metadata[models.TurnMetaKeyDeliveryStreamIDAtStart] = origin.streamID
+		metadata[models.TurnMetaKeyDeliverySequenceAtStart] = strconv.FormatUint(origin.sequence, 10)
 	}
 	turn := &models.Turn{
 		ID:                 uuid.New().String(),
@@ -771,8 +786,9 @@ func (s *Service) AbandonOpenTurns(ctx context.Context, sessionID string) error 
 }
 
 // getOrStartTurn returns the active turn for a session, or starts a new one if none exists.
-// This is used to ensure messages always have a valid turn ID.
-func (s *Service) getOrStartTurn(ctx context.Context, sessionID string) (*models.Turn, error) {
+// This is used to ensure messages always have a valid turn ID. A request-origin
+// message that creates a turn records its causal stream position on that turn.
+func (s *Service) getOrStartTurn(ctx context.Context, sessionID string, origin turnDeliveryOrigin) (*models.Turn, error) {
 	// Route through GetActiveTurn so the ErrNoRows → (nil, nil) normalization
 	// applies consistently. A real DB read failure is logged before falling
 	// through to StartTurn — same observability contract as the orchestrator's
@@ -787,7 +803,7 @@ func (s *Service) getOrStartTurn(ctx context.Context, sessionID string) (*models
 	}
 
 	// No active turn (or read failed), start a new one
-	return s.StartTurn(ctx, sessionID)
+	return s.createTurn(ctx, sessionID, true, nil, origin)
 }
 
 // PublishTurnStarted is publishTurnEvent(events.TurnStarted, ...)'s exported
