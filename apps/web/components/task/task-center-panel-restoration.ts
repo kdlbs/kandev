@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canFindViewerForFileType,
+  canPreviewAfterTextReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 
 import type { StoreApi } from "zustand";
@@ -115,7 +115,7 @@ export async function loadSavedFileTabs(
               : undefined,
         });
       } catch {
-        if (canFindViewerForFileType(savedTab.path)) {
+        if (canPreviewAfterTextReadFailure(savedTab.path)) {
           loadedTabs[index] = installFileEditorTab(previewFileState(savedTab.path, savedTab.repo));
         }
       }

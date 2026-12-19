@@ -159,6 +159,27 @@ describe("task center file restoration", () => {
     });
   });
 
+  it("restores a large CSV through its installed viewer when the text read fails", async () => {
+    const { pluginRegistry } = await import("@/lib/plugins/registry");
+    pluginRegistry.setDeclaredFileViewers("csv", [
+      { id: "csv", title: "CSV viewer", extensions: ["csv"] },
+    ]);
+    pluginRegistry.forPlugin("csv").registerFileViewer({ id: "csv", Component: () => null });
+    pluginRegistry.markPluginReady("csv", 1);
+
+    try {
+      mockRequestFileContent.mockRejectedValueOnce(new Error("file too large"));
+      const tabs = await loadSavedFileTabs(SESSION_ID, [
+        { path: "large.csv", name: "large.csv", repo: REPO },
+      ]);
+      expect(tabs).toEqual([
+        expect.objectContaining({ path: "large.csv", repo: REPO, previewOnly: true }),
+      ]);
+    } finally {
+      pluginRegistry.unregisterPlugin("csv");
+    }
+  });
+
   it("does not restore obsolete in-place preview state for HTML tabs", async () => {
     mockRequestFileContent.mockResolvedValueOnce({
       path: "reports/index.html",

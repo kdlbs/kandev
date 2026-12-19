@@ -50,3 +50,7 @@ export function canFindViewerForFileType(path: string): boolean {
     getFilePreviewKind(path) === "none"
   );
 }
+
+export function canPreviewAfterTextReadFailure(path: string): boolean {
+  return canFindViewerForFileType(path) || fileViewerCandidates(path).length > 0;
+}

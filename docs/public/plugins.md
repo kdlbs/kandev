@@ -374,7 +374,8 @@ reference](plugins-manifest.md), and [Extending Kandev](extending-kandev.md).
 A compatible viewer automatically loads a workspace file when you open it in
 the file panel. If several viewers match, select one with
 **Open with**. Text files keep their editor, and switching to a viewer preserves
-unsaved text. **Open as text** retains the existing 10 MiB text limit.
+unsaved text. If the editor read fails, Kandev can open a matching installed
+viewer. This lets viewers open files above the 10 MiB limit for **Open as text**.
 
 Plugin settings include **External file previews** for the current user and
 workspace. **Ask** is the default. **Preview once** permits one selected file
