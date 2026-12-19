@@ -14,6 +14,8 @@
 #                        collecting state until the deadline, even after checks
 #                        become terminal; it is for an explicit fixed-duration
 #                        wait.
+#   --after-ready        Allow 90 seconds for new checks to register after
+#                        marking ready (all-terminal only, inside deadline).
 #   --deadline-min N     Hard stop, in minutes (default 45).
 #   --interval-sec N     Maximum wait before the next read (default 60 seconds).
 #   --format text | json Report format (default text).
@@ -112,6 +114,7 @@ usage() {
 
 PR=''
 MODE='all-terminal'
+REGISTRATION_SEC=0
 DEADLINE_MIN=45
 INTERVAL_SEC=60
 FORMAT='text'
@@ -126,6 +129,10 @@ while [[ $# -gt 0 ]]; do
         all-terminal | strict-deadline | first-failure) MODE=$1 ;;
         *) usage 1 ;;
       esac
+      shift
+      ;;
+    --after-ready)
+      REGISTRATION_SEC=90
       shift
       ;;
     --deadline-min)
@@ -165,6 +172,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+[[ "$REGISTRATION_SEC" == 0 || "$MODE" == all-terminal ]] || usage 1
 [[ -n "$PR" && "$PR" =~ ^[0-9]+$ ]] || usage 1
 # Normalize so a value like 0012 is 12 everywhere, including `jq --argjson`.
 PR=$((10#$PR))
@@ -474,6 +482,11 @@ sleep_or_stop() {
   local remaining=$((DEADLINE_SEC - (SECONDS - START_SEC)))
   [[ "$remaining" -gt 0 ]] || return 1
   [[ "$remaining" -le "$INTERVAL_SEC" ]] || remaining=$INTERVAL_SEC
+  if [[ ${1:-} == registration ]]; then
+    local until_registration=$((REGISTRATION_SEC - (SECONDS - START_SEC)))
+    [[ "$until_registration" -gt 0 ]] || return 0
+    [[ "$remaining" -le "$until_registration" ]] || remaining=$until_registration
+  fi
   if [[ ${1:-} == pending && $EVENT_WAIT_AVAILABLE == 1 ]]; then
     local url started=$SECONDS rc=0
     url=$(jq -r '.pr.url // empty' <<<"$SUMMARY_JSON")
@@ -833,6 +846,18 @@ Honor Retry-After or X-RateLimit-Reset when present, then retry the waiter; merg
     else
       TERMINAL_ROLLUP_FINGERPRINT="$terminal_fingerprint"
       TERMINAL_ROLLUP_STREAK=1
+    fi
+    # A stable draft rollup can survive promotion until reviewers register.
+    # Require a confirming read that started after the window, even if a
+    # slow API call crossed that boundary while fetching an earlier snapshot.
+    if [[ "$ELAPSED" -lt "$REGISTRATION_SEC" ]]; then
+      TERMINAL_ROLLUP_PROVISIONAL=1
+      progress "poll ${POLLS}: waiting for post-ready checks to register"
+      if ! sleep_or_stop registration; then
+        OUTCOME='deadline'
+        break
+      fi
+      continue
     fi
     if [[ "$TERMINAL_ROLLUP_STREAK" -lt 2 ]]; then
       TERMINAL_ROLLUP_PROVISIONAL=1
