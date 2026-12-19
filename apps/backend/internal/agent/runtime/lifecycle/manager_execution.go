@@ -682,11 +682,15 @@ func validateWorkspaceRepositoryInfo(
 		// Reconciliation verifies or recreates owned entries before agentctl starts.
 		candidate = expected
 	}
+	if info.AgentProjectID == "" && localSecondaryRepository(info.ExecutorType, info.WorkspacePath, info.WorkspaceRepositories, index) {
+		err := validateLocalSecondaryCheckout(ctx, candidate, repository)
+		return describeMissingRepositoryPath(repository, err)
+	}
 	err := validateLocalRepositoryWorkspace(ctx, candidate, expected)
 	if err == nil || managedCloneMismatchCanDefer(ctx, info, repository, candidate, deferManagedCloneMismatch) {
 		return nil
 	}
-	return err
+	return describeMissingRepositoryPath(repository, err)
 }
 
 func executionWorkspaceRepositoryCandidate(
@@ -709,6 +713,9 @@ func executionWorkspaceRepositoryCandidate(
 	case repository.WorkspaceRelativePath != "" || info.WorkspaceLayout == workspaceLayoutTaskRoot || info.WorkspaceLayout == workspaceLayoutKandevDirectory:
 		return workspaceRepositoryCandidate(info.WorkspacePath, info.WorkspaceLayout, repository.RepoName, repository.WorkspaceRelativePath)
 	case index > 0:
+		if workspaceRepositoryLinksSupported(info.ExecutorType) {
+			return filepath.Join(info.WorkspacePath, workspaceRepositoryEntryName(repository.RepoName))
+		}
 		if info.ExecutorType != string(models.ExecutorTypeWorktree) {
 			if _, err := localGitTopLevel(ctx, info.WorkspacePath); err == nil {
 				// Local multi-repository sessions keep the primary checkout as

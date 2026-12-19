@@ -161,6 +161,38 @@ func reconcileWorkspaceRepositories(root string, repositories []WorkspaceReposit
 	return reconcileWorkspaceRepositoriesAtLayout(root, "", repositories, log, owner)
 }
 
+func validateRepositoryLinkNames(workspacePath, layout string, repositories []WorkspaceRepositorySpec) error {
+	if len(repositories) < 2 {
+		return nil
+	}
+	seen := make(map[string]string, len(repositories))
+	for index, repository := range repositories {
+		_, _, target, err := workspaceRepositoryLinkTarget(workspacePath, layout, repository, index)
+		if err != nil {
+			return err
+		}
+		if previous, exists := seen[target]; exists {
+			return fmt.Errorf("workspace repositories %q and %q share the same destination: %s", previous, repository.RepoName, target)
+		}
+		seen[target] = repository.RepoName
+	}
+	return nil
+}
+
+func managedRepositoryLinkRoot(workspacePath, layout string, owner worktree.OwnedDirectoryLinkOwner) (bool, error) {
+	if layout != workspaceLayoutTaskRoot {
+		return false, nil
+	}
+	marker, found, err := storageworkspaces.ReadOwnershipMarker(workspacePath)
+	if err != nil {
+		return false, fmt.Errorf("inspect workspace ownership marker: %w", err)
+	}
+	if found && (marker.TaskID != owner.TaskID || marker.TaskDirName != owner.TaskDirName) {
+		return false, fmt.Errorf("workspace ownership marker conflicts with requested task root")
+	}
+	return found, nil
+}
+
 // reconcileWorkspaceRepositoriesAtLayout recreates Kandev-owned repository
 // links for a durable workspace. WorkspaceRelativePath is rooted at the task
 // directory, so nested placements must be resolved from the task root before
@@ -176,6 +208,14 @@ func reconcileWorkspaceRepositoriesAtLayout(workspacePath, workspaceLayout strin
 	if workspacePath == "" {
 		return fmt.Errorf("workspace root is required for durable repositories")
 	}
+	if err := validateRepositoryLinkNames(workspacePath, workspaceLayout, repositories); err != nil {
+		return err
+	}
+	managed, err := managedRepositoryLinkRoot(workspacePath, workspaceLayout, owner)
+	if err != nil {
+		return err
+	}
+	var pending, owned []worktree.DirectoryLink
 	for index, repository := range repositories {
 		if !isWorkspaceEntryName(repository.RepoName) || repository.RepositoryPath == "" {
 			return fmt.Errorf("invalid durable workspace repository")
@@ -192,11 +232,24 @@ func reconcileWorkspaceRepositoriesAtLayout(workspacePath, workspaceLayout strin
 		if err != nil || !info.IsDir() {
 			return fmt.Errorf("workspace repository %q target is missing: %s", repository.RepoName, repository.RepositoryPath)
 		}
-		if _, err := worktree.EnsureOwnedDirectoryLink(linkRoot, linkName, repository.RepositoryPath, owner); err != nil {
-			return fmt.Errorf("link workspace repository %q: %w", linkName, err)
+		link := worktree.DirectoryLink{Root: linkRoot, Name: linkName, Target: repository.RepositoryPath}
+		if managed && linkRoot == workspacePath {
+			owned = append(owned, link)
+			continue
+		}
+		if _, err := os.Lstat(target); err == nil {
+			return fmt.Errorf("workspace repository entry %q already exists", linkName)
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("inspect workspace repository entry %q: %w", linkName, err)
+		}
+		pending = append(pending, link)
+	}
+	for _, link := range owned {
+		if _, err := worktree.EnsureOwnedDirectoryLink(link.Root, link.Name, link.Target, owner); err != nil {
+			return fmt.Errorf("link workspace repository %q: %w", link.Name, err)
 		}
 	}
-	return nil
+	return worktree.CreateDirectoryLinks(pending)
 }
 
 func workspaceRepositoryLinkTarget(workspacePath, workspaceLayout string, repository WorkspaceRepositorySpec, index int) (string, string, string, error) {
@@ -214,7 +267,7 @@ func workspaceRepositoryLinkTarget(workspacePath, workspaceLayout string, reposi
 	case workspaceLayout == workspaceLayoutKandevDirectory:
 		linkRoot = filepath.Join(workspacePath, "kandev")
 		return linkRoot, linkName, filepath.Join(linkRoot, linkName), nil
-	case index == 0:
+	case index == 0 && sameDirectory(workspacePath, repository.RepositoryPath):
 		return linkRoot, linkName, workspacePath, nil
 	default:
 		return linkRoot, linkName, filepath.Join(linkRoot, linkName), nil

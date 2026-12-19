@@ -3109,7 +3109,7 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 		// the managed root and its links are materialized immediately afterward.
 		for _, repository := range repositories {
 			if err := validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath); err != nil {
-				return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, err)
+				return launchRepositoryValidationError(repository, err)
 			}
 		}
 		return nil
@@ -3119,15 +3119,19 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 			return err
 		}
 	}
+	if workspaceRepositoryLinksSupported(req.ExecutorType) {
+		return validateRepositoryLinkNames(workspacePath, req.WorkspaceLayout, repositories)
+	}
 	return nil
 }
 
 func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string, repositories []WorkspaceRepositorySpec, index int) error {
 	candidates := workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
-	if localSecondaryRepositoryUsesOwnCheckout(req, repository, index) {
-		// Local multi-repository launches keep the primary checkout as the
-		// workspace; secondary repositories are linked only after admission.
-		candidates = append(candidates, repository.RepositoryPath)
+	if localSecondaryRepository(req.ExecutorType, workspacePath, repositories, index) {
+		if err := validateLocalSecondaryCheckout(ctx, candidates[0], repository); err != nil {
+			return launchRepositoryValidationError(repository, err)
+		}
+		return nil
 	}
 	var validationErr error
 	for _, candidate := range candidates {
@@ -3146,12 +3150,43 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 			return nil
 		}
 	}
-	return fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, validationErr)
+	return launchRepositoryValidationError(repository, validationErr)
 }
 
-func localSecondaryRepositoryUsesOwnCheckout(req *LaunchRequest, repository WorkspaceRepositorySpec, index int) bool {
-	return index > 0 && repository.WorkspaceRelativePath == "" && repository.RepositoryPath != "" &&
-		workspaceRepositoryLinksSupported(req.ExecutorType) && req.WorkspaceLayout == ""
+func launchRepositoryValidationError(repository WorkspaceRepositorySpec, err error) error {
+	return describeMissingRepositoryPath(repository, fmt.Errorf("validate launch workspace repository %q: %w", repository.RepositoryID, err))
+}
+
+func describeMissingRepositoryPath(repository WorkspaceRepositorySpec, err error) error {
+	var missing *os.PathError
+	if !errors.Is(err, os.ErrNotExist) || !errors.As(err, &missing) {
+		return err
+	}
+	message := fmt.Sprintf("repository %q (%s) path does not exist: %s", repository.RepoName, repository.RepositoryID, missing.Path)
+	if missing.Path == "" && repository.WorkspaceRelativePath != "" {
+		message = fmt.Sprintf("workspace relative path %q is invalid or escapes the task root", repository.WorkspaceRelativePath)
+	}
+	return &prepareResultError{message: message, cause: err}
+}
+
+func localSecondaryRepository(executorType, workspacePath string, repositories []WorkspaceRepositorySpec, index int) bool {
+	return index > 0 && workspaceRepositoryLinksSupported(executorType) && repositories[index].WorkspaceRelativePath == "" &&
+		sameDirectory(workspacePath, repositories[0].RepositoryPath)
+}
+
+func validateLocalSecondaryCheckout(ctx context.Context, candidate string, repository WorkspaceRepositorySpec) error {
+	if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) && repository.RepositoryPath != "" {
+		return validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath)
+	} else if err != nil {
+		return localWorkspaceInspectionFailure("inspect workspace entry", err)
+	}
+	if err := validateLocalRepositoryWorkspace(ctx, candidate, repository.RepositoryPath); err != nil {
+		return err
+	}
+	if !sameDirectory(candidate, repository.RepositoryPath) {
+		return permanentLocalWorkspaceReuseRefusal("the workspace entry does not point to the selected checkout")
+	}
+	return nil
 }
 
 func validateAdoptedLaunchWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string) (bool, error) {

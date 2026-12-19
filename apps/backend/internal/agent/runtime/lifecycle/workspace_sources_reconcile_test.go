@@ -407,6 +407,9 @@ func TestReconcileWorkspaceRepositories_LinksPrimaryWhenRootIsTaskDirectory(t *t
 	if got, err := os.ReadFile(filepath.Join(root, "api", "live.txt")); err != nil || string(got) != "one" {
 		t.Fatalf("primary link = %q, %v; the primary must be linked into a Kandev task root", got, err)
 	}
+	if err := reconcileWorkspaceRepositories(root, []WorkspaceRepositorySpec{{RepoName: "api", RepositoryPath: primary}}, nil, testWorkspaceLinkOwner()); err != nil {
+		t.Fatalf("reuse primary link: %v", err)
+	}
 }
 
 func TestReconcileWorkspaceRepositoriesAtLayoutUsesNestedDurablePath(t *testing.T) {
@@ -428,6 +431,30 @@ func TestReconcileWorkspaceRepositoriesAtLayoutUsesNestedDurablePath(t *testing.
 	}
 	if got, err := os.ReadFile(filepath.Join(workspace, "kandev", "backend", "live.txt")); err != nil || string(got) != "one" {
 		t.Fatalf("nested repository link = %q, %v; want the durable task-root destination", got, err)
+	}
+}
+
+func TestReconcileWorkspaceRepositoriesRequiresOwnershipToRepoint(t *testing.T) {
+	root, original, replacement := canonicalTempDir(t), t.TempDir(), t.TempDir()
+	owner := testWorkspaceLinkOwner()
+	link, err := worktree.CreateOwnedDirectoryLink(root, "api", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repositories := []WorkspaceRepositorySpec{{RepoName: "api", RepositoryPath: replacement}}
+	reconcile := func() error {
+		return reconcileWorkspaceRepositoriesAtLayout(root, workspaceLayoutTaskRoot, repositories, nil, owner)
+	}
+	if err := reconcile(); err == nil || !sameDirectory(link, original) {
+		t.Fatal("task layout alone must not authorize repointing an existing link")
+	}
+	if err := storageworkspaces.WriteOwnershipMarker(root, storageworkspaces.OwnershipMarker{
+		TaskID: owner.TaskID, TaskDirName: owner.TaskDirName, LayoutVersion: storageworkspaces.LayoutVersionScratch,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcile(); err != nil || !sameDirectory(link, replacement) {
+		t.Fatalf("managed task link was not restored: %v", err)
 	}
 }
 

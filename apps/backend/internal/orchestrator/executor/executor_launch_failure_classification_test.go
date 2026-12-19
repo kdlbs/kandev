@@ -5,10 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/agent/registry"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -110,6 +115,27 @@ func TestPermanentWorktreeReuseRefusalRemovesRetryAction(t *testing.T) {
 	if !errors.Is(refusal, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(refusal, models.ErrWorkspaceReusePermanent) {
 		t.Fatalf("refusal = %v, want both reuse identities", refusal)
 	}
+}
+
+func TestLocalRepositoryFileLaunchRefusesRetry(t *testing.T) {
+	exec := newTestExecutor(t, &mockAgentManager{}, newMockRepository())
+	agents := registry.NewRegistry(exec.logger)
+	agents.LoadDefaults()
+	backends := lifecycle.NewExecutorRegistry(exec.logger)
+	backends.Register(lifecycle.NewStandaloneExecutor(nil, "", 0, exec.logger))
+	manager := lifecycle.NewManager(agents, nil, backends, nil, nil, nil, lifecycle.ExecutorFallbackWarn, t.TempDir(), exec.logger)
+	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+	file := filepath.Join(t.TempDir(), "checkout")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	_, err := manager.Launch(context.Background(), &lifecycle.LaunchRequest{
+		TaskID: "task-1", AgentProfileID: "claude-acp", ExecutorType: string(models.ExecutorTypeLocal),
+		RepositoryID: "repo-1", RepoName: "checkout", RepositoryPath: file, WorkspaceLayout: "repository",
+	})
+	require.ErrorIs(t, err, worktree.ErrReuseWorktreeUnavailable)
+	require.True(t, classifyLaunchFailure(err).noRetry, "unexpected retry for %v", err)
+	require.Empty(t, exec.buildLastAgentError(context.Background(), "task-1", "task-repo-1", err).RecoveryActions)
+	require.ErrorIs(t, err, models.ErrWorkspaceReusePermanent)
+	require.ErrorIs(t, err, models.ErrWorkspaceReuseUnsafe)
 }
 
 func TestPrepareSessionBlocksWorktreeRecoveryBeforePersistingSession(t *testing.T) {
