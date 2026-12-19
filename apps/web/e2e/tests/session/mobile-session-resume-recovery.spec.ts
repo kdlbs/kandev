@@ -82,15 +82,14 @@ test.describe("mobile: delayed resume cancellation", () => {
 
       const fixture = await seedDelayedResumeFixture(testPage, apiClient, seedData, backend, {
         title: "Mobile session cancel and retry recovery",
-        resumeDelay: "30s",
       });
 
       try {
         await expect(fixture.session.cancelAgentButton()).toBeVisible({ timeout: 15_000 });
         await expect(
-          fixture.session.activeChat().getByText(/delaying resume for session .* by 30s/),
+          fixture.session.activeChat().getByText(/delaying resume for session /),
         ).toBeVisible({ timeout: 15_000 });
-        // The current process has the delay. Let the next resume use the normal profile.
+        // The running agent already has the delay. The retry needs a normal startup.
         await apiClient.updateAgentProfile(fixture.delayedProfileId, { env_vars: [] });
         await fixture.session.cancelAgentButton().tap();
         await waitForSessionState(apiClient, {

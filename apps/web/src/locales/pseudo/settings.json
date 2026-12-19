@@ -815,6 +815,8 @@
   "integrationShortcuts": "Ĩńţēĝŕàţĩōńś",
   "shortcutOpenIntegration": "Ōƥēń {{integration}}",
   "shortcutBottomTerminal": "Ţōĝĝĺē Ɓōţţōḿ Ţēŕḿĩńàĺ",
+  "shortcutPaletteTaskActions": "Ţàśķ àćţĩōńś ĩń ţĥē ćōḿḿàńď ƥàĺēţţē",
+  "shortcutPaletteInvalid": "Ũśē Ćţŕĺ, Ćōḿḿàńď ōŕ Àĺţ ŵĩţĥ à ķēŷ ţĥàţ ďōēś ńōţ ćōńţŕōĺ ţĥē ḿēńũ.",
   "shortcutCommandPanel": "Ćōḿḿàńď Ƥàńēĺ",
   "shortcutCommandPanelAlt": "Ćōḿḿàńď Ƥàńēĺ (Àĺţ)",
   "shortcutFileSearch": "Ƒĩĺē Śēàŕćĥ",

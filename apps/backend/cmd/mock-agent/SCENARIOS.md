@@ -33,6 +33,8 @@ and session IDs and request types. Prompt blocks record lengths and digests, not
 Set `E2E_MOCK_AGENT_FAIL_INITIALIZE=true` to fail before a native session exists; remove it before recovery.
 Set `E2E_MOCK_AGENT_INITIALIZE_DELAY` to a positive Go duration to hold a new ACP handshake in
 progress for deterministic startup UI checks. The delay is context-cancellable.
+For a browser-controlled handshake, set `E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE` to a new file path.
+The mock waits for the test to create the file or for the request to be cancelled. This takes precedence over the delay.
 
 The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed
