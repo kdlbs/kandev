@@ -169,7 +169,7 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
 		if index == 0 {
-			target.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
+			target.assertSSOExpansion(t, controls[1], h.control.Revision, ssoOrder02Tables, nil)
 			target.assertSchemaVersion(t, h.candidate.Revision)
 		} else {
 			h.assertSSOUpgradeMatches(t, baseline, controls[2], target, baselineProbes, runtime, cell, nil)
