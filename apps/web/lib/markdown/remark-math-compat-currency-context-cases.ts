@@ -4,6 +4,8 @@ const qaArchiveDestination = "qa/2025,archive]$";
 const qaArchiveLink = `[pricing](${qaArchiveDestination})`;
 const srcUiDestination = "25,src/ui]$";
 const srcUiLink = `[pricing](${srcUiDestination})`;
+const shortReportDestination = "qa/12,report]$";
+const shortReportLink = `[pricing](${shortReportDestination})`;
 
 export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
@@ -280,5 +282,66 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [`[pricing](${srcUiDestination} "Rate sheet")`],
     linkUrls: [srcUiDestination],
+  },
+  {
+    name: "a three-letter numerator over a two-letter denominator in the right endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](0,abc/de]$).",
+    formulas: ["$2 [f](0,abc/de]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a three-letter numerator over a two-letter denominator in the left endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](abc/de,1]$).",
+    formulas: ["$2 [f](abc/de,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a report link with a two-digit ID after rejected price delimiters",
+    source: `Compare $100 and $200 ${shortReportLink}.`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [shortReportLink],
+    linkUrls: [shortReportDestination],
+  },
+  {
+    name: "a report link with a two-digit ID followed by a separate formula",
+    source: `Compare $100 and $200 ${shortReportLink}. Later $x^2$.`,
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [shortReportLink],
+    linkUrls: [shortReportDestination],
+  },
+  {
+    name: "a report link with a four-digit ID control",
+    source: "Compare $100 and $200 [pricing](qa/2025,report]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa/2025,report]$)"],
+    linkUrls: ["qa/2025,report]$"],
+  },
+  {
+    name: "a report link with a two-digit ID and explicit relative path control",
+    source: "Compare $100 and $200 [pricing](./qa/12,report]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: ["[pricing](./qa/12,report]$)"],
+    linkUrls: ["./qa/12,report]$"],
+  },
+  {
+    name: "a report link with a two-digit ID and title control",
+    source: `Compare $100 and $200 [pricing](${shortReportDestination} "Rate sheet").`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [`[pricing](${shortReportDestination} "Rate sheet")`],
+    linkUrls: [shortReportDestination],
   },
 ];

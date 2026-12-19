@@ -69,6 +69,7 @@ type MathTokenizerEffects = {
 type NumericBracketPrefix = {
   active: boolean;
   hasIntegerDigit: boolean;
+  integerDigitCount: number;
   hasDecimalPoint: boolean;
   hasFractionDigit: boolean;
   trailingWhitespace: boolean;
@@ -150,7 +151,11 @@ function advanceNumericBracketPrefix(
   if (isAsciiDigit(code) && !prefix.trailingWhitespace) {
     return prefix.hasDecimalPoint
       ? { ...prefix, hasFractionDigit: true }
-      : { ...prefix, hasIntegerDigit: true };
+      : {
+          ...prefix,
+          hasIntegerDigit: true,
+          integerDigitCount: prefix.integerDigitCount + 1,
+        };
   }
 
   const character = tokenizerCodeCharacter(code);
@@ -454,6 +459,7 @@ function continueGuardedMath(
       retry.context,
       retry.proseParenthesisDepth,
       retry.mathTextConstruct,
+      retry.numericBracketPrefix.integerDigitCount === 1,
       (endOffset, destinationEndOffset, _hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
         markdownLinkDestinationEndOffset = destinationEndOffset;
@@ -595,6 +601,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       numericBracketPrefix: {
         active: true,
         hasIntegerDigit: false,
+        integerDigitCount: 0,
         hasDecimalPoint: false,
         hasFractionDigit: false,
         trailingWhitespace: false,

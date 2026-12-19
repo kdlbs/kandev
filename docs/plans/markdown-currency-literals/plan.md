@@ -760,3 +760,33 @@ checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with fresh
 captures inspected. No acceptance criterion is replaced. Review approval for
 identity `18b19c21a3d42083e130c4c7bf8bd4eea67eba185044a01a9cb8c148655916fe` is stale;
 the corrected candidate requires renewed approval.
+
+## Seventeenth PR delivery review correction
+
+The independent review of PR #6010 head
+`f55251acca7fa3bfb46ae1378c3c8a3acc83c51a` found two regressions from
+path-length classification. A three-letter numerator over a two-letter
+denominator (`0,abc/de]`) and the same quotient in the left endpoint
+(`abc/de,1]`) became false links, while the relative report link
+`qa/12,report]$` with a two-digit ID became math. The slash path-length
+predicate is removed. Candidate ownership now uses opening context from the
+tokenizer's numeric prefix: a retried candidate opened by a single-digit
+prefix (`$2`) is explicit math and keeps a valid TeX interval factor through
+the closing dollar independent of endpoint symbol count, numeric width, or
+interval side; a retried candidate opened by a multi-digit rejected price
+prefix (`$200`, `$300`) yields to a complete Markdown link resource so short-ID
+report links stay anchors. Title resources, native prose-link context, and
+leading, dotted, and year-like path controls retain their priorities. The
+single depth-tracking TeX-group scan and linear removal pass remain in the
+published helper.
+
+Parser, ReactMarkdown, and task-mention regressions cover both new formulas,
+the short-ID report link with and without a later formula, four-digit,
+relative-prefix, and title controls, and all prior cases. Attempt 38 passes 352
+focused tests; all 266 historical and new reviewer renderer probe inputs pass
+locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`ab8acf9c616c2b8aef593820ed2ed0b30f4fe019f4213c9445b19bbaf7e2b171` is stale;
+the corrected candidate requires renewed approval.

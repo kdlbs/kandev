@@ -297,19 +297,6 @@ function hasPathWordText(value: string): boolean {
   );
 }
 
-function hasPathSlashSegment(value: string): boolean {
-  if (hasTeXCommand(value)) return false;
-  const withoutGroups = stripTeXGroups(value);
-  if (
-    /(?:[A-Za-z]{3,}\/[A-Za-z]{2,}|[A-Za-z]{2,}\/[A-Za-z]{3,})/u.test(withoutGroups) ||
-    /\p{L}{2,}\/\d{4,}/u.test(withoutGroups)
-  ) {
-    return true;
-  }
-  const nonAsciiCount = withoutGroups.match(/[^\x00-\x7f]/gu)?.length ?? 0;
-  return nonAsciiCount >= 2 && /\p{L}{2,}\/\p{L}{2,}/u.test(withoutGroups);
-}
-
 function hasDottedWordSegment(endpoint: string): boolean {
   if (hasTeXCommand(endpoint)) return false;
   return /\p{L}\.[\p{L}\p{N}]|[\p{L}\p{N}]\.\p{L}/u.test(stripTeXGroups(endpoint));
@@ -369,8 +356,6 @@ function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    hasPathSlashSegment(left) ||
-    hasPathSlashSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right)))
   );
 }
@@ -379,8 +364,9 @@ function isTeXFactorDestination(
   source: string,
   hasTitle: boolean,
   hasOuterProseClose: boolean,
+  explicitMathOpener: boolean,
 ): boolean {
-  if (hasTitle || hasOuterProseClose) return false;
+  if (hasTitle || hasOuterProseClose || !explicitMathOpener) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
@@ -393,10 +379,23 @@ function isTeXFactorDestination(
   return isTeXFactorEndpoint(left) && isTeXFactorEndpoint(right);
 }
 
+function isTeXFactorResource(
+  source: string | undefined,
+  hasTitle: boolean,
+  hasOuterProseClose: boolean,
+  explicitMathOpener: boolean,
+): boolean {
+  return (
+    source !== undefined &&
+    isTeXFactorDestination(source, hasTitle, hasOuterProseClose, explicitMathOpener)
+  );
+}
+
 export function numericBracketLinkProbe(
   context: MathTokenizerContext,
   proseDepth: number,
   mathTextConstruct: MarkdownTextConstruct | undefined,
+  explicitMathOpener: boolean,
   setLinkEnd: (
     endOffset: number,
     destinationEndOffset: number | undefined,
@@ -424,13 +423,13 @@ export function numericBracketLinkProbe(
         const destinationEndOffset = destination?.end.offset;
         const destinationSource = destination ? this.sliceSerialize(destination) : undefined;
         const finish = (nextCode: TokenizerCode, hasOuterProseClose: boolean) => {
-          setLinkEnd(
-            endOffset,
-            destinationEndOffset,
+          const destinationIsTeXFactor = isTeXFactorResource(
+            destinationSource,
+            hasTitle,
             hasOuterProseClose,
-            destinationSource !== undefined &&
-              isTeXFactorDestination(destinationSource, hasTitle, hasOuterProseClose),
+            explicitMathOpener,
           );
+          setLinkEnd(endOffset, destinationEndOffset, hasOuterProseClose, destinationIsTeXFactor);
           return ok(nextCode);
         };
         if (proseDepth <= 0 || code === null) return finish(code, false);
