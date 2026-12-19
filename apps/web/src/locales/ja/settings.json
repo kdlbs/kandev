@@ -1,4 +1,10 @@
 {
+  "repositoryOrder": "リポジトリの順序",
+  "repositoryOrderDescription": "タスクにリポジトリを追加するときの一覧と検索結果の表示順を設定します。",
+  "repositoryOrderRecent": "最近使用した順",
+  "repositoryOrderFrequent": "使用頻度順",
+  "repositoryOrderAlphabetical": "アルファベット順",
+  "discoveryAliasesRepositoryOrder": "リポジトリの並べ替え, 最近, 使用頻度, アルファベット順",
   "notificationFormatterLabel": "通知の内容",
   "notificationFormatterDefault": "元の通知内容を使用",
   "notificationFormatterUnavailable": "フォーマッターを利用できません。元の内容で通知を送信します。",

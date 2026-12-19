@@ -1,7 +1,8 @@
 "use client";
 
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useTaskRepositoryOrder } from "./task-repository-order-context";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconFolderPlus, IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
@@ -94,12 +95,13 @@ export type RepositoryPickerProps = {
  * Source picker shared by desktop popovers and the phone repository drawer.
  * Task creation combines eligible sources. Standalone pickers retain scoped tabs.
  */
-function useLocalChoices(
+function useRepositoryChoices(
   {
     accessible,
     repositories,
     discoveredRepositories,
     selectedLocalRows,
+    onRefresh: refreshSources,
     workspaceId,
     remoteOriginMode,
   }: RepositoryPickerProps,
@@ -107,6 +109,17 @@ function useLocalChoices(
   activeSource: RepositorySource,
   providerIds: RemoteRepositoryProvider[],
 ) {
+  const { order, refresh, sortMenu } = useTaskRepositoryOrder();
+  const onRefresh = () => {
+    refresh();
+    refreshSources();
+  };
+  const { search } = accessible;
+
+  useEffect(() => {
+    search(query);
+  }, [query, search]);
+
   const store = useOptionalAppStoreApi();
   const recentUse = useOptionalAppStore(
     (state) => state.repositoryRecentUse,
@@ -118,6 +131,7 @@ function useLocalChoices(
   const rankedChoices = useMemo(
     () =>
       rankRepositoryPickerChoices({
+        order,
         repositories,
         discoveredRepositories,
         remoteRepositories: accessible.repos,
@@ -134,6 +148,7 @@ function useLocalChoices(
       activeSource,
       discoveredRepositories,
       providerIds,
+      order,
       query,
       recentUse.records,
       repositories,
@@ -162,7 +177,28 @@ function useLocalChoices(
     cloneSourceCandidates,
     Boolean(remoteOriginMode && (!activeSource || activeSource === "local")),
   );
-  return { localChoices, remoteChoices, rankedChoices, cloneSources };
+  return { localChoices, remoteChoices, rankedChoices, cloneSources, sortMenu, onRefresh };
+}
+
+function usePickerResultFocus(
+  inputRef: React.RefObject<HTMLInputElement | null>,
+  resultsRef: React.RefObject<HTMLDivElement | null>,
+) {
+  const focused = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const row = focused.current;
+    if (row && document.activeElement === document.body) {
+      (row.isConnected ? row : inputRef.current)?.focus();
+    }
+  });
+  return {
+    onFocus(event: React.FocusEvent<HTMLDivElement>) {
+      focused.current = resultsRef.current?.contains(event.target) ? event.target : null;
+    },
+    onBlur(event: React.FocusEvent<HTMLDivElement>) {
+      if (event.relatedTarget) focused.current = null;
+    },
+  };
 }
 
 export function RepositoryPicker(props: RepositoryPickerProps) {
@@ -174,7 +210,6 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
     onSelectLocal,
     onSelectRemote,
     onPasteRemote,
-    onRefresh,
     refreshing = false,
     onCreateRepository,
   } = props;
@@ -182,6 +217,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const { onFocus, onBlur } = usePickerResultFocus(inputRef, resultsRef);
   const providerIds = useReadyProviderIds(accessible);
   const { activeSource, unavailableProvider, selectSource } = useRepositoryPickerSource(
     providerIds,
@@ -189,18 +225,8 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
     combinedSources,
   );
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
-  const { search } = accessible;
-
-  useEffect(() => {
-    search(query);
-  }, [query, search]);
-
-  const { localChoices, remoteChoices, rankedChoices, cloneSources } = useLocalChoices(
-    props,
-    query,
-    activeSource,
-    providerIds,
-  );
+  const { localChoices, remoteChoices, rankedChoices, cloneSources, sortMenu, onRefresh } =
+    useRepositoryChoices(props, query, activeSource, providerIds);
   const activeError =
     activeSource === "local"
       ? undefined
@@ -215,6 +241,8 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
     <div
       className={repositoryPickerClassName(props.fillHeight)}
       data-testid="task-repository-picker"
+      onFocus={onFocus}
+      onBlur={onBlur}
       onKeyDown={movePickerFocus}
     >
       {unavailableProvider ? <RepositorySourceUnavailableNotice onRefresh={onRefresh} /> : null}
@@ -226,6 +254,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         />
       )}
       <RepositoryPickerSearch
+        sortMenu={sortMenu}
         sourceFilter={sourceFilter}
         activeSource={activeSource}
         query={query}
@@ -283,7 +312,22 @@ function CreateRepositoryAction({ onClick }: { onClick: () => void }) {
   );
 }
 
+type RepositoryPickerSearchProps = {
+  activeSource: RepositorySource;
+  sortMenu: React.ReactNode;
+  sourceFilter?: React.ReactNode;
+  query: string;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  matchesURL: (url: string) => boolean;
+  isRefreshing: boolean;
+  onQueryChange: (value: string) => void;
+  onCommitURL: () => boolean;
+  onRefresh: () => void;
+  onCreateRepository?: () => void;
+};
+
 function RepositoryPickerSearch({
+  sortMenu,
   sourceFilter,
   activeSource,
   query,
@@ -294,18 +338,7 @@ function RepositoryPickerSearch({
   onCommitURL,
   onRefresh,
   onCreateRepository,
-}: {
-  activeSource: RepositorySource;
-  sourceFilter?: React.ReactNode;
-  query: string;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  matchesURL: (url: string) => boolean;
-  isRefreshing: boolean;
-  onQueryChange: (value: string) => void;
-  onCommitURL: () => boolean;
-  onRefresh: () => void;
-  onCreateRepository?: () => void;
-}) {
+}: RepositoryPickerSearchProps) {
   const { t } = useTranslation();
   const supportsURL = isSupportedRemoteURL(query.trim(), matchesURL);
   return (
@@ -342,6 +375,7 @@ function RepositoryPickerSearch({
           )}
         />
         {sourceFilter}
+        {sortMenu}
         <Button
           type="button"
           variant="ghost"

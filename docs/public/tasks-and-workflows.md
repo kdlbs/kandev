@@ -391,6 +391,12 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
    - **Folders** lets you browse or enter a host folder path. The agent uses the existing folder without Git branch controls.
    - **Sets** lets you search saved sets by name and append missing members while keeping current selections and branches.
 
+   By default, **Most recently used** puts the repositories you last added to saved tasks first. To change the default order for lists and search results, go to **Settings → Preferences → Task Behavior → Tasks → Repository order**. Choose **Most used** to rank by the number of your saved tasks in this workspace, or **Alphabetical** to sort by name. Each task counts once per repository, even if you add several branches.
+
+   When you search across sources, exact name matches appear before partial names and path matches. Your order applies within each group.
+
+   To change the order temporarily, select **Repository order** next to **Refresh**. A check marks the current order. **Default** marks your saved choice. The temporary order stays active while you search, filter, or refresh. Close the picker to restore your default.
+
    To add a supported URL, paste it into the picker and press Enter. Public GitHub repository branches, pull requests, and issues, plus public `gitlab.com` branches, are available without credentials. Private access and authenticated provider actions require a working connection.
 
    On a phone, the contents button opens a sheet with the same source choices. Use **Back** to return to the list and **Done** to close the sheet. Leave the selection empty to start in a scratch workspace. Files persist across sessions for that task.
@@ -715,6 +721,8 @@ exactly as when you add the rows by hand.
 <summary>Adding sources details</summary>
 
 For an idle, non-archived task with a prepared workspace, open the **Files** panel and choose **+ > Add repositories or folders**. This works for repository-backed tasks, Local folder tasks, and scratch tasks when the executor supports the selected source kind. Use **Add repository** to choose a workspace repository, an existing local Git checkout, or a provider-backed/pasted remote URL. The workspace option shares task creation's saved/discovered selector, refresh, and create-repository actions. Use **Add folder** for an arbitrary local folder on **Worktree** or **Local/Local PC**. Add one or more rows in a single submission. Repository rows choose a base branch once; the flow does not ask for a second checkout branch. Local/Local PC uses the user-owned repository's current checkout and never switches it. The whole mixed batch succeeds or fails together.
+
+The list and search results use the same **Repository order** as New Task. Adding a repository to one of your tasks updates your history when you save.
 
 The task must be idle: Kandev disables the action while a turn or tool call is active, and rejects a race without changing the task. Desktop opens a dialog; phones open the same flow in a full-height drawer. On success, repositories appear in Files and repository-aware Changes, branch, editor, and pull-request surfaces; folders are Files-only.
 

@@ -1,4 +1,10 @@
 {
+  "repositoryOrder": "Ordem dos repositórios",
+  "repositoryOrderDescription": "Ordene as listas de repositórios e os resultados da pesquisa ao adicionar repositórios a tarefas.",
+  "repositoryOrderRecent": "Usados mais recentemente",
+  "repositoryOrderFrequent": "Mais usados",
+  "repositoryOrderAlphabetical": "Ordem alfabética",
+  "discoveryAliasesRepositoryOrder": "ordenar repositórios, recentes, frequentes, alfabética",
   "notificationFormatterLabel": "Conteúdo das notificações",
   "notificationFormatterDefault": "Usar o conteúdo original da notificação",
   "notificationFormatterUnavailable": "O formatador está indisponível. As notificações usam o conteúdo original.",

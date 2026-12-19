@@ -225,6 +225,7 @@ type UserSettings struct {
 	QuickChatTabOrderByWorkspace      map[string][]string               `json:"quick_chat_tab_order_by_workspace"`
 	KanbanHiddenStepIDs               map[string][]string               `json:"kanban_hidden_step_ids"`
 	WorkflowIDsWithAutoHideEmptySteps []string                          `json:"workflow_ids_with_auto_hide_empty_steps"`
+	RepositoryPickerSort              string                            `json:"repository_picker_sort"`
 	KanbanSort                        string                            `json:"kanban_sort"`
 	KanbanPriorityFilterTokens        []string                          `json:"kanban_priority_filter_tokens"`
 	Revision                          int64                             `json:"revision"`
@@ -430,4 +431,15 @@ type RepositoryRecentUse struct {
 	RepositoryIDs []string  `json:"repository_ids"`
 	Revision      int64     `json:"revision"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+const RepositoryPickerSortDefault = "recent"
+
+func NormalizeRepositoryPickerSort(value string) string {
+	switch value {
+	case "frequent", "alphabetical":
+		return value
+	default:
+		return RepositoryPickerSortDefault
+	}
 }

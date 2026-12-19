@@ -96,6 +96,7 @@ export type PickerSearchRowProps = {
   invalid: boolean;
   testId: string;
   legacyTestId?: string;
+  searchAction?: React.ReactNode;
   refresh?: PickerRefreshControl;
 };
 
@@ -109,6 +110,7 @@ export function PickerSearchRow({
   invalid,
   testId,
   legacyTestId,
+  searchAction,
   refresh,
 }: PickerSearchRowProps) {
   return (
@@ -132,6 +134,7 @@ export function PickerSearchRow({
           invalid && "border-destructive focus:border-destructive",
         )}
       />
+      {searchAction}
       {refresh ? <PickerRefreshButton {...refresh} /> : null}
     </div>
   );
