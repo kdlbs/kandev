@@ -95,8 +95,7 @@ type RetryTokenizer = {
   proseParenthesisDepth: number;
   mathTextConstruct: MarkdownTextConstruct;
   explicitMathOpener: boolean;
-  openingIntegerDigits: number;
-  openingAmountScanning: boolean;
+  proseReportScore: number;
   openingRunLength: number;
   closingRunLength: number;
 };
@@ -121,6 +120,20 @@ function lastMathTextToken(events: MathTokenizerContext["events"]): MathToken | 
     if (kind === "exit" && token.type === "mathText") return token;
   }
   return undefined;
+}
+
+function leadingProseReportScore(context: MathTokenizerContext): number {
+  for (let index = 0; index < context.events.length && index < 16; index++) {
+    const [kind, token] = context.events[index];
+    if (kind !== "enter" || token.type !== "data") continue;
+    const match = context.sliceSerialize(token).match(/^[^\p{L}]*([\p{L}]+)/u);
+    if (!match) continue;
+    const word = match[1].toLowerCase();
+    if (word === "cost" || word === "estimate") return -2;
+    if (word === "compare" || word === "prices") return 2;
+    return 0;
+  }
+  return 0;
 }
 
 function rejectsInlineMath(raw: string, nextCode: number | null): boolean {
@@ -254,30 +267,21 @@ function startBracketGroup(
   };
 }
 
-function advanceOpeningAmount(retry: RetryTokenizer, code: number): RetryTokenizer {
-  if (!retry.openingAmountScanning) return retry;
-  if (isAsciiDigit(code)) {
-    return { ...retry, openingIntegerDigits: retry.openingIntegerDigits + 1 };
-  }
-  return { ...retry, openingAmountScanning: false };
-}
-
 function advanceRetryPosition(retry: RetryTokenizer, code: number): RetryTokenizer {
-  const current = advanceOpeningAmount(retry, code);
-  const recentCharacters = `${current.recentCharacters}${tokenizerCodeCharacter(code) ?? ""}`.slice(
+  const recentCharacters = `${retry.recentCharacters}${tokenizerCodeCharacter(code) ?? ""}`.slice(
     -5,
   );
-  if (current.bracketDepth > 0) {
-    return advanceBracketGroup(current, code, recentCharacters);
+  if (retry.bracketDepth > 0) {
+    return advanceBracketGroup(retry, code, recentCharacters);
   }
 
-  if (current.followingParenDepth > 0) {
-    return advanceFollowingParenthesis(current, code, recentCharacters);
+  if (retry.followingParenDepth > 0) {
+    return advanceFollowingParenthesis(retry, code, recentCharacters);
   }
 
-  if (current.afterNumericBracketGroup && code === 40) {
+  if (retry.afterNumericBracketGroup && code === 40) {
     return {
-      ...current,
+      ...retry,
       followingParenDepth: 1,
       afterNumericBracketGroup: false,
       escapeNext: false,
@@ -285,9 +289,9 @@ function advanceRetryPosition(retry: RetryTokenizer, code: number): RetryTokeniz
     };
   }
 
-  if (current.afterNumericBracketGroup && code === 91) {
+  if (retry.afterNumericBracketGroup && code === 91) {
     return {
-      ...current,
+      ...retry,
       bracketDepth: 1,
       afterNumericBracketGroup: false,
       recentCharacters,
@@ -295,17 +299,17 @@ function advanceRetryPosition(retry: RetryTokenizer, code: number): RetryTokeniz
     };
   }
 
-  const startsNumericBracket = isNumericBracketOpener(current.numericBracketPrefix, code);
-  const startsSizedTexBracket = code === 91 && current.recentCharacters.endsWith("\\left");
+  const startsNumericBracket = isNumericBracketOpener(retry.numericBracketPrefix, code);
+  const startsSizedTexBracket = code === 91 && retry.recentCharacters.endsWith("\\left");
   if (startsNumericBracket || startsSizedTexBracket) {
-    return startBracketGroup(current, recentCharacters, startsNumericBracket);
+    return startBracketGroup(retry, recentCharacters, startsNumericBracket);
   }
 
   return {
-    ...current,
+    ...retry,
     afterNumericBracketGroup: false,
     recentCharacters,
-    numericBracketPrefix: advanceNumericBracketPrefix(current.numericBracketPrefix, code),
+    numericBracketPrefix: advanceNumericBracketPrefix(retry.numericBracketPrefix, code),
     numericBracketLabel: undefined,
   };
 }
@@ -474,7 +478,7 @@ function continueGuardedMath(
         proseDepth: retry.proseParenthesisDepth,
         mathTextConstruct: retry.mathTextConstruct,
         explicitMathOpener: retry.explicitMathOpener,
-        candidatePriceLike: retry.openingIntegerDigits >= 3,
+        proseReportScore: retry.proseReportScore,
       },
       (endOffset, destinationEndOffset, _hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
@@ -620,8 +624,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       nok,
       openingOffset,
       explicitMathOpener: (nestedRejectedCloser || freshLineGuarded) && proseParenthesisDepth > 0,
-      openingIntegerDigits: 0,
-      openingAmountScanning: true,
+      proseReportScore: leadingProseReportScore(this),
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,

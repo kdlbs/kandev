@@ -411,3 +411,60 @@ describe("resource filename independence and multiline rejected prices", () => {
     expect(paragraph?.querySelectorAll(".katex")).toHaveLength(0);
   });
 });
+
+describe("candidate amount width independence", () => {
+  it("keeps report links and symbolic formulas across amounts and decimals", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200, or $9 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or $9.99 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or $99 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or $99.99 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or $100 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or $30 [pricing](qa/7,plan]$).",
+          "Compare ($100 and $200, or $125 [pricing](qa/7,plan]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $99 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $99.5 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $100 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $100.5 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $125 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $1000 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $002 [f](ab/2,xyr]$).",
+          "Compare ($100 and\n$200. Report:\n$99 [pricing](qa/7,report]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(16);
+    for (const [index, href] of [
+      [0, unversionedReportHref],
+      [1, unversionedReportHref],
+      [2, unversionedReportHref],
+      [3, unversionedReportHref],
+      [4, unversionedReportHref],
+      [5, "qa/7,plan%5D$"],
+      [6, "qa/7,plan%5D$"],
+      [15, unversionedReportHref],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, annotation] of [
+      [7, "2 [f](ab/2,xyr]"],
+      [8, "99 [f](ab/2,xyr]"],
+      [9, "99.5 [f](ab/2,xyr]"],
+      [10, "100 [f](ab/2,xyr]"],
+      [11, "100.5 [f](ab/2,xyr]"],
+      [12, "125 [f](ab/2,xyr]"],
+      [13, "1000 [f](ab/2,xyr]"],
+      [14, "002 [f](ab/2,xyr]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+  });
+});

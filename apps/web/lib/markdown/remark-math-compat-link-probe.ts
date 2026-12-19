@@ -341,21 +341,59 @@ function hasReportPathShape(left: string, right: string): boolean {
   return hasReportPathEndpoints(left, right) || hasReportPathEndpoints(right, left);
 }
 
+type ReportContext = {
+  proseScore: number;
+  labelScore: number;
+};
+
+function reportDirectoryScore(slashEndpoint: string): number {
+  const directory = stripTeXGroups(slashEndpoint)
+    .split("/")
+    .find((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment));
+  if (!directory) return 0;
+  return /^qa\d*$/iu.test(directory) || /[^\x00-\x7f]/u.test(directory) ? 2 : -2;
+}
+
+function reportLabelScore(label: string): number {
+  const trimmed = label.trim();
+  if (trimmed.length === 0) return 0;
+  if (
+    /^(?:\*\*|__|\*|_|~~).+(?:\*\*|__|\*|_|~~)$/u.test(trimmed) ||
+    /\p{L}{2,}[-_]\p{L}{2,}/u.test(trimmed)
+  ) {
+    return 1;
+  }
+  const compact = trimmed.replace(/\s+/gu, "");
+  if (/^\d+$/u.test(compact)) return 1;
+  if (/^\p{L}$/u.test(trimmed)) return /[aeiou]/iu.test(trimmed) ? 1 : -1;
+  if (/^\p{L}{2}$/u.test(trimmed)) return 0;
+  if (
+    /^[0-9]*(?:\p{L}|\\[A-Za-z]+)(?:[+\-*/=^][0-9]*(?:\p{L}|\\[A-Za-z]+))+$/u.test(compact) ||
+    /\\[A-Za-z]|[_^{}]/u.test(trimmed)
+  ) {
+    return -1;
+  }
+  return /^\p{L}{3,}$/u.test(trimmed) ? 1 : 0;
+}
+
 function hasStandaloneReportEndpoint(
   slashEndpoint: string,
   otherEndpoint: string,
-  candidatePriceLike: boolean,
+  reportContext: ReportContext,
 ): boolean {
-  return candidatePriceLike && hasReportPathEndpoints(slashEndpoint, otherEndpoint);
+  if (!hasReportPathEndpoints(slashEndpoint, otherEndpoint)) return false;
+  return (
+    reportContext.proseScore + reportContext.labelScore + reportDirectoryScore(slashEndpoint) > 0
+  );
 }
 
-function hasClearPathShape(left: string, right: string, candidatePriceLike: boolean): boolean {
+function hasClearPathShape(left: string, right: string, reportContext: ReportContext): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasStandaloneReportEndpoint(left, right, candidatePriceLike) ||
-    hasStandaloneReportEndpoint(right, left, candidatePriceLike)
+    hasStandaloneReportEndpoint(left, right, reportContext) ||
+    hasStandaloneReportEndpoint(right, left, reportContext)
   );
 }
 
@@ -408,13 +446,13 @@ function isTeXFactorDestination(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
-  candidatePriceLike: boolean,
+  reportContext: ReportContext,
 ): boolean {
   if (hasTitle || hasLinkContext) return false;
   const endpoints = intervalEndpoints(source);
   if (!endpoints) return false;
   const { left, right } = endpoints;
-  if (hasClearPathShape(left, right, candidatePriceLike)) return false;
+  if (hasClearPathShape(left, right, reportContext)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
   if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
   return true;
@@ -425,11 +463,11 @@ function isTeXFactorResource(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
-  candidatePriceLike: boolean,
+  reportContext: ReportContext,
 ): boolean {
   return (
     source !== undefined &&
-    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener, candidatePriceLike)
+    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener, reportContext)
   );
 }
 
@@ -441,6 +479,7 @@ type NumericBracketLabelProbe = {
   codeTextConstruct: MarkdownTextConstruct;
   linkEnd: TokenizerState;
   nok: TokenizerState;
+  labelState: { value: string };
 };
 
 function scanNumericBracketLabel({
@@ -451,6 +490,7 @@ function scanNumericBracketLabel({
   codeTextConstruct,
   linkEnd,
   nok,
+  labelState,
 }: NumericBracketLabelProbe): TokenizerState | undefined {
   let bracketDepth = 1;
   let escapeNext = false;
@@ -460,6 +500,7 @@ function scanNumericBracketLabel({
     return state?.(code);
   };
   const consumeLabelCharacter = (code: number): void => {
+    if (code >= 0 && code <= 0xffff) labelState.value += String.fromCharCode(code);
     labelText ??= probeEffects.enter("data");
     probeEffects.consume(code);
   };
@@ -509,7 +550,7 @@ type NumericBracketProbeOptions = {
   proseDepth: number;
   mathTextConstruct: MarkdownTextConstruct | undefined;
   explicitMathOpener: boolean;
-  candidatePriceLike: boolean;
+  proseReportScore: number;
 };
 
 export function numericBracketLinkProbe(
@@ -518,7 +559,7 @@ export function numericBracketLinkProbe(
     proseDepth,
     mathTextConstruct,
     explicitMathOpener,
-    candidatePriceLike,
+    proseReportScore,
   }: NumericBracketProbeOptions,
   setLinkEnd: (
     endOffset: number,
@@ -533,6 +574,7 @@ export function numericBracketLinkProbe(
   if (!labelStart || !labelEnd || !codeText) return undefined;
   const labelEndConstruct = labelEnd;
   const codeTextConstruct = codeText;
+  const labelState = { value: "" };
 
   return {
     name: "numericBracketLinkProbe",
@@ -545,13 +587,17 @@ export function numericBracketLinkProbe(
         const destinationSource = destination ? this.sliceSerialize(destination) : undefined;
         const reportPathDestination =
           destinationSource !== undefined && hasReportPathDestination(destinationSource);
+        const reportContext: ReportContext = {
+          proseScore: proseReportScore,
+          labelScore: reportLabelScore(labelState.value),
+        };
         const finish = (nextCode: TokenizerCode, hasLinkContext: boolean) => {
           const destinationIsTeXFactor = isTeXFactorResource(
             destinationSource,
             hasTitle,
             hasLinkContext,
             explicitMathOpener,
-            candidatePriceLike,
+            reportContext,
           );
           setLinkEnd(endOffset, destinationEndOffset, hasLinkContext, destinationIsTeXFactor);
           return ok(nextCode);
@@ -578,6 +624,7 @@ export function numericBracketLinkProbe(
         codeTextConstruct,
         linkEnd,
         nok,
+        labelState,
       });
     },
   };
