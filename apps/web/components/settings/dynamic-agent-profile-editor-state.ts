@@ -23,6 +23,12 @@ import {
   dynamicDraftRevision,
   useDynamicAgentProfileEditorDraft,
 } from "@/components/settings/dynamic-agent-profile-editor-draft";
+import {
+  failedRouteAutoRetryFromProfile,
+  failedRouteAutoRetryMaxNumber,
+  isValidFailedRouteAutoRetryMax,
+  type DynamicFailedRouteAutoRetryDraft,
+} from "@/components/settings/dynamic-agent-profile-routing-settings";
 
 type DynamicAgentProfileEditorStateProps = {
   agent: Agent;
@@ -34,6 +40,8 @@ export type DynamicAgentProfileEditorState = {
   name: string;
   profileEnabled: boolean;
   midTurnFailoverEnabled: boolean;
+  failedRouteAutoRetry: DynamicFailedRouteAutoRetryDraft;
+  failedRouteAutoRetryMaxValid: boolean;
   tiersActivation: string;
   activateTiers: boolean;
   tiersEditable: boolean;
@@ -47,6 +55,7 @@ export type DynamicAgentProfileEditorState = {
   updateName: (name: string) => void;
   updateProfileEnabled: (enabled: boolean) => void;
   updateMidTurnFailoverEnabled: (enabled: boolean) => void;
+  updateFailedRouteAutoRetry: (patch: Partial<DynamicFailedRouteAutoRetryDraft>) => void;
   addCandidate: (executionProfileId: string) => void;
   moveCandidate: (index: number, direction: -1 | 1) => void;
   removeCandidate: (index: number) => void;
@@ -69,6 +78,7 @@ export function dynamicProfilePayload(
   candidates: DynamicAgentCandidate[],
   midTurnFailoverEnabled = false,
   activateTiers = false,
+  failedRouteAutoRetry?: DynamicFailedRouteAutoRetryDraft,
 ) {
   return {
     name: name.trim(),
@@ -76,6 +86,12 @@ export function dynamicProfilePayload(
     dynamic: {
       version,
       midturn_failover_enabled: midTurnFailoverEnabled,
+      ...(failedRouteAutoRetry
+        ? {
+            failed_route_auto_retry_enabled: failedRouteAutoRetry.enabled,
+            failed_route_auto_retry_max: failedRouteAutoRetryMaxNumber(failedRouteAutoRetry),
+          }
+        : {}),
       ...(activateTiers ? { activate_tiers: true } : {}),
       candidates: candidates.map((candidate, position) => ({
         position,
@@ -119,6 +135,29 @@ export function dynamicProfilePayload(
   };
 }
 
+function dynamicEditorInvalidReasonKey(
+  draft: ReturnType<typeof useDynamicAgentProfileEditorDraft>,
+  failedRouteAutoRetryMaxValid: boolean,
+): string | null {
+  if (!draft.name.trim()) return "agents:profileNameRequired";
+  if (draft.candidates.length === 0) return "agents:noDynamicCandidates";
+  if (draft.hasExternalConflict) return "agents:profileExternalChangeInvalidReason";
+  if (!failedRouteAutoRetryMaxValid) return "agents:dynamicFailedRouteAutoRetryMaxRange";
+  return null;
+}
+
+function hasDraftSaveInputs(
+  draft: ReturnType<typeof useDynamicAgentProfileEditorDraft>,
+  failedRouteAutoRetryMaxValid: boolean,
+): boolean {
+  return (
+    Boolean(draft.name.trim()) &&
+    draft.candidates.length > 0 &&
+    !draft.hasExternalConflict &&
+    failedRouteAutoRetryMaxValid
+  );
+}
+
 // eslint-disable-next-line max-lines-per-function -- coordinates persistence and the shared save surface.
 export function useDynamicAgentProfileEditorState({
   agent,
@@ -133,6 +172,9 @@ export function useDynamicAgentProfileEditorState({
   const storeApi = useAppStoreApi();
   const syncAgentsToStore = useSyncAgentsToStore();
   const draft = useDynamicAgentProfileEditorDraft({ profile, onDraftChange });
+  const failedRouteAutoRetryMaxValid = isValidFailedRouteAutoRetryMax(
+    draft.failedRouteAutoRetry.max,
+  );
   const [saving, setSaving] = useState(false);
   const standalone = onDraftChange === undefined;
 
@@ -171,7 +213,8 @@ export function useDynamicAgentProfileEditorState({
       !draft.name.trim() ||
       draft.candidates.length === 0 ||
       !profile.dynamic ||
-      draft.hasExternalConflict
+      draft.hasExternalConflict ||
+      !failedRouteAutoRetryMaxValid
     ) {
       return;
     }
@@ -186,6 +229,8 @@ export function useDynamicAgentProfileEditorState({
           version: draft.dynamicVersion,
           candidates: draft.candidates,
           midTurnFailoverEnabled: draft.midTurnFailoverEnabled,
+          failedRouteAutoRetryEnabled: draft.failedRouteAutoRetry.enabled,
+          failedRouteAutoRetryMax: failedRouteAutoRetryMaxNumber(draft.failedRouteAutoRetry),
           tiersActivation: draft.tiersActivation,
         },
       };
@@ -196,6 +241,7 @@ export function useDynamicAgentProfileEditorState({
         draft.candidates,
         draft.midTurnFailoverEnabled,
         draft.activateTiers,
+        draft.failedRouteAutoRetry,
       );
       if (onDraftChange) {
         onDraftChange(draftPayload);
@@ -239,6 +285,7 @@ export function useDynamicAgentProfileEditorState({
     draft.midTurnFailoverEnabled,
     draft.tiersActivation,
     draft.activateTiers,
+    draft.failedRouteAutoRetry,
   );
   const savedRevision = dynamicDraftRevision(
     draft.savedProfile.name,
@@ -246,17 +293,18 @@ export function useDynamicAgentProfileEditorState({
     draft.savedProfile.enabled !== false,
     draft.savedProfile.dynamic?.midTurnFailoverEnabled === true,
     draft.savedProfile.dynamic?.tiersActivation ?? "active",
+    false,
+    failedRouteAutoRetryFromProfile(draft.savedProfile),
   );
   const policiesValid = draft.candidates.every(
     (candidate) =>
       isDynamicErrorPolicyValid(candidate.policies.transient) &&
       isDynamicErrorPolicyValid(candidate.policies.hard),
   );
-  let invalidReason = t("agents:dynamicPolicyValidation");
-  if (!draft.name.trim()) invalidReason = t("agents:profileNameRequired");
-  else if (draft.candidates.length === 0) invalidReason = t("agents:noDynamicCandidates");
-  else if (draft.hasExternalConflict)
-    invalidReason = t("agents:profileExternalChangeInvalidReason");
+  const invalidReasonKey = dynamicEditorInvalidReasonKey(draft, failedRouteAutoRetryMaxValid);
+  const invalidReason = invalidReasonKey
+    ? t(invalidReasonKey)
+    : t("agents:dynamicPolicyValidation");
   useSettingsSaveContributor({
     id: `dynamic-profile:${profile.id}`,
     revision: draftRevision,
@@ -264,10 +312,8 @@ export function useDynamicAgentProfileEditorState({
     canSave:
       routingEnabled &&
       !saving &&
-      !draft.hasExternalConflict &&
-      Boolean(draft.name.trim()) &&
-      draft.candidates.length > 0 &&
-      policiesValid,
+      policiesValid &&
+      hasDraftSaveInputs(draft, failedRouteAutoRetryMaxValid),
     invalidReason,
     save,
     discard: () => {
@@ -280,6 +326,8 @@ export function useDynamicAgentProfileEditorState({
     name: draft.name,
     profileEnabled: draft.profileEnabled,
     midTurnFailoverEnabled: draft.midTurnFailoverEnabled,
+    failedRouteAutoRetry: draft.failedRouteAutoRetry,
+    failedRouteAutoRetryMaxValid,
     tiersActivation: draft.tiersActivation,
     activateTiers: draft.activateTiers,
     tiersEditable: draft.tiersEditable,
@@ -293,6 +341,7 @@ export function useDynamicAgentProfileEditorState({
     updateName: draft.updateName,
     updateProfileEnabled: draft.updateProfileEnabled,
     updateMidTurnFailoverEnabled: draft.updateMidTurnFailoverEnabled,
+    updateFailedRouteAutoRetry: draft.updateFailedRouteAutoRetry,
     addCandidate: draft.addCandidate,
     moveCandidate: draft.moveCandidate,
     removeCandidate: draft.removeCandidate,

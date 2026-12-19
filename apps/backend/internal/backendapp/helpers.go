@@ -2357,6 +2357,11 @@ func registerSecondaryRoutes(
 			// validated external identity on its webhook response and the host
 			// mints + sets the session cookie (the plugin never sees the token).
 			p.services.Plugins.SetAuthLoginBridge(pluginSSOBridge{auth: p.authSvc})
+			p.services.Plugins.SetSSOControlGuard(p.authSvc.SSOControlAuthority)
+			p.authSvc.SetSSOV2Adapter(pluginSSOV2Adapter{plugins: p.services.Plugins})
+			p.services.Plugins.SetSSOV2BindingCheck(func(ctx context.Context, binding plugins.SSOV2Binding) bool {
+				return p.authSvc.SSOV2BindingCurrent(ctx, authBindingFromPlugin(binding))
+			})
 		}
 		conversationReaders := make([]plugins.ConversationReader, 0, 1)
 		if p.services.Task != nil {
@@ -2395,6 +2400,10 @@ func registerSecondaryRoutes(
 	registerSystemRoutes(p)
 	registerRetentionRoutes(p)
 	if p.runtimeFlagsSvc != nil {
+		if p.authSvc != nil {
+			p.runtimeFlagsSvc.SetSSOControlGuard(p.authSvc.SSOControlAuthority)
+			p.runtimeFlagsSvc.SetSSOControlTxGuard(p.authSvc.SSOControlAuthorityInTransaction)
+		}
 		runtimeflags.RegisterRoutes(p.router, p.runtimeFlagsSvc)
 	}
 
@@ -2648,7 +2657,7 @@ func registerRetentionRoutes(p routeParams) {
 		return
 	}
 	read := p.router.Group("/api/v1/system")
-	admin := read.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
+	admin := read.Group("", authn.RequireAdmin())
 	retention.RegisterRoutes(read, admin, p.services.Retention.Handler)
 }
 
