@@ -163,3 +163,43 @@ describe("currency unlabeled formula and labeled price list boundaries", () => {
     expect(paragraphs[3].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency completed report path and unfinished prose boundaries", () => {
+  it("keeps zero/one relative paths and unfinished-prose report links intact", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare $100 and $200 [pricing](0,docs/ui]$).",
+          "Compare $100 and $200 [pricing](1,docs/ui]$). Later $x^2$.",
+          "Compare $100 and $200 [pricing](2,docs/ui]$).",
+          'Compare $100 and $200 [pricing](0,docs/ui]$ "Rate sheet").',
+          "Compare ($100 and $200, or $300 [pricing](qa/12,report]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa/12,report]$) for details).",
+          "Compare $100 and $200, or $300 [pricing](qa/12,report]$) for details.",
+          "Cost: ($100 and $200, and $2 [f](2,ab/cd]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(8);
+    for (const [index, href] of [
+      [0, "0,docs/ui%5D$"],
+      [2, "2,docs/ui%5D$"],
+      [3, "0,docs/ui%5D$"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[1].querySelector("a")?.getAttribute("href")).toBe("1,docs/ui%5D$");
+    expect(paragraphs[1].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+    for (const index of [4, 5, 6]) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe("qa/12,report%5D$");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[7].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[7].querySelector(texAnnotationSelector)?.textContent).toBe("2 [f](2,ab/cd]");
+    expect(paragraphs[7].querySelector("a")).toBeNull();
+  });
+});

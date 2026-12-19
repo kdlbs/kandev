@@ -359,11 +359,31 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
+function hasWordDigitPathSegment(endpoint: string): boolean {
+  if (hasTeXCommand(endpoint)) return false;
+  const segments = stripTeXGroups(endpoint).split("/");
+  return (
+    segments.length > 1 &&
+    segments.some((segment) => /\p{L}{2,}/u.test(segment)) &&
+    segments.some((segment) => /\d/u.test(segment))
+  );
+}
+
+function hasLetterWordEndpoint(endpoint: string): boolean {
+  return /^\p{L}+$/u.test(stripTeXGroups(endpoint.trim()));
+}
+
+function hasWordDigitPathWithWordEndpoint(slashSide: string, other: string): boolean {
+  return hasWordDigitPathSegment(slashSide) && hasLetterWordEndpoint(other);
+}
+
 function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right)))
+    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
+    hasWordDigitPathWithWordEndpoint(left, right) ||
+    hasWordDigitPathWithWordEndpoint(right, left)
   );
 }
 
@@ -384,9 +404,7 @@ function isTeXFactorDestination(
   const right = body.slice(separator + 1);
   if (hasClearPathShape(left, right)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
-  if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) {
-    return explicitMathOpener || /^[01]$/u.test(left.trim()) || /^[01]$/u.test(right.trim());
-  }
+  if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
   return true;
 }
 

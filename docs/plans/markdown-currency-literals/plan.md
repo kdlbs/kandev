@@ -886,3 +886,32 @@ Pixel 5 browser emulation (2) pass with fresh captures inspected. No acceptance
 criterion is replaced. Review approval for identity
 `e9b408360abc4e6312fddb86964c40cd39558a8b62381a3dce461edb3bb1e3ae` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-first PR delivery review correction
+
+The independent review of PR #6010 head
+`925f00522ebe8eb381a73c53f11c5947b65ae2c0` found that the numeric endpoint
+shortcut treated price-prefixed relative links `0,docs/ui]` and `1,docs/ui]` as
+math, and that an unfinished prose parenthesis let a third serial price consume
+the complete `qa/12,report]` link. The endpoint shortcut is removed, so a
+price-delimiter opener cannot gain math precedence from a `0` or `1` spelling.
+
+Before applying opener role, a slash word-digit path paired with a pure-letter
+endpoint now remains a Markdown link regardless of provenance. This keeps
+`qa/12,report]` intact inside the unfinished prose group while symbolic
+two-variable quotients such as `2,ab/cd]` remain math when opener provenance is
+explicit. Single-letter slash fractions remain unambiguous math. The
+incremental prose-depth cache and zero-round linear TeX-group scan are
+unchanged.
+
+Parser and ReactMarkdown regressions cover the `0` and `1` relative report
+paths, later formula, `2` and titled controls, the unfinished-prose report
+link, closed and unparenthesized controls, and the symbolic `2,ab/cd]` formula
+alongside all prior cases. Attempt 42 passes 385 focused tests across 7 test
+files; all 296 historical and new reviewer renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity
+`d1fdfaabcbc8f0f1bdf9575f6bf6f2eb67dfb9908dc078532a90f4f71dc447ae` is stale;
+the corrected candidate requires renewed approval.
