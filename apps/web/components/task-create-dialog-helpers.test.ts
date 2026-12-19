@@ -120,6 +120,72 @@ describe("autoSelectBranch", () => {
   });
 });
 
+describe("autoSelectBranch saved base branch", () => {
+  // Repository-set rows carry the set's saved base. The global last-used
+  // branch usually belongs to a different repository, so the saved base must
+  // outrank it instead of falling through to the local main/master default.
+  const SAVED_BASE = "origin/develop";
+  const branches = [
+    { name: "master", type: "local" as const },
+    { name: "develop", type: "remote" as const, remote: "origin" },
+  ];
+
+  it("prefers the saved base over a last-used branch missing from this repository", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      lastUsedBranch: "origin/feature/develop",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("prefers the saved base over a selectable last-used branch", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      lastUsedBranch: "master",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("falls back to the last-used branch when the saved base is not selectable", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: "origin/missing",
+      lastUsedBranch: "master",
+      userSettingsLoaded: true,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith("master");
+  });
+
+  it("selects the saved base while user settings are still loading", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, {
+      savedBaseBranch: SAVED_BASE,
+      userSettingsLoaded: false,
+    });
+
+    expect(setBranch).toHaveBeenCalledWith(SAVED_BASE);
+  });
+
+  it("keeps the preferred fallback when no saved base is set", () => {
+    const setBranch = vi.fn();
+
+    autoSelectBranch(branches, setBranch, { userSettingsLoaded: true });
+
+    expect(setBranch).toHaveBeenCalledWith("master");
+  });
+});
+
 describe("computeIsTaskStarted", () => {
   it("keeps the Start action for a watched review waiting in an active workflow step", () => {
     expect(computeIsTaskStarted(true, { state: "REVIEW", manualStartRequired: true })).toBe(false);

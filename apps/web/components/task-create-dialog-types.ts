@@ -443,6 +443,8 @@ export type DialogFormState = {
   /** Ordered folder projection used by source-aware callers. */
   workspaceFolders?: Array<Omit<TaskWorkspaceFolderSelection, "kind">>;
   resetRepositorySelections?: (v: TaskWorkspaceSelection[]) => void;
+  /** Replaces selections as a user edit, keeping async defaults from overwriting them. */
+  applyRepositorySelections?: (v: TaskWorkspaceSelection[]) => void;
   hydrateRepositorySelections?: (v: TaskWorkspaceSelection[]) => void;
   /** False while rows are hydrated from an existing task; true after user edits. */
   repositoriesDirty: boolean;
