@@ -685,3 +685,27 @@ browser emulation (2) pass with fresh captures inspected. No acceptance
 criterion is replaced. Review approval for identity
 `41f786240fc243de0b31023f75b6d4febbfa93121d8f3ca492e59694a820a1f0` is stale;
 the corrected candidate requires renewed approval.
+
+## Fourteenth PR delivery review correction
+
+The renewed review of PR #6010 head
+`d33081a2741792ac9d28cc6287d03fb34d538b28` found that single-character
+lookahead after the speculative resource close could not distinguish ordinary
+prose punctuation and nested parentheses. Relative links followed by prose
+inside the enclosing group, a space before the closing parenthesis, a comma
+plus prose, or no enclosing prose group became math, while a formula inside
+two matching prose groups became a link. The tokenizer now tracks unmatched
+prose-parenthesis depth before each retry candidate and probes the following
+source for the matching prose close across prose constructs, escapes,
+character references, and complete inline math ranges. A native link context
+with a matching prose close keeps ambiguous interval destinations as links;
+nested prose groups instead let matching TeX endpoints keep math, and clear
+path rules preserve relative directories outside prose groups. Parser,
+ReactMarkdown, and task-mention regressions cover all paired cases and prior
+controls. Attempt 35 passes 335 focused tests; all 247 historical renderer
+probe inputs pass locally; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. No acceptance
+criterion is replaced. Review approval for identity
+`bafa700c04da4327fa798057d2123e21f9d21cfc4af7a2766c454768a7660991` is stale;
+the corrected candidate requires renewed approval.

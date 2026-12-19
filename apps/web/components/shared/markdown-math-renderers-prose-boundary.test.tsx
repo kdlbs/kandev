@@ -536,3 +536,36 @@ describe("currency subscript and short-segment boundaries", () => {
     expect(paragraphs[4].querySelector('a[href="25,src/ui%5D$"]')?.textContent).toBe("pricing");
   });
 });
+
+describe("currency surrounding-prose boundaries", () => {
+  it("preserves links across prose punctuation and formulas across nested groups", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200 [pricing](qa/2025,archive]$) for details).",
+          "Compare $100 and $200 [pricing](qa/2025,archive]$).",
+          "Compare ($100 and $200 [pricing](qa/2025,archive]$), then select a rate).",
+          "Cost: (Plan ($100 and $200, and $2 [f](0,x/2]$)).",
+          "Compare ($100 and $200 [pricing](qa/2025,archive]$) for details). Later $x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    for (const index of [0, 1, 2]) {
+      expect(paragraphs[index].querySelector('a[href="qa/2025,archive%5D$"]')?.textContent).toBe(
+        "pricing",
+      );
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(1);
+    expect(paragraphs[3].querySelector(texAnnotationSelector)?.textContent).toBe("2 [f](0,x/2]");
+    expect(paragraphs[3].querySelector("a")).toBeNull();
+    expect(paragraphs[4].querySelector('a[href="qa/2025,archive%5D$"]')?.textContent).toBe(
+      "pricing",
+    );
+    expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

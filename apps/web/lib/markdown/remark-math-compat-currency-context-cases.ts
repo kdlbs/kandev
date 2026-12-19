@@ -1,5 +1,8 @@
 import type { CurrencyBoundaryCase } from "./remark-math-compat-currency-boundary-cases";
 
+const qaArchiveDestination = "qa/2025,archive]$";
+const qaArchiveLink = `[pricing](${qaArchiveDestination})`;
+
 export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
     name: "a TeX fraction with a numeric denominator in the right endpoint",
@@ -91,8 +94,8 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     formulas: [],
     strong: [],
     code: [],
-    links: ["[pricing](qa/2025,archive]$)"],
-    linkUrls: ["qa/2025,archive]$"],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
   },
   {
     name: "a relative link through a two-letter UI directory",
@@ -109,8 +112,8 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     formulas: ["$x^2$"],
     strong: [],
     code: [],
-    links: ["[pricing](qa/2025,archive]$)"],
-    linkUrls: ["qa/2025,archive]$"],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
   },
   {
     name: "a TeX subscript with a four-letter word inside braces",
@@ -153,5 +156,58 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     code: [],
     links: ["[pricing](25,src/ui]$)"],
     linkUrls: ["25,src/ui]$"],
+  },
+  {
+    name: "a relative path link followed by prose inside the enclosing group",
+    source: "Compare ($100 and $200 [pricing](qa/2025,archive]$) for details).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
+  },
+  {
+    name: "a relative path link with a space before the enclosing close",
+    source: "Compare ($100 and $200 [pricing](qa/2025,archive]$) ).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
+  },
+  {
+    name: "a relative path link outside a prose group",
+    source: "Compare $100 and $200 [pricing](qa/2025,archive]$).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
+  },
+  {
+    name: "a relative path link followed by a comma and prose",
+    source: "Compare ($100 and $200 [pricing](qa/2025,archive]$), then select a rate).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
+  },
+  {
+    name: "a formula inside two matching prose groups",
+    source: "Cost: (Plan ($100 and $200, and $2 [f](0,x/2]$)).",
+    formulas: ["$2 [f](0,x/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a prose-link and formula sequence inside an enclosing group",
+    source: "Compare ($100 and $200 [pricing](qa/2025,archive]$) for details). Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [qaArchiveLink],
+    linkUrls: [qaArchiveDestination],
   },
 ];

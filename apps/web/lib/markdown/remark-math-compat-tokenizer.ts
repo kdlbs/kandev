@@ -2,6 +2,7 @@ import {
   isProseLabelColonOpener,
   isPunctuationOrSymbol,
   isWhitespaceCharacter,
+  unmatchedProseParenthesisDepth,
 } from "./remark-math-compat-prose-context";
 import { configuredTextConstructs, numericBracketLinkProbe } from "./remark-math-compat-link-probe";
 
@@ -87,6 +88,8 @@ type RetryTokenizer = {
   markdownLinkEndOffset?: number;
   markdownLinkDestinationEndOffset?: number;
   markdownLinkDestinationIsTeXFactor?: boolean;
+  proseParenthesisDepth: number;
+  mathTextConstruct: MarkdownTextConstruct;
   openingRunLength: number;
   closingRunLength: number;
 };
@@ -449,7 +452,9 @@ function continueGuardedMath(
     let markdownLinkDestinationIsTeXFactor = false;
     const linkProbe = numericBracketLinkProbe(
       retry.context,
-      (endOffset, destinationEndOffset, destinationIsTeXFactor) => {
+      retry.proseParenthesisDepth,
+      retry.mathTextConstruct,
+      (endOffset, destinationEndOffset, _hasOuterProseClose, destinationIsTeXFactor) => {
         markdownLinkEndOffset = endOffset;
         markdownLinkDestinationEndOffset = destinationEndOffset;
         markdownLinkDestinationIsTeXFactor = destinationIsTeXFactor;
@@ -531,6 +536,18 @@ function guardRetryState(
 
 export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
   const original = construct.tokenize;
+  const mathTextConstruct: MarkdownTextConstruct = { ...construct, tokenize: original };
+  const mathTextLookaheadConstruct: MarkdownTextConstruct = {
+    ...mathTextConstruct,
+    tokenize(effects, ok, nok) {
+      const guardedOk: TokenizerState = (code) => {
+        const token = lastMathTextToken(this.events);
+        if (token && rejectsInlineMath(this.sliceSerialize(token), code)) return nok(code);
+        return ok(code);
+      };
+      return mathTextConstruct.tokenize.call(this, effects, guardedOk, nok);
+    },
+  };
   const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Set<number>>();
 
   construct.tokenize = function (effects, ok, nok) {
@@ -582,6 +599,8 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
         hasFractionDigit: false,
         trailingWhitespace: false,
       },
+      proseParenthesisDepth: unmatchedProseParenthesisDepth(this, openingOffset),
+      mathTextConstruct: mathTextLookaheadConstruct,
     });
   };
 }
