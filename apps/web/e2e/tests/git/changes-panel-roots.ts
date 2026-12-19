@@ -24,17 +24,24 @@ const groupId = "changes-repo-group";
 const plugin = "session-cost-reporting-plugin";
 const title = "Review usage history";
 
-async function setupRoots({ testPage, apiClient, seedData, backend }: Context) {
+type Resources = { taskId?: string; repositoryId?: string; dir?: string };
+
+async function setupRoots(
+  { testPage, apiClient, seedData, backend }: Context,
+  resources: Resources,
+) {
   const gitEnv = makeGitEnv(backend.tmpDir);
-  const dir = path.join(backend.tmpDir, "repos", plugin);
-  fs.mkdirSync(dir, { recursive: true });
+  resources.dir = fs.mkdtempSync(path.join(backend.tmpDir, "changes-"));
+  const dir = path.join(resources.dir, plugin);
+  fs.mkdirSync(dir);
   const extraGit = new GitHelper(dir, gitEnv);
   extraGit.exec("git init -b main");
   extraGit.exec('git commit --allow-empty -m "Initial commit"');
   const extra = await apiClient.createRepository(seedData.workspaceId, dir, "main", {
-    name: plugin,
+    name: `${plugin}-${path.basename(resources.dir).slice(-6)}`,
     pull_before_worktree: false,
   });
+  resources.repositoryId = extra.id;
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
     title,
@@ -47,6 +54,7 @@ async function setupRoots({ testPage, apiClient, seedData, backend }: Context) {
       executor_profile_id: seedData.worktreeExecutorProfileId,
     },
   );
+  resources.taskId = task.id;
   await testPage.goto(`/t/${task.id}`);
   const session = new SessionPage(testPage);
   await session.waitForLoad();
@@ -198,8 +206,9 @@ export async function exerciseRepositoryChanges(context: Context, mobile: boolea
   const { testPage, apiClient } = context;
   const layout = (await apiClient.getUserSettings()).settings.changes_panel_layout;
   await apiClient.saveUserSettings({ changes_panel_layout: "tree" });
+  const resources: Resources = {};
   try {
-    const roots = await setupRoots(context);
+    const roots = await setupRoots(context, resources);
     const [first, second] = roots.repos;
     const otherHead = second.getCurrentSha();
     const firstHead = first.getCurrentSha();
@@ -226,6 +235,14 @@ export async function exerciseRepositoryChanges(context: Context, mobile: boolea
     expect(second.getCurrentSha()).toBe(otherHead);
     expect(second.exec("git status --porcelain")).toContain(" M ");
   } finally {
-    if (layout) await apiClient.saveUserSettings({ changes_panel_layout: layout });
+    try {
+      if (resources.taskId)
+        await apiClient.deleteTask(resources.taskId, { discardWorktreeChanges: true });
+      if (resources.repositoryId) await apiClient.deleteRepository(resources.repositoryId);
+      if (resources.dir) fs.rmSync(resources.dir, { recursive: true, force: true });
+    } finally {
+      await apiClient.mockGitHubReset();
+      if (layout) await apiClient.saveUserSettings({ changes_panel_layout: layout });
+    }
   }
 }

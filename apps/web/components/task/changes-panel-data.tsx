@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  branchPullRequestUrls,
   groupRootPullRequests,
   resolveChangesRoots,
   type RootPullRequest,
@@ -373,6 +374,7 @@ function useChangesPanelPRData(repositoryNames: string[], sessionId: string | nu
     repositoryScope: relationState.repositoryScope,
     repositoryName: relationState.repositoryName,
     selectedPR: taskPR,
+    branchPRs: prs,
     refreshProviderEvidence: relationState.refreshProviderEvidence,
     contributionHistoryTarget: relationState.contributionHistoryTarget,
   };
@@ -491,7 +493,12 @@ export function useChangesPanelData() {
   const dialogs = { ...localDialogs, ...vcsDialogs };
   const repoCallbacks = usePerRepoCallbacks(git, vcsDialogs, gitHandlers);
   const repoDisplayName = useRepoDisplayName(activeSessionId);
-  const rootData = useChangesRootData(activeTaskId, prData, reviewRepositoryNames);
+  const rootData = useChangesRootData(
+    activeTaskId,
+    prData,
+    reviewRepositoryNames,
+    git.perRepoStatus,
+  );
   return {
     activeTaskId,
     activeSessionId,
@@ -526,13 +533,21 @@ function useChangesRootData(
   activeTaskId: string | null,
   prData: ReturnType<typeof useChangesPanelPRData>,
   reviewRepositoryNames: string[],
+  statuses: ReturnType<typeof useSessionGit>["perRepoStatus"],
 ) {
   const { roots: checkouts } = useActiveTaskRepositoryRoots();
   const repositories = useTaskRepositories(activeTaskId);
   const { prs } = useReviewPRSelection(activeTaskId);
   const roots = useMemo(
-    () => resolveChangesRoots(repositories, checkouts, prData.repoNameById, reviewRepositoryNames),
-    [repositories, checkouts, prData.repoNameById, reviewRepositoryNames],
+    () =>
+      resolveChangesRoots(
+        repositories,
+        checkouts,
+        prData.repoNameById,
+        reviewRepositoryNames,
+        statuses,
+      ),
+    [repositories, checkouts, prData.repoNameById, reviewRepositoryNames, statuses],
   );
   const multi = prData.useRepositoryKeys || roots.length > 1;
   const rootOrder = useMemo(
@@ -553,10 +568,9 @@ function useChangesRootData(
     [prs, roots, multi, pendingByRepo],
   );
   const existingPrUrl = prData.selectedPR?.pr_url ?? pendingByRepo?.[""];
-  const prByRepo = useMemo(() => {
-    const urls = { ...pendingByRepo };
-    for (const [name, links] of rootLinks) if (name !== null) urls[name] = links[0].pr_url;
-    return urls;
-  }, [rootLinks, pendingByRepo]);
+  const prByRepo = useMemo(
+    () => branchPullRequestUrls(rootLinks, prData.branchPRs, pendingByRepo),
+    [rootLinks, prData.branchPRs, pendingByRepo],
+  );
   return { prByRepo, rootLinks, rootOrder, existingPrUrl };
 }

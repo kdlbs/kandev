@@ -23,6 +23,9 @@ REQ-UI-CHANGES-ROOTS-001 maps to grouping (criteria 1 and 2), interaction
 
 In changes-panel-data.tsx derive header metadata from useReviewPRSelection and active
 repository IDs with groupRootPullRequests before selecting a URL per root.
+Only branch-scoped PRs and pending creations suppress Create PR. A linked
+PR from another branch remains visible. Preserve the empty Git key for
+the primary checkout when attached roots or submodules have named keys.
 Preserve existing URL consumers. Match repository_id to the current root,
 deduplicate by provider identity and retain each distinct PR. Use explicit
 pending URLs only until synced. Allow the empty key as a single-root fallback

@@ -102,6 +102,8 @@ the corresponding touch paths. See the work order for exact commands.
 
 Verified repository routing, stage and commit isolation, history, and recovery on desktop and phone. All 295 initial Changes tests and 29 browser tests passed. The compact phone layout passed 297 Changes tests and 16 browser tests. The web build, type check, lint, and public documentation checks passed. Browser tests used local Git worktrees and simulated PR metadata.
 
+PR follow-up verified 579 focused tests, the web build, type checking and lint. Browser checks passed for the six desktop and ten phone Changes journeys, primary checkout attachment, both mobile review layouts and mobile repository attachment. The chat goal test retains both reload checks and removes duplicate page navigation.
+
 ## Risks
 
 Identical paths or missing repository IDs can misroute actions. Late history

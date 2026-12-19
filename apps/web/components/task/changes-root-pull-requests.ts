@@ -12,6 +12,7 @@ type PullRequestRoot = {
   repositoryId: string;
   trackerName: string;
   branch?: string;
+  isPrimary?: boolean;
   taskRepositoryId?: string;
 };
 
@@ -44,6 +45,21 @@ export function groupRootPullRequests(
   return links;
 }
 
+export function branchPullRequestUrls(
+  links: ReadonlyMap<string | null, RootPullRequest[]>,
+  branchPRs: RootPullRequest[],
+  pending?: Record<string, string | undefined>,
+) {
+  const urls = { ...pending };
+  const current = new Set(branchPRs.map((pr) => pr.pr_url));
+  for (const [name, prs] of links) {
+    if (name === null) continue;
+    const match = prs.find((pr) => current.has(pr.pr_url));
+    if (match) urls[name] = match.pr_url;
+  }
+  return urls;
+}
+
 function addPendingLinks(
   links: Map<string | null, RootPullRequest[]>,
   pending: Record<string, string | undefined>,
@@ -63,8 +79,9 @@ export function resolveChangesRoots(
   checkouts: PullRequestRoot[],
   names: Record<string, string>,
   gitNames: string[],
+  statuses: { repository_name: string; branch: string | null }[] = [],
 ): PullRequestRoot[] {
-  return repositories.flatMap(({ id, repository_id: repositoryId }) => {
+  const roots = repositories.flatMap(({ id, repository_id: repositoryId }) => {
     const checkout = checkouts.find((root) => root.taskRepositoryId === id);
     if (checkout && gitNames.includes(checkout.trackerName)) return [checkout];
     const canonical = sanitizeReviewRepositoryName(names[repositoryId] ?? "");
@@ -74,6 +91,11 @@ export function resolveChangesRoots(
       ).length === 1;
     if (canonical && unique && gitNames.includes(canonical))
       return [{ ...checkout, taskRepositoryId: id, repositoryId, trackerName: canonical }];
+    if (checkout?.isPrimary && gitNames.includes("")) return [{ ...checkout, trackerName: "" }];
     return checkout ? [checkout] : [];
+  });
+  return roots.map((root) => {
+    const branch = statuses.find((entry) => entry.repository_name === root.trackerName)?.branch;
+    return branch ? { ...root, branch } : root;
   });
 }

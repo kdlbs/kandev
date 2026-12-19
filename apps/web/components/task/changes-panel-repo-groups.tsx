@@ -153,7 +153,7 @@ export function FileSectionActions({
             <Button
               variant="ghost"
               size="icon"
-              className="size-11"
+              className="size-11 cursor-pointer"
               disabled={disabled}
               aria-label={t("common:showMoreActions")}
             >
@@ -284,17 +284,7 @@ export function CommitsRepoGroup({
   const { t } = useTranslation();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const label = displayName || repositoryName || t("common:repository");
-  // Bug 10 acknowledged trade-off: `existingPrUrl` is sourced from a
-  // workspace-scoped `prByRepo` map keyed only by "" today — the kandev task
-  // model has one PR per task, not one PR per repo. As a result every per-
-  // repo group inherits the same PR URL. When the backend grows per-repo PR
-  // tracking, callers should key `prByRepo` by `repositoryName` and the
-  // `?? prByRepo[""]` fallback in CommitsSection should be removed so each
-  // group surfaces only its own PR. Until then, the visual is "PR exists for
-  // this task" rather than "PR exists for this repo" — accept the imprecision.
   const prExists = !!existingPrUrl;
-  // The PR scope today is workspace-wide (one PR per task). Disable per-repo
-  // Create PR once a PR exists; the user can update it via push instead.
   const canCreatePR = !!onRepoCreatePR && !prExists;
   const rows = groupCommits.map((commit, index) => (
     <CommitRow

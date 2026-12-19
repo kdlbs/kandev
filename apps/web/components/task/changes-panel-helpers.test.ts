@@ -1,4 +1,8 @@
-import { groupRootPullRequests, resolveChangesRoots } from "./changes-root-pull-requests";
+import {
+  branchPullRequestUrls,
+  groupRootPullRequests,
+  resolveChangesRoots,
+} from "./changes-root-pull-requests";
 import { describe, it, expect } from "vitest";
 import {
   computeReviewProgress,
@@ -593,4 +597,36 @@ it("maps task workspace paths to live Git names while checkouts load", () => {
     ["E2E-Repo", "plugin"],
   );
   expect(roots.map((root) => root.trackerName)).toEqual(["E2E-Repo", "plugin"]);
+});
+
+it("keeps historical links visible without blocking the current branch", () => {
+  const roots = [{ repositoryId: "a", trackerName: "repo" }];
+  const old = {
+    repository_id: "a",
+    pr_url: "https://github.com/x/a/pull/1",
+    pr_number: 1,
+    head_branch: "old",
+  };
+  const current = {
+    ...old,
+    pr_url: "https://github.com/x/a/pull/2",
+    pr_number: 2,
+    head_branch: "new",
+  };
+  const links = groupRootPullRequests([old, current], roots);
+  expect(links.get("")).toEqual([old, current]);
+  expect(branchPullRequestUrls(links, [])[""]).toBeUndefined();
+  expect(branchPullRequestUrls(links, [current])[""]).toBe(current.pr_url);
+  expect(branchPullRequestUrls(links, [], { "": current.pr_url })[""]).toBe(current.pr_url);
+});
+
+it("keeps primary PRs on the empty Git root alongside submodules", () => {
+  const roots = resolveChangesRoots(
+    [{ id: "first", repository_id: "a" }],
+    [{ taskRepositoryId: "first", repositoryId: "a", trackerName: "workspace", isPrimary: true }],
+    { a: "workspace" },
+    ["", "vendor/lib"],
+    [{ repository_name: "", branch: "switched" }],
+  );
+  expect(roots[0]).toMatchObject({ trackerName: "", branch: "switched" });
 });

@@ -1,4 +1,5 @@
 import { IconArrowUpRight, IconGitPullRequest } from "@tabler/icons-react";
+import { getPRLifecycleAccessibleLabel, isPRDraft } from "@/components/github/pr-task-icon";
 import { useTranslation } from "react-i18next";
 import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
 import { RootContextMenuIfAvailable } from "./root-context-menu";
@@ -8,24 +9,17 @@ import type { ChangesTimelineRow } from "./changes-timeline-model";
 
 function PullRequestLink({ pr, unassigned }: { pr: RootPullRequest; unassigned?: boolean }) {
   const { t } = useTranslation();
-  const draft = pr.is_draft ?? pr.mergeable_state === "draft";
-  let status = "";
+  const status = getPRLifecycleAccessibleLabel(pr, t);
   let color = "text-muted-foreground";
-  if (pr.state === "merged") {
-    status = t("github:merged");
-    color = "text-purple-700 dark:text-purple-400";
-  } else if (pr.state === "closed") status = t("github:closed");
-  else if (pr.state === "open") {
-    status = draft ? t("github:draft") : t("common:open");
-    if (!draft) color = "text-emerald-700 dark:text-emerald-400";
-  }
+  if (pr.state === "merged") color = "text-purple-700 dark:text-purple-400";
+  else if (pr.state === "open" && !isPRDraft(pr)) color = "text-emerald-700 dark:text-emerald-400";
   return (
     <a
       href={pr.pr_url}
       target="_blank"
       rel="noopener noreferrer"
       title={pr.pr_url}
-      className="inline-flex min-w-0 items-center gap-1 min-h-6 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-xs hover:underline"
+      className="inline-flex min-w-0 items-center gap-1 min-h-6 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-xs cursor-pointer hover:underline"
     >
       <IconGitPullRequest className="size-3.5 shrink-0" />
       {unassigned && (

@@ -88,7 +88,8 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   const disclosure = useWorkingTreeDisclosureState();
   const selection = useWorkingTreeSelection(props);
   const rows = useWorkingTreeRows(props, layout, disclosure, selection, isMobile);
-  const unassigned = props.rootLinks?.get(null);
+  const groupByRoot = rows[0]?.kind === "repository";
+  const unassigned = props.filtering ? undefined : props.rootLinks?.get(null);
   const { focusRequest, historyRows } = props;
   const targetRoot = focusRequest
     ? historyRows?.find((row) => row.key === focusRequest.rowKey)?.rootName
@@ -98,7 +99,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
     if (!focusRequest) return;
     revealRepository(changesRepositoryExpansionKey(targetRoot ?? ""));
   }, [focusRequest, revealRepository, targetRoot]);
-  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(props);
+  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(props, !!unassigned?.length);
   const clearSelectionOnEscape = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== "Escape") return;
@@ -114,9 +115,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
 
   return (
     <div className="min-w-0" onKeyDown={clearSelectionOnEscape}>
-      {!props.filtering && unassigned?.length ? (
-        <UnassignedPullRequests links={unassigned} />
-      ) : null}
+      {unassigned?.length ? <UnassignedPullRequests links={unassigned} /> : null}
       <div ref={anchorRef} />
       <ChangesTimelineViewport
         rows={rows}
@@ -126,7 +125,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
         scrollMargin={scrollMargin}
         bottomPadding={12}
         estimateSize={estimateSize}
-        getGroups={(row) => getTimelineGroups(row, !!props.rootLinks?.get("")?.length)}
+        getGroups={(row) => getTimelineGroups(row, groupByRoot)}
         renderRow={(row) =>
           renderChangesTimelineRow({
             row,
@@ -288,7 +287,7 @@ function useWorkingTreeRows(
   );
 }
 
-function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps) {
+function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps, hasUnassigned: boolean) {
   const [scrollMargin, setScrollMargin] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -317,7 +316,7 @@ function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps) {
       observer.disconnect();
       window.removeEventListener("resize", updateScrollMargin);
     };
-  }, [props.scrollElement, props.beforeLayoutKey]);
+  }, [props.scrollElement, props.beforeLayoutKey, hasUnassigned]);
   return { anchorRef, scrollMargin };
 }
 
@@ -569,18 +568,17 @@ function renderSelectionTimelineRow(
   );
 }
 
-function getTimelineGroups(row: ChangesTimelineRow, singleHeader: boolean): ChangesTimelineGroup[] {
+function getTimelineGroups(row: ChangesTimelineRow, groupByRoot: boolean): ChangesTimelineGroup[] {
   const name = "groups" in row ? row.rootName : row.repositoryName;
-  const groups: ChangesTimelineGroup[] =
-    name || singleHeader || row.kind === "repository"
-      ? [
-          {
-            key: changesRepositoryExpansionKey(name ?? ""),
-            testId: "changes-repo-group",
-            attributes: { "data-repository-name": name ?? "" },
-          },
-        ]
-      : [];
+  const groups: ChangesTimelineGroup[] = groupByRoot
+    ? [
+        {
+          key: changesRepositoryExpansionKey(name ?? ""),
+          testId: "changes-repo-group",
+          attributes: { "data-repository-name": name ?? "" },
+        },
+      ]
+    : [];
   if ("groups" in row) return [...groups, ...row.groups];
   if (row.kind !== "repository")
     groups.push({

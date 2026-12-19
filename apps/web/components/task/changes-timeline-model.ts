@@ -152,19 +152,19 @@ function groupTimelineInputs(args: TimelineInput) {
   const names = new Set([...(args.rootOrder ?? []), ...local.keys(), ...history.keys()]);
   for (const name of args.links?.keys() ?? [])
     if (!args.filtering && name !== null) names.add(name);
-  return { local, history, names };
+  return { local, history, names, showHeaders: names.size > 1 || !names.has("") };
 }
 
 export function buildChangesTimelineRows(args: TimelineInput): ChangesTimelineRow[] {
   const rows: ChangesTimelineRow[] = [];
-  const { local, history, names } = groupTimelineInputs(args);
+  const { local, history, names, showHeaders } = groupTimelineInputs(args);
   for (const name of names) {
     const sections = local.get(name) ?? [];
     const links = args.links?.get(name) ?? [];
     if (!sections.length && !history.has(name) && (!links.length || args.filtering)) continue;
     const key = changesRepositoryExpansionKey(name);
     const collapsed = args.collapsedRepositories.has(key);
-    if (name || links.length) {
+    if (showHeaders || links.length) {
       rows.push({
         kind: "repository",
         sticky: true,
