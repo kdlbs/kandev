@@ -33,10 +33,10 @@ import { useComposerWorkspace } from "@/hooks/domains/task/use-composer-workspac
 import { useMobileKeyboardDockStyle } from "@/hooks/use-mobile-keyboard-dock";
 import { t } from "@/lib/i18n";
 import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-status-bar";
-import { shouldHideChatInputForLaunchError, shouldRenderStoppedSessionBanner } from "./types";
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
-import { PreviewFeedbackCollectionSurface } from "@/components/task/inspector/preview-feedback-collection";
+import { PreviewFeedbackFallbackSurface } from "./preview-feedback-fallback-surface";
+export { shouldShowPreviewFeedbackFallback } from "./preview-feedback-fallback-surface";
 import {
   ComposerCollapseButton,
   ComposerDisclosureRegion,
@@ -389,7 +389,11 @@ type ChatInputAreaProps = {
 
 /** Resolves whether this session's executor environment is unavailable, and why. */
 function useExecutorUnavailable(taskId: string | null, sessionId: string | null) {
-  const availability = useExecutorEnvironmentAvailability(taskId, Boolean(sessionId && taskId));
+  const availability = useExecutorEnvironmentAvailability(
+    taskId,
+    Boolean(sessionId && taskId),
+    sessionId,
+  );
   return {
     unavailable: availability.unavailable,
     reason: availability.status?.label,
@@ -433,65 +437,6 @@ function useChatInputDerived(props: ChatInputAreaProps) {
     placeholder,
   });
   return { planActions, executor, composerProps };
-}
-
-export function shouldShowPreviewFeedbackFallback(args: {
-  taskId: string | null;
-  resolvedSessionId: string | null;
-  itemCount: number;
-  isFailed: boolean;
-  isCompleted: boolean;
-  executorUnavailable: boolean;
-  launchErrorOwned?: boolean;
-}) {
-  if (!args.taskId || args.itemCount === 0) return false;
-  return (
-    !args.resolvedSessionId ||
-    shouldHideChatInputForLaunchError({
-      isFailed: args.isFailed,
-      launchErrorOwned: args.launchErrorOwned,
-    }) ||
-    shouldRenderStoppedSessionBanner({
-      isFailed: args.isFailed,
-      isCompleted: args.isCompleted,
-      executorUnavailable: args.executorUnavailable,
-      launchErrorOwned: args.launchErrorOwned,
-    })
-  );
-}
-
-function PreviewFeedbackFallbackSurface({
-  panelState,
-  taskId,
-  executorUnavailable,
-  launchErrorOwned,
-}: {
-  panelState: ChatPanelState;
-  taskId: string | null;
-  executorUnavailable: boolean;
-  launchErrorOwned?: boolean;
-}) {
-  const [fallbackOpen, setFallbackOpen] = useState(false);
-  const collection = panelState.previewFeedbackState;
-  const showTrigger = shouldShowPreviewFeedbackFallback({
-    taskId,
-    resolvedSessionId: panelState.resolvedSessionId,
-    itemCount: panelState.previewFeedback?.length ?? 0,
-    isFailed: panelState.isFailed,
-    isCompleted: panelState.isCompleted,
-    executorUnavailable,
-    launchErrorOwned,
-  });
-  if (!collection || !taskId || (panelState.previewFeedback?.length ?? 0) === 0) return null;
-  return (
-    <PreviewFeedbackCollectionSurface
-      taskId={taskId}
-      collection={collection}
-      open={panelState.previewFeedbackOpen ?? fallbackOpen}
-      onOpenChange={panelState.setPreviewFeedbackOpen ?? setFallbackOpen}
-      showTrigger={showTrigger}
-    />
-  );
 }
 
 function blocksQueueAutoDelivery(

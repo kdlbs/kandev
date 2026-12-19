@@ -32,7 +32,8 @@ consumption on the shared dynamic recovery timer, the resolver's automatic
 retry action and the Retry reselection of a waiting or stopped route with no
 candidate, including clearing a pending automatic schedule on a manual claim
 while preserving attempt history, the requirement and design updates, and
-backend tests. The editor controls and locale copy are delivered by PR #5994.
+backend tests. PR #5994 delivered the editor controls and locale copy.
+Backend integration remains open in PR #5993.
 
 Excluded: FAILED sessions (an automatic relaunch keeps refusing terminal
 sessions), automatic retry after launch failures (`route_action_launch_failed`), account-block holds,
@@ -94,14 +95,14 @@ the engine chain and due-time rules, the resolver actions, the backend request
 mapping, the profile setting read, and the profile create/update round trip
 with omitted, stale, and out-of-range updates. They also cover manual Retry
 clearing its scheduled retry while preserving history and Retry after Stop on
-a route with no candidate. PR #5994 owns the editor controls, locale copy, and
-their UI tests; this plan does not claim that deferred coverage as complete.
+a route with no candidate. PR #5994 added tests for profile normalization,
+the editor draft, and the save payload. Its Playwright spec covers the toggle
+and limit in the profile editor.
 
 An earlier 2026-12-19 race run passed before the final active-turn and
 generation fence. After that fence, the focused manual-retry, stale-generation,
 resolver, handler, and orchestrator completion checks passed, as did the
-specification and public documentation validators. The editor tests remain
-part of the deferred UI work.
+specification and public documentation validators.
 
 ## Risks
 

@@ -250,7 +250,9 @@ test.describe("Mobile task topbar remote repository", () => {
     );
     const repositoryLink = testPage.getByTestId("mobile-task-repository-link");
     const taskPicker = testPage.getByTestId("mobile-task-picker-trigger");
-    await expect(testPage.getByTestId("remote-executor-status-trigger")).toBeVisible();
+    const taskCloud = testPage.getByTestId("executor-settings-button");
+    await expect(taskCloud).toBeVisible();
+    await expectCenterIsReachable(taskCloud, "Remote executor");
 
     const navigation = testPage.getByTestId("app-nav-sheet");
     const mergeRequestButton = testPage.getByTestId("mr-topbar-button");

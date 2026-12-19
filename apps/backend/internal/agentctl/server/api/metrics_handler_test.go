@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"runtime"
 	"sync/atomic"
 	"testing"
 
@@ -49,10 +50,11 @@ func TestHandleSystemMetrics_StampsExecutionIdentity(t *testing.T) {
 		t.Fatalf("status = %d (body %s)", rec.Code, rec.Body.String())
 	}
 	var snapshot struct {
-		ID      string           `json:"id"`
-		Label   string           `json:"label"`
-		Kind    string           `json:"kind"`
-		Metrics []map[string]any `json:"metrics"`
+		ID      string                `json:"id"`
+		Label   string                `json:"label"`
+		Kind    string                `json:"kind"`
+		Metrics []map[string]any      `json:"metrics"`
+		Machine *metrics.MachineFacts `json:"machine"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &snapshot); err != nil {
 		t.Fatalf("decode snapshot %q: %v", rec.Body.String(), err)
@@ -69,6 +71,9 @@ func TestHandleSystemMetrics_StampsExecutionIdentity(t *testing.T) {
 	if len(snapshot.Metrics) != len(metrics.DefaultSettings().Metrics) {
 		t.Errorf("sampled %d metrics, want the %d defaults",
 			len(snapshot.Metrics), len(metrics.DefaultSettings().Metrics))
+	}
+	if runtime.GOOS == "linux" && (snapshot.Machine == nil || snapshot.Machine.Architecture == "") {
+		t.Errorf("machine facts = %+v, want the authenticated Linux agentctl response to include architecture", snapshot.Machine)
 	}
 }
 

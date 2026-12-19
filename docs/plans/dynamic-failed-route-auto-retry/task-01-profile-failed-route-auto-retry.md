@@ -40,8 +40,9 @@ automatic Retry through the existing route-action transaction.
   and Retry reselection for a candidate-less waiting or stopped route. A manual
   claim clears that generation's pending automatic retry and keeps prior
   attempt history.
-- The backend profile API exposes the settings. The dynamic profile editor
-  toggle and limit, with locale copy, are delivered by PR #5994.
+- The backend profile API exposes the settings. PR #5994 delivered the
+  dynamic profile editor toggle and limit with copy for every shipped locale.
+  The controls appear while dynamic agent routing is enabled.
 
 ## Out of scope
 
@@ -90,7 +91,7 @@ web unit checks passed. Scenario mapping: acceptance items 1–5 and 7 are
 covered by orchestrator, dynamic, resolver, and handler tests under
 `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3`; item 6 is covered by controller
 tests under `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.4`. PR #5994 owns the
-normalization and editor tests for the deferred UI controls.
+normalization and editor tests for the UI controls.
 
 An earlier race run on 2026-12-19 passed before the final active-turn and
 generation fence. After that fence, the focused manual-retry,
@@ -127,6 +128,9 @@ both branches.
 - `apps/backend/internal/task/repository/sqlite/dynamic_route.go`
 - `apps/backend/internal/agent/settings/` dynamic profile model, store, DTO, and
   controller
+- `apps/web/components/settings/dynamic-agent-profile-editor*.ts(x)`
+- `apps/web/lib/api/domains/agent-profile-normalize.ts`
+- `apps/web/src/locales/*/agents.json`
 - `docs/public/agents-and-profiles.md`
 - `docs/specs/agents/requirements/dynamic-agent-routing.md`
 - `docs/specs/agents/requirements/dynamic-agent-routing-rollout-blockers.md`

@@ -34,9 +34,9 @@ replays a prompt or a tool call.
   update that omits one keeps the value stored at the expected version; a
   stale version is rejected as a version conflict, so an old editor never
   overwrites a newer value. A limit outside 1 to 3 is a validation error.
-- The backend exposes the settings through the dynamic profile API. The editor
-  controls are deferred to the UI follow-up while this PR delivers backend
-  support.
+- The dynamic profile editor shows the toggles and the limit under the
+  candidate list and saves them with the rest of the profile draft through
+  the dynamic profile API.
 
 ## Behavior
 

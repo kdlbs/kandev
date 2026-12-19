@@ -1088,15 +1088,14 @@ context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for
 you as before.
 
-The backend profile API stores the automatic retry setting and limit on the
-dynamic agent profile. The profile editor controls are pending, so you cannot
-turn on or configure this setting in the editor yet. When the setting is on, a
-rate limit, exhausted quota, or unavailable provider can leave a task route
-waiting for recovery. Kandev then submits **Retry** after the candidate's limit
-has passed, with a minimum delay of one minute. It stops after the configured
-limit until a turn succeeds, or when the same candidate fails the same way
-again. If mid-turn failover is also on, it acts first. A manual **Retry** on a
-route without an eligible candidate selects again in candidate order.
+The same dynamic profile editor can also turn on **Retry a failed route
+automatically** and set its limit (1 to 3, default 1). When a rate limit,
+exhausted quota or unavailable provider leaves a task route waiting for a
+recovery action, Kandev presses **Retry** for you once the candidate's limit
+has passed, no sooner than one minute later. It stops after the limit until a
+turn succeeds, or when the same candidate fails the same way again. If mid-turn
+failover is also on, it acts first. A manual **Retry** on a route with no
+selected candidate picks again in candidate order, including after **Stop**.
 
 #### Release a provider account hold
 

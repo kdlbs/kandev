@@ -1,0 +1,2035 @@
+{
+  "socket": [
+    {
+      "at": "2026-12-18T13:33:49.274Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:33:49.277Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:49.278Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:49.278Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:49.279Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:33:49.279Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:33:49.283Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:33:49.283Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:33:49.299Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:49.300Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:49.304Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:33:49.304Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:49.307Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:49.308Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:33:49.480Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:33:49.590Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:33:49.607Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:33:49.608Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:49.657Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:33:49.658Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:49.712Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:33:49.714Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:33:49.721Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:33:49.903Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:33:50.007Z",
+      "type": "socket-action",
+      "action": "workspace.tree.get"
+    },
+    {
+      "at": "2026-12-18T13:33:50.008Z",
+      "type": "socket-action",
+      "action": "workspace.root_files.list"
+    },
+    {
+      "at": "2026-12-18T13:33:50.061Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:33:50.064Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:33:50.167Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:33:50.508Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:50.543Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:50.694Z",
+      "type": "socket-action",
+      "action": "user_shell.create"
+    },
+    {
+      "at": "2026-12-18T13:33:51.371Z",
+      "type": "ui-transition",
+      "label": "local task selected"
+    },
+    {
+      "at": "2026-12-18T13:33:51.372Z",
+      "type": "snapshot",
+      "label": "local-host-selection",
+      "timestamp": "2026-12-18T13:33:51.371Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:33:51.629Z",
+      "type": "ui-transition",
+      "label": "host values visible"
+    },
+    {
+      "at": "2026-12-18T13:33:51.700Z",
+      "type": "ui-transition",
+      "label": "controlled remote session status configured for 640e4227-2dc3-4194-aff6-8bd5b2f326ef/metrics-execution-original"
+    },
+    {
+      "at": "2026-12-18T13:33:53.403Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:53.698Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:33:53.698Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:53.699Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:53.699Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:53.700Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:33:53.700Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:33:53.701Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:33:53.701Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:33:53.702Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:53.702Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:53.703Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:33:53.703Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:53.709Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:53.709Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:33:53.724Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:53.968Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:53.984Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:33:53.986Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:33:53.995Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:33:54.030Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:33:54.088Z",
+      "type": "socket-action",
+      "action": "workspace.root_files.list"
+    },
+    {
+      "at": "2026-12-18T13:33:54.093Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:33:54.094Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:33:54.095Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:33:54.865Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:33:54.950Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:33:54.956Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:33:54.968Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:54.969Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:33:54.969Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:33:54.971Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:55.100Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:33:55.101Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:33:55.101Z",
+      "type": "socket-action",
+      "action": "workspace.tree.get"
+    },
+    {
+      "at": "2026-12-18T13:33:55.102Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:55.223Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.270Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.271Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.276Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.279Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.280Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.281Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:55.528Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:56.244Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:56.452Z",
+      "type": "socket-action",
+      "action": "user_shell.create"
+    },
+    {
+      "at": "2026-12-18T13:33:56.491Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:33:56.506Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:56.589Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:56.752Z",
+      "type": "ui-transition",
+      "label": "remote task selected before first sample"
+    },
+    {
+      "at": "2026-12-18T13:33:56.858Z",
+      "type": "ui-transition",
+      "label": "remote placeholders visible without host fallback"
+    },
+    {
+      "at": "2026-12-18T13:33:56.936Z",
+      "type": "snapshot",
+      "label": "remote-selected-session",
+      "timestamp": "2026-12-18T13:33:56.936Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-original"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:33:57.002Z",
+      "type": "ui-transition",
+      "label": "selected remote zero and memory values visible"
+    },
+    {
+      "at": "2026-12-18T13:33:57.087Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:33:57.705Z",
+      "type": "ui-transition",
+      "label": "compact desktop bar preserves CPU and memory while the panel retains disk"
+    },
+    {
+      "at": "2026-12-18T13:33:58.204Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:58.356Z",
+      "type": "ui-transition",
+      "label": "expanded environment shows continuity, usage, then machine facts"
+    },
+    {
+      "at": "2026-12-18T13:33:58.561Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:33:58.866Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:33:59.374Z",
+      "type": "socket-action",
+      "action": "system.metrics.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:59.385Z",
+      "type": "socket-action",
+      "action": "task.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:59.402Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:33:59.405Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:59.427Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:33:59.428Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:33:59.432Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:59.471Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:33:59.480Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:59.483Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:33:59.594Z",
+      "type": "ui-transition",
+      "label": "200% zoom-equivalent viewport simulation at half CSS width"
+    },
+    {
+      "at": "2026-12-18T13:33:59.743Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:33:59.817Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:33:59.830Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:00.108Z",
+      "type": "ui-transition",
+      "label": "reset remains reachable in the 200% zoom-equivalent viewport simulation"
+    },
+    {
+      "at": "2026-12-18T13:34:00.533Z",
+      "type": "socket-action",
+      "action": "system.metrics.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:01.062Z",
+      "type": "socket-action",
+      "action": "task.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:01.064Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:01.065Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:01.087Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:34:01.091Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:01.098Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:34:01.099Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:01.105Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.185Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:34:01.188Z",
+      "type": "socket-action",
+      "action": "workspace.tree.get"
+    },
+    {
+      "at": "2026-12-18T13:34:01.188Z",
+      "type": "socket-action",
+      "action": "workspace.root_files.list"
+    },
+    {
+      "at": "2026-12-18T13:34:01.257Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:34:01.271Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.273Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.274Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.276Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.312Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.314Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.318Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.319Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      }
+    },
+    {
+      "at": "2026-12-18T13:34:01.446Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:02.909Z",
+      "type": "ui-transition",
+      "label": "keyboard opened the environment disclosure from its visible opener"
+    },
+    {
+      "at": "2026-12-18T13:34:02.909Z",
+      "type": "ui-transition",
+      "label": "waiting for remote readings to expire after two intervals"
+    },
+    {
+      "at": "2026-12-18T13:34:03.562Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:04.196Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:34:06.314Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:07.035Z",
+      "type": "ui-transition",
+      "label": "two-interval-old remote readings are hidden and explained"
+    },
+    {
+      "at": "2026-12-18T13:34:07.126Z",
+      "type": "snapshot",
+      "label": "fresh-zero-restored-after-stale",
+      "timestamp": "2026-12-18T13:34:07.126Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-original"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:34:07.179Z",
+      "type": "ui-transition",
+      "label": "fresh valid zero restores after stale state"
+    },
+    {
+      "at": "2026-12-18T13:34:07.197Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-original"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:34:07.394Z",
+      "type": "ui-transition",
+      "label": "replacement execution selected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.394Z",
+      "type": "snapshot",
+      "label": "old-execution-after-replacement",
+      "timestamp": "2026-12-18T13:34:07.126Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-original"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:34:07.434Z",
+      "type": "ui-transition",
+      "label": "old execution metrics and machine facts rejected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.508Z",
+      "type": "snapshot",
+      "label": "replacement-execution-zero",
+      "timestamp": "2026-12-18T13:34:07.508Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-replacement"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:34:07.548Z",
+      "type": "ui-transition",
+      "label": "legacy replacement sample restores zero without unavailable machine facts"
+    },
+    {
+      "at": "2026-12-18T13:34:07.620Z",
+      "type": "snapshot",
+      "label": "duplicate-source",
+      "timestamp": "2026-12-18T13:34:07.620Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-replacement"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-replacement"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:34:07.708Z",
+      "type": "ui-transition",
+      "label": "duplicate selected source is hidden"
+    },
+    {
+      "at": "2026-12-18T13:34:07.800Z",
+      "type": "snapshot",
+      "label": "collection-disabled",
+      "timestamp": "2026-12-18T13:34:07.800Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+          "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+          "executionId": "metrics-execution-replacement"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:34:07.876Z",
+      "type": "ui-transition",
+      "label": "collection-disabled remote placeholder is explained"
+    },
+    {
+      "at": "2026-12-18T13:34:08.243Z",
+      "type": "ui-transition",
+      "label": "narrow viewport keeps reset reachable without horizontal overflow"
+    },
+    {
+      "at": "2026-12-18T13:34:14.371Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:14.378Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:14.379Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:14.380Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:14.380Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:14.381Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:16.193Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:16.317Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:18.562Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:19.198Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:21.066Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:21.319Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:22.193Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:23.562Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:24.402Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:25.194Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:26.320Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:28.197Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:31.066Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:31.194Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:31.321Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:34.195Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:34.410Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:36.322Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:37.216Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:40.193Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:41.066Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:41.323Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:43.195Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:44.448Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:46.192Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:46.324Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:49.192Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:51.066Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:51.326Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:52.044Z",
+      "type": "ui-transition",
+      "label": "controlled remote session status configured for f96e91e7-52bf-4345-83a8-1bd3599d4150/metrics-execution-partial-machine"
+    },
+    {
+      "at": "2026-12-18T13:34:52.194Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "b497ce4b-ca58-47ad-a533-5bdbb4adb0d5",
+        "sessionId": "640e4227-2dc3-4194-aff6-8bd5b2f326ef",
+        "executionId": "metrics-execution-replacement"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:34:54.355Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:54.357Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:54.357Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:54.358Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:54.358Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:54.359Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:54.360Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:54.360Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:54.360Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:54.361Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:34:54.361Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:54.368Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:34:54.368Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:34:54.553Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:54.619Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:54.796Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:34:54.822Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:34:54.822Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:34:54.823Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:54.825Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:34:54.825Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:34:54.846Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:34:54.941Z",
+      "type": "socket-action",
+      "action": "workspace.root_files.list"
+    },
+    {
+      "at": "2026-12-18T13:34:54.965Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:34:54.967Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:34:55.065Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:34:55.175Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:34:55.177Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:34:55.179Z",
+      "type": "socket-action",
+      "action": "workspace.tree.get"
+    },
+    {
+      "at": "2026-12-18T13:34:55.179Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:55.631Z",
+      "type": "socket-action",
+      "action": "user_shell.create"
+    },
+    {
+      "at": "2026-12-18T13:34:55.687Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:55.779Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:34:55.988Z",
+      "type": "snapshot",
+      "label": "desktop-partial-machine-selected",
+      "timestamp": "2026-12-18T13:34:52.040Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "fa45d673-b744-4c1e-ae59-b8dd07ea640d",
+          "sessionId": "f96e91e7-52bf-4345-83a8-1bd3599d4150",
+          "executionId": "metrics-execution-partial-machine"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:34:56.473Z",
+      "type": "ui-transition",
+      "label": "partial desktop machine facts preserve valid readings"
+    },
+    {
+      "at": "2026-12-18T13:34:58.456Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:58.457Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:58.457Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:58.458Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:58.458Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:58.459Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:58.459Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:34:58.460Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:34:58.460Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:58.460Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:34:58.461Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:34:58.461Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:58.462Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:34:58.462Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:34:58.717Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:34:58.877Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:34:58.890Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:34:58.891Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:58.927Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:34:58.927Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:59.006Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:34:59.008Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:34:59.009Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:34:59.030Z",
+      "type": "socket-action",
+      "action": "user_shell.list"
+    },
+    {
+      "at": "2026-12-18T13:34:59.117Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:34:59.122Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:34:59.123Z",
+      "type": "socket-action",
+      "action": "workspace.tree.get"
+    },
+    {
+      "at": "2026-12-18T13:34:59.124Z",
+      "type": "socket-action",
+      "action": "workspace.root_files.list"
+    },
+    {
+      "at": "2026-12-18T13:34:59.164Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:34:59.318Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:34:59.762Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:34:59.824Z",
+      "type": "ui-transition",
+      "label": "local task selected after remote states"
+    },
+    {
+      "at": "2026-12-18T13:34:59.824Z",
+      "type": "snapshot",
+      "label": "restore-local-host",
+      "timestamp": "2026-12-18T13:34:59.824Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:35:00.028Z",
+      "type": "ui-transition",
+      "label": "host readings restored on local task"
+    }
+  ],
+  "dom": [
+    {
+      "at": "2026-12-18T13:33:51.422Z",
+      "surface": "app-status-metrics",
+      "labels": [],
+      "text": "Metrics unavailable",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:51.440Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Host metrics",
+        "CPU 42%",
+        "Memory 64%",
+        "Disk 12%"
+      ],
+      "text": "Host 42% 64% 12%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:53.796Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:56.943Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "0% 58% 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:57.197Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%"
+      ],
+      "text": "0% 58%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:57.871Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "0% 58% 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:58.139Z",
+      "surface": "executor-settings-popover",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible ",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:58.721Z",
+      "surface": "executor-settings-popover",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible ",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:33:59.824Z",
+      "surface": "executor-settings-popover",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible ",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:00.420Z",
+      "surface": "executor-settings-popover",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible ",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:01.240Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "0% 58% 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:02.878Z",
+      "surface": "executor-settings-popover",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible ",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:06.939Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:06.945Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.003Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.138Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.140Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "0% 58% 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.151Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "0% 58% 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.220Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC CPU family Family 25 Architecture x86_64 Operating system Controlled Linux 1.0 Visible logical CPUs 8 logical CPUs CPU quota 3.5 CPU equivalents",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.371Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "Resource use Waiting for a fresh sample from this environment. CPU - Memory - Disk -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.374Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.516Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.517Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "0% 58% 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.627Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "Resource use Several matching samples were received, so readings are hidden. CPU - Memory - Disk -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.629Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.686Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:07.810Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "Resource use Remote metrics collection is turned off in Appearance settings. CPU - Memory - Disk -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:08.061Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "- - -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:08.103Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -"
+      ],
+      "text": "- -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:17.804Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "Resource use This sample expired. Waiting for a fresh reading. CPU - Memory - Disk -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:54.318Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -"
+      ],
+      "text": "- -",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:55.994Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%"
+      ],
+      "text": "0% 58%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:56.242Z",
+      "surface": "executor-settings-popover",
+      "labels": [
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 0% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled AMD EPYC partial Architecture x86_64 Operating system Controlled Linux 1.0 Visible logical CPUs ",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:59.846Z",
+      "surface": "app-status-metrics",
+      "labels": [],
+      "text": "Metrics unavailable",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:34:59.891Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Host metrics",
+        "CPU 42%",
+        "Memory 64%"
+      ],
+      "text": "42% 64%",
+      "connectionStatus": "connected"
+    }
+  ]
+}

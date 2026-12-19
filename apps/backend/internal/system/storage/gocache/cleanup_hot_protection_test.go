@@ -61,9 +61,11 @@ func TestCleanupHotProtection(t *testing.T) {
 				t, filepath.Join(cachePath, "00", "hot-a"), strings.Repeat("a", 30),
 				scanTime.Add(-50*time.Minute),
 			)
+			// Keep both eviction candidates in the older hour bucket so the
+			// expected survivors do not depend on directory traversal order.
 			writeCleanupFixtureAt(
 				t, filepath.Join(cachePath, "01", "hot-b"), strings.Repeat("b", 30),
-				scanTime.Add(-20*time.Minute),
+				scanTime.Add(-40*time.Minute),
 			)
 			writeCleanupFixtureAt(
 				t, filepath.Join(cachePath, "01", "hot-c"), strings.Repeat("c", 70),
