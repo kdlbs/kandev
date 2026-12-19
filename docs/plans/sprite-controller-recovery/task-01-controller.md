@@ -70,10 +70,10 @@ Automatic relaunch during inventory, custom launch scripts, installation, new UI
         "AC-PLATFORM-REMOTE-CONTINUITY-002.3"
       ],
       "owner": "01-controller",
-      "setup": "Retain a disposable Sprite with edited and untracked files, saved conversation and journal. Stop the fixture agent and controller.",
+      "setup": "Retain a disposable Sprite with edited and untracked files, saved conversation and journal. Stop the fixture agent and controller. Separately exercise legacy rows with missing optional backend metadata and backend mismatch cases through a local authenticated provider fixture.",
       "action": "Resume explicitly and send one distinct follow-up after recovery.",
-      "expected": "One managed start, same workspace, conversation and journal, no setup or replay and one new response.",
-      "check": "TestRemoteContinuitySprites/controller-loss and TestSpritesE2ERemoteContinuity/ExplicitResume. Compare file hashes, native ID, receipts and dispatch counts before and after.",
+      "expected": "Resolve a missing optional backend only from authenticated provider readback; reject any saved, request and provider binding mismatch. For confirmed controller loss, one managed start retains the same workspace, conversation and journal with no setup or replay and one new response.",
+      "check": "TestConfirmIdleControllerLossResolvesLegacyBackendAndRejectsMismatches covers authenticated resolution and fail-closed mismatches. TestRemoteContinuitySprites/controller-loss and TestSpritesE2ERemoteContinuity/ExplicitResume compare file hashes, native ID, receipts and dispatch counts before and after.",
       "surfaces": []
     },
     {
@@ -110,6 +110,7 @@ Record the initial failing controller-loss assertion, passing race output and di
 
 ```bash
 (cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^TestRecoverSpriteControllerForResumeCancelsWhileWaiting$' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^TestConfirmIdleControllerLossResolvesLegacyBackendAndRejectsMismatches$' -count=1)
 (cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^TestRemoteContinuitySprites$/^controller-loss$' -count=1)
 (cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^Test(RemoteContinuitySprites|Sprites)' -count=1 -timeout=10m)
 make -C apps/backend build-agentctl-linux build-mock-agent-linux
@@ -139,7 +140,7 @@ sequential
 
 ## Inputs
 
-[Requirement 002](../../specs/platform/requirements/remote-executor-continuity.md), [Sprite process loss](../../specs/platform/system-design/remote-executor-continuity.md), existing retained journal tests and TestSpritesE2ERemoteContinuity/ExplicitResume.
+[Requirement 002](../../specs/platform/requirements/remote-executor-continuity.md), [Sprite process loss](../../specs/platform/system-design/remote-executor-continuity.md), existing retained journal tests and TestSpritesE2ERemoteContinuity/ExplicitResume. The 2026-12-19 review correction adds authenticated legacy backend resolution and mismatch guards under existing AC-PLATFORM-REMOTE-CONTINUITY-002.3; no acceptance criterion is replaced.
 
 ## Resume
 

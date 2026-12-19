@@ -2,6 +2,9 @@ package lifecycle
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -52,4 +55,106 @@ func TestRemoteContinuitySpritesGuardedOwnerTransition(t *testing.T) {
 	current.RecoverableDeliveryPending = false
 	before.SessionState = models.TaskSessionStateRunning
 	require.False(t, sameStartingSpriteOwner(before, &current, record))
+}
+
+func TestConfirmIdleControllerLossResolvesLegacyBackendAndRejectsMismatches(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		savedBackend     string
+		requestBackend   string
+		providerBackend  string
+		wantBackendReads int32
+		wantCommandProbe int32
+	}{
+		{
+			name:             "legacy owner resolves matching provider backend",
+			providerBackend:  string(spriteBackendV1),
+			wantBackendReads: 1,
+			wantCommandProbe: 1,
+		},
+		{
+			name:             "saved backend resolves when request omits optional binding",
+			savedBackend:     string(spriteBackendV1),
+			providerBackend:  string(spriteBackendV1),
+			wantBackendReads: 1,
+			wantCommandProbe: 1,
+		},
+		{
+			name:             "request backend resolves when legacy record omits binding",
+			requestBackend:   string(spriteBackendV1),
+			providerBackend:  string(spriteBackendV1),
+			wantBackendReads: 1,
+			wantCommandProbe: 1,
+		},
+		{
+			name:             "saved and request bindings disagree",
+			savedBackend:     string(spriteBackendV1),
+			requestBackend:   string(spriteBackendV2),
+			providerBackend:  string(spriteBackendV1),
+			wantBackendReads: 0,
+			wantCommandProbe: 0,
+		},
+		{
+			name:             "provider backend differs from saved binding",
+			savedBackend:     string(spriteBackendV1),
+			requestBackend:   string(spriteBackendV1),
+			providerBackend:  string(spriteBackendV2),
+			wantBackendReads: 1,
+			wantCommandProbe: 0,
+		},
+		{
+			name:             "provider backend differs from request-only binding",
+			requestBackend:   string(spriteBackendV2),
+			providerBackend:  string(spriteBackendV1),
+			wantBackendReads: 1,
+			wantCommandProbe: 0,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var backendReads atomic.Int32
+			var commandProbes atomic.Int32
+			var authorized atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				if req.Method == http.MethodGet && req.URL.Path == "/v1/sprites/review-sprite" {
+					backendReads.Add(1)
+					authorized.Store(req.Header.Get("Authorization") == "Bearer fixture-token")
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"name":"review-sprite","backend":"` + test.providerBackend + `"}`))
+					return
+				}
+				commandProbes.Add(1)
+				http.Error(w, "denied", http.StatusForbidden)
+			}))
+			defer server.Close()
+
+			metadata := func(backend string) map[string]interface{} {
+				values := map[string]interface{}{
+					"env_secret_id_SPRITES_API_TOKEN": "review",
+					MetadataKeySpriteName:             "review-sprite",
+					MetadataKeyDurableJournalOwnerID:  "journal-owner",
+					MetadataKeyDurableJournalPath:     "/workspace/journal",
+				}
+				if backend != "" {
+					values[MetadataKeySpriteBackend] = backend
+				}
+				return values
+			}
+			runtime := newTestSpritesExecutor(&mockSecretStore{store: map[string]string{"review": "fixture-token"}})
+			runtime.spriteAPIBaseURL = server.URL
+			runtime.agentctlPort = 9999
+			runtime.tokens["execution"] = "fixture-token"
+			record := &models.ExecutorRunning{
+				TaskID: "task", SessionID: "session", AgentExecutionID: "execution",
+				Runtime: agentruntime.RuntimeSprites, Metadata: metadata(test.savedBackend),
+			}
+			request := &LaunchRequest{Metadata: metadata(test.requestBackend)}
+
+			require.False(t, runtime.confirmIdleControllerLoss(context.Background(), record, request))
+			require.Equal(t, test.wantBackendReads, backendReads.Load())
+			require.Equal(t, test.wantCommandProbe, commandProbes.Load())
+			if test.wantBackendReads > 0 {
+				require.True(t, authorized.Load(), "backend resolution must use the saved authenticated token")
+			}
+		})
+	}
 }

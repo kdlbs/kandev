@@ -88,6 +88,7 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
     "apps/web/components/task/chat/session-memory-pressure-notice.tsx",
     "apps/web/components/task/chat/session-recovery-card.test.tsx",
     "apps/web/components/task/chat/session-recovery-choice-kinds.ts",
+    "apps/web/components/task/chat/session-recovery-card-authentication.test.tsx",
     "apps/web/components/task/chat/session-recovery-model.ts",
     "apps/web/components/task/chat/session-stopped-banner.test.tsx",
     "apps/web/components/task/chat/session-stopped-banner.tsx",
@@ -97,13 +98,17 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
     "apps/web/e2e/tests/chat/detached-episode.spec.ts",
     "apps/web/e2e/tests/chat/mobile-detached-episode.spec.ts",
     "apps/web/e2e/tests/session/durable-stream-recovery.spec.ts",
+    "apps/web/e2e/tests/session/session-authentication-recovery.spec.ts",
     "apps/web/e2e/tests/session/mobile-durable-stream-recovery.spec.ts",
+    "apps/web/e2e/tests/session/mobile-session-authentication-recovery.spec.ts",
     "apps/web/hooks/domains/session/session-git-pressure.test.ts",
     "apps/web/hooks/domains/session/session-git-pressure.ts",
     "apps/web/hooks/domains/session/session-recovery-operation-fence.ts",
     "apps/web/hooks/domains/session/use-session-recovery-actions.ts",
     "apps/web/hooks/domains/session/use-session-recovery-actions-recovery-state.test.ts",
     "apps/web/lib/remote-runtime.ts",
+    "apps/web/lib/state/session-read-coordinator.ts",
+    "apps/web/lib/state/session-read-coordinator.test.ts",
     "apps/web/lib/services/session-recovery-service.ts",
     "apps/web/src/locales/en/task.json",
     "apps/web/src/locales/fr/task.json",
@@ -125,10 +130,10 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
         "AC-PLATFORM-REMOTE-CONTINUITY-005.3"
       ],
       "owner": "07-recovery-ui",
-      "setup": "Seed an interrupted session with a draft and exercise transient, stopped, unknown and deleted branches. Hold Resume across a newer healthy summary, then release the old failure; separately reject Resume in the current state before delivering a healthy summary. Also allow Start fresh and withdraw workspace-loss eligibility while its confirmation is open.",
-      "action": "Reconnect, click Resume twice, deliver a connected/verified/send-enabled summary while the first Resume is pending, then release its failure. Reject a second current Resume, verify feedback, deliver another healthy summary, confirm the currently allowed Start fresh action, change ownership/eligibility during confirmation, reload during recovery and open Details.",
-      "expected": "A newer healthy summary retires the prior error, and a late failure cannot restore it. A rejection for the current recovery state remains localized until that state advances. The draft stays intact and sending becomes available when connected. Safe recovery submits once. A failed Resume does not change the confirmed Start fresh action; stale confirmation closes and dispatches nothing. Unknown state never offers replacement. Confirmed deletion requires confirmation.",
-      "check": "Both Playwright suites assert both error orderings, localized current-failure feedback, Connected without a stale alert, retained draft, send availability, exactly one dispatch per action, fresh-start action identity, stale-confirmation invalidation, sheet dismissal, Stop access, no overflow and disabled busy state.",
+      "setup": "Seed an interrupted session with a draft and exercise transient, stopped, unknown and deleted branches. Hold Resume across a newer healthy summary, then release the old failure; separately reject Resume in the current state before delivering a healthy summary. Also allow Start fresh and withdraw workspace-loss eligibility while its confirmation is open. Cover remote bootstrap authentication with no resume token or native identity and an explicitly supplied fresh_start action.",
+      "action": "Reconnect, click Resume twice, deliver a connected/verified/send-enabled summary while the first Resume is pending, then release its failure. Reject a second current Resume, verify feedback, deliver another healthy summary, confirm the currently allowed Start fresh action, change ownership/eligibility during confirmation, reload during recovery and open Details. For remote bootstrap authentication, render only the server-supplied fresh_start and exercise it after login.",
+      "expected": "A newer healthy summary retires the prior error, and a late failure cannot restore it. A rejection for the current recovery state remains localized until that state advances. The draft stays intact and sending becomes available when connected. Safe recovery submits once. A failed Resume does not change the confirmed Start fresh action; stale confirmation closes and dispatches nothing. Remote bootstrap authentication retains an explicit server-supplied restart after login and does not synthesize one. Unknown state never offers replacement. Confirmed deletion requires confirmation.",
+      "check": "Both Playwright suites assert both error orderings, localized current-failure feedback, Connected without a stale alert, retained draft, send availability, exactly one dispatch per action, fresh-start action identity, stale-confirmation invalidation, sheet dismissal, Stop access, no overflow and disabled busy state. The authentication component regression verifies remote bootstrap eligibility and single dispatch of the supplied Restart.",
       "surfaces": [
         "desktop/reconnecting",
         "desktop/resume",
@@ -156,10 +161,10 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
         "AC-PLATFORM-REMOTE-CONTINUITY-005.4"
       ],
       "owner": "07-recovery-ui",
-      "setup": "Enable execution metrics collection for the scenario, hide topbar metrics, keep the phone status drawer closed, and subscribe an active remote session to WebSocket metrics.",
-      "action": "Deliver active, stale, unavailable, healthy and sibling-session snapshots through the WebSocket notification path; restore settings after the scenario.",
-      "expected": "The active remote view receives its session pressure notice independently of the topbar and phone drawer. Other sessions receive no notice. Disabled execution collection does not publish execution sources; stale samples remain labeled without unsupported claims.",
-      "check": "Both Playwright suites observe the client metrics subscription and actual `system.metrics.updated` WebSocket frame with topbar hidden and drawer closed; the backend service test verifies `collect_execution` gates execution sources. API settings are restored in cleanup.",
+      "setup": "Enable execution metrics collection for the scenario, hide topbar metrics, keep the phone status drawer closed, and subscribe an active remote session to WebSocket metrics. Repeated pressure invalidations may not restart the first pending background refresh deadline, including while a request is in flight.",
+      "action": "Deliver active, stale, unavailable, healthy and sibling-session snapshots through the WebSocket notification path; sustain five-second invalidations and exercise an immediate manual refresh; restore settings after the scenario.",
+      "expected": "The active remote view receives its session pressure notice independently of the topbar and phone drawer. Other sessions receive no notice. Disabled execution collection does not publish execution sources; stale samples remain labeled without unsupported claims. Continuous invalidations cannot postpone the first pending background refresh beyond its deadline, and manual refresh stays immediate.",
+      "check": "Both Playwright suites observe the client metrics subscription and actual `system.metrics.updated` WebSocket frame with topbar hidden and drawer closed; the backend service test verifies `collect_execution` gates execution sources. SessionRead coordinator timer regressions verify bounded background refresh across repeated and in-flight invalidations plus immediate manual refresh. API settings are restored in cleanup.",
       "surfaces": [
         "desktop/pressure",
         "desktop/stale",
@@ -173,13 +178,13 @@ One primary action when safe. Keep Stop accessible through task controls. Disabl
 
 ## Verification
 
-Start with the recovery-state unit regressions: verify a current rejection remains visible until a healthy summary arrives, then hold Resume through a healthy summary and release the late failure. Run both desktop and phone managed journeys with synthetic fixtures and capture fresh affected screens. Preserve reload, draft, ownership and no-replay assertions. Never use provider credentials for these local checks.
+Run the authentication-action and pressure-coordinator regressions, then verify a current rejection remains visible until a healthy summary arrives and hold Resume through a healthy summary before releasing the late failure. Run both desktop and phone managed journeys with synthetic fixtures and capture fresh affected screens. Preserve reload, draft, ownership and no-replay assertions. Never use provider credentials for these local checks.
 
 ```bash
-(cd apps/web && pnpm exec vitest run components/task/chat/chat-input-area.test.tsx components/task/chat/remote-continuity-summary.test.tsx hooks/domains/session/use-session-recovery-actions-recovery-state.test.ts hooks/domains/session/use-session-recovery-actions.test.ts)
+(cd apps/web && pnpm exec vitest run components/task/chat/session-recovery-card-authentication.test.tsx components/task/chat/remote-continuity-summary.test.tsx lib/state/session-read-coordinator.test.ts hooks/domains/session/session-git-pressure.test.ts hooks/domains/session/use-session-recovery-actions-recovery-state.test.ts hooks/domains/session/use-session-recovery-actions.test.ts components/task/chat/chat-input-area.test.tsx)
 (cd apps/web && pnpm run i18n:check && pnpm run typecheck && pnpm run lint)
-scripts/run-quiet e2e --summary -- env CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --project chromium tests/session/durable-stream-recovery.spec.ts tests/session/undelivered-prompt-recovery.spec.ts tests/session/native-resume-projection.spec.ts tests/chat/detached-episode.spec.ts
-scripts/run-quiet e2e --summary -- env CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/session/mobile-durable-stream-recovery.spec.ts tests/session/mobile-undelivered-prompt-recovery.spec.ts tests/session/mobile-native-resume-projection.spec.ts tests/chat/mobile-detached-episode.spec.ts
+scripts/run-quiet e2e --summary -- env CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --project chromium tests/session/session-authentication-recovery.spec.ts tests/session/durable-stream-recovery.spec.ts tests/session/undelivered-prompt-recovery.spec.ts tests/session/native-resume-projection.spec.ts tests/chat/detached-episode.spec.ts
+scripts/run-quiet e2e --summary -- env CAPTURE_PR_ASSETS=1 pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome tests/session/mobile-session-authentication-recovery.spec.ts tests/session/mobile-durable-stream-recovery.spec.ts tests/session/mobile-undelivered-prompt-recovery.spec.ts tests/session/mobile-native-resume-projection.spec.ts tests/chat/mobile-detached-episode.spec.ts
 git diff --check
 ```
 ## Files likely touched
@@ -208,7 +213,7 @@ sequential
 
 ## Inputs
 
-[Requirement](../../specs/platform/requirements/remote-executor-continuity.md), [system design](../../specs/platform/system-design/remote-executor-continuity.md), [provider preflight](preflight.md) and the existing fixtures listed above. Include any additional touched sources and tests in the scenario inputs before recording evidence.
+[Requirement](../../specs/platform/requirements/remote-executor-continuity.md), [system design](../../specs/platform/system-design/remote-executor-continuity.md), [provider preflight](preflight.md) and the existing fixtures listed above. Include any additional touched sources and tests in the scenario inputs before recording evidence. The 2026-12-19 review correction adds explicit remote-auth Restart eligibility under AC-PLATFORM-REMOTE-CONTINUITY-005.3 and bounded pressure refresh under AC-PLATFORM-REMOTE-CONTINUITY-005.4; no acceptance criterion is replaced.
 
 ## Resume
 

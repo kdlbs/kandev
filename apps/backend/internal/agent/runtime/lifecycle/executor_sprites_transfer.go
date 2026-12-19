@@ -31,6 +31,14 @@ type spriteCommandExitError struct {
 	status int
 }
 
+type spriteCommandHTTPStatusError struct {
+	statusCode int
+}
+
+func (e *spriteCommandHTTPStatusError) Error() string {
+	return fmt.Sprintf("sprite command transport failed with HTTP %d", e.statusCode)
+}
+
 func (e *spriteCommandExitError) Error() string {
 	return fmt.Sprintf("Sprite command exited with status %d", e.status)
 }
@@ -149,9 +157,13 @@ func safeSpriteCommandError(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return context.DeadlineExceeded
 	}
+	var statusErr *spriteCommandHTTPStatusError
+	if errors.As(err, &statusErr) && statusErr != nil && statusErr.statusCode > 0 {
+		return statusErr
+	}
 	var apiErr *sprites.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode > 0 {
-		return fmt.Errorf("sprite command transport failed with HTTP %d", apiErr.StatusCode)
+		return &spriteCommandHTTPStatusError{statusCode: apiErr.StatusCode}
 	}
 	var exitErr *sprites.ExitError
 	if errors.As(err, &exitErr) {
@@ -159,7 +171,7 @@ func safeSpriteCommandError(err error) error {
 	}
 	var apiV2Err *spritesv2.Error
 	if errors.As(err, &apiV2Err) && apiV2Err.StatusCode > 0 {
-		return fmt.Errorf("sprite command transport failed with HTTP %d", apiV2Err.StatusCode)
+		return &spriteCommandHTTPStatusError{statusCode: apiV2Err.StatusCode}
 	}
 	var exitV2Err *spritesv2.ExitError
 	if errors.As(err, &exitV2Err) {

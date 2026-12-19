@@ -69,6 +69,7 @@ Changing organization defaults, upgrading retained disks, production credentials
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_remote_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transfer.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_retry_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_transport_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_build_local_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_build_test.go",
@@ -90,8 +91,8 @@ Changing organization defaults, upgrading retained disks, production credentials
       "owner": "02-transport",
       "setup": "Exercise the pinned SDK ceiling and partial or corrupt writes, then stream a payload larger than 16 MiB through the supported Sprite 2 command path.",
       "action": "Upload the built helper, a small mock binary and private fixture files.",
-      "expected": "Only verified complete files become visible with intended modes. Failure leaves no partial executable or leaked private data.",
-      "check": "Preflight records the pinned SDK's 413/409 failures. TestSpritesLargeUploadUsesSupportedTransport and the transfer atomicity, corruption and cleanup tests verify exact bytes, digests, permissions and safe failure.",
+      "expected": "Only verified complete files become visible with intended modes. Failure leaves no partial executable or leaked private data. Repeated error sanitation preserves safe HTTP status: 429/503 remain retryable and 403 remains terminal.",
+      "check": "Preflight records the pinned SDK's 413/409 failures. TestSpritesLargeUploadUsesSupportedTransport and the transfer atomicity, corruption and cleanup tests verify exact bytes, digests, permissions and safe failure. TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus covers both SDK generations after repeated sanitation.",
       "surfaces": []
     },
     {
@@ -127,6 +128,7 @@ Every live Sprite scenario requires `SPRITES_API_TOKEN` to be a fresh scoped `fm
 For a separate Sprites 1 organization, supply its fixture-scoped credential through `KANDEV_REMOTE_CONTINUITY_SPRITES_V1_TOKEN`. When omitted, the retained fixture must belong to the primary organization. The test only uses the extra credential for that named fixture and excludes it and the list-only credential from the controller environment. Keep the fixture owner marker, execution, task and session checks in both cases.
 
 ```bash
+(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^TestSafeSpriteCommandErrorRetainsRetryableHTTPStatus$' -count=1)
 (cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^Test(RemoteContinuitySprites|Sprites)' -count=1 -timeout=10m)
 (cd apps/backend && go test -trimpath -race -tags remote_continuity_e2e -run '^Test(RemoteContinuitySpritesLiveConfigSeparatesFixturesAndCredentials|RemoteContinuitySpritesLiveConfigRequiresOnlyExecutionCredentialForSprite2Scenarios|RemoteContinuitySpritesListOnlyProbeUsesOnlyRestrictedCredential|RemoteContinuityGoBuildObservationSamplesAndCleansUp|RemoteContinuityGoBuildObservationPreservesFailuresAndCleansUp|RemoteContinuityGoBuildReadbackAndControllerMemory|RemoteContinuityGoBuildFixtureRunsMakeAndCompilerReadbackLocally|RemoteContinuityGoBuildSampleScriptKeepsUnreadablePSIUnknown|RemoteContinuityGoBuildObservationRejectsIncompleteHostSamples|RemoteContinuityGoBuildProcessCleanupChecksStopAndReadback|RemoteContinuitySpritesCleanupNeverOwnsRetainedFixture|RemoteContinuityWSClientKeepsDuplicateResumeResponsesCorrelated|RemoteContinuityBuildEnvironmentScopesSpritesToken|ValidateRemoteContinuitySpritesCredential)$' -count=1 -timeout=5m ./internal/agent/runtime/lifecycle)
 make -C apps/backend build-kandev build-agentctl-linux build-mock-agent-linux
@@ -181,7 +183,7 @@ sequential
 
 ## Inputs
 
-[Requirement](../../specs/executors/requirements/sprite-runtime.md), [system design](../../specs/executors/system-design/sprite-runtime.md), [provider preflight](preflight.md) and the existing fixtures listed above. Include any additional touched sources and tests in the scenario inputs before recording evidence.
+[Requirement](../../specs/executors/requirements/sprite-runtime.md), [system design](../../specs/executors/system-design/sprite-runtime.md), [provider preflight](preflight.md) and the existing fixtures listed above. Include any additional touched sources and tests in the scenario inputs before recording evidence. The 2026-12-19 review correction adds retry-status preservation under existing AC-EXECUTORS-SPRITE-RUNTIME-001.1; no acceptance criterion is replaced. Task 02 remains paused until its isolated provider prerequisites are provisioned.
 
 ## Resume
 

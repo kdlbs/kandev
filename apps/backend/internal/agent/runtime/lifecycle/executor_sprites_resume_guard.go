@@ -105,7 +105,13 @@ func (r *SpritesExecutor) confirmIdleControllerLoss(ctx context.Context, record 
 		r.logger.Info("retained Sprite identity unavailable or proxy active")
 		return false
 	}
-	for _, key := range []string{MetadataKeySpriteBackend, MetadataKeyDurableJournalOwnerID, MetadataKeyDurableJournalPath} {
+	savedBackend := getMetadataString(record.Metadata, MetadataKeySpriteBackend)
+	requestBackend := getMetadataString(req.Metadata, MetadataKeySpriteBackend)
+	if savedBackend != "" && requestBackend != "" && savedBackend != requestBackend {
+		r.logger.Info("retained Sprite metadata mismatch", zap.String("key", MetadataKeySpriteBackend))
+		return false
+	}
+	for _, key := range []string{MetadataKeyDurableJournalOwnerID, MetadataKeyDurableJournalPath} {
 		if value := getMetadataString(record.Metadata, key); value == "" || value != getMetadataString(req.Metadata, key) {
 			r.logger.Info("retained Sprite metadata mismatch", zap.String("key", key))
 			return false
@@ -119,8 +125,8 @@ func (r *SpritesExecutor) confirmIdleControllerLoss(ctx context.Context, record 
 	if token == "" {
 		return false
 	}
-	backend, err := r.readSpriteBackend(ctx, token, name)
-	if err != nil || string(backend) != getMetadataString(record.Metadata, MetadataKeySpriteBackend) {
+	backend, ok := r.resolveIdleResumeBackend(ctx, token, name, savedBackend, requestBackend)
+	if !ok {
 		return false
 	}
 	sprite := r.recoveryClient(token).Sprite(name)
@@ -131,6 +137,24 @@ func (r *SpritesExecutor) confirmIdleControllerLoss(ctx context.Context, record 
 	}
 	runner := spritesSpriteCommandRunner{runtime: r, token: token, sprite: sprite, backend: backend}
 	return r.idleSpriteJournalAvailable(ctx, record, runner)
+}
+
+func (r *SpritesExecutor) resolveIdleResumeBackend(
+	ctx context.Context,
+	token string,
+	name string,
+	savedBackend string,
+	requestBackend string,
+) (spriteBackend, bool) {
+	if savedBackend != "" && requestBackend != "" && savedBackend != requestBackend {
+		return "", false
+	}
+	backend, err := r.readSpriteBackend(ctx, token, name)
+	if err != nil || resolveSpriteBackendBinding(backend, savedBackend, true) != nil ||
+		resolveSpriteBackendBinding(backend, requestBackend, true) != nil {
+		return "", false
+	}
+	return backend, true
 }
 
 func (r *SpritesExecutor) idleSpriteJournalAvailable(ctx context.Context, record *models.ExecutorRunning, runner spriteJournalCommandRunner) bool {

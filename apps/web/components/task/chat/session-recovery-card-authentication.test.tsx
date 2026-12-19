@@ -251,6 +251,35 @@ describe("authentication recovery eligibility", () => {
     expect(screen.getByTestId(RESTART_BUTTON_TEST_ID)).toBeTruthy();
     expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
   });
+
+  it("keeps a supplied Restart after remote bootstrap authentication without native identity", () => {
+    const handleRecover = vi.fn();
+    renderCardWithOptions(
+      {
+        ...authenticationModel("start"),
+        metadata: {
+          has_resume_token: false,
+          actions: [
+            {
+              type: "ws_request",
+              label: "Restart",
+              params: { method: "session.recover", payload: { action: "fresh_start" } },
+            },
+          ],
+        },
+      },
+      {
+        currentSession: { ...session, execution_runtime: "sprites" },
+        actionOverrides: { handleRecover },
+      },
+    );
+
+    fireEvent.click(screen.getByTestId(RESTART_BUTTON_TEST_ID));
+
+    expect(handleRecover).toHaveBeenCalledTimes(1);
+    expect(handleRecover).toHaveBeenCalledWith("fresh_start");
+    expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+  });
 });
 
 describe("authentication recovery choices", () => {

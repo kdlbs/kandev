@@ -34,9 +34,12 @@ function authenticationRecoveryActionKinds(
   allowFreshStart: boolean,
 ) {
   const resumeEligibility = authenticationResumeEligibility(model, nativeIdentity);
+  const safeInitialAuthenticationRestart =
+    nativeIdentity === false && isInitialAuthenticationStart(model);
   const eligible = supplied?.filter((kind) => {
     if (kind === "resume") return resumeEligibility !== false;
-    if (kind === "fresh_start") return allowFreshStart && resumeEligibility === false;
+    if (kind === "fresh_start")
+      return (allowFreshStart || safeInitialAuthenticationRestart) && resumeEligibility === false;
     return true;
   });
   if (eligible?.length) return eligible;
