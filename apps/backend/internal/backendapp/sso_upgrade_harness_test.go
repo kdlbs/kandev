@@ -31,8 +31,9 @@ import (
 const (
 	ssoUpgradePriorRevision          = "a56c3eea74571fd69b15190db39f349849bee6da"
 	ssoUpgradeOrder02PriorRevision   = "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
-	ssoUpgradeFixtureRevision        = "upgrade-01-current-base-1"
-	ssoUpgradeOrder02FixtureRevision = "upgrade-02-current-base-1"
+	ssoUpgradeControlRevision        = "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f"
+	ssoUpgradeFixtureRevision        = "upgrade-01-prior-1"
+	ssoUpgradeOrder02FixtureRevision = "upgrade-02-prior-1"
 	ssoUpgradePriorRevisionEnv       = "KANDEV_SSO_UPGRADE_PRIOR_REVISION"
 	ssoUpgradeOrderEnv               = "KANDEV_SSO_UPGRADE_ORDER"
 	ssoUpgradeSQLiteFixture          = "testdata/team-sso/upgrade-01/prior-sqlite.sql"
@@ -42,12 +43,13 @@ const (
 	ssoUpgradeSeedPassword           = "correct-horse-battery"
 	ssoUpgradePriorSourceEnv         = "KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
 	ssoUpgradePriorBinaryOutputEnv   = "KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT"
+	ssoUpgradeControlBinaryOutputEnv = "KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT"
 )
 
 var ssoUpgradePriorSourceDigests = map[string]string{
-	"apps/backend/internal/plugins/sso.go":               "8d2b079bb75dae2af9a6c9dd53039fed8fb504f5317a3737a13804c2fd4aa182",
-	"apps/backend/internal/plugins/manifest/manifest.go": "a9f208508cf59cf8f2bf27aa4a34b1daeee61fd5650a8948fc85bdacb76da60f",
-	"pluginsdk/plugin.go":                                "cd81eddce5bedf414b7d49631d181053f2e34fc9615cecb613987dfe77c0bfdd",
+	"apps/backend/internal/plugins/sso.go":               "93b9dcfaa285835ffaae2544fd0a544a2ebed52e269017885fe19d58b22a675b",
+	"apps/backend/internal/plugins/manifest/manifest.go": "1ec1100ae4d3fc792f67dc01d686624dc394202e099f97fddfa97ab68af22c7d",
+	"pluginsdk/plugin.go":                                "d59324f1694558ba7bd8869860e853c4db20a81365af35d460a626fdd1faed94",
 }
 
 var ssoUpgradeOrder02PriorSourceDigests = map[string]string{
@@ -97,6 +99,7 @@ type ssoUpgradeMode struct {
 	Auth         bool
 	MultiTenancy bool
 	LegacyPlugin bool
+	UsageHistory bool
 }
 
 type ssoUpgradeCell struct {
@@ -108,14 +111,17 @@ type ssoUpgradeCell struct {
 type ssoUpgradeHarness struct {
 	order           string
 	prior           ssoUpgradeBuild
+	control         ssoUpgradeBuild
 	candidate       ssoUpgradeBuild
 	fixtureRevision string
 	priorBinary     string
+	controlBinary   string
 	report          *ssoUpgradeReport
 }
 
 type ssoUpgradePriorRequest struct {
 	Action     string           `json:"action"`
+	Revision   string           `json:"revision,omitempty"`
 	Engine     string           `json:"engine"`
 	Home       string           `json:"home"`
 	Mode       ssoUpgradeMode   `json:"mode"`
@@ -128,6 +134,7 @@ type ssoUpgradePriorRequest struct {
 type ssoUpgradeReport struct {
 	FixtureRevision string                           `json:"fixture_revision"`
 	PriorRevision   string                           `json:"prior_revision"`
+	ControlRevision string                           `json:"control_revision"`
 	CandidateRev    string                           `json:"candidate_revision"`
 	Cells           map[string]*ssoUpgradeCellReport `json:"cells"`
 }
@@ -415,6 +422,7 @@ func (h *ssoUpgradeHarness) boot(ctx context.Context, build ssoUpgradeBuild, tar
 	cfg.Database = target.cfg.Database
 	cfg.Features.Auth = cell.Mode.Auth
 	cfg.Features.MultiTenancy = cell.Mode.MultiTenancy
+	cfg.Features.UsageHistory = cell.Mode.UsageHistory
 	cfg.Auth.SessionTTLHours = 720
 	pool, repos, cleanups, err := provideRepositories(ctx, cfg, log, build.Revision)
 	if err != nil {
@@ -429,6 +437,11 @@ func (h *ssoUpgradeHarness) boot(ctx context.Context, build ssoUpgradeBuild, tar
 	fail := func(err error) (*ssoUpgradeRuntime, error) {
 		_ = rt.close()
 		return nil, err
+	}
+	if cell.Mode.UsageHistory {
+		if err := validateSSOUsageHistoryFixture(pool.Writer()); err != nil {
+			return fail(fmt.Errorf("usage-history fixture after %s boot: %w", build.Name, err))
+		}
 	}
 	orgSvc, err := buildOrgService(cfg, pool, repos, nil, log)
 	err = recordRequiredStore(ctx, repos.RequiredStores, "organizations", err)
@@ -524,22 +537,34 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 }
 func (h *ssoUpgradeHarness) runPriorAction(t *testing.T, target *ssoUpgradeTarget, cell ssoUpgradeCell, action string) *ssoCellProbes {
 	t.Helper()
-	require.NotEmpty(t, h.priorBinary, "prior helper binary must be built before running upgrade cells")
-	resultPath := filepath.Join(t.TempDir(), "prior-probes.json")
+	return h.runBuildAction(t, h.prior, h.priorBinary, target, cell, action)
+}
+
+func (h *ssoUpgradeHarness) runControlAction(t *testing.T, target *ssoUpgradeTarget, cell ssoUpgradeCell, action string) *ssoCellProbes {
+	t.Helper()
+	return h.runBuildAction(t, h.control, h.controlBinary, target, cell, action)
+}
+
+func (h *ssoUpgradeHarness) runBuildAction(
+	t *testing.T, build ssoUpgradeBuild, binary string, target *ssoUpgradeTarget, cell ssoUpgradeCell, action string,
+) *ssoCellProbes {
+	t.Helper()
+	require.NotEmpty(t, binary, "%s helper binary must be built before running upgrade cells", build.Name)
+	resultPath := filepath.Join(t.TempDir(), build.Name+"-probes.json")
 	request := ssoUpgradePriorRequest{
-		Action: action, Engine: target.engine, Home: target.home, Mode: cell.Mode,
+		Action: action, Revision: build.Revision, Engine: target.engine, Home: target.home, Mode: cell.Mode,
 		SQLitePath: target.cfg.Database.Path, Postgres: target.dbInfo,
 		PostgresDB: target.pgDBName, ResultPath: resultPath,
 	}
 	requestData, err := json.Marshal(request)
 	require.NoError(t, err)
-	command := exec.Command(h.priorBinary, "-test.run=^TestSSOPriorUpgradeBaselineRunner$")
-	command.Dir = filepath.Join(h.prior.SourceDir, "apps/backend/internal/backendapp")
+	command := exec.Command(binary, "-test.run=^TestSSOPriorUpgradeBaselineRunner$")
+	command.Dir = filepath.Join(build.SourceDir, "apps/backend/internal/backendapp")
 	command.Env = append(os.Environ(), "KANDEV_SSO_UPGRADE_PRIOR_RUNNER=1")
 	command.Stdin = bytes.NewReader(requestData)
 	output, err := command.CombinedOutput()
 	if err != nil {
-		t.Fatalf("pinned prior runtime %s %s action failed: %v\n%s", cell.Name, action, err, output)
+		t.Fatalf("pinned %s runtime %s %s action failed: %v\n%s", build.Name, cell.Name, action, err, output)
 	}
 	if action != "probe" {
 		return nil

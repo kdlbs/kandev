@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/auth/store"
+	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/org"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
 
@@ -171,38 +173,27 @@ func TestOfflineRecoveryRequiresLocalRecoveryAuthorityInBoundScope(t *testing.T)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, true)
-	booleanType := "INTEGER"
-	if f.engine == "postgres" {
-		booleanType = "BOOLEAN"
-	}
-	if _, err := f.authDB.ExecContext(ctx, `CREATE TABLE orgs (
-		id TEXT PRIMARY KEY, status TEXT NOT NULL, is_default `+booleanType+` NOT NULL DEFAULT FALSE
-	)`); err != nil {
-		t.Fatalf("create organization fixture: %v", err)
-	}
-	for _, tenant := range []struct {
-		id        string
-		isDefault bool
-	}{{"home-org", true}, {"bound-org", false}} {
-		if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`INSERT INTO orgs (id, status, is_default) VALUES (?, 'active', ?)`), tenant.id, tenant.isDefault); err != nil {
-			t.Fatalf("create organization %s: %v", tenant.id, err)
-		}
+	orgs := newOfflineRecoveryOrganizationStore(t, f)
+	homeOrg := createOfflineRecoveryOrganization(t, ctx, orgs, "Home", "home-org", true)
+	boundOrg := createOfflineRecoveryOrganization(t, ctx, orgs, "Bound", "bound-org", false)
+	if homeOrg.ID == boundOrg.ID {
+		t.Fatal("home and bound organizations share an ID")
 	}
 	operator, err := f.users.GetUser(ctx, "default-user")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE users SET org_id = 'home-org', is_operator = 1 WHERE id = ?`), operator.ID); err != nil {
+	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE users SET org_id = ?, is_operator = 1 WHERE id = ?`), homeOrg.ID, operator.ID); err != nil {
 		t.Fatalf("set home operator: %v", err)
 	}
 	boundAdmin, err := f.svc.AdminCreateUser(ctx, "bound-admin@x.dev", "bound-admin-pass", "Bound admin", usermodels.RoleAdmin)
 	if err != nil {
 		t.Fatalf("create bound admin: %v", err)
 	}
-	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE users SET org_id = 'bound-org' WHERE id = ?`), boundAdmin.ID); err != nil {
+	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE users SET org_id = ? WHERE id = ?`), boundOrg.ID, boundAdmin.ID); err != nil {
 		t.Fatalf("place bound admin: %v", err)
 	}
-	seedSSOV2TestBinding(t, f, "offline-bound-binding", "organization", "bound-org", []string{"x.dev"})
+	seedSSOV2TestBinding(t, f, "offline-bound-binding", "organization", boundOrg.ID, []string{"x.dev"})
 	features := OfflineRecoveryFeatures{AuthValue: true, OrganizationsValue: true}
 	passwordHash, err := HashPassword("recovered-password")
 	if err != nil {
@@ -260,21 +251,9 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 			name: "foreign-operator",
 			mutate: func(t *testing.T, f *serviceFixture, user *usermodels.User) {
 				t.Helper()
-				booleanType := "INTEGER"
-				if f.engine == "postgres" {
-					booleanType = "BOOLEAN"
-				}
-				if _, err := f.authDB.Exec(`CREATE TABLE orgs (id TEXT PRIMARY KEY, status TEXT NOT NULL, is_default ` + booleanType + ` NOT NULL DEFAULT FALSE)`); err != nil {
-					t.Fatalf("create tenant fixture: %v", err)
-				}
-				defaultValue := any(0)
-				if f.engine == "postgres" {
-					defaultValue = false
-				}
-				if _, err := f.authDB.Exec(f.authDB.Rebind(`INSERT INTO orgs (id, status, is_default) VALUES ('foreign-org', 'active', ?)`), defaultValue); err != nil {
-					t.Fatalf("create foreign tenant: %v", err)
-				}
-				if _, err := f.authDB.Exec(f.authDB.Rebind(`UPDATE users SET org_id = 'foreign-org', is_operator = 1 WHERE id = ?`), user.ID); err != nil {
+				orgs := newOfflineRecoveryOrganizationStore(t, f)
+				foreignOrg := createOfflineRecoveryOrganization(t, context.Background(), orgs, "Foreign", "foreign-org", false)
+				if _, err := f.authDB.Exec(f.authDB.Rebind(`UPDATE users SET org_id = ?, is_operator = 1 WHERE id = ?`), foreignOrg.ID, user.ID); err != nil {
 					t.Fatalf("place operator in foreign tenant: %v", err)
 				}
 			},
@@ -342,6 +321,26 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newOfflineRecoveryOrganizationStore(t *testing.T, f *serviceFixture) *org.Store {
+	t.Helper()
+	store, err := org.NewStore(db.NewPool(f.authDB, f.authDB))
+	if err != nil {
+		t.Fatalf("create organization store: %v", err)
+	}
+	return store
+}
+
+func createOfflineRecoveryOrganization(
+	t *testing.T, ctx context.Context, store *org.Store, name, slug string, isDefault bool,
+) *org.Org {
+	t.Helper()
+	created, err := store.Create(ctx, name, slug, isDefault)
+	if err != nil {
+		t.Fatalf("create organization %s: %v", slug, err)
+	}
+	return created
 }
 
 func seedOfflineRecoveryFeatures(t *testing.T, f *serviceFixture, authEnabled, organizationsEnabled bool) {

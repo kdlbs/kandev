@@ -35,10 +35,11 @@ func (h *ssoUpgradeHarness) runSSOExpansionUpgradeCell(t *testing.T, cell ssoUpg
 	}
 	h.report.Cells[cell.Name] = cellReport
 	h.recordCheckpoint(t, cellReport, "baseline", h.prior, baseline, baseline.snapshot(t), probes, true, nil)
-	h.runSSONormalBoots(t, cell, baseline, probes, cellReport)
-	h.runSSOUnsupportedOptIn(t, cell, baseline, probes, cellReport)
+	controlSnapshots := h.captureMainlineControls(t, cell, baseline.snapshot(t), 3, cellReport)
+	h.runSSONormalBoots(t, cell, baseline, controlSnapshots, probes, cellReport)
+	h.runSSOUnsupportedOptIn(t, cell, baseline, controlSnapshots, probes, cellReport)
 	h.runSSOMatchedPriorRestore(t, cell, baseline, probes, cellReport)
-	h.runSSOSchemaFaults(t, cell, baseline, probes, cellReport)
+	h.runSSOSchemaFaults(t, cell, baseline, controlSnapshots, probes, cellReport)
 }
 
 func (h *ssoUpgradeHarness) capturePriorBaseline(t *testing.T, cell ssoUpgradeCell) (*ssoUpgradeTarget, *ssoCellProbes) {
@@ -56,7 +57,7 @@ func (h *ssoUpgradeHarness) capturePriorBaseline(t *testing.T, cell ssoUpgradeCe
 }
 
 func (h *ssoUpgradeHarness) runSSONormalBoots(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget,
+	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
@@ -71,7 +72,7 @@ func (h *ssoUpgradeHarness) runSSONormalBoots(
 		}
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
-		h.assertSSOUpgradeMatches(t, baseline, target, baselineProbes, runtime, cell, nil)
+		h.assertSSOUpgradeMatches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true,
 			map[string]string{"sso_schema_version": "1", "sso_mode": "legacy"})
@@ -79,7 +80,7 @@ func (h *ssoUpgradeHarness) runSSONormalBoots(
 }
 
 func (h *ssoUpgradeHarness) runSSOUnsupportedOptIn(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget,
+	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
@@ -88,7 +89,7 @@ func (h *ssoUpgradeHarness) runSSOUnsupportedOptIn(
 	extraFiles := target.seedDeclaredV2Plugin(t)
 	runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 	require.NoError(t, err)
-	h.assertSSOUpgradeMatches(t, baseline, target, baselineProbes, runtime, cell, extraFiles)
+	h.assertSSOUpgradeMatches(t, baseline, controls[1], target, baselineProbes, runtime, cell, extraFiles)
 	require.NoError(t, runtime.close())
 	h.recordCheckpoint(t, report, "unsupported-opt-in", h.candidate, target, target.snapshot(t), baselineProbes, true,
 		map[string]string{"declared_v2_files": "1", "legacy_login_unchanged": "true", "plugin_files": "excluded from baseline comparison"})
@@ -112,7 +113,7 @@ func (h *ssoUpgradeHarness) runSSOMatchedPriorRestore(
 }
 
 func (h *ssoUpgradeHarness) runSSOSchemaFaults(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget,
+	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
@@ -128,25 +129,25 @@ func (h *ssoUpgradeHarness) runSSOSchemaFaults(
 	first, err := authstore.New(interrupted.rawDB(t), interrupted.rawDB(t))
 	require.NoError(t, err)
 	require.NotNil(t, first)
-	interrupted.assertSSOExpansion(t, baseline.snapshot(t), nil)
+	interrupted.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 	interrupted.assertSchemaVersion(t, h.prior.Revision)
 	h.recordCheckpoint(t, report, "interrupt-retry-1", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true, map[string]string{"sso_schema_version": "1", "outer_version": h.prior.Revision})
 	second, err := authstore.New(interrupted.rawDB(t), interrupted.rawDB(t))
 	require.NoError(t, err)
 	require.NotNil(t, second)
-	interrupted.assertSSOExpansion(t, baseline.snapshot(t), nil)
+	interrupted.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 	h.recordCheckpoint(t, report, "interrupt-retry-2", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true, map[string]string{"sso_schema_version": "1", "duplicate_rows": "0"})
 	retryRuntime, err := h.boot(t.Context(), h.candidate, interrupted, cell)
 	require.NoError(t, err)
 	require.NoError(t, retryRuntime.close())
 
-	h.runSSOPostCommitRetries(t, cell, baseline, baselineProbes, report)
+	h.runSSOPostCommitRetries(t, cell, baseline, controls, baselineProbes, report)
 }
 
 func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget,
+	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
@@ -155,7 +156,7 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 	committed, err := authstore.New(target.rawDB(t), target.rawDB(t))
 	require.NoError(t, err)
 	require.NotNil(t, committed)
-	target.assertSSOExpansion(t, baseline.snapshot(t), nil)
+	target.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 	target.assertSchemaVersion(t, h.prior.Revision)
 	h.recordCheckpoint(t, report, "interrupt-after-commit-before-version-ack", h.candidate, target,
 		target.snapshot(t), nil, true, map[string]string{"sso_schema_version": "1", "outer_version": h.prior.Revision})
@@ -163,10 +164,10 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
 		if index == 0 {
-			target.assertSSOExpansion(t, baseline.snapshot(t), nil)
+			target.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 			target.assertSchemaVersion(t, h.candidate.Revision)
 		} else {
-			h.assertSSOUpgradeMatches(t, baseline, target, baselineProbes, runtime, cell, nil)
+			h.assertSSOUpgradeMatches(t, baseline, controls[2], target, baselineProbes, runtime, cell, nil)
 		}
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, name, h.candidate, target, target.snapshot(t), baselineProbes, true,
@@ -175,78 +176,29 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 }
 
 func (h *ssoUpgradeHarness) assertSSOUpgradeMatches(
-	t *testing.T, baseline, target *ssoUpgradeTarget, baselineProbes *ssoCellProbes,
+	t *testing.T, baseline *ssoUpgradeTarget, control *ssoSnapshot, target *ssoUpgradeTarget, baselineProbes *ssoCellProbes,
 	runtime *ssoUpgradeRuntime, cell ssoUpgradeCell, allowedExtraFiles map[string]bool,
 ) {
 	t.Helper()
-	target.assertSSOExpansion(t, baseline.snapshot(t), allowedExtraFiles)
+	target.assertSSOExpansion(t, control, h.control.Revision, ssoOrder02Tables, allowedExtraFiles)
 	target.assertSchemaVersion(t, h.candidate.Revision)
 	probes := runtime.probes(t, cell)
 	require.Equal(t, baselineProbes, probes, "legacy behavior changed after SSO expansion")
 }
 
-func (target *ssoUpgradeTarget) assertSSOExpansion(t *testing.T, baseline *ssoSnapshot, allowedExtraFiles map[string]bool) {
-	t.Helper()
-	current := target.snapshot(t)
-	assertSSOOrdinaryTablesMatch(t, baseline, current, allowedExtraFiles)
-	assertSSOTablesComplete(t, target)
-	assertSSOSessionsPreserved(t, target, baseline)
-}
-
-func assertSSOOrdinaryTablesMatch(t *testing.T, baseline, current *ssoSnapshot, allowedExtraFiles map[string]bool) {
-	assertSSOOrdinaryTablesMatchWithMissing(t, baseline, current, allowedExtraFiles, nil)
-}
-
-func assertSSOOrdinaryTablesMatchWithMissing(
-	t *testing.T, baseline, current *ssoSnapshot, allowedExtraFiles map[string]bool, missingBaselineTables map[string]bool,
+func (target *ssoUpgradeTarget) assertSSOExpansion(
+	t *testing.T, expected *ssoSnapshot, expectedRevision string, addedTables, allowedExtraFiles map[string]bool,
 ) {
 	t.Helper()
-	added := map[string]bool{}
-	for name, original := range baseline.Tables {
-		upgraded, ok := current.Tables[name]
-		if missingBaselineTables[name] {
-			require.False(t, ok, "ordinary table %s was restored before its migration retry", name)
-			continue
-		}
-		require.True(t, ok, "ordinary table %s was removed", name)
-		original = projectSSOVolatileColumns(name, original)
-		upgraded = projectSSOVolatileColumns(name, upgraded)
-		if name == "kandev_meta" {
-			original = withoutVersionRow(original)
-			upgraded = withoutVersionRow(upgraded)
-		}
-		require.Equal(t, original, upgraded, "ordinary table %s changed", name)
-	}
-	for name := range missingBaselineTables {
-		_, wasBaselineTable := baseline.Tables[name]
-		require.True(t, wasBaselineTable, "cannot omit non-baseline table %s", name)
-	}
-	for name := range current.Tables {
-		if _, ok := baseline.Tables[name]; !ok {
-			added[name] = true
-		}
-	}
-	require.Equal(t, ssoOrder02Tables, added, "ordinary upgrade created an unexpected table set")
-	for name, digest := range baseline.Files {
-		require.Equal(t, digest, current.Files[name], "ordinary upgrade changed home file %s", name)
-	}
-	for name := range current.Files {
-		if _, ok := baseline.Files[name]; !ok {
-			require.True(t, allowedExtraFiles[name], "ordinary upgrade added home file %s", name)
-		}
-	}
+	current := target.snapshot(t)
+	require.NoError(t, compareSSOUpgradeSnapshots(expected, current, expectedRevision, target.schemaVersion(t),
+		addedTables, ssoCandidateAddedColumns, allowedExtraFiles))
+	assertSSOTablesComplete(t, target)
+	assertSSOSessionsPreserved(t, target, expected)
 }
 
 func projectSSOSessionColumns(table ssoTableData) ssoTableData {
 	return projectColumns(table, ssoOrder02SessionColumns)
-}
-
-func projectSSOVolatileColumns(name string, table ssoTableData) ssoTableData {
-	ignored := ssoVolatileDigestColumns[name]
-	if name == "auth_sessions" {
-		ignored = ssoOrder02SessionColumns
-	}
-	return projectColumns(table, ignored)
 }
 
 func projectColumns(table ssoTableData, ignored map[string]bool) ssoTableData {
@@ -260,24 +212,19 @@ func projectColumns(table ssoTableData, ignored map[string]bool) ssoTableData {
 		columns = append(columns, column)
 	}
 	rows := make([][]ssoCellValue, len(table.Rows))
+	schema := make([]ssoColumnSchema, 0, len(table.ColumnSchema))
+	for _, definition := range table.ColumnSchema {
+		if !ignored[definition.Name] {
+			schema = append(schema, definition)
+		}
+	}
 	for rowIndex, row := range table.Rows {
 		rows[rowIndex] = make([]ssoCellValue, len(keep))
 		for index, source := range keep {
 			rows[rowIndex][index] = row[source]
 		}
 	}
-	return ssoTableData{Columns: columns, Rows: rows}
-}
-
-func withoutVersionRow(table ssoTableData) ssoTableData {
-	filtered := make([][]ssoCellValue, 0, len(table.Rows))
-	for _, row := range table.Rows {
-		if !ssoIsSchemaVersionRow("kandev_meta", table.Columns, row) {
-			filtered = append(filtered, row)
-		}
-	}
-	table.Rows = filtered
-	return table
+	return ssoTableData{Columns: columns, ColumnSchema: schema, Indexes: table.Indexes, ForeignKeys: table.ForeignKeys, Rows: rows}
 }
 
 func assertSSOTablesComplete(t *testing.T, target *ssoUpgradeTarget) {

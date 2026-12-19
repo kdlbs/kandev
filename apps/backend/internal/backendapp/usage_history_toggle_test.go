@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -65,6 +66,63 @@ func TestUsageHistoryToggleOffStopsWritesAndKeepsErasure(t *testing.T) {
 	createToggleUsageFixture(t, ctx, thirdRepos.Task, "ws-after", "task-after", "session-after", at.Add(2*time.Hour))
 	if usageBindings(t, thirdPool, "task-after") == 0 {
 		t.Fatal("usage history back on must resume retained admission")
+	}
+}
+
+func TestUsageHistoryDisabledStartupReopensCompletedCursors(t *testing.T) {
+	ctx := context.Background()
+	cfg := &config.Config{HomeDir: t.TempDir(), Database: config.DatabaseConfig{Driver: "sqlite"}}
+	firstPool, firstRepos, closeFirst := bootUsageRepositories(t, ctx, cfg)
+	at := time.Date(2026, 3, 4, 5, 6, 0, 0, time.UTC)
+	createToggleUsageFixture(t, ctx, firstRepos.Task, "ws-disabled-startup", "task-disabled-startup", "session-disabled-startup", at)
+	oldTimestamp := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, key := range []string{"source-adoption", "native", "usage-history-disabled"} {
+		if _, err := firstPool.Writer().ExecContext(ctx, firstPool.Writer().Rebind(`UPDATE usage_history_migration_state
+			SET high_water = ?, last_key = ?, complete = 1, updated_at = ? WHERE source_key = ?`),
+			"stale", "completed-session", oldTimestamp, key); err != nil {
+			t.Fatalf("seed completed %s cursor: %v", key, err)
+		}
+	}
+	var expectedNativeHighWater int64
+	if err := firstPool.Writer().GetContext(ctx, &expectedNativeHighWater, `SELECT COALESCE(MAX(id), 0) FROM task_usage_events`); err != nil {
+		t.Fatalf("read native usage high-water: %v", err)
+	}
+	closeFirst()
+
+	pool, repos, closeRepositories := bootUsageRepositories(t, ctx, cfg)
+	defer closeRepositories()
+	if repos.usageHistoryControl != nil {
+		t.Fatal("usage history off must not start a projection worker")
+	}
+	for _, key := range []string{"source-adoption", "native"} {
+		var cursor struct {
+			HighWater string    `db:"high_water"`
+			LastKey   string    `db:"last_key"`
+			Complete  int       `db:"complete"`
+			UpdatedAt time.Time `db:"updated_at"`
+		}
+		if err := pool.Writer().GetContext(ctx, &cursor,
+			pool.Writer().Rebind(`SELECT high_water, last_key, complete, updated_at
+			FROM usage_history_migration_state WHERE source_key = ?`), key); err != nil {
+			t.Fatalf("read reopened %s cursor: %v", key, err)
+		}
+		if cursor.LastKey != "" || cursor.Complete != 0 || !cursor.UpdatedAt.After(oldTimestamp) {
+			t.Fatalf("reopened %s cursor = %+v, want cleared incomplete cursor with refreshed timestamp", key, cursor)
+		}
+		if key == "native" && cursor.HighWater != strconv.FormatInt(expectedNativeHighWater, 10) {
+			t.Fatalf("native cursor high-water = %q, want current max id %d", cursor.HighWater, expectedNativeHighWater)
+		}
+	}
+	var marker struct {
+		Complete  int       `db:"complete"`
+		UpdatedAt time.Time `db:"updated_at"`
+	}
+	if err := pool.Writer().GetContext(ctx, &marker,
+		`SELECT complete, updated_at FROM usage_history_migration_state WHERE source_key = 'usage-history-disabled'`); err != nil {
+		t.Fatalf("read disabled-period marker: %v", err)
+	}
+	if marker.Complete != 1 || !marker.UpdatedAt.After(oldTimestamp) {
+		t.Fatalf("disabled-period marker = %+v, want complete marker with refreshed timestamp", marker)
 	}
 }
 

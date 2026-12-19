@@ -86,6 +86,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/sso-test-results.py",
+    ".github/scripts/sso_test_results_test.py",
+    ".github/workflows/sso-account-lifecycle-validation.yml",
     "apps/backend/go.mod",
     "apps/backend/internal/auth/service.go",
     "apps/backend/internal/auth/service_sso.go",
@@ -156,7 +159,10 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     "apps/backend/internal/backendapp/persistence_middleware.go",
     "apps/backend/internal/backendapp/settings_domain_operations.go",
     "apps/backend/internal/backendapp/sso_upgrade_cells_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_order02_test.go",
+    "apps/backend/internal/backendapp/usage_history_toggle_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_harness_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_prior_runner_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_precommit_test.go",
@@ -218,7 +224,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
   "scenarios": [
     {
       "id": "identity",
-      "ac": ["AC-AUTH-SSO-002.1"],
+      "ac": [
+        "AC-AUTH-SSO-002.1"
+      ],
       "owner": "02-account-lifecycle",
       "setup": "isolated v2 fixture with two tenants, local and legacy links, eligible and ineligible users, complete claims and scoped manual grants",
       "action": "sign in, test domain and group rules, exercise email collision, connect with both proofs, race first provision, try disabled and cross-tenant targets, then create the new account's first private workspace via the existing endpoint",
@@ -228,7 +236,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     },
     {
       "id": "ownership",
-      "ac": ["AC-AUTH-SSO-002.1"],
+      "ac": [
+        "AC-AUTH-SSO-002.1"
+      ],
       "owner": "02-account-lifecycle",
       "setup": "real TLS handler fixture, two tabs with a shared cookie jar and a separate browser, controlled Finish and commit boundaries",
       "action": "try wrong origin and browser, replay, replace or expire an attempt, race login and logout with Finish and delivery, and inject storage or commit failure",
@@ -238,7 +248,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     },
     {
       "id": "recovery",
-      "ac": ["AC-AUTH-SSO-002.2"],
+      "ac": [
+        "AC-AUTH-SSO-002.2"
+      ],
       "owner": "02-account-lifecycle",
       "setup": "independent local password authorities, unrelated credentials and disconnected IdP, plus a disposable PostgreSQL primary with a separate DBA database and a pinned old backend using the target through a different home",
       "action": "race authority changes, try offline reset with another backend or in-flight connection, close admission and race a late client and reopen, interrupt the recovery transaction, then reset the eligible immutable ID",
@@ -248,7 +260,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     },
     {
       "id": "legacy",
-      "ac": ["AC-AUTH-SSO-001.1"],
+      "ac": [
+        "AC-AUTH-SSO-001.1"
+      ],
       "owner": "02-account-lifecycle",
       "setup": "isolated active-mode fixture with v1, unapproved and approved v2 adapters and a real private RPC",
       "action": "check discovery and directive handling, declare missing RPC or incomplete groups, revoke approval or replace loaded revision during the flow, then retry with a fresh approved attempt",
@@ -258,7 +272,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     },
     {
       "id": "operator",
-      "ac": ["AC-AUTH-SSO-002.3"],
+      "ac": [
+        "AC-AUTH-SSO-002.3"
+      ],
       "owner": "02-account-lifecycle",
       "setup": "Organizations off and on, an eligible local tenant admin, a separate verified local operator, linked mapped admin and multiple credential kinds",
       "action": "deny direct connect while the local account is privileged, demote through ordinary account management, connect with fresh password proof, and verify a later mapped-admin sign-in preserves account ID, tenant, workspace ownership and history while the independent operator still signs in locally without the IdP; then exercise protected controls and authority changes",
@@ -268,7 +284,9 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     },
     {
       "id": "intermediate",
-      "ac": ["AC-AUTH-SSO-006.3"],
+      "ac": [
+        "AC-AUTH-SSO-006.3"
+      ],
       "owner": "02-account-lifecycle",
       "setup": "production-equivalent legacy-default wiring with populated v1 state, live sessions, PAT and manual grants",
       "action": "restart, stage policy, install a v2 declaration, and exercise v2 routes, production activation attempts and v1 sign-in",
@@ -278,11 +296,13 @@ Support this path only where the DBA can prove these prerequisites. A managed se
     },
     {
       "id": "upgrade-02",
-      "ac": ["AC-AUTH-SSO-006.5"],
+      "ac": [
+        "AC-AUTH-SSO-006.5"
+      ],
       "owner": "02-account-lifecycle",
-      "setup": "ten independently populated SQLite and PostgreSQL targets seeded by the exact PR-base build 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f with synthetic configuration and credentials",
+      "setup": "ten independently populated SQLite and PostgreSQL targets seeded by the historical prior pinned in each order manifest, plus an unmodified 4eb25bceff1b control build with synthetic configuration and credentials",
       "action": "upgrade normally, restart twice, interrupt the order 02 expansion before commit and after commit before acknowledgement on separate copies, retry each twice and restore matched prior snapshots",
-      "expected": "all ten cases preserve startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy sign-in with one complete expansion and no required SSO configuration",
+      "expected": "all ten cases preserve every original row and column while allowing only the exact classified #5943, #5953, #5978 and #5983 control schema additions and the SSO expansion; exact added tables, defaults, contents, sessions and legacy sign-in are asserted without skips",
       "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility (order 02 selection)",
       "surfaces": []
     }
@@ -291,6 +311,8 @@ Support this path only where the DBA can prove these prerequisites. A managed se
 ```
 
 ## Verification
+
+The populated historical seed verifies that `task_session_background_work` starts with zero rows, then inserts one explicit row using only columns from each historical schema. The unmodified base control must add `command` as non-null text with an empty-string default, backfill that old row to `''`, and preserve every original row value on SQLite and PostgreSQL.
 
 Run the tests through the normal host routes and read back durable effects through an independent connection. Use a locally trusted TLS server and a synthetic adapter through the private RPC for the v2 fixture. Seed mode and binding from tests only. Use disposable SQLite files and `testutil.OpenIsolatedPostgres` for lifecycle cases. Run both engines with deterministic clocks, barriers and faults at the real boundary. Keep revised and new test files in the input list before collecting evidence. Observe the existing [TDD test-value gate](../../../.agents/skills/tdd/SKILL.md#test-value-gate).
 
@@ -307,7 +329,7 @@ The highest-risk case is a Finish response captured before a local sign-in and l
   - `interruption` — Interrupt the command after password update and before commit. Check rollback and lock release and prove the admission gate remains closed until the DBA restores it. Retain the old password, sessions, tokens and audit. Verify unknown commit acknowledgement resolves by the durable operation ID in a freshly proven maintenance window.
   - `exclusive-commit` — Run the complete maintenance path with the IdP unavailable, restore admission explicitly and start the application with its original ordinary role. Confirm the new password works, the old one fails, only the target's credentials changed or were revoked, and recovery committed one audit record. Missing status visibility or exclusive locks, an open gate and a wrong target are all no-mutation refusals.
 - **intermediate · AC-AUTH-SSO-006.3** — With legacy sessions and plugin sign-in working at baseline, stage a draft and exercise restarts, unsupported activation inputs and default routes. Record mode, readiness, discovery, legacy login, existing cookie and PAT access, protected settings and manual grant digests. On disposable targets, verify that production rejects an activated marker and fails closed on a missing or unknown installed mode. Compare local and auth-off startup through the upgrade matrix.
-- **upgrade-02 · AC-AUTH-SSO-006.5** — Extend the existing populated harness and [compatibility release gate](plan.md#compatibility-release-gate). For fresh delivery evidence, pin the order 02 prior source and fixture manifest to the exact PR base `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`; preserve the earlier #5950 matrix as historical evidence. Reuse the order 01 SQL schema inputs where the prior build confirms their shape. Seed and capture snapshots with the pinned prior executable, then probe with the candidate. Keep the order 01 selection and its pins available for rechecks. Use test-only overlays for prior runners. Capture config, keys and plugin bytes with each database. Cover `sqlite` and `postgres` crossed with `auth-off/no-tenancy`, `local/tenancy-off`, `local/tenancy-on`, `legacy-plugin/tenancy-off` and `legacy-plugin/tenancy-on`. Include disabled users, suspended and foreign tenants, personal/shared workspace access, working and revoked credentials and unchanged legacy identity links. Compare keyed table and file digests before mutating probes. Record readiness, setup and settings, new and existing password and v1 sign-ins, cookie and PAT outcomes, and allowed and denied workspace reads and writes. Assert the only additions from ordinary upgrade are the reviewed schema and legacy mode/version rows. Exercise each side of the **new** migration commit with a fresh target and two retries. Require proof of the order 02 migration marker and distinguish it from the outer startup version acknowledgement. Restore matched backups to empty disposable targets and probe them with the prior build. Record revisions, engine versions, checkpoints and allowed probe changes. Missing cases, skips, unexplained differences or missing proof block shipping.
+- **upgrade-02 · AC-AUTH-SSO-006.5** — Extend the existing populated harness and [compatibility release gate](plan.md#compatibility-release-gate). For fresh delivery evidence, pin order 02 to its historical #5950 source `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713`; preserve order 01’s independent #5931 source `a56c3eea74571fd69b15190db39f349849bee6da`. Build the separate unmodified base control from `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f` and compare every populated historical fixture through it before comparing the candidate. Keep both historical manifests distinct. The control explicitly permits `task_session_launch_environments` (#5943), the three `tasks.agent_project_*` columns, the exact seven #5953 project tables, `task_session_background_work.command` (#5978) and `user_repository_recent_use` (#5983). The two additional historical tables and seven new project tables must be empty. Existing task rows must retain every original value; the new task values are NULL, empty string and empty string. Compare all other schema, indexes, data and files strictly. Seed and capture snapshots with the pinned prior executable, then probe with the candidate. Keep the order 01 selection and its pins available for rechecks. Use test-only overlays for prior runners. Capture config, keys and plugin bytes with each database. Cover `sqlite` and `postgres` crossed with `auth-off/no-tenancy`, `local/tenancy-off`, `local/tenancy-on`, `legacy-plugin/tenancy-off` and `legacy-plugin/tenancy-on`. Include disabled users, suspended and foreign tenants, personal/shared workspace access, working and revoked credentials and unchanged legacy identity links. Compare keyed table and file digests before mutating probes. Record readiness, setup and settings, new and existing password and v1 sign-ins, cookie and PAT outcomes, and allowed and denied workspace reads and writes. Compare the historical fixture through the unmodified base control using strict original-column and row comparisons. Assert the exact table set and control column/index delta, defaults and empty added-table contents; then compare the candidate with that control, allowing only the named SSO tables and session columns. Assert the version markers directly. Include negative controls proving historical data drift, wrong defaults and unexpected schema fail. Exercise each side of the **new** migration commit with a fresh target and two retries. Require proof of the order 02 migration marker and distinguish it from the outer startup version acknowledgement. Restore matched backups to empty disposable targets and probe them with the prior build. Record revisions, engine versions, checkpoints and allowed probe changes. Missing cases, skips, unexplained differences or missing proof block shipping.
 
 All scenarios observe the host boundary. There is no rendered UI change in this order. The plan's desktop and phone sign-in, connection and recovery flows remain assigned to 05 and 07.
 
@@ -318,15 +340,15 @@ set -euo pipefail
 test -n "$(printenv KANDEV_TEST_POSTGRES_DSN)"
 mkdir -p "$HOME/.cache/kdev-control/runs"
 sso02_run=$(mktemp -d "$HOME/.cache/kdev-control/runs/team-sso-02.XXXXXX")
-sso02_prior="$sso02_run/current-base-source"
+sso02_prior="$sso02_run/order-02-prior-source"
 sso02_prior_binary="$sso02_run/prior-binary"
 sso02_recovery_prior="$sso02_run/recovery-prior-source"
 sso02_recovery_binary="$sso02_run/recovery-prior-binary/prior-backendapp.test"
 export GOMAXPROCS=1
 unset KANDEV_SSO_UPGRADE_PRIOR_REVISION
 mkdir -p "$sso02_prior" "$sso02_recovery_prior" "$(dirname "$sso02_recovery_binary")"
-git archive --output="$sso02_run/current-base-source.tar" 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f apps/backend pluginsdk
-tar -xf "$sso02_run/current-base-source.tar" -C "$sso02_prior"
+git archive --output="$sso02_run/order-02-prior-source.tar" 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 apps/backend pluginsdk
+tar -xf "$sso02_run/order-02-prior-source.tar" -C "$sso02_prior"
 git archive --output="$sso02_run/recovery-prior-source.tar" 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 apps/backend pluginsdk
 tar -xf "$sso02_run/recovery-prior-source.tar" -C "$sso02_recovery_prior"
 
@@ -338,9 +360,10 @@ tar -xf "$sso02_run/recovery-prior-source.tar" -C "$sso02_recovery_prior"
   -run '^Test(SSOAccountLifecycle|PluginSSOBridgeSessionCookieName|SSOProvidersForBootGuards|SSOProvidersForBootUsesSeededHostBinding|ProductionSSOModeAcceptsLegacyAndRefusesActive)$' \
   ./internal/backendapp) > "$sso02_run/lifecycle.jsonl"
 (cd apps/backend && KANDEV_SSO_UPGRADE_ORDER=02 \
-  KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f \
+  KANDEV_SSO_UPGRADE_PRIOR_REVISION=5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 \
   KANDEV_SSO_UPGRADE_PRIOR_SOURCE="$sso02_prior" \
   KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT="$sso02_prior_binary" \
+  KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT="$sso02_run/base-control-binary" \
   KANDEV_SSO_UPGRADE_REPORT="$sso02_run/upgrade-02.json" \
   go test -p 1 -parallel 1 -trimpath -tags fts5 -timeout 45m -count=1 -json \
   -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp) > "$sso02_run/upgrade-02.jsonl"
@@ -415,10 +438,10 @@ recovery.add("TestOfflineRecoveryPostgresFence/other-home/ordinary-database-owne
 require_passes("recovery-pg16.jsonl", recovery)
 require_passes("recovery-pg18.jsonl", recovery)
 report = json.loads((run / "upgrade-02.json").read_text())
-if report["prior_revision"] != "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f" or set(report["cells"]) != cases:
-    raise SystemExit("upgrade report does not match the pinned prior build and ten expected cells")
+if report["prior_revision"] != "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713" or report["control_revision"] != "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f" or set(report["cells"]) != cases:
+    raise SystemExit("upgrade report does not match the historical #5950 pin, separate base control, and ten expected cells")
 matching = {
-    "baseline", "upgrade", "restart-1", "restart-2", "unsupported-opt-in",
+    "baseline", "base-control", "upgrade", "restart-1", "restart-2", "unsupported-opt-in",
     "interrupt-retry-1", "interrupt-retry-2", "post-commit-retry-1",
     "post-commit-retry-2", "matched-prior-restore",
 }
@@ -447,7 +470,7 @@ Supply the disposable server's DBA test credential through the existing test DSN
 
 ### Revalidation of shared order 01 inputs
 
-Parent approval covers revalidation when implementation changes an input hashed by order 01. Preserve its previous Results, fixtures and prior pin. Reopen the affected status while revalidating and append fresh passing attempts with the actual current digest, revision and proof hashes before restoring done status and its checked plan entry. Rerun the affected contract, packaging and fixture checks. Fresh ten-case matrices for both orders use the exact PR base `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. Preserve the prior #5931 and #5950 matrices as historical evidence. The first #5931 recheck failed because intervening Agent Projects migrations added task columns and tables that were absent from the pinned fixture; do not treat that run as a pass. Keep distinct reports for both orders and require every case to pass with no skips. Compare all original data and access outputs. Any candidate-only additive tables or marker rows allowed by the recheck need explicit shape and content assertions. This base choice isolates the current branch delta without weakening the acceptance criteria.
+Parent approval covers revalidation when implementation changes inputs hashed by order 01. Preserve prior Results and manifests. Refresh order 01 with its historical #5931 executable `a56c3eea74571fd69b15190db39f349849bee6da` and order 02 with #5950 `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713`; use `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f` only as the independently built base control. For each engine and order, compare the populated historical fixture through that control before checking the candidate. Classify the exact #5943 and #5983 added tables, #5953 project tables/task columns, and #5978 command default; no unknown differences or broad ignores pass. Verify legacy data, exact defaults, empty added tables and strict negative controls. Preserve earlier 4eb-only reports as control attempts, not as the historical matrices. Require all ten cells per order with no skips and retain each JSONL/report and hash.
 
 ```bash
 set -euo pipefail
@@ -457,7 +480,7 @@ sso01_run=$(mktemp -d "$HOME/.cache/kdev-control/runs/team-sso-01-recheck.XXXXXX
 sso01_prior="$sso01_run/prior-source"
 export GOMAXPROCS=1
 mkdir -p "$sso01_prior"
-git archive --output="$sso01_run/prior-source.tar" 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f apps/backend pluginsdk
+git archive --output="$sso01_run/prior-source.tar" a56c3eea74571fd69b15190db39f349849bee6da apps/backend pluginsdk
 tar -xf "$sso01_run/prior-source.tar" -C "$sso01_prior"
 go_flags=$(go env GOFLAGS)
 make -C pluginsdk test GOFLAGS="$go_flags -p=1 -parallel=1" > "$sso01_run/pluginsdk.log" 2>&1
@@ -465,8 +488,9 @@ make -C pluginsdk test GOFLAGS="$go_flags -p=1 -parallel=1" > "$sso01_run/plugin
   ./internal/plugins ./internal/plugins/manifest ./internal/plugins/pkgtar ./internal/plugins/runtime \
   ./cmd/plugin-fixture) > "$sso01_run/contract.log" 2>&1
 (cd apps/backend && KANDEV_SSO_UPGRADE_ORDER=01 \
-  KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f \
+  KANDEV_SSO_UPGRADE_PRIOR_REVISION=a56c3eea74571fd69b15190db39f349849bee6da \
   KANDEV_SSO_UPGRADE_PRIOR_SOURCE="$sso01_prior" \
+  KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT="$sso01_run/base-control-binary" \
   KANDEV_SSO_UPGRADE_REPORT="$sso01_run/upgrade-01.json" \
   go test -p 1 -parallel 1 -trimpath -tags fts5 -timeout 45m -count=1 -json \
   -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp) > "$sso01_run/upgrade-01.jsonl"
@@ -486,19 +510,21 @@ expected = {"TestSSOUpgradeCompatibility"} | {f"TestSSOUpgradeCompatibility/{cas
 missing = expected - passed
 skipped = [event.get("Test") for event in events if event["Action"] == "skip"]
 report = json.loads((run / "upgrade-01.json").read_text())
-if report["prior_revision"] != "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f" or set(report["cells"]) != cases:
-    raise SystemExit("order 01 report does not match the exact PR-base build and ten expected cells")
+if report["prior_revision"] != "a56c3eea74571fd69b15190db39f349849bee6da" or report["control_revision"] != "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f" or set(report["cells"]) != cases:
+    raise SystemExit("order 01 report does not match the historical #5931 pin, separate base control, and ten expected cells")
 if missing or skipped:
     raise SystemExit(f"order 01 matrix missing={sorted(missing)} skipped={skipped}")
 for case, proof in report["cells"].items():
     if not proof["engine_version"]:
         raise SystemExit(f"{case}: engine version missing")
+    if "base-control" not in proof["checkpoints"]:
+        raise SystemExit(f"{case}: base-control checkpoint missing")
 print("Order 01 compatibility matrix passed 10/10 with zero skips.")
 PY
 find "$sso01_run" -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > "$sso01_run/SHA256SUMS"
 ```
 
-Apply the ten-cell and zero-skip assertion above to the order 01 transcript and report with the exact PR-base revision. Recompute the work-order fingerprints and rerun package validation before giving a completion verdict.
+Require the `base-control` checkpoint in each order 01 cell, validate the exact additive schema and negative controls, and assert the ten-cell transcript has no skips. The report must name #5931 as prior and 4eb as control. Recompute the work-order fingerprints and rerun package validation before giving a completion verdict.
 
 ## Files likely touched
 
@@ -546,9 +572,9 @@ For later authorized implementation, preserve original Git authorship for intact
 
 ## Results
 
-Current implementation evidence is recorded at candidate `cca878b6195752a464b7174aa19cb2f78b0eb457-dirty`, order 02 digest `c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6`, with exact prior/base `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. All 128 declared order 02 inputs exist; 21 differ from the prior candidate-input manifest. Fresh evidence now covers those changed paths, including workspace placement, plugin fixture/adapter, plugin management/webhook boundaries, persistence conformance and PostgreSQL recovery helpers. The remaining 107 input paths match the earlier manifest; unchanged SQLite/PostgreSQL auth lifecycle, browser-generation, authority, and schema cases were reused after verifying saved artifact hashes. The per-attempt artifact paths and hashes are preserved in the checksummed Results ledger. Order 01 has 48 declared inputs, with 9 changed; its current SDK/contract/fixture and ten-cell compatibility recheck is recorded in [Task 01](task-01-verified-claims.md#results).
+The last complete passing order 02 evidence is attempt 3 at candidate `cca878b6195752a464b7174aa19cb2f78b0eb457-dirty`, digest `c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6`, using historical prior #5950 and base-control `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. The working candidate now changes the integer-compatible recovery predicates and real organization fixtures, and seeds exact completed usage-history cursors for all three upgrade sources with a disabled-startup regression. The order 01 retry on 2026-12-19 ran all ten cells without skips but failed all ten on changed default-off `usage_history_migration_state` rows before the deterministic fixture correction. No local order 02 matrix or recovery test has run on the corrected candidate.
 
-Both populated upgrade matrices were rerun against the exact PR base and passed 10/10 cells with no skips. PostgreSQL offline recovery passed on disposable 16.16 and 18.6 clusters. The standard DSN-only launcher invocation exits 0; its recovery test skips only at the explicit specialized-fixture gate. Current focused plugin coverage includes one unrelated skip, `TestServiceInstallPruneFailureDoesNotFailInstall`, because root ignores the directory write bit; all mandatory SSO selectors passed. The previous broad backend timeout and unchanged office/routines fixture failure remain limitations; this revalidation did not rerun the full suite. Independent Review Round 2 is still required on the committed, current-base candidate. No PR has been created.
+The draft Actions workflow is configured to run both historical pins against the retained 4eb control across SQLite and PostgreSQL 16/18, check the exact report cells and checkpoint set, run the focused auth and first-workspace cases, and run the gated PostgreSQL recovery fence and DSN-only launcher case. Results for corrected inputs are pending; the prior passing evidence and the failed attempt remain recorded below. The broad backend timeout and unchanged office/routines fixture failure remain limitations. `origin/main` advanced to `89cd8549f041bd978cc6320ce5dc906a6508f480`; the merge preview is conflict-free, while the SSO workflow deliberately builds the exact PR head and standard PR CI covers the merged base.
 ```json
 [
   {
@@ -942,7 +968,7 @@ Both populated upgrade matrices were rerun against the exact PR base and passed 
     "digest": "c9b2a14c09f98de1f5c0cfcaca1b32a6b4b8a4493812400810317d1425de27e6",
     "observed": "Pinned exact PR base 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f and current candidate passed all ten SQLite 3.51.1 and PostgreSQL 16.16 cells with eleven expected passes and zero skips/failures. Restart, unsupported opt-in, pre/post-commit interruption and two retries at both boundaries, matched restore, read-only schema validation and outer rollback assertions passed. SQL guard exited 0; store conformance passed 642/642 with no skips; user store passed 224/224.",
     "commands": [
-      "KANDEV_SSO_UPGRADE_ORDER=02 KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
+      "KANDEV_SSO_UPGRADE_ORDER=02 KANDEV_SSO_UPGRADE_PRIOR_REVISION=5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
       "go run -p=1 -trimpath ./cmd/sqlguard ./internal",
       "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/persistence/storeconformance"
     ],
@@ -954,6 +980,288 @@ Both populated upgrade matrices were rerun against the exact PR base and passed 
     "sha256": {
       "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
     }
+  },
+  {
+    "id": "identity",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "The prior SQLite/PostgreSQL lifecycle evidence remains retained, but its broad auth selector included the changed recovery fixture. Fresh exact auth and first-private-workspace selector results on the corrected candidate are pending the authorized draft Actions workflow.",
+    "commands": [
+      "Pending GitHub Actions auth lifecycle selectors on SQLite and PostgreSQL 16 and backendapp first-private-workspace cases on both engines."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
+    },
+    "verdict": "blocked",
+    "resolution": "Do not reuse the aggregate auth pass count after its recovery fixture input changed; await the exact serial Actions selectors."
+  },
+  {
+    "id": "ownership",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "Reused the passing browser generation, stale-Finish, HTTP response-ordering, cookie ownership and origin evidence. The exact auth/httpapi/httpmw source and test inputs for these selectors are unchanged; the retained result ledger hash verifies the original transcript.",
+    "commands": [
+      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved HTTP/browser selector> ./internal/auth/httpapi ./internal/auth/httpmw",
+      "go test -race -json -count=1 -parallel=1 -p=1 -run '^TestLoginWithBrowserReturnsCommittedGenerationForCookieName$' ./internal/auth"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Reused only the unchanged browser/auth HTTP source and test proof; earlier evidence remains preserved."
+  },
+  {
+    "id": "recovery",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "The integer-compatible home-organization predicates and real org.NewStore fixtures changed after the last passing evidence. No local recovery tests were rerun. Fresh SQLite/PostgreSQL auth results, the DSN-only launcher gate and the exact PostgreSQL 16/18 fence selectors are pending draft Actions.",
+    "commands": [
+      "Pending GitHub Actions auth recovery selectors on SQLite and PostgreSQL 16, plus gated offline recovery fences and the DSN-only launcher check on PostgreSQL 16 and 18."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
+    },
+    "verdict": "blocked",
+    "resolution": "The new predicate and real organization fixture need focused results on both engines; do not treat prior fake-boolean fixtures as current evidence."
+  },
+  {
+    "id": "legacy",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "Reused the passing typed plugin contract, legacy-default, fixture protocol, real host adapter, boot discovery and v1 bridge evidence. Those selected source and test files are unchanged. This record excludes the historical upgrade matrix, which is pending separately under upgrade-02.",
+    "commands": [
+      "GOMAXPROCS=1 GOFLAGS=-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock make -C pluginsdk test",
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json -run <adapter/boot/default selectors> ./internal/backendapp",
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Reused only unchanged plugin, adapter, boot and v1 bridge proof; the matrix remains a separate blocked scenario."
+  },
+  {
+    "id": "operator",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "Reused passing local-authority controls for demote/link/fresh mapped-admin sign-in, PAT and legacy-session denials, protected plugin/runtime settings, and concurrent preservation of local recovery authority. The selected authority, account-management and HTTP boundary source/tests are unchanged; the saved ledger hash verifies the prior transcripts.",
+    "commands": [
+      "go test -race -json -count=1 -parallel=1 -p=1 -run <saved authority and control selectors> ./internal/auth",
+      "go test -race -json -count=1 -parallel=1 -p=1 ./internal/authz ./internal/org ./cmd/kandev",
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Reused only the unchanged authority and management source/test proof; earlier evidence remains preserved."
+  },
+  {
+    "id": "intermediate",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "The saved legacy-default, boot and DSN-only gate checks remain available. The ten-cell matrix and its populated cursor fixture changed, so the current ordinary-upgrade guarantee has no fresh result until the draft Actions matrix finishes.",
+    "commands": [
+      "Pending GitHub Actions order-02 ten-cell matrix, strict report/checkpoint verification and DSN-only launcher case."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
+    },
+    "verdict": "blocked",
+    "resolution": "Keep the compatibility portion blocked until the #5950 and 4eb controls complete on SQLite and PostgreSQL 16/18."
+  },
+  {
+    "id": "upgrade-02",
+    "attempt": 4,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "195262be80391d6b539110c4ede0e35de9b15151ed66cfe6f94714c55968e832",
+    "observed": "The current compatibility implementation changes the historical comparison, the deterministic usage-history fixture and expected checkpoint gate. No corrected-candidate order-02 matrix ran locally. GitHub Actions is configured to exercise all ten cells using prior #5950 and control 4eb on SQLite and PostgreSQL 16/18, with exact cell, checkpoint and no-skip assertions.",
+    "commands": [
+      "Pending GitHub Actions order-02 matrix with KANDEV_SSO_UPGRADE_PRIOR_REVISION=5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713 and control 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
+    },
+    "verdict": "blocked",
+    "resolution": "Retain the prior matrix attempt; require the draft Actions matrix and report check before review can close."
+  },
+  {
+    "id": "identity",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "The real organization fixture changed after prior auth evidence. Exact SQLite/PostgreSQL lifecycle and first-private-workspace selectors are pending serial draft Actions.",
+    "commands": [
+      "Pending Actions auth selectors on SQLite and PostgreSQL 16, plus backendapp first-private-workspace cases on both engines."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
+    },
+    "verdict": "blocked",
+    "resolution": "Preserve prior lifecycle transcripts; require exact current-candidate selectors and no-skip reports.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "ownership",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Reused browser-generation, stale-Finish, HTTP ordering, cookie ownership and origin evidence. Selected auth/httpapi/httpmw sources and tests are unchanged by the recovery-fixture and upgrade-comparator corrections.",
+    "commands": [
+      "Reuse saved exact HTTP/browser selectors and LoginWithBrowser generation regression; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged browser and HTTP inputs; recovery and lifecycle engine gates remain separate.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "recovery",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "The integer-compatible predicate and real org.NewStore fixture changed after prior evidence. Auth results, DSN-only launcher behavior and PostgreSQL 16/18 fence cases remain pending Actions.",
+    "commands": [
+      "Pending Actions recovery selectors on SQLite and PostgreSQL 16, plus PG16/18 fence and DSN-only launcher gates."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac"
+    },
+    "verdict": "blocked",
+    "resolution": "Do not reuse fake-organization fixtures; require current exact no-skip recovery results.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "legacy",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Reused typed plugin contract, legacy-default, fixture protocol, real host adapter, boot discovery and v1 bridge evidence. Those selected source and test inputs are unchanged; the saved ledger retains their transcripts.",
+    "commands": [
+      "Reuse saved plugin, adapter, boot and v1 bridge selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged plugin and legacy-path inputs; the historical matrix remains separately pending.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "operator",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Reused local-authority controls for demote/link/mapped-admin sign-in, PAT and legacy-session denials, protected settings and concurrent recovery-authority preservation. Selected authority and management inputs are unchanged.",
+    "commands": [
+      "Reuse saved authority, management and plugin boundary selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged local-authority inputs; current database recovery and matrix gates remain pending.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "intermediate",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "The matrix now seeds completed usage-history cursors and one populated old-schema background-work row; no corrected candidate result exists yet.",
+    "commands": [
+      "Pending Actions order-02 ten-cell matrix, exact checkpoint report and DSN-only launcher gate."
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py",
+      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
+      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac",
+      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go": "4473e30669e11c21a0ce9a0f0d9972086b49409a4e3a1529c43180f7dc4084e5",
+      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go": "720b066b586dc7ed1ebf9e9c70fe2b0049adc7e67eefa56411ed2340441fc14b"
+    },
+    "verdict": "blocked",
+    "resolution": "Keep the earlier failure; require corrected current-head matrix and selector evidence.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "upgrade-02",
+    "attempt": 5,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Changed Go files pass the scoped static linter with zero issues; the migration matrix remains pending. The #5950 and separate 4eb comparison include a populated historical background-work row, exact command metadata and empty-string backfill checks. No corrected-candidate matrix ran locally.",
+    "commands": [
+      "Pending Actions order-02 matrix for prior #5950 and control 4eb across ten exact cells on SQLite and PostgreSQL 16/18.",
+      "GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed <all modified Go files> (0 issues)"
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py",
+      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
+      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac",
+      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go": "4473e30669e11c21a0ce9a0f0d9972086b49409a4e3a1529c43180f7dc4084e5",
+      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go": "720b066b586dc7ed1ebf9e9c70fe2b0049adc7e67eefa56411ed2340441fc14b"
+    },
+    "verdict": "blocked",
+    "resolution": "Retain all prior attempts; require exact matrix, populated command probe and negative controls before re-review.",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
   }
 ]
 ```

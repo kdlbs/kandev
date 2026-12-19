@@ -59,6 +59,9 @@ Reviewed [@Fclem’s draft #5934](https://github.com/kdlbs/kandev/pull/5934) at 
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/sso-test-results.py",
+    ".github/scripts/sso_test_results_test.py",
+    ".github/workflows/sso-account-lifecycle-validation.yml",
     "pluginsdk/proto/kandev/plugin/v1/plugin.proto",
     "pluginsdk/proto/kandev/plugin/v1/plugin.pb.go",
     "pluginsdk/proto/kandev/plugin/v1/plugin_grpc.pb.go",
@@ -102,6 +105,10 @@ Reviewed [@Fclem’s draft #5934](https://github.com/kdlbs/kandev/pull/5934) at 
     "apps/backend/internal/backendapp/sso_upgrade_prior_runner_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_cells_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order02_test.go",
+    "apps/backend/internal/backendapp/usage_history_toggle_test.go",
     "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/manifest.json",
     "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/prior-sqlite.sql",
     "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/prior-postgres.sql",
@@ -151,6 +158,8 @@ Reviewed [@Fclem’s draft #5934](https://github.com/kdlbs/kandev/pull/5934) at 
 
 ## Verification
 
+The populated historical seed verifies that `task_session_background_work` starts with zero rows, then inserts one explicit row using only columns from the historical schema. The unmodified base control must add `command` as non-null text with an empty-string default, backfill that old row to `''`, and preserve every original row value on SQLite and PostgreSQL.
+
 Highest risk is a stale or incomplete response becoming authoritative. Pause Finish, replace the loaded fixture under the same ID, then release a valid result. Repeat with unchanged bytes and missing groups. Require zero facts, no redirect from failed Start, no webhook fallback or login bridge invocation, unchanged session, links and grants. Prove ordinary v1 login still works separately. Record only vector names, outcome codes and call counts.
 
 For incomplete, require matching version, attempt, issuer, nonblank subject and valid verified email. Reject missing result, unknown error, invalid_token, unavailable, deadline, cancellation, malformed wire data, absent groups, unspecified or unknown status, partial, overage, pagination and empty or malformed IDs. Use present complete with zero values as positive control. Preserve case and whitespace of valid opaque IDs. Test 256 versus 257 raw entries before exact deduplication, 256 versus 257 UTF-8 bytes per ID and 128 KiB versus one byte over per encoded response. Bound receive size before decoding. Never truncate or log payloads.
@@ -161,7 +170,7 @@ Parameterize prior and candidate builds and fixture revisions. Seed with the pri
 
 Compare at upgrade, two restarts, unsupported opt-in and matched prior-build restore to empty targets. No activation entry exists in 01, so prove a v2 declaration alone leaves startup and legacy access unchanged. Interrupt startup on fresh copies and retry twice. Exercise the latest applicable expansion before commit and after commit before acknowledgement, checking one completed version and no duplicate data. Record revisions, engine versions and each checkpoint separately. Skips, missing cells and unexplained drift block delivery.
 
-Use a disposable PostgreSQL server with permission to create temporary databases. Supply the pinned prior source tree separately so the helper compiles against the original host and SDK. The overlay supplies test code only. A shallow checkout needs the pinned commit available for the archive command. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
+Use a disposable PostgreSQL server with permission to create temporary databases. Supply the pinned prior source tree separately so the helper compiles against the original host and SDK. The overlay supplies test code only. A shallow checkout needs the pinned #5931 commit available for the archive command. The harness independently builds the exact 4eb base-control executable from its commit object. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
 
 - AC-AUTH-SSO-006.5 (upgrade-01) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, upgrade the host and fixture without enabling the new contract, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility.
 - AC-AUTH-SSO-001.1 (claims) — Given approved fixture plus old host and v1 variants, run the host and fixture pairs, force missing methods, swap plugin or digest in flight and exercise redirect and replay failures. Verify only approved matching v2 yields facts, no credentials or fallback.
@@ -179,12 +188,12 @@ test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
 export KANDEV_TEST_POSTGRES_DSN
 prior=$(mktemp -d)
 trap 'rm -rf "$prior"' EXIT
-git archive --output="$prior/source.tar" 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f apps/backend pluginsdk
+git archive --output="$prior/source.tar" a56c3eea74571fd69b15190db39f349849bee6da apps/backend pluginsdk
 tar -xf "$prior/source.tar" -C "$prior"
 export KANDEV_SSO_UPGRADE_PRIOR_SOURCE="$prior"
 make -C apps/backend test
 (cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)
-(cd apps/backend && KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f \
+(cd apps/backend && KANDEV_SSO_UPGRADE_PRIOR_REVISION=a56c3eea74571fd69b15190db39f349849bee6da \
   go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -226,15 +235,11 @@ sequential
 
 ## Results
 
-The second attempts supersede the interrupted implementation. After the matrix passed, lint required an explicit discard of the disposable database close result. The close call is unchanged. Baseline and candidate use separate binaries. The harness compares the version marker independently and excludes only startup-maintained editor and migration timestamps and the SSH lock revision from content hashes. The service probes check the auth stores and setup state, known revoked sessions and tokens, workspace reads and writes, and legacy webhook login through a restored executable running the pinned SDK in a subprocess. They exercise the production readiness handler with the auth dependency stores. The full HTTP server and unrelated services are outside the harness. SQLite retries wait for the next backup timestamp because same-second retries can collide with an existing backup. Production startup is unchanged. A separate process check exercises the four host/fixture pairs. No real provider or visual surface is involved.
+Separate prior and candidate binaries preserved host and fixture behavior. The matrix checked schema markers, rows and files, readiness, auth setup, credentials, sessions, workspaces, legacy login, and all four host/fixture process pairs. Only documented startup-managed fields are excluded. No provider or UI test applies.
 
-The earlier full backend suite timed out in backendapp and reported PostgreSQL failures in secrets and office/routines. The secrets rerun passed with a keyword DSN. The office fixture still fails on the unchanged prior revision because its schema references a missing tasks table. The focused results below do not claim a green full suite.
+The broad backend suite timed out; focused secrets passed with a keyword DSN. The unchanged office/routines fixture still fails because its schema lacks a tasks table. These records do not claim a green full suite.
 
-Attempt 3 covers the review corrections to PR #5950. The independent probes and local logs use `F=$HOME/.cache/kdev-control/runs/5950-fix`. The host checks a separate approval snapshot on each side of both RPCs. The restart tests reopen the upgraded database without reconstructing its schema. The earlier full-suite limitations remain recorded above.
-
-Attempt 4 rechecks the contract and upgrade after integrating the theme manifest changes from main. The PR adds an explicit test decision that theme packages cannot declare the native auth contract.
-
-Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c` for candidate `cca878b6195752a464b7174aa19cb2f78b0eb457-dirty`. Nine of 48 declared order 01 inputs differed from the prior evidence manifest; fresh SDK, contract, fixture and exact-base compatibility checks cover those changes. The three early exact-base matrix failures are retained below with their artifacts and causes; the final ten-cell run passed. Earlier full-suite timeout and unchanged office/routines fixture failure remain recorded.
+Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integration. The last successful #5931-versus-4eb matrix is attempt 11. Attempt 12 on 2026-12-19 failed all ten cells because default-off startup changed usage-history cursors. Deterministic cursor seeding, the disabled-startup regression and a populated old-schema background-work row are now configured; corrected matrix results remain pending serial Actions.
 
 ```json
 [
@@ -243,7 +248,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 1,
     "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
     "digest": "f83a360c4bf19a7a9a97444cad8342b081ce30e7fe6cd492473660fa6e12aff9",
-    "observed": "TestSSOV2Contract claims passed (exit 0, 3.512s): only the approved matching v2 fixture returned validated facts; legacy v1 discovery stayed available and the v2 fixture never emitted a legacy login directive or discovery entry. Missing or unimplemented optional methods returned unavailable with zero facts; in-flight loaded-byte, runtime-generation and remote-process replacement failed closed with zero facts; failed Start left an empty URL; failed Finish returned zero identity, zero webhook calls and zero login-bridge calls. Sanitized vector names, outcome codes and call counts are in rpc-transcript.md. SDK bound tests and changed plugin/fixture packages passed.",
+    "observed": "Initial integration passed: the approved v2 fixture returned verified facts, legacy v1 remained available, and missing methods or stale process/revision checks failed closed. Transcript retained.",
     "commands": [
       "make -C pluginsdk proto",
       "make -C pluginsdk test",
@@ -276,7 +281,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 1,
     "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
     "digest": "f83a360c4bf19a7a9a97444cad8342b081ce30e7fe6cd492473660fa6e12aff9",
-    "observed": "TestSSOV2Contract incomplete passed (exit 0, 3.512s): present complete empty and non-empty sets, exact duplicate deduplication preserving case and whitespace, 256 raw groups, 256-byte UTF-8 group IDs and exact 128 KiB encoded responses passed. Missing result, typed and transport errors, wrong version/attempt/issuer/email/subject, absent, partial, overage, pagination and unknown group statuses, empty or malformed group IDs, 257 raw groups or UTF-8 bytes and one-byte-over responses failed closed with zero identity and zero webhook calls. The SDK rejected the over-bound response before decode.",
+    "observed": "Initial result vectors accepted complete empty/non-empty groups and exact limits, while missing, partial, malformed, oversized and transport failures yielded no identity or webhook call. Transcript retained.",
     "commands": [
       "(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)"
     ],
@@ -326,7 +331,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 2,
     "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
     "digest": "3aa5fa3567954dedd2b84d5bcd5d34fc6335541044e361694cb9a0fc37f4b51d",
-    "observed": "All four combinations of pinned and candidate hosts and fixture binaries handled webhooks without exposing a v2 provider or login header. Valid private exchanges returned facts. Stale process, package and remote changes, unsupported methods and legacy fallback attempts failed closed.",
+    "observed": "All four pinned/candidate host and fixture pairs denied legacy fallback and preserved the approved typed-RPC path.",
     "resolution": "Bind the remote and loaded identity in a single process snapshot. Limit hashing to v2 and guard legacy webhook login. The old handler returned 302 on the new rejection test. The fixed handler returns 403.",
     "commands": [
       "make -C pluginsdk test",
@@ -362,7 +367,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 2,
     "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
     "digest": "3aa5fa3567954dedd2b84d5bcd5d34fc6335541044e361694cb9a0fc37f4b51d",
-    "observed": "Complete empty and populated group sets passed. Missing or partial envelopes, invalid identities, mixed outcomes, timeouts and oversized responses yielded no usable result. Both raw RPCs accepted 128 KiB and rejected one byte over.",
+    "observed": "Exact response, group-count, ID-size and identity bounds passed; invalid and incomplete results failed closed.",
     "resolution": "Reject ambiguous plugin responses before constructing the protobuf oneof. The initial mixed outcome succeeded unexpectedly. A test overlay removing only the Start receive limit also reproduced an unexpected success.",
     "commands": [
       "make -C pluginsdk test",
@@ -420,7 +425,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 3,
     "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
     "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
-    "observed": "Changed endpoints, revoked or missing approval and stale revisions returned neither a redirect nor facts. The original endpoint remained usable. Exactly one of eight concurrent callbacks succeeded, followed by a fresh login. All four prior/current host and fixture pairs retained legacy behavior.",
+    "observed": "Stale process, endpoint and approval changes were rejected; eight concurrent callbacks produced one winner and a fresh retry succeeded.",
     "resolution": "The reviewer reproduced acceptance of a changed endpoint and a superseded revision on 531c9afce022. Independently read the synthetic approval before and after each RPC and compare the entire binding. Production has no approval source.",
     "commands": [
       "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/green.json\" -count=1 -v -run '^Test(Review.*|SSOV2Contract|WriteWebhookResponseV2RejectsLegacyAuthAndCookies)$' ./internal/plugins)",
@@ -483,7 +488,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 3,
     "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
     "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
-    "observed": "All ten SQLite and PostgreSQL cells passed without skips, including two restarts, prior restore, unsupported opt-in and both recovery sequences. Newly issued sessions resolved to the expected owners. Seeded credential, login, settings and identity-link outcomes matched explicit expectations. A separate SQLite probe confirmed that an index added on the first candidate boot survived one and two restarts.",
+    "observed": "All ten SQLite/PostgreSQL cells passed without skips. Restarts, prior restore, unsupported opt-in and interruption/retry checkpoints matched.",
     "resolution": "The former restart setup lost a candidate-only index when restoring rows onto the prior schema. Use a separate baseline per sequence and restart the same upgraded target before running mutating probes.",
     "commands": [
       "(cd apps/backend && go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)",
@@ -674,7 +679,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 6,
     "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
     "digest": "33ec74e9b68f390e868802acd6ff6c8da525fee067d5cff061be4bbd77b7dc7e",
-    "observed": "The pinned #5931 prior source a56c3eea74571fd69b15190db39f349849bee6da passed all ten SQLite and PostgreSQL cells on the current candidate, with eleven expected JSON pass events and zero skips. Engine versions were SQLite 3.51.1 and PostgreSQL 16.16. Restart, unsupported opt-in, data/access probes, and matched prior restore matched baseline. The explicit pre-commit fault cells verified the version-zero sentinel and rollback left all additive SSO tables absent; retries created the reviewed schema and legacy mode once without changing original sessions or access.",
+    "observed": "The pinned #5931 prior passed all ten cells without skips. Restart, restore and both sides of the migration interruption preserved the baseline.",
     "commands": [
       "(cd apps/backend && KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5931 source> KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT=<attempt-6 prior-binary dir> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)",
       "ten-cell report and transcript assertion for the pinned predecessor, all checkpoints, zero skips, baseline access probes, exact additive schema, and explicit pre-commit rollback"
@@ -697,7 +702,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 7,
     "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
     "digest": "2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c",
-    "observed": "The current candidate Plugin SDK tests, private verified-claims contract, package/manifest/runtime and fixture race suites passed. TestSSOV2Contract and the legacy-public-default control produced 147 passing JSON test events with zero skips or failures. The pinned source-to-candidate input manifest covers all 48 declared order 01 inputs.",
+    "observed": "Current SDK, contract, manifest/runtime and fixture race suites passed: 147 contract events and zero skips or failures.",
     "commands": [
       "make -C pluginsdk test",
       "(cd apps/backend && go test -race -json -count=1 -parallel=1 -p=1 -trimpath -tags fts5 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins)",
@@ -727,7 +732,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 7,
     "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
     "digest": "2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c",
-    "observed": "The current race JSON transcript records 147 passing contract/default test events with no skips or failures. Complete empty and populated groups, exact duplicate handling, malformed or partial claims, oversize boundaries, transport failures and approval revision changes remained fail-closed with zero identity facts.",
+    "observed": "Complete empty/non-empty and bounded vectors passed; invalid envelope, transport and over-limit cases returned no usable identity.",
     "commands": [
       "(cd apps/backend && go test -race -json -count=1 -parallel=1 -p=1 -trimpath -tags fts5 -run '^(TestSSOV2Contract|TestSSOProvidersPreservesLegacyPublicDefault)$' ./internal/plugins)"
     ],
@@ -749,7 +754,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 7,
     "revision": "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713-dirty",
     "digest": "2811799f4e2dcccfe6f6cfdc0edd5a77ff40b56d51ef94b6769fb0e203ee856c",
-    "observed": "The pinned #5931 prior source a56c3eea74571fd69b15190db39f349849bee6da passed all ten cells on SQLite 3.51.1 and PostgreSQL 16.16 using the current candidate. The JSON transcript contains eleven test pass events and zero skips/failures. All baseline, upgrade, restart, unsupported-opt-in, pre-commit interruption/retry, post-commit/pre-version-ack retry and matched prior-restore checkpoints are present; the two injected pre-commit interruptions are recorded separately. Candidate revision and prior source are pinned in the report.",
+    "observed": "The pinned #5931 prior passed ten cells on SQLite 3.51.1 and PostgreSQL 16.16 with all named checkpoints and zero skips.",
     "commands": [
       "KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_SOURCE=<pinned #5931 source> KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT=<task-owned prior-binary directory> KANDEV_SSO_UPGRADE_REPORT=<attempt report> KANDEV_TEST_POSTGRES_DSN=<disposable PostgreSQL 16.16 DSN> go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
       "Validate report and JSON action events: ten named cells, eleven test passes, zero skips/failures, all named checkpoints and original baseline probes."
@@ -778,7 +783,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 8,
     "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
     "digest": "f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c",
-    "observed": "The refreshed Plugin SDK suite passed. In the race JSON transcript, TestSSOV2Contract and the legacy-public-default control produced 147 passing events, all 16 auth-v2 fixture test paths passed, and the host adapter integration is covered by the order 02 backendapp run. No mandatory SSO case skipped or failed.",
+    "observed": "SDK and v2 contract checks passed with 147 events; all 16 fixture auth-v2 paths passed without skips or failures.",
     "commands": [
       "GOMAXPROCS=1 GOFLAGS=-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock make -C pluginsdk test",
       "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
@@ -809,7 +814,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "attempt": 8,
     "revision": "cca878b6195752a464b7174aa19cb2f78b0eb457-dirty",
     "digest": "f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c",
-    "observed": "The complete-empty, populated, exact-duplicate, incomplete, malformed, oversized, transport-error and approval-revision vectors passed in the refreshed contract transcript; TestSSOV2Contract recorded 146 run/pass events with zero skips/failures.",
+    "observed": "Complete and invalid-result race selectors passed; absent, malformed and oversized envelopes failed closed.",
     "commands": [
       "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
     ],
@@ -907,7 +912,7 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     "digest": "f2ec76fb3194dc3e3ccbd6f504276d1e0843b990a5c18d7fe874c6b67242bf2c",
     "observed": "The exact PR-base 4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f order 01 matrix passed all ten SQLite 3.51.1 and PostgreSQL 16.16 cells. All 11 expected test pass events and named restart, opt-in, interruption, retry and matched-restore checkpoints are present; no skips, failures or checkpoint gaps.",
     "commands": [
-      "KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_REVISION=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
+      "KANDEV_SSO_UPGRADE_ORDER=01 KANDEV_SSO_UPGRADE_PRIOR_REVISION=a56c3eea74571fd69b15190db39f349849bee6da; go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 45m -count=1 -json -run ^TestSSOUpgradeCompatibility$ ./internal/backendapp",
       "Assert ten exact cells, eleven pass events, no skips, all named checkpoints and baseline match."
     ],
     "evidence": [
@@ -932,6 +937,130 @@ Shared-input revalidation is current at digest `f2ec76fb3194dc3e3ccbd6f504276d1e
     },
     "verdict": "pass",
     "resolution": "Current proof; earlier attempts remain preserved."
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 12,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "not-captured",
+    "observed": "The #5931 prior and 4eb base-control run emitted eleven test run events and eleven failure events: the suite root plus all ten named cells. No tests skipped. Each cell reported that original usage_history_migration_state rows changed during the default-off startup comparison. This attempt ran before deterministic completed cursor seeding and the disabled-startup regression were added.",
+    "commands": [
+      "(cd apps/backend && GOMAXPROCS=1 go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 120m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso-02-delivery-20261218/historical-control-fix/order01-matched-startups-20261219/upgrade-01.jsonl",
+      "~/.cache/kdev-control/runs/team-sso-02-delivery-20261218/historical-control-fix/order01-matched-startups-20261219/upgrade-01.json",
+      "~/.cache/kdev-control/runs/team-sso-02-delivery-20261218/historical-control-fix/order01-matched-startups-20261219/command.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso-02-delivery-20261218/historical-control-fix/order01-matched-startups-20261219/upgrade-01.jsonl": "f68bc14536873aa273de95edb47e18945f91b27597c47e0eff1ad1d7277f933d",
+      "~/.cache/kdev-control/runs/team-sso-02-delivery-20261218/historical-control-fix/order01-matched-startups-20261219/upgrade-01.json": "53103b10d8d81269677430e8441d68f94f54773585c7b8f999e2a481f4465d2b",
+      "~/.cache/kdev-control/runs/team-sso-02-delivery-20261218/historical-control-fix/order01-matched-startups-20261219/command.txt": "0b35b346ed0d3bc1f231b9cdf9d3162bdaa7632e6f9a7e63352f611646adc88b"
+    },
+    "verdict": "fail",
+    "resolution": "Preserve the completed failure; the corrected candidate is assigned to the serial draft Actions matrix and has no current pass evidence."
+  },
+  {
+    "id": "claims",
+    "attempt": 9,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "b195718541c2d7696801aef88878c2419351e7959640d5930c67675b51fe7e42",
+    "observed": "Reused the passing typed-RPC and legacy-default proof: the selected Plugin SDK and plugin contract tests recorded 147 passing events, all 16 fixture auth-v2 paths passed, and no mandatory SSO selector skipped or failed. The SDK, plugin, fixture and adapter source/test inputs are unchanged; this record does not cover the separately pending historical matrix.",
+    "commands": [
+      "GOMAXPROCS=1 GOFLAGS=-trimpath -p=1 -toolexec=/usr/local/libexec/kandev-go-lock make -C pluginsdk test",
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/output.log",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/exit.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl": "972f1f7e9df3e6401c105b1c24799badc6831a5af481081742d62370c17e4f6d",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/output.log": "a381b81fb86733e604f2b11c5f59f6107a46d72954ff079f0eb9a229a32809f4",
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/pluginsdk/exit.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "verdict": "pass",
+    "resolution": "Reused only the unchanged SDK, plugin contract, legacy-default and fixture proof; earlier evidence remains preserved."
+  },
+  {
+    "id": "incomplete",
+    "attempt": 9,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "digest": "b195718541c2d7696801aef88878c2419351e7959640d5930c67675b51fe7e42",
+    "observed": "Reused the passing complete-empty, populated, exact-duplicate, incomplete, malformed, oversized, transport-error and approval-revision vectors from the unchanged TestSSOV2Contract and fixture inputs. The retained transcript contains 146 run/pass events with zero skips or failures.",
+    "commands": [
+      "go test -p=1 -parallel=1 -trimpath -race -tags fts5 -count=1 -json ./internal/plugins ./cmd/plugin-fixture"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/plugins-fixture/output.jsonl": "972f1f7e9df3e6401c105b1c24799badc6831a5af481081742d62370c17e4f6d"
+    },
+    "verdict": "pass",
+    "resolution": "Reused only the unchanged contract and fixture source/test proof; earlier evidence remains preserved."
+  },
+  {
+    "id": "claims",
+    "attempt": 10,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Reused typed-RPC, legacy-default, fixture protocol and real adapter evidence. Their selected source and tests are unchanged by the upgrade-fixture correction; the saved ledger records 147 SDK and 16 fixture auth-v2 passes. No new run is claimed.",
+    "commands": [
+      "Reuse saved typed-RPC and legacy-default evidence; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged claim-validation inputs to the corrected order fingerprint; the upgrade matrix remains separately pending.",
+    "digest": "f1229d5ee36a08cec446650e64e97c2c7061527f84fd972cd6cc98e31724c3a7"
+  },
+  {
+    "id": "incomplete",
+    "attempt": 10,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Reused the saved complete-empty/nonempty, envelope-limit, malformed-result and transport-failure vectors. The selected claim-validation source and tests are unchanged; no new run is claimed.",
+    "commands": [
+      "Reuse saved incomplete-result evidence; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged incomplete-result inputs to the corrected order fingerprint; upgrade evidence is separate.",
+    "digest": "f1229d5ee36a08cec446650e64e97c2c7061527f84fd972cd6cc98e31724c3a7"
+  },
+  {
+    "id": "upgrade-01",
+    "attempt": 13,
+    "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
+    "observed": "Changed Go files pass the scoped static linter with zero issues; the migration matrix remains pending. The corrected fixture asserts zero original background-work rows, then seeds one old-schema row so the 4eb control checks command type, nullability, default, empty backfill and preserved values on both engines. No local rerun was authorized; corrected results are pending Actions.",
+    "commands": [
+      "Pending serial draft Actions order-01 matrix: #5931 prior, 4eb control, ten cells on SQLite and PostgreSQL 16/18 with exact no-skip checks.",
+      "GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed <all modified Go files> (0 issues)"
+    ],
+    "evidence": [
+      ".github/workflows/sso-account-lifecycle-validation.yml",
+      ".github/scripts/sso-test-results.py",
+      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
+      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go"
+    ],
+    "sha256": {
+      ".github/workflows/sso-account-lifecycle-validation.yml": "1447cb89d0e10f16256baa3fa556a2af1ffd4c05285df32285f7b42641e43b07",
+      ".github/scripts/sso-test-results.py": "a7b90fd5cf9a1f8cdb616e0cfb349b02ade607fa21b32d9454dc07a61e6fa4ac",
+      "apps/backend/internal/backendapp/sso_upgrade_seed_test.go": "4473e30669e11c21a0ce9a0f0d9972086b49409a4e3a1529c43180f7dc4084e5",
+      "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go": "720b066b586dc7ed1ebf9e9c70fe2b0049adc7e67eefa56411ed2340441fc14b"
+    },
+    "verdict": "blocked",
+    "resolution": "Keep attempt 12 as a failed pre-correction run; require current-head Actions evidence for the populated command probe and full matrix.",
+    "digest": "f1229d5ee36a08cec446650e64e97c2c7061527f84fd972cd6cc98e31724c3a7"
   }
 ]
 ```

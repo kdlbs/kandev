@@ -39,7 +39,11 @@ func TestSSOPriorUpgradeBaselineRunner(t *testing.T) {
 		target.seed(t, cell)
 	}
 	harness := &ssoUpgradeHarness{}
-	runtime, err := harness.boot(t.Context(), ssoUpgradeBuild{Name: "prior", Revision: ssoUpgradeSelectedPriorRevision()}, target, cell)
+	revision := request.Revision
+	if revision == "" {
+		revision = ssoUpgradeSelectedPriorRevision()
+	}
+	runtime, err := harness.boot(t.Context(), ssoUpgradeBuild{Name: "prior", Revision: revision}, target, cell)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, runtime.close()) }()
 	if request.Action == "seed-snapshot" && request.Mode.Auth {

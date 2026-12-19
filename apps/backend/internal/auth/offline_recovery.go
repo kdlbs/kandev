@@ -132,7 +132,7 @@ func validateOfflineRecoveryHomeTenant(ctx context.Context, tx *sqlx.Tx, account
 	}
 	var homeTenant bool
 	if err := tx.GetContext(ctx, &homeTenant, tx.Rebind(`SELECT EXISTS (
-		SELECT 1 FROM orgs WHERE id = ? AND is_default = TRUE AND status = 'active'
+		SELECT 1 FROM orgs WHERE id = ? AND is_default <> 0 AND status = 'active'
 	)`), account.OrgID); err != nil || !homeTenant {
 		return ErrOfflineRecoveryDenied
 	}
@@ -216,7 +216,7 @@ func requireLocalRecoveryAuthorityInBinding(
 	if organizationsEnabled {
 		if binding.ScopeKind == ssoScopeInstance {
 			query += ` AND u.is_operator <> 0 AND EXISTS (
-				SELECT 1 FROM orgs home WHERE home.id = u.org_id AND home.is_default = TRUE AND home.status = 'active'
+				SELECT 1 FROM orgs home WHERE home.id = u.org_id AND home.is_default <> 0 AND home.status = 'active'
 			)`
 		} else {
 			query += ` AND u.org_id = ? AND EXISTS (
