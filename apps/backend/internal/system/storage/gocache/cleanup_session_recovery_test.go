@@ -421,10 +421,10 @@ func TestCleanupRetainsInvalidationIssueWhenSamplesFull(t *testing.T) {
 	}
 }
 
-// TestCleanupValidatesDirectoriesDiscoveredAfterResume ensures a retained
-// scan does not authorize deletion from stale totals after a directory was
-// added after earlier validation and later replaced under a small budget.
-func TestCleanupValidatesDirectoriesDiscoveredAfterResume(t *testing.T) {
+func newSmallBudgetReplacementProvider(
+	t *testing.T,
+) (*Provider, string, func() (CleanupResult, error)) {
+	t.Helper()
 	now := time.Now()
 	cachePath := t.TempDir()
 	for _, name := range []string{"a", "b", "c", "d"} {
@@ -443,24 +443,37 @@ func TestCleanupValidatesDirectoriesDiscoveredAfterResume(t *testing.T) {
 			context.Background(), cachePath, true, 100, 2, cacheFilesystemIdentity,
 		)
 	}
-	for pass := 0; pass < 3; pass++ {
-		result, err := cleanup()
-		if err == nil || !result.Partial || result.ReclaimedBytes != 0 {
-			t.Fatalf("discovery pass %d = (%#v, %v), want retained partial progress", pass, result, err)
-		}
-	}
-	bPath := filepath.Join(cachePath, "b")
-	if err := os.Rename(bPath, filepath.Join(t.TempDir(), "b-removed")); err != nil {
+	return provider, cachePath, cleanup
+}
+
+func replaceShardWithEmptyDirectory(t *testing.T, cachePath, name string) {
+	t.Helper()
+	shardPath := filepath.Join(cachePath, name)
+	if err := os.Rename(shardPath, filepath.Join(t.TempDir(), name+"-removed")); err != nil {
 		t.Fatalf("move replaced shard: %v", err)
 	}
-	if err := os.Mkdir(bPath, 0o700); err != nil {
+	if err := os.Mkdir(shardPath, 0o700); err != nil {
 		t.Fatalf("create empty replacement shard: %v", err)
 	}
-	completed := false
+}
+
+func assertReplacementPreservesBelowThreshold(
+	t *testing.T,
+	provider *Provider,
+	cachePath string,
+	cleanup func() (CleanupResult, error),
+	replaceWhen func(*cleanupSession) bool,
+) {
+	t.Helper()
+	replaced := false
 	for pass := 0; pass < 20; pass++ {
 		result, err := cleanup()
 		if result.ReclaimedBytes != 0 {
-			t.Fatalf("pass %d reclaimed %d bytes below the trigger after replacement: %#v", pass, result.ReclaimedBytes, result)
+			t.Fatalf("pass %d reclaimed %d bytes below the trigger: %#v", pass, result.ReclaimedBytes, result)
+		}
+		if !replaced && provider.cleanupState != nil && replaceWhen(provider.cleanupState) {
+			replaceShardWithEmptyDirectory(t, cachePath, "b")
+			replaced = true
 		}
 		if err != nil && !result.Partial {
 			t.Fatalf("pass %d = (%#v, %v), want partial progress or clean completion", pass, result, err)
@@ -469,23 +482,54 @@ func TestCleanupValidatesDirectoriesDiscoveredAfterResume(t *testing.T) {
 			if result.BytesBefore != 90 || result.BytesAfter == nil || *result.BytesAfter != 90 {
 				t.Fatalf("clean readback = %#v, want 90 bytes before and after", result)
 			}
-			completed = true
-			break
+			for _, name := range []string{"a", "c", "d"} {
+				data, readErr := os.ReadFile(filepath.Join(cachePath, name, "x"))
+				if readErr != nil || len(data) != 30 {
+					t.Fatalf("protected shard %s changed: len=%d err=%v", name, len(data), readErr)
+				}
+			}
+			entries, readErr := os.ReadDir(filepath.Join(cachePath, "b"))
+			if readErr != nil || len(entries) != 0 {
+				t.Fatalf("replacement shard changed: entries=%d err=%v", len(entries), readErr)
+			}
+			return
 		}
 	}
-	if !completed {
-		t.Fatal("retained validation did not complete under the small budget")
+	if !replaced {
+		t.Fatal("replacement predicate never matched a retained cleanup state")
 	}
-	for _, name := range []string{"a", "c", "d"} {
-		data, err := os.ReadFile(filepath.Join(cachePath, name, "x"))
-		if err != nil || len(data) != 30 {
-			t.Fatalf("protected shard %s changed: len=%d err=%v", name, len(data), err)
-		}
-	}
-	entries, err := os.ReadDir(bPath)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("replacement shard changed: entries=%d err=%v", len(entries), err)
-	}
+	t.Fatal("retained validation did not complete under the small budget")
+}
+
+// TestCleanupValidatesDirectoriesDiscoveredAfterResume ensures a retained
+// scan does not authorize deletion from stale totals after a directory was
+// added after earlier validation and later replaced under a small budget.
+func TestCleanupValidatesDirectoriesDiscoveredAfterResume(t *testing.T) {
+	provider, cachePath, cleanup := newSmallBudgetReplacementProvider(t)
+	passes := 0
+	assertReplacementPreservesBelowThreshold(t, provider, cachePath, cleanup, func(*cleanupSession) bool {
+		passes++
+		return passes == 3
+	})
+}
+
+// TestCleanupDetectsShardReplacementBeforeDeletionAuthority replaces a shard
+// while retained discovery validation is paused and again when validation is
+// complete but no unlink has run yet, selecting the moment from state.
+func TestCleanupDetectsShardReplacementBeforeDeletionAuthority(t *testing.T) {
+	t.Run("paused directory validation", func(t *testing.T) {
+		provider, cachePath, cleanup := newSmallBudgetReplacementProvider(t)
+		assertReplacementPreservesBelowThreshold(t, provider, cachePath, cleanup, func(state *cleanupSession) bool {
+			return state.validationActive && state.validationCursor > 0 &&
+				state.validationCursor < len(state.directoryOrder)
+		})
+	})
+	t.Run("validated before first unlink", func(t *testing.T) {
+		provider, cachePath, cleanup := newSmallBudgetReplacementProvider(t)
+		assertReplacementPreservesBelowThreshold(t, provider, cachePath, cleanup, func(state *cleanupSession) bool {
+			return state.directoriesValidated && state.nextDelete == 0 && len(state.entries) > 0
+		})
+	})
 }
 
 func assertCleanupFixtureCount(t *testing.T, root string, wantCount int, wantContents string) {

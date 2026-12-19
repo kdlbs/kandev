@@ -90,6 +90,16 @@ func (s *cleanupSession) validateRetainedDirectories(
 	if budget == nil {
 		return nil
 	}
+	if !s.validationActive {
+		s.validationActive = true
+		s.validationCursor = 0
+		s.validationParents = make(map[string]os.FileInfo)
+	}
+	if len(s.validationParents) > 0 {
+		if err := s.validateRetainedParentSnapshots(); err != nil {
+			return err
+		}
+	}
 	for s.validationCursor < len(s.directoryOrder) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -105,10 +115,59 @@ func (s *cleanupSession) validateRetainedDirectories(
 		if err := s.validateRetainedFrame(frame); err != nil {
 			return err
 		}
+		if err := s.recordValidationParents(relative); err != nil {
+			return err
+		}
 	}
 	s.validationActive = false
 	s.validationCursor = 0
 	s.directoriesValidated = true
+	return nil
+}
+
+func (s *cleanupSession) recordValidationParents(relative string) error {
+	for parent := filepath.Dir(relative); ; parent = filepath.Dir(parent) {
+		key := parent
+		if key == "." || key == "" {
+			key = "."
+		}
+		if _, exists := s.validationParents[key]; !exists {
+			current, err := s.root.Lstat(key)
+			if errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("%w: retained directory parent was removed", errCacheScanStale)
+			}
+			if err != nil {
+				return err
+			}
+			if current.Mode()&os.ModeSymlink != 0 || !current.IsDir() {
+				return errors.New("go-cache retained directory parent was replaced by an unsafe entry")
+			}
+			s.validationParents[key] = current
+		}
+		if key == "." {
+			break
+		}
+	}
+	return nil
+}
+
+func (s *cleanupSession) validateRetainedParentSnapshots() error {
+	for relative, expected := range s.validationParents {
+		current, err := s.root.Lstat(relative)
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: retained directory parent was removed", errCacheScanStale)
+		}
+		if err != nil {
+			return err
+		}
+		if current.Mode()&os.ModeSymlink != 0 || !current.IsDir() {
+			return errors.New("go-cache retained directory parent was replaced by an unsafe entry")
+		}
+		if !os.SameFile(expected, current) || current.Size() != expected.Size() ||
+			!current.ModTime().Equal(expected.ModTime()) {
+			return fmt.Errorf("%w: retained directory parent changed", errCacheScanStale)
+		}
+	}
 	return nil
 }
 

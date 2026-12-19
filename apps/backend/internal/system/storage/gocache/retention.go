@@ -243,6 +243,7 @@ func (s *cleanupSession) resetDiscoveryForContinuation(remainingGoal int64) erro
 	s.directoriesValidated = false
 	s.validationActive = false
 	s.validationCursor = 0
+	s.validationParents = nil
 	s.bytes = 0
 	s.candidates = nil
 	s.candidateCount = 0

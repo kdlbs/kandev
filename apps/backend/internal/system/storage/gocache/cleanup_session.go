@@ -52,6 +52,7 @@ type cleanupSession struct {
 	directoriesValidated   bool
 	validationActive       bool
 	validationCursor       int
+	validationParents      map[string]os.FileInfo
 	retained               bool
 	entries                []cleanupEntry
 	nextDelete             int
@@ -253,11 +254,11 @@ func (p *Provider) reuseCleanupSession(
 		err = session.validateRetainedFrames(ctx)
 	}
 	if err == nil && session.traversalDone && !session.directoriesValidated {
-		if !session.validationActive {
-			session.validationActive = true
-			session.validationCursor = 0
-		}
 		err = session.validateRetainedDirectories(ctx, budget)
+	}
+	if err == nil && session.traversalDone && session.directoriesValidated &&
+		session.nextDelete == 0 && len(session.entries) > 0 {
+		err = session.validateRetainedParentSnapshots()
 	}
 	if errors.Is(err, errCleanupValidationPending) {
 		return nil, err
