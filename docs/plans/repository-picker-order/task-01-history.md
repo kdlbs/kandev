@@ -49,6 +49,7 @@ Rendered controls, provider searches, migrations, new usage writes and any chang
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/system/storage/gocache/cleanup_hot_protection_test.go",
     "apps/backend/internal/backendapp/boot_state_routes.go",
     "apps/backend/internal/task/repository/interface.go",
     "apps/backend/internal/task/repository/sqlite/repository_usage.go",
@@ -137,6 +138,12 @@ From the repository root run
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 (cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
 git diff --check
+```
+
+CI also runs the Go cache cleanup fixture. Verify that both 30-byte files fall in the hour before the 70-byte file. All three must remain within the hot window.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=3 ./internal/system/storage/gocache)
 ```
 
 ## Files likely touched
@@ -379,6 +386,75 @@ The initial tests exposed a missing route and a missing default. SQLite passed t
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b"
+    }
+  },
+  {
+    "id": "saved-history",
+    "attempt": 5,
+    "resolution": "Verified the corrected cache fixture and the unchanged repository history inputs.",
+    "revision": "9166f6fba4 with the Go cache fixture correction",
+    "digest": "7fc5c8345aad99a7c8d2a4e9054a8d19e2533a8dcc02bdd526a2458d5fc1a1ba",
+    "observed": "SQLite counted current task associations once across aliases and branches. Rollback and title changes preserved dates. Detach and deletion removed the expected contributions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 5,
+    "resolution": "Verified the corrected cache fixture and the unchanged repository history inputs.",
+    "revision": "9166f6fba4 with the Go cache fixture correction",
+    "digest": "7fc5c8345aad99a7c8d2a4e9054a8d19e2533a8dcc02bdd526a2458d5fc1a1ba",
+    "observed": "The handler returned one distinct row for each of two members and the synthetic caller. Private workspace reads returned 404 and unauthenticated reads returned 401.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e"
+    }
+  },
+  {
+    "id": "preference",
+    "attempt": 5,
+    "resolution": "Verified the corrected cache fixture and the unchanged repository history inputs.",
+    "revision": "9166f6fba4 with the Go cache fixture correction",
+    "digest": "7fc5c8345aad99a7c8d2a4e9054a8d19e2533a8dcc02bdd526a2458d5fc1a1ba",
+    "observed": "The three options round-tripped. Invalid updates failed and the concurrent filter change survived.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e"
     }
   }
 ]
