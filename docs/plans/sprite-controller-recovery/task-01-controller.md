@@ -2,7 +2,7 @@
 id: "01-controller"
 specification_version: 1
 title: "Recover the retained Sprite controller"
-status: in_progress
+status: done
 wave: 2
 depends_on: []
 finishes_after: ["02-transport"]
@@ -57,7 +57,7 @@ make -C apps/backend build-agentctl-linux build-mock-agent-linux
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
 git diff --check
 ```
 
@@ -779,6 +779,63 @@ Current final refresh on 2026-12-18: focused controller-loss and broad lifecycle
     },
     "verdict": "pass",
     "resolution": "Verified against current inputs."
+  },
+  {
+    "id": "controller-loss",
+    "attempt": 15,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "228b8f8f568539a20bedad9b5c0f596f240bb949abd19aee198c26e0d7ab9af1",
+    "observed": "Managed Resume recovered the same native session after host and guest controller loss, preserved both file hashes and dispatched the new follow-up once.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "siblings",
+    "attempt": 12,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "228b8f8f568539a20bedad9b5c0f596f240bb949abd19aee198c26e0d7ab9af1",
+    "observed": "The race suite verified shared listener restart, healthy reuse and sibling preservation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "uncertain",
+    "attempt": 12,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "228b8f8f568539a20bedad9b5c0f596f240bb949abd19aee198c26e0d7ab9af1",
+    "observed": "Local tests guarded uncertain probes and custom controllers. Live tests passed both restart signals, missing worker and explicit stop.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
   }
 ]
 ```
@@ -797,14 +854,4 @@ Live verification on 2026-12-19. Managed Sprite 2 resumed the saved native conve
 
 The final refactor passed the focused race suite, tagged lint, the Linux backend build and both live Sprite 2 scenarios on 2026-12-19.
 
-## Resume
-
-```json
-{
-  "progress": "Managed Sprite 2 resumed the saved native conversation after both controllers stopped. Dirty file hashes, one original dispatch and the follow-up response passed.",
-  "files": "See the current Scenarios input list, including executor_sprites_resume_guard.go and remote_continuity_e2e_explicit_resume_test.go.",
-  "evidence": "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797640246.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-v2-(Sprite2Resume|IdleOwnerDuplicateResumeLateResponse)-2024831.txt; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-lint-refactor.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-backend-1797640245.log",
-  "remaining": "The separate retained Sprite 1 fixture is still required by 02-transport.",
-  "next": "Run ExplicitResume with a designated retained Sprite 1 fixture and scoped credentials for both organizations."
-}
-```
+The integrated controller and private transport passed the live restart and recovery cases on 2026-12-19.

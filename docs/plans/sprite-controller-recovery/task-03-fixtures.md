@@ -262,6 +262,48 @@ compiler lock.
     },
     "verdict": "pass",
     "resolution": "Re-ran helper tests and managed production runs for the mixed Send Now path and delivery recovery. The shared build contention delay is retained in the delivery transcript."
+  },
+  {
+    "id": "focused",
+    "attempt": 4,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "777a36f007f0e09e6ab3801bd8187ab812e488c00a0ada71b3b642a360069b41",
+    "observed": "The fixture selector and global setup ran in the integrated frontend suite. The focused case excludes unrelated fixture builds.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-fixture.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log": "ab41f9368ad946920e3e6c61c7ab478d71d35a8e00061bbdfcc56101ef6ca220",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log": "dd4fa2daa88b7a28cc4cef30e14a052e147005c8a266581a80da7803587410e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log": "86f15f8386affed10d0041764ad3651d63851e0782407e5fe24445d1f62398c9",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-fixture.log": "15c16f2dbd42cf7002073cf4f214a3cbbd861e8f3bb7616153677fc5573b94f8"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "dependent",
+    "attempt": 5,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "777a36f007f0e09e6ab3801bd8187ab812e488c00a0ada71b3b642a360069b41",
+    "observed": "The selector and setup tests checked dependent and mixed selections. The combined task creation and send-now browser run passed with the rebuilt artifacts.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-fixture.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log": "ab41f9368ad946920e3e6c61c7ab478d71d35a8e00061bbdfcc56101ef6ca220",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log": "dd4fa2daa88b7a28cc4cef30e14a052e147005c8a266581a80da7803587410e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log": "86f15f8386affed10d0041764ad3651d63851e0782407e5fe24445d1f62398c9",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-fixture.log": "15c16f2dbd42cf7002073cf4f214a3cbbd861e8f3bb7616153677fc5573b94f8"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
   }
 ]
 ```

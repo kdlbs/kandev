@@ -2,8 +2,7 @@
 id: "02-transport"
 specification_version: 1
 title: "Prove Sprite 2 compatibility"
-status: paused
-pause_reason: "The dedicated Sprite 2 organization has no retained Sprite 1 fixture. A designated isolated v1 fixture and scoped access are required for mixed-backends."
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -43,7 +42,7 @@ Changing organization defaults, upgrading retained disks, production credentials
 ```json
 {
   "version": 1,
-  "inputs": [
+  "inputs": ["apps/backend/internal/agent/runtime/lifecycle/executor_sprites_pending_stop_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_explicit_resume_test.go",
@@ -134,22 +133,22 @@ make -C apps/backend build-kandev build-agentctl-linux build-mock-agent-linux
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$/^IdleOwnerDuplicateResumeLateResponse$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$/^IdleOwnerDuplicateResumeLateResponse$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
 (cd apps/backend && \
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$/^Sprite2Resume$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$/^Sprite2Resume$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
 (cd apps/backend && \
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
 (cd apps/backend && \
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$' -count=1 -v -timeout=30m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$' -count=1 -v -timeout=30m ./internal/agent/runtime/lifecycle)
 git diff --check
 ```
 
@@ -714,6 +713,93 @@ Current scenario-scope refresh on 2026-12-18: basic Sprite 2 cases now require o
     },
     "verdict": "pass",
     "resolution": "Verified against current inputs."
+  },
+  {
+    "id": "large-upload",
+    "attempt": 9,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "bdc14ccebff1cdf0e0e92e730e71e1dca8cf22df33df7b26fe98648ea56d2d57",
+    "observed": "Managed controller and mock-agent uploads passed. The private relay handled independent connections and SDK cancellation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-default-sdk.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-v1-command.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-ExplicitResume-2712900.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-2924533.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3055339.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-default-sdk.log": "3bbb64127512cc8aa6b4fab4f60717b4bfca8602b9f750a8a1edba28e8b9f904",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-v1-command.log": "21292608ddc028b1f25b137ab43be3d1fe6245de36048e497e635f38a14570e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-ExplicitResume-2712900.txt": "241ea458dee3fd69f894f0064dab70a9c5e83e9232432819eb15122990fa53b2",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-2924533.txt": "f3b9b3d33c4df95fd813750023c326b0eae72fcb55b756566bbd373f2039ef72",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3055339.txt": "47d18de4bff0e074dd815ea118db15206f6592b561cee8fde0b330c8b58ee240"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "mixed-backends",
+    "attempt": 10,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "bdc14ccebff1cdf0e0e92e730e71e1dca8cf22df33df7b26fe98648ea56d2d57",
+    "observed": "The pooled v1 SDK connection failed twice. With dedicated WebSockets, ExplicitResume recovered the retained v1 controller through its private proxy and checked the exact IDs, Git status and file round trip before and after v2 recovery. The v2 conversation and hashes survived both controller losses. The duplicate request kept one owner and one dispatch.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-default-sdk.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-v1-command.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-ExplicitResume-2712900.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-2924533.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3055339.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-default-sdk.log": "3bbb64127512cc8aa6b4fab4f60717b4bfca8602b9f750a8a1edba28e8b9f904",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-v1-command.log": "21292608ddc028b1f25b137ab43be3d1fe6245de36048e497e635f38a14570e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-ExplicitResume-2712900.txt": "241ea458dee3fd69f894f0064dab70a9c5e83e9232432819eb15122990fa53b2",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-2924533.txt": "f3b9b3d33c4df95fd813750023c326b0eae72fcb55b756566bbd373f2039ef72",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3055339.txt": "47d18de4bff0e074dd815ea118db15206f6592b561cee8fde0b330c8b58ee240"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "restricted-token",
+    "attempt": 9,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "bdc14ccebff1cdf0e0e92e730e71e1dca8cf22df33df7b26fe98648ea56d2d57",
+    "observed": "Listing succeeded and private execution was denied without fallback. The three v1 command paths now sanitize provider failures.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-default-sdk.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-v1-command.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-ExplicitResume-2712900.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-2924533.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3055339.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-default-sdk.log": "3bbb64127512cc8aa6b4fab4f60717b4bfca8602b9f750a8a1edba28e8b9f904",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/red-v1-command.log": "21292608ddc028b1f25b137ab43be3d1fe6245de36048e497e635f38a14570e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-ExplicitResume-2712900.txt": "241ea458dee3fd69f894f0064dab70a9c5e83e9232432819eb15122990fa53b2",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-2924533.txt": "f3b9b3d33c4df95fd813750023c326b0eae72fcb55b756566bbd373f2039ef72",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3055339.txt": "47d18de4bff0e074dd815ea118db15206f6592b561cee8fde0b330c8b58ee240"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
   }
 ]
 ```
@@ -726,14 +812,4 @@ Live verification on 2026-12-19. The new dedicated organization supports the Spr
 
 The final refactor passed the focused race suite, tagged lint, the Linux backend build and both live Sprite 2 scenarios on 2026-12-19.
 
-## Resume
-
-```json
-{
-  "progress": "The new dedicated organization supports the Sprite 2 launch, file transfer, private relay and restricted credential checks. The harness supports separate organization credentials.",
-  "files": "See the current Scenarios input list, including executor_sprites_resume_guard.go and remote_continuity_e2e_explicit_resume_test.go.",
-  "evidence": "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797640246.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-v2-(Sprite2Resume|IdleOwnerDuplicateResumeLateResponse)-2024831.txt; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-lint-refactor.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-backend-1797640245.log",
-  "remaining": "The separate retained Sprite 1 fixture is still required by 02-transport.",
-  "next": "Run ExplicitResume with a designated retained Sprite 1 fixture and scoped credentials for both organizations."
-}
-```
+On 2026-12-19 the mixed run and full provider suite passed using separate credentials. See [preflight](preflight.md) for the failed pooled connection and the inventory check.

@@ -2,7 +2,7 @@
 id: "04-builds"
 specification_version: 1
 title: "Constrain Go builds"
-status: in_progress
+status: done
 wave: 4
 depends_on: ["03-fixtures"]
 finishes_after: ["01-controller"]
@@ -55,7 +55,7 @@ make -C apps/backend build-kandev build-agentctl-linux build-mock-agent-linux
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
 git diff --check
 ```
 
@@ -603,6 +603,44 @@ Current final refresh on 2026-12-18: the actual Make/compiler observer and failu
     },
     "verdict": "pass",
     "resolution": "Verified against current inputs."
+  },
+  {
+    "id": "go-overrides",
+    "attempt": 13,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "0d6a2757cc476912aec93ae8291d5892ca18ead5bd1c43265090a5c505f7ba85",
+    "observed": "Race tests passed for overrides and unconfigured profiles.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "go-inheritance",
+    "attempt": 13,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "0d6a2757cc476912aec93ae8291d5892ca18ead5bd1c43265090a5c505f7ba85",
+    "observed": "Live Make, Go compiler and runtime reported 4GiB/2/50. Status probes succeeded during the small build without a recorded OOM kill.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
   }
 ]
 ```
@@ -623,14 +661,4 @@ Live verification on 2026-12-19. Managed and local builds verified Go profile in
 
 The final refactor passed the focused race suite, tagged lint, the Linux backend build and both live Sprite 2 scenarios on 2026-12-19.
 
-## Resume
-
-```json
-{
-  "progress": "Managed and local builds verified Go profile inheritance and overrides.",
-  "files": "See the current Scenarios input list, including executor_sprites_resume_guard.go and remote_continuity_e2e_explicit_resume_test.go.",
-  "evidence": "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797640246.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-v2-(Sprite2Resume|IdleOwnerDuplicateResumeLateResponse)-2024831.txt; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-lint-refactor.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-backend-1797640245.log",
-  "remaining": "Finish depends on 01-controller.",
-  "next": "Close after the controller dependency passes."
-}
-```
+The integrated Go environment and status checks passed on 2026-12-19.

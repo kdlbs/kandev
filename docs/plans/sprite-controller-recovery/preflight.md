@@ -1,6 +1,6 @@
 # Sprites 2 preflight, December 17, 2026
 
-**Decision:** Existing Kandev launches on Sprites 2 are blocked. The alternate path is feasible. Require a production executor test before enabling it for real work.
+The original launcher failed on Sprites 2. The production recovery checks below now cover both generations.
 
 ## Setup
 
@@ -98,4 +98,34 @@ produced a second dispatch. The duplicate request case retained one
 prompt, one dispatch and the original Sprite inventory. The test process
 exited successfully after closing idle HTTP connections. Both temporary
 tokens were revoked and the disposable organization listed no Sprites.
-The mixed-backend case still needs a designated v1 fixture.
+
+## Mixed recovery on 2026-12-19
+
+A separate organization supplied an isolated Sprites 1 workspace. Its
+scoped token could read the controller through a private proxy, but the
+SDK’s pooled control connection reset the same request on a running VM.
+The production client now uses a dedicated WebSocket. Both the running
+and warm recovery tests exercise that client directly.
+
+The mixed run verified the retained agent, task and session IDs, private
+health endpoint, tracked and untracked file contents and a scratch file
+round trip. The Sprites 1 guest had Python 3 and flock. Sprites 2 used
+both tools during managed recovery, preserved the native session and
+file hashes, and dispatched exactly one distinct follow-up. Duplicate
+Resume preserved one owner. Cleanup removed the two disposable Sprites 2
+resources and revoked all three test credentials. The retained Sprites 1
+workspace was excluded from deletion.
+
+## Restart inventory
+
+The full live suite requires the same SQLite FTS5 support as the Kandev
+binary. Without it, fixture preparation fails while updating the queued
+task. The first complete run passed its database assertions, but the
+provider inventory included an additional suspended Sprite after the
+restart. The harness had not enforced the recorded one-session limit.
+The extra resource had no verified fixture ownership and was left alone.
+
+With one slot occupied and the queue protected, the repeated restart
+preserved the provider inventory, three sessions, one live execution and
+the pending message. The harness now compares provider names across
+restart and passive opens in addition to checking database counters.

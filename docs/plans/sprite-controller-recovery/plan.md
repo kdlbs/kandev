@@ -1,6 +1,6 @@
 ---
 created: 2026-12-17
-status: draft
+status: done
 requirements:
   - REQ-EXECUTORS-SPRITE-RUNTIME-001
   - REQ-EXECUTORS-SPRITE-RUNTIME-002
@@ -87,15 +87,15 @@ Run the managed Chromium and mobile-chrome durable-stream-recovery suites for th
 
 ## Work orders
 
-- [ ] [Task 02: Prove Sprite 2 compatibility](task-02-transport.md)
-- [ ] [Task 01: Recover the retained Sprite controller](task-01-controller.md)
+- [x] [Task 02: Prove Sprite 2 compatibility](task-02-transport.md)
+- [x] [Task 01: Recover the retained Sprite controller](task-01-controller.md)
 - [x] [Task 03: Select E2E fixtures](task-03-fixtures.md)
-- [ ] [Task 04: Constrain Go builds](task-04-builds.md)
-- [ ] [Task 05: Reconcile interrupted turns](task-05-reconcile.md)
+- [x] [Task 04: Constrain Go builds](task-04-builds.md)
+- [x] [Task 05: Reconcile interrupted turns](task-05-reconcile.md)
 - [x] [Task 06: Detect resource pressure](task-06-pressure.md)
-- [ ] [Task 07: Simplify desktop and phone recovery](task-07-recovery-ui.md)
+- [x] [Task 07: Simplify desktop and phone recovery](task-07-recovery-ui.md)
 
-Tasks 03 and 06 are complete. Continue local work sequentially in order 01, 04, 05, 07 while 02 awaits live evidence. Record incomplete orders with their remaining checks and move to the next independent local case. Keep completion ordered 02 → 01 → 04 → 05 → 07. Before closing each order, rerun affected checks against the integrated changes and verify the original scenarios. Provider rollout requires live compatibility evidence.
+Tasks 03 and 06 can run independently. Complete the remaining work in order 02 → 01 → 04 → 05 → 07. Provider rollout requires live compatibility evidence.
 
 ## Decisions
 
@@ -105,9 +105,9 @@ Tasks 03 and 06 are complete. Continue local work sequentially in order 01, 04, 
 
 ## Verification results
 
-[Preflight](preflight.md) and live Sprite 2 checks passed on 2026-12-19. Managed Resume restored the original conversation and dirty files after loss of both controllers. Concurrent Resume preserved a single owner and dispatch. The managed Go build completed with 26 successful status probes in the first clean combined run and 24 in the final run and no recorded OOM kill. The list-only credential could not execute a private command. Both disposable Sprites were removed, temporary credentials were revoked and the final test process exited cleanly.
+[Preflight](preflight.md) and live Sprite 2 checks passed on 2026-12-19. Managed Resume restored the original conversation and dirty files after loss of both controllers. Concurrent Resume preserved a single owner and dispatch. The managed Go build completed while status probes remained responsive, with no recorded OOM kill. The list-only credential could not execute a private command. Both disposable Sprites were removed, temporary credentials were revoked and the final test process exited cleanly.
 
-The only missing scenario is mixed-backends. The new organization has no retained Sprite 1 disk. Use a designated isolated v1 fixture and its own scoped test credential. Task 02 and its finish dependencies remain open until that run passes. No rollout or organization defaults changed.
+Mixed-backend recovery passed using separate scoped credentials. The retained Sprites 1 workspace recovered through its direct private proxy and passed file checks. The disposable Sprites 2 workspaces passed controller loss and duplicate Resume. No rollout or organization defaults changed.
 
 ## Risks
 

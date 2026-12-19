@@ -213,6 +213,94 @@ Failed attempts remain in the private evidence directory. The first pressure Go 
     },
     "verdict": "pass",
     "resolution": "Re-ran the exact polling suite after the lint-only test organization change; no assertions were weakened."
+  },
+  {
+    "id": "pressure-signals",
+    "attempt": 4,
+    "revision": "9ffec25f4c98fa0ccdd432fc6e3709f52fbb792c",
+    "digest": "d69756c5fa9c5395cc99efd3928906555a83cb1d83849a1d9a4116c6ac9183dd",
+    "observed": "The metrics race suite passed for the integrated version, including unavailable readings, sustained pressure and recovery.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-green.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-type.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log": "a02239bde9dbcd84c9d5044ce852eba301c4fedfe2b43965f2079b435111548c",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log": "be41f5daa56e974e36790550aadb59e36aca6a89dd26bc40438fb399356317b2",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-green.log": "e5aa7de48a2531a39f8178161ac129257caf94aaa558c631db5ad7fb38fac5e1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-type.log": "dd4fa2daa88b7a28cc4cef30e14a052e147005c8a266581a80da7803587410e4"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "polling",
+    "attempt": 4,
+    "revision": "9ffec25f4c98fa0ccdd432fc6e3709f52fbb792c",
+    "digest": "d69756c5fa9c5395cc99efd3928906555a83cb1d83849a1d9a4116c6ac9183dd",
+    "observed": "The six frontend failures reproduced before the fix. All 89 tests then passed across the chat composer, Git pressure, commit snapshots, cumulative diff and read coordinator suites. Zero-delay retries run once the active request clears.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-green.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-type.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log": "a02239bde9dbcd84c9d5044ce852eba301c4fedfe2b43965f2079b435111548c",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log": "be41f5daa56e974e36790550aadb59e36aca6a89dd26bc40438fb399356317b2",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-green.log": "e5aa7de48a2531a39f8178161ac129257caf94aaa558c631db5ad7fb38fac5e1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-type.log": "dd4fa2daa88b7a28cc4cef30e14a052e147005c8a266581a80da7803587410e4"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "pressure-signals",
+    "attempt": 5,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "c1e630db74ef51264775e1e11947c55c46805e9ba4c0f081af2a0a797485f05e",
+    "observed": "The Linux metrics race suite verified pressure assessment, stale samples, missing readings and recovery.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log": "ab41f9368ad946920e3e6c61c7ab478d71d35a8e00061bbdfcc56101ef6ca220",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log": "dd4fa2daa88b7a28cc4cef30e14a052e147005c8a266581a80da7803587410e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log": "86f15f8386affed10d0041764ad3651d63851e0782407e5fe24445d1f62398c9",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log": "a02239bde9dbcd84c9d5044ce852eba301c4fedfe2b43965f2079b435111548c",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log": "be41f5daa56e974e36790550aadb59e36aca6a89dd26bc40438fb399356317b2"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "polling",
+    "attempt": 5,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "c1e630db74ef51264775e1e11947c55c46805e9ba4c0f081af2a0a797485f05e",
+    "observed": "The merged Git and chat suites passed, including retries after overlapping live commits and pressure-scoped delays.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-unit.log": "ab41f9368ad946920e3e6c61c7ab478d71d35a8e00061bbdfcc56101ef6ca220",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-types.log": "dd4fa2daa88b7a28cc4cef30e14a052e147005c8a266581a80da7803587410e4",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/merge-i18n.log": "86f15f8386affed10d0041764ad3651d63851e0782407e5fe24445d1f62398c9",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-fix-metrics.log": "a02239bde9dbcd84c9d5044ce852eba301c4fedfe2b43965f2079b435111548c",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/web-red.log": "be41f5daa56e974e36790550aadb59e36aca6a89dd26bc40438fb399356317b2"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
   }
 ]
 ```

@@ -2,7 +2,7 @@
 id: "05-reconcile"
 specification_version: 1
 title: "Reconcile interrupted turns"
-status: in_progress
+status: done
 wave: 5
 depends_on: []
 finishes_after: ["04-builds"]
@@ -37,7 +37,7 @@ Force-kill by PID, journal deletion, automatic fresh provisioning and changes to
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_explicit_resume_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_cleanup_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_sprite_config_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_journal.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_e2e_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_idle_resume_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_scenario_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_support_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_ws_test.go","apps/backend/internal/agent/runtime/agentctl/control.go","apps/backend/internal/agent/runtime/agentctl/control_test.go","apps/backend/internal/orchestrator/session_delivery_recovery.go","apps/backend/internal/orchestrator/session_delivery_retry_test.go","apps/backend/internal/agentctl/server/api/control_server.go","apps/backend/internal/agentctl/server/api/control_instance_test.go","apps/backend/internal/agentctl/server/api/server.go","apps/backend/internal/agentctl/server/api/server_handlers_test.go","apps/backend/internal/agentctl/server/instance/instance.go","apps/backend/internal/agentctl/server/instance/manager.go","apps/backend/internal/agentctl/server/instance/manager_concurrency_test.go","apps/backend/internal/agentctl/server/instance/manager_idle_reclaim_race_test.go","apps/backend/internal/agentctl/server/process/manager.go"],"scenarios":[
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/live_terminal_control_retry_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_explicit_resume_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_cleanup_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_sprite_config_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_resume_guard.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_journal.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_sprites_e2e_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_idle_resume_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_scenario_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_support_test.go","apps/backend/internal/agent/runtime/lifecycle/remote_continuity_e2e_ws_test.go","apps/backend/internal/agent/runtime/agentctl/control.go","apps/backend/internal/agent/runtime/agentctl/control_test.go","apps/backend/internal/orchestrator/session_delivery_recovery.go","apps/backend/internal/orchestrator/session_delivery_retry_test.go","apps/backend/internal/agentctl/server/api/control_server.go","apps/backend/internal/agentctl/server/api/control_instance_test.go","apps/backend/internal/agentctl/server/api/server.go","apps/backend/internal/agentctl/server/api/server_handlers_test.go","apps/backend/internal/agentctl/server/instance/instance.go","apps/backend/internal/agentctl/server/instance/manager.go","apps/backend/internal/agentctl/server/instance/manager_concurrency_test.go","apps/backend/internal/agentctl/server/instance/manager_idle_reclaim_race_test.go","apps/backend/internal/agentctl/server/process/manager.go"],"scenarios":[
 {"id":"idle-owner","ac":["AC-PLATFORM-REMOTE-CONTINUITY-002.4"],"owner":"05-reconcile","setup":"Leave the exact Sprite 2 agentctl journal owner alive after its task reaches WAITING_FOR_INPUT, then SIGKILL only the host controller.","action":"Restart the controller, submit two session.recover Resume requests and release the first response after the second response.","expected":"Exactly one idle stop or reattach and one native owner remain. No prompt repeats, the original task/session and both file types survive, and the provider Sprite set is unchanged.","check":"TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner and TestSpritesE2ERemoteContinuity/IdleOwnerDuplicateResumeLateResponse compare execution/native IDs, task and prompt counts, dirty Git files, response correlation and exact provider Sprite names.","surfaces":[]},
 {"id":"live-owner","ac":["AC-PLATFORM-REMOTE-CONTINUITY-002.4"],"owner":"05-reconcile","setup":"Race an active sibling, changed generation, unreachable agent, mismatch or explicit Stop with recovery.","action":"Request Resume at the admission barrier.","expected":"Live work reattaches when verified. Unknown ownership stays blocked. No live agent is killed or stopped work revived.","check":"TestRetrySessionDelivery and agentctl admission tests under race detection. Count stop, create and dispatch operations.","surfaces":[]}
 ]}
@@ -55,7 +55,7 @@ make -C apps/backend build-agentctl-linux build-mock-agent-linux
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \
   KANDEV_REMOTE_CONTINUITY_AGENTCTL_LINUX_BINARY="$PWD/bin/agentctl-linux-amd64" \
-  go test -trimpath -tags sprites_e2e -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
+  go test -trimpath -tags sprites_e2e,fts5 -run '^TestSpritesE2ERemoteContinuity$/^(ExplicitResume|IdleOwnerDuplicateResumeLateResponse)$' -count=1 -v -timeout=20m ./internal/agent/runtime/lifecycle)
 git diff --check
 ```
 
@@ -551,6 +551,48 @@ Current final refresh on 2026-12-18: lifecycle, orchestrator/API, agentctl-clien
     },
     "verdict": "pass",
     "resolution": "Verified against current inputs."
+  },
+  {
+    "id": "idle-owner",
+    "attempt": 13,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "dae0df98a4986496fa8678b141b2037e2a20727470a4b88dadf8071298f53925",
+    "observed": "Delayed and simultaneous Resume requests kept one owner, one prompt and one dispatch. Restart with the one-session ceiling preserved provider inventory and the queued message.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-RestartNoDispatch-3368139.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-RestartNoDispatch-3368139.txt": "a39aefe2d19074f263bb89b500414d8d6499084c11c0389a5729d447f30f2006"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
+  },
+  {
+    "id": "live-owner",
+    "attempt": 11,
+    "revision": "a3301a9d5de01eee93e3a5a4c4568cebd2449b3e",
+    "digest": "dae0df98a4986496fa8678b141b2037e2a20727470a4b88dadf8071298f53925",
+    "observed": "The integrated race suite guarded active and ambiguous ownership. Owner-scoped cleanup survived a lost response and a failed checkpoint.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-RestartNoDispatch-3368139.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797647005.log": "fc2ccb36dc6323e6356df480f441b08ec9b7e116a2b7e610b18a48e5699e26a1",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-.*-3417487.txt": "89dacf6631033ada74473dfc116850d00d18d9d60b558d7a753ea2c107a8313f",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/ci-lifecycle-retry.log": "e4d45c73223e8443e7c42b6f5c96b6978d2806268b443c96d401fd0e5e3e4bbd",
+      "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-mixed-RestartNoDispatch-3368139.txt": "a39aefe2d19074f263bb89b500414d8d6499084c11c0389a5729d447f30f2006"
+    },
+    "verdict": "pass",
+    "resolution": "Verified on the integrated branch on 2026-12-19."
   }
 ]
 ```
@@ -569,14 +611,4 @@ Live verification on 2026-12-19. The live idle-owner scenario passed, including 
 
 The final refactor passed the focused race suite, tagged lint, the Linux backend build and both live Sprite 2 scenarios on 2026-12-19.
 
-## Resume
-
-```json
-{
-  "progress": "The live idle-owner scenario passed, including disposal, and guarded owner regressions passed locally.",
-  "files": "See the current Scenarios input list, including executor_sprites_resume_guard.go and remote_continuity_e2e_explicit_resume_test.go.",
-  "evidence": "~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-regression-race-1797640246.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-v2-(Sprite2Resume|IdleOwnerDuplicateResumeLateResponse)-2024831.txt; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-lint-refactor.log; ~/.cache/kdev-control/runs/sprite-controller-recovery-20261217/live-backend-1797640245.log",
-  "remaining": "Finish depends on 04-builds.",
-  "next": "Close after the build dependency passes."
-}
-```
+The integrated race and live idle-owner checks passed on 2026-12-19.
