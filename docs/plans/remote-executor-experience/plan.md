@@ -131,7 +131,7 @@ Keep the existing status item and phone grid. Share the selected remote values w
 
 ## Verification results
 
-Desktop Chromium and emulated Pixel 5 checks covered profile estimates, workflow transitions, first agent startup, interrupted session recovery and selected-task metrics. The controlled Sprite upload passed success and failure paths on both viewports. The preview Sprite collector matched Linux machine data. Independent review and required CI checks remain outstanding.
+Desktop Chromium and emulated Pixel 5 checks covered profile estimates, workflow transitions, first agent startup, interrupted session recovery and selected-task metrics. The controlled Sprite upload passed success and failure paths on both viewports. The preview Sprite collector matched Linux machine data. Regression checks cover changes to collection settings during a sample, one-second refreshes, diagnostic-only selection and partial readings. The previous preparation captures and reviews are preserved in the hashed private attempt records. Independent review and required CI checks remain outstanding.
 
 ## Risks
 
