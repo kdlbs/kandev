@@ -809,6 +809,8 @@
   "integrationShortcuts": "集成",
   "shortcutOpenIntegration": "打开 {{integration}}",
   "shortcutBottomTerminal": "切换底部终端",
+  "shortcutPaletteTaskActions": "命令面板中的任务操作",
+  "shortcutPaletteInvalid": "请将 Ctrl、Command 或 Alt 与不控制菜单的按键组合使用。",
   "shortcutCommandPanel": "命令面板",
   "shortcutCommandPanelAlt": "命令面板（备用）",
   "shortcutFileSearch": "文件搜索",

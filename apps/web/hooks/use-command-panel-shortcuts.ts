@@ -29,15 +29,19 @@ export function useCommandPanelShortcuts({
     openRef.current = open;
   }, [open]);
 
-  const openCommands = useCallback(() => {
-    if (openRef.current && mode === "commands") {
-      setOpen(false);
-      return;
-    }
-    setMode("commands");
-    setSearch("");
-    setOpen(true);
-  }, [mode, setMode, setOpen, setSearch]);
+  const openCommands = useCallback(
+    (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (openRef.current && mode === "commands") {
+        setOpen(false);
+        return;
+      }
+      setMode("commands");
+      setSearch("");
+      setOpen(true);
+    },
+    [mode, setMode, setOpen, setSearch],
+  );
 
   const openFileSearch = useCallback(() => {
     if (openRef.current && mode === "search-files") {
