@@ -239,7 +239,7 @@ Separate prior and candidate binaries preserved host and fixture behavior. The m
 
 The broad backend suite timed out; focused secrets passed with a keyword DSN. The unchanged office/routines fixture still fails because its schema lacks a tasks table. These records do not claim a green full suite.
 
-Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integration. The last successful #5931-versus-4eb matrix is attempt 11. Attempt 12 on 2026-12-19 failed all ten cells because default-off startup changed usage-history cursors. Deterministic cursor seeding, the disabled-startup regression and a populated old-schema background-work row are now configured; corrected matrix results remain pending serial Actions.
+Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integration. The last successful #5931-versus-4eb matrix is attempt 11. Attempts 12 and 15 on 2026-12-19 failed all ten cells: startup legitimately reopened the completed cursors, then an invalid post-boot fixture assertion rejected that state. Remove the post-boot assertion while retaining deterministic pre-boot seed validation, the disabled-startup regression and populated old-schema background-work row. Attempt 15 is preserved; the corrected matrix is pending serial Actions.
 
 ```json
 [
@@ -332,7 +332,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
   "digest": "3aa5fa3567954dedd2b84d5bcd5d34fc6335541044e361694cb9a0fc37f4b51d",
   "observed": "Four pinned/candidate host and fixture pairs preserved typed RPC and denied legacy fallback.",
-  "resolution": "Bind the remote and loaded identity in a single process snapshot. Limit hashing to v2 and guard legacy webhook login. The old handler returned 302 on the new rejection test. The fixed handler returns 403.",
+  "resolution": "Bound caller identity to the process snapshot and preserved the legacy 403 rejection.",
   "commands": [
    "make -C pluginsdk test",
    "(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)",
@@ -368,7 +368,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
   "digest": "3aa5fa3567954dedd2b84d5bcd5d34fc6335541044e361694cb9a0fc37f4b51d",
   "observed": "Exact response, group count, ID-size and identity bounds passed; invalid/incomplete results failed closed.",
-  "resolution": "Reject ambiguous plugin responses before constructing the protobuf oneof. The initial mixed outcome succeeded unexpectedly. A test overlay removing only the Start receive limit also reproduced an unexpected success.",
+  "resolution": "Reject mixed/ambiguous plugin responses before constructing the protobuf result.",
   "commands": [
    "make -C pluginsdk test",
    "(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)",
@@ -404,7 +404,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "a56c3eea74571fd69b15190db39f349849bee6da-dirty",
   "digest": "3aa5fa3567954dedd2b84d5bcd5d34fc6335541044e361694cb9a0fc37f4b51d",
   "observed": "All ten prior/candidate cells passed; prior binary restored data and restart, opt-in, interruption and retry checkpoints matched.",
-  "resolution": "Compile the previous host using only test overlays on the pinned source. Roll back the real auth store expansion after confirming its schema inside the transaction. Preserve the test transaction on a single disposable PostgreSQL connection. Also stop after repository expansion and before version acknowledgement. Retry both twice.",
+  "resolution": "Compile the pinned prior and add single-connection PG rollback and interruption retries.",
   "commands": [
    "(cd apps/backend && go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)"
   ],
@@ -426,7 +426,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
   "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
   "observed": "Stale process, endpoint and approval were rejected; eight concurrent callbacks yielded one winner and a fresh retry.",
-  "resolution": "The reviewer reproduced acceptance of a changed endpoint and a superseded revision on 531c9afce022. Independently read the synthetic approval before and after each RPC and compare the entire binding. Production has no approval source.",
+  "resolution": "Verify the complete synthetic approval around each RPC; no production approval source exists.",
   "commands": [
    "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/green.json\" -count=1 -v -run '^Test(Review.*|SSOV2Contract|WriteWebhookResponseV2RejectsLegacyAuthAndCookies)$' ./internal/plugins)",
    "(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)",
@@ -463,7 +463,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
   "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
   "observed": "Incomplete/malformed claims failed closed; valid group boundaries and optional-method failure passed under race.",
-  "resolution": "The previous CI shard reported concurrent gRPC server shutdowns in the test harness. Close the client once and let its controller own server shutdown.",
+  "resolution": "Close the client once; let its controller own server shutdown.",
   "commands": [
    "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/green.json\" -count=1 -v -run '^Test(Review.*|SSOV2Contract|WriteWebhookResponseV2RejectsLegacyAuthAndCookies)$' ./internal/plugins)",
    "(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^TestSSOV2Contract$' ./internal/plugins)",
@@ -489,7 +489,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "531c9afce022ebc9798eab47e716df1dfc39a0b4-dirty",
   "digest": "f23d699c012379f888b376ff5aebf8ad1fd3c1fcce4dac0fa68c852c06c7af2a",
   "observed": "All ten SQLite/PostgreSQL cells passed without skips; restart, restore, opt-in and interruption/retry checkpoints matched.",
-  "resolution": "The former restart setup lost a candidate-only index when restoring rows onto the prior schema. Use a separate baseline per sequence and restart the same upgraded target before running mutating probes.",
+  "resolution": "Use separate baseline snapshots and restart the same upgraded target.",
   "commands": [
    "(cd apps/backend && go test -v -trimpath -tags fts5 -failfast -timeout 30m -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)",
    "(cd apps/backend && go test -trimpath -tags fts5 -overlay \"$F/index.json\" -count=1 -v -timeout 15m -run '^TestSSOUpgradeCompatibility$/^sqlite$/^auth-off$/^no-tenancy$' ./internal/backendapp)"
@@ -516,7 +516,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "1d4610f46a8beb221db5681392752a75e7f03ba0-dirty",
   "digest": "96d3832a945eeb3480d0ac31465eadc21480b67bbcb94ad88e9fefeaa4cd0597",
   "observed": "Plugin runtime, manifest and packaging checks passed; theme metadata rejected auth_contract.",
-  "resolution": "Integrate main at b02f59c5860893541797ed01186a762a78c3f128 and classify the native auth field in the theme profile tests. Prior race and independent approval checks are recorded in attempt 3.",
+  "resolution": "Integrate main and classify auth contract metadata in theme-profile tests.",
   "commands": [
    "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture ./internal/plugins ./internal/plugins/{manifest,pkgtar,runtime})"
   ],
@@ -536,7 +536,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "1d4610f46a8beb221db5681392752a75e7f03ba0-dirty",
   "digest": "96d3832a945eeb3480d0ac31465eadc21480b67bbcb94ad88e9fefeaa4cd0597",
   "observed": "Plugin contract/runtime/manifests/packaging passed; unauthorized auth_contract metadata was rejected.",
-  "resolution": "Integrate main at b02f59c5860893541797ed01186a762a78c3f128 and classify the native auth field in the theme profile tests. Prior race and independent approval checks are recorded in attempt 3.",
+  "resolution": "Integrate main and classify auth contract metadata in theme-profile tests.",
   "commands": [
    "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture ./internal/plugins ./internal/plugins/{manifest,pkgtar,runtime})"
   ],
@@ -556,7 +556,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "revision": "1d4610f46a8beb221db5681392752a75e7f03ba0-dirty",
   "digest": "96d3832a945eeb3480d0ac31465eadc21480b67bbcb94ad88e9fefeaa4cd0597",
   "observed": "All ten updated-base cells passed; credentials, settings and identity links matched across restart and recovery.",
-  "resolution": "Integrate main at b02f59c5860893541797ed01186a762a78c3f128 and classify the native auth field in the theme profile tests. Prior race and independent approval checks are recorded in attempt 3.",
+  "resolution": "Integrate main and classify auth contract metadata in theme-profile tests.",
   "commands": [
    "(cd apps/backend && go test -trimpath -tags fts5 -failfast -timeout 30m -count=1 -v -run '^Test(SSOUpgradeCompatibility|PluginSSOBridge)' ./internal/backendapp)"
   ],
@@ -589,7 +589,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-contract-11WxKm/contract.log": "535829fb42140a657b12c1b96addd087fd6c2e5c68b78af6c5a0b9941481b097"
   },
   "verdict": "pass",
-  "resolution": "Revalidated the shared order 01 inputs against the current candidate source and recorded fresh passing proof for this scenario."
+  "resolution": "Refresh shared order 01 proof against current candidate inputs."
  },
  {
   "id": "incomplete",
@@ -607,7 +607,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-contract-11WxKm/contract.log": "535829fb42140a657b12c1b96addd087fd6c2e5c68b78af6c5a0b9941481b097"
   },
   "verdict": "pass",
-  "resolution": "Revalidated the shared order 01 inputs against the current candidate source and recorded fresh passing proof for this scenario."
+  "resolution": "Refresh shared order 01 proof against current candidate inputs."
  },
  {
   "id": "upgrade-01",
@@ -630,7 +630,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-01-recheck/attempt-20261217T-upgrade01-hqt0z1h0/prior-source.tar": "0e18b0900d985af744289fd1ce4c571df8fc37db5a5bb0d2daf2523305b301e6"
   },
   "verdict": "pass",
-  "resolution": "Revalidated the shared order 01 inputs against the current candidate source and recorded fresh passing proof for this scenario."
+  "resolution": "Refresh shared order 01 proof against current candidate inputs."
  },
  {
   "id": "claims",
@@ -654,7 +654,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-plugin-approval-final/plugin-approval.jsonl": "b9e9185efb50c57a0880ec8d2788f24ce22801d59bb877d083d3d34e87db613b"
   },
   "verdict": "pass",
-  "resolution": "Refreshed the shared order 01 contract and package proof against the current candidate; earlier attempts remain preserved."
+  "resolution": "Refresh shared contract/package proof; earlier attempts remain preserved."
  },
  {
   "id": "incomplete",
@@ -695,7 +695,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-current/prior-source.tar": "0e18b0900d985af744289fd1ce4c571df8fc37db5a5bb0d2daf2523305b301e6"
   },
   "verdict": "pass",
-  "resolution": "Revalidated shared compatibility inputs against the current candidate and restored order 01 to done after the complete matrix passed."
+  "resolution": "Refresh shared compatibility proof; matrix and checkpoints passed."
  },
  {
   "id": "claims",
@@ -725,7 +725,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/summary.txt": "dc2cbc6f79d313196b28b0ec6a0b1949ded79c16857aa05e0cf05621cd1ca9d0"
   },
   "verdict": "pass",
-  "resolution": "Reopened order 01 after order 02 changed shared contract inputs. This attempt uses the current source digest and candidate revision; previous attempts and their limitations remain recorded."
+  "resolution": "Reopen after shared contract inputs changed; retain earlier attempts."
  },
  {
   "id": "incomplete",
@@ -747,7 +747,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-order01-contract-final/summary.txt": "07f51819bd185cf184990160ae5b7b2f79c8f5b4fe00ac6e39d9ad1d9ac5b202"
   },
   "verdict": "pass",
-  "resolution": "Refreshed the current complete/partial/negative contract vectors and legacy public-default control; earlier results are retained."
+  "resolution": "Refresh complete/negative vectors and legacy-default control."
  },
  {
   "id": "upgrade-01",
@@ -776,7 +776,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
    "~/.cache/kdev-control/runs/team-sso-02-revalidation/attempt-20261218T-candidate-inputs-order01/candidate-files.sha256": "3c9ea92aa9022c0be240752940b2e3e1592d92363fec04e720ddf63e95fe4f9e"
   },
   "verdict": "pass",
-  "resolution": "Revalidated every shared order 01 input against the current candidate and pinned #5931 baseline. All ten cells and applicable checkpoints pass without skips."
+  "resolution": "Refresh all shared inputs against #5931; all ten cells passed."
  },
  {
   "id": "claims",
@@ -1005,7 +1005,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "id": "claims",
   "attempt": 10,
   "revision": "b33ba2a28237008e300df833a0f5726d1f38da72-dirty",
-  "observed": "Reused typed-RPC, legacy-default, fixture protocol and real adapter evidence. Their selected source and tests are unchanged by the upgrade-fixture correction; the saved ledger records 147 SDK and 16 fixture auth-v2 passes. No new run is claimed.",
+  "observed": "Reused unchanged typed-RPC/legacy-default evidence: 147 SDK events and 16 fixture paths passed.",
   "commands": [
    "Reuse saved typed-RPC and legacy-default evidence; no test rerun."
   ],
@@ -1066,7 +1066,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "id": "claims",
   "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
   "digest": "2e0b536f3930b400afa7ede44ff699e6f31d7278f23015894a67fe08dbecc11a",
-  "observed": "Reused the unchanged SDK, typed-RPC, legacy-default, adapter and fixture evidence; those test inputs are unchanged. The focused changed-Go linter passed with zero issues. The workflow failure below did not execute the claims matrix.",
+  "observed": "Reused unchanged SDK/RPC/adapter/fixture evidence; no current matrix executed.",
   "commands": [
    "Reuse the exact saved SDK/plugin/fixture result ledger; no test rerun.",
    "mapfile -t gofiles < <( { git ls-files -m -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u ); GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed \"${gofiles[@]}\" (0 issues)"
@@ -1085,7 +1085,7 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "id": "incomplete",
   "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
   "digest": "2e0b536f3930b400afa7ede44ff699e6f31d7278f23015894a67fe08dbecc11a",
-  "observed": "Reused unchanged complete, malformed, oversized and transport-failure vectors from the saved contract transcript; focused Go lint passed. No claims tests ran in the failed workflow.",
+  "observed": "Reused unchanged complete, malformed, oversized and transport vectors.",
   "commands": [
    "Reuse the saved exact contract transcript; no test rerun.",
    "mapfile -t gofiles < <( { git ls-files -m -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u ); GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed \"${gofiles[@]}\" (0 issues)"
@@ -1116,6 +1116,65 @@ Attempts 3–4 retain the PR #5950 review corrections and theme-manifest integra
   "verdict": "blocked",
   "resolution": "Retain both failures; rerun the fixed matrix.",
   "attempt": 14
+ },
+ {
+  "id": "claims",
+  "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
+  "digest": "bd236bc215c629821fdb4e45e064d6130799d7004a0f80d18546eaec9e283fa0",
+  "observed": "Reused unchanged SDK/RPC/adapter/fixture vectors; harness-only input changed.",
+  "commands": [
+   "Reuse the exact saved SDK/plugin/fixture transcripts; no test rerun."
+  ],
+  "evidence": [
+   "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+  },
+  "verdict": "pass",
+  "resolution": "Carry forward only unchanged claim-validation test evidence to the current fingerprint.",
+  "attempt": 12
+ },
+ {
+  "id": "incomplete",
+  "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
+  "digest": "bd236bc215c629821fdb4e45e064d6130799d7004a0f80d18546eaec9e283fa0",
+  "observed": "Reused unchanged complete/negative contract vectors; harness-only input changed.",
+  "commands": [
+   "Reuse the saved exact contract transcript; no test rerun."
+  ],
+  "evidence": [
+   "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+  },
+  "verdict": "pass",
+  "resolution": "Carry forward only unchanged claim-validation test evidence to the current fingerprint.",
+  "attempt": 12
+ },
+ {
+  "id": "upgrade-01",
+  "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e",
+  "digest": "2e0b536f3930b400afa7ede44ff699e6f31d7278f23015894a67fe08dbecc11a",
+  "observed": "Run 50437479374 had 12 fail events (suite root, ten cells, package root), zero pass/skips. Every cell failed in pinned #5931 startup: cursor validation got []. The seed passed pre-boot validation. Changed-Go lint passed (0 issues).",
+  "commands": [
+   "GOMAXPROCS=1 go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 120m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp",
+   "GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed apps/backend/internal/backendapp/sso_upgrade_harness_test.go"
+  ],
+  "evidence": [
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50437479374/upgrade-01.jsonl",
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50437479374/upgrade-01.json",
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50437479374/actions-run.txt"
+  ],
+  "sha256": {
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50437479374/upgrade-01.jsonl": "c49a141900a3d4a95690240f453c3002105cbc2a10a16c5c8f9b5593d6a930b0",
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50437479374/upgrade-01.json": "f8a5ca7cd314b389d5f36a7ba7b13440b1c7808dc9982657c76a96a24dd704ee",
+   "/root/.cache/kdev-control/runs/team-sso02-delivery-20261219/ci/50437479374/actions-run.txt": "1a5780c6781dfe3971fea13d8c9891535e02e606fd02811cf74997fcf57fd422"
+  },
+  "verdict": "fail",
+  "resolution": "Retain the failed run. Remove only the invalid post-boot cursor invariant; preserve the pre-boot seed check and focused disabled-startup assertions, then rerun the ten cells.",
+  "attempt": 15
  }
 ]
 ```

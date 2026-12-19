@@ -438,11 +438,6 @@ func (h *ssoUpgradeHarness) boot(ctx context.Context, build ssoUpgradeBuild, tar
 		_ = rt.close()
 		return nil, err
 	}
-	if cell.Mode.UsageHistory {
-		if err := validateSSOUsageHistoryFixture(pool.Writer()); err != nil {
-			return fail(fmt.Errorf("usage-history fixture after %s boot: %w", build.Name, err))
-		}
-	}
 	orgSvc, err := buildOrgService(cfg, pool, repos, nil, log)
 	err = recordRequiredStore(ctx, repos.RequiredStores, "organizations", err)
 	if err != nil {

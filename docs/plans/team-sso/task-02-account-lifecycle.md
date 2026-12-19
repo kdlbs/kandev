@@ -1333,6 +1333,76 @@ The draft Actions workflow is configured to run both historical pins against the
     "verdict": "blocked",
     "resolution": "Retain both failed zero-job workflow attempts. After moving RUNNER_TEMP initialization into the setup step, require the corrected current-head ten-cell matrix, exact selectors and PG16/18 fences.",
     "attempt": 6
+  },
+  {
+    "id": "ownership",
+    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
+    "digest": "a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897",
+    "observed": "Reused unchanged browser-generation, stale-Finish, HTTP ordering and cookie ownership evidence; selected auth/httpapi inputs were unchanged.",
+    "commands": [
+      "Reuse saved exact ownership selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged ownership test evidence to the current fingerprint.",
+    "attempt": 7
+  },
+  {
+    "id": "legacy",
+    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
+    "digest": "a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897",
+    "observed": "Reused unchanged typed plugin contract, legacy-default, fixture protocol, real adapter, boot discovery and v1 bridge evidence.",
+    "commands": [
+      "Reuse saved plugin, adapter, boot and v1 bridge selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged plugin and legacy-path test evidence to the current fingerprint.",
+    "attempt": 7
+  },
+  {
+    "id": "operator",
+    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e-dirty",
+    "digest": "a89b4b96552ba57317f8341842ea8351d7018fa6f1121d2faca6462c980f2897",
+    "observed": "Reused unchanged local-authority controls for demote/link/mapped-admin sign-in, PAT and legacy-session denials, protected settings and concurrent recovery-authority preservation.",
+    "commands": [
+      "Reuse saved authority, management and plugin-boundary selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged local-authority test evidence to the current fingerprint.",
+    "attempt": 7
+  },
+  {
+    "id": "upgrade-02",
+    "revision": "cbf850b000b3d46234a44000e136d50e4e830c6e",
+    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
+    "observed": "Run 50437479374 failed its first order-01/PG16 job at the shared pinned-prior cursor invariant and was canceled; order-02 jobs were queued and never executed.",
+    "commands": [
+      "Inspect failed order-01 evidence at https://github.com/kdlbs/kandev/actions/runs/50437479374",
+      "gh run cancel 50437479374 --repo kdlbs/kandev"
+    ],
+    "evidence": [
+      "https://github.com/kdlbs/kandev/actions/runs/50437479374"
+    ],
+    "verdict": "blocked",
+    "resolution": "Preserve the skipped order-02 jobs as unverified. Rerun order-02 cells and recovery selectors after correcting the shared prior-runner invariant.",
+    "attempt": 7
   }
 ]
 ```
