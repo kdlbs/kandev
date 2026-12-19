@@ -66,6 +66,32 @@ export interface DatabaseStats {
   schema_version: string;
   /** ISO timestamp; null when no backup has been taken yet. */
   last_backup_at: string | null;
+  page_size?: number;
+  freelist_count?: number;
+  reusable_bytes?: number | null;
+  sampled_at?: string | null;
+  generation?: number;
+  sources?: Record<
+    string,
+    {
+      status: string;
+      size_bytes?: number;
+      measured_at?: string;
+      reason?: string;
+    }
+  >;
+  size_samples?: Array<{
+    day: string;
+    size_bytes: number;
+    wal_size_bytes: number;
+    sampled_at: string;
+  }>;
+  growth?: {
+    from_day: string;
+    to_day: string;
+    delta_bytes: number;
+    days: number;
+  } | null;
 }
 
 export type SnapshotKind = "auto" | "manual";

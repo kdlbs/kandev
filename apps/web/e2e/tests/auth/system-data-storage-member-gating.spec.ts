@@ -5,6 +5,7 @@ import { login, setupAdmin } from "../../helpers/auth";
 import {
   createMember,
   createSnapshotAsAdmin,
+  BACKUPS_ROUTE,
   DATA_STORAGE_ROUTE,
   expectMemberApiGating,
   GATING_ADMIN,
@@ -54,26 +55,29 @@ test.describe.serial("Data & Logs and Storage member gating", () => {
     const page = await ctx.newPage();
     await page.goto(DATA_STORAGE_ROUTE);
 
-    // The listing survives the gate: the member still sees the snapshot's
-    // name, size and timestamp, which is all the read route now carries.
+    // Members keep sanitized storage and the read-only cleanup explanation, with
+    // no analyze, review, run, or schedule controls in the DOM.
+    await expect(page.getByTestId("database-cleanup-card")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("database-cleanup-member-note")).toBeVisible();
+    await expect(page.getByTestId("database-cleanup-storage")).toBeVisible();
+    await expect(page.getByTestId("database-cleanup-details-button")).toBeVisible();
+    for (const id of [
+      "database-cleanup-analyze",
+      "database-cleanup-review",
+      "cleanup-schedule-open",
+      "cleanup-run-cancel",
+    ]) {
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    }
+
+    // The Backups tab keeps the read-only listing and removes mutations.
+    await page.goto(BACKUPS_ROUTE);
     const row = page.locator('[data-testid="system-backups-row"]', {
       has: page.locator(`[data-testid="system-backups-name"]`),
     });
     await expect(row.first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("system-backups-name").first()).toHaveText(snapshotName);
     await expect(page.getByTestId("system-backups-admin-only")).toBeVisible();
-    await expect(page.getByTestId("tool-payload-retention-card")).toBeVisible();
-    for (const id of [
-      "tool-payload-enabled",
-      "tool-payload-age",
-      "tool-payload-unit",
-      "tool-payload-analyze",
-      "tool-payload-run",
-    ]) {
-      await expect(page.getByTestId(id)).toBeDisabled();
-    }
-
-    // Every backups control that answers 403 is gone, not merely disabled.
     await expect(page.getByTestId("system-backups-create")).toHaveCount(0);
     await expect(page.getByTestId("system-backups-download")).toHaveCount(0);
     await expect(page.getByTestId("system-backups-restore")).toHaveCount(0);
@@ -100,13 +104,18 @@ test.describe.serial("Data & Logs and Storage member gating", () => {
     const page = await ctx.newPage();
     await page.goto(DATA_STORAGE_ROUTE);
 
+    await expect(page.getByTestId("database-cleanup-card")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("database-cleanup-analyze")).toBeEnabled();
+    await expect(page.getByTestId("cleanup-schedule-open")).toBeEnabled();
+    await expect(page.getByTestId("database-cleanup-member-note")).toHaveCount(0);
+    await expect(page.getByTestId("database-maintenance-admin-only")).toHaveCount(0);
+
+    await page.goto(BACKUPS_ROUTE);
     await expect(page.getByTestId("system-backups-create")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("system-backups-download").first()).toBeVisible();
     await expect(page.getByTestId("system-backups-restore").first()).toBeVisible();
     await expect(page.getByTestId("system-backups-delete").first()).toBeVisible();
     await expect(page.getByTestId("system-backups-admin-only")).toHaveCount(0);
-    await expect(page.getByTestId("tool-payload-analyze")).toBeEnabled();
-    await expect(page.getByTestId("tool-payload-enabled")).toBeEnabled();
     await expect(page.getByTestId("storage-analyze")).toHaveCount(0);
     await expect(page.getByTestId("storage-run-now")).toHaveCount(0);
 

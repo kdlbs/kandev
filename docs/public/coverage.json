@@ -3,9 +3,14 @@
   "areas": [
     {
       "id": "retained-usage-reporting",
-      "audiences": ["user", "operator"],
+      "audiences": [
+        "user",
+        "operator"
+      ],
       "stability": "stable",
-      "docs": ["usage-history"],
+      "docs": [
+        "usage-history"
+      ],
       "sources": [
         "apps/backend/internal/analytics/repository/sqlite/usage_history_report.go",
         "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go",
@@ -1324,6 +1329,45 @@
         "apps/backend/internal/plugins/themes/sample_test.go",
         "apps/web/e2e/tests/settings/application-themes.spec.ts",
         "apps/web/e2e/tests/settings/mobile-application-themes.spec.ts"
+      ]
+    },
+    {
+      "id": "database-cleanup",
+      "audiences": [
+        "operator"
+      ],
+      "stability": "stable",
+      "docs": [
+        "operations"
+      ],
+      "sources": [
+        "apps/backend/internal/system/cleanup/service.go",
+        "apps/backend/internal/system/cleanup/analysis.go",
+        "apps/backend/internal/system/cleanup/runner.go",
+        "apps/backend/internal/system/cleanup/schedule.go",
+        "apps/backend/internal/system/cleanup/handler.go",
+        "apps/backend/internal/system/cleanup/measure.go",
+        "apps/backend/internal/task/models/accounting_guard.go",
+        "apps/backend/internal/backendapp/cleanup_candidates.go",
+        "apps/web/components/settings/system/database-cleanup.tsx",
+        "apps/web/components/settings/system/cleanup-review.tsx",
+        "apps/web/components/settings/system/cleanup-schedule.tsx",
+        "apps/web/components/settings/system/data-logs-settings.tsx"
+      ],
+      "tests": [
+        "apps/backend/internal/system/cleanup/usage_test.go",
+        "apps/backend/internal/system/cleanup/analysis_test.go",
+        "apps/backend/internal/system/cleanup/runner_test.go",
+        "apps/backend/internal/system/cleanup/schedule_test.go",
+        "apps/web/components/settings/system/database-cleanup.test.tsx",
+        "apps/web/components/settings/system/cleanup-review.test.tsx",
+        "apps/web/e2e/tests/system/database-cleanup.spec.ts",
+        "apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts",
+        "apps/web/e2e/tests/system/database-page.spec.ts",
+        "apps/web/e2e/tests/system/mobile-database-page.spec.ts",
+        "apps/web/e2e/tests/system/backups-page.spec.ts",
+        "apps/web/e2e/tests/auth/system-data-storage-member-gating.spec.ts",
+        "apps/web/e2e/tests/auth/mobile-system-data-storage-member-gating.spec.ts"
       ]
     }
   ],

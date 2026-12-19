@@ -10,6 +10,12 @@ requirements:
 
 # Archived Data Retention System Design
 
+> **Superseded controls:** The ArchivedDataRetentionCard and its shared lifecycle
+> card/controls are superseded by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). The target reducers, eligibility rules, preparation
+> safeguards, and batch behavior remain owner behavior.
+
 ## Purpose and boundaries
 
 `internal/system/dataretention` owns an opt-in policy that reduces data of
@@ -180,10 +186,10 @@ wired to the same `ToolPayloadChanged` notification as tool payload retention.
 Steps that skip a task or open a session charge no row, so the message loop is
 also bounded by 100 steps and the batch time budget.
 
-## Settings card
+## Settings card (superseded)
 
-`ArchivedDataRetentionCard` sits in Data & Logs > Database after the history
-compaction card (discovery target `setting-system-archived-data-retention`).
+The old `ArchivedDataRetentionCard` was replaced by the Database cleanup workspace.
+The lifecycle notes below remain useful for legacy compatibility reads only.
 
 The status and mutation lifecycle lives in `hooks/domains/system/use-retention-policy.ts`
 and is shared with history compaction: `useToolPayloadRetention` and

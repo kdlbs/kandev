@@ -75,6 +75,14 @@ func (r *Repository) AnalyzeAgentDeliveryRetention(
 	}
 	preview.Available = true
 	preview.SampleLimitReached = len(events)+len(prompts) >= options.MaxCandidates
+	events, err = r.verifiedPreviewEvents(ctx, tx, events, &preview)
+	if err != nil {
+		return preview, err
+	}
+	prompts, err = r.filterAgentDeliveryPromptAccountingProof(ctx, tx, prompts)
+	if err != nil {
+		return preview, err
+	}
 	eventBytesRead := previewEventPayloads(events, now, options.MaxPayloadBytes, &preview)
 	previewPromptPayloads(prompts, eventBytesRead, options.MaxPayloadBytes, &preview)
 	preview.EventReceiptCandidates, preview.EventReceiptBytes = previewRetirableReceipts(
@@ -100,6 +108,32 @@ func (r *Repository) AnalyzeAgentDeliveryRetention(
 		return AgentDeliveryRetentionPreview{}, err
 	}
 	return preview, nil
+}
+
+func (r *Repository) verifiedPreviewEvents(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	events []agentDeliveryRetentionCandidate,
+	preview *AgentDeliveryRetentionPreview,
+) ([]agentDeliveryRetentionCandidate, error) {
+	verified := make([]agentDeliveryRetentionCandidate, 0, len(events))
+	for _, candidate := range events {
+		if !candidate.payloadLoaded {
+			verified = append(verified, candidate)
+			continue
+		}
+		proven, err := r.agentDeliveryPayloadAccountingProven(
+			ctx, tx, candidate.event.EventType, candidate.event.SessionID, candidate.event.Payload,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if !proven {
+			continue
+		}
+		verified = append(verified, candidate)
+	}
+	return verified, nil
 }
 
 func previewEventPayloads(events []agentDeliveryRetentionCandidate, now time.Time, byteLimit int64, preview *AgentDeliveryRetentionPreview) int64 {

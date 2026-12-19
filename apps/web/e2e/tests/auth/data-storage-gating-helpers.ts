@@ -24,6 +24,7 @@ export const GATING_MEMBER = {
 };
 
 export const DATA_STORAGE_ROUTE = "/settings/system/data-storage?tab=database";
+export const BACKUPS_ROUTE = "/settings/system/data-storage?tab=backups";
 export const STORAGE_ROUTE = "/settings/system/storage";
 
 /** Creates the member account from an authenticated admin context. */
@@ -107,6 +108,8 @@ export async function expectMemberApiGating(
     "/storage/runs",
     "/storage/quarantine",
     "/database/tool-payload-retention",
+    "/database/archived-data-retention",
+    "/database/cleanup",
   ]) {
     const res = await api.get(`${system}${path}`);
     expect(res.status(), `GET ${path}: ${await res.text()}`).toBe(200);
@@ -153,6 +156,36 @@ export async function expectMemberApiGating(
     ["DELETE /backups/:name", api.delete(`${system}/backups/${snapshotName}`)],
     ["POST /storage/analyze", api.post(`${system}/storage/analyze`, { data: {} })],
     ["POST /storage/run", api.post(`${system}/storage/run`, { data: {} })],
+    [
+      "PUT /database/cleanup/schedule",
+      api.put(`${system}/database/cleanup/schedule`, { data: { revision: 0, enabled: false } }),
+    ],
+    [
+      "POST /database/cleanup/analyze",
+      api.post(`${system}/database/cleanup/analyze`, {
+        data: {
+          scope: "finished_or_archived",
+          age: { value: 30, unit: "days" },
+          categories: [
+            { id: "tool_payloads", enabled: true },
+            { id: "historical_diffs", enabled: false },
+            { id: "cleanup_jobs", enabled: false },
+          ],
+        },
+      }),
+    ],
+    [
+      "POST /database/cleanup/runs",
+      api.post(`${system}/database/cleanup/runs`, { data: { preview_id: "member-denied" } }),
+    ],
+    [
+      "POST /database/cleanup/cancel",
+      api.post(`${system}/database/cleanup/cancel`, { data: { operation_id: "member-denied" } }),
+    ],
+    [
+      "POST /database/cleanup/shrink",
+      api.post(`${system}/database/cleanup/shrink`, { data: { operation_id: "member-denied" } }),
+    ],
     [
       "POST /storage/go-cache/adopt",
       api.post(`${system}/storage/go-cache/adopt`, { data: { path: "/tmp/c", confirm: "ADOPT" } }),

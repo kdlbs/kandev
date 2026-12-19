@@ -16,12 +16,18 @@ type HTTPService interface {
 	Run(context.Context, int64) (string, error)
 	Cancel(context.Context, string) (Status, error)
 	CancelPreparation(context.Context, int64) (Status, error)
+	Adopted(context.Context) bool
 }
+
+const cleanupSettingsPath = "/settings/system/data-storage?tab=database#system-database-cleanup"
 
 // Analyze starts a read-only estimate of every target with the draft windows,
 // whether or not the target is enabled, so the effect is visible before a
 // target is turned on. Nothing is saved.
 func (s *Service) Analyze(ctx context.Context, draft Policy) (string, error) {
+	if s.adopted(ctx) {
+		return "", errCleanupPolicyAdopted
+	}
 	if err := draft.validate(); err != nil {
 		return "", err
 	}
@@ -43,6 +49,9 @@ func (s *Service) Analyze(ctx context.Context, draft Policy) (string, error) {
 // Run starts a cleanup pass of the enabled targets against the saved, approved
 // policy revision.
 func (s *Service) Run(ctx context.Context, revision int64) (string, error) {
+	if s.adopted(ctx) {
+		return "", errCleanupPolicyAdopted
+	}
 	r, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
 		if r.Policy.Revision != revision {
 			return errors.New("conflict")
@@ -70,6 +79,9 @@ func (s *Service) Run(ctx context.Context, revision int64) (string, error) {
 // Cancel stops the named operation at its next batch boundary. Cancelling a
 // backup clears the preparation so a late backup cannot arm cleanup.
 func (s *Service) Cancel(ctx context.Context, id string) (Status, error) {
+	if s.adopted(ctx) {
+		return Status{}, errCleanupPolicyAdopted
+	}
 	observed, err := s.interruptValidated(ctx, func(r *record) error {
 		return validateCancellation(r, id)
 	})
@@ -109,6 +121,9 @@ func (s *Service) Cancel(ctx context.Context, id string) (Status, error) {
 // switches remain in place, but the revision stays unarmed until a new choice
 // completes successfully.
 func (s *Service) CancelPreparation(ctx context.Context, revision int64) (Status, error) {
+	if s.adopted(ctx) {
+		return Status{}, errCleanupPolicyAdopted
+	}
 	observed, err := s.interruptValidated(ctx, func(r *record) error {
 		return validatePreparationCancellation(r, revision)
 	})

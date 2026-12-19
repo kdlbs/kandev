@@ -218,6 +218,9 @@ func encodeSnapshotReduction(fields rawPayloadObject, removed []string, snapshot
 	if err != nil {
 		return SnapshotReduction{}, err
 	}
+	if !PreservesAccountingEvidence([]byte(snapshot), encoded) {
+		return SnapshotReduction{Snapshot: snapshot, Reason: PayloadReasonProtectedUsage}, nil
+	}
 	return SnapshotReduction{Snapshot: string(encoded), RemovedBytes: int64(len(snapshot) - len(encoded))}, nil
 }
 

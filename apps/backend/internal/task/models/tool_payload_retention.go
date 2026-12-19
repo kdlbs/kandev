@@ -139,6 +139,9 @@ func encodePayloadRemoval(root rawPayloadObject, paths []string, metadata []byte
 	if delta <= 0 && !storedOutput {
 		return PayloadReduction{Metadata: metadata, Reason: "no_payload"}, nil
 	}
+	if !PreservesAccountingEvidence(metadata, encoded) {
+		return PayloadReduction{Metadata: metadata, Reason: PayloadReasonProtectedUsage}, nil
+	}
 	return PayloadReduction{Metadata: encoded, RemovedBytes: max(0, delta)}, nil
 }
 

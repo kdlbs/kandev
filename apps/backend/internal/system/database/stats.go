@@ -42,23 +42,59 @@ var errDatabaseMetadataInvalidated = errors.New("database metadata invalidated d
 // exists. Serialising a zero time.Time as "0001-01-01T00:00:00Z" would
 // defeat the frontend's "Never" fallback in database-stats-card.tsx.
 type Stats struct {
-	Driver                 string     `json:"driver"`
-	Path                   string     `json:"path"`
-	BackupDirectory        string     `json:"backup_directory"`
-	SizeBytes              int64      `json:"size_bytes"`
-	WALSizeBytes           int64      `json:"wal_size_bytes"`
-	MessageContentBytes    *int64     `json:"message_content_bytes"`
-	MessageMetadataBytes   *int64     `json:"message_metadata_bytes"`
-	MessagePayloadBytes    *int64     `json:"message_payload_bytes"`
-	GitSnapshotBytes       *int64     `json:"git_snapshot_bytes"`
-	LogicalStatsState      string     `json:"logical_stats_state"`
-	LogicalStatsMeasuredAt *time.Time `json:"logical_stats_measured_at"`
-	LogicalStatsError      string     `json:"logical_stats_error,omitempty"`
-	MetadataStale          bool       `json:"metadata_stale"`
-	MetadataMeasuredAt     *time.Time `json:"metadata_measured_at"`
-	SchemaVersion          string     `json:"schema_version"`
-	LastBackupAt           *time.Time `json:"last_backup_at"`
+	Driver                 string                        `json:"driver"`
+	Path                   string                        `json:"path"`
+	BackupDirectory        string                        `json:"backup_directory"`
+	SizeBytes              int64                         `json:"size_bytes"`
+	WALSizeBytes           int64                         `json:"wal_size_bytes"`
+	MessageContentBytes    *int64                        `json:"message_content_bytes"`
+	MessageMetadataBytes   *int64                        `json:"message_metadata_bytes"`
+	MessagePayloadBytes    *int64                        `json:"message_payload_bytes"`
+	GitSnapshotBytes       *int64                        `json:"git_snapshot_bytes"`
+	LogicalStatsState      string                        `json:"logical_stats_state"`
+	LogicalStatsMeasuredAt *time.Time                    `json:"logical_stats_measured_at"`
+	LogicalStatsError      string                        `json:"logical_stats_error,omitempty"`
+	MetadataStale          bool                          `json:"metadata_stale"`
+	MetadataMeasuredAt     *time.Time                    `json:"metadata_measured_at"`
+	SchemaVersion          string                        `json:"schema_version"`
+	LastBackupAt           *time.Time                    `json:"last_backup_at"`
+	PageSize               int64                         `json:"page_size,omitempty"`
+	FreelistCount          int64                         `json:"freelist_count,omitempty"`
+	ReusableBytes          *int64                        `json:"reusable_bytes,omitempty"`
+	SampledAt              *time.Time                    `json:"sampled_at,omitempty"`
+	Generation             uint64                        `json:"generation,omitempty"`
+	Sources                map[string]SourceAvailability `json:"sources,omitempty"`
+	SizeSamples            []DailySizeSample             `json:"size_samples,omitempty"`
+	Growth                 *SizeGrowth                   `json:"growth,omitempty"`
 }
+
+// SourceAvailability reports one measured storage source independently so an
+// unavailable source stays distinct from a measured zero.
+type SourceAvailability struct {
+	Status     string     `json:"status"`
+	SizeBytes  *int64     `json:"size_bytes,omitempty"`
+	MeasuredAt *time.Time `json:"measured_at,omitempty"`
+	Reason     string     `json:"reason,omitempty"`
+}
+
+// DailySizeSample is one comparable aggregate database size sample per UTC day.
+type DailySizeSample struct {
+	Day          string    `json:"day"`
+	SizeBytes    int64     `json:"size_bytes"`
+	WALSizeBytes int64     `json:"wal_size_bytes"`
+	SampledAt    time.Time `json:"sampled_at"`
+}
+
+// SizeGrowth compares the two most recent distinct daily samples of the same
+// database identity.
+type SizeGrowth struct {
+	FromDay    string `json:"from_day"`
+	ToDay      string `json:"to_day"`
+	DeltaBytes int64  `json:"delta_bytes"`
+	Days       int    `json:"days"`
+}
+
+const maxDailySizeSamples = 90
 
 type databaseMetadata struct {
 	driver          string
@@ -68,6 +104,8 @@ type databaseMetadata struct {
 	walSizeBytes    int64
 	schemaVersion   string
 	lastBackupAt    *time.Time
+	pageSize        int64
+	freelistCount   int64
 }
 
 type databaseMetadataSnapshot struct {
@@ -103,6 +141,8 @@ type Service struct {
 	metadata           *databaseMetadataSnapshot
 	metadataGeneration uint64
 	healthy            func() bool
+	sizeSamplesMu      sync.Mutex
+	sizeSamples        []DailySizeSample
 
 	// PersistenceUnavailable marks required stores unhealthy before a
 	// destructive maintenance operation leaves the process awaiting restart.
@@ -181,6 +221,15 @@ func (s *Service) InvalidateDatabase() {
 	if s.logicalStats != nil {
 		s.logicalStats.Invalidate(true)
 	}
+	s.sizeSamplesMu.Lock()
+	s.sizeSamples = nil
+	s.sizeSamplesMu.Unlock()
+}
+
+// Generation returns the database metadata generation. Restore and reset
+// advance it so callers can reject results computed for a replaced database.
+func (s *Service) Generation() uint64 {
+	return s.metadataGenerationValue()
 }
 
 func (s *Service) backupsDir() string {
@@ -222,6 +271,12 @@ func (s *Service) StatsContext(ctx context.Context) (Stats, error) {
 		SchemaVersion: metadata.schemaVersion, LastBackupAt: metadata.lastBackupAt,
 		LogicalStatsState: logical.state, LogicalStatsError: logical.error,
 		MetadataStale: stale, MetadataMeasuredAt: measuredAt,
+		PageSize: metadata.pageSize, FreelistCount: metadata.freelistCount,
+		Generation: s.Generation(),
+	}
+	if metadata.pageSize > 0 {
+		reusable := metadata.pageSize * metadata.freelistCount
+		out.ReusableBytes = &reusable
 	}
 	if logical.snapshot != nil {
 		out.MessageContentBytes = int64Pointer(logical.snapshot.values.messageContent)
@@ -231,7 +286,90 @@ func (s *Service) StatsContext(ctx context.Context) (Stats, error) {
 		measuredAt := logical.snapshot.measuredAt
 		out.LogicalStatsMeasuredAt = &measuredAt
 	}
+	if !stale {
+		out.SampledAt = measuredAt
+		s.recordSizeSample(metadata, *measuredAt)
+	}
+	s.attachSizeSamples(&out, metadata, stale, measuredAt)
 	return out, nil
+}
+
+func (s *Service) recordSizeSample(metadata databaseMetadata, sampledAt time.Time) {
+	utc := sampledAt.UTC()
+	day := utc.Format("2006-01-02")
+	s.sizeSamplesMu.Lock()
+	defer s.sizeSamplesMu.Unlock()
+	sample := DailySizeSample{
+		Day: day, SizeBytes: metadata.sizeBytes, WALSizeBytes: metadata.walSizeBytes, SampledAt: utc,
+	}
+	replaced := false
+	for index := range s.sizeSamples {
+		if s.sizeSamples[index].Day == day {
+			s.sizeSamples[index] = sample
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		s.sizeSamples = append(s.sizeSamples, sample)
+	}
+	sort.Slice(s.sizeSamples, func(i, j int) bool { return s.sizeSamples[i].Day < s.sizeSamples[j].Day })
+	if len(s.sizeSamples) > maxDailySizeSamples {
+		s.sizeSamples = append([]DailySizeSample(nil), s.sizeSamples[len(s.sizeSamples)-maxDailySizeSamples:]...)
+	}
+}
+
+func (s *Service) attachSizeSamples(out *Stats, metadata databaseMetadata, stale bool, measuredAt *time.Time) {
+	s.sizeSamplesMu.Lock()
+	samples := append([]DailySizeSample(nil), s.sizeSamples...)
+	s.sizeSamplesMu.Unlock()
+	out.SizeSamples = samples
+	out.Growth = growthFromSizeSamples(samples)
+	if stale && measuredAt != nil {
+		at := *measuredAt
+		out.SampledAt = &at
+	}
+	out.Sources = buildDatabaseSources(metadata, stale, measuredAt)
+}
+
+func buildDatabaseSources(metadata databaseMetadata, stale bool, measuredAt *time.Time) map[string]SourceAvailability {
+	sources := map[string]SourceAvailability{}
+	if metadata.driver != databaseDriverSQLite {
+		return sources
+	}
+	status := "measured"
+	reason := ""
+	if stale {
+		status = "unavailable"
+		reason = "metadata_stale"
+	}
+	databaseSize := metadata.sizeBytes
+	walSize := metadata.walSizeBytes
+	sources["database"] = SourceAvailability{Status: status, SizeBytes: &databaseSize, MeasuredAt: measuredAt, Reason: reason}
+	sources["wal"] = SourceAvailability{Status: status, SizeBytes: &walSize, MeasuredAt: measuredAt, Reason: reason}
+	return sources
+}
+
+func growthFromSizeSamples(samples []DailySizeSample) *SizeGrowth {
+	if len(samples) < 2 {
+		return nil
+	}
+	previous := samples[len(samples)-2]
+	latest := samples[len(samples)-1]
+	if previous.SizeBytes <= 0 || latest.SizeBytes <= 0 || previous.Day == latest.Day {
+		return nil
+	}
+	prevAt, err := time.Parse("2006-01-02", previous.Day)
+	if err != nil {
+		return nil
+	}
+	lastAt, err := time.Parse("2006-01-02", latest.Day)
+	if err != nil {
+		return nil
+	}
+	delta := (latest.SizeBytes + latest.WALSizeBytes) - (previous.SizeBytes + previous.WALSizeBytes)
+	days := int(lastAt.Sub(prevAt).Hours() / 24)
+	return &SizeGrowth{FromDay: previous.Day, ToDay: latest.Day, DeltaBytes: delta, Days: days}
 }
 
 func int64Pointer(value int64) *int64 { return &value }
@@ -291,8 +429,26 @@ func (s *Service) measureMetadata(ctx context.Context, metadata databaseMetadata
 	if err != nil {
 		return databaseMetadata{}, err
 	}
+	if metadata.driver == databaseDriverSQLite {
+		pageSize, freelist, pageErr := readSQLitePageFactsContext(queryCtx, reader)
+		if pageErr != nil {
+			return databaseMetadata{}, pageErr
+		}
+		metadata.pageSize, metadata.freelistCount = pageSize, freelist
+	}
 	s.addSQLiteMetadata(&metadata)
 	return metadata, nil
+}
+
+func readSQLitePageFactsContext(ctx context.Context, d *sqlx.DB) (int64, int64, error) {
+	var pageSize, freelist int64
+	if err := d.QueryRowxContext(ctx, "PRAGMA page_size").Scan(&pageSize); err != nil {
+		return 0, 0, fmt.Errorf("pragma page_size: %w", err)
+	}
+	if err := d.QueryRowxContext(ctx, "PRAGMA freelist_count").Scan(&freelist); err != nil {
+		return 0, 0, fmt.Errorf("pragma freelist_count: %w", err)
+	}
+	return pageSize, freelist, nil
 }
 
 func (s *Service) addSQLiteMetadata(metadata *databaseMetadata) {

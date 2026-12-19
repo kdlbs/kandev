@@ -1441,6 +1441,7 @@ func startGatewayAndServe(
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
 		HistoryBackup:              services.TurnHistory,
+		CleanupCandidates:          cleanupCandidatesAdapter{repo: repos.Task},
 		AgentRuntimeRecovery:       agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {

@@ -20,6 +20,14 @@ reuses that policy's preparation, backup receipt, and maintenance admission, but
 keeps its own setting, revision, and approved state, so enabling one never arms
 the other.
 
+> **Superseded controls:** The separate History retention card and its shared
+> manual/automatic controls are superseded by
+> [Database cleanup](database-cleanup.md) and
+> [ADR-2026-12-17-database-cleanup](../../../decisions/2026-12-17-database-cleanup.md).
+> Existing approvals retain their original rules as preserved schedule entries until
+> explicitly replaced. The target eligibility, reducers, backup preparation, and
+> batch safeguards below remain owner requirements for the cleanup coordinator.
+
 ## Terminology
 
 - **Target:** One kind of reducible data, such as succeeded cleanup-job

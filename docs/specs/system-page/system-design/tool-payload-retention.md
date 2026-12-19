@@ -9,6 +9,12 @@ requirements:
 
 # Tool Payload Retention System Design
 
+> **Superseded presentation and controls:** The History compaction card, separate
+> save contributor, and shared scheduler surface are superseded by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). The reducer, ownership, eligibility, preparation,
+> replay safety, and backup rules in this design remain owner behavior.
+
 ## Unified scope amendment
 
 The [unified history-compaction design](history-compaction.md) expands this service to old tool details and historical diff content.
@@ -21,7 +27,7 @@ There is one policy and operation, not a separate historical-diff control.
 The [settings storage tabs design](../../system-page/system-design/system-data-storage-pages.md)
 defines the shipped page allocation. Office retention lives at Storage > Office retention.
 History compaction remains in Data & Logs > Database.
-The unified-scope amendment updates policy coverage while preserving the existing page allocation and controls.
+The unified-scope amendment updates policy coverage. The old page allocation and controls were later replaced by Database cleanup.
 
 ## Purpose and boundaries
 

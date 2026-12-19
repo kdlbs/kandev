@@ -161,14 +161,15 @@ func (r *Repository) ListTurnRepositoryPreservationRows(
 }
 
 // ListTurnHistoryRetentionCandidates returns the first page of terminal change
-// sets whose owning task passes the shared conservative activity predicate.
+// sets whose owning task passes the scoped activity predicate.
 // Eligibility is evaluated per task cohort, not per individual turn timestamp.
 func (r *Repository) ListTurnHistoryRetentionCandidates(
 	ctx context.Context,
 	cutoff, now time.Time,
+	scope models.TurnHistoryScope,
 	limit int,
 ) ([]*models.TurnHistoryRetentionCandidate, error) {
-	candidates, _, err := r.ListTurnHistoryRetentionCandidatesPage(ctx, cutoff, now, "", limit)
+	candidates, _, err := r.ListTurnHistoryRetentionCandidatesPage(ctx, cutoff, now, scope, "", limit)
 	return candidates, err
 }
 
@@ -177,9 +178,13 @@ func (r *Repository) ListTurnHistoryRetentionCandidates(
 func (r *Repository) ListTurnHistoryRetentionCandidatesPage(
 	ctx context.Context,
 	cutoff, now time.Time,
+	scope models.TurnHistoryScope,
 	afterTaskID string,
 	limit int,
 ) ([]*models.TurnHistoryRetentionCandidate, string, error) {
+	if !scope.Valid() {
+		return nil, "", fmt.Errorf("expire turn history: invalid scope %q", scope)
+	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -193,7 +198,7 @@ func (r *Repository) ListTurnHistoryRetentionCandidatesPage(
 	candidates := make([]*models.TurnHistoryRetentionCandidate, 0, limit)
 	next := ""
 	for _, taskID := range taskIDs {
-		eligible, eligibilityErr := PayloadTaskEligible(ctx, r.ro, taskID, cutoff)
+		eligible, eligibilityErr := turnHistoryTaskEligible(ctx, r.ro, r.db.DriverName(), taskID, cutoff, scope)
 		if eligibilityErr != nil || !eligible {
 			next = taskID
 			continue
@@ -215,6 +220,34 @@ func (r *Repository) ListTurnHistoryRetentionCandidatesPage(
 		}
 	}
 	return candidates, next, nil
+}
+
+func turnHistoryTaskEligible(
+	ctx context.Context,
+	q sqlx.QueryerContext,
+	driverName, taskID string,
+	cutoff time.Time,
+	scope models.TurnHistoryScope,
+) (bool, error) {
+	return turnHistoryTaskEligibleWithin(ctx, q, driverName, taskID, cutoff, scope, payloadTaskEligibilityBudget)
+}
+
+func turnHistoryTaskEligibleWithin(
+	ctx context.Context,
+	q sqlx.QueryerContext,
+	driverName, taskID string,
+	cutoff time.Time,
+	scope models.TurnHistoryScope,
+	budget time.Duration,
+) (bool, error) {
+	switch scope {
+	case models.TurnHistoryScopeFinishedOrArchived:
+		return historyTaskEligibleWithin(ctx, q, driverName, taskID, cutoff, budget)
+	case models.TurnHistoryScopeInactive:
+		return payloadTaskEligibleWithin(ctx, q, taskID, cutoff, budget)
+	default:
+		return false, fmt.Errorf("invalid turn history scope %q", scope)
+	}
 }
 
 func (r *Repository) turnHistoryCandidateTaskIDs(ctx context.Context, afterTaskID string, limit int) ([]string, error) {
@@ -248,26 +281,31 @@ func (r *Repository) turnHistoryTaskCandidates(ctx context.Context, taskID strin
 }
 
 func (r *Repository) loadTurnHistoryRetentionCandidate(ctx context.Context, id string) (*models.TurnHistoryRetentionCandidate, error) {
+	return r.loadTurnHistoryRetentionCandidateQ(ctx, r.ro, id)
+}
+
+func (r *Repository) loadTurnHistoryRetentionCandidateQ(
+	ctx context.Context,
+	q sqlx.QueryerContext,
+	id string,
+) (*models.TurnHistoryRetentionCandidate, error) {
 	candidate := &models.TurnHistoryRetentionCandidate{ChangeSetID: id}
-	if err := r.ro.GetContext(ctx, candidate, r.ro.Rebind(`
-		SELECT id AS change_set_id, task_id, terminal_at
-		FROM turn_change_sets WHERE id = ?
-	`), id); err != nil {
+	if err := sqlx.GetContext(ctx, q, candidate, `SELECT id AS change_set_id, task_id, terminal_at FROM turn_change_sets WHERE id = ?`, id); err != nil {
 		return nil, err
 	}
 	var repositories []*models.TurnRepositoryChangeSet
-	if err := r.ro.SelectContext(ctx, &repositories, r.ro.Rebind(`
+	if err := sqlx.SelectContext(ctx, q, &repositories, `
 		SELECT id, change_set_id, checkout_id, repository_id, hash_algorithm,
 			start_commit_oid, start_tree_oid, end_commit_oid, end_tree_oid,
 			source_git_dir, content_source, preservation_state, preservation_reason, preservation_attempts,
 			preservation_bytes, preservation_receipt, preservation_deadline, availability, reason, content_complete
 		FROM turn_repository_changes WHERE change_set_id = ? ORDER BY id
-	`), id); err != nil {
+	`, id); err != nil {
 		return nil, err
 	}
 	candidate.Repositories = repositories
 	var legacyBytes sql.NullInt64
-	if err := r.ro.GetContext(ctx, &legacyBytes, r.ro.Rebind(`
+	if err := sqlx.GetContext(ctx, q, &legacyBytes, `
 		SELECT COALESCE(SUM(length(c.payload_bytes)), 0)
 		FROM turn_change_contents c
 		WHERE EXISTS (
@@ -276,7 +314,7 @@ func (r *Repository) loadTurnHistoryRetentionCandidate(ctx context.Context, id s
 			JOIN turn_repository_changes rc ON rc.id = f.repository_change_id
 			WHERE l.content_id = c.id AND rc.change_set_id = ?
 		)
-	`), id); err != nil {
+	`, id); err != nil {
 		return nil, err
 	}
 	if legacyBytes.Valid {
@@ -297,12 +335,16 @@ func (r *Repository) ExpireTurnHistory(
 	ctx context.Context,
 	changeSetIDs []string,
 	cutoff time.Time,
+	scope models.TurnHistoryScope,
 	reason models.TurnChangeReason,
 	now time.Time,
 ) (models.TurnHistoryExpiryResult, error) {
 	result := models.TurnHistoryExpiryResult{}
 	if len(changeSetIDs) == 0 {
 		return result, nil
+	}
+	if !scope.Valid() {
+		return result, fmt.Errorf("expire turn history: invalid scope %q", scope)
 	}
 	if !reason.Valid() {
 		return result, fmt.Errorf("expire turn history: invalid reason")
@@ -319,7 +361,7 @@ func (r *Repository) ExpireTurnHistory(
 		return result, err
 	}
 	for _, changeSetID := range changeSetIDs {
-		expired, err := expireTurnHistorySet(ctx, tx, r.db, changeSetID, cutoff, reason, now)
+		expired, err := expireTurnHistorySet(ctx, tx, r.db, changeSetID, cutoff, scope, reason, now)
 		if err != nil {
 			return result, err
 		}
@@ -344,14 +386,29 @@ func expireTurnHistorySet(
 	db *sqlx.DB,
 	changeSetID string,
 	cutoff time.Time,
+	scope models.TurnHistoryScope,
 	reason models.TurnChangeReason,
 	now time.Time,
+) (bool, error) {
+	return expireTurnHistorySetWithBudget(ctx, tx, db, changeSetID, cutoff, scope, reason, now, payloadTaskEligibilityBudget)
+}
+
+func expireTurnHistorySetWithBudget(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	db *sqlx.DB,
+	changeSetID string,
+	cutoff time.Time,
+	scope models.TurnHistoryScope,
+	reason models.TurnChangeReason,
+	now time.Time,
+	budget time.Duration,
 ) (bool, error) {
 	var taskID string
 	if err := tx.GetContext(ctx, &taskID, db.Rebind(`SELECT task_id FROM turn_change_sets WHERE id = ?`), changeSetID); err != nil {
 		return false, err
 	}
-	eligible, err := PayloadTaskEligible(ctx, tx, taskID, cutoff)
+	eligible, err := turnHistoryTaskEligibleWithin(ctx, tx, db.DriverName(), taskID, cutoff, scope, budget)
 	if err != nil || !eligible {
 		return false, nil
 	}
