@@ -49,6 +49,7 @@ Rendered controls, provider searches, migrations, new usage writes and any chang
 {
   "version": 1,
   "inputs": [
+    "apps/backend/cmd/mock-agent/claude_notification_fixture.go",
     "apps/backend/internal/system/storage/gocache/cleanup_hot_protection_test.go",
     "apps/backend/internal/backendapp/boot_state_routes.go",
     "apps/backend/internal/task/repository/interface.go",
@@ -144,6 +145,13 @@ CI also runs the Go cache cleanup fixture. Verify that both 30-byte files fall i
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=3 ./internal/system/storage/gocache)
+```
+
+The Claude notification test waits for a running follow-up before releasing its mock agent. Keep the foreground tool active until release so the idle timer cannot settle the turn while the browser loads.
+
+```bash
+(cd apps/web && pnpm e2e:run --host --project chromium tests/session/claude-notification-recovery.spec.ts --retries=0)
+(cd apps/web && pnpm e2e:run --host --no-build --project mobile-chrome tests/session/mobile-claude-notification-recovery.spec.ts --retries=0)
 ```
 
 ## Files likely touched
@@ -455,6 +463,93 @@ The initial tests exposed a missing route and a missing default. SQLite passed t
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/cache-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e"
+    }
+  },
+  {
+    "id": "saved-history",
+    "attempt": 6,
+    "resolution": "Checked the notification fixture on desktop and phone. Repository history behavior is unchanged.",
+    "revision": "85009e467d with notification fixture synchronization",
+    "digest": "f9669977cf604d13de61f86107a3de9fb6ac397550b8424a37e41a7521f2bd56",
+    "observed": "SQLite counted current task associations once across aliases and branches. Rollback and title changes preserved dates. Detach and deletion removed the expected contributions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history-final.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cache.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/mock.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/desktop-notifications.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/phone-notifications.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/mock.txt": "d16eeebf89569763ae286eff0cc158efafc87a765cd9f2f75b53823df82b3f9d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/desktop-notifications.txt": "790aff4aede77d41763a4fb07e26d3ffa2917bd4fd6757fa40512135bcb643b4",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/phone-notifications.txt": "5449a7f26f849581e34d4d481dbfbf06ae0fcf9f993f8c9477f922e1b20c57f6"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 6,
+    "resolution": "Checked the notification fixture on desktop and phone. Repository history behavior is unchanged.",
+    "revision": "85009e467d with notification fixture synchronization",
+    "digest": "f9669977cf604d13de61f86107a3de9fb6ac397550b8424a37e41a7521f2bd56",
+    "observed": "The handler returned one distinct row for each of two members and the synthetic caller. Private workspace reads returned 404 and unauthenticated reads returned 401.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history-final.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cache.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/mock.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/desktop-notifications.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/phone-notifications.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/mock.txt": "d16eeebf89569763ae286eff0cc158efafc87a765cd9f2f75b53823df82b3f9d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/desktop-notifications.txt": "790aff4aede77d41763a4fb07e26d3ffa2917bd4fd6757fa40512135bcb643b4",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/phone-notifications.txt": "5449a7f26f849581e34d4d481dbfbf06ae0fcf9f993f8c9477f922e1b20c57f6"
+    }
+  },
+  {
+    "id": "preference",
+    "attempt": 6,
+    "resolution": "Checked the notification fixture on desktop and phone. Repository history behavior is unchanged.",
+    "revision": "85009e467d with notification fixture synchronization",
+    "digest": "f9669977cf604d13de61f86107a3de9fb6ac397550b8424a37e41a7521f2bd56",
+    "observed": "The three options round-tripped. Invalid updates failed and the concurrent filter change survived.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history-final.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cache.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/mock.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/desktop-notifications.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/phone-notifications.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/cache.txt": "7e40d3a372a6382dde4673b8f7103c3db55874853e1067a10c21c43b10c56b9e",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/mock.txt": "d16eeebf89569763ae286eff0cc158efafc87a765cd9f2f75b53823df82b3f9d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/desktop-notifications.txt": "790aff4aede77d41763a4fb07e26d3ffa2917bd4fd6757fa40512135bcb643b4",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/mock-review/phone-notifications.txt": "5449a7f26f849581e34d4d481dbfbf06ae0fcf9f993f8c9477f922e1b20c57f6"
     }
   }
 ]
