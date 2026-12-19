@@ -1094,8 +1094,8 @@ exhausted quota or unavailable provider leaves a task route waiting for a
 recovery action, Kandev presses **Retry** for you once the candidate's limit
 has passed, no sooner than one minute later. It stops after the limit until a
 turn succeeds, or when the same candidate fails the same way again. If mid-turn
-failover is also on, it acts first. A manual **Retry** on a route that is
-waiting with no eligible candidate now picks again in candidate order.
+failover is also on, it acts first. A manual **Retry** on a route with no
+selected candidate picks again in candidate order, including after **Stop**.
 
 #### Release a provider account hold
 
