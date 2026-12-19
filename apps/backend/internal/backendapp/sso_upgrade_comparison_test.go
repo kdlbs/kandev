@@ -63,6 +63,11 @@ var ssoCandidateAddedColumns = map[string]map[string]ssoColumnExpectation{
 	},
 }
 
+var ssoRetryProfileColumns = map[string]ssoColumnExpectation{
+	"failed_route_auto_retry_enabled": {Type: "integer", Default: "0", HasDefault: true},
+	"failed_route_auto_retry_max":     {Type: "integer", Default: "1", HasDefault: true},
+}
+
 type ssoColumnExpectation struct {
 	Type       string
 	AltType    string
@@ -141,6 +146,11 @@ func compareSSOUpgradeSnapshots(
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := addedColumns[name]
+		// Full candidate startup adds these columns after the pinned control.
+		// Historical restores and auth-only fault probes keep the old profile schema.
+		if name == "dynamic_agent_profiles" && expectedRevision == ssoUpgradeControlRevision {
+			allowedColumns = ssoRetryProfileColumns
+		}
 		if err := compareSSOTableWithAdditions(name, expectedTable, actual, allowedColumns); err != nil {
 			return err
 		}
