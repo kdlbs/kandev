@@ -22,6 +22,7 @@ package plugins
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,8 +31,11 @@ import (
 
 	goruntime "runtime"
 
+	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/plugins/manifest"
 	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
+	"github.com/kdlbs/kandev/pluginsdk"
 )
 
 // installedWebhookPlugin installs a plugin declaring exactly one webhook
@@ -382,6 +386,84 @@ func TestFlattenHeaders_StripsKandevSessionCookie(t *testing.T) {
 	out := flattenHeaders(h, "kandev_session", true)
 	if got := out["Cookie"]; got != "other=keep-me" {
 		t.Fatalf("Cookie = %q, want only the surviving non-Kandev cookie", got)
+	}
+}
+
+func TestFlattenHeaders_StripsGenerationAndSSOBrowserCookies(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		base   string
+		cookie string
+		want   string
+	}{
+		{
+			name: "default session variants",
+			base: "kandev_session",
+			cookie: "other=keep; kandev_session=legacy-tok; kandev_session_g1=gen-one; " +
+				"kandev_session_8443_g2=gen-two; kandev_sso_browser=browser; kandev_sso_browser_8443=ported",
+			want: "other=keep",
+		},
+		{
+			name: "custom session variants preserve similarly named cookies",
+			base: "custom_session",
+			cookie: "custom_session_9443=port; custom_session_g12=generation; custom_session_9443_g12=both; " +
+				"custom_session_note=keep; kandev_sso_browser_9443=browser-port",
+			want: "custom_session_note=keep",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			headers := http.Header{"Cookie": []string{test.cookie}}
+			got := flattenHeaders(headers, test.base, true)
+			if got["Cookie"] != test.want {
+				t.Fatalf("forwarded Cookie = %q, want %q", got["Cookie"], test.want)
+			}
+		})
+	}
+}
+
+type captureAuthLoginBridge struct{ cookieName string }
+
+func (b captureAuthLoginBridge) LoginExternal(*gin.Context, string, string, string, string) error {
+	return nil
+}
+
+func (b captureAuthLoginBridge) SessionCookieName() string { return b.cookieName }
+
+type webhookHeaderCapturePlugin struct {
+	requests chan *pluginsdk.WebhookRequest
+}
+
+func (p *webhookHeaderCapturePlugin) OnEvent(context.Context, *pluginsdk.Event) error { return nil }
+
+func (p *webhookHeaderCapturePlugin) HandleWebhook(
+	_ context.Context, request *pluginsdk.WebhookRequest,
+) (*pluginsdk.WebhookResponse, error) {
+	p.requests <- request
+	return &pluginsdk.WebhookResponse{Status: http.StatusOK, Body: []byte("ok")}, nil
+}
+
+func TestPublicWebhookRelayStripsCookiesUsingAuthBridgeName(t *testing.T) {
+	plugin := &webhookHeaderCapturePlugin{requests: make(chan *pluginsdk.WebhookRequest, 1)}
+	harness := newSSOV2Harness(t, plugin)
+	harness.record.Webhooks = []manifest.Webhook{{
+		Key: "relay", Method: http.MethodPost, Access: manifest.WebhookAccessPublic,
+	}}
+	harness.svc.Registry().Add(harness.record)
+	harness.svc.SetAuthLoginBridge(captureAuthLoginBridge{cookieName: "kandev_session"})
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	RegisterRoutes(router, harness.svc, nil, testLogger(t))
+	request := httptest.NewRequest(http.MethodPost, "/api/plugins/"+harness.record.ID+"/webhooks/relay", nil)
+	request.Header.Set("Cookie", "other=keep; kandev_session=legacy; kandev_session_g3=generation; "+
+		"kandev_session_8443_g4=ported; kandev_sso_browser=browser; kandev_sso_browser_8443=ported")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("public webhook response = %d body=%s, want 200", response.Code, response.Body.String())
+	}
+	relayed := <-plugin.requests
+	if got, want := relayed.Headers["Cookie"], "other=keep"; got != want {
+		t.Fatalf("auth bridge forwarded Cookie = %q, want %q", got, want)
 	}
 }
 

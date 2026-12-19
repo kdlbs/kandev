@@ -103,6 +103,25 @@ export function MobileMixedRepositoryChips({
   );
 }
 
+type MobileRepositorySheetProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  view: "manage" | "add";
+  hasManagement: boolean;
+  selectionsCount: number;
+  selectionRows: React.ReactNode;
+  freshBranchToggle?: React.ReactNode;
+  branchLocked?: boolean;
+  repositoryLocked?: boolean;
+  repositoryCreationOpen?: boolean;
+  sourceProps: WorkspaceSourceMenuProps;
+  trigger?: React.ReactElement;
+  triggerPortalTarget?: HTMLElement | null;
+  onCloseAutoFocus: (event: Event) => void;
+  onClose: () => void;
+  onViewChange: (view: "manage" | "add") => void;
+};
+
 function MobileRepositorySheet({
   open,
   onOpenChange,
@@ -120,24 +139,7 @@ function MobileRepositorySheet({
   onCloseAutoFocus,
   onClose,
   onViewChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  view: "manage" | "add";
-  hasManagement: boolean;
-  selectionsCount: number;
-  selectionRows: React.ReactNode;
-  freshBranchToggle?: React.ReactNode;
-  branchLocked?: boolean;
-  repositoryLocked?: boolean;
-  repositoryCreationOpen?: boolean;
-  sourceProps: WorkspaceSourceMenuProps;
-  trigger?: React.ReactElement;
-  triggerPortalTarget?: HTMLElement | null;
-  onCloseAutoFocus: (event: Event) => void;
-  onClose: () => void;
-  onViewChange: (view: "manage" | "add") => void;
-}) {
+}: MobileRepositorySheetProps) {
   const { t } = useTranslation();
 
   return (
@@ -173,6 +175,8 @@ function MobileRepositorySheet({
         )
       }
       contentTestId="mobile-repository-sheet-content"
+      bodyClassName={view === "add" ? "flex flex-col" : undefined}
+      compactShort={view === "add"}
       onEscapeKeyDown={(event) => {
         if (
           repositoryCreationOpen ||
@@ -198,7 +202,7 @@ function MobileRepositorySheet({
           }}
         />
       ) : (
-        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} />
+        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} fillHeight />
       )}
     </MobilePickerSheet>
   );

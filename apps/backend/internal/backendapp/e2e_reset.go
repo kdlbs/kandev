@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
@@ -285,7 +286,7 @@ func handleE2EReset(
 		}
 
 		ctx := c.Request.Context()
-		if err := resetQuickChatLastUsedForE2E(ctx, repo.DB(), workspaceID); err != nil {
+		if err := resetQuickChatLastUsedForE2E(ctx, repo.DBX(), workspaceID); err != nil {
 			log.Error("e2e reset: Quick Chat setup cleanup failed", zap.Error(err))
 			c.JSON(http.StatusInternalServerError, gin.H{errKey: "Quick Chat setup cleanup failed"})
 			return
@@ -863,12 +864,12 @@ func deleteGitHubAuthForReset(ctx context.Context, database *sql.DB, workspaceID
 }
 
 // Reset backend-owned workspace setup along with the rest of the test workspace.
-func resetQuickChatLastUsedForE2E(ctx context.Context, database *sql.DB, workspaceID string) error {
+func resetQuickChatLastUsedForE2E(ctx context.Context, database *sqlx.DB, workspaceID string) error {
 	jsonPath := fmt.Sprintf(
 		`$.quick_chat_last_used_by_workspace."%s"`,
 		strings.ReplaceAll(workspaceID, `"`, `\"`),
 	)
-	_, err := database.ExecContext(ctx, `
+	_, err := database.ExecContext(ctx, database.Rebind(`
 		UPDATE users
 		SET settings = json_remove(
 			CASE WHEN json_valid(settings) = 1 THEN settings ELSE '{}' END,
@@ -878,7 +879,7 @@ func resetQuickChatLastUsedForE2E(ctx context.Context, database *sql.DB, workspa
 			CASE WHEN json_valid(settings) = 1 THEN settings ELSE '{}' END,
 			?
 		) IS NOT NULL
-	`, jsonPath, time.Now().UTC(), github.DefaultUserID, jsonPath)
+	`), jsonPath, time.Now().UTC(), github.DefaultUserID, jsonPath)
 	return err
 }
 

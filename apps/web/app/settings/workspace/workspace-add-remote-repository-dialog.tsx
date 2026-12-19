@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@kandev/ui/dialog";
 import { Spinner } from "@kandev/ui/spinner";
+import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import { RemoteRepoChip } from "@/components/task-create-dialog-remote-repo-chip";
 import {
   inspectedRemoteRepositoryUpdate,
@@ -49,27 +50,30 @@ export function AddRemoteRepositoryDialog({
 }: AddRemoteRepositoryDialogProps) {
   const { t } = useTranslation();
   const [submitting, setSubmitting] = useState(false);
+  const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && submitting) return;
     onOpenChange(nextOpen);
   };
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent ref={setPopoverContainer} className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{t("workspaces:addRemoteRepository")}</DialogTitle>
           <DialogDescription>{t("workspaces:addRemoteRepositoryDescription")}</DialogDescription>
         </DialogHeader>
-        <RemoteRepositoryForm
-          workspaceId={workspaceId}
-          submitting={submitting}
-          setSubmitting={setSubmitting}
-          onRegistered={(repository) => {
-            onRegistered(repository);
-            onOpenChange(false);
-          }}
-          onCancel={() => onOpenChange(false)}
-        />
+        <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
+          <RemoteRepositoryForm
+            workspaceId={workspaceId}
+            submitting={submitting}
+            setSubmitting={setSubmitting}
+            onRegistered={(repository) => {
+              onRegistered(repository);
+              onOpenChange(false);
+            }}
+            onCancel={() => onOpenChange(false)}
+          />
+        </TaskCreateDialogPopoverContainerProvider>
       </DialogContent>
     </Dialog>
   );

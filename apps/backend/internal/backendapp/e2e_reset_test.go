@@ -256,7 +256,7 @@ func TestE2EResetClearsQuickChatLastUsedForWorkspace(t *testing.T) {
 		t.Fatalf("seed database: %v", err)
 	}
 
-	if err := resetQuickChatLastUsedForE2E(context.Background(), database.DB, "ws-1"); err != nil {
+	if err := resetQuickChatLastUsedForE2E(context.Background(), database, "ws-1"); err != nil {
 		t.Fatalf("reset Quick Chat last-used setup: %v", err)
 	}
 

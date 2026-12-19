@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
 
 import { FolderPicker } from "@/components/folder-picker";
+import { cn } from "@/lib/utils";
 import {
   RepositoryPicker,
   type LocalRepositoryChoice,
@@ -91,9 +92,10 @@ export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
 }
 
 export function WorkspaceSourceMenuContent(
-  props: WorkspaceSourceMenuProps & { onClose: () => void },
+  props: WorkspaceSourceMenuProps & { onClose: () => void; fillHeight?: boolean },
 ) {
   const { t } = useTranslation();
+  const fillHeight = props.fillHeight === true;
   const tabs = [
     { value: "repository", label: t("workspaces:repositories"), Icon: IconCode },
     { value: "folder", label: t("common:folders"), Icon: IconFolder },
@@ -103,11 +105,15 @@ export function WorkspaceSourceMenuContent(
     ? undefined
     : (props.folderDisabledReason ?? t("task:addFolderExecutorUnknown"));
   return (
-    <Tabs defaultValue="repository" className="min-w-0 gap-0" activationMode="manual">
+    <Tabs
+      defaultValue="repository"
+      className={cn("min-h-0 min-w-0 gap-0", fillHeight && "flex-1")}
+      activationMode="manual"
+    >
       <TabsList
         aria-label={t("task:addToWorkspace")}
         data-testid="workspace-source-menu-options"
-        className="w-full shrink-0 rounded-none border-b bg-transparent p-1.5 group-data-horizontal/tabs:h-auto"
+        className="w-full shrink-0 rounded-none border-b bg-transparent p-1.5 max-md:py-0 [@media(pointer:coarse)]:py-0 group-data-horizontal/tabs:h-auto"
       >
         {tabs.map(({ value, label, Icon }) => (
           <TabsTrigger
@@ -127,7 +133,11 @@ export function WorkspaceSourceMenuContent(
         <TabsContent
           key={value}
           value={value}
-          className="min-w-0"
+          className={cn(
+            "min-w-0",
+            value === "repository" && "flex min-h-0 flex-col",
+            fillHeight && value === "repository" && "flex-1",
+          )}
           data-testid={`workspace-source-view-${value}`}
         >
           <SourceViewBody {...props} view={value} />
@@ -145,6 +155,7 @@ function SourceViewBody({
   view: WorkspaceSourceMenuView;
   onClose: () => void;
   repositoryLocked?: boolean;
+  fillHeight?: boolean;
 }) {
   const { t } = useTranslation();
   if (view === "repository") {
@@ -156,6 +167,7 @@ function SourceViewBody({
         accessible={props.accessible}
         workspaceId={props.workspaceId}
         remoteOriginMode={props.remoteOriginMode}
+        fillHeight={props.fillHeight}
         combinedSources
         onSelectLocal={(choice) => {
           props.onSelectLocal(choice);

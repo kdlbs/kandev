@@ -258,6 +258,8 @@ None
 
 ## Results
 
+CI fixup for PR #6016: the SQLite E2E reset uses the repository database binding for its SQL placeholders. From `apps/backend`, `go run ./cmd/sqlguard ./internal` and `go test ./internal/backendapp -run ^TestE2EResetClearsQuickChatLastUsedForWorkspace$ -count=1` passed with `GOFLAGS="-trimpath -p=2"`.
+
 ```json
 [
   {
