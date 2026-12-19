@@ -159,6 +159,23 @@ A grouping change can accidentally swallow a special renderer or count Thinking 
       ".kandev/proof/red1": "e552bd2a7d59c5414ef31dd0d3f03e2571b0d7323b89746243c9794d4954da54"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "projection",
+    "attempt": 4,
+    "resolution": "Moved the subagent re-export below imports. Preserved the unknown-turn boundary by design. Rechecked projection and lint.",
+    "revision": "9798282b5367ac46ee7bb590e5da10e6e2613502 + working tree",
+    "digest": "12ea90a77a2a50e8b38d3f9e6a85326405fae03ae626f255ac6be969c1b45a95",
+    "observed": "Single-call grouping failed before the change. After correcting a syntax error and extracting the memoized rows hook, both suites passed 48 tests. Frozen install, scoped oxlint and diff check passed. Identity, status and legacy mode verified.",
+    "evidence": [
+      ".kandev/fix/first-projection",
+      ".kandev/proof/red1"
+    ],
+    "sha256": {
+      ".kandev/fix/first-projection": "2e7f7b08e0cf78a0f4360ecc49b7251209278514ef88dda0a3a4c9653066c704",
+      ".kandev/proof/red1": "e552bd2a7d59c5414ef31dd0d3f03e2571b0d7323b89746243c9794d4954da54"
+    },
+    "verdict": "pass"
   }
 ]
 ```

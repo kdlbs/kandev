@@ -7,7 +7,6 @@ import {
   type TaskPendingAction,
 } from "@/lib/types/http";
 import { groupActivityMessages } from "./chat-activity";
-export { isSubagentMessage } from "@/components/task/chat/types";
 import {
   findPendingClarification,
   findPendingClarificationGroup,
@@ -30,6 +29,7 @@ import {
 import { useProjectedMessages, type TurnReplyOutcome } from "./processed-turn-reply-outcomes";
 import type { AvailableCommand } from "@/lib/state/slices/session-runtime/types";
 
+export { isSubagentMessage } from "@/components/task/chat/types";
 export type { TurnReplyOutcome } from "./processed-turn-reply-outcomes";
 export { projectTurnReplyOutcomes } from "./processed-turn-reply-outcomes";
 

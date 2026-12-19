@@ -2,6 +2,7 @@ import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
+import { ActivityDisclosures } from "./activity-disclosure";
 import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
 
 function toolExecute(
@@ -234,4 +235,47 @@ it("keeps the active title and manual history choice across streamed updates", (
   view.rerender(renderRun([toolExecute("command"), done], false));
   expect(header.getAttribute("aria-expanded")).toBe("true");
   expect(header.textContent).toContain("2 tool calls");
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-001.3
+it("restores an inspected read across parent toggles without carrying it to a new session", () => {
+  const contents = "guide contents";
+  const read: Message = {
+    ...toolExecute("read"),
+    type: "tool_read",
+    metadata: {
+      status: "complete",
+      normalized: {
+        read_file: { file_path: "guide.md", output: { content: contents, line_count: 1 } },
+      },
+    },
+  };
+  const messages = [read];
+  const transcript = (sessionId: string, nested = false) => (
+    <ActivityDisclosures
+      sessionId={sessionId}
+      messages={nested ? [] : messages}
+      nested={nested ? new Map([["parent", messages]]) : undefined}
+    >
+      <TurnGroupMessage
+        group={{ type: "turn_group", turnId: "turn-1", id: "turn-group-read", messages }}
+        sessionId={sessionId}
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>
+  );
+  const view = render(transcript("first"));
+  const toggle = () =>
+    fireEvent.click(view.container.querySelector('[data-testid="activity-toggle"]')!);
+  toggle();
+  fireEvent.click(view.container.querySelector("[data-activity-entry] button")!);
+  expect(view.container.textContent).toContain(contents);
+  toggle();
+  expect(view.container.textContent).not.toContain(contents);
+  view.rerender(transcript("first", true));
+  toggle();
+  expect(view.container.textContent).toContain(contents);
+  view.rerender(transcript("second"));
+  toggle();
+  expect(view.container.textContent).not.toContain(contents);
 });

@@ -1412,7 +1412,11 @@ export const NativeMessageList = memo(
           messages={visibleMessages}
           live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}
         >
-          <ActivityDisclosures sessionId={sessionId} messages={visibleMessages}>
+          <ActivityDisclosures
+            sessionId={sessionId}
+            messages={visibleMessages}
+            nested={childrenByParentToolCallId}
+          >
             <TranscriptReadingAnchorBoundary
               scrollRef={scrollRef}
               sessionId={sessionId}

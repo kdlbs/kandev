@@ -1,6 +1,6 @@
 import { useState, useCallback, useContext } from "react";
 
-import { CompactHistory } from "./activity-disclosure";
+import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
 import { TranscriptInspectionContext } from "../chat-motion";
 /**
  * Manages expandable row state for tool message components.
@@ -12,8 +12,10 @@ import { TranscriptInspectionContext } from "../chat-motion";
  * @param status - Current tool status (used to reset manual state on status change)
  * @param autoExpanded - Whether the row should be auto-expanded (e.g. when running)
  */
-export function useExpandState(status: string | undefined, autoExpanded: boolean) {
+export function useExpandState(status: string | undefined, autoExpanded: boolean, detail = "tool") {
   const compact = useContext(CompactHistory);
+  const entry = useContext(ActivityEntryId);
+  const [expanded, toggle] = useActivityDisclosure(detail, entry ?? "");
   const inspect = useContext(TranscriptInspectionContext);
   const [manualExpandState, setManualExpandState] = useState<boolean | null>(null);
   const [prevStatus, setPrevStatus] = useState(status);
@@ -34,5 +36,6 @@ export function useExpandState(status: string | undefined, autoExpanded: boolean
     setManualExpandState(!isExpanded);
   }, [compact, inspect, isExpanded]);
 
+  if (compact && entry) return { isExpanded: expanded, handleToggle: toggle };
   return { isExpanded, handleToggle };
 }

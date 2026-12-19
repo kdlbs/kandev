@@ -13,6 +13,11 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 2. Watch chat and tool activity; answer clarification or permission requests.
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
+In Task Chat and Quick Chat, select an activity row to see the tools the agent used.
+Select a command to inspect its details and show its output. Background commands
+and subagents have separate rows that you can expand independently. Permission
+requests stay visible even when the rows are closed.
+
 When you reopen a task, its previous conversation may appear while Kandev checks
 for new messages. **Updating conversation…** stays visible during a slow refresh.
 If the refresh fails, select **Retry** in the conversation pane.

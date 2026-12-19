@@ -12,7 +12,7 @@ import { MessageRenderer } from "@/components/task/chat/message-renderer";
 import { isSubagentEffectivelyActive } from "@/components/task/chat/messages/tool-subagent-message";
 import { describeActivity, isBackgroundTool } from "@/hooks/chat-activity";
 import { useActivityLabel } from "./activity-label";
-import { CompactHistory, useActivityDisclosure } from "./activity-disclosure";
+import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
 
 type TurnGroupMessageProps = {
   group: TurnGroup;
@@ -227,7 +227,7 @@ function renderMessageEntry(message: Message, props: MessageRenderProps) {
     <CommandEntry key={message.id} message={message} content={content} />
   ) : (
     <div key={message.id} data-activity-entry={message.id}>
-      {content}
+      <ActivityEntryId.Provider value={message.id}>{content}</ActivityEntryId.Provider>
     </div>
   );
 }

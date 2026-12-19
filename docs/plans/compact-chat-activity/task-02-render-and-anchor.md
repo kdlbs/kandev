@@ -173,7 +173,10 @@ Preserve the chevron, badge or icon, muted action, trailing grid spinner while r
     "apps/web/e2e/helpers/tool-file-opening.ts",
     "apps/web/e2e/tests/chat/shell-output-echo.spec.ts",
     "apps/web/e2e/tests/system/mobile-tool-payload-retention.spec.ts",
-    "apps/web/e2e/tests/system/tool-payload-retention.spec.ts"
+    "apps/web/e2e/tests/system/tool-payload-retention.spec.ts",
+    "apps/web/components/task/chat/messages/tool-edit-message.tsx",
+    "apps/web/components/task/chat/messages/tool-edit-message.test.tsx",
+    "apps/web/components/task/chat/messages/tool-read-message.test.tsx"
   ],
   "scenarios": [
     {
@@ -353,7 +356,7 @@ Exercise normal, reduced and disabled motion. Include wheel, touch, keyboard and
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run hooks/chat-activity.test.ts hooks/use-processed-messages.test.ts components/task/chat/message-list-native.test.tsx components/task/chat/message-list-native-scroll.test.ts components/task/chat/use-chat-scroll-motion.test.tsx components/task/chat/messages/turn-group-message.test.tsx components/task/chat/messages/tool-subagent-message.test.tsx components/task/chat/messages/tool-execute-message.test.tsx)
+(cd apps/web && pnpm exec vitest run components/task/chat/messages/tool-read-message.test.tsx components/task/chat/messages/tool-edit-message.test.tsx hooks/chat-activity.test.ts hooks/use-processed-messages.test.ts components/task/chat/message-list-native.test.tsx components/task/chat/message-list-native-scroll.test.ts components/task/chat/use-chat-scroll-motion.test.tsx components/task/chat/messages/turn-group-message.test.tsx components/task/chat/messages/tool-subagent-message.test.tsx components/task/chat/messages/tool-execute-message.test.tsx)
 (cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings hooks/chat-activity.ts hooks/chat-activity.test.ts components/task/chat/types.ts lib/types/http.ts hooks/use-processed-messages.ts hooks/use-processed-messages.test.ts components/task/chat/message-list-shared.tsx components/task/chat/message-list-native.tsx components/task/chat/message-list-native.test.tsx components/task/chat/message-list-native-scroll.ts components/task/chat/message-list-native-scroll.test.ts components/task/chat/chat-motion.tsx components/task/chat/chat-scroll-motion.ts components/task/chat/use-chat-scroll-motion.ts components/task/chat/use-chat-scroll-motion.test.tsx components/task/chat/message-renderer.tsx components/task/chat/messages/turn-group-message.tsx components/task/chat/messages/turn-group-message.test.tsx components/task/chat/messages/tool-subagent-message.tsx components/task/chat/messages/tool-subagent-message.test.tsx components/task/chat/messages/expandable-row.tsx components/task/chat/messages/use-expand-state.ts components/task/chat/messages/tool-execute-message.tsx components/task/chat/messages/tool-execute-message.test.tsx components/task/chat/messages/shell-output-disclosure.tsx components/task/chat/messages/permission-action-row.tsx components/task/chat/messages/thinking-message.tsx)
 (cd apps/web && pnpm run i18n:check && pnpm run typecheck)
 make build-web
@@ -404,10 +407,10 @@ A late measurement may override a navigation or browser anchoring may compete wi
 
 ```json
 {
-  "progress": "Implemented native activity groups, job disclosures, permission handling, labels, output and reading anchors. Exercised desktop and phone in browser demo mode.",
+  "progress": "Implemented native activity groups, job disclosures, permission handling, labels, output and reading anchors. Fixed the loss of manual detail state across parent collapse. Keep unknown turns separate per the design and retain the member lookup fallback for navigation.",
   "files": "See Scenarios inputs for native chat, tests, locale catalogs and Playwright helpers.",
-  "evidence": "Eight Vitest suites passed 296 tests, including the regression for duplicate nested requests. Desktop click and phone tap preserved the expanded group header offset and page width in the audit demo. Scoped lint, locale checks and TypeScript passed. Private logs are in .kandev/proof.",
-  "remaining": "Full managed browser evidence is outstanding. The first run terminated during the shared backend build. Verify the running and settled views in both chat surfaces, especially delayed output, gesture interruption and session restoration.",
+  "evidence": "Ten Vitest suites passed 320 tests. The new read test failed at reopening before the fix and passed afterward. Both compact activity cases passed on desktop and phone with retries disabled, with zero pixels of header movement. Eleven adjacent desktop and nine phone tests passed for nested scrolling, approvals, subagent and output behavior. Used the PR workflow backend and plugin artifacts with the local web build after shared compiler contention. Private logs are in .kandev/fix.",
+  "remaining": "Complete the remaining browser evidence. Verify the running and settled views in both chat surfaces, especially delayed output, gesture interruption and session restoration.",
   "next": "Run the managed desktop and phone journeys in Verification with matching binaries. Inspect frame traces, permission counts, follow behavior and captures. Record the scenario receipts before marking this order done."
 }
 ```

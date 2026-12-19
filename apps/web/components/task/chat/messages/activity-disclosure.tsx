@@ -12,22 +12,26 @@ import type { Message } from "@/lib/types/http";
 
 const OpenActivity = createContext<Set<string> | null>(null);
 export const CompactHistory = createContext(false);
+export const ActivityEntryId = createContext<string | null>(null);
 
 export function ActivityDisclosures({
   sessionId,
   messages,
+  nested,
   children,
 }: {
   sessionId: string | null;
   messages: Message[];
+  nested?: Map<string, Message[]>;
   children: ReactNode;
 }) {
   const open = useMemo(() => new Set<string>(), [sessionId]);
   useLayoutEffect(() => {
     if (!open.size) return;
     const live = new Set(messages.map((m) => m.id));
+    nested?.forEach((entries) => entries.forEach((entry) => live.add(entry.id)));
     for (const key of open) if (!live.has(key.slice(key.indexOf(":") + 1))) open.delete(key);
-  }, [messages, open]);
+  }, [messages, nested, open]);
   return <OpenActivity.Provider value={open}>{children}</OpenActivity.Provider>;
 }
 

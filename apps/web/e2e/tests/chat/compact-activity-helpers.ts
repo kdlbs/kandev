@@ -35,7 +35,14 @@ export function activityCases(phone: boolean) {
       agentProfileId: seed.agentProfileId,
     });
     await api.seedAgentMessages(id, 24, "Context");
-    const say = (content: string) => api.seedSessionMessage(id, { type: "message", content });
+    const now = new Date().toISOString();
+    const say = (content: string) =>
+      api.seedSessionMessage(id, {
+        type: "message",
+        content,
+        turnStartedAt: now,
+        turnCompletedAt: now,
+      });
     await say(
       "I found two guides that still mention the old toolbar. I’ll update both and check the examples.",
     );

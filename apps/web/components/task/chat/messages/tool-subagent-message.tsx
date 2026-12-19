@@ -1,6 +1,6 @@
 "use client";
 
-import { CompactHistory, useActivityDisclosure } from "./activity-disclosure";
+import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
 import { useActivityLabel } from "./activity-label";
 import { memo } from "react";
 import { IconCheck, IconChevronDown, IconChevronRight, IconX } from "@tabler/icons-react";
@@ -349,7 +349,7 @@ function SubagentContent({
       )}
       {childMessages.map((child) => (
         <div key={child.id} data-activity-entry={child.id}>
-          {renderChild(child)}
+          <ActivityEntryId.Provider value={child.id}>{renderChild(child)}</ActivityEntryId.Provider>
         </div>
       ))}
       {prompt && (
