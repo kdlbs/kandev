@@ -178,6 +178,36 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/01-reuse.txt": "892a320fb4908d722f5baed9d4a79057cda90a7c779274c6e87e7ec991f1f053"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "flag-precedence",
+    "attempt": 3,
+    "revision": "76f2c2a3bc7c8474207de4346f5608884e76e233",
+    "digest": "fbb77d462f5a1fc4350f3b1f9d0382b4a3ca4466b286d52cf24ee34ef8d0a187",
+    "resolution": "Specification clarification recheck; lint flag behavior unchanged.",
+    "observed": "Rerun on the final retained-directory validation inputs: ChangedGoLintTest.test_effective_flags passes all 12 tests, preserving process GOFLAGS precedence, Go quoted-split parsing, explicit -trimpath=false, and visible failure on an unreadable go env probe.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/01-flag-precedence.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/01-flag-precedence.txt": "d406c88706c665cf34d531a7eebb301eba6eff91d66da1a40cba9b54aad93ab1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse",
+    "attempt": 3,
+    "revision": "76f2c2a3bc7c8474207de4346f5608884e76e233",
+    "digest": "fbb77d462f5a1fc4350f3b1f9d0382b4a3ca4466b286d52cf24ee34ef8d0a187",
+    "resolution": "Specification clarification recheck; reuse probe behavior unchanged.",
+    "observed": "go-cache-reuse.test.sh passes on the final inputs with spaced temporary paths and inherited GOFLAGS: equal export paths and build IDs before editing, invalidation after editing, and actual -toolexec wrapper invocation with -trimpath.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/01-reuse.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/01-reuse.txt": "47e582c356c75478f780c41520248f212bc5a1694136a60881f3c13b0bd4f361"
+    },
+    "verdict": "pass"
   }
 ]
 ```

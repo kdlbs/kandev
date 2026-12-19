@@ -170,6 +170,36 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/04-sample.txt": "0afe7d9776612bc26ebc1ae61c48cc021416b6b620f505efb87815a6cf29b9ea"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "variants",
+    "attempt": 3,
+    "revision": "76f2c2a3bc7c8474207de4346f5608884e76e233",
+    "digest": "504346695d0ad4c88c56bd9ef9ad666f1901b7af918728106ba78fd7987ea8c7",
+    "resolution": "Specification clarification recheck; variant comparison behavior unchanged.",
+    "observed": "VariantTest.test_compare passes all 3 tests on the final inputs: dependency-aware path_difference classification, allowlisted failure output, deduplicated exports and hashed build IDs without leaked paths or flags.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/04-variants.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/04-variants.txt": "7cada4dda3f5503c5488d3cbed2d49328de5ddbcb12d726a19624c20a92979c3"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "sample",
+    "attempt": 3,
+    "revision": "76f2c2a3bc7c8474207de4346f5608884e76e233",
+    "digest": "504346695d0ad4c88c56bd9ef9ad666f1901b7af918728106ba78fd7987ea8c7",
+    "resolution": "Fresh sample after retained directory validation correction; no private paths or flags emitted.",
+    "observed": "Fresh serial sample against the updated authorized disposable copy: metadata matched; orchestrator (991 graph variants, 2558885780 bytes), lifecycle (985, 1477256350 bytes) and task service (928, 1618566810 bytes) all report identical causes with hashed build IDs only. Free space stayed above 20 GiB (57822011392 bytes before; 57469648896 bytes after).",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/04-sample.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/04-sample.txt": "e1fcd0154439dc8ddcfb6034f5e9305f1ca3f5c59e59c28df70a2fdf1256ed3f"
+    },
+    "verdict": "pass"
   }
 ]
 ```

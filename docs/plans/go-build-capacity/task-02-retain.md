@@ -185,6 +185,40 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/02-churn.txt": "bef62b58ffda924889945c189d489f72945beb8e16e9032d5d25a536a82a6afe"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "select",
+    "attempt": 3,
+    "revision": "76f2c2a3bc7c8474207de4346f5608884e76e233",
+    "digest": "21fd804025c86d255ad54b4e9557c578093b7a3b26ab38af1a7fa792472bd295",
+    "resolution": "High regression correction: retained directory validation now covers the completed discovery set before deletion authorization.",
+    "observed": "The full gocache package suite passes, including retention boundary/target tests, cold-over-hot candidate selection and final-measurement target tests: old entries disappear across bounded passes, recent entries remain, equality deletes nothing, and complete BytesAfter decides whether the target was met.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/02-verification.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/02-verification.txt": "487df61dcb1925cfc618d39c0522fdef9db1388cef0fc9266073c69c113bda1e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "churn",
+    "attempt": 3,
+    "revision": "76f2c2a3bc7c8474207de4346f5608884e76e233",
+    "digest": "21fd804025c86d255ad54b4e9557c578093b7a3b26ab38af1a7fa792472bd295",
+    "resolution": "Reviewer high regression fixed: validate the completed discovery set before deletion authorization and resume validation safely under small budgets.",
+    "observed": "The full gocache package suite and the reviewer TestReviewLateReplacement fixture pass: four cold shards totaling 120 bytes with a 100-byte trigger and budget 2 retain 90 bytes after three discovery passes and replacement of shard b with an empty directory, reclaim 0 bytes on every pass, and finish cleanly at 90 bytes. New TestCleanupValidatesDirectoriesDiscoveredAfterResume covers the same small-budget replacement path. Directory validation is charged to the shared budget and resumes through its cursor before deletion authorization.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/02-review-late-replacement.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/02-verification.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/go-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/02-review-late-replacement.txt": "7ffc3595dc158fac0cea2c2216eef66d3454d79e5eee1299db9453cde569c255",
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/02-verification.txt": "487df61dcb1925cfc618d39c0522fdef9db1388cef0fc9266073c69c113bda1e",
+      "/root/.cache/kdev-control/runs/ez7-corrections-2/evidence/go-lint.txt": "96f3b506b364a4db7fa0eba338d8985541c0504652fa9d2ee3c467deddff3c0d"
+    },
+    "verdict": "pass"
   }
 ]
 ```
