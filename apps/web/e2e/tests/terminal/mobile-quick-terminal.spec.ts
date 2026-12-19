@@ -157,6 +157,7 @@ test.describe("mobile quick terminal tabs", () => {
       await testPage.getByTestId("app-nav-trigger").tap();
       await testPage.getByTestId("mobile-quick-terminal-button").tap();
       await expect(bar.getByTestId("keybar-key-ctrl")).toHaveAttribute("aria-pressed", "false");
+      await waitForFiniteAnimations(dialog);
       await testPage.evaluate(() => {
         const vv = window.visualViewport!;
         Object.defineProperty(vv, "height", {
@@ -165,15 +166,22 @@ test.describe("mobile quick terminal tabs", () => {
         });
         vv.dispatchEvent(new Event("resize"));
       });
+      // Check both surfaces in the same frame while the viewport update settles.
       await expect
-        .poll(async () => {
-          const box = await bar.boundingBox();
-          return box!.y + box!.height;
-        })
-        .toBeLessThanOrEqual(testPage.viewportSize()!.height - 300 + 1);
-      const terminalBox = await dialog.getByTestId("quick-terminal-terminal").boundingBox();
-      const barBox = await bar.boundingBox();
-      expect(terminalBox!.y + terminalBox!.height).toBeLessThanOrEqual(barBox!.y + 1);
+        .poll(() =>
+          dialog.evaluate((surface) => {
+            const terminal = surface.querySelector('[data-testid="quick-terminal-terminal"]');
+            const keybar = surface.querySelector('[data-testid="mobile-terminal-keybar"]');
+            if (!terminal || !keybar) return null;
+            const terminalBox = terminal.getBoundingClientRect();
+            const keybarBox = keybar.getBoundingClientRect();
+            return {
+              keybarAboveKeyboard: keybarBox.bottom <= window.innerHeight - 300 + 1,
+              terminalAboveKeybar: terminalBox.bottom <= keybarBox.top + 1,
+            };
+          }),
+        )
+        .toEqual({ keybarAboveKeyboard: true, terminalAboveKeybar: true });
       await bar.getByTestId("keybar-key-tab").tap();
       await expect(dialog.locator(".xterm-helper-textarea")).toBeFocused();
       await assertNoDocumentHorizontalOverflow(testPage, "quick terminal shortcut controls");
