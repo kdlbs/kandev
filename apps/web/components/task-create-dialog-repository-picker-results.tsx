@@ -83,6 +83,7 @@ function LocalChoiceButton({
       disabled={disabled}
       onClick={() => onSelect(selectedChoice)}
       data-testid="task-repository-local-option"
+      data-picker-option=""
       className={cn(
         "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8",
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
@@ -245,6 +246,7 @@ function RemoteChoiceButton({
       type="button"
       onClick={() => onPick(repository)}
       data-testid="task-repository-remote-option"
+      data-picker-option=""
       className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8"
     >
       <RemoteRepositoryProviderIcon provider={repository.provider} />

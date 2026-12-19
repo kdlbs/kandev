@@ -7,6 +7,11 @@ import { Button } from "@kandev/ui/button";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
+import {
+  isPlainEnter,
+  movePickerFocus,
+  RepositoryPickerResultsViewport,
+} from "@/components/picker-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import type { TaskRepoRow } from "./task-create-dialog-types";
 import type { Branch, LocalRepository, Repository } from "@/lib/types/http";
@@ -196,8 +201,16 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
       : accessible.sourceErrors?.find((entry) => entry.provider === activeSource)?.error;
   const isRefreshing = refreshing || accessible.loading;
   const commitURL = () => commitRemoteURL(query, matchesURL, onPasteRemote, () => setQuery(""));
+  const sourceFilter = combinedSources ? (
+    <SourceFilter source={activeSource} providers={providerIds} onSelect={selectSource} />
+  ) : undefined;
+  const refreshRepositories = () => refreshRepositoryPicker(cloneSources.refresh, onRefresh);
   return (
-    <div className="flex min-w-0 flex-col" data-testid="task-repository-picker">
+    <div
+      className="flex min-h-0 min-w-0 flex-col"
+      data-testid="task-repository-picker"
+      onKeyDown={movePickerFocus}
+    >
       {unavailableProvider ? <RepositorySourceUnavailableNotice onRefresh={onRefresh} /> : null}
       {!combinedSources && (
         <RepositorySourceTabs
@@ -207,18 +220,13 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         />
       )}
       <RepositoryPickerSearch
-        sourceFilter={
-          combinedSources ? (
-            <SourceFilter source={activeSource} providers={providerIds} onSelect={selectSource} />
-          ) : undefined
-        }
+        sourceFilter={sourceFilter}
         activeSource={activeSource}
         query={query}
         inputRef={inputRef}
         matchesURL={matchesURL}
         isRefreshing={isRefreshing}
         onQueryChange={setQuery}
-        onFocusResults={() => resultOptions(resultsRef.current)[0]?.focus()}
         onCommitURL={commitURL}
         onRefresh={onRefresh}
         onCreateRepository={onCreateRepository}
@@ -232,7 +240,6 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
       )}
       <RepositoryPickerResults
         resultsRef={resultsRef}
-        inputRef={inputRef}
         activeSource={activeSource}
         combinedSources={combinedSources}
         mobile={mobile}
@@ -245,10 +252,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         error={activeError}
         onSelectLocal={onSelectLocal}
         onSelectRemote={onSelectRemote}
-        onRefresh={() => {
-          cloneSources.refresh();
-          onRefresh();
-        }}
+        onRefresh={refreshRepositories}
       />
       {combinedSources && onCreateRepository && (
         <CreateRepositoryAction onClick={onCreateRepository} />
@@ -280,7 +284,6 @@ function RepositoryPickerSearch({
   matchesURL,
   isRefreshing,
   onQueryChange,
-  onFocusResults,
   onCommitURL,
   onRefresh,
   onCreateRepository,
@@ -292,7 +295,6 @@ function RepositoryPickerSearch({
   matchesURL: (url: string) => boolean;
   isRefreshing: boolean;
   onQueryChange: (value: string) => void;
-  onFocusResults: () => void;
   onCommitURL: () => boolean;
   onRefresh: () => void;
   onCreateRepository?: () => void;
@@ -315,10 +317,7 @@ function RepositoryPickerSearch({
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              onFocusResults();
-            } else if (isPlainEnter(event) && (onCommitURL() || looksLikeURL(query.trim()))) {
+            if (isPlainEnter(event) && (onCommitURL() || looksLikeURL(query.trim()))) {
               event.preventDefault();
             }
           }}
@@ -329,6 +328,7 @@ function RepositoryPickerSearch({
           }
           aria-label={t("task:repositoryPickerSearch")}
           data-testid="task-repository-picker-input"
+          data-picker-input=""
           className={controlSizingClassName(
             "standard",
             "min-w-0 flex-1 text-ellipsis rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35",
@@ -375,7 +375,6 @@ function RepositoryPickerSearch({
 
 function RepositoryPickerResults({
   resultsRef,
-  inputRef,
   activeSource,
   combinedSources,
   mobile,
@@ -391,7 +390,6 @@ function RepositoryPickerResults({
   onRefresh,
 }: {
   resultsRef: React.RefObject<HTMLDivElement | null>;
-  inputRef: React.RefObject<HTMLInputElement | null>;
   activeSource: RepositorySource;
   combinedSources: boolean;
   mobile: boolean;
@@ -407,16 +405,13 @@ function RepositoryPickerResults({
   onRefresh: () => void;
 }) {
   return (
-    <div
-      ref={resultsRef}
-      onKeyDown={(event) => moveResultFocus(event, resultsRef.current, inputRef.current)}
+    <RepositoryPickerResultsViewport
+      viewportRef={resultsRef}
       className={cn(
-        "p-1",
-        mobile
-          ? "max-h-[45dvh] overflow-y-auto"
-          : "min-h-[140px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
+        "shrink",
+        mobile ? "max-h-[45dvh]" : "min-h-[140px] max-h-[min(360px,calc(100vh-16rem))]",
       )}
-      data-testid="task-repository-picker-results"
+      testId="task-repository-picker-results"
     >
       {combinedSources ? (
         <UnifiedChoiceList
@@ -451,40 +446,8 @@ function RepositoryPickerResults({
           ) : null}
         </>
       )}
-    </div>
+    </RepositoryPickerResultsViewport>
   );
-}
-
-function isPlainEnter(event: React.KeyboardEvent): boolean {
-  return (
-    event.key === "Enter" &&
-    !event.repeat &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey &&
-    !event.nativeEvent.isComposing
-  );
-}
-
-function resultOptions(container: HTMLElement | null): HTMLElement[] {
-  return Array.from(container?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []);
-}
-
-/** ArrowUp/ArrowDown rove focus between result options; ArrowUp from the first returns to search. */
-function moveResultFocus(
-  event: React.KeyboardEvent,
-  container: HTMLElement | null,
-  input: HTMLElement | null,
-) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const options = resultOptions(container);
-  const index = options.indexOf(document.activeElement as HTMLElement);
-  if (index < 0) return;
-  event.preventDefault();
-  if (event.key === "ArrowDown") options[Math.min(index + 1, options.length - 1)]?.focus();
-  else if (index === 0) input?.focus();
-  else options[index - 1]?.focus();
 }
 
 export type AddRepositoryPickerProps = RepositoryPickerProps & {
@@ -598,4 +561,9 @@ function commitRemoteURL(
   onPasteRemote(trimmed);
   clearQuery();
   return true;
+}
+
+function refreshRepositoryPicker(cloneRefresh: () => void, onRefresh: () => void) {
+  cloneRefresh();
+  onRefresh();
 }

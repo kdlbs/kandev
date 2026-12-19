@@ -13,6 +13,7 @@ import {
   waitForForkPRInfo,
 } from "./pr-link-fork-launch-helpers";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { runMobileTaskPickerScenario } from "../../helpers/repository-picker-navigation";
 
 function expectedRemoteTitle(title: string): string {
   const characters = Array.from(title);
@@ -416,6 +417,21 @@ test.describe("Create task Remote repo picker on mobile", () => {
     await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
       "mock-user/duplicate",
     );
+  });
+
+  test("browses and replaces a repository in a long list", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await runMobileTaskPickerScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
   });
 
   test("keeps an unconfigured provider out of the touch picker", async ({

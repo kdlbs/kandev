@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useTranslation } from "react-i18next";
 
 import { FolderPicker } from "@/components/folder-picker";
+import { cn } from "@/lib/utils";
 import {
   RepositoryPicker,
   type LocalRepositoryChoice,
@@ -103,7 +104,7 @@ export function WorkspaceSourceMenuContent(
     ? undefined
     : (props.folderDisabledReason ?? t("task:addFolderExecutorUnknown"));
   return (
-    <Tabs defaultValue="repository" className="min-w-0 gap-0" activationMode="manual">
+    <Tabs defaultValue="repository" className="min-h-0 min-w-0 gap-0" activationMode="manual">
       <TabsList
         aria-label={t("task:addToWorkspace")}
         data-testid="workspace-source-menu-options"
@@ -127,7 +128,7 @@ export function WorkspaceSourceMenuContent(
         <TabsContent
           key={value}
           value={value}
-          className="min-w-0"
+          className={cn("min-w-0", value === "repository" && "flex min-h-0 flex-col")}
           data-testid={`workspace-source-view-${value}`}
         >
           <SourceViewBody {...props} view={value} />
