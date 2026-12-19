@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/testutil"
 )
@@ -166,4 +167,106 @@ func TestBackgroundSettlementFencesStaleOutputProjection(t *testing.T) {
 			require.Equal(t, "trailing output", work.Output)
 		})
 	}
+}
+
+type conflictOnceAliasRepository struct {
+	repository.BackgroundWorkRepository
+	calls int
+}
+
+func (r *conflictOnceAliasRepository) ReconcileBackgroundWorkloadAlias(
+	ctx context.Context,
+	target *models.BackgroundWorkload,
+	sourceID string,
+	expectedTargetRevision *int64,
+	expectedSourceRevision int64,
+) (*models.BackgroundWorkload, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, repository.ErrBackgroundWorkVersionConflict
+	}
+	alias, ok := r.BackgroundWorkRepository.(backgroundWorkloadAliasRepository)
+	if !ok {
+		return nil, repository.ErrBackgroundWorkVersionConflict
+	}
+	return alias.ReconcileBackgroundWorkloadAlias(
+		ctx, target, sourceID, expectedTargetRevision, expectedSourceRevision,
+	)
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-002.2
+// @covers AC-AGENTS-BACKGROUND-WORK-010.6
+func TestBackgroundWorkAliasRecoveryRollsBackAndRetriesRevisionConflict(t *testing.T) {
+	t.Run("failed reference repoint rolls back both rows", func(t *testing.T) {
+		svc, ctx, taskID, sessionID, repo := newClaudeShellSession(t)
+		native := "native-alias-rollback"
+		callID := claudeShellEntity(native, "call-launch")
+		shellID := claudeShellEntity(native, "shell:terminal-launch")
+		origin := "turn-rollback"
+		seedClaudeShellLegacyPair(
+			t, repo, taskID, sessionID, native, callID, shellID, origin, "Run tests",
+		)
+		require.NoError(t, repo.UpsertBackgroundRun(ctx, &models.BackgroundRun{
+			ID: "run-shell", WorkloadID: shellID, SessionID: sessionID,
+			ProviderRunKey: callID, State: string(streams.RunStateEnded),
+		}))
+		require.NoError(t, repo.RecordBackgroundActionReceipt(ctx, &models.BackgroundActionReceipt{
+			ID: uuid.NewString(), SessionID: sessionID, WorkloadID: shellID,
+			RunID: "run-shell", Action: string(streams.WorkloadActionStop),
+			OperationID: "op-rollback", Status: "success",
+		}))
+		_, err := repo.DB().Exec(`CREATE TRIGGER reject_background_receipt
+			BEFORE UPDATE ON task_session_background_action_receipts
+			BEGIN SELECT RAISE(ABORT, 'injected receipt write failure'); END`)
+		require.NoError(t, err)
+
+		_, err = svc.ListBackgroundWorkloads(ctx, sessionID)
+		require.ErrorContains(t, err, "injected receipt write failure")
+		launch, err := repo.GetBackgroundWorkload(ctx, sessionID, callID)
+		require.NoError(t, err)
+		require.NotNil(t, launch)
+		require.Equal(t, string(streams.RunStateRunning), launch.State)
+		require.Equal(t, int64(1), launch.Revision)
+		provider, err := repo.GetBackgroundWorkload(ctx, sessionID, shellID)
+		require.NoError(t, err)
+		require.NotNil(t, provider, "a failed reconciliation must leave the source row untouched")
+		run, err := repo.GetBackgroundRun(ctx, sessionID, "run-shell")
+		require.NoError(t, err)
+		require.Equal(t, shellID, run.WorkloadID)
+		receipt, err := repo.GetBackgroundActionReceipt(ctx, sessionID, "op-rollback")
+		require.NoError(t, err)
+		require.Equal(t, shellID, receipt.WorkloadID)
+
+		_, err = repo.DB().Exec(`DROP TRIGGER reject_background_receipt`)
+		require.NoError(t, err)
+		workloads, err := svc.ListBackgroundWorkloads(ctx, sessionID)
+		require.NoError(t, err)
+		assertSingleClaudeShellHistory(t, workloads, callID, origin, true)
+		run, err = repo.GetBackgroundRun(ctx, sessionID, "run-shell")
+		require.NoError(t, err)
+		require.Equal(t, callID, run.WorkloadID)
+		receipt, err = repo.GetBackgroundActionReceipt(ctx, sessionID, "op-rollback")
+		require.NoError(t, err)
+		require.Equal(t, callID, receipt.WorkloadID)
+	})
+
+	t.Run("revision conflict retries the persisted reconciliation", func(t *testing.T) {
+		svc, ctx, taskID, sessionID, repo := newClaudeShellSession(t)
+		native := "native-alias-retry"
+		callID := claudeShellEntity(native, "call-launch")
+		shellID := claudeShellEntity(native, "shell:terminal-launch")
+		origin := "turn-retry"
+		seedClaudeShellLegacyPair(
+			t, repo, taskID, sessionID, native, callID, shellID, origin, "Run tests",
+		)
+		wrapped := &conflictOnceAliasRepository{BackgroundWorkRepository: repo}
+		svc.backgroundWork = wrapped
+		workloads, err := svc.ListBackgroundWorkloads(ctx, sessionID)
+		require.NoError(t, err)
+		assertSingleClaudeShellHistory(t, workloads, callID, origin, true)
+		require.Equal(t, 2, wrapped.calls, "a stale alias revision must retry once")
+		source, err := repo.GetBackgroundWorkload(ctx, sessionID, shellID)
+		require.NoError(t, err)
+		require.Nil(t, source)
+	})
 }

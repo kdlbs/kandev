@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
 const TURN_ID = "e2e-usage-turn";
@@ -122,13 +123,19 @@ async function installUsageRoutes(page: Page, taskId: string, sessionId: string)
   );
 }
 
+type OpenConversationUsageTaskOptions = {
+  description?: string;
+  beforeNavigate?: (sessionId: string, watcher: WsWatcher) => Promise<unknown> | undefined;
+};
+
 export async function openConversationUsageTask(
   page: Page,
   apiClient: ApiClient,
   seedData: SeedData,
   title: string,
-  description = "/e2e:simple-message",
+  options: OpenConversationUsageTaskOptions = {},
 ) {
+  const { description = "/e2e:simple-message", beforeNavigate } = options;
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
     title,
@@ -143,7 +150,9 @@ export async function openConversationUsageTask(
   const sessionId = task.session_id ?? task.primary_session_id;
   if (!sessionId) throw new Error("The usage scenario task has no session");
   await installUsageRoutes(page, task.id, sessionId);
+  const beforeNavigation = beforeNavigate?.(sessionId, watchWs(page));
   await page.goto(`/t/${task.id}`);
+  await beforeNavigation;
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 30_000 });

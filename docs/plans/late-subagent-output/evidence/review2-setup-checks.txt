@@ -1,0 +1,16 @@
+Command: (cd apps && pnpm install --frozen-lockfile)
+Result: PASS
+
+Scope: all 9 workspace projects
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 1.3s using pnpm v9.15.9
+
+Command: (cd apps/backend && go run ./cmd/sqlguard ./internal)
+Result: PASS (no findings)
+
+Command: (cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
+Result: PASS
+
+ok  	github.com/kandev/kandev/internal/persistence/storeconformance	79.152s

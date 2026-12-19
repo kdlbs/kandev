@@ -11,6 +11,7 @@ test("remote continuity restart recovers live and stopped sessions from the same
   apiClient,
   backend,
   seedData,
+  prCapture,
 }) => {
-  await verifyRemoteContinuityRestart({ page: testPage, apiClient, backend, seedData });
+  await verifyRemoteContinuityRestart({ page: testPage, apiClient, backend, seedData, prCapture });
 });

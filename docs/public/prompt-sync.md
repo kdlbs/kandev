@@ -12,7 +12,7 @@ Saved prompts are shared across the whole installation, so there is exactly one 
 ## Quick path
 
 1. Commit one `<name>.md` file per prompt to a directory such as `.kandev/prompts/` in a GitHub or GitLab repository. That directory can sit next to `.kandev/workflows/`.
-2. Open **Settings → Prompts → Prompt Sync** and select **Set up**.
+2. Open **Settings → Prompts** and select **Prompt Sync** in the toolbar, next to **Export all**.
 3. Choose the provider and the **credential workspace**. Prompt Sync reads the repository through that workspace's existing GitHub or GitLab connection.
 4. Enter the repository, branch, and directory, then **Save**.
 5. If the repository has prompts with the same names as prompts you already have, choose which version to use for each (see [Name conflicts](#name-conflicts)).
@@ -114,7 +114,7 @@ Error messages never include tokens or provider response bodies.
 
 ## Stop syncing
 
-Select **Configure → Remove sync**. Kandev first turns every synced prompt and override into a normal, editable prompt, keeping its name and current content, and then removes the configuration. If that fails, the configuration stays so you can retry.
+Select **Prompt Sync** and then **Remove sync**. Kandev first turns every synced prompt and override into a normal, editable prompt, keeping its name and current content, and then removes the configuration. If that fails, the configuration stays so you can retry.
 
 If any prompt has both your version and a different repository version (a synced prompt where you chose the repository version, or an override, however it got there), **Remove sync** first lists those prompts in the same compact list. Each row starts on the version the prompt uses now; flip a switch to keep the other one. Only the version you choose is kept.
 
@@ -125,6 +125,35 @@ Changing the provider, credential workspace, repository, branch, or directory ke
 ## Permissions
 
 Reading the configuration and status follows saved-prompt read access. Saving, removing, and **Sync now** require configuration-management permission and access to the credential workspace when authentication is enabled. Removing the configuration still works after its credential workspace was deleted.
+
+## Import and export
+
+Saved prompts move between Kandev installations as one portable document. The prompts page and the configuration MCP tools share the same document and rules. Configuration agents use `export_shared_prompts_kandev` and `import_shared_prompts_kandev`; see [Automation and MCP](automation-and-mcp.md).
+
+The document has `version: 1`, `type: kandev_prompts`, and one entry per prompt with its saved `name` and `content`:
+
+```yaml
+version: 1
+type: kandev_prompts
+prompts:
+  - name: code-review
+    content: |
+      Review the diff for correctness, tests, and style.
+```
+
+It carries no IDs, timestamps, sources, alternate versions, or conflict state. An empty `prompts` list is valid and creates nothing.
+
+**Export.** **Export all** opens a dialog with the document for every saved prompt, built-ins first and then by name. **Copy** copies it and **Download** saves it as `prompts.yaml`. The export icon on a prompt row opens the same dialog with that prompt's document, and works for built-in, manual, override, and synced prompts. Export never changes a prompt. A failed request shows an error toast and opens no dialog.
+
+**Import.** **Import** opens a dialog where you upload a `.yml` or `.yaml` file or paste YAML. **Import** stays disabled until there is YAML to submit. Each entry whose name does not exist yet is created as a manual prompt. Names that already exist are skipped and never overwritten. The result lists the created and skipped names.
+
+Kandev rejects the whole document, creating nothing, when:
+
+- The document is invalid, or two entries share a name.
+- The result would exceed the 2,000-prompt list limit.
+- The document is larger than 8 MiB. Over HTTP the limit applies to the encoded request body, so JSON escaping counts toward it; split very large exports into smaller documents.
+
+A rejected import keeps the dialog open with your YAML so you can fix it. Import requires configuration-management permission. Export is available to everyone who can list saved prompts.
 
 <details>
 <summary>HTTP API</summary>

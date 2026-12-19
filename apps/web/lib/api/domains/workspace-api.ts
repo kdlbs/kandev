@@ -15,6 +15,7 @@ import type {
 } from "@/lib/types/http";
 import type { MessageAttachment } from "@/lib/services/session-launch-service";
 import type { WorkspaceRunningTaskCountsResponse } from "@/lib/types/workspace-running-counts";
+import type { WorkspaceSourceRequest } from "@/lib/types/http-workspace-sources";
 
 export type RepositoryCloneSourceResponse = {
   ready: boolean;
@@ -367,8 +368,18 @@ type StartQuickChatRepositories = {
   base_branch?: never;
 };
 
+type StartQuickChatWorkspaceSources = {
+  workspace_sources: WorkspaceSourceRequest[];
+  repositories?: never;
+  repository_id?: never;
+  local_path?: never;
+  repository_name?: never;
+  default_branch?: never;
+  base_branch?: never;
+};
+
 export type StartQuickChatRequest = StartQuickChatCommon &
-  (StartQuickChatLegacyRepository | StartQuickChatRepositories);
+  (StartQuickChatLegacyRepository | StartQuickChatRepositories | StartQuickChatWorkspaceSources);
 
 export type QuickChatRepositoryInput = {
   repository_id: string;

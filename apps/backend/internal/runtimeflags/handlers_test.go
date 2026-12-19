@@ -1,6 +1,7 @@
 package runtimeflags
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -32,6 +33,27 @@ func TestHandlersPatchRejectsEnvLockedFlag(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusConflict, rec.Body.String())
 	}
 	assertJSONError(t, rec.Body.String(), "runtime flag is controlled by environment")
+}
+
+func TestHandlersPatchReturnsForbiddenForMappedAdminOnAuthBoundary(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := &memoryStore{values: map[string]bool{"features.multiTenancy": false}}
+	svc := NewService(store, Options{})
+	svc.SetSSOControlGuard(func(context.Context, authn.Identity) (bool, bool, error) {
+		return true, false, nil
+	})
+	router := newAdminTestRouter()
+	RegisterRoutes(router, svc)
+	request := httptest.NewRequest(http.MethodPatch, "/api/v1/runtime-flags/features.multiTenancy", strings.NewReader(`{"override":true}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("mapped-admin runtime flag status = %d, want 403; body=%s", response.Code, response.Body.String())
+	}
+	if store.values["features.multiTenancy"] {
+		t.Fatal("denied mapped-admin request changed features.multiTenancy")
+	}
 }
 
 func TestHandlersPatchUnknownFlag(t *testing.T) {

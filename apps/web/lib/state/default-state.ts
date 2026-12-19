@@ -37,6 +37,7 @@ import { normalizeThreadViews } from "./slices/ui/thread-view-builtins";
 import {
   mergeHydratedAgentProfiles,
   mergeHydratedSettingsAgents,
+  mergeHydratedTaskSessionsState,
 } from "./hydration/default-state-merges";
 import { mergeAgentProjectsState } from "./slices/agent-projects/hydration";
 
@@ -401,36 +402,6 @@ function mergeTurnsState(
   return { ...merged, loadedBySession, settledBoundaryBySession };
 }
 
-function mergeTaskSessionState(initialState: HydrationState) {
-  return {
-    taskSessions: { ...defaultState.taskSessions, ...initialState.taskSessions },
-    taskSessionsByTask: {
-      ...defaultState.taskSessionsByTask,
-      ...initialState.taskSessionsByTask,
-      itemsByTaskId: {
-        ...defaultState.taskSessionsByTask.itemsByTaskId,
-        ...initialState.taskSessionsByTask?.itemsByTaskId,
-      },
-      loadingByTaskId: {
-        ...defaultState.taskSessionsByTask.loadingByTaskId,
-        ...initialState.taskSessionsByTask?.loadingByTaskId,
-      },
-      loadedByTaskId: {
-        ...defaultState.taskSessionsByTask.loadedByTaskId,
-        ...initialState.taskSessionsByTask?.loadedByTaskId,
-      },
-      errorByTaskId: {
-        ...defaultState.taskSessionsByTask.errorByTaskId,
-        ...initialState.taskSessionsByTask?.errorByTaskId,
-      },
-    },
-    pendingActionProjectionsBySessionId: {
-      ...defaultState.pendingActionProjectionsBySessionId,
-      ...initialState.pendingActionProjectionsBySessionId,
-    },
-  };
-}
-
 /**
  * Builds the full default state from the SSR/boot hydration payload, merging
  * per-slice (kanban, turns, settings, ...) so partial payloads never clobber
@@ -514,7 +485,7 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     messages: { ...defaultState.messages, ...initialState.messages },
     messagePrompts: mergePromptHistoryState(initialState),
     turns: mergeTurnsState(defaultState.turns, initialState.turns, initialState.taskSessions),
-    ...mergeTaskSessionState(initialState),
+    ...mergeHydratedTaskSessionsState(defaultState, initialState),
     sessionAgentctl: { ...defaultState.sessionAgentctl, ...initialState.sessionAgentctl },
     ...mergeWorktreeState(initialState),
     pendingModel: { ...defaultState.pendingModel, ...initialState.pendingModel },

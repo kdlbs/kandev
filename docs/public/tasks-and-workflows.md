@@ -263,7 +263,20 @@ description search remain available if conversation search is unavailable.
 
 ## Task actions from the command palette
 
-While a task is open, `Cmd/Ctrl+K` offers the task actions available from its sidebar
+On desktop, use the **Command Panel** shortcut to find a task in **Commands** or **Tasks**.
+Right-click the result, select **Actions** in the footer, or highlight the result and use the **Task actions in the command palette** shortcut.
+Both shortcuts default to `Cmd/Ctrl+K`. With the defaults, press it once to open the palette and again on a task result to open Actions.
+
+Type in the search field at the top to filter actions for that result.
+For example, type `priority`, press Enter, choose **High**, and press Enter again.
+The task you were viewing stays open. Choose **Open task** to switch to the result.
+
+Press Escape to go back one level. Press the Actions shortcut again to return
+directly to your search. To change or clear this shortcut, open **Settings** >
+**Preferences** > **Keyboard Shortcuts** and find **Task actions in the command palette**.
+This setting is separate from **Command Panel**.
+
+While a task is open, `Cmd/Ctrl+K` also offers the task actions available from its sidebar
 menu, including Pin/Unpin, Color, Priority, Edit, Rename, Create subtask, Nest under,
 Link, Move to (a workflow step, a different workflow, or a different workspace),
 Archive, and Delete. Detach and plugin actions
@@ -1415,12 +1428,13 @@ Regular tasks have one shared Markdown plan, not a collection of named documents
    - **Send** includes visible comments in a message to the selected session.
    - **Run** sends only that comment in plan mode to the task's primary session.
    - After Kandev accepts either action, it removes the delivered comments from the plan and every composer.
-6. Choose **Implement** for the current session or **Implement in fresh agent**. Kandev saves the draft and marks it as sent for implementation. The action stays disabled while a composer attachment is uploading or failed. After implementation starts, the button is disabled for that plan.
+6. Choose **Implement** in chat or the Plan panel. In **Plan & Build**, this moves the task from **Plan** to **Implementation**. The Plan panel saves your edits first.
 
-If you add a composer instruction when starting implementation, Kandev clears
-that draft only after acceptance and while its text and attachments still match.
-Edits made while implementation starts remain available when you return to that
-session. Starting from the Plan panel leaves an unsent composer draft intact.
+On a planning step, **Implement** uses the next step if it starts an agent automatically with plan mode off. The workflow chooses the session and prompt. Unsent chat text stays in the composer. If workflow details are unavailable or the move fails, check the error and retry.
+
+Without an eligible next step, **Implement** sends the plan to the current session. Use **Implement in fresh agent** to start with a clean context. When sending from chat, wait for attachments to finish uploading. Kandev clears only the text and attachments accepted for delivery. Edits made while the request is in progress stay in the composer.
+
+After the plan is sent, its Plan panel button stays disabled across reloads.
 
 To attach evidence, open the paperclip in the plan comment and choose **Add files**. Wait for the upload to finish before saving. The files stay with the saved comment when you switch sessions. When you send or run the comment, the receiving agent gets a readable path for each file.
 

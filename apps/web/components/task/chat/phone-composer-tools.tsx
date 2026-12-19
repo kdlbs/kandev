@@ -18,6 +18,7 @@ import { MobilePickerSheet } from "../mobile/mobile-picker-sheet";
 import type { MobileToolbarProps } from "./chat-input-toolbar-mobile";
 import { ContextPopover } from "./context-popover";
 import { ResetContextButton } from "./reset-context-button";
+import { ChatInputPluginActions } from "./chat-input-plugin-actions";
 import { McpServerExplorer } from "./mcp-explorer/mcp-server-explorer";
 import { buildMcpExplorerServers } from "./mcp-explorer/mcp-explorer-view-model";
 import {
@@ -51,6 +52,23 @@ function PlanCommands({ toolbar, close }: { toolbar: MobileToolbarProps; close: 
       ))}
       {disabledReason && <p className="px-3 text-xs text-muted-foreground">{disabledReason}</p>}
     </>
+  );
+}
+
+function KeyboardDockedPluginActions({ toolbar }: { toolbar: MobileToolbarProps }) {
+  if (!toolbar.keyboardDocked || toolbar.hideAgentControls) return null;
+  return (
+    <ChatInputPluginActions
+      sessionId={toolbar.sessionId}
+      taskId={toolbar.taskId}
+      taskTitle={toolbar.taskTitle}
+      surface={toolbar.composerSurface ?? (toolbar.taskId ? "task-chat" : "quick-chat")}
+      presentation="mobile"
+      disabled={toolbar.isDisabled}
+      submittable={!toolbar.isDisabled && toolbar.hasContent}
+      disabledReason={toolbar.submitDisabledReason}
+      composer={toolbar.composerCapability}
+    />
   );
 }
 
@@ -91,6 +109,7 @@ function ToolRows({
         </Button>
       )}
       <PlanCommands toolbar={toolbar} close={close} />
+      <KeyboardDockedPluginActions toolbar={toolbar} />
       <Button
         type="button"
         variant="ghost"

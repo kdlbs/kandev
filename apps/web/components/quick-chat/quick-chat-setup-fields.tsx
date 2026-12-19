@@ -18,6 +18,10 @@ export type QuickChatSetupRepositoryState = {
   addHint?: string;
   selectedRepositories: { repository_id: string; base_branch: string }[];
   hasIncompleteRepository: boolean;
+  hasStaleRepository: boolean;
+  rememberedSourcesInvalid: boolean;
+  hasUnvalidatedBranch: boolean;
+  onSelectionValidationChange: (rowKey: string, state: "checking" | "valid" | "invalid") => void;
   addRepository: (repositoryId: string) => void;
   removeRepository: (key: string) => void;
   handleRepositoryChange: (key: string, repositoryId: string) => void;
@@ -30,12 +34,14 @@ export function QuickChatAgentField({
   draft,
   disabled,
   onDraftChange,
+  compact = false,
 }: {
   profiles: AgentProfileOption[];
   kind: QuickChatSessionKind;
   draft: QuickChatSetupDraft;
   disabled: boolean;
   onDraftChange: (patch: Partial<QuickChatSetupDraft>) => boolean | void;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const options = useAgentProfileOptions(
@@ -43,7 +49,10 @@ export function QuickChatAgentField({
     kind === "config" ? "config_chat" : "quick_chat",
   );
   return (
-    <section className="min-w-0 space-y-2" aria-labelledby="quick-chat-agent-label">
+    <section
+      className={compact ? "min-w-0 flex-1" : "min-w-0 space-y-2"}
+      aria-labelledby="quick-chat-agent-label"
+    >
       <div className="sr-only">
         <h3 id="quick-chat-agent-label" className="text-sm font-medium">
           {t("chat:agentProfile")}
@@ -62,6 +71,7 @@ export function QuickChatAgentField({
         placeholder={profiles.length > 0 ? t("chat:selectAgent") : t("chat:noAgentsAvailable")}
         labelId="quick-chat-agent-label"
         ariaDescribedBy="quick-chat-agent-help"
+        compact={compact}
       />
     </section>
   );

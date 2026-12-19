@@ -635,20 +635,11 @@ export function KanbanWithPreview({ initialTaskId, initialSessionId }: KanbanWit
 
   useEscapeKey(previewIsOpen && !actionsMenuOpen, close, previewStepMove.isDisclosureOpen);
 
-  // On mobile, skip the preview panel entirely — card clicks navigate directly
-  if (isMobile) {
-    return (
-      <div className="flex h-full min-h-0 w-full flex-col bg-background">
-        <KanbanBoard />
-      </div>
-    );
-  }
-
   return (
     <BoardPreviewSurface
       widthPx={previewWidthPx}
       onWidthChange={updatePreviewWidth}
-      isOpen={previewIsOpen}
+      isOpen={!isMobile && previewIsOpen}
       selectedTask={previewIsOpen ? selectedTask : null}
       activeSessionId={previewIsOpen ? activeSessionId : null}
       ensureSession={ensureSession}

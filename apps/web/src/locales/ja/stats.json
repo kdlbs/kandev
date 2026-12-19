@@ -128,6 +128,8 @@
   "datedAndUndatedCoverage": "日付あり／日付なしのカバレッジ",
   "datedCoverageAvailable": "日付付きカバレッジあり",
   "effectiveRate": "実効コスト / 100万トークン",
+  "rateAboveNegativePrecision": "-{{amount}}より大きい",
+  "rateBelowPrecision": "{{amount}}未満",
   "estimatedCost": "推定コスト",
   "failedToLoadTokenUsage": "トークン使用量の読み込みに失敗",
   "inputOutput": "入力 / 出力",

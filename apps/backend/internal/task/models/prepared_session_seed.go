@@ -6,6 +6,7 @@ package models
 type PreparedSessionSeed struct {
 	InitialPromptPreview    *InitialPromptPreview
 	InitialPromptSubmission *InitialPromptSubmission
+	WorkflowReplacement     bool
 }
 
 // Validate rejects malformed preview or submission state before any session
@@ -24,9 +25,10 @@ func (seed *PreparedSessionSeed) Validate() error {
 	return seed.InitialPromptSubmission.Validate()
 }
 
-// Empty reports whether the seed carries no initial prompt state.
+// Empty reports whether the seed carries no initial session state.
 func (seed *PreparedSessionSeed) Empty() bool {
-	return seed == nil || (seed.InitialPromptPreview == nil && seed.InitialPromptSubmission == nil)
+	return seed == nil || (seed.InitialPromptPreview == nil &&
+		seed.InitialPromptSubmission == nil && !seed.WorkflowReplacement)
 }
 
 // ApplyToMetadata writes the seed values into a session metadata map. It
@@ -43,6 +45,9 @@ func (seed *PreparedSessionSeed) ApplyToMetadata(metadata map[string]interface{}
 	}
 	if seed.InitialPromptSubmission != nil {
 		metadata[SessionMetaKeyInitialPromptSubmission] = seed.InitialPromptSubmission
+	}
+	if seed.WorkflowReplacement {
+		metadata[SessionMetaKeyWorkflowReplacement] = true
 	}
 	return metadata
 }

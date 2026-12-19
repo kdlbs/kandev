@@ -9,7 +9,7 @@ import { isEditableKeydownTarget, matchesShortcut } from "@/lib/keyboard/utils";
 import { isUnboundShortcut, type StoredShortcutOverrides } from "@/lib/keyboard/shortcut-overrides";
 import {
   buildConfigurableShortcutEntries,
-  coreShortcutEntries,
+  coreShortcutsForEvent,
   resolveShortcutEntry,
 } from "@/lib/keyboard/plugin-shortcuts";
 import { SHORTCUTS, type KeyboardShortcut } from "@/lib/keyboard/constants";
@@ -88,7 +88,7 @@ export function usePluginShortcuts(): void {
 /** Checks the current event against configurable and fixed core reservations. */
 function isCoreShortcutEvent(event: KeyboardEvent, overrides: StoredShortcutOverrides): boolean {
   return (
-    coreShortcutEntries().some((entry) => {
+    coreShortcutsForEvent(event).some((entry) => {
       const shortcut = resolveShortcutEntry(entry, overrides);
       return !isUnboundShortcut(shortcut) && matchesShortcut(event, shortcut);
     }) || NON_CONFIGURABLE_CORE_SHORTCUT_IDS.some((id) => matchesShortcut(event, SHORTCUTS[id]))

@@ -25,6 +25,7 @@ export type ChangesTimelineGroupDescriptor = {
 };
 
 type ChangesHistoryRowBase = {
+  rootName?: string;
   key: string;
   sectionKey: string;
   groups: ChangesTimelineGroupDescriptor[];
@@ -105,7 +106,7 @@ export type ChangesHistoryCommitInput = {
 
 type ChangesLayout = "flat" | "tree";
 
-export type ChangesHistorySectionInput =
+export type ChangesHistorySectionInput = { rootName?: string } & (
   | {
       kind: "pr";
       sectionKey: string;
@@ -131,7 +132,8 @@ export type ChangesHistorySectionInput =
       layout: ChangesLayout;
       showActions?: boolean;
       fileQuery?: string;
-    };
+    }
+);
 
 const CHANGES_KEY_PREFIX = "changes";
 const COMMIT_FILE_ROW_KIND = "commit-file" as const;
@@ -182,8 +184,13 @@ export function buildChangesHistoryTimelineRows(
   collapsedCommitKeys: ReadonlySet<string>,
 ): ChangesHistoryTimelineRow[] {
   const rows: ChangesHistoryTimelineRow[] = [];
-  for (const section of sections)
+  for (const section of sections) {
+    const start = rows.length;
     appendChangesHistorySectionRows(rows, section, collapsedCommitKeys);
+    if (section.rootName !== undefined) {
+      for (let i = start; i < rows.length; i++) rows[i].rootName = section.rootName;
+    }
+  }
   return rows;
 }
 
@@ -259,7 +266,9 @@ function appendPRHistoryRows(
   fileListGroup: ChangesTimelineGroupDescriptor,
 ): void {
   const groups = groupByRepositoryName(section.files, (file) => file.repository_name);
-  const showRepositoryHeaders = groups.length > 1 || (groups[0]?.repositoryName ?? "") !== "";
+  const showRepositoryHeaders =
+    section.rootName === undefined &&
+    (groups.length > 1 || (groups[0]?.repositoryName ?? "") !== "");
   groups.forEach((group, groupIndex) => {
     const groupStartIndex = rows.length;
     const repositoryKey = changesHistoryRepositoryExpansionKey(
@@ -348,7 +357,7 @@ function appendCommitHistoryRows(
       sectionGroup,
       commitListGroup,
       group,
-      showRepositoryHeader: !singleUnscopedRepo,
+      showRepositoryHeader: section.rootName === undefined && !singleUnscopedRepo,
       collapsedCommitKeys,
       hasFollowingRepository: groupIndex < groups.length - 1,
     });

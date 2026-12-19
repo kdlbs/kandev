@@ -40,7 +40,10 @@ Stable tag. It pairs each entry with its original PR and links the release.
 An exact revert can remove a fragment after publication without altering its
 historical release. If a change is restored before publication, its original
 entry returns to the release.
-Git-cliff supplies grouping and credits. The workflow preserves historical
+Git-cliff supplies grouping and direct commit credits. Stable reads PR
+authors in batches from GitHub and checks each merge SHA against the shipped
+commit. The highlights, PR index, and commit list use that author. Missing
+or mismatched PRs receive no credit. The workflow preserves historical
 sections and publishes the committed section from the signed tag. The new section embeds a separate git-cliff commit list as encoded metadata. The web build exposes it independently. Legacy bodies serve as commit lists.
 
 Dedicated plugin repositories use the same Git collector. The optional
@@ -56,6 +59,9 @@ The Changelog orders host releases and releases for installed plugins by date.
 A filter selects all products, Kandev, or one installed plugin. The timeline
 uses the same release heading for Kandev and plugins, with date and version
 details as supporting text. Dividers mark release boundaries.
+The release heading links to GitHub. Entries keep their PR links and credit
+maintainers and external contributors with linked GitHub usernames. The web
+build fills missing credits from the same release's PR index when available.
 
 What's New opens with the Kandev releases newer than the user's last seen
 version. When several releases are new, it shows them newest first with one

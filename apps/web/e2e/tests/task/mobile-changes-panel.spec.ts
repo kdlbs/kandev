@@ -1,3 +1,4 @@
+import { exerciseRepositoryChanges } from "../git/changes-panel-roots";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -139,6 +140,7 @@ test.describe("Mobile changes panel", () => {
     prCapture,
   }) => {
     await testPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await testPage.setViewportSize({ width: 393, height: 851 });
     const initialLayout = (await apiClient.getUserSettings()).settings.changes_panel_layout;
     try {
       await apiClient.saveUserSettings({ changes_panel_layout: "tree" });
@@ -170,11 +172,17 @@ test.describe("Mobile changes panel", () => {
       git.createFile("docs/public/operations.md", "Operations\n");
       git.createFile("docs/plans/mobile-status/plan.md", "Mobile status plan\n");
       await openMobileChangesPanel(testPage);
+      const toolbar = testPage.getByTestId("changes-panel-toolbar");
+      const scrollOwner = testPage.getByTestId("changes-panel-scroll-owner");
       await expandSection(testPage, "unstaged-files-section");
       const section = testPage.getByTestId("unstaged-files-section");
       const rowId = `file-row-${filePath.replaceAll("/", "-")}`;
       const row = section.getByTestId(rowId);
       await expect(row).toBeVisible();
+      await expect(toolbar).toHaveCSS("padding-left", "8px");
+      await expect(toolbar).toHaveCSS("padding-right", "8px");
+      await expect(scrollOwner).toHaveCSS("padding-left", "8px");
+      await expect(scrollOwner).toHaveCSS("padding-right", "8px");
       await prCapture.screenshot("compact-changes-tree", {
         caption: "Phone Changes list gives filenames the primary width and groups file actions.",
       });
@@ -183,17 +191,40 @@ test.describe("Mobile changes panel", () => {
       const rowBox = (await row.boundingBox())!;
       const identityBox = (await identity.boundingBox())!;
       expect(identityBox.width / rowBox.width).toBeGreaterThan(0.65);
-      expect(rowBox.height).toBeLessThanOrEqual(56);
+      expect(rowBox.height).toBe(44);
       expect(identityBox.height).toBeGreaterThanOrEqual(44);
+      const shortNameBox = (await row.getByTestId("changes-file-name").boundingBox())!;
+      const shortStatsBox = (await row.getByText("+1", { exact: true }).boundingBox())!;
+      const shortStatusBox = (await row.locator("[data-file-status]").boundingBox())!;
+      expect(
+        Math.abs(
+          shortNameBox.y + shortNameBox.height / 2 - (shortStatsBox.y + shortStatsBox.height / 2),
+        ),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(
+          shortNameBox.y + shortNameBox.height / 2 - (shortStatusBox.y + shortStatusBox.height / 2),
+        ),
+      ).toBeLessThanOrEqual(2);
       await expect(identity.getByText("status-surface-metrics.test.ts", { exact: true })).toHaveCSS(
         "white-space",
         "normal",
       );
-      const longName = section.getByText(
-        "mobile-resource-metrics-display-with-a-long-filename.test.ts",
-        { exact: true },
+      const longRow = section.getByTestId(`file-row-${longPath.replaceAll("/", "-")}`);
+      const longName = longRow.getByTestId("changes-file-name");
+      const longNameBox = (await longName.boundingBox())!;
+      const longStatsBox = (await longRow.getByText("+1", { exact: true }).boundingBox())!;
+      const longStatusBox = (await longRow.locator("[data-file-status]").boundingBox())!;
+      expect(longNameBox.width).toBeGreaterThan(0);
+      expect(longNameBox.x + longNameBox.width).toBeLessThanOrEqual(
+        (await longRow.getByRole("button", { name: "Show more actions" }).boundingBox())!.x,
       );
-      expect(await longName.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(longStatsBox.y).toBeGreaterThanOrEqual(longNameBox.y + longNameBox.height - 1);
+      expect(
+        Math.abs(
+          longStatsBox.y + longStatsBox.height / 2 - (longStatusBox.y + longStatusBox.height / 2),
+        ),
+      ).toBeLessThanOrEqual(2);
       const more = row.getByRole("button", { name: "Show more actions" });
       const moreBox = (await more.boundingBox())!;
       expect(moreBox.width).toBeGreaterThanOrEqual(44);
@@ -207,6 +238,29 @@ test.describe("Mobile changes panel", () => {
           );
         }),
       ).toBe(true);
+
+      await testPage.setViewportSize({ width: 669, height: 851 });
+      await expect(toolbar).toHaveCSS("padding-left", "8px");
+      await expect(toolbar).toHaveCSS("padding-right", "8px");
+      await expect(scrollOwner).toHaveCSS("padding-left", "8px");
+      await expect(scrollOwner).toHaveCSS("padding-right", "8px");
+      const wideRowBox = (await row.boundingBox())!;
+      const wideMoreBox = (await more.boundingBox())!;
+      expect(wideRowBox.height).toBe(44);
+      expect(wideMoreBox.width).toBeGreaterThanOrEqual(44);
+      expect(wideMoreBox.height).toBeGreaterThanOrEqual(44);
+      expect(wideMoreBox.x + wideMoreBox.width).toBeLessThanOrEqual(
+        wideRowBox.x + wideRowBox.width,
+      );
+      expect(
+        await testPage.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await prCapture.screenshot("compact-changes-tree-669", {
+        caption: "Phone Changes tree at 669px keeps its 8px gutter and 44px rows.",
+      });
+      await testPage.setViewportSize({ width: 393, height: 851 });
 
       await more.tap();
       const actionsMenu = testPage.getByRole("menu");
@@ -240,9 +294,9 @@ test.describe("Mobile changes panel", () => {
       await prCapture.screenshot("compact-changes-list", {
         caption: "Flat phone list with full basenames, directory context, and compact actions.",
       });
-      for (const width of [767, 393]) {
+      for (const width of [360, 669]) {
         await testPage.setViewportSize({ width, height: 851 });
-        if (width === 393) await openMobileChangesPanel(testPage);
+        await openMobileChangesPanel(testPage);
         await expect(more).toBeVisible();
         expect((await more.boundingBox())!.width).toBeGreaterThanOrEqual(44);
         await expect(
@@ -253,6 +307,11 @@ test.describe("Mobile changes panel", () => {
             () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
           ),
         ).toBe(true);
+        await expect(toolbar).toHaveCSS("padding-left", "8px");
+        await expect(scrollOwner).toHaveCSS("padding-left", "8px");
+        await prCapture.screenshot(`compact-changes-list-${width}`, {
+          caption: `Flat phone Changes list at ${width}px keeps directory context below each name.`,
+        });
       }
       await more.tap();
       const menu = testPage.getByRole("menu");
@@ -265,8 +324,12 @@ test.describe("Mobile changes panel", () => {
       await prCapture.screenshot("compact-file-actions", {
         caption: "Full file path and touch actions in the phone menu.",
       });
+      const gitStateBeforeDismiss = git.exec("git status --porcelain --untracked-files=all");
       await testPage.keyboard.press("Escape");
       await expect(more).toBeFocused();
+      await expect(menu).not.toBeVisible();
+      await expect(row).toBeVisible();
+      expect(git.exec("git status --porcelain --untracked-files=all")).toBe(gitStateBeforeDismiss);
       await more.tap();
       await menu.getByRole("menuitem", { name: "Stage file", exact: true }).tap();
       await expandSection(testPage, "staged-files-section");
@@ -377,7 +440,10 @@ test.describe("Mobile changes panel", () => {
       await row.scrollIntoViewIfNeeded();
       const rowBox = (await row.boundingBox())!;
       const filenameBox = (await row.getByText(name, { exact: true }).boundingBox())!;
-      expect(filenameBox.width).toBeGreaterThan(rowBox.width * 0.5);
+      const identity = row.getByTitle(filePath, { exact: true });
+      expect((await identity.boundingBox())!.width).toBeGreaterThan(rowBox.width * 0.5);
+      expect(filenameBox.width).toBeGreaterThan(0);
+      await expect(row.getByTestId("changes-file-name")).toHaveCSS("white-space", "normal");
       const statusBox = (await row.locator("[data-file-status]").boundingBox())!;
       const menuButton = row.getByRole("button", { name: "Show more actions" });
       const menuBox = (await menuButton.boundingBox())!;
@@ -398,6 +464,7 @@ test.describe("Mobile changes panel", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -423,7 +490,6 @@ test.describe("Mobile changes panel", () => {
     git.commit("mobile commit seed");
     git.createFile("mobile-unstaged.txt", "UNSTAGED_MARKER");
     git.createFile("mobile-staged.txt", "STAGED_MARKER");
-    git.stageFile("mobile-staged.txt");
 
     await openMobileChangesPanel(testPage);
 
@@ -431,7 +497,20 @@ test.describe("Mobile changes panel", () => {
     await expect(testPage.locator("diffs-container")).toHaveCount(0);
     await expect(testPage.getByTestId("mobile-changes-panel").getByRole("tab")).toHaveCount(0);
     await expect(testPage.getByTestId("unstaged-files-section")).toBeVisible({ timeout: 20_000 });
+    await expect(
+      testPage
+        .getByTestId("unstaged-files-section")
+        .getByText("mobile-staged.txt", { exact: true }),
+    ).toBeVisible();
+    await prCapture.screenshot("unstaged");
+    git.stageFile("mobile-staged.txt");
     await expect(testPage.getByTestId("staged-files-section")).toBeVisible({ timeout: 20_000 });
+    await prCapture.screenshot("mixed");
+    await testPage.getByTestId("unstaged-files-section").getByTestId("repo-group-action").tap();
+    await expect(testPage.getByTestId("unstaged-files-section")).toHaveCount(0);
+    await prCapture.screenshot("staged");
+    git.exec("git reset HEAD -- mobile-unstaged.txt");
+    await expect(testPage.getByTestId("unstaged-files-section")).toBeVisible();
     await expect(testPage.getByTestId("commits-section")).toBeVisible({ timeout: 20_000 });
 
     const mobileChangesPanel = testPage.getByTestId("mobile-changes-panel");
@@ -940,4 +1019,15 @@ test.describe("Mobile changes panel", () => {
 
     await closeButton.tap();
   });
+});
+
+test("keeps repository actions scoped on touch screens", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}) => {
+  test.setTimeout(180_000);
+  await exerciseRepositoryChanges({ testPage, apiClient, seedData, backend, prCapture }, true);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { IconLink } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
@@ -50,6 +50,7 @@ export function RemoteRepoPill({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const usesTouchDrawer = useTouchDrawer();
   const portalContainer = useTaskCreateDialogPopoverContainer();
   const { t } = useTranslation();
@@ -57,6 +58,7 @@ export function RemoteRepoPill({
   const hasValue = !!row.url;
   const triggerButton = (
     <button
+      ref={triggerRef}
       type="button"
       disabled={disabled}
       onClick={usesTouchDrawer ? () => setOpen(true) : undefined}
@@ -108,6 +110,10 @@ export function RemoteRepoPill({
           onOpenChange={setOpen}
           title={t("common:repository")}
           contentTestId="remote-repo-popover-content"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            triggerRef.current?.focus();
+          }}
         >
           {pickerContent}
         </MobilePickerSheet>
@@ -119,7 +125,7 @@ export function RemoteRepoPill({
       <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
       <PopoverContent
         data-testid="remote-repo-popover-content"
-        className="w-[380px] max-w-[calc(100vw-2rem)] max-h-[min(420px,calc(100vh-12rem))] overflow-hidden p-0"
+        className="w-[380px] max-w-[calc(100vw-2rem)] max-h-[min(420px,calc(100vh-12rem),var(--radix-popover-content-available-height))] overflow-hidden p-0"
         align="start"
         portalContainer={portalContainer}
       >
@@ -156,7 +162,7 @@ function truncateMiddle(value: string, max: number): string {
 
 function StagedRemoteUrlHint() {
   return (
-    <div className="px-2 pt-1 text-xs text-muted-foreground">
+    <div className="shrink-0 px-2 pt-1 text-xs text-muted-foreground">
       <Trans i18nKey="task:remoteUrlPressEnter">
         <span className="font-medium text-foreground">Remote URL</span> - press Enter to submit it.
       </Trans>

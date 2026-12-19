@@ -15,13 +15,10 @@ requirements:
 
 ## Ownership and existing boundaries
 
-The agents system owns provider capability, workload identity, and normalized
-observations. Follow [the normalization decision](../../../decisions/2026-09-27-provider-neutral-background-work.md).
-The initial adapter is [native Codex](codex-app-server.md). Task persistence
-stores the inspection projection; platform runtime transports it; React only
-renders normalized state. New symbols below are proposed, not existing APIs.
-
-Reuse these existing boundaries rather than replacing them:
+Agents normalize observations and own identity and capabilities under the
+[normalization decision](../../../decisions/2026-09-27-provider-neutral-background-work.md).
+Tasks persist the projection, Platform transports it and React renders it.
+[native Codex](codex-app-server.md) is the initial adapter.
 
 - `agentctl/types/streams.BackgroundWorkPayload` is adapter-issued attestation,
   not a public UI model. Existing `shell`, `subagent`, and `monitor` kinds remain.
@@ -39,14 +36,8 @@ Reuse these existing boundaries rather than replacing them:
 - `agentctl/server/shell` owns user terminal shells. Codex background commands
   remain owned by the Codex process; no attachment through ShellManager or host PID.
 
-| Requirement | Design sections |
-| ------------------------------ | ------------------------------------------------------ |
-| REQ-AGENTS-BACKGROUND-WORK-001 | Capabilities and rollout; Adapter matrix |
-| REQ-AGENTS-BACKGROUND-WORK-002 | Identity and persistence; Lifecycle and reconciliation |
-| REQ-AGENTS-BACKGROUND-WORK-003 | Control routing; Identity and persistence |
-| REQ-AGENTS-BACKGROUND-WORK-004 | Content and accounting |
-| REQ-AGENTS-BACKGROUND-WORK-005 | Shared client and responsive UI |
-| REQ-AGENTS-BACKGROUND-WORK-006 | Adapter matrix; Validation boundaries |
+Sections cover capabilities (001), identity and reconciliation (002), controls
+(003), content (004), UI (005), compatibility (006) and Claude workloads (010).
 
 ## Capabilities and rollout
 
@@ -108,11 +99,17 @@ unknown origins stay unknown. Nested parent links must belong to the same sessio
 and cannot form cycles. Buffer early unbound observations at the adapter (at most
 256 per connection); overflow marks reconciliation needed instead of guessing.
 
-Historical invocation rows remain unchanged and link via source call references.
-The workload projection stores lifecycle, not a replacement set of subagent
-metrics. Record this distinction in the subagent design. No migration derives
-running state from old tool messages. SQLite and PostgreSQL migrations must be
-idempotent and preserve existing messages/subagent rows; test real repositories.
+Link historical invocations by source call. Preserve messages and invocation
+metrics across idempotent SQLite and PostgreSQL migrations. Test both stores.
+Never infer liveness from old messages.
+
+For child output, resolve ParentToolCallID against the invocation in the same
+session and execution before selecting a turn. Use its original turn even
+after closure. Keep unmatched child output unresolved. Apply this rule to
+batched, replayed and live writes. Never merge different owners. Child frames
+and launch status reconciliation can update history and workload accounting
+but cannot start, wake or settle foreground work. Preserve autonomous root
+delivery under [prompt ownership](../../platform/requirements/prompt-completion-ownership.md).
 
 ## Lifecycle and reconciliation
 

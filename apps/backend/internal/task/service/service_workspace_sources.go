@@ -151,7 +151,7 @@ func (s *Service) AttachWorkspaceSources(ctx context.Context, req AttachWorkspac
 	if err != nil {
 		return nil, err
 	}
-	inputs, err := filterExactWorkspaceSourceDuplicates(existing, folders, req.Sources)
+	inputs, err := s.filterExactWorkspaceSourceDuplicates(existing, folders, req.Sources)
 	if err != nil {
 		// Preserve the capability-first error for unsupported executors when a
 		// new folder path cannot be normalized. Valid paths still reach the
@@ -213,7 +213,7 @@ func guardWorkspaceSourceParent(ctx context.Context, store taskrepository.TaskWo
 	})
 }
 
-func filterExactWorkspaceSourceDuplicates(existing []*models.TaskRepository, folders []*models.TaskWorkspaceFolder, inputs []WorkspaceSourceInput) ([]WorkspaceSourceInput, error) {
+func (s *Service) filterExactWorkspaceSourceDuplicates(existing []*models.TaskRepository, folders []*models.TaskWorkspaceFolder, inputs []WorkspaceSourceInput) ([]WorkspaceSourceInput, error) {
 	paths, names := map[string]string{}, map[string]string{}
 	for _, folder := range folders {
 		paths[folder.LocalPath] = folder.DisplayName
@@ -222,7 +222,7 @@ func filterExactWorkspaceSourceDuplicates(existing []*models.TaskRepository, fol
 	filtered := make([]WorkspaceSourceInput, 0, len(inputs))
 	for _, input := range inputs {
 		if input.Kind == WorkspaceSourceFolder {
-			folder, duplicate, err := filterWorkspaceFolderDuplicate(input, paths, names)
+			folder, duplicate, err := s.filterWorkspaceFolderDuplicate(input, paths, names)
 			if err != nil {
 				return nil, err
 			}
@@ -236,10 +236,10 @@ func filterExactWorkspaceSourceDuplicates(existing []*models.TaskRepository, fol
 	return filtered, nil
 }
 
-func filterWorkspaceFolderDuplicate(input WorkspaceSourceInput, paths, names map[string]string) (WorkspaceSourceInput, bool, error) {
-	path, err := canonicalFolder(input.LocalPath)
+func (s *Service) filterWorkspaceFolderDuplicate(input WorkspaceSourceInput, paths, names map[string]string) (WorkspaceSourceInput, bool, error) {
+	path, err := s.canonicalWorkspaceFolder(input.LocalPath)
 	if err != nil {
-		return input, false, fmt.Errorf("%w: %v", ErrInvalidWorkspaceSource, err)
+		return input, false, err
 	}
 	name := input.DisplayName
 	if name == "" {
@@ -282,7 +282,7 @@ func (s *Service) prepareWorkspaceSourceBatch(ctx context.Context, task *models.
 	for _, input := range inputs {
 		switch input.Kind {
 		case WorkspaceSourceFolder:
-			folder, err := prepareFolderWorkspaceSource(input, seenPaths, seenNames)
+			folder, err := s.prepareFolderWorkspaceSource(input, seenPaths, seenNames)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -354,10 +354,10 @@ func (s *Service) deriveLegacyWorkspaceSourceBranches(ctx context.Context, taskI
 	return updates, nil
 }
 
-func prepareFolderWorkspaceSource(input WorkspaceSourceInput, seenPaths, seenNames map[string]bool) (*models.TaskWorkspaceFolder, error) {
-	path, err := canonicalFolder(input.LocalPath)
+func (s *Service) prepareFolderWorkspaceSource(input WorkspaceSourceInput, seenPaths, seenNames map[string]bool) (*models.TaskWorkspaceFolder, error) {
+	path, err := s.canonicalWorkspaceFolder(input.LocalPath)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidWorkspaceSource, err)
+		return nil, err
 	}
 	name := input.DisplayName
 	if name == "" {
@@ -815,6 +815,38 @@ func canonicalFolder(path string) (string, error) {
 		return "", fmt.Errorf("folder source %q is not a directory", p)
 	}
 	return p, nil
+}
+
+func (s *Service) canonicalWorkspaceFolder(path string) (string, error) {
+	canonical, err := canonicalFolder(path)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrInvalidWorkspaceSource, err)
+	}
+	if isManagedTaskWorktreePath(canonical, s.discoveryConfig.TaskWorktreeRoots) {
+		return "", ErrWorkspaceFolderManagedTaskRoot
+	}
+	return canonical, nil
+}
+
+func isManagedTaskWorktreePath(path string, roots []string) bool {
+	if isKandevTaskWorktreePath(path, roots) {
+		return true
+	}
+	canonicalPath := normalizeTaskWorktreePath(path)
+	for _, root := range roots {
+		if strings.TrimSpace(root) == "" {
+			continue
+		}
+		absoluteRoot, err := filepath.Abs(root)
+		if err != nil {
+			continue
+		}
+		canonicalRoot, err := filepath.EvalSymlinks(absoluteRoot)
+		if err == nil && pathAtOrInsideRoot(canonicalPath, normalizeTaskWorktreePath(canonicalRoot)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) workspaceSourcesIdle(ctx context.Context, taskID string) error {

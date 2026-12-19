@@ -40,6 +40,7 @@ Task storage and editor behavior remain with their existing owners.
 - **AC-UI-MARKDOWN-MATH-002.3:** Existing headings, tables, task links, file links, emoji, line breaks, and Mermaid diagrams shall retain their behavior.
 - **AC-UI-MARKDOWN-MATH-002.4:** Formula rendering shall not enable executable HTML, unsafe URLs, or trusted TeX commands from untrusted content.
 - **AC-UI-MARKDOWN-MATH-002.5:** Existing preview source-line comments and surrounding chat text animation shall retain their positions and behavior.
+- **AC-UI-MARKDOWN-MATH-002.6:** Shared Markdown shall preserve the dollar signs and formatting in currency prose such as `**$123.45**, or about **$67/day**`. Both amounts shall be bold and the intervening prose shall render at normal weight, including when a valid formula follows in the same paragraph.
 
 ## Out of scope
 
@@ -50,3 +51,4 @@ Task storage and editor behavior remain with their existing owners.
 ## Implementation plans
 
 - [Markdown math](../../../plans/markdown-math/plan.md)
+- [Markdown currency literals](../../../plans/markdown-currency-literals/plan.md)

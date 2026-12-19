@@ -196,7 +196,7 @@ func deployPreviewArtifact(ctx context.Context, tarPath, spritesToken, spriteNam
 	}
 	defer func() {
 		resultURL, deployErr = finishPreviewDeploymentCleanup(ctx, resultURL, deployErr, func(cleanupCtx context.Context) error {
-			return sprite.CommandContext(cleanupCtx, "rm", "-f", "--", pendingBundle).Run()
+			return sprite.CommandContext(cleanupCtx, "rm", "-f", "--", pendingBundle, pendingBundle+".sh").Run()
 		}, os.Stderr)
 	}()
 

@@ -23,7 +23,7 @@ function renderMetrics(appStatusBarEnabled: boolean, mobile = false) {
     system: {
       ...defaultSystemState.system,
       metrics: {
-        timestamp: "2026-07-22T10:00:00Z",
+        timestamp: new Date().toISOString(),
         interval_seconds: 5,
         sources: [
           {

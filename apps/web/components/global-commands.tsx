@@ -7,12 +7,16 @@ import { useRouter } from "@/lib/routing/client-router";
 import { useTheme } from "@/components/theme/app-theme";
 import { getThemeToggleLabelKey, getThemeToggleTarget } from "@/components/theme/theme-toggle";
 import {
+  IconPalette,
   IconSun,
   IconMoon,
   IconMessageCircle,
   IconSparkles,
   IconArchive,
 } from "@tabler/icons-react";
+import { themeReference } from "@/lib/theme/theme-resolver";
+import type { ThemeSelection } from "@/lib/theme/theme-types";
+import { toast } from "@/lib/toast/sonner";
 import { linkToArchivedTasks } from "@/lib/links";
 import { useStaticDestinations } from "@/hooks/use-app-destinations";
 import { PALETTE_NAVIGATION_GROUP_KEY } from "@/lib/navigation/surface-policy";
@@ -119,10 +123,63 @@ function buildThemeCommand(
   };
 }
 
+function useChangeThemeCommand(t: TFunction) {
+  const { theme, savedTheme, themeInventory, selectTheme } = useTheme();
+  return useMemo<CommandItem>(() => {
+    const group = t("plugins:themes");
+    function choice(value: ThemeSelection, label: string, context?: string): CommandItem {
+      return {
+        id: "pref-theme-" + value,
+        label,
+        group,
+        checked: value === savedTheme,
+        context,
+        action: () => {
+          if (theme !== savedTheme) {
+            toast.info(t("common:commandThemePreview"));
+            return;
+          }
+          void selectTheme(value).catch(() => toast.error(t("common:commandThemeFailed")));
+        },
+      };
+    }
+
+    const builtins = [
+      choice("system", t("common:system")),
+      choice("light", t("settings:light")),
+      choice("dark", t("settings:dark")),
+    ];
+    const variants = themeInventory?.themes ?? [];
+    const labels = new Map<string, number>();
+    for (const variant of variants) labels.set(variant.label, (labels.get(variant.label) ?? 0) + 1);
+    return {
+      id: "pref-change-theme",
+      label: t("common:commandChangeTheme"),
+      icon: <IconPalette className="size-3.5" />,
+      group: t("common:commandGroupPreferences"),
+      keywords: searchKeywords(t, "common:commandThemeKeywords"),
+      inputPlaceholder: t("plugins:searchThemes"),
+      priority: 70,
+      children: [
+        ...builtins,
+        ...variants.map(({ package_id, package_name, key, label }) => {
+          const value = themeReference(package_id, key);
+          let context = package_name === label ? undefined : package_name;
+          if (labels.get(label) !== 1 || builtins.some((item) => item.label === label)) {
+            context = package_id + "/" + key;
+          }
+          return { ...choice(value, label, context), keywords: [package_name, package_id, key] };
+        }),
+      ],
+    };
+  }, [theme, savedTheme, themeInventory, selectTheme, t]);
+}
+
 export function GlobalCommands() {
   const { t } = useTranslation();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const changeTheme = useChangeThemeCommand(t);
   const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
   const handleOpenQuickChat = useQuickChatLauncher(activeWorkspaceId, "chat", {
     silentFocusReturn: false,
@@ -176,6 +233,7 @@ export function GlobalCommands() {
           if (activeWorkspaceId) router.push(linkToArchivedTasks(activeWorkspaceId));
         },
       },
+      changeTheme,
       buildThemeCommand(resolvedTheme, setTheme, t),
       quickChatCommand,
       configChatCommand,
@@ -184,6 +242,7 @@ export function GlobalCommands() {
       navigationCommands,
       activeWorkspaceId,
       router.push,
+      changeTheme,
       resolvedTheme,
       setTheme,
       quickChatCommand,
