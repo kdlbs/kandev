@@ -117,6 +117,53 @@ The native Codex app-server protocol has its own factory branch.
   scoped to the process generation and session. Advertise a capability only
   if Kandev can satisfy its callbacks.
 
+### Requests during a live notification
+
+For `REQ-AGENTS-ACP-V2-002`, preserve foreground root and known child routing.
+When there is no adapter `promptTurn`, a fresh live root `running` or
+`requires_action` state opens an interaction scope for the attached ACP
+connection, root session and notification cycle. Use the same freshness
+rule for settlement, including after `replay_complete`. Transitions between
+these states keep the same scope. A request may precede its tool row.
+Replay snapshots, background lists, terminal output, child events and
+requests alone cannot establish ownership.
+
+Opening the scope does not create a prompt or imply activity. A validated
+permission or supported form dispatched to its configured handler **does**
+count as unsolicited foreground activity. Record it under the adapter lock
+before releasing the lock for the handler. This matters because the
+orchestrator can lazily start a Kandev turn while persisting the request.
+Even if the user declines and no text or tool update follows, a qualifying
+idle boundary must settle that turn exactly once through
+`settleUnsolicitedNotification`. Preserve the existing stop reason rules
+and error handling. Consume activity and freshness once, guard against
+duplicate idle, and prevent a late completion from settling a successor.
+A state change without any qualifying activity produces no completion.
+
+Keep ordinary follow-ups queued while the interaction is pending and until
+the cycle settles. Recheck admission before `beginPrompt` installs a prompt
+so a racing send cannot displace the request. Queue dispatch still respects
+the user's auto-run setting. Only an explicit interrupt that stops the old
+cycle can supersede a pending interaction. A steer or queued message alone
+cannot. Handle `Cancel` for the live root even without a prompt, forward
+the interrupt to the owning session and block new requests from that cycle
+until terminal state. Retire the scope on idle, successful session replacement
+through `ResetSession` or attachment change, ACP connection loss or `Close`.
+Under `REQ-AGENTS-ACP-V2-003`, reconnecting the backend to the same surviving
+agentctl process and ACP session preserves pending requests, identities
+and original deadlines, including when preview is switched off. Reconcile
+existing pending actions without dispatching them again.
+
+Wait outside the lock and recheck scope identity before returning a result.
+Use existing policy, offered options and form validation. Request withdrawal
+affects only its own wait. Permissions use `GetPermissionTimeout`. On expiry
+return ACP `cancelled` and expire only the matching pending chat action by
+request and pending IDs. No user rejection is recorded. Forms have no
+permission timer and wait for an answer, withdrawal or scope cancellation.
+A timeout alone cannot settle the turn. Ignore stale answers even when IDs
+are reused. Log bounded local cancellation reasons without arguments, answers
+or prompt text. Desktop and phone retain their existing controls.
+
 ## Background work projection
 
 When `AgentBackgroundWorkEnabled` is on, read the attached root session's live

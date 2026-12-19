@@ -11038,7 +11038,8 @@ func (s *Service) DrainQueuedMessage(ctx context.Context, sessionID string) (boo
 	if err := s.checkSessionPromptable(session.TaskID, sessionID, session.State); err != nil {
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return false, ErrSessionNotPromptable
 	}
 	if s.messageQueue == nil {
@@ -11077,7 +11078,8 @@ func (s *Service) drainQueuedMessageIfAutoRunLockedWithRequiredExecution(
 	if s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return false, nil
 	}
 	if s.messageQueue == nil {
@@ -11129,7 +11131,8 @@ func (s *Service) DrainQueuedMessageForSession(ctx context.Context, identity mes
 	if err := s.checkSessionPromptable(identity.TaskID, identity.SessionID, session.State); err != nil {
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, ErrSessionNotPromptable
 	}
 	if s.messageQueue == nil {
@@ -11166,7 +11169,8 @@ func (s *Service) SetQueueAutoRun(ctx context.Context, sessionID string, enabled
 	if !enabled || s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return s.messageQueue.GetStatus(ctx, sessionID).AutoRun, false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return s.messageQueue.GetStatus(ctx, sessionID).AutoRun, false, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -11211,7 +11215,8 @@ func (s *Service) SetQueueAutoRunForSession(ctx context.Context, identity messag
 	if !enabled || s.queueAutoRunDrainBlocked(identity.SessionID) {
 		return enabled, false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return enabled, false, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, identity.SessionID)
@@ -11278,7 +11283,8 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 		}
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, nil
 	}
 	return s.drainQueuedMessageForPromptableSessionLockedForIdentity(ctx, identity)
@@ -11286,6 +11292,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedForIdentity(ctx context.Context, identity messagequeue.QueueSessionIdentity) (bool, error) {
 	if s.isCancelInFlight(identity.SessionID) || s.isQueuedDispatchInFlight(identity.SessionID) || s.isSteerInFlight(identity.SessionID) {
+		return false, nil
+	}
+	if s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, nil
 	}
 	if err := s.checkSessionRecoveryBlock(ctx, identity.SessionID); err != nil {
@@ -12437,7 +12446,8 @@ func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessi
 	if _, ok := s.resumeAttemptStore().current(sessionID); ok {
 		return true
 	}
-	if s.sessionHasLiveClarification(ctx, sessionID) {
+	if s.sessionHasLiveClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return true
 	}
 	if _, inFlight := s.steerInFlight.Load(sessionID); inFlight {

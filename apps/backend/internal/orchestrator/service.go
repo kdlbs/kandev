@@ -3342,6 +3342,13 @@ func (s *Service) completeTurnIfCurrent(ctx context.Context, sessionID, turnID s
 // If no active turn exists and the session ID is provided, it will start a new turn.
 // This ensures messages always have a valid turn ID even in edge cases like resumed sessions.
 func (s *Service) getActiveTurnID(sessionID string) string {
+	return s.getActiveTurnIDForOrigin(context.Background(), sessionID, "", 0)
+}
+
+// getActiveTurnIDForOrigin lazily starts a turn and records the delivery stream
+// position that caused its creation. Request-only turns need that origin so a
+// later synthetic idle terminal can settle the exact turn it created.
+func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, streamID string, sequence uint64) string {
 	if sessionID == "" {
 		return ""
 	}
@@ -3357,7 +3364,11 @@ func (s *Service) getActiveTurnID(sessionID string) string {
 	}
 	// No active turn exists - start one lazily
 	// This handles edge cases like resumed sessions or race conditions
-	return s.startTurnForSession(context.Background(), sessionID)
+	turnID, created := s.startTurnForSessionWithOwnership(ctx, sessionID)
+	if created {
+		s.stampTurnDeliveryOriginValues(ctx, sessionID, streamID, sequence, turnID)
+	}
+	return turnID
 }
 
 // peekActiveTurnID returns sessionID's currently active turn ID, or "" if

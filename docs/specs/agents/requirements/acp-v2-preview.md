@@ -25,7 +25,7 @@ sessions and switch back to v1.
 ### REQ-AGENTS-ACP-V2-002: Use a preview session in Kandev
 
 - **AC-AGENTS-ACP-V2-002.1:** A user can start a negotiated v2 session, choose an advertised model or mode, and send a prompt. Chat shows the answer and finishes the turn when the agent reports the foreground outcome.
-- **AC-AGENTS-ACP-V2-002.2:** A user can cancel the foreground turn and answer supported permission requests and questions through Kandev. Replies go only to the originating request and follow the session's existing approval policy.
+- **AC-AGENTS-ACP-V2-002.2:** A user can cancel the foreground turn and answer supported permission requests and questions through Kandev, including those raised by a live agent notification after the foreground turn settles. Replies go only to the originating request and follow the session's existing approval policy.
 - **AC-AGENTS-ACP-V2-002.3:** When the agent accepts a prompt and later reports a failure, Kandev shows the failure on that turn. If acceptance is uncertain, Kandev reports that state and avoids an automatic duplicate submission.
 - **AC-AGENTS-ACP-V2-002.4:** Kandev attaches configured MCP servers that use an advertised transport. The session reports attachment evidence through the existing MCP diagnostics.
 

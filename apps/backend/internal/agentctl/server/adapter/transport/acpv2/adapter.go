@@ -34,6 +34,7 @@ type Adapter struct {
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
 	commands           chan struct{}
+	updateOrder        *updateSequencer
 	mu                 sync.Mutex
 	client             *wire.ClientSideConnection
 	info               *wire.InitializeResponse
@@ -42,6 +43,7 @@ type Adapter struct {
 	state              projection
 	blocked            bool
 	turn               *promptTurn
+	scope              *interactionScope
 	settings           []streams.ConfigOption
 	settingsComplete   bool
 	verifiedOptionIDs  []string
@@ -57,6 +59,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		cfg: cfg, log: log, ctx: ctx, cancel: cancel,
 		commands:           make(chan struct{}, 1),
 		updates:            make(chan streams.AgentEvent, 128),
+		updateOrder:        newUpdateSequencer(),
 		scheduledOwnership: shared.NewScheduledTurnOwnership(),
 	}
 }
@@ -70,15 +73,29 @@ func (a *Adapter) Connect(stdin io.Writer, stdout io.Reader) error {
 	if a.client != nil || a.ctx.Err() != nil {
 		return errors.New("ACP v2 adapter cannot be connected again")
 	}
-	a.client = wire.NewClientSideConnection(wire.ClientHandlers{
+	client := wire.NewClientSideConnection(wire.ClientHandlers{
 		SessionUpdate:     a.handleUpdate,
 		RequestPermission: a.requestPermission,
 		CreateElicitation: a.createElicitation,
-	}, stdin, stdout,
+	}, stdin, newUpdateOrderingReader(stdout, a.updateOrder),
 		acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity),
 		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
 	)
+	a.client = client
+	go a.watchConnection(client)
 	return nil
+}
+
+func (a *Adapter) watchConnection(client *wire.ClientSideConnection) {
+	select {
+	case <-client.Done():
+		a.mu.Lock()
+		if a.client == client {
+			a.retireInteractionScopeLocked("connection_lost")
+		}
+		a.mu.Unlock()
+	case <-a.ctx.Done():
+	}
 }
 
 func (a *Adapter) acquire(ctx context.Context) error {
@@ -257,6 +274,12 @@ func (a *Adapter) Close() error {
 	a.closing.Do(func() {
 		if a.scheduledOwnership != nil {
 			a.scheduledOwnership.Close()
+		}
+		a.mu.Lock()
+		a.retireInteractionScopeLocked("closed")
+		a.mu.Unlock()
+		if a.updateOrder != nil {
+			a.updateOrder.close()
 		}
 		a.cancel()
 		a.emitMu.Lock()

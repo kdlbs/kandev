@@ -134,8 +134,35 @@ func (s *Service) nativeAsyncOrdinaryTurnOwnsTerminal(
 	startSequence, err := strconv.ParseUint(
 		models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliverySequenceAtStart]), 10, 64,
 	)
-	return err == nil && startSequence > 0 && startStreamID == data.DeliveryStreamID &&
-		data.DeliverySequence > startSequence
+	if startStreamID != "" || startSequence != 0 {
+		return err == nil && startSequence > 0 && startStreamID == data.DeliveryStreamID &&
+			data.DeliverySequence > startSequence
+	}
+	// A clarification or permission request persisted after the parent prompt
+	// settled can lazily start its turn through message creation rather than a
+	// stream frame. Only a turn with its own persisted request row may settle
+	// from a request-only native idle terminal.
+	return s.requestMessageOwnsTurn(ctx, data.SessionID, turnID)
+}
+
+func (s *Service) requestMessageOwnsTurn(ctx context.Context, sessionID, turnID string) bool {
+	if s.repo == nil || sessionID == "" || turnID == "" {
+		return false
+	}
+	messages, err := s.repo.ListMessages(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	for _, message := range messages {
+		if message == nil || message.TurnID != turnID {
+			continue
+		}
+		if message.Type == models.MessageTypePermissionRequest ||
+			message.Type == models.MessageTypeClarificationRequest {
+			return true
+		}
+	}
+	return false
 }
 
 // nativeAsyncStepCompletionContext attaches the exact accepted-signal and

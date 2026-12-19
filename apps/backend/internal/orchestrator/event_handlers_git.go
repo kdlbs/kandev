@@ -948,7 +948,7 @@ func (s *Service) persistPermissionRequestMessage(
 		return false
 	}
 
-	turnID := s.getActiveTurnID(data.TaskSessionID)
+	turnID := s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
 	attempts := 0
 	var err error
 permissionWrite:
