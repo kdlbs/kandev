@@ -1,5 +1,10 @@
 # Sprites 2 preflight, December 17, 2026
 
+## Evidence status, 2026-12-19
+
+This file preserves earlier preflight observations. The user's 2026-12-19 decision in [the plan](plan.md#decisions) withdraws prior plan-level completion claims for managed Sprite 2 and mixed-backend runs; treat those passages and earlier attempts as historical, not accepted current criterion evidence. The latest exact tagged entrypoint stopped at the missing `SPRITES_API_TOKEN` before provider access. The current scoped-token and disposable-org variables are absent. Do not retry until isolated credentials and fixture identity are provisioned.
+
+
 The original launcher failed on Sprites 2. The production recovery checks below now cover both generations.
 
 ## Setup

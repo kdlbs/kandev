@@ -1,6 +1,6 @@
 ---
 created: 2026-12-17
-status: done
+status: in_progress
 requirements:
   - REQ-EXECUTORS-SPRITE-RUNTIME-001
   - REQ-EXECUTORS-SPRITE-RUNTIME-002
@@ -87,13 +87,13 @@ Run the managed Chromium and mobile-chrome durable-stream-recovery suites for th
 
 ## Work orders
 
-- [x] [Task 02: Prove Sprite 2 compatibility](task-02-transport.md)
-- [x] [Task 01: Recover the retained Sprite controller](task-01-controller.md)
+- [ ] [Task 02: Prove Sprite 2 compatibility](task-02-transport.md)
+- [ ] [Task 01: Recover the retained Sprite controller](task-01-controller.md)
 - [x] [Task 03: Select E2E fixtures](task-03-fixtures.md)
-- [x] [Task 04: Constrain Go builds](task-04-builds.md)
-- [x] [Task 05: Reconcile interrupted turns](task-05-reconcile.md)
+- [ ] [Task 04: Constrain Go builds](task-04-builds.md)
+- [ ] [Task 05: Reconcile interrupted turns](task-05-reconcile.md)
 - [x] [Task 06: Detect resource pressure](task-06-pressure.md)
-- [x] [Task 07: Simplify desktop and phone recovery](task-07-recovery-ui.md)
+- [ ] [Task 07: Simplify desktop and phone recovery](task-07-recovery-ui.md)
 
 Tasks 03 and 06 can run independently. Complete the remaining work in order 02 → 01 → 04 → 05 → 07. Provider rollout requires live compatibility evidence.
 
@@ -103,12 +103,17 @@ Tasks 03 and 06 can run independently. Complete the remaining work in order 02 �
 
 2026-12-17. On the user's follow-up to unblock the implementation session, separate local start conditions from completion dependencies. The transport code exists and local fixtures cover controller behavior, build environments, journal admission and UI states. Live verification is still required for the corresponding provider scenarios. All acceptance criteria, evidence requirements and safety checks remain unchanged. Preserve prior attempts and refresh any evidence invalidated by shared file changes.
 
+2026-12-19. The user explicitly instructed that Task 02 remain paused until a fresh, isolated provider credential and disposable-organization marker are available, and that live proof must not be bypassed. The exact tagged command now fails at the primary credential guard before any provider request. Earlier plan-level claims of completed live Sprite 2 and mixed-backend proof are withdrawn; no acceptance criteria or rollout gates change. Tasks 01, 04, 05 and 07 remain incomplete behind the provider and finish dependencies.
+
+2026-12-19. The PR #6011 review requested fixes for stale recovery confirmation dispatch, cancellable same-Sprite controller admission, unknown-sample pressure streaks, active-view WebSocket pressure delivery, and fixture selection when an option value is `test`. These corrections add regression coverage without replacing acceptance criteria or changing provider, rollout, or credential gates. Private review reproductions remain outside the repository.
+
 ## Verification results
 
-[Preflight](preflight.md) and live Sprite 2 checks passed on 2026-12-19. Managed Resume restored the original conversation and dirty files after loss of both controllers. Concurrent Resume preserved a single owner and dispatch. The managed Go build completed while status probes remained responsive, with no recorded OOM kill. The list-only credential could not execute a private command. Both disposable Sprites were removed, temporary credentials were revoked and the final test process exited cleanly.
+Review-fix verification on 2026-12-19 passed: the delayed Start fresh callback regression (RED before the guard, GREEN after), the focused 89-test Vitest set, the session Git-read polling suite (18/18), web lint/typecheck/i18n/sleep lint, the Go controller-lock race test, and the full metrics package with race detection. Fresh production-build desktop and phone detached-flow suites passed 3/3 each. The actual metrics WebSocket delivery ran with execution collection enabled, topbar metrics hidden and the phone drawer closed. The mixed fixture invocation containing `--output test` passed 4/4, retaining the Send Now fixture.
 
-Mixed-backend recovery passed using separate scoped credentials. The retained Sprites 1 workspace recovered through its direct private proxy and passed file checks. The disposable Sprites 2 workspaces passed controller loss and duplicate Resume. No rollout or organization defaults changed.
+The first web lint run flagged the expanded test describe block over the 100-line limit; the tests were split into focused groups and final lint passed. Preserve that failed attempt and the stale-callback RED log. The current desktop durable-stream attempt passed 3/6 and phone passed 5/6; the isolated desktop native-resume attempt timed out on a delivery-journal lock, while the isolated phone cancellation case passed. These attempts remain failures; no assertions were weakened.
 
+The exact tagged provider command stopped at the missing fresh scoped `SPRITES_API_TOKEN` before any provider request. No personal credential was used and no provider resources were created. Task 02 remains paused; Task 01, 04, 05 and 07 remain incomplete on provider and finish dependencies. See their Resume checkpoints for secure prerequisites and exact commands.
 ## Risks
 
 A replacement agent can duplicate a live turn. Require server-side ownership and inactivity checks at admission. Client telemetry can be incomplete. Never use a percentage alone to infer a kill. Legacy tokens can list resources without exec access. Verify actual operations and report scope failures separately.
