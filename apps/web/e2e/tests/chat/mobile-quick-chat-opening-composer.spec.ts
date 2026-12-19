@@ -47,7 +47,9 @@ test("restores a failed opening request through Edit on phone", async ({
   const composer = dialog.locator(".tiptap.ProseMirror:visible").last();
   await expect(composer).toBeEditable();
   await expect(composer).toHaveText(prompt);
-  await expect(dialog.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Start fresh session", exact: true }),
+  ).toBeVisible();
   await expect(dialog.getByTestId("submit-message-button")).toBeDisabled();
   await expect(dialog.getByTestId("pending-opening-message")).toHaveCount(0);
   await expect

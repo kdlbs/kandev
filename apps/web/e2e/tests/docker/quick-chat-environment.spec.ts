@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixtures/docker-test-base";
+import { expect, test as dockerTest } from "../../fixtures/docker-test-base";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import {
   addQuickChatRepository,
@@ -7,6 +7,20 @@ import {
   startQuickChatFromSetup,
 } from "../chat/quick-chat-helpers";
 import { waitForLatestSessionDone } from "../../helpers/session";
+
+const test = dockerTest.extend<{ quickChatGitEnv: void }>({
+  quickChatGitEnv: [
+    async ({ backend, seedData }, use) => {
+      const release = await backend.useEnv(seedData.gitBackendEnv);
+      try {
+        await use();
+      } finally {
+        await release();
+      }
+    },
+    { auto: true },
+  ],
+});
 
 test("inherits the Docker environment on a chat-created task", async ({
   testPage,

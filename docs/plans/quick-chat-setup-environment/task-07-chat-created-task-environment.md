@@ -174,6 +174,8 @@ None
 
 ## Results
 
+CI fixup for PR #6016: the host Git rewrite is scoped to the Docker Quick Chat scenario. Other container specs can install their own Git configuration without conflicting with the worker fixture.
+
 ```json
 [
   {

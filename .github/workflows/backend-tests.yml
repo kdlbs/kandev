@@ -433,6 +433,8 @@ jobs:
         env:
           SHARD_INDEX: ${{ matrix.index }}
           SHARD_NUMBER: ${{ matrix.shard }}
+          # Reduce compiler heap growth in race and coverage builds.
+          GOGC: "50"
         run: |
           set -euo pipefail
 

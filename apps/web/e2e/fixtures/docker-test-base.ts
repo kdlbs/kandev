@@ -26,6 +26,7 @@ export type DockerSeedData = {
   dockerExecutorProfileId: string;
   /** Git transport rewrite needed by custom Docker profiles in this fixture. */
   gitConfigEnvVars: Array<{ key: string; value: string }>;
+  gitBackendEnv: Record<string, string>;
 };
 
 /**
@@ -93,7 +94,6 @@ export const dockerTest = backendFixture.extend<
       // bind source. Use the bridge-reachable HTTP fixture and preserve the
       // canonical GitLab identity through the executor-local URL rewrite.
       const gitFixture = await startHTTPGitFixture(backend.tmpDir, "e2e-docker");
-      let releaseBackendEnv: (() => Promise<void>) | undefined;
       const repoDir = path.join(backend.tmpDir, "repos", "e2e-docker-repo");
       execFileSync(
         "git",
@@ -102,9 +102,6 @@ export const dockerTest = backendFixture.extend<
       );
 
       try {
-        // Host-side origin inspection and Docker clones must resolve the same
-        // canonical provider URL to this isolated HTTP Git fixture.
-        releaseBackendEnv = await backend.useEnv(gitFixture.backendEnv);
         // Register the canonical-URL checkout so the Docker executor resolves
         // the HTTP fixture through its profile rewrite. The separate local
         // clone above remains the mutable push target used by LSP tests.
@@ -150,14 +147,10 @@ export const dockerTest = backendFixture.extend<
           agentProfileId,
           dockerExecutorProfileId: dockerProfile.id,
           gitConfigEnvVars: gitFixture.gitConfigEnvVars,
+          gitBackendEnv: gitFixture.backendEnv,
         });
       } finally {
         const cleanupErrors: unknown[] = [];
-        try {
-          await releaseBackendEnv?.();
-        } catch (error) {
-          cleanupErrors.push(error);
-        }
         try {
           await gitFixture.close();
         } catch (error) {

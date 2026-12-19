@@ -272,6 +272,8 @@ None
 
 ## Results
 
+CI fixup for PR #6016: the desktop and phone Edit scenarios now assert the Start fresh session action for a session that failed before launch. The failed CI snapshots showed the draft restored and that action visible. The tests still require a disabled Send control, no pending bubble, and no new session or user message.
+
 ```json
 [
   {
