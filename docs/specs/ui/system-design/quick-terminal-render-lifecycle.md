@@ -1,9 +1,10 @@
 ---
-status: draft
+status: current
 system: ui
 requirements:
   - REQ-UI-QUICK-TERMINAL-001
 created: 2026-11-11
+updated: 2026-12-19
 owners:
   - kandev
 ---
@@ -19,9 +20,9 @@ The backend retains descriptor membership, host-shell identity, process lifetime
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-UI-QUICK-TERMINAL-001` | Stable Quick Terminal startup; stream ownership; lifecycle compatibility; verification |
+| `REQ-UI-QUICK-TERMINAL-001` | Stable Quick Terminal startup, stream ownership, lifecycle compatibility, desktop and phone behavior, verification |
 
-The design covers AC-UI-QUICK-TERMINAL-001.21 and .22, with compatibility for .8, .13, and .14.
+The design covers AC-UI-QUICK-TERMINAL-001.21 through .23, with compatibility for .8, .13, and .14.
 
 ## Stable Quick Terminal startup
 
@@ -87,8 +88,18 @@ Both surfaces share the same adapter, cancellation token, state, and send path.
 Desktop keeps the floating Quick Chat dialog.
 Phone keeps the full-height dynamic-viewport dialog, fixed tab strip, and inline shortcut row.
 The terminal owns vertical output scrolling, while the shortcut row owns its horizontal overflow.
-Existing visual-viewport offsets and dialog safe-area padding retain keyboard clearance.
+On phones, `QuickChatModalShell` already sizes the dialog to the visual viewport
+when `useVisualViewportOffset` reports an open keyboard. In this state the panel
+uses the full remaining height. Only an undocked phone panel applies the
+bottom offset. The dialog owns safe-area padding in both states.
 The task terminal keybar is the existing phone interaction exemplar.
+
+For AC-UI-QUICK-TERMINAL-001.23, `QuickTerminalTabView` gives the padded terminal host
+content-box sizing. Flex layout allocates the remaining space after the tab strip
+and any inline controls. The computed width and height that xterm's `FitAddon`
+reads exclude the host padding. `PtyTerminalView` fits whole cells on open and
+refits the same terminal through its existing resize observer. The settings
+dialog keeps its own sizing.
 
 Neither surface gains controls or copy.
 The selected terminal retains its output and focused input while unrelated store data changes.
@@ -109,7 +120,12 @@ Live-event controls prevent a guard from disabling normal terminal behavior.
 Desktop and phone Playwright tests type a command across independent store updates.
 They assert the original xterm node, focused textarea, one stream, and assembled command output.
 Existing detach, reload, explicit close, sibling isolation, and phone-keyboard tests remain in the targeted runs.
+Check the rendered last row against the terminal's inner bottom edge on open,
+after a resize and across phone keyboard transitions. Compare the shortcut
+bar with the bottom of the visible dialog to detect a second keyboard-sized
+gap. Buffer text alone cannot establish that the row is visible.
 
-## Implementation plan
+## Implementation plans
 
-[Quick Terminal render continuity](../../../plans/quick-terminal-render-continuity/plan.md).
+- [Quick Terminal render continuity](../../../plans/quick-terminal-render-continuity/plan.md)
+- [Quick Terminal last row](../../../plans/quick-terminal-row-fit/plan.md)
