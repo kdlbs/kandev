@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-09-12
-updated: 2026-12-17
+updated: 2026-12-19
 owners:
   - kandev
 ---
@@ -108,6 +108,12 @@ connection health and provider identity.
 - **AC-TASKS-MIXED-REPOSITORIES-003.5:** Connection, inspection, or task-create
   failure shall preserve the draft and show a bounded actionable error.
   Success shall persist the selected attachment order and per-row branches.
+- **AC-TASKS-MIXED-REPOSITORIES-003.6:** Adding a repository and replacing a
+  remote row shall use the same search and navigation behavior as workspace
+  remote registration. For full and filtered lists, results shall scroll
+  independently while search stays visible. Users shall reach every eligible
+  match by wheel, touch or arrow keys and select it by click, tap or Enter.
+  Dismissal shall preserve the draft and return focus to the opener.
 
 ### REQ-TASKS-MIXED-REPOSITORIES-004: Workspace contents and shared Add menu
 

@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { KanbanPage } from "../../pages/kanban-page";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { runDesktopTaskPickerScenario } from "../../helpers/repository-picker-navigation";
 import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 
 // E2E coverage for provider rows in the shared task repository picker. Tests
@@ -608,6 +609,21 @@ test.describe("Task creation from Remote tab (chip picker)", () => {
     await expect(testPage.getByTestId("remote-repo-chip-trigger").nth(1)).toContainText(
       "paste-repo",
     );
+  });
+
+  test("browses and replaces a repository in a long list", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    await runDesktopTaskPickerScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
   });
 
   test("unconfigured provider stays silent in the remote picker", async ({
