@@ -90,7 +90,8 @@ provider publication or change to background child authorization.
     "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
     "apps/backend/internal/agent/runtime/lifecycle/native_async_turn_identity_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/wake_reconnect_test.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go"
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    ".changelog/pr-6019.json"
   ],
   "scenarios": [
     {
@@ -290,8 +291,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "permission",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "TestWireWakePermission passed under -race in the required count=3 run and the full acpv2 package passed. Live root running and requires_action permission requests before and after tool updates reached the configured handler once and returned only selected offered options; the ordinary prompt control still worked. Retained desktop and phone traces record selected:allow.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/go-acpv2-race.log",
@@ -333,8 +334,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "question",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "TestWireWakeElicitation passed under -race: requires_action-first wakes opened ownership, offered form answers returned only the accepted value, request cancellation returned cancel, and an unsupported schema declined without invoking the handler. Retained traces record accept:yes for /claude-wake-requests on both viewports.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/go-acpv2-race.log",
@@ -376,8 +377,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "isolation",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "TestWireWakeIsolation passed under -race across repeats: withdrawing one request preserved its sibling, ordinary sends stayed queued, explicit interrupt reached the root cancel once and cancelled its reply, callbacks were rejected until idle, late answers could not cross cycles or reset/replacement/close, foreign and background-only frames stayed unowned, and known child routing remained intact.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/go-acpv2-race.log",
@@ -417,8 +418,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "settlement",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "TestWireWakeSettlement and TestWakeRequestSettlement passed under -race: a request-only wake turn settled exactly once on idle, duplicate idle could not close a successor, post-replay requires_action counted as fresh, state-only or terminal-only cycles produced no completion, and the orchestrator closed matching request-owned turns while expiring only the matching request and pending ID. Supporting changed-Go lint, frozen pnpm install, documentation validation, spec lint, and diff-check logs also passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/go-acpv2-race.log",
@@ -462,8 +463,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "reconnect",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "TestWakeReconnect passed under -race: dropping and reattaching the backend stream kept the same pending permission and form identities, creation time and options, each answerable once; rollback policy blocked new prompts; a replacement ACP process rejected the old permission identity and old form waiter while its own requests succeeded once.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/go-orch-lifecycle-race.log"
@@ -502,8 +503,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "timeout",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "TestWireWakeTimeout and TestWakeRequestSettlement passed under -race: the permission returned cancelled at the short adapter deadline while the concurrent form stayed live and answerable, late approval and old cancellation could not affect reused pending IDs, and only idle settled the request-owned turn with the matching action marked expired.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/go-acpv2-race.log",
@@ -543,8 +544,8 @@ captures, and mock traces are retained with the desktop and phone runs.
   {
     "id": "chat",
     "attempt": 1,
-    "revision": "db013013c8 with verified uncommitted implementation changes",
-    "digest": "d335161690c6c3b31589c340d722318ff7c2e53858e4a1fc34434bf1b85105c5",
+    "revision": "6bdcabe338 base with integrated candidate commits",
+    "digest": "c4ec8af6bac6ea5a6e3b9477589d59f35c03313bda8fed2a3ac4ba938df456ca",
     "observed": "Fresh Docker-mode runs passed both tests in each notification recovery spec (desktop chromium and mobile-chrome, 2 passed each), keeping the original forced-failure recovery control. The new wake journeys approved a request and answered the form, queued a follow-up while approval was pending under auto-run and drained it once after rejection, and reloaded an expired permission without stale actions or a user rejection. Host trace reruns retained transcripts showing selected:allow/accept:yes, selected:reject followed by one queued prompt, and withdrawn expiry.",
     "evidence": [
       "/root/.cache/kdev-control/runs/20261219-acp-v2-wakeup-implementation/e2e-desktop-attempt1.log",
