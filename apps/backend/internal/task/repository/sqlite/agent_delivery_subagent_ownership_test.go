@@ -193,6 +193,109 @@ func TestLateSubagentShellOwnershipValidation(t *testing.T) {
 				require.True(t, projected)
 				require.Empty(t, storedID)
 			})
+
+			t.Run("unparented shell output rejects conflicting explicit turn", func(t *testing.T) {
+				handle := newLateSubagentRepo(t, database)
+				repo := handle.repo
+				ctx := context.Background()
+				const sessionID = "late-root-shell-output-conflict"
+				seedAgentDeliveryTestSession(t, repo, sessionID, "late-incarnation")
+				base := time.Now().UTC().Add(-time.Hour)
+				seedLateSubagentTurn(t, repo, sessionID, "turn-a", base, true)
+				seedLateSubagentTurn(t, repo, sessionID, "turn-b", base.Add(time.Minute), false)
+				seedLateSubagentInvocation(t, repo, sessionID, "exec-a", "launch-a", "turn-a")
+				require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+					ID: "shell-card", TaskSessionID: sessionID,
+					TaskID: "delivery-fixture-task-" + sessionID, TurnID: "turn-a",
+					AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+					Content: "original shell",
+					Metadata: map[string]any{
+						"tool_call_id": "nested-shell", "parent_tool_call_id": "launch-a",
+						"title": "original shell", "status": "running",
+						"normalized": streams.NewShellExec("echo original", "/tmp", "", 0, false),
+					},
+				}))
+				patch, err := streams.EncodeShellOutputPatch(
+					nil, streams.ShellExecOutput{Stdout: "should not attach"}, "epoch", true,
+				)
+				require.NoError(t, err)
+				event := lateSubagentProjectionEvent(t, sessionID, "exec-a", "late-root-shell-output-stream", 1, streams.AgentEvent{
+					Type: streams.EventTypeShellOutputUpdate, ToolCallID: "nested-shell",
+					TurnID: "turn-b", ToolStatus: "complete",
+					ShellOutput: patch, NormalizedPayload: streams.NewShellExec("echo original", "/tmp", "", 0, false),
+				})
+				result, receipt := projectLateSubagentEvent(t, repo, event)
+				require.Empty(t, result.CanonicalMessageID)
+				require.True(t, result.Unresolved)
+				require.Nil(t, receipt)
+				message, err := repo.GetMessage(ctx, "shell-card")
+				require.NoError(t, err)
+				require.Equal(t, "turn-a", message.TurnID)
+				require.Equal(t, "launch-a", message.Metadata["parent_tool_call_id"])
+				require.Equal(t, "running", message.Metadata["status"])
+				raw, err := json.Marshal(message.Metadata)
+				require.NoError(t, err)
+				require.NotContains(t, string(raw), "should not attach")
+				_, storedID, projected := lateSubagentInboxState(t, repo, "late-root-shell-output-stream", 1)
+				require.True(t, projected)
+				require.Empty(t, storedID)
+			})
+
+			t.Run("unparented shell updates require matching owner", func(t *testing.T) {
+				handle := newLateSubagentRepo(t, database)
+				repo := handle.repo
+				ctx := context.Background()
+				const sessionID = "late-root-shell-output-owner"
+				seedAgentDeliveryTestSession(t, repo, sessionID, "late-incarnation")
+				base := time.Now().UTC().Add(-time.Hour)
+				seedLateSubagentTurn(t, repo, sessionID, "turn-a", base, false)
+				seedLateSubagentTurn(t, repo, sessionID, "turn-b", base.Add(time.Minute), false)
+				require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+					ID: "root-shell-card", TaskSessionID: sessionID,
+					TaskID: "delivery-fixture-task-" + sessionID, TurnID: "turn-a",
+					AuthorType: models.MessageAuthorAgent, Type: models.MessageTypeToolExecute,
+					Content: "root shell",
+					Metadata: map[string]any{
+						"tool_call_id": "root-shell", "title": "root shell", "status": "running",
+						"normalized": streams.NewShellExec("echo root", "/tmp", "", 0, false),
+					},
+				}))
+				conflictingStart := lateSubagentProjectionEvent(t, sessionID, "exec-root", "late-root-shell-owner-stream", 1, streams.AgentEvent{
+					Type: streams.EventTypeToolCall, ToolCallID: "root-shell",
+					TurnID: "turn-b", ToolStatus: "pending", ToolTitle: "wrong turn",
+					CanonicalMessageID: "root-shell-conflict",
+					NormalizedPayload:  streams.NewShellExec("echo root", "/tmp", "", 0, false),
+				})
+				startResult, startReceipt := projectLateSubagentEvent(t, repo, conflictingStart)
+				require.Empty(t, startResult.CanonicalMessageID)
+				require.True(t, startResult.Unresolved)
+				require.Nil(t, startReceipt)
+				message, err := repo.GetMessage(ctx, "root-shell-card")
+				require.NoError(t, err)
+				require.Equal(t, "turn-a", message.TurnID)
+				require.Equal(t, "running", message.Metadata["status"])
+				require.Equal(t, "root shell", message.Metadata["title"])
+
+				patch, err := streams.EncodeShellOutputPatch(
+					nil, streams.ShellExecOutput{Stdout: "same owner output"}, "epoch", true,
+				)
+				require.NoError(t, err)
+				sameOwner := lateSubagentProjectionEvent(t, sessionID, "exec-root", "late-root-shell-owner-stream", 2, streams.AgentEvent{
+					Type: streams.EventTypeShellOutputUpdate, ToolCallID: "root-shell",
+					TurnID: "turn-a", ToolStatus: "complete",
+					ShellOutput: patch, NormalizedPayload: streams.NewShellExec("echo root", "/tmp", "", 0, false),
+				})
+				result, _ := projectLateSubagentEvent(t, repo, sameOwner)
+				require.False(t, result.Unresolved)
+				message, err = repo.GetMessage(ctx, "root-shell-card")
+				require.NoError(t, err)
+				require.Equal(t, "turn-a", message.TurnID)
+				require.Equal(t, "complete", message.Metadata["status"])
+				require.NoError(t, repo.RehydrateMessagePayload(ctx, message))
+				output, ok := models.ExtractShellExecOutput(message.Metadata)
+				require.True(t, ok)
+				require.Equal(t, "same owner output", output.Stdout)
+			})
 		})
 	}
 }

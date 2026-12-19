@@ -135,8 +135,11 @@ admission rules, workflow transitions, new schema and visual design.
 The highest risk is silently borrowing B while fixing the idle case. For
 child-origin, compare B's turn, transcript and state before and after each
 frame. Include a mixed root/child batch and failed lookup rollback followed
-by retry. Run the same repository assertions on SQLite and configured
-PostgreSQL. Record the database used and any unavailable coverage.
+by retry. Check repeated shell start and output frames with explicit
+conflicting turns or different owners; only matching roots or child owners may
+mutate a card, while valid same-owner incremental updates still apply. Run the
+same repository assertions on SQLite and configured PostgreSQL. Record the
+database used and any unavailable coverage.
 
 For child-lifecycle, pause delivery after root completion and resume from
 the durable cursor with a fresh service. Verify duplicate terminal updates
@@ -195,7 +198,7 @@ Reuse the native async fixture and the existing late terminal regression.
 
 ## Results
 
-PR fixup attempt 6 passed all required checks on the working tree at `c3e459f59b` with the implementation changes. The PR CI run exposed a regression in foreground shell-tool callback projection (the queued callback lacked a canonical tool card); the failure is preserved in `review3-ci-backend-failure.txt` and the test now passes with the race detector. Review corrections added persisted parent metadata to production fallback writer APIs, stopped child durable frames from inheriting a pending successor turn, preserved root assistant anchors, validated child shell start/output ownership before reuse or mutation, kept child protocol IDs stable across root tool calls, fixed existing-message post-completion updates, and moved mock child tool-ID allocation before the async worker. Three lint attempts were preserved: two timed out under host load, and one found two cyclomatic-complexity violations; helpers were split and final changed-Go lint reported 0 issues. Reviewer probes, SQLite repository controls, lifecycle fallback/coalescer tests, backend adapter parent-metadata test, race-enabled orchestrator and lifecycle controls, SQL guard, race storeconformance, frozen install, backend build and fresh desktop/phone Playwright captures all passed. PostgreSQL repository cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is unset. Earlier attempts and failures remain listed below, and all four new browser captures were visually inspected with separate simplicity and visual verdicts.
+PR fixup attempt 7 passed all required checks on the working tree at `c3e459f59b` with the implementation changes. The reviewer high-severity cross-turn shell mutation was reproduced in `review4-shell-probe-red.txt` and fixed with a shared shell owner matcher for start and output frames: parented frames require the resolved child turn and parent, unparented frames reject child-owned cards and explicit conflicting TurnIDs before mutation, and valid same-owner incremental updates still apply. Added regressions for unparented conflicting output/start and same-owner shell updates. Reviewer probes, SQLite repository/foreground/replay/scoped controls, lifecycle callback controls, race orchestrator/native async controls, changed-Go lint (0 issues after preserved host-load timeout attempts), SQL guard, race storeconformance, frozen install, backend build and refreshed desktop/phone captures all passed; all four new captures were visually inspected with separate simplicity and visual verdicts. PostgreSQL cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is unset. Earlier attempts and failures remain listed below.
 
 ```json
 [
@@ -583,6 +586,128 @@ PR fixup attempt 6 passed all required checks on the working tree at `c3e459f59b
       },
       "phone/reloaded": {
         "capture": "docs/plans/late-subagent-output/evidence/review3-phone-reloaded.png",
+        "simplicity": "Reload restores the same single card, child marker, parent response and idle composer with no extra action or queued state.",
+        "simplicity_verdict": "pass",
+        "visual": "The stacked phone layout keeps stable card spacing, readable child command and output, and an unobscured bottom composer after reload.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "child-origin",
+    "attempt": 4,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "8f437bae918513d6f8e467dbe11903439485f7fe3598db5696f06713ba4003c7",
+    "resolution": "Reviewer high-severity cross-turn shell mutation fixed: shell start and output now share one owner matcher. Parented frames require the resolved child turn and parent; unparented frames reject child-owned cards and explicit conflicting TurnIDs before mutation, while valid same-owner incremental updates remain allowed. Added regression coverage for unparented conflicting output/start and same-owner shell updates.",
+    "observed": "The reviewer reverse_shell_test.go reproducer failed before correction (child card changed running to complete with 17 stdout bytes) and passed after correction. SQLite repository suite passed including both new unparented ownership regressions, prior shell ownership cases, scoped child controls, foreground/incremental shell callbacks, replay, protocol boundaries, root post-completion updates and canonical controls. Final changed-Go lint reported 0 issues after preserved host-load timeouts; setup checks, SQL guard, race storeconformance, frozen install and backend build passed. PostgreSQL subtests skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-red.txt",
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-child-origin.txt",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint.txt",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint-attempt1-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint-attempt2-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint-attempt3-timeout.txt",
+      "docs/plans/late-subagent-output/evidence/review4-setup-checks.txt",
+      "docs/plans/late-subagent-output/evidence/review4-backend-build.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-red.txt": "a7cbf847b1b18cc8a20dd0490ae91d9e13acdec3e56092dfb68ea6184840d6f6",
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-green.txt": "9aadfd61450b47df8bff978174759c032bdb54e622e6be866298c1a5e49cb16c",
+      "docs/plans/late-subagent-output/evidence/review4-child-origin.txt": "8649b18c07a3001687260af415858ec81de529fe8b8c788c5933000acb02bb99",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt": "27d2682b0fe0a4b0ba8258b19b05dca6c56f38332a091b087604e865dfa2704c",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint.txt": "d8a121579514dbc586051e0e29da99c74071f9fc65ef7c16066c8a21d8e9b3c9",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint-attempt1-timeout.txt": "e4e5769c73f1b2556a5e8176c0fd6e8def19ef7780b4ee17c6b7f9c666eb83a7",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint-attempt2-timeout.txt": "e4e5769c73f1b2556a5e8176c0fd6e8def19ef7780b4ee17c6b7f9c666eb83a7",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint-attempt3-timeout.txt": "a53f9bbdd93849628863d0389cc529759a7a3b3579f23181a98566e7a18f2e85",
+      "docs/plans/late-subagent-output/evidence/review4-setup-checks.txt": "60c284d51aa88bb5f51ceb1785b3893a0c0327707d2a49346bba46bc09812cf3",
+      "docs/plans/late-subagent-output/evidence/review4-backend-build.txt": "031765661d7d452b25a59dff1803ec4e34d4228f3e3cd6688b89a622bc2cbcf2"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Go test/lint/build runner with SQLite and Playwright Chromium/mobile-chrome; PostgreSQL unavailable because env DSN is unset."
+  },
+  {
+    "id": "child-lifecycle",
+    "attempt": 4,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "8f437bae918513d6f8e467dbe11903439485f7fe3598db5696f06713ba4003c7",
+    "resolution": "Reviewer cross-turn shell mutation fix rechecked adjacent lifecycle callbacks, scoped child controls, prior reviewer probes and race-enabled orchestrator delivery controls; no additional ownership regression found.",
+    "observed": "Lifecycle foreground shell callback and fallback/coalescer controls passed. Orchestrator race suite passed including manager-to-SQLite fallback persistence with active successor and native async controls. Prior reviewer probes and the new shell probe passed on the corrected tree. Build and setup controls passed. PostgreSQL subtests skipped because KANDEV_TEST_POSTGRES_DSN is unset.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review4-lifecycle-controls.txt",
+      "docs/plans/late-subagent-output/evidence/review4-orchestrator-race.txt",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-green.txt",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint.txt",
+      "docs/plans/late-subagent-output/evidence/review4-setup-checks.txt",
+      "docs/plans/late-subagent-output/evidence/review4-backend-build.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review4-lifecycle-controls.txt": "b26e66dc0e2eec8e09cdd1f4237cdbec029b9642fdfcd16c1fcbb6e4c268914d",
+      "docs/plans/late-subagent-output/evidence/review4-orchestrator-race.txt": "3f80ca8210749e11a11a6a76bfc67f0f5546afe6239a24640c4c1fb3383a0b02",
+      "docs/plans/late-subagent-output/evidence/review4-prior-probes-green.txt": "27d2682b0fe0a4b0ba8258b19b05dca6c56f38332a091b087604e865dfa2704c",
+      "docs/plans/late-subagent-output/evidence/review4-shell-probe-green.txt": "9aadfd61450b47df8bff978174759c032bdb54e622e6be866298c1a5e49cb16c",
+      "docs/plans/late-subagent-output/evidence/review4-changed-go-lint.txt": "d8a121579514dbc586051e0e29da99c74071f9fc65ef7c16066c8a21d8e9b3c9",
+      "docs/plans/late-subagent-output/evidence/review4-setup-checks.txt": "60c284d51aa88bb5f51ceb1785b3893a0c0327707d2a49346bba46bc09812cf3",
+      "docs/plans/late-subagent-output/evidence/review4-backend-build.txt": "031765661d7d452b25a59dff1803ec4e34d4228f3e3cd6688b89a622bc2cbcf2"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Go test runner with race detector, changed-Go lint and make build."
+  },
+  {
+    "id": "ready-after-child",
+    "attempt": 7,
+    "revision": "c3e459f59b with the verified working-tree changes",
+    "digest": "8f437bae918513d6f8e467dbe11903439485f7fe3598db5696f06713ba4003c7",
+    "resolution": "Refreshed desktop and mobile late-subagent runs and captures on the cross-turn shell ownership fix using explicit free port offsets 28 and 29; no rendered UI code changed.",
+    "observed": "Desktop Chromium passed 1/1 (12.0s) and mobile-chrome passed 1/1 (11.6s). The session stayed ready with one completed subagent card, displayed echo late-child-marker as the child marker, retained the parent response and idle composer with no queue chip, and accepted follow-up; the same single-card state persisted after reload. All four refreshed captures were visually inspected with separate simplicity and visual verdicts below.",
+    "evidence": [
+      "docs/plans/late-subagent-output/evidence/review4-desktop-e2e.txt",
+      "docs/plans/late-subagent-output/evidence/review4-phone-e2e.txt",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-reloaded.png",
+      "docs/plans/late-subagent-output/evidence/review4-phone-ready.png",
+      "docs/plans/late-subagent-output/evidence/review4-phone-reloaded.png",
+      "docs/plans/late-subagent-output/evidence/review4-backend-build.txt",
+      "docs/plans/late-subagent-output/evidence/review4-setup-checks.txt"
+    ],
+    "sha256": {
+      "docs/plans/late-subagent-output/evidence/review4-desktop-e2e.txt": "d6358ad8a7630fefdbec57cbbc4a154770a68f42030759ecdd48fd543b109b78",
+      "docs/plans/late-subagent-output/evidence/review4-phone-e2e.txt": "cc05404f9d4616b450e8825e54663b24075addb6704ce0f8829585cf8b8fc57e",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png": "65ad642147bbf16fd84e3e859a9af6a6b3217b0ae81269fb006e727e6eb5d977",
+      "docs/plans/late-subagent-output/evidence/review4-desktop-reloaded.png": "434378e90fd1e2dd9f9a48bc8e66fc83625a77bc80cf0b5a5e0a1f7076d4476f",
+      "docs/plans/late-subagent-output/evidence/review4-phone-ready.png": "225b60c796a9599e112175ee789d3b437f5bc393a6f1ebbf6147c12f89c5c79b",
+      "docs/plans/late-subagent-output/evidence/review4-phone-reloaded.png": "62fac34cf0d084f1fc2519221d986af047e86a114c13f76cca97768525a82fdd",
+      "docs/plans/late-subagent-output/evidence/review4-backend-build.txt": "031765661d7d452b25a59dff1803ec4e34d4228f3e3cd6688b89a622bc2cbcf2",
+      "docs/plans/late-subagent-output/evidence/review4-setup-checks.txt": "60c284d51aa88bb5f51ceb1785b3893a0c0327707d2a49346bba46bc09812cf3"
+    },
+    "verdict": "pass",
+    "proof_environment": "Local host Playwright Chromium desktop 1280x720 and mobile-chrome Pixel 5 against freshly built corrected backend/frontend/fixture artifacts.",
+    "review": {
+      "desktop/ready": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-desktop-ready.png",
+        "simplicity": "The ready session keeps one completed subagent card with its child marker above the parent response and leaves the existing idle composer directly available; no extra dismissal, prompt or banner appears.",
+        "simplicity_verdict": "pass",
+        "visual": "At 1280x720 the expanded card, child command and parent response read in order above the occupied composer; sidebar, header and terminal pane remain aligned without clipping or overlap.",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-desktop-reloaded.png",
+        "simplicity": "Reload restores the same single card, child marker, parent response and idle composer without a queue chip or extra action.",
+        "simplicity_verdict": "pass",
+        "visual": "Layout matches the pre-reload capture at 1280x720; no duplicate card, shifted pane or obscured composer is visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/ready": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-phone-ready.png",
+        "simplicity": "The phone ready state shows one completed card with the child command and output above the parent response, with the existing composer fixed at the bottom and no queue chip.",
+        "simplicity_verdict": "pass",
+        "visual": "At the Pixel 5 viewport the long header truncates while the card status, child command and output remain legible; the bottom composer and send control stay unobscured.",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "docs/plans/late-subagent-output/evidence/review4-phone-reloaded.png",
         "simplicity": "Reload restores the same single card, child marker, parent response and idle composer with no extra action or queued state.",
         "simplicity_verdict": "pass",
         "visual": "The stacked phone layout keeps stable card spacing, readable child command and output, and an unobscured bottom composer after reload.",

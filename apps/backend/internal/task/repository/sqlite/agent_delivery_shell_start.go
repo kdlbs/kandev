@@ -31,7 +31,7 @@ func (r *Repository) persistCanonicalShellStartTx(ctx context.Context, tx *sqlx.
 	}
 	_, metadata, existingTurnID, err := loadShellOutputMessageTx(ctx, tx, event.SessionID, agent.ToolCallID)
 	if err == nil {
-		if !canonicalShellStartReusesRow(agent, metadata, existingTurnID, childTurnID) {
+		if !canonicalShellRowMatchesOwner(agent, metadata, existingTurnID, childTurnID) {
 			return false, true, nil
 		}
 		return true, false, nil
@@ -70,12 +70,12 @@ func (r *Repository) canonicalShellStartChildTurnTx(ctx context.Context, tx *sql
 	return turnID, false, nil
 }
 
-func canonicalShellStartReusesRow(agent streams.AgentEvent, metadata map[string]any, existingTurnID, childTurnID string) bool {
+func canonicalShellRowMatchesOwner(agent streams.AgentEvent, metadata map[string]any, existingTurnID, childTurnID string) bool {
+	existingParent, _ := metadata["parent_tool_call_id"].(string)
 	if agent.ParentToolCallID != "" {
-		existingParent, _ := metadata["parent_tool_call_id"].(string)
 		return existingTurnID == childTurnID && existingParent == agent.ParentToolCallID
 	}
-	return agent.TurnID == "" || existingTurnID == agent.TurnID
+	return existingParent == "" && (agent.TurnID == "" || existingTurnID == agent.TurnID)
 }
 
 func (r *Repository) insertCanonicalShellStartTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, taskID, turnID string) error {

@@ -28,7 +28,7 @@ func (r *Repository) persistCanonicalShellOutputTx(ctx context.Context, tx *sqlx
 		}
 		return false, err
 	}
-	if !canonicalShellOutputReusesRow(agent, metadata, existingTurnID, childTurnID) {
+	if !canonicalShellRowMatchesOwner(agent, metadata, existingTurnID, childTurnID) {
 		return true, nil
 	}
 	return false, r.persistCanonicalShellOutputForMessageTx(ctx, tx, event, agent, messageID, metadata)
@@ -46,14 +46,6 @@ func (r *Repository) canonicalShellOutputChildTurnTx(ctx context.Context, tx *sq
 		return "", true, nil
 	}
 	return turnID, false, nil
-}
-
-func canonicalShellOutputReusesRow(agent streams.AgentEvent, metadata map[string]any, existingTurnID, childTurnID string) bool {
-	if agent.ParentToolCallID == "" {
-		return true
-	}
-	existingParent, _ := metadata["parent_tool_call_id"].(string)
-	return existingTurnID == childTurnID && existingParent == agent.ParentToolCallID
 }
 
 func (r *Repository) persistCanonicalShellOutputForMessageTx(ctx context.Context, tx *sqlx.Tx, event *models.AgentDeliveryEvent, agent streams.AgentEvent, messageID string, metadata map[string]any) error {
