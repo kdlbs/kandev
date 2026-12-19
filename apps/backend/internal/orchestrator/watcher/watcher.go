@@ -134,12 +134,14 @@ type PermissionRequestData struct {
 	AgentID       string `json:"agent_id"`
 	// OwnerKind is "run" for a run-owned Office execution, which Office
 	// answers; the task permission path ignores it.
-	OwnerKind  string                   `json:"owner_kind,omitempty"`
-	RequestID  string                   `json:"request_id"`
-	PendingID  string                   `json:"pending_id"`
-	ToolCallID string                   `json:"tool_call_id"`
-	Title      string                   `json:"title"`
-	Options    []map[string]interface{} `json:"options"`
+	OwnerKind        string                   `json:"owner_kind,omitempty"`
+	DeliveryStreamID string                   `json:"delivery_stream_id,omitempty"`
+	DeliverySequence uint64                   `json:"delivery_sequence,omitempty"`
+	RequestID        string                   `json:"request_id"`
+	PendingID        string                   `json:"pending_id"`
+	ToolCallID       string                   `json:"tool_call_id"`
+	Title            string                   `json:"title"`
+	Options          []map[string]interface{} `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.
 	// Automatic consumers must leave it pending.
 	HumanInput    bool                   `json:"human_input,omitempty"`

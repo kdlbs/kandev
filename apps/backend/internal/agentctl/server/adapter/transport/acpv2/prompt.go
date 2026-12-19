@@ -74,7 +74,7 @@ func (a *Adapter) beginPrompt(
 	defer a.release()
 	a.mu.Lock()
 	session := a.session
-	if session == "" || a.blocked || a.turn != nil {
+	if session == "" || a.blocked || a.turn != nil || a.scopeBlocksPromptLocked() {
 		a.mu.Unlock()
 		return nil, nil, errors.New("ACP v2 session cannot accept a prompt")
 	}
@@ -90,6 +90,13 @@ func (a *Adapter) beginPrompt(
 		return nil, nil, err
 	}
 	a.mu.Lock()
+	if a.turn != nil || a.scopeBlocksPromptLocked() || a.blocked || a.session != session ||
+		a.ctx.Err() != nil {
+		a.mu.Unlock()
+		cancel()
+		return nil, nil, errors.New("ACP v2 session cannot accept a prompt")
+	}
+	a.retireInteractionScopeLocked("prompt_started")
 	a.turn = turn
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
@@ -171,9 +178,10 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 func (a *Adapter) Cancel(ctx context.Context) error {
 	a.mu.Lock()
 	turn := a.turn
+	scope := a.scope
 	a.mu.Unlock()
 	if turn == nil {
-		return nil
+		return a.cancelInteractionScope(ctx, scope)
 	}
 	select {
 	case <-turn.started:
@@ -197,6 +205,44 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	cancelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return safeRPCError("cancel", a.client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: turn.session}))
+}
+
+// cancelInteractionScope forwards one explicit interrupt for a live root
+// notification cycle without a foreground prompt, cancels its pending requests,
+// and blocks new callbacks from that cycle until its terminal idle state.
+func (a *Adapter) cancelInteractionScope(ctx context.Context, scope *interactionScope) error {
+	if scope == nil {
+		return nil
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	a.mu.Lock()
+	current := scope != nil && a.scope == scope && !scope.blocked
+	var root wire.SessionID
+	var client *wire.ClientSideConnection
+	if current {
+		scope.blocked = true
+		root = scope.root
+		client = a.client
+	}
+	if current {
+		scope.cancel()
+		a.logInteractionCancelled("scope", "explicit_cancel")
+	}
+	a.mu.Unlock()
+	if !current || client == nil {
+		return nil
+	}
+	cancelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return safeRPCError("cancel", client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: root}))
+}
+
+func (a *Adapter) scopeBlocksPromptLocked() bool {
+	scope := a.scope
+	return scope != nil && (scope.interaction || scope.blocked)
 }
 
 func (a *Adapter) promptContent(session wire.SessionID, message string, attachments []v1.MessageAttachment) ([]wire.ContentBlock, error) {

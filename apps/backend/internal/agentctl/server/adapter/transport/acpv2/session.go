@@ -137,6 +137,7 @@ func (a *Adapter) commitAttachment(
 	var previous wire.SessionID
 	a.detachOpenCodePluginScheduledSession()
 	a.project(func(batch *eventBatch) {
+		a.retireInteractionScopeLocked("session_replaced")
 		previous = a.session
 		a.session = session
 		if resume && previous == session {

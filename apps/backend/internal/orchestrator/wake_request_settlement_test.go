@@ -1,0 +1,152 @@
+package orchestrator
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/orchestrator/watcher"
+	"github.com/kandev/kandev/internal/task/models"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	"github.com/stretchr/testify/require"
+)
+
+func wakeSettlementService(t *testing.T) (*Service, *mockMessageCreator, *sqliterepo.Repository) {
+	t.Helper()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-1", "session-1", "")
+	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	svc.turnService = &repoTurnService{repo: repo}
+	creator := &mockMessageCreator{}
+	svc.messageCreator = creator
+	return svc, creator, repo
+}
+
+func wakeNativeAsyncCompletion(sessionID, streamID string, sequence uint64) watcher.AgentEventData {
+	return watcher.AgentEventData{
+		TaskID: "task-1", SessionID: sessionID, AgentExecutionID: "execution-1",
+		DeliveryStreamID: streamID, DeliverySequence: sequence,
+		DeliveryOutcome:       string(models.DeliverySubmissionCompleted),
+		NativeAsyncCompletion: true,
+	}
+}
+
+// @covers AC-AGENTS-ACP-V2-002.2
+func TestWakeRequestSettlement(t *testing.T) {
+	t.Run("permission request turn closes once on synthetic idle", func(t *testing.T) {
+		svc, creator, repo := wakeSettlementService(t)
+		ctx := context.Background()
+		var createdTurnID string
+		creator.permissionMessageCreateFn = func(_ context.Context, _, _, _, _, _, _, turnID string, _ []map[string]interface{}, _ string, _ map[string]interface{}, _ models.PermissionRequestMessageOptions) (string, error) {
+			createdTurnID = turnID
+			return "permission-message-1", nil
+		}
+		svc.handlePermissionRequest(ctx, watcher.PermissionRequestData{
+			TaskID: "task-1", TaskSessionID: "session-1",
+			RequestID: "request-1", PendingID: "pending-1", Title: "read",
+			DeliveryStreamID: "stream-wake", DeliverySequence: 5,
+		})
+		require.NotEmpty(t, createdTurnID)
+		created, err := repo.GetTurn(ctx, createdTurnID)
+		require.NoError(t, err)
+		require.NotNil(t, created)
+		require.Equal(t, "stream-wake", models.StringFromAny(created.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart]))
+		require.Equal(t, "5", models.StringFromAny(created.Metadata[models.TurnMetaKeyDeliverySequenceAtStart]))
+
+		svc.markSessionRunningAfterPermission(ctx, "session-1")
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 6))
+		closed, err := repo.GetTurn(ctx, createdTurnID)
+		require.NoError(t, err)
+		require.NotNil(t, closed.CompletedAt, "qualifying synthetic idle must close the request-created turn")
+
+		// Duplicate idle cannot close a successor turn.
+		svc.setSessionRunning(ctx, "task-1", "session-1")
+		successor, err := svc.turnService.StartTurn(ctx, "session-1")
+		require.NoError(t, err)
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 6))
+		storedSuccessor, err := repo.GetTurn(ctx, successor.ID)
+		require.NoError(t, err)
+		require.Nil(t, storedSuccessor.CompletedAt, "duplicate completion must not close a successor turn")
+	})
+
+	t.Run("form request turn closes once on synthetic idle", func(t *testing.T) {
+		svc, _, repo := wakeSettlementService(t)
+		ctx := context.Background()
+		turn, err := svc.turnService.StartTurn(ctx, "session-1")
+		require.NoError(t, err)
+		require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+			ID: "clarification-message-1", TaskID: "task-1", TaskSessionID: "session-1",
+			TurnID: turn.ID, AuthorType: "agent", Type: models.MessageTypeClarificationRequest,
+			Content: "Continue?", Metadata: map[string]interface{}{"pending_id": "pending-form", "status": "answered"},
+		}))
+		svc.setSessionRunning(ctx, "task-1", "session-1")
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 9))
+		closed, err := repo.GetTurn(ctx, turn.ID)
+		require.NoError(t, err)
+		require.NotNil(t, closed.CompletedAt, "a decline with idle must close the form-created turn")
+	})
+
+	t.Run("cancellation expires only the matching persisted action", func(t *testing.T) {
+		svc, creator, repo := wakeSettlementService(t)
+		ctx := context.Background()
+		var createdTurnID string
+		creator.permissionMessageCreateFn = func(_ context.Context, _, _, _, _, _, _, turnID string, _ []map[string]interface{}, _ string, _ map[string]interface{}, _ models.PermissionRequestMessageOptions) (string, error) {
+			createdTurnID = turnID
+			return "permission-message-1", nil
+		}
+		statuses := map[string]models.PermissionStatus{
+			"task-1/session-1/request-1/pending-1": models.PermissionStatusPending,
+			"task-1/session-1/request-2/pending-1": models.PermissionStatusPending,
+		}
+		creator.permissionUpdateFn = func(_ context.Context, taskID, sessionID, requestID, pendingID string, status models.PermissionStatus) error {
+			key := taskID + "/" + sessionID + "/" + requestID + "/" + pendingID
+			if _, ok := statuses[key]; !ok {
+				return errors.New("permission message not found")
+			}
+			statuses[key] = status
+			return nil
+		}
+		svc.handlePermissionRequest(ctx, watcher.PermissionRequestData{
+			TaskID: "task-1", TaskSessionID: "session-1",
+			RequestID: "request-1", PendingID: "pending-1", Title: "read",
+			DeliveryStreamID: "stream-wake", DeliverySequence: 5,
+		})
+		require.NotEmpty(t, createdTurnID)
+
+		svc.handlePermissionCancelledEvent(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "task-1", SessionID: "session-1",
+			Data: &lifecycle.AgentStreamEventData{Type: "permission_cancelled", RequestID: "request-1", PendingID: "pending-1"},
+		})
+		require.Equal(t, models.PermissionStatusExpired, statuses["task-1/session-1/request-1/pending-1"])
+		require.Equal(t, models.PermissionStatusPending, statuses["task-1/session-1/request-2/pending-1"])
+
+		// A delayed cancellation for the old request must not expire the reused
+		// pending ID's newer action.
+		cancelStarted := time.Now()
+		svc.handlePermissionCancelledEvent(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "task-1", SessionID: "session-1",
+			Data: &lifecycle.AgentStreamEventData{Type: "permission_cancelled", RequestID: "request-1", PendingID: "pending-1"},
+		})
+		require.Less(t, time.Since(cancelStarted), time.Second)
+		require.Equal(t, models.PermissionStatusPending, statuses["task-1/session-1/request-2/pending-1"])
+
+		// Expiry alone does not settle the persisted request turn.
+		stored, err := repo.GetTurn(ctx, createdTurnID)
+		require.NoError(t, err)
+		require.Nil(t, stored.CompletedAt)
+
+		// Idle settles it exactly once.
+		svc.setSessionRunning(ctx, "task-1", "session-1")
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 6))
+		closed, err := repo.GetTurn(ctx, createdTurnID)
+		require.NoError(t, err)
+		require.NotNil(t, closed.CompletedAt)
+		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 6))
+		again, err := repo.GetTurn(ctx, createdTurnID)
+		require.NoError(t, err)
+		require.Equal(t, closed.CompletedAt, again.CompletedAt)
+	})
+}

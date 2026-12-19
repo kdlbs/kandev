@@ -622,6 +622,8 @@ type PermissionRequestEventPayload struct {
 	RunSessionID     string             `json:"run_session_id,omitempty"`
 	RunAttempt       int                `json:"run_attempt,omitempty"`
 	AgentProfileID   string             `json:"agent_profile_id,omitempty"`
+	DeliveryStreamID string             `json:"delivery_stream_id,omitempty"`
+	DeliverySequence uint64             `json:"delivery_sequence,omitempty"`
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`
