@@ -85,7 +85,7 @@ function LocalChoiceButton({
       data-testid="task-repository-local-option"
       data-picker-option=""
       className={cn(
-        "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8",
+        "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8 max-md:min-h-11 [@media(pointer:coarse)]:!min-h-11",
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
       )}
     >
@@ -247,7 +247,7 @@ function RemoteChoiceButton({
       onClick={() => onPick(repository)}
       data-testid="task-repository-remote-option"
       data-picker-option=""
-      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8"
+      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8 max-md:min-h-11 [@media(pointer:coarse)]:!min-h-11"
     >
       <RemoteRepositoryProviderIcon provider={repository.provider} />
       <RemoteChoiceDetails repository={repository} />

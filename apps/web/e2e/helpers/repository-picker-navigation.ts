@@ -117,9 +117,37 @@ async function isOptionHitTestable(option: Locator): Promise<boolean> {
   });
 }
 
+async function isOptionUnclipped(option: Locator): Promise<boolean> {
+  return option.evaluate((element) => {
+    const clipAxes = new Set(["auto", "scroll", "hidden", "clip"]);
+    const rect = element.getBoundingClientRect();
+    const tolerance = 1;
+    if (rect.left < -tolerance || rect.right > window.innerWidth + tolerance) return false;
+    if (rect.top < -tolerance || rect.bottom > window.innerHeight + tolerance) return false;
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      const box = parent.getBoundingClientRect();
+      if (
+        clipAxes.has(style.overflowY) &&
+        (rect.top < box.top - tolerance || rect.bottom > box.bottom + tolerance)
+      ) {
+        return false;
+      }
+      if (
+        clipAxes.has(style.overflowX) &&
+        (rect.left < box.left - tolerance || rect.right > box.right + tolerance)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
 async function isOptionRevealed(page: Page, list: Locator, option: Locator): Promise<boolean> {
   const [listBox, optionBox] = await Promise.all([list.boundingBox(), option.boundingBox()]);
   if (!listBox || !optionBox || !optionBounds(page, listBox, optionBox)) return false;
+  if (!(await isOptionUnclipped(option))) return false;
   return isOptionHitTestable(option);
 }
 
@@ -188,13 +216,37 @@ export async function wheelResultsToEnd(options: {
   expect(await pageScrollSnapshot(page)).toEqual(beforePage);
 }
 
+async function visibleTouchBox(list: Locator) {
+  return list.evaluate((element) => {
+    const clipAxes = new Set(["auto", "scroll", "hidden", "clip"]);
+    const rect = element.getBoundingClientRect();
+    let left = Math.max(rect.left, 0);
+    let right = Math.min(rect.right, window.innerWidth);
+    let top = Math.max(rect.top, 0);
+    let bottom = Math.min(rect.bottom, window.innerHeight);
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      const box = parent.getBoundingClientRect();
+      if (clipAxes.has(style.overflowY)) {
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+      if (clipAxes.has(style.overflowX)) {
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+      }
+    }
+    return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  });
+}
+
 async function touchSwipeUp(
   client: CDPSession,
-  listBox: NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>,
+  listBox: { x: number; y: number; width: number; height: number },
 ) {
   const x = listBox.x + listBox.width / 2;
-  const startY = listBox.y + listBox.height - 12;
-  const endY = listBox.y + 12;
+  const startY = listBox.y + listBox.height - 4;
+  const endY = Math.max(listBox.y - 80, 4);
   await client.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x, y: startY, id: 1 }],
@@ -219,6 +271,7 @@ export async function touchResultsToEnd(options: {
   const { page, list, lastOption } = options;
   const beforePage = await pageScrollSnapshot(page);
   const listBox = await requireBox(list, "results list");
+  const swipeBox = await visibleTouchBox(list);
   const viewport = page.viewportSize();
   expect(viewport).not.toBeNull();
   expect(listBox.x).toBeGreaterThanOrEqual(-1);
@@ -227,14 +280,14 @@ export async function touchResultsToEnd(options: {
   try {
     let previous = await list.evaluate((element) => element.scrollTop);
     expect(previous).toBe(0);
-    await touchSwipeUp(client, listBox);
+    await touchSwipeUp(client, swipeBox);
     await expect
       .poll(() => list.evaluate((element) => element.scrollTop), { timeout: 3_000 })
       .toBeGreaterThan(previous);
     previous = await list.evaluate((element) => element.scrollTop);
     for (let step = 0; step < 40; step += 1) {
       if (await isOptionRevealed(page, list, lastOption)) break;
-      await touchSwipeUp(client, listBox);
+      await touchSwipeUp(client, swipeBox);
       await expect
         .poll(() => list.evaluate((element) => element.scrollTop), { timeout: 3_000 })
         .toBeGreaterThan(previous);
@@ -244,12 +297,21 @@ export async function touchResultsToEnd(options: {
     await client.detach();
   }
   await expectOptionRevealed(page, list, lastOption);
+  await expect
+    .poll(
+      () =>
+        list.evaluate(
+          (element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
+        ),
+      { timeout: 2_000 },
+    )
+    .toBe(true);
   expect(await pageScrollSnapshot(page)).toEqual(beforePage);
   await assertNoDocumentHorizontalOverflow(page, "repository picker");
   await expectSheetContained(page);
 }
 
-async function expectTabsReachable(page: Page): Promise<void> {
+export async function expectTabsReachable(page: Page): Promise<void> {
   const options = page.getByTestId("workspace-source-menu-options");
   await expect(options).toBeVisible();
   const unreachable = await options.getByRole("tab").evaluateAll((tabs) =>
@@ -493,7 +555,7 @@ async function openDesktopCreateDialog(page: Page) {
   await expect(page.getByTestId("create-task-dialog")).toBeVisible();
 }
 
-async function openMobileCreateDialog(page: Page) {
+export async function openMobileCreateDialog(page: Page) {
   const mobile = new MobileKanbanPage(page);
   await mobile.goto();
   await mobile.mobileFab.tap();
@@ -521,7 +583,7 @@ async function openRemoteRowPicker(
   return options;
 }
 
-async function openMobileManagement(page: Page) {
+export async function openMobileManagement(page: Page) {
   const sheet = page.getByTestId("mobile-repository-sheet-content");
   if (
     !(await page

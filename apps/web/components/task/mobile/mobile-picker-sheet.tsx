@@ -1,6 +1,7 @@
 "use client";
 
 import { type ComponentProps, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import {
   MobileConfirmationHost,
   MobileConfirmationHostBody,
@@ -30,6 +31,8 @@ type MobilePickerSheetProps = {
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Fixed content above the single scrolling picker region. */
   fixedContent?: ReactNode;
+  /** Optional layout override for the scroll body (for flex-contained pickers). */
+  bodyClassName?: string;
   children: ReactNode;
 };
 
@@ -51,6 +54,7 @@ export function MobilePickerSheet({
   onFocusOutside,
   onEscapeKeyDown,
   fixedContent,
+  bodyClassName,
   children,
 }: MobilePickerSheetProps) {
   const content = (
@@ -64,7 +68,10 @@ export function MobilePickerSheet({
       </DrawerHeader>
       {fixedContent}
       <div
-        className="flex-1 min-h-0 max-h-[70dvh] overflow-y-auto px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className={cn(
+          "flex-1 min-h-0 max-h-[70dvh] overflow-y-auto px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]",
+          bodyClassName,
+        )}
         data-testid={contentTestId}
         data-vaul-no-drag
       >

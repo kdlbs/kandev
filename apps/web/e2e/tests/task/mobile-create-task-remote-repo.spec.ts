@@ -14,6 +14,11 @@ import {
 } from "./pr-link-fork-launch-helpers";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
 import { runMobileTaskPickerScenario } from "../../helpers/repository-picker-navigation";
+import {
+  runCompactKeyboardScenario,
+  runCompactTouchScenario,
+  runCompactTouchTargetScenario,
+} from "../../helpers/repository-picker-small-viewport";
 
 function expectedRemoteTitle(title: string): string {
   const characters = Array.from(title);
@@ -431,6 +436,62 @@ test.describe("Create task Remote repo picker on mobile", () => {
       apiClient,
       workspaceId: seedData.workspaceId,
       capture: (name, options) => prCapture.screenshot(name, options),
+    });
+  });
+
+  test("keeps local and remote choices touch-sized on a wide touch viewport", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(60_000);
+    await runCompactTouchTargetScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+    });
+  });
+
+  test("keeps a short landscape Add sheet contained with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 700, height: 390 },
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
+  });
+
+  test("keeps a short portrait Add sheet contained with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 375, height: 667 },
+    });
+  });
+
+  test("keeps a short landscape Add sheet fixed during keyboard navigation", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactKeyboardScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
     });
   });
 

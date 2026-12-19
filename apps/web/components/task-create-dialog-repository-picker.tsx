@@ -64,6 +64,10 @@ export type LocalRepositoryChoice = {
   remoteBranches?: Branch[];
 };
 
+function repositoryPickerClassName(fillHeight?: boolean) {
+  return cn("flex min-h-0 min-w-0 flex-col", fillHeight && "flex-1");
+}
+
 const EMPTY_REPOSITORY_RECENT_USE: RepositoryRecentUseState = { records: {}, loaded: false };
 
 export type RepositoryPickerProps = {
@@ -73,6 +77,8 @@ export type RepositoryPickerProps = {
   accessible: UseRemoteRepositoriesResult;
   workspaceId?: string | null;
   remoteOriginMode?: boolean;
+  /** Fills a flex-constrained sheet so only the results viewport scrolls. */
+  fillHeight?: boolean;
   /** Workspace or task scope used to remember the last eligible source tab. */
   scopeKey?: string;
   combinedSources?: boolean;
@@ -207,7 +213,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
   const refreshRepositories = () => refreshRepositoryPicker(cloneSources.refresh, onRefresh);
   return (
     <div
-      className="flex min-h-0 min-w-0 flex-col"
+      className={repositoryPickerClassName(props.fillHeight)}
       data-testid="task-repository-picker"
       onKeyDown={movePickerFocus}
     >
@@ -243,6 +249,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         activeSource={activeSource}
         combinedSources={combinedSources}
         mobile={mobile}
+        fillHeight={Boolean(props.fillHeight)}
         rankedChoices={rankedChoices}
         localChoices={localChoices}
         cloneSourceStates={cloneSources.states}
@@ -373,11 +380,17 @@ function RepositoryPickerSearch({
   );
 }
 
+function repositoryPickerResultsClassName(mobile: boolean, fillHeight: boolean) {
+  if (!mobile) return "shrink min-h-[140px] max-h-[min(360px,calc(100vh-16rem))]";
+  return fillHeight ? "flex-1 max-h-[45dvh] py-0" : "shrink max-h-[45dvh]";
+}
+
 function RepositoryPickerResults({
   resultsRef,
   activeSource,
   combinedSources,
   mobile,
+  fillHeight,
   rankedChoices,
   localChoices,
   cloneSourceStates,
@@ -393,6 +406,7 @@ function RepositoryPickerResults({
   activeSource: RepositorySource;
   combinedSources: boolean;
   mobile: boolean;
+  fillHeight: boolean;
   rankedChoices: RepositoryPickerChoice[];
   localChoices: RepositoryPickerLocalChoice[];
   cloneSourceStates: Record<string, RepositoryCloneSourceState>;
@@ -407,10 +421,7 @@ function RepositoryPickerResults({
   return (
     <RepositoryPickerResultsViewport
       viewportRef={resultsRef}
-      className={cn(
-        "shrink",
-        mobile ? "max-h-[45dvh]" : "min-h-[140px] max-h-[min(360px,calc(100vh-16rem))]",
-      )}
+      className={repositoryPickerResultsClassName(mobile, fillHeight)}
       testId="task-repository-picker-results"
     >
       {combinedSources ? (

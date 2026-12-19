@@ -57,6 +57,12 @@ behavior through these components. Keep each host's source scope, selection
 count, URL acceptance, ranking and commit action. New Task Add retains its
 mixed local/provider list, All sources default and single phone sheet.
 
+On phones, make the Add sheet body a flex column so its tabs, search, results
+viewport and create action fit the sheet's actual height. Only the results
+viewport grows and scrolls; Folders and Sets retain their own scrolling.
+Keep local and remote choice rows at least 44px under coarse pointers, even
+when a wider layout crosses the desktop `sm` breakpoint.
+
 ## ASCII UI preview
 
 UI-01 Desktop, Settings > Repositories > Add repository > Remote repository.

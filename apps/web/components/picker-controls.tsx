@@ -59,7 +59,7 @@ export function RepositoryPickerResultsViewport({
     <div
       ref={viewportRef}
       data-testid={testId}
-      className={cn("min-h-0 overflow-y-auto p-1", className)}
+      className={cn("min-h-0 overflow-y-auto px-1 py-1", className)}
     >
       {children}
     </div>

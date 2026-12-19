@@ -137,6 +137,7 @@ function MobileRepositorySheet({
         )
       }
       contentTestId="mobile-repository-sheet-content"
+      bodyClassName={view === "add" ? "flex flex-col" : undefined}
       onEscapeKeyDown={(event) => {
         if (
           repositoryCreationOpen ||
@@ -162,7 +163,7 @@ function MobileRepositorySheet({
           }}
         />
       ) : (
-        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} />
+        open && <WorkspaceSourceMenuContent {...sourceProps} onClose={onClose} fillHeight />
       )}
     </MobilePickerSheet>
   );

@@ -152,6 +152,7 @@ height limit, safe-area padding, 44px touch targets and shared filtering.
     "apps/web/e2e/tests/task/mobile-create-task-remote-repo.spec.ts",
     "apps/web/e2e/helpers/task-repository-picker.ts",
     "apps/web/e2e/helpers/repository-picker-navigation.ts",
+    "apps/web/e2e/helpers/repository-picker-small-viewport.ts",
     ".changelog/pr-6017.json"
   ],
   "scenarios": [
@@ -221,12 +222,13 @@ height limit, safe-area padding, 44px touch targets and shared filtering.
       "ac": [
         "AC-TASKS-MIXED-REPOSITORIES-003.6"
       ],
-      "setup": "390x844, New Task, existing draft row and same 45 mock repositories",
-      "action": "Open Add, choose GitHub, swipe and tap the last match. Reopen the remote row, filter to 20, dismiss, check focus, reopen and replace via touch",
-      "expected": "Search remains visible, final row fully reachable, dismissal preserves rows, replacement changes only that row, no task submitted",
-      "check": "mobile-chrome browses and replaces a repository in a long list, UI-03",
+      "setup": "390x844, 700x390 and 375x667, New Task, existing draft row and same 45 mock repositories",
+      "action": "Open Add, choose GitHub, swipe and tap the last match. On 700x390 and 375x667 swipe and ArrowDown through all rows to the last match, measuring clipping ancestors, hit testing and stationary tabs/search/actions. Reopen the remote row, filter to 20, dismiss, check focus, reopen and replace via touch",
+      "expected": "Only results scroll with tabs, search and create action stationary and reachable; final row unclipped and hit-testable with touch rows at least 44px; dismissal preserves rows, replacement changes only that row, no task submitted",
+      "check": "mobile-chrome browses and replaces a repository in a long list, short-viewport containment and touch-target probes, UI-03",
       "surfaces": [
         "phone/task-add",
+        "phone/task-add-compact",
         "phone/task-replace"
       ]
     }
@@ -277,6 +279,7 @@ Under `apps/web/`:
 - `components/task-create-dialog-workspace-source-menu.tsx`
 - `e2e/tests/task/mobile-create-task-remote-repo.spec.ts`
 - `e2e/helpers/repository-picker-navigation.ts`
+- `e2e/helpers/repository-picker-small-viewport.ts`
 - `e2e/tests/task/create-task-remote-repo.spec.ts`
 
 ## Dependencies
@@ -554,6 +557,227 @@ The shared results viewport and arrow navigation were verified with the managed 
       ".kandev/proof/workspace-picker-scroll/logs/mobile-final.log": "3e637e70f46ed7cb042d4051c8723a9056a6889eef2390165a10c976a4f1444a",
       ".kandev/proof/workspace-picker-scroll/logs/checks.txt": "b74a13fe10a1d34181f5f07349b983cd8c174caf0be3d61471f00f9f0e2a792c"
     }
+  },
+  {
+    "id": "task-phone",
+    "attempt": 3,
+    "revision": "b6d5b28b80 plus new compact viewport tests before correction",
+    "digest": "Correction red run, input snapshot unavailable",
+    "observed": "mobile-chrome compact tests failed before correction: 700px touch rows measured 41.33px, 700x390 and 375x667 swipes scrolled the outer sheet, clipped the final row or hid tabs/search, and ArrowDown scrolled the sheet body.",
+    "verdict": "fail",
+    "evidence": [
+      ".kandev/proof/workspace-picker-scroll/logs/correction-task-phone-red.log"
+    ],
+    "sha256": {
+      ".kandev/proof/workspace-picker-scroll/logs/correction-task-phone-red.log": "fdf3d5e4b8d748ad37493c033407ae23e1b7b06306b1ae2e3798ec89beab5cf9"
+    },
+    "resolution": "Constrain the Add sheet flex chain through MobilePickerSheet, WorkspaceSourceMenu, RepositoryPicker and results viewport; keep 44px coarse-pointer choice rows; add compact viewport tests."
+  },
+  {
+    "id": "wheel",
+    "attempt": 3,
+    "revision": "b6d5b28b80 plus compact sheet and touch-target correction",
+    "digest": "b033ab5e0b0b97fd1be01d244e124b51580b7e28c15d1160b0a0c9e8b9c44200",
+    "observed": "Chromium settings picker scrolled to the final mock-user/zz-25 row by wheel only; document and settings scroll offsets and search position stayed fixed; registration persisted after reload and API readback with no task created.",
+    "verdict": "pass",
+    "evidence": [
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-open.png",
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-scrolled.png",
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-selected.png",
+      ".kandev/proof/workspace-picker-scroll/logs/desktop-final.log",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt"
+    ],
+    "proof_environment": "local host Chromium 1024x500 with mock GitHub provider",
+    "simulated_provider": true,
+    "sha256": {
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-open.png": "92f1596bc8090d6c5eabcca087accbe293dfd724db53dd49f85a07f131fa76be",
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-scrolled.png": "dbab479f0c121bd11973a3773db2f012c239d4f4ebcf718bcc89f1ce299ba9b5",
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-selected.png": "0933976bc8d066be2db1a0233f8ccaeabd9a764448f3cc59eef4f7903753ff90",
+      ".kandev/proof/workspace-picker-scroll/logs/desktop-final.log": "02dbf1ca5294770747c9ebc26149a896c8a2e9a533a7c67a7ab8da19739b1d51",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt": "176c616facd00e4080d0fbdd4158cbeccbde2c2cd1b833404c7d8d61097455f2"
+    },
+    "review": {
+      "desktop/open": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/desktop-open.png",
+        "simplicity": "One search field above one scrolling result list; no competing controls.",
+        "simplicity_verdict": "pass",
+        "visual": "Dialog and picker align at 1024x500; rows are evenly spaced and the search stays above the list.",
+        "visual_verdict": "pass"
+      },
+      "desktop/scrolled": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/desktop-scrolled.png",
+        "simplicity": "Wheel scrolling reaches the last repository without moving the page or search.",
+        "simplicity_verdict": "pass",
+        "visual": "The final row mock-user/zz-25 is fully visible inside the popover with consistent row spacing.",
+        "visual_verdict": "pass"
+      },
+      "desktop/selected": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/desktop-selected.png",
+        "simplicity": "Selection collapses to one repository chip, a branch pill, and the confirm action.",
+        "simplicity_verdict": "pass",
+        "visual": "The chip, branch pill, hint text, and footer fit the modal cleanly without clipping.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Re-ran desktop wheel registration after the compact phone layout correction; desktop behavior and persistence remain unchanged."
+  },
+  {
+    "id": "filtered",
+    "attempt": 3,
+    "revision": "b6d5b28b80 plus compact sheet and touch-target correction",
+    "digest": "b033ab5e0b0b97fd1be01d244e124b51580b7e28c15d1160b0a0c9e8b9c44200",
+    "observed": "Chromium filtered query with 20 matches traversed from search by ArrowDown; the final focused match mock-user/shared-20 stayed visible; Enter selected it, the dialog stayed open with confirm enabled, and no registration POST occurred.",
+    "verdict": "pass",
+    "evidence": [
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-filtered-focus.png",
+      ".kandev/proof/workspace-picker-scroll/logs/desktop-final.log",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt"
+    ],
+    "proof_environment": "local host Chromium 1024x500 with mock GitHub provider",
+    "simulated_provider": true,
+    "sha256": {
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-filtered-focus.png": "1d72c2c38acb3197bbd8e8f3c974e360b02ce52e1a2706ad419bb26a9b59a31a",
+      ".kandev/proof/workspace-picker-scroll/logs/desktop-final.log": "02dbf1ca5294770747c9ebc26149a896c8a2e9a533a7c67a7ab8da19739b1d51",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt": "176c616facd00e4080d0fbdd4158cbeccbde2c2cd1b833404c7d8d61097455f2"
+    },
+    "review": {
+      "desktop/filtered-focus": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/desktop-filtered-focus.png",
+        "simplicity": "Filtered results keep search and the focused row visible while Enter selects.",
+        "simplicity_verdict": "pass",
+        "visual": "The focus ring clearly marks mock-user/shared-20 at the list bottom while the dialog remains open.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Re-ran filtered keyboard selection after the compact phone layout correction; no desktop regression."
+  },
+  {
+    "id": "touch",
+    "attempt": 2,
+    "revision": "b6d5b28b80 plus compact sheet and touch-target correction",
+    "digest": "b033ab5e0b0b97fd1be01d244e124b51580b7e28c15d1160b0a0c9e8b9c44200",
+    "observed": "mobile-chrome touch test passed: the 45-row sheet scrolled by real touch events to mock-user/zz-25, the last row was fully visible and contained, tap returned to the dialog, and registration persisted after reload and API readback without horizontal overflow.",
+    "verdict": "pass",
+    "evidence": [
+      ".kandev/proof/workspace-picker-scroll/screens/phone-sheet.png",
+      ".kandev/proof/workspace-picker-scroll/screens/phone-selected.png",
+      ".kandev/proof/workspace-picker-scroll/logs/mobile-final.log",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt"
+    ],
+    "proof_environment": "local host mobile-chrome 390x844 with mock GitHub provider",
+    "simulated_provider": true,
+    "sha256": {
+      ".kandev/proof/workspace-picker-scroll/screens/phone-sheet.png": "b967961ed78929d5ca2eaa1a4cc1c6a06d8a23d099f1869be77104208e6b9b41",
+      ".kandev/proof/workspace-picker-scroll/screens/phone-selected.png": "db3666dc7cdfcb65ab2b7c97b49eacdc9dc5fba3fedb8db0d681128c64206c28",
+      ".kandev/proof/workspace-picker-scroll/logs/mobile-final.log": "fa1ccdec1647a55bfd6c23a052f5c912c0f65bdd9ffbe286372b2f1a3c8fcea9",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt": "176c616facd00e4080d0fbdd4158cbeccbde2c2cd1b833404c7d8d61097455f2"
+    },
+    "review": {
+      "phone/sheet": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/phone-sheet.png",
+        "simplicity": "One touch-scrolling list sits under a stationary search field in the bottom sheet.",
+        "simplicity_verdict": "pass",
+        "visual": "The sheet fits the 390x844 viewport with touch-sized rows, the last row fully visible, and no horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/selected": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/phone-selected.png",
+        "simplicity": "Tapping a row returns to the dialog with the chosen repository and branch ready to confirm.",
+        "simplicity_verdict": "pass",
+        "visual": "The selected chip and branch fit the phone dialog; confirm and cancel actions keep 44px targets.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Re-ran phone registration after the compact sheet and touch-target correction; portrait behavior and persistence remain unchanged."
+  },
+  {
+    "id": "task-desktop",
+    "attempt": 3,
+    "revision": "b6d5b28b80 plus compact sheet and touch-target correction",
+    "digest": "b033ab5e0b0b97fd1be01d244e124b51580b7e28c15d1160b0a0c9e8b9c44200",
+    "observed": "Chromium New Task Add menu scrolled by wheel to the final GitHub match with tabs and search fixed; the remote row was built, filtered to 20 matches, Escape preserved the draft and returned focus to the opener; reopening reached the final filtered match by arrows and Enter replaced only that row without creating a task.",
+    "verdict": "pass",
+    "evidence": [
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-task-add.png",
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-task-replace.png",
+      ".kandev/proof/workspace-picker-scroll/logs/desktop-final.log",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt"
+    ],
+    "proof_environment": "local host Chromium 1024x500 with mock GitHub provider",
+    "simulated_provider": true,
+    "sha256": {
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-task-add.png": "0721e30323c81500b566b381810d870f346344985b1e2596ccc1b229411e1cc7",
+      ".kandev/proof/workspace-picker-scroll/screens/desktop-task-replace.png": "fb988a402d77a03f405e4007240f44008f9b3f8278370a9a0936a5b36a6debfc",
+      ".kandev/proof/workspace-picker-scroll/logs/desktop-final.log": "02dbf1ca5294770747c9ebc26149a896c8a2e9a533a7c67a7ab8da19739b1d51",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt": "176c616facd00e4080d0fbdd4158cbeccbde2c2cd1b833404c7d8d61097455f2"
+    },
+    "review": {
+      "desktop/task-add": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/desktop-task-add.png",
+        "simplicity": "Workspace tabs and search stay fixed while the GitHub results scroll independently.",
+        "simplicity_verdict": "pass",
+        "visual": "The Add popover fits 1024x500; the last row mock-user/zz-25, tabs, and Create new repository are visible without overlap.",
+        "visual_verdict": "pass"
+      },
+      "desktop/task-replace": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/desktop-task-replace.png",
+        "simplicity": "The filtered remote-row picker supports arrow focus and Enter replacement without submitting the task.",
+        "simplicity_verdict": "pass",
+        "visual": "The focused mock-user/shared-20 row is fully visible with a clear ring; the existing local row and footer remain intact.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Re-ran desktop New Task Add and replacement after the compact phone layout correction; no desktop regression."
+  },
+  {
+    "id": "task-phone",
+    "attempt": 4,
+    "revision": "b6d5b28b80 plus compact sheet and touch-target correction",
+    "digest": "b033ab5e0b0b97fd1be01d244e124b51580b7e28c15d1160b0a0c9e8b9c44200",
+    "observed": "mobile-chrome final rerun passed 390x844 selection/replacement and compact checks: at 700x390 and 375x667 only results scroll, tabs/search/create action stay stationary and reachable, the last row is unclipped and hit-testable by touch and ArrowDown, and 700px local/remote rows measure at least 44px.",
+    "verdict": "pass",
+    "evidence": [
+      ".kandev/proof/workspace-picker-scroll/screens/phone-task-add.png",
+      ".kandev/proof/workspace-picker-scroll/screens/phone-task-add-compact.png",
+      ".kandev/proof/workspace-picker-scroll/screens/phone-task-replace.png",
+      ".kandev/proof/workspace-picker-scroll/logs/mobile-final.log",
+      ".kandev/proof/workspace-picker-scroll/logs/mobile-adjacent-final.log",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt"
+    ],
+    "proof_environment": "local host mobile-chrome 390x844 with mock GitHub provider",
+    "simulated_provider": true,
+    "sha256": {
+      ".kandev/proof/workspace-picker-scroll/screens/phone-task-add.png": "34dc1854995f2255dd232db577187f29335cf437ab9d09e8cadf2febb0e69a01",
+      ".kandev/proof/workspace-picker-scroll/screens/phone-task-add-compact.png": "a0e2778bd22f76cb67b998d52fbf2736e964aa5fee780c415579037539e45b17",
+      ".kandev/proof/workspace-picker-scroll/screens/phone-task-replace.png": "adfce6e66e60d5665ceb49ebedbac72e91802dd0eded2caebcd98fca7a7564b1",
+      ".kandev/proof/workspace-picker-scroll/logs/mobile-final.log": "fa1ccdec1647a55bfd6c23a052f5c912c0f65bdd9ffbe286372b2f1a3c8fcea9",
+      ".kandev/proof/workspace-picker-scroll/logs/mobile-adjacent-final.log": "63401913fb2cda1a9562e9799530bb6a5ac4bd24627dfa59e6d0c9c7a410afcb",
+      ".kandev/proof/workspace-picker-scroll/logs/checks.txt": "176c616facd00e4080d0fbdd4158cbeccbde2c2cd1b833404c7d8d61097455f2"
+    },
+    "review": {
+      "phone/task-add": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/phone-task-add.png",
+        "simplicity": "The single Add sheet keeps tabs, GitHub filter, and search stationary over one touch-scrolling list.",
+        "simplicity_verdict": "pass",
+        "visual": "The 390x844 sheet exposes mock-user/zz-25 fully above Create new repository with no horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/task-add-compact": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/phone-task-add-compact.png",
+        "simplicity": "Tabs, GitHub filter, search, results, and Create new repository fit the short sheet; only results scroll.",
+        "simplicity_verdict": "pass",
+        "visual": "At 700x390 the final row mock-user/zz-25 is fully visible and hit-testable while tabs, search, and actions remain stationary.",
+        "visual_verdict": "pass"
+      },
+      "phone/task-replace": {
+        "capture": ".kandev/proof/workspace-picker-scroll/screens/phone-task-replace.png",
+        "simplicity": "The nested remote-row sheet filters to 20 matches and replaces by touch while preserving the draft.",
+        "simplicity_verdict": "pass",
+        "visual": "The sheet stays within the viewport; the shared search value and final match mock-user/shared-20 are unobstructed with touch-sized rows.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Verified 390x844, 700x390 and 375x667 touch paths plus 700x390 keyboard navigation: only results scroll, controls stay reachable, final rows are unclipped and hit-testable, and 700px local/remote rows measure at least 44px."
   }
 ]
 ```
