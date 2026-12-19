@@ -91,30 +91,6 @@ function formatDriver(driver: string): string {
   return driver;
 }
 
-function sampleTime(database: DatabaseStats): number {
-  const parsed = Date.parse(
-    database.sampled_at ??
-      database.metadata_measured_at ??
-      database.logical_stats_measured_at ??
-      "",
-  );
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function selectDatabaseSample(
-  stats: DatabaseStatsQueryResult,
-  status: DatabaseCleanupStatus | null,
-): DatabaseStats | null {
-  const fromStatus = status?.storage.database ?? null;
-  const fromStats = stats.database;
-  if (!fromStats) return fromStatus;
-  if (!fromStatus) return fromStats;
-  const statusTime = sampleTime(fromStatus);
-  const statsTime = sampleTime(fromStats);
-  if (statusTime !== statsTime) return statusTime > statsTime ? fromStatus : fromStats;
-  return (fromStatus.generation ?? 0) > (fromStats.generation ?? 0) ? fromStatus : fromStats;
-}
-
 function formatLogicalTotal(value: number | null | undefined, unavailable: string): string {
   return typeof value === "number" && Number.isFinite(value) ? formatBytes(value) : unavailable;
 }
@@ -412,7 +388,7 @@ function DatabaseDetailsBody({
   onRefreshStorage,
 }: DatabaseDetailsBodyProps) {
   const { t } = useTranslation();
-  const database = selectDatabaseSample(stats, status);
+  const database = stats.database ?? status?.storage.database ?? null;
   const logicalOnly = status?.storage.logical_only ?? true;
   const physicalAvailable = status?.storage.physical_breakdown_available ?? false;
   const storageKind =
