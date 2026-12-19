@@ -6350,6 +6350,9 @@ func (s *Service) prepareQueueDrainDispatchIdentity(
 	if s.queueDrainBlockedByDynamicRoute(ctx, sessionID) {
 		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
 	}
+	if s.queueDrainBlockedByStrandedSession(ctx, sessionID) {
+		return "", messagequeue.QueueSessionIdentity{}, queueDrainSkipped, false
+	}
 	if s.queueDrainBlockedByFixedProfile(ctx, sessionID) {
 		return "", messagequeue.QueueSessionIdentity{}, queueDrainPaused, false
 	}
