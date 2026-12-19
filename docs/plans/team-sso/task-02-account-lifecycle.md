@@ -1262,6 +1262,77 @@ The draft Actions workflow is configured to run both historical pins against the
     "verdict": "blocked",
     "resolution": "Retain all prior attempts; require exact matrix, populated command probe and negative controls before re-review.",
     "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9"
+  },
+  {
+    "id": "ownership",
+    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
+    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
+    "observed": "Reused unchanged browser-generation, stale-Finish, HTTP ordering and cookie ownership evidence. Its selected auth/httpapi/httpmw source and test inputs are unchanged.",
+    "commands": [
+      "Reuse saved exact ownership selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only the unchanged ownership test evidence after the validation-workflow fingerprint changed.",
+    "attempt": 6
+  },
+  {
+    "id": "legacy",
+    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
+    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
+    "observed": "Reused unchanged typed plugin contract, legacy-default, fixture protocol, real adapter, boot discovery and v1 bridge evidence.",
+    "commands": [
+      "Reuse saved plugin, adapter, boot and v1 bridge selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged plugin and legacy-path test evidence after the validation-workflow fingerprint changed.",
+    "attempt": 6
+  },
+  {
+    "id": "operator",
+    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60-dirty",
+    "digest": "f150d90042ec4eb0d88aea96fa159d56f2a36665480a3393b40206bd8e93be3b",
+    "observed": "Reused unchanged local-authority controls for demote/link/mapped-admin sign-in, PAT and legacy-session denials, protected settings and concurrent recovery-authority preservation.",
+    "commands": [
+      "Reuse saved authority, management and plugin-boundary selectors; no test rerun."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/team-sso02-delivery-20261218/results-sha256-ledger.json": "a4a6d90a2ae3e5ee399af109ca00f48acab435abaf509ff6b32b8e3013081d4f"
+    },
+    "verdict": "pass",
+    "resolution": "Carry forward only unchanged local-authority test evidence after the validation-workflow fingerprint changed.",
+    "attempt": 6
+  },
+  {
+    "id": "upgrade-02",
+    "revision": "a4743175ed24d6a0a315766e2fbe1d14866bef60",
+    "digest": "275283c01cee607d1a428db6a9e756b3f1154c88cfbed30e3f6355adfd7da9f9",
+    "observed": "GitHub rejected the job-level runner.temp expression with HTTP 422 before creating any jobs. Runs on a0b772fc and a4743175 created zero jobs; no upgrade cell ran. The scoped changed-Go linter passed with zero issues.",
+    "commands": [
+      "Inspect Actions runs https://github.com/kdlbs/kandev/actions/runs/50436100628 and https://github.com/kdlbs/kandev/actions/runs/50436430400; `gh workflow run .github/workflows/sso-account-lifecycle-validation.yml --repo kdlbs/kandev --ref feature/sso-account-lifecycl-hem` returned HTTP 422.",
+      "mapfile -t gofiles < <( { git ls-files -m -- '*.go'; git ls-files --others --exclude-standard -- '*.go'; } | sort -u ); GOMAXPROCS=1 GOFLAGS='-trimpath -p=1' GOMEMLIMIT=3GiB bash scripts/lint-go-changed \"${gofiles[@]}\" (0 issues)"
+    ],
+    "evidence": [
+      "https://github.com/kdlbs/kandev/actions/runs/50436100628",
+      "https://github.com/kdlbs/kandev/actions/runs/50436430400"
+    ],
+    "verdict": "blocked",
+    "resolution": "Retain both failed zero-job workflow attempts. After moving RUNNER_TEMP initialization into the setup step, require the corrected current-head ten-cell matrix, exact selectors and PG16/18 fences.",
+    "attempt": 6
   }
 ]
 ```

@@ -63,7 +63,6 @@ jobs:
       GOFLAGS: -trimpath
       GOMAXPROCS: "1"
       KANDEV_TEST_POSTGRES_DSN: postgres://postgres:local-ci-only@127.0.0.1:5432/kandev?sslmode=disable
-      SSO_EVIDENCE_DIR: ${{ runner.temp }}/sso-account-lifecycle-evidence
 
     steps:
       - name: Check out the exact candidate commit
@@ -85,6 +84,8 @@ jobs:
           PRIOR_REVISION: ${{ matrix.prior_revision }}
         run: |
           set -euo pipefail
+          SSO_EVIDENCE_DIR="$RUNNER_TEMP/sso-account-lifecycle-evidence"
+          echo "SSO_EVIDENCE_DIR=$SSO_EVIDENCE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$SSO_EVIDENCE_DIR"
           git cat-file -e "${PRIOR_REVISION}^{commit}"
           PRIOR_SOURCE="$RUNNER_TEMP/sso-prior-${ORDER}"
