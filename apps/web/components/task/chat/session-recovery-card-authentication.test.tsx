@@ -174,7 +174,7 @@ function renderFocusRecoveryHarness() {
   );
 }
 
-describe("authentication recovery eligibility", () => {
+describe("authentication recovery focus", () => {
   it("returns focus to the composer when an in-progress retry removes its focused control", async () => {
     renderFocusRecoveryHarness();
 
@@ -194,7 +194,9 @@ describe("authentication recovery eligibility", () => {
     await waitFor(() => expect(screen.queryByTestId(RECOVERY_CARD_TEST_ID)).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId(COMPOSER_TEST_ID)));
   });
+});
 
+describe("authentication recovery eligibility", () => {
   it("uses durable authentication evidence without transcript metadata or a live execution", () => {
     renderCard({
       ...authenticationModel(),

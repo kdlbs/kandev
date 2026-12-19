@@ -1,3 +1,4 @@
+import { getSessionReadScope } from "@/lib/state/session-read-coordinator";
 import { act, cleanup } from "@testing-library/react";
 import type { StoreApi } from "zustand";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -351,6 +352,37 @@ describe("slow Changes panel Git reads", () => {
 });
 
 describe("slow Changes panel Git read recovery", () => {
+  it("refreshes both comparison reads once immediately under pressure", async () => {
+    const { result } = renderSessionRead(
+      () => useGitReads(),
+      undefined,
+      (store) => setMemoryPressureSnapshot(store, ["session"]),
+    );
+    await act(async () => respondWithData());
+    act(() => getSessionReadScope(result.current.store).refreshComparison("environment"));
+    expect(GitReadSocket.instance.sent.slice(2).map((request) => request.action)).toEqual([
+      COMMITS_ACTION,
+      DIFF_ACTION,
+    ]);
+    await act(async () => respondWithData());
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(GitReadSocket.instance.sent).toHaveLength(4);
+  });
+
+  it("releases delayed reads when a sample expires without another notification", async () => {
+    const { result } = renderSessionRead(
+      () => useSessionCommits("session"),
+      undefined,
+      (store) => setMemoryPressureSnapshot(store, ["session"]),
+    );
+    await act(async () => GitReadSocket.instance.respond(COMMITS_ACTION, { commits: [] }));
+    act(() => result.current.store.getState().bumpSessionCommitsRefetch("session"));
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(GitReadSocket.instance.sent).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(GitReadSocket.instance.sent).toHaveLength(2);
+  });
+
   it("ignores stale pressure samples and cancels delayed work across disconnect", async () => {
     const { result } = renderSessionRead(
       () => useSessionCommits("session"),

@@ -11,10 +11,7 @@ import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useTranslation } from "react-i18next";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
-import {
-  isCompactConnectedSummary,
-  normalizeRecoverySummary,
-} from "@/lib/session-recovery-summary";
+import { isCompactConnectedSummary, summaryForSession } from "@/lib/session-recovery-summary";
 import {
   recoveryConnectionText,
   recoveryHistoryText,
@@ -25,8 +22,7 @@ import {
 } from "@/lib/recovery-display";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { useSessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
-import { useAppStore } from "@/components/state-provider";
-import { getSessionMemoryPressureNotice } from "@/hooks/domains/session/session-git-pressure";
+import { useSessionMemoryPressureNotice } from "@/hooks/domains/session/session-git-pressure";
 import { RecoveryDetailsControl } from "@/components/recovery-details-control";
 import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
 import {
@@ -43,15 +39,6 @@ import { cn } from "@/lib/utils";
 import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
 import { summarizeRecoveryView as summarizeRemoteRecoveryView } from "./remote-continuity-view";
 import { useTaskCloudAvailability } from "@/components/task/task-cloud-availability";
-
-function summaryForSession(session: TaskSession): RecoverySummary | null {
-  const raw = session.recovery_summary;
-  if (!raw) return null;
-  const normalized = normalizeRecoverySummary(raw);
-  if (!normalized) return null;
-  if (normalized.session_id !== session.id || normalized.task_id !== session.task_id) return null;
-  return normalized;
-}
 
 function isRemoteSession(session: TaskSession): boolean {
   return isRemoteExecutionRuntime(session.execution_runtime);
@@ -135,7 +122,7 @@ function RecoveryDetailRows({
   pressure,
 }: {
   summary: RecoverySummary | null;
-  pressure: ReturnType<typeof getSessionMemoryPressureNotice>;
+  pressure: ReturnType<typeof useSessionMemoryPressureNotice>;
 }) {
   const { t } = useTranslation();
   const rows: Array<{ key: string; label: string; value: string }> = [
@@ -392,7 +379,7 @@ function RecoveryControls({
   taskId: string;
   sessionId: string;
   ownerKey: string;
-  pressure: ReturnType<typeof getSessionMemoryPressureNotice>;
+  pressure: ReturnType<typeof useSessionMemoryPressureNotice>;
   showResume: boolean;
   showStartFresh: boolean;
   busy: boolean;
@@ -536,9 +523,7 @@ function RemoteContinuitySummaryContent({
     sessionId: session.id,
     recoveryStateKey,
   });
-  const metrics = useAppStore((state) => state.system.metrics);
-  const connected = useAppStore((state) => state.connection.status === "connected");
-  const pressure = getSessionMemoryPressureNotice(metrics, session.id, connected, Date.now());
+  const pressure = useSessionMemoryPressureNotice(session.id);
   const view = summarizeRecoveryView(session, summary, t, taskCloudAvailable);
   const onRecovery = (action: "resume" | "fresh_start") =>
     dispatchCurrentRecoveryAction(recoveryActions, action, view);

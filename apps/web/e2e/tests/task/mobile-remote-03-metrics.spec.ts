@@ -454,12 +454,9 @@ test.describe("Mobile remote task metrics", () => {
       path: testInfo.outputPath("remote-03-phone-task-sheet-legacy-machine.png"),
     });
 
-    const unsubscribeCountBeforeLocalTask = socket.countAction("system.metrics.unsubscribe");
     await testPage.goto(`/t/${local.taskId}`);
     await selectMetricsSession(testPage, local, "standalone", "phone-metrics-execution-local");
-    await expect
-      .poll(() => socket.countAction("system.metrics.unsubscribe"))
-      .toBe(unsubscribeCountBeforeLocalTask + 1);
+    const subscriptionsBeforeLocalStatus = socket.countAction("system.metrics.subscribe");
     await testPage.getByTestId("app-nav-trigger").tap();
     await testPage.getByTestId("mobile-home-status-button").tap();
     socket.mark("local task selected and phone Status drawer reopened");
@@ -468,11 +465,21 @@ test.describe("Mobile remote task metrics", () => {
     await expect(localStatus.getByLabel("Host metrics")).toBeVisible();
     await expect(localStatus.getByLabel("CPU 42%")).toBeVisible();
     await expect(localStatus.getByTestId("remote-metrics-source")).toHaveCount(0);
+    await expect
+      .poll(() => socket.countAction("system.metrics.subscribe"))
+      .toBe(subscriptionsBeforeLocalStatus + 1);
     socket.mark("host values return on the local phone task");
     await testPage.screenshot({
       animations: "disabled",
       path: testInfo.outputPath("remote-03-phone-local-host.png"),
     });
+
+    const unsubscribesBeforeClose = socket.countAction("system.metrics.unsubscribe");
+    await drawerOverlay.tap();
+    await expect(statusDrawer).toBeHidden();
+    await expect
+      .poll(() => socket.countAction("system.metrics.unsubscribe"))
+      .toBe(unsubscribesBeforeClose + 1);
 
     const displayOff = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: { show_in_topbar: false, simplified: false },

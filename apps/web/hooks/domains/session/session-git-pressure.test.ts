@@ -44,6 +44,15 @@ describe("per-session memory pressure notice", () => {
     });
   });
 
+  it("ignores an earlier execution in the same session", () => {
+    expect(
+      getSessionMemoryPressureNotice(snapshot(), SESSION_ID, true, NOW, "replacement"),
+    ).toBeNull();
+    expect(
+      getSessionMemoryPressureNotice(snapshot(), SESSION_ID, true, NOW, "sprite-1")?.state,
+    ).toBe("active");
+  });
+
   it("keeps sustained old readings visible as stale", () => {
     const old = new Date(NOW - 11 * 60_000).toISOString();
     expect(

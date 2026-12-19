@@ -1,4 +1,6 @@
+import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
 import type {
+  TaskSession,
   OfflineCancellationSupport,
   OutputRecovery,
   RecoveryConnection,
@@ -246,4 +248,20 @@ export function mergeRecoverySummary(
   if (!existing) return next;
   if (!shouldAcceptRecoverySummary(existing, next)) return existing;
   return next;
+}
+
+export function summaryForSession(session: TaskSession): RecoverySummary | null {
+  const raw = session.recovery_summary;
+  if (!raw) return null;
+  const normalized = normalizeRecoverySummary(raw);
+  if (!normalized) return null;
+  if (normalized.session_id !== session.id || normalized.task_id !== session.task_id) return null;
+  return normalized;
+}
+
+export function hasRemoteRecovery(session: TaskSession | undefined) {
+  if (!session) return false;
+  return session.execution_runtime
+    ? isRemoteExecutionRuntime(session.execution_runtime)
+    : summaryForSession(session) !== null;
 }

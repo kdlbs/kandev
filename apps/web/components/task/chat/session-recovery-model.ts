@@ -32,7 +32,7 @@ import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { storageFailureCopy, storageRecoveryDetailFields } from "./session-storage-recovery";
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 import { createRecoveryChoice } from "./session-recovery-choice";
-import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
+import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
 import { recoveryChoiceKinds } from "./session-recovery-choice-kinds";
 
 type RecoveryCopy = { title: string; summary: string; showSummary: boolean };
@@ -169,8 +169,7 @@ export function useRecoveryChoices({
   ).required;
   const nativeIdentity = useCurrentNativeIdentity(model.sessionId);
   const remoteSession = useOptionalAppStore(
-    (state) =>
-      isRemoteExecutionRuntime(state.taskSessions.items[model.sessionId]?.execution_runtime),
+    (state) => hasRemoteRecovery(state.taskSessions.items[model.sessionId]),
     false,
   );
   const supplied = model.metadata?.actions

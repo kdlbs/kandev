@@ -1,5 +1,7 @@
+import { sessionId, taskId, type TaskSession } from "./types/http";
 import { describe, expect, it } from "vitest";
 import {
+  hasRemoteRecovery,
   mergeRecoverySummary,
   normalizeRecoveryEstimate,
   normalizeRecoverySummary,
@@ -25,6 +27,20 @@ const current = {
 } as const;
 
 describe("recovery snapshots", () => {
+  it("uses only a matching remote projection when the execution row is missing", () => {
+    const session: TaskSession = {
+      id: sessionId("session"),
+      task_id: taskId("task"),
+      state: "WAITING_FOR_INPUT",
+      started_at: "",
+      updated_at: "",
+      recovery_summary: normalizeRecoverySummary(current),
+    };
+    expect(hasRemoteRecovery(session)).toBe(true);
+    expect(hasRemoteRecovery({ ...session, task_id: taskId("other") })).toBe(false);
+    expect(hasRemoteRecovery({ ...session, id: sessionId("other") })).toBe(false);
+    expect(hasRemoteRecovery({ ...session, execution_runtime: "standalone" })).toBe(false);
+  });
   it("rejects malformed identities and unknown states without discarding the last valid summary", () => {
     for (const patch of [
       { task_id: " " },

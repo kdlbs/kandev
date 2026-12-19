@@ -50,7 +50,9 @@ export function useSessionCommits(sessionId: string | null) {
                 .setSessionCommits(
                   sessionId,
                   response.commits,
-                  refetchTrigger ? { allowEmpty: true } : undefined,
+                  store.getState().sessionCommits.refetchTrigger[envKey]
+                    ? { allowEmpty: true }
+                    : undefined,
                 );
             }
             return { data: response?.commits };

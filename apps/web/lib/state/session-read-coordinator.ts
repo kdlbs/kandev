@@ -147,6 +147,11 @@ export class SessionRead<T> {
     this.schedule(delay, force, applyBackgroundDelay);
   };
 
+  refreshRevision(revision: number) {
+    this.observedRevision = revision;
+    this.invalidate(0, true, false);
+  }
+
   refetch = async () => {
     this.invalidate(0, true, false);
     await this.flight?.promise;
@@ -358,6 +363,17 @@ export class SessionReadScope {
       for (const [key, read] of reads) {
         if (read.options.sessionId === sessionId) reads.delete(key);
       }
+    }
+  }
+
+  refreshComparison(environmentId: string) {
+    this.store.getState().bumpEnvironmentCommitsRefetch(environmentId);
+    const revision = this.store.getState().sessionCommits.refetchTrigger[environmentId] ?? 0;
+    for (const read of this.reads.get("commits")?.values() ?? []) {
+      if (read.options.environmentId === environmentId) read.refreshRevision(revision);
+    }
+    for (const read of this.reads.get("diff")?.values() ?? []) {
+      if (read.options.environmentId === environmentId) read.invalidate(0, true, false);
     }
   }
 

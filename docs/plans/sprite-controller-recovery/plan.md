@@ -92,7 +92,7 @@ Run the managed Chromium and mobile-chrome durable-stream-recovery suites for th
 - [x] [Task 03: Select E2E fixtures](task-03-fixtures.md)
 - [ ] [Task 04: Constrain Go builds](task-04-builds.md)
 - [ ] [Task 05: Reconcile interrupted turns](task-05-reconcile.md)
-- [x] [Task 06: Detect resource pressure](task-06-pressure.md)
+- [ ] [Task 06: Detect resource pressure](task-06-pressure.md)
 - [ ] [Task 07: Simplify desktop and phone recovery](task-07-recovery-ui.md)
 
 Tasks 03 and 06 can run independently. Complete the remaining work in order 02 → 01 → 04 → 05 → 07. Provider rollout requires live compatibility evidence.

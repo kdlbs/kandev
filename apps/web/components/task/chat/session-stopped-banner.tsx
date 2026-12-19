@@ -18,7 +18,7 @@ import {
 import { ManagedCloneRelocationConfirmation } from "./managed-clone-relocation-confirmation";
 import { addHistoryContinuationChoice } from "./messages/action-message-recovery";
 import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
-import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
+import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
 
 export type SessionStoppedBannerMode = "recoverable" | "completed";
 export type SessionStoppedBannerProps = {
@@ -177,9 +177,7 @@ function useStoppedRecoveryChoices(
 ): RecoveryChoice[] {
   const { t } = useTranslation();
   const remoteSession = useAppStore((state) =>
-    isRemoteExecutionRuntime(
-      props.sessionId ? state.taskSessions.items[props.sessionId]?.execution_runtime : null,
-    ),
+    hasRemoteRecovery(props.sessionId ? state.taskSessions.items[props.sessionId] : undefined),
   );
   if (props.uncertainDelivery && props.mode !== "completed") {
     return uncertainDeliveryRecoveryChoices(props, profileExists, t);

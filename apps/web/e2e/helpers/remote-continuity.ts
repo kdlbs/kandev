@@ -55,7 +55,7 @@ function seedRemoteContinuityTaskState(options: {
       .run(executorId, profileId, sessionId);
     const now = new Date().toISOString();
     const streamId = `stream-${label}-${sessionId}`;
-    const executionId = `execution-${label}-${sessionId}`;
+    const executionId = `execution-${sessionId}`;
     const metadata: Record<string, string> = {
       delivery_retention: journaled ? "journaled" : "limited",
       offline_budget_minutes: "15",
@@ -526,6 +526,8 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
   });
   await expect(summaryRow).toHaveCount(0);
   releaseResumeWithError();
+  // A later summary on the same socket fences the preceding rejection.
+  await pushSummaryA({ last_confirmed_sync_at: new Date().toISOString() });
   await expect(summaryRow).toHaveCount(0);
   await expect(page.getByTestId("remote-continuity-recovery-error")).toHaveCount(0);
   await expect(page.getByTestId("submit-message-button")).toBeEnabled();
@@ -534,10 +536,6 @@ async function verifyTaskRecoveryStates(runtime: TaskRecoveryRuntime) {
     caption:
       "A healthy connection retires the late Resume failure and keeps the draft ready to send.",
   });
-  await pushSummaryA({ last_confirmed_sync_at: new Date().toISOString() });
-  await expect(summaryRow).toHaveCount(0);
-  await expect(page.getByTestId("remote-continuity-recovery-error")).toHaveCount(0);
-
   await pushSummaryA({
     connection: "stopped",
     history_integrity: "incomplete",
@@ -1893,6 +1891,23 @@ async function installRemoteContinuityTransport(page: Page) {
       const version = ++state.metricsOverrideVersion;
       state.activeMetricsOverride = { version, snapshot: payload };
       await expect.poll(() => state.deliveredMetricsOverrideVersion >= version).toBe(true);
+      await page.waitForFunction((expected) => {
+        const store = (
+          window as Window & {
+            __KANDEV_E2E_STORE__?: {
+              getState: () => { system: { metrics?: SystemMetricsSnapshot } };
+            };
+          }
+        ).__KANDEV_E2E_STORE__;
+        return store
+          ?.getState()
+          .system.metrics?.sources.some(
+            (source) =>
+              source.id === expected.id &&
+              source.memory_pressure?.observed_at === expected.memory_pressure?.observed_at &&
+              source.memory_pressure?.sustained === expected.memory_pressure?.sustained,
+          );
+      }, payload.sources[0]!);
     },
     waitForMetricsSubscription: async () => {
       await expect.poll(() => state.metricsSubscriptionSeen).toBe(true);
@@ -1941,6 +1956,23 @@ async function verifyRemoteContinuityTaskBrowser(options: {
       revision: revisionA,
       ...overrides,
     });
+    if (overrides.last_confirmed_sync_at) {
+      await page.waitForFunction(
+        ({ id, revision }) => {
+          const store = (
+            window as Window & {
+              __KANDEV_E2E_STORE__?: {
+                getState: () => {
+                  taskSessions: { items: Record<string, { recovery_summary?: RecoverySummary }> };
+                };
+              };
+            }
+          ).__KANDEV_E2E_STORE__;
+          return store?.getState().taskSessions.items[id]?.recovery_summary?.revision === revision;
+        },
+        { id: initialA.session_id, revision: revisionA },
+      );
+    }
   };
 
   await verifyTaskRecoveryStates({
