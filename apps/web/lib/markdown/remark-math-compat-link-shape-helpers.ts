@@ -74,9 +74,15 @@ export function hasValidBracesAndCommas(value: string): boolean {
   return braceDepth === 0;
 }
 
+const mathLabelOperand = String.raw`(?:\\[A-Za-z]+|\p{L}(?:[_^](?:\{[^{}]*\}|[A-Za-z0-9]))?)`;
+const mathLabelExpressionPattern = new RegExp(
+  String.raw`^(?:${mathLabelOperand}(?:\s*[+\-*/=]\s*${mathLabelOperand})+|${mathLabelOperand}[_^](?:\{[^{}]*\}|[A-Za-z0-9])|(?:\\[A-Za-z]+\s*)+)$`,
+  "u",
+);
+
 export function isMathResourceLabel(label: string): boolean {
   const trimmed = label.trim();
   if (trimmed.length === 0) return false;
-  if (/^\p{L}$/u.test(trimmed)) return true;
-  return /[\\\s=+\-*/^_{}]/u.test(trimmed);
+  if (/^\p{Ll}{1,2}$/u.test(trimmed)) return true;
+  return mathLabelExpressionPattern.test(trimmed);
 }

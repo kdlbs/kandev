@@ -5,6 +5,7 @@ import { MemoizedMarkdown } from "./memoized-markdown";
 const texAnnotationSelector = 'annotation[encoding="application/x-tex"]';
 const unversionedReportHref = "qa/7,report%5D$";
 const qtrHref = "qa1/12,qtr%5D$";
+const variableProductAnnotation = "2 [ab](ab/2,xyr]";
 
 afterEach(cleanup);
 describe("currency non-consecutive products and abbreviated report filenames", () => {
@@ -267,6 +268,53 @@ describe("currency connector variants and internal-run filenames", () => {
     ] as const) {
       expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+  });
+});
+
+describe("ordinary report labels and native formula prose boundaries", () => {
+  it("keeps formatted report labels as links and native prose formulas as math", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200, or $300 [pricing guide](qa/7,report]$).",
+          "Compare ($100 and $200, or $300 [A](qa1/12,report]$).",
+          "Compare ($100 and $200, or $300 [**pricing**](qa/7,report]$).",
+          "Compare ($100 and $200, or $300 [pricing-guide](qa/7,report]$).",
+          "Cost: ($100 and $200, and $2 [ab](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $2 [x+y](ab/2,xyr]$).",
+          "Estimate (continued\n$2 [ab](ab/2,xyr]$).",
+          "Estimate (\t$2 [ab](ab/2,xyr]$).",
+          "Estimate ( $2 [ab](ab/2,xyr]$).",
+          "Estimate follows.\n$2 [ab](ab/2,xyr]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(11);
+    for (const [index, href] of [
+      [0, unversionedReportHref],
+      [1, "qa1/12,report%5D$"],
+      [2, unversionedReportHref],
+      [3, unversionedReportHref],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, annotation] of [
+      [4, variableProductAnnotation],
+      [5, "2 [f](ab/2,xyr]"],
+      [6, "2 [x+y](ab/2,xyr]"],
+      [7, variableProductAnnotation],
+      [8, variableProductAnnotation],
+      [9, variableProductAnnotation],
+      [10, variableProductAnnotation],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
     }
   });
 });

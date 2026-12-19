@@ -1240,3 +1240,39 @@ browser emulation (2) pass with fresh captures inspected. No acceptance
 criterion is replaced. Review approval for identity
 `ee8f8e67c9319efb706aa7aa60ddb64ac0102ac18af106c30e2af47e70201b40` is stale;
 the corrected candidate requires renewed approval.
+
+## Thirty-second PR delivery review correction
+
+The independent review of PR #6010 head
+`f4b23485c4aa42505ca4491affe0524090c9d72f` found that the fresh-line guard
+entered for any negative preceding micromark code, including tabs and prose
+without prices, and that the label predicate treated ordinary link-label
+spaces, emphasis, hyphens, and single letters as math evidence while treating
+the variable product `ab` as a report label.
+
+Fresh-line recovery now requires a real line ending (LF, CRLF, or CR) whose
+previous line contains a rejected currency candidate. Tabs, spaces, and
+prose without prices remain on the native math path, while genuine currency
+soft-break report links stay anchors. Rejection state is isolated in
+`remark-math-compat-rejected-closers.ts` so the tokenizer stays within lint
+depth and size budgets. The parsed label rule now treats lowercase
+single-letter and two-letter variables (`[f]`, `[α]`, `[ab]`) and
+TeX/operator expressions (`[f + g]`, `[x=y]`, `[x_{1}]`) as math labels, while
+ordinary link labels containing words, spaces, Markdown emphasis, hyphens,
+numerals, or uppercase single letters (`[pricing guide]`, `[**pricing**]`,
+`[pricing-guide]`, `[A]`, `[1]`) permit report ownership. The deprecated
+attempt-48 ADR remains withdrawn and all established renders are preserved.
+
+The focused parser and ReactMarkdown regressions cover the new label forms,
+fresh-line and tab prose formulas, and all prior cases. A red run against the
+published head reproduced seven parser assertion failures and one
+ReactMarkdown failure. Attempt 53 passes 522 focused tests across 8 test
+files; all 158 endpoint probe inputs and 303 historical renderer probe inputs
+pass locally; the prose-depth oracle passes every scenario; nested TeX-group
+stripping completes in zero replacement rounds at depths 8, 16, 32, and 64;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review
+approval for identity
+`4fe041aa10005049a9d550a65905edd36b7a9d60f3a493e995f88de0496a02df` is stale;
+the corrected candidate requires renewed approval.

@@ -157,6 +157,36 @@ type ProseDepthState = {
 
 const proseDepthCache = new WeakMap<Array<[string, SourceToken, unknown]>, ProseDepthState>();
 
+export function hasCurrencyEvidenceOnPreviousLine<Token extends SourceToken>(
+  events: Array<[string, Token, unknown]>,
+  currencyCloseOffsets: number[] | undefined,
+  openingOffset: number,
+): boolean {
+  if (!currencyCloseOffsets || currencyCloseOffsets.length === 0) return false;
+  let lineBreakStart: number | undefined;
+  let currentLineStart = 0;
+  for (let index = events.length - 1; index >= 0; index--) {
+    const [kind, token] = events[index];
+    if (kind !== "enter" || token.type !== "lineEnding" || token.end.offset > openingOffset) {
+      continue;
+    }
+    if (lineBreakStart === undefined) {
+      if (token.end.offset !== openingOffset) return false;
+      lineBreakStart = token.start.offset;
+      continue;
+    }
+    currentLineStart = token.end.offset;
+    break;
+  }
+  if (lineBreakStart === undefined || lineBreakStart <= currentLineStart) return false;
+  for (let index = currencyCloseOffsets.length - 1; index >= 0; index--) {
+    const offset = currencyCloseOffsets[index];
+    if (offset >= lineBreakStart || offset < currentLineStart) continue;
+    return true;
+  }
+  return false;
+}
+
 export function unmatchedProseParenthesisDepth<Token extends SourceToken>(
   context: ProseContext<Token>,
   beforeOffset: number,
