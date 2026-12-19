@@ -12,7 +12,7 @@ import (
 
 func (a *Adapter) sessionClientCapabilities() acp.ClientCapabilities {
 	caps := clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil,
-		a.copilotNativeSessionEvents, a.cfg.SessionNotices)
+		a.copilotNativeSessionEvents, a.cfg.SessionNotices, a.cfg.Extra["allow_archived_thread_restore"] == "true")
 	if a.dialect.goalBridge != "" {
 		caps.Meta["jetbrains"] = map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{}}}
 	}

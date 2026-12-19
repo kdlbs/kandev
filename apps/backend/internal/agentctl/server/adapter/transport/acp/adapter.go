@@ -200,8 +200,9 @@ type Adapter struct {
 	nativeRetryFencedSessionID string
 
 	// Agent info (populated after Initialize)
-	agentInfo    *AgentInfo
-	capabilities acp.AgentCapabilities
+	agentInfo                       *AgentInfo
+	capabilities                    acp.AgentCapabilities
+	archivedSessionRestoreSupported bool
 
 	// authStatus is the transient provider authentication snapshot used by the
 	// dedicated operator sign-in instance. It never contains durable state.
@@ -825,6 +826,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		a.agentInfo.Version = resp.AgentInfo.Version
 	}
 	a.capabilities = resp.AgentCapabilities
+	a.archivedSessionRestoreSupported = codexArchiveCapability(resp.Meta)
 	if applyHandshakeMCPCompatibility(a.agentInfo, &a.capabilities) {
 		a.logger.Info("inferred Streamable HTTP MCP support from implementation name",
 			zap.String("agent_name", a.agentInfo.Name),

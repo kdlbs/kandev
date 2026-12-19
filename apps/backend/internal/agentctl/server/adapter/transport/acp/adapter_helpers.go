@@ -29,6 +29,7 @@ func clientCapabilitiesForAgent(
 	gateway bool,
 	copilotNative bool,
 	sessionNotices bool,
+	archivedRestore ...bool,
 ) acp.ClientCapabilities {
 	meta := acpcompat.ClientCapabilityMeta(agentID, map[string]any{"terminal_output": true})
 	if agentID == cursorAgentID {
@@ -58,6 +59,12 @@ func clientCapabilitiesForAgent(
 	}
 	if gateway {
 		caps.Auth = acp.AuthCapabilities{Meta: acpprovider.ClientAuthMeta()}
+	}
+	if agentID == codexAgentID && len(archivedRestore) > 0 && archivedRestore[0] {
+		if caps.Meta == nil {
+			caps.Meta = make(map[string]any)
+		}
+		caps.Meta["jetbrains"] = map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{"sessionIndex"}}}
 	}
 	return caps
 }
