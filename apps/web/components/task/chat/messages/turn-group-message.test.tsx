@@ -1,7 +1,8 @@
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
-import { TurnGroupMessage } from "./turn-group-message";
+import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
 
 function toolExecute(
   id: string,
@@ -94,7 +95,7 @@ describe("TurnGroupMessage repeated tool compaction", () => {
     const messages = Array.from({ length: 6 }, (_, i) => toolExecute(`tool-${i + 1}`));
 
     const html = renderToStaticMarkup(
-      <TurnGroupMessage
+      <TurnGroupContent
         group={{
           type: "turn_group",
           id: "turn-group-tool-1",
@@ -103,7 +104,6 @@ describe("TurnGroupMessage repeated tool compaction", () => {
         }}
         sessionId="s1"
         permissionsByToolCallId={new Map()}
-        isLastGroup
         isTurnActive
       />,
     );
@@ -118,7 +118,7 @@ describe("TurnGroupMessage repeated tool compaction", () => {
     );
 
     const html = renderToStaticMarkup(
-      <TurnGroupMessage
+      <TurnGroupContent
         group={{
           type: "turn_group",
           id: "turn-group-output-tool-1",
@@ -127,7 +127,6 @@ describe("TurnGroupMessage repeated tool compaction", () => {
         }}
         sessionId="s1"
         permissionsByToolCallId={new Map()}
-        isLastGroup
         isTurnActive
       />,
     );
@@ -199,8 +198,40 @@ describe("TurnGroupMessage collapsed label", () => {
     expect(renderLabel(3)).not.toContain("subagent");
   });
 
-  it("exposes collapsed and active expansion state on the toggle", () => {
+  it("keeps active tool history collapsed until inspected", () => {
     expect(renderLabel(2)).toContain('aria-expanded="false"');
-    expect(renderLabel(2, true)).toContain('aria-expanded="true"');
+    expect(renderLabel(2, true)).toContain('aria-expanded="false"');
   });
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-001.1 AC-UI-COMPACT-ACTIVITY-001.3
+it("keeps the active title and manual history choice across streamed updates", () => {
+  const call = {
+    ...toolExecute("command"),
+    metadata: {
+      status: "running",
+      normalized: { shell_exec: { command: "sensitive --flag", description: "Checking examples" } },
+    },
+  };
+  const done = toolExecute("second");
+  const renderRun = (messages: Message[], active: boolean) => (
+    <TurnGroupMessage
+      group={{ type: "turn_group", turnId: "turn-1", id: "turn-group-command", messages }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTurnActive={active}
+      isLastGroup
+    />
+  );
+  const view = render(renderRun([call], true));
+  const header = view.getByTestId("activity-toggle");
+  expect(header.textContent).toContain("Checking examples");
+  expect(view.container.textContent).not.toContain("sensitive");
+  view.rerender(renderRun([call, done], true));
+  expect(header.textContent).toContain("Checking examples");
+  fireEvent.click(header);
+  expect(view.getAllByTestId("activity-command")).toHaveLength(2);
+  view.rerender(renderRun([toolExecute("command"), done], false));
+  expect(header.getAttribute("aria-expanded")).toBe("true");
+  expect(header.textContent).toContain("2 tool calls");
 });

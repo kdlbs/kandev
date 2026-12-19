@@ -79,6 +79,7 @@ export async function withToolFileTask(
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await waitForActiveTaskSession(testPage, task.id, task.session_id);
+    await session.activeChat().getByTestId("activity-toggle").click();
     await run(session, title);
   } finally {
     if (taskId) await apiClient.deleteTask(taskId, { discardWorktreeChanges: true });

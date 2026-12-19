@@ -455,16 +455,31 @@ export function findMessageRow(
   for (const candidate of scrollRoot.querySelectorAll<HTMLElement>("[id^='msg-']")) {
     if (candidate.id === expectedId) return candidate;
   }
+  for (const row of scrollRoot.querySelectorAll<HTMLElement>("[data-activity-members]")) {
+    const ids = row.dataset.activityMembers?.split(" ");
+    if (ids?.includes(itemKey) || ids?.some((id) => "turn-group-" + id === itemKey)) return row;
+  }
   return null;
 }
 
 export type ReadingAnchorSnapshot = {
+  childId?: string;
   key: string;
   offset: number;
 };
 
 function isStableMessageAnchor(item: RenderItem): boolean {
   return item.type === "message" || item.type === "turn_group";
+}
+
+function visibleActivityChild(row: HTMLElement, root: DOMRect, key: string) {
+  for (const child of row.querySelectorAll<HTMLElement>("[data-activity-entry]")) {
+    const rect = child.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > root.top && rect.top < root.bottom) {
+      return { key, childId: child.dataset.activityEntry, offset: rect.top - root.top };
+    }
+  }
+  return null;
 }
 
 export function captureVisibleReadingAnchor(
@@ -492,7 +507,8 @@ export function captureVisibleReadingAnchor(
     if (rect.height <= 0) continue;
     const offset = rect.top - rootRect.top;
     if (rect.bottom - rootRect.top <= 0 || offset >= rootRect.height) continue;
-    return { key, offset };
+    const child = offset < 0 ? visibleActivityChild(row, rootRect, key) : null;
+    return child ?? { key, offset };
   }
   return null;
 }
@@ -501,7 +517,12 @@ export function measureReadingAnchorCorrection(
   scrollRoot: HTMLElement,
   snapshot: ReadingAnchorSnapshot,
 ): number | null {
-  const anchor = findMessageRow(scrollRoot, snapshot.key);
+  const row = findMessageRow(scrollRoot, snapshot.key);
+  const anchor = snapshot.childId
+    ? Array.from(row?.querySelectorAll<HTMLElement>("[data-activity-entry]") ?? []).find(
+        (child) => child.dataset.activityEntry === snapshot.childId,
+      )
+    : row;
   if (!anchor) return null;
   const rootRect = scrollRoot.getBoundingClientRect();
   const nextOffset = anchor.getBoundingClientRect().top - rootRect.top;
