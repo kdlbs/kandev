@@ -107,6 +107,23 @@ function scanTextConstruct({
   )(code);
 }
 
+function createProbeDataConsumer(
+  probeEffects: MathTokenizerEffects,
+  nextState: () => TokenizerState,
+) {
+  let dataToken: MathToken | undefined;
+  const closeData = () => {
+    if (dataToken) probeEffects.exit("data");
+    dataToken = undefined;
+  };
+  const consume = (code: TokenizerCode): TokenizerState | undefined => {
+    dataToken ??= probeEffects.enter("data");
+    probeEffects.consume(code);
+    return nextState();
+  };
+  return { closeData, consume };
+}
+
 function proseGroupCloseProbe(
   context: MathTokenizerContext,
   initialDepth: number,
@@ -120,19 +137,10 @@ function proseGroupCloseProbe(
     tokenize(effects, ok, nok) {
       const probeEffects = effects as MathTokenizerEffects;
       let depth = initialDepth;
-      let dataToken: MathToken | undefined;
-      const closeData = () => {
-        if (dataToken) probeEffects.exit("data");
-        dataToken = undefined;
-      };
+      const { closeData, consume } = createProbeDataConsumer(probeEffects, () => scan);
       const success: TokenizerState = (code) => {
         closeData();
         return ok(code);
-      };
-      const consume = (code: TokenizerCode): TokenizerState | undefined => {
-        dataToken ??= probeEffects.enter("data");
-        probeEffects.consume(code);
-        return scan;
       };
 
       const scanParenthesis = (code: number): TokenizerState | undefined => {
@@ -359,64 +367,46 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
-const filenameShapePattern = /^\p{L}[\p{L}\p{N}]*(?:[-_.][\p{L}\p{N}]+)*$/u;
-const cjkLetterPattern = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const filenameVowelPattern = /[aeiouyàáâãäåèéêëìíîïòóôõöùúûüýÿαεηιουωάέήίόύώϊϋΐΰаеёиоуыэюя]/iu;
-
-function hasSequentialAlphabetRun(value: string): boolean {
-  const codePoints = [...value].map((letter) => letter.codePointAt(0) ?? 0);
-  if (codePoints.length < 2) return false;
-  const step = codePoints[1] - codePoints[0];
-  if (step !== 1 && step !== -1) return false;
-  return codePoints.every(
-    (codePoint, index) => index === 0 || codePoint - codePoints[index - 1] === step,
-  );
-}
-
-function hasReportFilenameShape(endpoint: string): boolean {
-  const other = stripTeXGroups(endpoint.trim());
-  if (!filenameShapePattern.test(other)) return false;
-  if (cjkLetterPattern.test(other)) return true;
-  const letters = other.match(/\p{L}/gu) ?? [];
-  if (letters.length < 2) return false;
-  const joined = letters.join("");
-  if (hasSequentialAlphabetRun(joined)) return false;
-  let hasVowel = false;
-  let hasConsonant = false;
-  for (const letter of letters) {
-    if (filenameVowelPattern.test(letter)) hasVowel = true;
-    else hasConsonant = true;
-  }
-  return hasVowel && hasConsonant;
-}
-
-function hasReportPathSegment(slashEndpoint: string, otherEndpoint: string): boolean {
-  if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
-  const segments = stripTeXGroups(slashEndpoint).split("/");
-  const hasDirectory = segments.some((segment) =>
-    /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment),
-  );
-  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
-  return hasDirectory && hasNumericId && hasReportFilenameShape(otherEndpoint);
-}
-
 function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasReportPathSegment(left, right) ||
-    hasReportPathSegment(right, left)
+    (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right)))
   );
+}
+
+function proseContinuationProbe(): MarkdownTextConstruct {
+  return {
+    name: "proseContinuationProbe",
+    tokenize(effects, ok, nok) {
+      const probeEffects = effects as MathTokenizerEffects;
+      const { closeData, consume } = createProbeDataConsumer(probeEffects, () => scan);
+      const success: TokenizerState = (code) => {
+        closeData();
+        return ok(code);
+      };
+      const failure: TokenizerState = (code) => {
+        closeData();
+        return nok(code);
+      };
+      function scan(code: TokenizerCode): TokenizerState | undefined {
+        if (code === null) return failure(code);
+        if (code < 0 || code === 32 || (code >= 9 && code <= 13)) return consume(code);
+        if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) return success(code);
+        return failure(code);
+      }
+      return scan;
+    },
+  };
 }
 
 function isTeXFactorDestination(
   source: string,
   hasTitle: boolean,
-  hasOuterProseClose: boolean,
+  hasLinkContext: boolean,
   explicitMathOpener: boolean,
 ): boolean {
-  if (hasTitle || hasOuterProseClose) return false;
+  if (hasTitle || hasLinkContext) return false;
   const destination = source.endsWith("$") ? source.slice(0, -1) : source;
   if (!destination.endsWith("]")) return false;
   const body = destination.slice(0, -1);
@@ -434,13 +424,85 @@ function isTeXFactorDestination(
 function isTeXFactorResource(
   source: string | undefined,
   hasTitle: boolean,
-  hasOuterProseClose: boolean,
+  hasLinkContext: boolean,
   explicitMathOpener: boolean,
 ): boolean {
   return (
     source !== undefined &&
-    isTeXFactorDestination(source, hasTitle, hasOuterProseClose, explicitMathOpener)
+    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener)
   );
+}
+
+type NumericBracketLabelProbe = {
+  context: MathTokenizerContext;
+  probeEffects: MathTokenizerEffects;
+  labelStart: MarkdownTextConstruct;
+  labelEndConstruct: MarkdownTextConstruct;
+  codeTextConstruct: MarkdownTextConstruct;
+  linkEnd: TokenizerState;
+  nok: TokenizerState;
+};
+
+function scanNumericBracketLabel({
+  context,
+  probeEffects,
+  labelStart,
+  labelEndConstruct,
+  codeTextConstruct,
+  linkEnd,
+  nok,
+}: NumericBracketLabelProbe): TokenizerState | undefined {
+  let bracketDepth = 1;
+  let escapeNext = false;
+  let labelText: MathToken | undefined;
+  const tokenizeLabelEnd = (code: TokenizerCode) => {
+    const state = labelEndConstruct.tokenize.call(context, probeEffects, linkEnd, nok);
+    return state?.(code);
+  };
+  const consumeLabelCharacter = (code: number): void => {
+    labelText ??= probeEffects.enter("data");
+    probeEffects.consume(code);
+  };
+  const scanLabel = (code: TokenizerCode): TokenizerState | undefined => {
+    if (code === null) return nok(code);
+    if (escapeNext) {
+      escapeNext = false;
+      consumeLabelCharacter(code);
+      return scanLabel;
+    }
+    if (code === 92) {
+      escapeNext = true;
+      consumeLabelCharacter(code);
+      return scanLabel;
+    }
+    if (code === 96) {
+      if (labelText) {
+        probeEffects.exit("data");
+        labelText = undefined;
+      }
+      return probeEffects.attempt([codeTextConstruct], scanLabel, () => {
+        consumeLabelCharacter(96);
+        return scanLabel;
+      })(code);
+    }
+    if (code === 91) {
+      bracketDepth++;
+      consumeLabelCharacter(code);
+      return scanLabel;
+    }
+    if (code === 93) {
+      bracketDepth--;
+      if (bracketDepth > 0) {
+        probeEffects.consume(code);
+        return scanLabel;
+      }
+      if (labelText) probeEffects.exit("data");
+      return tokenizeLabelEnd(code);
+    }
+    consumeLabelCharacter(code);
+    return scanLabel;
+  };
+  return labelStart.tokenize.call(context, probeEffects, scanLabel, nok);
 }
 
 export function numericBracketLinkProbe(
@@ -466,83 +528,44 @@ export function numericBracketLinkProbe(
     name: "numericBracketLinkProbe",
     tokenize(effects, ok, nok) {
       const probeEffects = effects as MathTokenizerEffects;
-      let bracketDepth = 1;
-      let escapeNext = false;
-      let labelText: MathToken | undefined;
       const linkEnd: TokenizerState = (code) => {
         const endOffset = this.now().offset;
         const { destination, hasTitle } = resourceProbeInfo(this.events);
         const destinationEndOffset = destination?.end.offset;
         const destinationSource = destination ? this.sliceSerialize(destination) : undefined;
-        const finish = (nextCode: TokenizerCode, hasOuterProseClose: boolean) => {
+        const finish = (nextCode: TokenizerCode, hasLinkContext: boolean) => {
           const destinationIsTeXFactor = isTeXFactorResource(
             destinationSource,
             hasTitle,
-            hasOuterProseClose,
+            hasLinkContext,
             explicitMathOpener,
           );
-          setLinkEnd(endOffset, destinationEndOffset, hasOuterProseClose, destinationIsTeXFactor);
+          setLinkEnd(endOffset, destinationEndOffset, hasLinkContext, destinationIsTeXFactor);
           return ok(nextCode);
         };
         if (proseDepth <= 0 || code === null) return finish(code, false);
         const closeProbe = proseGroupCloseProbe(context, proseDepth, mathTextConstruct);
+        const continuationProbe = proseContinuationProbe();
         return probeEffects.check(
           [closeProbe],
           (nextCode) => finish(nextCode, true),
-          (nextCode) => finish(nextCode, false),
+          (nextCode) =>
+            probeEffects.check(
+              [continuationProbe],
+              (continuationCode) => finish(continuationCode, true),
+              (continuationCode) => finish(continuationCode, false),
+            )(nextCode),
         )(code);
       };
-      const tokenizeLabelEnd = (code: TokenizerCode) => {
-        const state = labelEndConstruct.tokenize.call(this, effects, linkEnd, nok);
-        return state?.(code);
-      };
-
-      function consumeLabelCharacter(code: number): void {
-        labelText ??= probeEffects.enter("data");
-        probeEffects.consume(code);
-      }
-
-      const scanLabel = (code: TokenizerCode): TokenizerState | undefined => {
-        if (code === null) return nok(code);
-        if (escapeNext) {
-          escapeNext = false;
-          consumeLabelCharacter(code);
-          return scanLabel;
-        }
-        if (code === 92) {
-          escapeNext = true;
-          consumeLabelCharacter(code);
-          return scanLabel;
-        }
-        if (code === 96) {
-          if (labelText) {
-            probeEffects.exit("data");
-            labelText = undefined;
-          }
-          return probeEffects.attempt([codeTextConstruct], scanLabel, () => {
-            consumeLabelCharacter(96);
-            return scanLabel;
-          })(code);
-        }
-        if (code === 91) {
-          bracketDepth++;
-          consumeLabelCharacter(code);
-          return scanLabel;
-        }
-        if (code === 93) {
-          bracketDepth--;
-          if (bracketDepth > 0) {
-            probeEffects.consume(code);
-            return scanLabel;
-          }
-          if (labelText) probeEffects.exit("data");
-          return tokenizeLabelEnd(code);
-        }
-        consumeLabelCharacter(code);
-        return scanLabel;
-      };
-
-      return labelStart.tokenize.call(this, effects, scanLabel, nok);
+      return scanNumericBracketLabel({
+        context: this,
+        probeEffects,
+        labelStart,
+        labelEndConstruct,
+        codeTextConstruct,
+        linkEnd,
+        nok,
+      });
     },
   };
 }

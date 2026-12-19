@@ -6,6 +6,14 @@ const greekDirDestination = "λογ/12,report]$";
 const greekDirLink = `[pricing](${greekDirDestination})`;
 const plainIdReportDestination = "qa/7,report]$";
 const plainIdReportLink = `[pricing](${plainIdReportDestination})`;
+const qtrDestination = "qa1/12,qtr]$";
+const qtrLink = `[pricing](${qtrDestination})`;
+const cfgDestination = "qa1/12,cfg]$";
+const cfgLink = `[pricing](${cfgDestination})`;
+const uiDestination = "qa1/12,ui]$";
+const uiLink = `[pricing](${uiDestination})`;
+const abcDestination = "qa1/12,abc]$";
+const abcLink = `[pricing](${abcDestination})`;
 
 export const currencyReportCases: CurrencyBoundaryCase[] = [
   {
@@ -136,5 +144,132 @@ export const currencyReportCases: CurrencyBoundaryCase[] = [
     code: [],
     links: ["[pricing](qa1/12,資料]$)"],
     linkUrls: ["qa1/12,資料]$"],
+  },
+  {
+    name: "a non-consecutive Latin product beside a two-digit denominator",
+    source: "Cost: ($100 and $200, and $2 [f](ux,ab/12]$).",
+    formulas: ["$2 [f](ux,ab/12]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a non-consecutive Latin product after a two-digit denominator",
+    source: "Cost: ($100 and $200, and $2 [f](ab/12,ux]$).",
+    formulas: ["$2 [f](ab/12,ux]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a non-consecutive Latin product beside a one-digit denominator",
+    source: "Cost: ($100 and $200, and $2 [f](ux,ab/2]$).",
+    formulas: ["$2 [f](ux,ab/2]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a non-consecutive Greek product beside a two-digit denominator",
+    source: "Cost: ($100 and $200, and $2 [f](αθ,ab/12]$).",
+    formulas: ["$2 [f](αθ,ab/12]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a non-consecutive Greek product after a two-digit denominator",
+    source: "Cost: ($100 and $200, and $2 [f](ab/12,αθ]$).",
+    formulas: ["$2 [f](ab/12,αθ]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a consecutive Latin product control",
+    source: "Cost: ($100 and $200, and $2 [f](uv,ab/12]$).",
+    formulas: ["$2 [f](uv,ab/12]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a consecutive Greek product control",
+    source: "Cost: ($100 and $200, and $2 [f](αβ,ab/12]$).",
+    formulas: ["$2 [f](αβ,ab/12]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a TeX command sequence product control",
+    source: "Cost: ($100 and $200, and $2 [f](\\alpha\\theta,ab/12]$).",
+    formulas: ["$2 [f](\\alpha\\theta,ab/12]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a quarter abbreviation report filename with later formula",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$) for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [qtrLink],
+    linkUrls: [qtrDestination],
+  },
+  {
+    name: "a consonant-only configuration filename with later formula",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,cfg]$) for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [cfgLink],
+    linkUrls: [cfgDestination],
+  },
+  {
+    name: "a vowel-only UI filename with later formula",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,ui]$) for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [uiLink],
+    linkUrls: [uiDestination],
+  },
+  {
+    name: "a consecutive three-letter code filename with later formula",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,abc]$) for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [abcLink],
+    linkUrls: [abcDestination],
+  },
+  {
+    name: "a spelled-out quarter filename control with later formula",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,quarter]$) for details. Later $x^2$.",
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: ["[pricing](qa1/12,quarter]$)"],
+    linkUrls: ["qa1/12,quarter]$"],
+  },
+  {
+    name: "a titled quarter abbreviation control",
+    source: 'Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$ "Price sheet") for details.',
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [`[pricing](${qtrDestination} "Price sheet")`],
+    linkUrls: [qtrDestination],
+  },
+  {
+    name: "a closed-prose quarter abbreviation control",
+    source: "Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$) for details).",
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [qtrLink],
+    linkUrls: [qtrDestination],
   },
 ];

@@ -1068,3 +1068,37 @@ Pixel 5 browser emulation (2) pass with fresh captures inspected. No
 acceptance criterion is replaced. Review approval for identity
 `41f4875bb1e554bf8d87ac61c6e18f4f135a15683d8d2523441b3e05f66de33d` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-seventh PR delivery review correction
+
+The independent review of PR #6010 head
+`eab592eb29e3e1400361bfa13375e88e992141ae` found that non-consecutive
+products (`ux,ab/12]`, `ab/12,ux]`, `ux,ab/2]`, `αθ,ab/12]`, `ab/12,αθ]`)
+were classified as filenames, while abbreviated report names (`qtr`, `cfg`,
+`ui`, `abc`) were consumed as math. Endpoint spelling cannot separate
+arbitrary variable names from arbitrary report filenames.
+
+The genuinely ambiguous resource/interval overlap now has an explicitly
+recorded precedence rule in
+`docs/decisions/2026-12-19-markdown-math-resource-prose-precedence.md`.
+Inside an unmatched prose parenthesis, a speculative Markdown resource close
+followed after optional whitespace by prose continuation letters before
+sentence punctuation is a native link context and owns the destination dollar;
+a resource close followed only by closing delimiters, sentence punctuation, or
+end of input keeps valid TeX interval endpoints as math under explicit
+math-opener provenance. The word-like filename classifier is removed, so
+neither endpoint spelling, script, alphabet order, label spelling, price width,
+nor ID width chooses ownership. The incremental prose-depth cache and
+zero-round linear TeX-group scan are unchanged.
+
+Parser and ReactMarkdown regressions cover non-consecutive Latin and Greek
+products in both endpoint orders, `uv`, `αβ`, and `\alpha\theta` controls,
+`qtr`, `cfg`, `ui`, `abc`, and `quarter` filenames, titled and closed-prose
+controls, and all prior cases. Attempt 48 passes 466 focused tests across 7
+test files; all 303 historical and 16 latest independent reviewer probe inputs
+pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`5ee8365be637d10f6933fdf2531a3ca302ec881d49060c3abc27ba15bb6688af` is stale;
+the corrected candidate requires renewed approval.

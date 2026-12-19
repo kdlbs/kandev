@@ -468,3 +468,64 @@ describe("currency product denominators and localized report names", () => {
     }
   });
 });
+
+describe("currency non-consecutive products and abbreviated report filenames", () => {
+  it("keeps products as math and abbreviated report filenames as anchors", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](ux,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/12,ux]$).",
+          "Cost: ($100 and $200, and $2 [f](ux,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](αθ,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/12,αθ]$).",
+          "Cost: ($100 and $200, and $2 [f](uv,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](αβ,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](\\alpha\\theta,ab/12]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,cfg]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,ui]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,abc]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,quarter]$) for details. Later $x^2$.",
+          'Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$ "Price sheet") for details.',
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,qtr]$) for details).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(15);
+    for (const [index, annotation] of [
+      [0, "2 [f](ux,ab/12]"],
+      [1, "2 [f](ab/12,ux]"],
+      [2, "2 [f](ux,ab/2]"],
+      [3, "2 [f](αθ,ab/12]"],
+      [4, "2 [f](ab/12,αθ]"],
+      [5, "2 [f](uv,ab/12]"],
+      [6, "2 [f](αβ,ab/12]"],
+      [7, "2 [f](\\alpha\\theta,ab/12]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, href] of [
+      [13, "qa1/12,qtr%5D$"],
+      [14, "qa1/12,qtr%5D$"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, href, annotation] of [
+      [8, "qa1/12,qtr%5D$", "x^2"],
+      [9, "qa1/12,cfg%5D$", "x^2"],
+      [10, "qa1/12,ui%5D$", "x^2"],
+      [11, "qa1/12,abc%5D$", "x^2"],
+      [12, "qa1/12,quarter%5D$", "x^2"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+    }
+  });
+});
