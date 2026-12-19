@@ -252,3 +252,31 @@ func TestCeilingReplayCommitsRouteOwnershipBeforeProviderDispatch(t *testing.T) 
 	require.True(t, ok)
 	require.Equal(t, oldRoute.OperationID, route.OperationID)
 }
+
+// @covers AC-AGENTS-SESSION-CEILING-001.5
+func TestCeilingReplayPromptEnsureDispatchesWithoutWaitingForTurn(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "replay-task", "replay-session", models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, "replay-session", "replay-task", "replay-execution")
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, "replay-task", v1.TaskStateScheduling)
+	agent := &mockAgentManager{repoForExecutionLookup: repo, isAgentRunning: true}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agent)
+
+	// A workflow auto-start records dispatch_only=false. The sweep replay must
+	// still only dispatch so one agent turn cannot hold the single sweeper.
+	result := svc.replayCeilingDeferral(ctx, &models.Task{ID: "replay-task"}, models.CeilingDeferral{
+		Kind: models.CeilingLaunchPromptEnsure,
+		Payload: map[string]interface{}{
+			metaKeySessionID: "replay-session", metaKeyPrompt: "start the step", "dispatch_only": false,
+		},
+	})
+	require.Equal(t, ceilingReplaySucceeded, result.outcome)
+
+	agent.mu.Lock()
+	calls := append([]promptCall(nil), agent.capturedPromptCalls...)
+	agent.mu.Unlock()
+	require.Len(t, calls, 1)
+	require.True(t, calls[0].DispatchOnly, "the sweep replay must not wait for the agent turn")
+}
