@@ -136,10 +136,10 @@ chat content width. Brackets annotate the sketch for `AC-UI-MARKDOWN-MATH-002.6`
         "AC-UI-MARKDOWN-MATH-002.2",
         "AC-UI-MARKDOWN-MATH-002.3"
       ],
-      "setup": "Use numeric and ordinary TeX, a compact currency range, escaped dollar text, code spans and fences, whitespace-adjacent pairs, and the existing display formulas. Parse each reviewer boundary as its own paragraph: plain currency before ($x^2$), formatted currency before ($x^2$), inline code `$HOME` after currency, and link `[$item](/manual)` after currency. Also cover whitespace-prefixed and signed prices, a padded dollar pair, `$2x$` immediately after a formatted price, three formatted prices before parenthesized math, plain or whitespace-prefixed currency before `*$x^2$*`, `_$x^2$_`, and `“$x^2$”`, plus GFM `~~$x^2$~~` and `~$x^2$~`. Include a bare GFM URL containing `$item` before a later formula. Include `$2[x+1]$`, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` after prices, including after `and` and `or` price connectors and after the formatted `and` example; retain the ordinary-prose `about` and `tends to` controls. Include the single-line `e2e:message` task description with escaped backslashes and literal `\\n` line breaks. Include `$2x$` followed by LF, CRLF, and tab boundaries in one paragraph; keep `$100$`, `$x$2`, the original currency source range, and both shared-plugin consumers covered. Include the exact single-line parser source `Cost: $100 and $200\\\\nCost: $100 and $200. Read `export V=$HOME` before proceeding.`; its separator is two literal characters. Run that parse-and-transform input in a child process with a timeout. Also protect a simple-title task mention inside `$2[x + @Review estimate]$` after currency and after the `and` connector. Also parse these separate paragraphs: `Cost: $100 and $200 [pricing guide](/docs/$item).`, `Cost: $100 and $200 [read `export V=$HOME`](/pricing).`, and `Cost: $100 and $200, and $2\\left[x+1\\right]$ is the multiplier.` Assert literal prices, complete link labels and destinations, inline code, and the complete sized TeX source. Include the same sized formula with `@Review estimate` inside for the task-mention consumer. Also parse `Cost: $100 and $200, and $2[0,1)$ is a scaled interval.` and the sized `\\left[0,1\\right)` variant. Parse immediate links with an escaped `\\)` destination and with `]$HOME` inside an inline-code label. Add spaced integer and decimal numeric brackets after currency, plus decimal-price links with an escaped destination parenthesis and `]$HOME` inside an inline-code label. Also parse separate paragraphs `$2 [f](x)$` and `$2 [0,1](x)$` after currency, a hyphenated link label with an escaped destination parenthesis and `$item`, and a reference link whose label contains `$`. Add decimal-price links with an angle destination containing `)` and `$item`, and a quoted title containing `)` and `$item`; verify their complete destinations and labels. Also parse `$2 [f](0,1]$` as a complete formula despite its unmatched parenthesis, and protect `@Review estimate` inside `$2 [f](0, @Review estimate]$` in the shared task-mention consumer. Include exact separate paragraphs `Cost: ($100 and $200, and $2 [f](0,1]$).` and `Cost: $100 and $200[read `export V=]$HOME`](/pricing).`; compare the boundary with the prose parenthesis retained and the code label attached directly to the second price. Include the same outer-parenthesized TeX with `@Review estimate` inside its source range. Also render these independent paragraphs: `Compare the plans ($100 and $200[pricing](/reports/[latest]$)).`, `Compare the plans ($100 and $200 [pricing](/reports/[latest]$)).`, and `Cost: \\($100 and $200, and $2 [f](0,1]$ ).`. Also parse `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) for details).` and `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) ).` so the complete link remains intact before the separate prose close. Count a `&#40;` opener around the same unmatched-factor formula. Keep code-span and link-destination parentheses out of the prose-group context. Also parse separate paragraphs with a bracketed-dollar link followed by an escaped prose close, literal `R&D` before the prose close, `R&D ` as a passing control, and `&#41;` as a decoded closer. Also parse `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0,1)$ for details.` and a balanced `$f(1)$` control after the same currency formula.  Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the real `$[0,1)$` lookahead control. Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the genuine `$[0,1)$` lookahead control. Also parse real link labels containing two prices before dollar-bearing destinations or titles, emphasized and underscore-emphasized prose labels followed immediately by a formula, and a path-like link destination ending in `]`; retain the simple-destination, balanced-bracket, ordinary-label, and formula controls. Also parse fractional TeX interval factors after currency, relative and fragment link destinations ending in an unmatched bracket, and formatted and plain labels with parenthesized units before a colon-adjacent formula. Also parse symbolic TeX endpoints (`\\pi`, `\\infty`, `\\frac{1}{2}`, `1/n`), numeric and one-letter relative link destinations ending in `]`, and an ungrouped percent unit label before a formula. Also parse decimal, negative, fractional, command, and semicolon-separated TeX interval endpoints, comma-bearing relative paths, and Markdown-escaped percent-label units. Also parse indexed roots, Unicode pi and text-command TeX endpoints, short relative path segments, and one-character escaped percent labels. Also parse three literal or formatted currency amounts before genuine Markdown links with dollar-bearing or bracketed-dollar destinations, both with and without a later formula. Also parse one-price TeX interval formulas after a prose semicolon or conjunction, using explicit radical or Unicode pi endpoints, and a formatted first price before an indexed-root interval formula. Also parse complete titled links and Markdown-escaped-parenthesis link destinations whose bracket destination ends in a dollar, including formula-like labels, alongside alphabetic fractions (`x/y`), symbolic products (`ab`), and subscript constructs (`x_{1,2}`) in TeX interval endpoints. Also parse spaced, equality, and multi-letter bracket formula labels (`f + g`, `x=y`, `ab`) inside numeric TeX intervals, and relative report links with short, numeric, or localized labels (`A`, `1`, `料金`) to `reports/2025,archive]$`. Also parse four-digit numeric endpoints (`2025,2030`, `1000,2500`), symbolic product fractions (`0,ab/cd`), and relative links with dotted filename (`export.csv,archive`) or localized directory (`資料/2025,料金`) destinations. Also parse numeric-denominator fractions (`0,x/2`, `x/2,1`), multi-letter symbolic fractions (`ab/cd,1`), and one-price four-digit intervals, plus relative links with word or localized right-side folders after three prices. Also parse triple-product quotient endpoints (`0,abc/d`), typeset command quotient endpoints (`0,\\mathrm{USD}/h`), and relative links with the identical destination `0,abc/d`, two-letter directories (`qa/2025`, `ui/2025`), and following formulas. Also parse the TeX subscript endpoint (`0,x_{peak}`), two-letter numerator fraction (`0,ab/2`), one-price numeric fraction (`Cost: ($100, and $2 [f](0,x/2]$).`), and the three-price relative `25,src/ui` link with and without a following formula. Also parse relative links with prose words, a space, a comma, or no enclosing prose group around `qa/2025,archive`, and a formula inside two matching prose groups (`Cost: (Plan ($100 and $200, and $2 [f](0,x/2]$)).`). Also parse deeply nested subscript braces (`Cost: ($100 and $200, and $2 [f](0,x_{a_{b_{c}}}]$).`) and retain TeX-group and escape controls. Strip balanced TeX brace groups with one depth-tracking scan rather than repeated source rescans. Also parse a four-letter TeX product in the right interval endpoint (`Cost: ($100 and $200, and $2 [f](0,abcd]$).`) and a two-letter fraction in the left endpoint (`Cost: ($100 and $200, and $2 [f](ab/2,1]$).`). Also parse the short-directory link `Compare $100 and $200 [pricing](25,src/ui]$).`, the unfinished-prose variant `Compare ($100 and $200 [pricing](25,src/ui]$) for details.`, its completed-prose and titled controls, and a later formula. Also parse a three-letter numerator over a two-letter denominator in the right endpoint (`Cost: ($100 and $200, and $2 [f](0,abc/de]$).`) and in the left endpoint (`Cost: ($100 and $200, and $2 [f](abc/de,1]$).`). Also parse the short-ID report link `Compare $100 and $200 [pricing](qa/12,report]$).`, its later-formula variant, and four-digit, explicit-relative-path, and title controls. Distinguish a single-digit explicit math opening from a multi-digit rejected price delimiter when assigning ambiguous resources. Also parse two-digit whole and fractional coefficients before complete intervals (`Cost: ($100 and $200, and $12 [f](0,1]$).` and `$12.5`) and one-digit whole and fractional prices before a report link (`Compare $100 and $7 [pricing](25,src/ui]$).` and `$7.25 ... Later $x^2$.`). Derive the opening candidate role from surrounding parsed prose rather than numeric prefix width. Also parse the symbolic quotient formula after the supported `or` connector (`Cost: ($100 and $200, or $2 [f](0,ab/cd]$).`) with `and` and `then` controls, and both serial third-price report-link forms (`Compare $100 and $200, and $300 [pricing](25,src/ui]$).` and comma-list `Compare $100, $200, and $300 [pricing](25,src/ui]$). Later $x^2$.`) with two-price and titled controls. Bound parsed-prose suffix lookup so repeated price pairs do not rescan the whole paragraph. Also parse the unlabeled parenthesized estimate formula (`Estimate ($100 and $200, and $2 [f](0,ab/cd]$).`) with a labeled label control, and labeled serial price-list report links (`Prices: $100 and $200, or $300 [pricing](qa/12,report]$).` and the comma-separated variant with `Later $x^2$.`). Maintain unmatched prose-parenthesis depth incrementally across parser events and remove full-prefix prose suffix scans. Also parse relative report links with `0` and `1` path components (`Compare $100 and $200 [pricing](0,docs/ui]$).` and the `1,docs/ui` later-formula variant) with `2` and titled controls, plus a complete `qa/12,report]` link inside unfinished prose parentheses with closed and unparenthesized controls, and a symbolic `2,ab/cd]` formula. Keep completed word-digit slash paths paired with word endpoints as links before opener role. Also parse algebraic quotient formulas with single-variable and numeral endpoints (`x,ab/2]`, `ab/2,x]`, `x,2ab/cd]`, and `2,ab/2]`) and an alphanumeric report link `qa/12,report2]` inside unfinished prose parentheses with closed, unparenthesized, and titled controls. Also parse digit-bearing algebraic products in both endpoint positions (`xy2,ab/2]`, `ab/2,xy2]`, `xy,ab/2]`, `ab/2,xy]`) and versioned/punctuated report paths (`qa1/12,report]`, `qa/12,report-2]`, `qa/12,report_2]`) inside unfinished prose with closed and titled controls. Also parse multi-digit denominator formulas (`0,ab/12]`, `ab/12,1]`, `x,ab/12]`, `0,ab/10]`) with an `a/12` control, and one-digit report IDs (`qa1/7,report]`, `qa/7,report-2]`) with later formula and titled controls. Keep numeric width out of report path ownership. Also parse TeX commands and Greek variables in either interval endpoint (`\\\\alpha,ab/2]`, `ab/2,\\\\alpha]`, `αβ,ab/2]`, `ab/2,αβ]`), products `abcde` in both positions with `abcd`, `\\\\pi`, and `α` controls, and four-letter report filenames (`qa1/12,plan]`, `qa/12,spec]`, `qa1/7,plan]`) with `plans`, closed, titled, and localized `資料` controls. Preserve report resources without endpoint symbol count. Also parse product formulas with two-digit denominators in either endpoint order (`xy,ab/12]`, `ab/12,xy]`, `xy2,ab/12]`, `abcde,ab/12]`, `αβ,ab/12]`) and complete report links with Greek names or directories (`qa1/12,πλάνο]`, `λογ/12,report]`) and plain one-digit IDs (`qa/7,report]`) with closed, titled, versioned, and Japanese controls. Do not gate report ownership by directory digits, numeric ID width, or Greek spelling. Also parse non-consecutive products in both endpoint positions (`ux,ab/12]`, `ab/12,ux]`, `ux,ab/2]`, `αθ,ab/12]`, `ab/12,αθ]`) with `uv`, `αβ`, and `\\alpha\\theta` controls, and abbreviated report filenames (`qtr`, `cfg`, `ui`, `abc`, `quarter`) with titled and closed-prose controls. Apply the recorded prose-continuation precedence for overlapping resource and interval syntax inside an unfinished prose parenthesis. Also parse report links followed by Greek, Japanese, accented-Latin, or Cyrillic continuation prose and default, non-breaking, narrow non-breaking, or ideographic spacing, plus trailing-prose formula intervals (`0,x/2]`, `0,ab/2]`) and sentence-end versioned report links. Keep tokenizer-safe Unicode letter and whitespace recognition scoped to report-shaped destinations and preserve the prior output for the trailing-prose formula and sentence-end link. Also parse arithmetic differences and TeX subscripts beside quotients (`ab/2,x-y]`, `x-y,ab/2]`, `ab/2,x_{1}]`), `x+y,ab/2]` with English and Greek trailing prose, numeric numerators (`xy,ab1/2]`) with a one-price control, a TeX fraction command, and unversioned `qa/7,report]` links at sentence end and before formatted, numeric-led, or supplementary `𠮷田` prose, alongside BMP `田中` and prior controls. Also parse versioned abbreviated report links (`qa1/12,cfg]`, `qa1/12,qtr]`), near-alphabet and sequential symbol products (`ab/2,uvwz]`, `uvwz,ab/2]`, `ab/2,uvwx]`), an `or`-list unversioned `qa/7,kpi]` link and `ab/2,ratio]` function formula, and alphanumeric-segment price-list links (`25,src1/ui2]`) with and without later formula, alongside existing `ab1/2]` and prior controls. Also parse `and`, `*or*`, `then`, and soft-line-break report-list connectors with `qa/7,report]`, `xyr` symbolic products after `or` in both endpoint orders, versioned `defect` and `report-def` filenames, and the short intermediate folder `25,src1/x/ui2]`, alongside prior formula and link controls. Also parse fresh-line and tab prose formulas (`Estimate (continued\\n$2 [ab](ab/2,xyr]$).`, `Estimate (\\t$2 [ab](ab/2,xyr]$).`) with space and no-open-parenthesis controls, formatted report labels (`pricing guide`, `A`, `**pricing**`, `pricing-guide`), and variable/formula labels (`ab`, `f`, `x+y`) alongside prior connector and report controls.",
+      "setup": "Use numeric and ordinary TeX, a compact currency range, escaped dollar text, code spans and fences, whitespace-adjacent pairs, and the existing display formulas. Parse each reviewer boundary as its own paragraph: plain currency before ($x^2$), formatted currency before ($x^2$), inline code `$HOME` after currency, and link `[$item](/manual)` after currency. Also cover whitespace-prefixed and signed prices, a padded dollar pair, `$2x$` immediately after a formatted price, three formatted prices before parenthesized math, plain or whitespace-prefixed currency before `*$x^2$*`, `_$x^2$_`, and `“$x^2$”`, plus GFM `~~$x^2$~~` and `~$x^2$~`. Include a bare GFM URL containing `$item` before a later formula. Include `$2[x+1]$`, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` after prices, including after `and` and `or` price connectors and after the formatted `and` example; retain the ordinary-prose `about` and `tends to` controls. Include the single-line `e2e:message` task description with escaped backslashes and literal `\\n` line breaks. Include `$2x$` followed by LF, CRLF, and tab boundaries in one paragraph; keep `$100$`, `$x$2`, the original currency source range, and both shared-plugin consumers covered. Include the exact single-line parser source `Cost: $100 and $200\\\\nCost: $100 and $200. Read `export V=$HOME` before proceeding.`; its separator is two literal characters. Run that parse-and-transform input in a child process with a timeout. Also protect a simple-title task mention inside `$2[x + @Review estimate]$` after currency and after the `and` connector. Also parse these separate paragraphs: `Cost: $100 and $200 [pricing guide](/docs/$item).`, `Cost: $100 and $200 [read `export V=$HOME`](/pricing).`, and `Cost: $100 and $200, and $2\\left[x+1\\right]$ is the multiplier.` Assert literal prices, complete link labels and destinations, inline code, and the complete sized TeX source. Include the same sized formula with `@Review estimate` inside for the task-mention consumer. Also parse `Cost: $100 and $200, and $2[0,1)$ is a scaled interval.` and the sized `\\left[0,1\\right)` variant. Parse immediate links with an escaped `\\)` destination and with `]$HOME` inside an inline-code label. Add spaced integer and decimal numeric brackets after currency, plus decimal-price links with an escaped destination parenthesis and `]$HOME` inside an inline-code label. Also parse separate paragraphs `$2 [f](x)$` and `$2 [0,1](x)$` after currency, a hyphenated link label with an escaped destination parenthesis and `$item`, and a reference link whose label contains `$`. Add decimal-price links with an angle destination containing `)` and `$item`, and a quoted title containing `)` and `$item`; verify their complete destinations and labels. Also parse `$2 [f](0,1]$` as a complete formula despite its unmatched parenthesis, and protect `@Review estimate` inside `$2 [f](0, @Review estimate]$` in the shared task-mention consumer. Include exact separate paragraphs `Cost: ($100 and $200, and $2 [f](0,1]$).` and `Cost: $100 and $200[read `export V=]$HOME`](/pricing).`; compare the boundary with the prose parenthesis retained and the code label attached directly to the second price. Include the same outer-parenthesized TeX with `@Review estimate` inside its source range. Also render these independent paragraphs: `Compare the plans ($100 and $200[pricing](/reports/[latest]$)).`, `Compare the plans ($100 and $200 [pricing](/reports/[latest]$)).`, and `Cost: \\($100 and $200, and $2 [f](0,1]$ ).`. Also parse `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) for details).` and `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) ).` so the complete link remains intact before the separate prose close. Count a `&#40;` opener around the same unmatched-factor formula. Keep code-span and link-destination parentheses out of the prose-group context. Also parse separate paragraphs with a bracketed-dollar link followed by an escaped prose close, literal `R&D` before the prose close, `R&D ` as a passing control, and `&#41;` as a decoded closer. Also parse `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0,1)$ for details.` and a balanced `$f(1)$` control after the same currency formula.  Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the real `$[0,1)$` lookahead control. Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the genuine `$[0,1)$` lookahead control. Also parse real link labels containing two prices before dollar-bearing destinations or titles, emphasized and underscore-emphasized prose labels followed immediately by a formula, and a path-like link destination ending in `]`; retain the simple-destination, balanced-bracket, ordinary-label, and formula controls. Also parse fractional TeX interval factors after currency, relative and fragment link destinations ending in an unmatched bracket, and formatted and plain labels with parenthesized units before a colon-adjacent formula. Also parse symbolic TeX endpoints (`\\pi`, `\\infty`, `\\frac{1}{2}`, `1/n`), numeric and one-letter relative link destinations ending in `]`, and an ungrouped percent unit label before a formula. Also parse decimal, negative, fractional, command, and semicolon-separated TeX interval endpoints, comma-bearing relative paths, and Markdown-escaped percent-label units. Also parse indexed roots, Unicode pi and text-command TeX endpoints, short relative path segments, and one-character escaped percent labels. Also parse three literal or formatted currency amounts before genuine Markdown links with dollar-bearing or bracketed-dollar destinations, both with and without a later formula. Also parse one-price TeX interval formulas after a prose semicolon or conjunction, using explicit radical or Unicode pi endpoints, and a formatted first price before an indexed-root interval formula. Also parse complete titled links and Markdown-escaped-parenthesis link destinations whose bracket destination ends in a dollar, including formula-like labels, alongside alphabetic fractions (`x/y`), symbolic products (`ab`), and subscript constructs (`x_{1,2}`) in TeX interval endpoints. Also parse spaced, equality, and multi-letter bracket formula labels (`f + g`, `x=y`, `ab`) inside numeric TeX intervals, and relative report links with short, numeric, or localized labels (`A`, `1`, `料金`) to `reports/2025,archive]$`. Also parse four-digit numeric endpoints (`2025,2030`, `1000,2500`), symbolic product fractions (`0,ab/cd`), and relative links with dotted filename (`export.csv,archive`) or localized directory (`資料/2025,料金`) destinations. Also parse numeric-denominator fractions (`0,x/2`, `x/2,1`), multi-letter symbolic fractions (`ab/cd,1`), and one-price four-digit intervals, plus relative links with word or localized right-side folders after three prices. Also parse triple-product quotient endpoints (`0,abc/d`), typeset command quotient endpoints (`0,\\mathrm{USD}/h`), and relative links with the identical destination `0,abc/d`, two-letter directories (`qa/2025`, `ui/2025`), and following formulas. Also parse the TeX subscript endpoint (`0,x_{peak}`), two-letter numerator fraction (`0,ab/2`), one-price numeric fraction (`Cost: ($100, and $2 [f](0,x/2]$).`), and the three-price relative `25,src/ui` link with and without a following formula. Also parse relative links with prose words, a space, a comma, or no enclosing prose group around `qa/2025,archive`, and a formula inside two matching prose groups (`Cost: (Plan ($100 and $200, and $2 [f](0,x/2]$)).`). Also parse deeply nested subscript braces (`Cost: ($100 and $200, and $2 [f](0,x_{a_{b_{c}}}]$).`) and retain TeX-group and escape controls. Strip balanced TeX brace groups with one depth-tracking scan rather than repeated source rescans. Also parse a four-letter TeX product in the right interval endpoint (`Cost: ($100 and $200, and $2 [f](0,abcd]$).`) and a two-letter fraction in the left endpoint (`Cost: ($100 and $200, and $2 [f](ab/2,1]$).`). Also parse the short-directory link `Compare $100 and $200 [pricing](25,src/ui]$).`, the unfinished-prose variant `Compare ($100 and $200 [pricing](25,src/ui]$) for details.`, its completed-prose and titled controls, and a later formula. Also parse a three-letter numerator over a two-letter denominator in the right endpoint (`Cost: ($100 and $200, and $2 [f](0,abc/de]$).`) and in the left endpoint (`Cost: ($100 and $200, and $2 [f](abc/de,1]$).`). Also parse the short-ID report link `Compare $100 and $200 [pricing](qa/12,report]$).`, its later-formula variant, and four-digit, explicit-relative-path, and title controls. Distinguish a single-digit explicit math opening from a multi-digit rejected price delimiter when assigning ambiguous resources. Also parse two-digit whole and fractional coefficients before complete intervals (`Cost: ($100 and $200, and $12 [f](0,1]$).` and `$12.5`) and one-digit whole and fractional prices before a report link (`Compare $100 and $7 [pricing](25,src/ui]$).` and `$7.25 ... Later $x^2$.`). Derive the opening candidate role from surrounding parsed prose rather than numeric prefix width. Also parse the symbolic quotient formula after the supported `or` connector (`Cost: ($100 and $200, or $2 [f](0,ab/cd]$).`) with `and` and `then` controls, and both serial third-price report-link forms (`Compare $100 and $200, and $300 [pricing](25,src/ui]$).` and comma-list `Compare $100, $200, and $300 [pricing](25,src/ui]$). Later $x^2$.`) with two-price and titled controls. Bound parsed-prose suffix lookup so repeated price pairs do not rescan the whole paragraph. Also parse the unlabeled parenthesized estimate formula (`Estimate ($100 and $200, and $2 [f](0,ab/cd]$).`) with a labeled label control, and labeled serial price-list report links (`Prices: $100 and $200, or $300 [pricing](qa/12,report]$).` and the comma-separated variant with `Later $x^2$.`). Maintain unmatched prose-parenthesis depth incrementally across parser events and remove full-prefix prose suffix scans. Also parse relative report links with `0` and `1` path components (`Compare $100 and $200 [pricing](0,docs/ui]$).` and the `1,docs/ui` later-formula variant) with `2` and titled controls, plus a complete `qa/12,report]` link inside unfinished prose parentheses with closed and unparenthesized controls, and a symbolic `2,ab/cd]` formula. Keep completed word-digit slash paths paired with word endpoints as links before opener role. Also parse algebraic quotient formulas with single-variable and numeral endpoints (`x,ab/2]`, `ab/2,x]`, `x,2ab/cd]`, and `2,ab/2]`) and an alphanumeric report link `qa/12,report2]` inside unfinished prose parentheses with closed, unparenthesized, and titled controls. Also parse digit-bearing algebraic products in both endpoint positions (`xy2,ab/2]`, `ab/2,xy2]`, `xy,ab/2]`, `ab/2,xy]`) and versioned/punctuated report paths (`qa1/12,report]`, `qa/12,report-2]`, `qa/12,report_2]`) inside unfinished prose with closed and titled controls. Also parse multi-digit denominator formulas (`0,ab/12]`, `ab/12,1]`, `x,ab/12]`, `0,ab/10]`) with an `a/12` control, and one-digit report IDs (`qa1/7,report]`, `qa/7,report-2]`) with later formula and titled controls. Keep numeric width out of report path ownership. Also parse TeX commands and Greek variables in either interval endpoint (`\\\\alpha,ab/2]`, `ab/2,\\\\alpha]`, `αβ,ab/2]`, `ab/2,αβ]`), products `abcde` in both positions with `abcd`, `\\\\pi`, and `α` controls, and four-letter report filenames (`qa1/12,plan]`, `qa/12,spec]`, `qa1/7,plan]`) with `plans`, closed, titled, and localized `資料` controls. Preserve report resources without endpoint symbol count. Also parse product formulas with two-digit denominators in either endpoint order (`xy,ab/12]`, `ab/12,xy]`, `xy2,ab/12]`, `abcde,ab/12]`, `αβ,ab/12]`) and complete report links with Greek names or directories (`qa1/12,πλάνο]`, `λογ/12,report]`) and plain one-digit IDs (`qa/7,report]`) with closed, titled, versioned, and Japanese controls. Do not gate report ownership by directory digits, numeric ID width, or Greek spelling. Also parse non-consecutive products in both endpoint positions (`ux,ab/12]`, `ab/12,ux]`, `ux,ab/2]`, `αθ,ab/12]`, `ab/12,αθ]`) with `uv`, `αβ`, and `\\alpha\\theta` controls, and abbreviated report filenames (`qtr`, `cfg`, `ui`, `abc`, `quarter`) with titled and closed-prose controls. Apply the recorded prose-continuation precedence for overlapping resource and interval syntax inside an unfinished prose parenthesis. Also parse report links followed by Greek, Japanese, accented-Latin, or Cyrillic continuation prose and default, non-breaking, narrow non-breaking, or ideographic spacing, plus trailing-prose formula intervals (`0,x/2]`, `0,ab/2]`) and sentence-end versioned report links. Keep tokenizer-safe Unicode letter and whitespace recognition scoped to report-shaped destinations and preserve the prior output for the trailing-prose formula and sentence-end link. Also parse arithmetic differences and TeX subscripts beside quotients (`ab/2,x-y]`, `x-y,ab/2]`, `ab/2,x_{1}]`), `x+y,ab/2]` with English and Greek trailing prose, numeric numerators (`xy,ab1/2]`) with a one-price control, a TeX fraction command, and unversioned `qa/7,report]` links at sentence end and before formatted, numeric-led, or supplementary `𠮷田` prose, alongside BMP `田中` and prior controls. Also parse versioned abbreviated report links (`qa1/12,cfg]`, `qa1/12,qtr]`), near-alphabet and sequential symbol products (`ab/2,uvwz]`, `uvwz,ab/2]`, `ab/2,uvwx]`), an `or`-list unversioned `qa/7,kpi]` link and `ab/2,ratio]` function formula, and alphanumeric-segment price-list links (`25,src1/ui2]`) with and without later formula, alongside existing `ab1/2]` and prior controls. Also parse `and`, `*or*`, `then`, and soft-line-break report-list connectors with `qa/7,report]`, `xyr` symbolic products after `or` in both endpoint orders, versioned `defect` and `report-def` filenames, and the short intermediate folder `25,src1/x/ui2]`, alongside prior formula and link controls. Also parse fresh-line and tab prose formulas (`Estimate (continued\\n$2 [ab](ab/2,xyr]$).`, `Estimate (\\t$2 [ab](ab/2,xyr]$).`) with space and no-open-parenthesis controls, formatted report labels (`pricing guide`, `A`, `**pricing**`, `pricing-guide`), and variable/formula labels (`ab`, `f`, `x+y`) alongside prior connector and report controls. Also parse label-independent lowercase report labels (`ui`, `id`, `a`), uppercase, Greek, and numeric-coefficient formula labels (`F`, `Γ`, `2x+y`), an uppercase formula after a currency line, and 64 price pairs followed by 64 formula lines for line-keyed rejection tracking.",
       "action": "Parse fixtures with the configured shared plugin and run the existing shared Markdown tests.",
-      "expected": "Valid math retains its node type and source slice after plain or formatted currency, including `$2x$`, `$2[x+1]$` after `and` and `or` connectors, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` at an ambiguous boundary. The exact numeric bracket formula remains math after a price comparison or a formatted price followed by `and`. A rejected currency boundary cannot reopen as math or consume a later formula, code span, link, bare GFM URL, or single- or double-tilde strikethrough opener. A failed construct probe advances the tokenizer once, so the single-line escaped task description terminates. Negative micromark line-ending and tab sentinels use whitespace flanking semantics and never reach `String.fromCodePoint`; LF, CRLF, and tab inputs render without exceptions. Currency, code, escapes, whitespace-adjacent single-dollar pairs, `$100$`, and `$x$2` retain their existing meaning and source positions. The literal backslash-n source parses and transforms before the bounded child timeout; the code span remains active. The simple-title task mention stays inside the numeric TeX range and is not substituted, including after a price connector. Immediate links after currency preserve their Markdown destinations and code labels without producing math. Sized `\\left[...\\right]` TeX remains one complete formula, and a task mention inside it remains protected. Half-open intervals with plain and sized TeX delimiters remain math despite the unmatched square bracket. Immediate links with escaped destination parentheses and bracket punctuation in code labels retain complete destinations, labels, and inline code, with no false math. `$2 [x+1]$` and `$2.5 [x+1]$` remain math under the same rule, and the decimal point alone does not choose Markdown syntax. Decimal-price links retain their complete destination, label, and code span. Spaced `$2 [f](x)$` and `$2 [0,1](x)$` remain math; the hyphenated escaped-destination link and `$`-bearing reference label remain complete links without false math. The outer prose `)` stays outside `$2 [f](0,1]$` even though it could close a Markdown link-like group, and the link without whitespace remains a complete `/pricing` link with inline code `export V=]$HOME` and no math. A complete `/reports/[latest]$` destination remains in its link, whether or not a space separates `$200` from the label, and the link close remains separate from the outer prose close. The escaped literal `\\(` and a decoded `&#40;` open prose grouping. `$2 [f](0,1]$` remains one formula with its trailing prose `)` outside the formula even though the TeX factor has an unmatched parenthesis. Parentheses inside code spans and link destinations do not affect prose grouping. Parser-confirmed character escapes and references contribute their decoded parenthesis to prose grouping; an invalid reference such as `&D` resumes at the current character so its following `)` is counted. A later valid inline formula is skipped as a complete native math range during the link-boundary scan, so its internal `)` cannot close an earlier prose group or create a false link. Both later-price paragraphs keep every amount as literal currency, retain the complete `/reports/%5Blatest%5D$` link, and produce no false math. A prospective math range rejected by the shared eligibility guard is scanned as prose so the outer `)` closes the group; genuine interval math remains a complete skipped range. Real link labels with dollar-bearing destinations or titles stay complete links with literal prices and no math. Emphasized prose labels keep formatting before a formula opened after a colon. A path-like destination ending in an unmatched `]` remains a link, while a TeX factor with an unmatched bracket and no path slash remains math. Fractional TeX interval factors remain complete formulas while absolute, relative, and fragment link destinations remain links. Formatted and plain labels with parenthesized units keep emphasis and the following formula. Symbolic and command TeX factors remain complete formulas, short numeric and one-letter relative destinations remain links, and formatted or plain labels with percent units keep formatting and the following formula. Decimal, negative, fractional, command, and semicolon-separated endpoints remain TeX formulas; comma-bearing word paths remain links; escaped percent unit labels keep formatting and the following formula. Indexed-root, Unicode, and text-command endpoints remain math; short path segments remain links; one-character escaped percent labels keep their label and following formula. Three literal or formatted currency amounts before a genuine link remain currency, the link stays complete, and a later formula still parses. A one-price TeX interval formula with an explicit radical or Unicode pi endpoint remains math and is not converted to a link, whether or not prose precedes the formula after a semicolon. Titled resources and destinations with Markdown-escaped parentheses remain complete Markdown links even when the destination ends in a dollar; Markdown-escaped punctuation does not create a TeX command. Symbolic alphabetic fractions, products, and subscript endpoints remain complete TeX formulas. Spaced, equality, and multi-letter formula labels remain inside the single TeX formula rather than becoming links. Complete relative report links with short, numeric, or localized labels remain links with literal prices and no math; slash-separated multi-letter path segments and year-like leading path segments stay links. Nested formula openers after currency connector text keep large numeric and symbolic fraction intervals as one formula, while complete relative links with dotted or localized path segments remain links with both prices literal. Numeric-denominator and multi-letter symbolic fractions remain TeX formulas, one-price four-digit intervals remain math, and three-price relative links with word or localized paths remain links with literal prices; following formulas render independently. Formula contexts keep `abc/d` and `\\mathrm{USD}/h` as TeX, while the adjacent-price link control with the identical `0,abc/d` destination stays a complete link; two-letter relative directories remain links and later formulas render independently. Subscript groups, two-letter numerator fractions, and one-price numeric fractions remain TeX formulas; the three-price `25,src/ui` relative link stays a complete link and a later formula renders independently. Those relative links remain complete links when prose follows inside or outside the enclosing group, and the nested-prose formula remains math with no link. Deeply nested subscript braces remain inside one complete TeX formula, and group stripping returns the same text in linear work with no repeated replacement rounds. Letter products of any length and left- or right-side numeric fractions remain math, while the `25,src/ui]$` destination stays a complete link regardless of prose parentheses. Both symbolic quotients remain complete math on either endpoint, while the short-ID report link remains a complete Markdown link independently of report ID length or slash shape. Both two-digit coefficient paragraphs remain complete intervals, and both one-digit price paragraphs retain literal prices and the complete `25,src/ui]$` anchor after the rejected price delimiter independently of digit width. The `or` formula after a labeled clause remains one complete formula, while both serial price lists retain three literal prices and the complete `25,src/ui]$` anchor independently of connector or list punctuation. Bounded suffix work stays constant per retried delimiter. The unlabeled estimate formula remains math while labeled serial price lists keep literal prices and the complete `qa/12,report]$` anchor regardless of label or list punctuation. Incremental prose-depth updates keep per-call event and source work bounded. The `0` and `1` relative report links and the unfinished-prose report link retain their anchors and later formula, while the `2,ab/cd]` symbolic quotient remains math and unit endpoint spellings do not turn price delimiters into math. All algebraic quotient forms remain one complete formula across both endpoints and numerator coefficients, while alphanumeric report links retain the `qa/12,report2]$` anchor independently of prose grouping. All algebraic products with digits or coefficient numerators remain complete formulas, while versioned and punctuated report paths retain their anchors independently of the opposite endpoint spelling. Multi-digit denominator quotients remain complete formulas in both endpoint positions, while one-digit report ID links retain their anchors with only later formula math. TeX commands, Greek variables, and alphabet products remain complete formulas in both endpoint positions, while short and localized report filenames retain their anchors with only later formula math. Products beside two-digit denominators remain complete formulas in both endpoint orders, while Greek and plain one-digit report links retain their anchors with only later formula math. Non-consecutive variable products remain complete formulas regardless of endpoint order, while abbreviations and other report resources followed by prose continuation retain their anchors and only later formula math. A resource close followed only by punctuation or closing delimiters keeps valid TeX intervals as math. Localized and Unicode-spaced continuations preserve the report anchor and later formula, while trailing-prose formula intervals remain complete formulas and sentence-end versioned report links retain their anchors. Arithmetic expressions, TeX subscripts, mixed numerators, and short products remain complete formulas, while unversioned resources remain anchors at sentence endings and across formatted, numeric-led, and supplementary UTF-16 continuation letters. Abbreviated versioned links, the unversioned `or`-list KPI link, and alphanumeric-segment resources retain complete anchors; near-alphabet products, word-like function names, and single-numerator fractions remain complete formulas. Connector wording and formatting no longer change ownership: report-shaped multi-character-label destinations retain anchors while single-letter math-label formulas remain complete formulas; run-bearing versioned filenames and short intermediate folders keep their links. A fresh-line math candidate is guarded only after a real line ending preceded by a rejected currency boundary, so tab and no-price prose formulas remain math while soft-break currency report links stay anchors. Ordinary Markdown link labels with words, spaces, emphasis, hyphens, numerals, or uppercase single letters retain report anchors, while lowercase variable and TeX/operator labels remain complete formulas.",
-      "check": "Assert real parsed nodes and source slices in remark-math-compat.test.ts and ReactMarkdown output in markdown-math-renderers-prose-boundary.test.tsx for both connector examples and the formatted-price conjunction. Run the exact one-line messageScript task-description probe with a timeout to verify it terminates. Reuse task-mention coverage for both shared consumers. Include a child-process timeout regression for the exact parser-only source and exact `Review estimate` task-mention assertions after ordinary prose and the `and` connector. Assert exact source slices and node shapes for the two immediate links, the nested code span, and sized TeX in both consumers. Assert exact math source for both interval variants and exact link/code nodes for escaped destinations and code labels in the configured parser and shared ReactMarkdown renderer. Assert both spaced numeric formulas, link-like TeX factors, the hyphenated escaped-destination link, the dollar-bearing reference link, decimal-price link/code cases, and exact angle-destination and quoted-title links in parser and ReactMarkdown tests. Assert `$2 [f](0,1]$` remains one formula and the exact `@Review estimate` source remains protected inside that range; exercise the rendered cases in desktop Chromium and Pixel 5 chat. Assert both exact outputs and source offsets in parser and ReactMarkdown tests, protect the task mention inside the outer-parenthesized formula, and render both exact cases in desktop Chromium and Pixel 5 chat. Assert the exact complete link destination and no formula for both parenthesized links, including when words or whitespace separate the link close from the prose close; assert the formula source slice and outside prose close for the escaped-opener case, plus the code/destination parenthesis control, in the configured parser and ReactMarkdown renderer. Exercise the exact chat paragraphs in desktop Chromium and Pixel 5 chat. Assert the exact link destination and visible trailing text for escaped, ampersand, spaced, and decoded-reference closes. Assert two separate math source slices for the unmatched-factor formula followed by `$[0,1)$`, no link, and a passing balanced `$f(1)$` control in the parser, renderer, desktop Chromium, and Pixel 5 chat cases. Add parser and ReactMarkdown assertions for both later-price paragraphs, the exact link destination, and zero math nodes; retain the genuine interval control. Exercise both exact paragraphs in desktop Chromium and Pixel 5 chat and assert the links remain and no KaTeX is emitted. Assert real priced link labels with dollar destinations and titles, emphasized colon labels, and path-like bracket destinations in parser and ReactMarkdown coverage; retain the simple-destination, balanced-bracket, plain-label, and formula controls. Assert fractional interval factors, relative and fragment bracket destinations, and unit-labelled colon paragraphs in parser and ReactMarkdown tests alongside absolute-path, slashless-interval, and balanced controls. Assert TeX control-sequence and symbolic fraction factors, numeric and one-letter relative destinations, and percent-unit labels in parser and ReactMarkdown tests alongside the absolute-path, balanced, and prior controls. Assert decimal/negative/fractional/command/semicolon interval endpoints, comma-bearing relative paths, and escaped percent labels in parser and ReactMarkdown tests alongside prior controls. Assert indexed-root/Unicode/text commands, short path segments, and one-character escaped unit labels in parser and ReactMarkdown tests alongside prior controls. Assert three-price and formatted-price genuine links, bracketed destination variants, a later formula, and one-price radical/pi formulas in parser and ReactMarkdown tests alongside prior controls. Assert titled and escaped-parenthesis links plus alphabetic fraction, symbolic product, and subscript TeX endpoints in parser and ReactMarkdown tests alongside path links and prior controls. Assert spaced, equality, and multi-letter formula labels and relative report links with short, numeric, and localized labels in parser and ReactMarkdown tests alongside prior controls. Assert large numeric intervals, symbolic product fractions, dotted-file and localized-directory relative links in parser and ReactMarkdown tests alongside prior controls. Assert numeric-denominator and multi-letter fractions, one-price four-digit intervals, and three-price word/localized path links in parser and ReactMarkdown tests alongside prior controls. Assert the identical destination formula/link pair, TeX command quotient endpoint, and two-letter directory links in parser and ReactMarkdown tests alongside prior controls. Assert the subscript, two-letter fraction, one-price fraction, and three-price src/ui link cases in parser and ReactMarkdown tests alongside prior controls. Assert surrounding-prose punctuation and nesting link/formula cases in parser and ReactMarkdown tests alongside prior controls. Assert nested-subscript parser and ReactMarkdown controls alongside prior group and escape cases, and instrument the group-stripping helper at depths 8, 16, 32, and 64 to confirm zero replacement rounds. Assert both formulas, short-directory links outside prose groups and inside unfinished or completed prose groups, titles, and later formulas in parser and ReactMarkdown tests alongside prior TeX-group and path controls. Assert both symbolic-quotient formulas, short-ID report links with and without later formulas, and four-digit, relative-path, and title controls in parser and ReactMarkdown tests alongside prior boundary controls. Include the slash-boundary ReactMarkdown file in focused, lint, and formatting checks. Assert the two-digit whole and fractional interval formulas, one-digit whole and fractional price links and later formula, `$2`/`$2.5` and `$70`/title controls, and parser source ranges in parser and ReactMarkdown tests alongside prior controls. Assert the `or` formula, `and`/`then`/numeric controls, both serial third-price links, later formula, two-price and title controls in parser and ReactMarkdown tests, and instrument repeated paragraphs to confirm bounded per-call prose suffix visits. Assert the unlabeled/labeled estimate formulas, labeled serial links with and without later formula, titled control, and prior progressive connector cases in parser and ReactMarkdown tests; instrument adjacent code/math prefixes to confirm bounded per-call work. Assert both unit-component report links, controls, unfinished-prose report link, closed and unparenthesized controls, and the symbolic two-endpoint quotient in parser and ReactMarkdown tests alongside prior provenance cases. Assert all algebraic quotient endpoint forms, numeral control, and report2 link controls in parser and ReactMarkdown tests alongside prior provenance controls. Assert digit-product quotients in both positions, coefficient and numeral controls, versioned directory and punctuated filename links in parser and ReactMarkdown tests alongside prior path/unit controls. Assert multi-digit denominator quotients and one-digit ID links with later formula and title controls in parser and ReactMarkdown tests alongside prior path controls. Assert TeX/Greek/product formulas and short plan/spec/versioned report links with closed, titled, localized, and prior controls in parser and ReactMarkdown tests. Assert both product endpoint orders with two-digit denominators, Greek report names/directories, plain one-digit IDs, and prior controls in parser and ReactMarkdown tests. Assert both non-consecutive product orders, abbreviated and control filenames, and the recorded prose-continuation precedence in parser and ReactMarkdown tests alongside prior controls. Assert Greek, Japanese, accented-Latin, Cyrillic, and Unicode-spacing continuations, trailing-prose formula controls, sentence-end report link control, and prior cases in parser and ReactMarkdown tests. Assert arithmetic and TeX grouping controls, numerator-digit and one-price formulas, unversioned sentence-end/formatted/numeric/supplementary continuation cases, BMP control, and prior cases in parser and ReactMarkdown tests. Assert abbreviated versioned links, KPI/ratio paired contexts, near-alphabet and sequential products, alphanumeric-segment links with later formula, and prior controls in parser and ReactMarkdown tests. Assert connector variants, `xyr` products, `defect`/`report-def` destinations, `25,src1/x/ui2]`, and prior controls in parser and ReactMarkdown tests. Assert fresh-line versus tab and no-price guards, formatted ordinary link labels, and variable/formula labels in parser and ReactMarkdown tests.",
+      "expected": "Valid math retains its node type and source slice after plain or formatted currency, including `$2x$`, `$2[x+1]$` after `and` and `or` connectors, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` at an ambiguous boundary. The exact numeric bracket formula remains math after a price comparison or a formatted price followed by `and`. A rejected currency boundary cannot reopen as math or consume a later formula, code span, link, bare GFM URL, or single- or double-tilde strikethrough opener. A failed construct probe advances the tokenizer once, so the single-line escaped task description terminates. Negative micromark line-ending and tab sentinels use whitespace flanking semantics and never reach `String.fromCodePoint`; LF, CRLF, and tab inputs render without exceptions. Currency, code, escapes, whitespace-adjacent single-dollar pairs, `$100$`, and `$x$2` retain their existing meaning and source positions. The literal backslash-n source parses and transforms before the bounded child timeout; the code span remains active. The simple-title task mention stays inside the numeric TeX range and is not substituted, including after a price connector. Immediate links after currency preserve their Markdown destinations and code labels without producing math. Sized `\\left[...\\right]` TeX remains one complete formula, and a task mention inside it remains protected. Half-open intervals with plain and sized TeX delimiters remain math despite the unmatched square bracket. Immediate links with escaped destination parentheses and bracket punctuation in code labels retain complete destinations, labels, and inline code, with no false math. `$2 [x+1]$` and `$2.5 [x+1]$` remain math under the same rule, and the decimal point alone does not choose Markdown syntax. Decimal-price links retain their complete destination, label, and code span. Spaced `$2 [f](x)$` and `$2 [0,1](x)$` remain math; the hyphenated escaped-destination link and `$`-bearing reference label remain complete links without false math. The outer prose `)` stays outside `$2 [f](0,1]$` even though it could close a Markdown link-like group, and the link without whitespace remains a complete `/pricing` link with inline code `export V=]$HOME` and no math. A complete `/reports/[latest]$` destination remains in its link, whether or not a space separates `$200` from the label, and the link close remains separate from the outer prose close. The escaped literal `\\(` and a decoded `&#40;` open prose grouping. `$2 [f](0,1]$` remains one formula with its trailing prose `)` outside the formula even though the TeX factor has an unmatched parenthesis. Parentheses inside code spans and link destinations do not affect prose grouping. Parser-confirmed character escapes and references contribute their decoded parenthesis to prose grouping; an invalid reference such as `&D` resumes at the current character so its following `)` is counted. A later valid inline formula is skipped as a complete native math range during the link-boundary scan, so its internal `)` cannot close an earlier prose group or create a false link. Both later-price paragraphs keep every amount as literal currency, retain the complete `/reports/%5Blatest%5D$` link, and produce no false math. A prospective math range rejected by the shared eligibility guard is scanned as prose so the outer `)` closes the group; genuine interval math remains a complete skipped range. Real link labels with dollar-bearing destinations or titles stay complete links with literal prices and no math. Emphasized prose labels keep formatting before a formula opened after a colon. A path-like destination ending in an unmatched `]` remains a link, while a TeX factor with an unmatched bracket and no path slash remains math. Fractional TeX interval factors remain complete formulas while absolute, relative, and fragment link destinations remain links. Formatted and plain labels with parenthesized units keep emphasis and the following formula. Symbolic and command TeX factors remain complete formulas, short numeric and one-letter relative destinations remain links, and formatted or plain labels with percent units keep formatting and the following formula. Decimal, negative, fractional, command, and semicolon-separated endpoints remain TeX formulas; comma-bearing word paths remain links; escaped percent unit labels keep formatting and the following formula. Indexed-root, Unicode, and text-command endpoints remain math; short path segments remain links; one-character escaped percent labels keep their label and following formula. Three literal or formatted currency amounts before a genuine link remain currency, the link stays complete, and a later formula still parses. A one-price TeX interval formula with an explicit radical or Unicode pi endpoint remains math and is not converted to a link, whether or not prose precedes the formula after a semicolon. Titled resources and destinations with Markdown-escaped parentheses remain complete Markdown links even when the destination ends in a dollar; Markdown-escaped punctuation does not create a TeX command. Symbolic alphabetic fractions, products, and subscript endpoints remain complete TeX formulas. Spaced, equality, and multi-letter formula labels remain inside the single TeX formula rather than becoming links. Complete relative report links with short, numeric, or localized labels remain links with literal prices and no math; slash-separated multi-letter path segments and year-like leading path segments stay links. Nested formula openers after currency connector text keep large numeric and symbolic fraction intervals as one formula, while complete relative links with dotted or localized path segments remain links with both prices literal. Numeric-denominator and multi-letter symbolic fractions remain TeX formulas, one-price four-digit intervals remain math, and three-price relative links with word or localized paths remain links with literal prices; following formulas render independently. Formula contexts keep `abc/d` and `\\mathrm{USD}/h` as TeX, while the adjacent-price link control with the identical `0,abc/d` destination stays a complete link; two-letter relative directories remain links and later formulas render independently. Subscript groups, two-letter numerator fractions, and one-price numeric fractions remain TeX formulas; the three-price `25,src/ui` relative link stays a complete link and a later formula renders independently. Those relative links remain complete links when prose follows inside or outside the enclosing group, and the nested-prose formula remains math with no link. Deeply nested subscript braces remain inside one complete TeX formula, and group stripping returns the same text in linear work with no repeated replacement rounds. Letter products of any length and left- or right-side numeric fractions remain math, while the `25,src/ui]$` destination stays a complete link regardless of prose parentheses. Both symbolic quotients remain complete math on either endpoint, while the short-ID report link remains a complete Markdown link independently of report ID length or slash shape. Both two-digit coefficient paragraphs remain complete intervals, and both one-digit price paragraphs retain literal prices and the complete `25,src/ui]$` anchor after the rejected price delimiter independently of digit width. The `or` formula after a labeled clause remains one complete formula, while both serial price lists retain three literal prices and the complete `25,src/ui]$` anchor independently of connector or list punctuation. Bounded suffix work stays constant per retried delimiter. The unlabeled estimate formula remains math while labeled serial price lists keep literal prices and the complete `qa/12,report]$` anchor regardless of label or list punctuation. Incremental prose-depth updates keep per-call event and source work bounded. The `0` and `1` relative report links and the unfinished-prose report link retain their anchors and later formula, while the `2,ab/cd]` symbolic quotient remains math and unit endpoint spellings do not turn price delimiters into math. All algebraic quotient forms remain one complete formula across both endpoints and numerator coefficients, while alphanumeric report links retain the `qa/12,report2]$` anchor independently of prose grouping. All algebraic products with digits or coefficient numerators remain complete formulas, while versioned and punctuated report paths retain their anchors independently of the opposite endpoint spelling. Multi-digit denominator quotients remain complete formulas in both endpoint positions, while one-digit report ID links retain their anchors with only later formula math. TeX commands, Greek variables, and alphabet products remain complete formulas in both endpoint positions, while short and localized report filenames retain their anchors with only later formula math. Products beside two-digit denominators remain complete formulas in both endpoint orders, while Greek and plain one-digit report links retain their anchors with only later formula math. Non-consecutive variable products remain complete formulas regardless of endpoint order, while abbreviations and other report resources followed by prose continuation retain their anchors and only later formula math. A resource close followed only by punctuation or closing delimiters keeps valid TeX intervals as math. Localized and Unicode-spaced continuations preserve the report anchor and later formula, while trailing-prose formula intervals remain complete formulas and sentence-end versioned report links retain their anchors. Arithmetic expressions, TeX subscripts, mixed numerators, and short products remain complete formulas, while unversioned resources remain anchors at sentence endings and across formatted, numeric-led, and supplementary UTF-16 continuation letters. Abbreviated versioned links, the unversioned `or`-list KPI link, and alphanumeric-segment resources retain complete anchors; near-alphabet products, word-like function names, and single-numerator fractions remain complete formulas. Connector wording and formatting no longer change ownership: report-shaped multi-character-label destinations retain anchors while single-letter math-label formulas remain complete formulas; run-bearing versioned filenames and short intermediate folders keep their links. A fresh-line math candidate is guarded only after a real line ending preceded by a rejected currency boundary, so tab and no-price prose formulas remain math while soft-break currency report links stay anchors. Ordinary Markdown link labels with words, spaces, emphasis, hyphens, numerals, or uppercase single letters retain report anchors, while lowercase variable and TeX/operator labels remain complete formulas. Report anchors persist independently of bracket label spelling, case, script, or formula syntax, while genuine formulas remain complete math; rejected currency evidence is keyed by source line and looked up only for the immediately preceding line with no offset scans.",
+      "check": "Assert real parsed nodes and source slices in remark-math-compat.test.ts and ReactMarkdown output in markdown-math-renderers-prose-boundary.test.tsx for both connector examples and the formatted-price conjunction. Run the exact one-line messageScript task-description probe with a timeout to verify it terminates. Reuse task-mention coverage for both shared consumers. Include a child-process timeout regression for the exact parser-only source and exact `Review estimate` task-mention assertions after ordinary prose and the `and` connector. Assert exact source slices and node shapes for the two immediate links, the nested code span, and sized TeX in both consumers. Assert exact math source for both interval variants and exact link/code nodes for escaped destinations and code labels in the configured parser and shared ReactMarkdown renderer. Assert both spaced numeric formulas, link-like TeX factors, the hyphenated escaped-destination link, the dollar-bearing reference link, decimal-price link/code cases, and exact angle-destination and quoted-title links in parser and ReactMarkdown tests. Assert `$2 [f](0,1]$` remains one formula and the exact `@Review estimate` source remains protected inside that range; exercise the rendered cases in desktop Chromium and Pixel 5 chat. Assert both exact outputs and source offsets in parser and ReactMarkdown tests, protect the task mention inside the outer-parenthesized formula, and render both exact cases in desktop Chromium and Pixel 5 chat. Assert the exact complete link destination and no formula for both parenthesized links, including when words or whitespace separate the link close from the prose close; assert the formula source slice and outside prose close for the escaped-opener case, plus the code/destination parenthesis control, in the configured parser and ReactMarkdown renderer. Exercise the exact chat paragraphs in desktop Chromium and Pixel 5 chat. Assert the exact link destination and visible trailing text for escaped, ampersand, spaced, and decoded-reference closes. Assert two separate math source slices for the unmatched-factor formula followed by `$[0,1)$`, no link, and a passing balanced `$f(1)$` control in the parser, renderer, desktop Chromium, and Pixel 5 chat cases. Add parser and ReactMarkdown assertions for both later-price paragraphs, the exact link destination, and zero math nodes; retain the genuine interval control. Exercise both exact paragraphs in desktop Chromium and Pixel 5 chat and assert the links remain and no KaTeX is emitted. Assert real priced link labels with dollar destinations and titles, emphasized colon labels, and path-like bracket destinations in parser and ReactMarkdown coverage; retain the simple-destination, balanced-bracket, plain-label, and formula controls. Assert fractional interval factors, relative and fragment bracket destinations, and unit-labelled colon paragraphs in parser and ReactMarkdown tests alongside absolute-path, slashless-interval, and balanced controls. Assert TeX control-sequence and symbolic fraction factors, numeric and one-letter relative destinations, and percent-unit labels in parser and ReactMarkdown tests alongside the absolute-path, balanced, and prior controls. Assert decimal/negative/fractional/command/semicolon interval endpoints, comma-bearing relative paths, and escaped percent labels in parser and ReactMarkdown tests alongside prior controls. Assert indexed-root/Unicode/text commands, short path segments, and one-character escaped unit labels in parser and ReactMarkdown tests alongside prior controls. Assert three-price and formatted-price genuine links, bracketed destination variants, a later formula, and one-price radical/pi formulas in parser and ReactMarkdown tests alongside prior controls. Assert titled and escaped-parenthesis links plus alphabetic fraction, symbolic product, and subscript TeX endpoints in parser and ReactMarkdown tests alongside path links and prior controls. Assert spaced, equality, and multi-letter formula labels and relative report links with short, numeric, and localized labels in parser and ReactMarkdown tests alongside prior controls. Assert large numeric intervals, symbolic product fractions, dotted-file and localized-directory relative links in parser and ReactMarkdown tests alongside prior controls. Assert numeric-denominator and multi-letter fractions, one-price four-digit intervals, and three-price word/localized path links in parser and ReactMarkdown tests alongside prior controls. Assert the identical destination formula/link pair, TeX command quotient endpoint, and two-letter directory links in parser and ReactMarkdown tests alongside prior controls. Assert the subscript, two-letter fraction, one-price fraction, and three-price src/ui link cases in parser and ReactMarkdown tests alongside prior controls. Assert surrounding-prose punctuation and nesting link/formula cases in parser and ReactMarkdown tests alongside prior controls. Assert nested-subscript parser and ReactMarkdown controls alongside prior group and escape cases, and instrument the group-stripping helper at depths 8, 16, 32, and 64 to confirm zero replacement rounds. Assert both formulas, short-directory links outside prose groups and inside unfinished or completed prose groups, titles, and later formulas in parser and ReactMarkdown tests alongside prior TeX-group and path controls. Assert both symbolic-quotient formulas, short-ID report links with and without later formulas, and four-digit, relative-path, and title controls in parser and ReactMarkdown tests alongside prior boundary controls. Include the slash-boundary ReactMarkdown file in focused, lint, and formatting checks. Assert the two-digit whole and fractional interval formulas, one-digit whole and fractional price links and later formula, `$2`/`$2.5` and `$70`/title controls, and parser source ranges in parser and ReactMarkdown tests alongside prior controls. Assert the `or` formula, `and`/`then`/numeric controls, both serial third-price links, later formula, two-price and title controls in parser and ReactMarkdown tests, and instrument repeated paragraphs to confirm bounded per-call prose suffix visits. Assert the unlabeled/labeled estimate formulas, labeled serial links with and without later formula, titled control, and prior progressive connector cases in parser and ReactMarkdown tests; instrument adjacent code/math prefixes to confirm bounded per-call work. Assert both unit-component report links, controls, unfinished-prose report link, closed and unparenthesized controls, and the symbolic two-endpoint quotient in parser and ReactMarkdown tests alongside prior provenance cases. Assert all algebraic quotient endpoint forms, numeral control, and report2 link controls in parser and ReactMarkdown tests alongside prior provenance controls. Assert digit-product quotients in both positions, coefficient and numeral controls, versioned directory and punctuated filename links in parser and ReactMarkdown tests alongside prior path/unit controls. Assert multi-digit denominator quotients and one-digit ID links with later formula and title controls in parser and ReactMarkdown tests alongside prior path controls. Assert TeX/Greek/product formulas and short plan/spec/versioned report links with closed, titled, localized, and prior controls in parser and ReactMarkdown tests. Assert both product endpoint orders with two-digit denominators, Greek report names/directories, plain one-digit IDs, and prior controls in parser and ReactMarkdown tests. Assert both non-consecutive product orders, abbreviated and control filenames, and the recorded prose-continuation precedence in parser and ReactMarkdown tests alongside prior controls. Assert Greek, Japanese, accented-Latin, Cyrillic, and Unicode-spacing continuations, trailing-prose formula controls, sentence-end report link control, and prior cases in parser and ReactMarkdown tests. Assert arithmetic and TeX grouping controls, numerator-digit and one-price formulas, unversioned sentence-end/formatted/numeric/supplementary continuation cases, BMP control, and prior cases in parser and ReactMarkdown tests. Assert abbreviated versioned links, KPI/ratio paired contexts, near-alphabet and sequential products, alphanumeric-segment links with later formula, and prior controls in parser and ReactMarkdown tests. Assert connector variants, `xyr` products, `defect`/`report-def` destinations, `25,src1/x/ui2]`, and prior controls in parser and ReactMarkdown tests. Assert fresh-line versus tab and no-price guards, formatted ordinary link labels, and variable/formula labels in parser and ReactMarkdown tests. Assert the label-independent report/formula pairs and many-line formula paragraph in parser and ReactMarkdown tests, and count currency-line set adds/lookups with zero offset scans.",
       "surfaces": []
     },
     {
@@ -1476,6 +1476,41 @@ approval for identity
 `4fe041aa10005049a9d550a65905edd36b7a9d60f3a493e995f88de0496a02df` is stale;
 the corrected candidate requires renewed approval.
 
+## Thirty-third PR delivery review correction
+
+The independent review of PR #6010 head
+`005a5707e236c9f00b49b104f74b313600e30e88` found that the case-sensitive label
+predicate still decided ownership for short lowercase report labels (`[ui]`,
+`[id]`, `[a]`) and uppercase, Greek, or numeric-coefficient formula labels
+(`[F]`, `[Γ]`, `[2x+y]`, including after a currency line). Rejected-offset
+insertion and previous-line lookup also did quadratic scans as price pairs and
+formula lines grew.
+
+Standalone report ownership now ignores bracket labels entirely and uses
+report path shape plus filename structure: versioned slash directories,
+filename separators or digits, and localized filenames qualify with at least
+three letters or localized characters; unversioned alphabetic filenames
+qualify when word-like with one or two vowels, at least one consonant, and no
+long sequential alphabet run. Currency rejection evidence is stored in a
+per-parser set keyed by rejected source line, and the fresh-line guard checks
+only the immediately preceding line with constant-time `Set` lookup. The
+deprecated attempt-48 ADR remains withdrawn and all established renders are
+preserved.
+
+The focused parser and ReactMarkdown regressions cover all label-independent
+report and formula pairs plus a 64-price-pair / 64-formula-line paragraph. A
+red run against the published source reproduced seven parser failures and one
+ReactMarkdown failure. Attempt 54 passes 531 focused tests across 8 test
+files; all 173 endpoint probe inputs and 303 historical renderer probe inputs
+pass locally; the scaling probe shows linear line-set inserts/lookups with
+zero offset-scan comparisons; the prose-depth oracle and zero-round nested
+TeX-group scan pass; typecheck, full/targeted lint, Prettier, specification
+and public-document checks, desktop Chromium (3), and Pixel 5 browser
+emulation (2) pass with fresh captures inspected. No acceptance criterion is
+replaced. Review approval for identity
+`991bc5fd2e2153c90d90ab108ce199b5bd263f78c35d5969593323e94520c1aa` is stale;
+the corrected candidate requires renewed approval.
+
 ## Files likely touched
 
 - `apps/web/lib/markdown/remark-math-compat.ts`, `apps/web/lib/markdown/remark-math-compat-tokenizer.ts`, and tests.
@@ -1514,7 +1549,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
 `/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-33/full-results-before-compaction-attempt-19.json`
 (SHA-256 `1aa15bd3515fa87cf2e9590123ba94eae825519680481afd63ad40e88c606e51`). The pre-compaction Results JSON through attempt 20 is preserved at
 `/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-34/full-results-through-attempt-20.json`
-(SHA-256 `0b78b8785de8b64f23ab3958cde6ceed0e188766cfeddf3c734b6c6149ee3b60`). The compact history points to these archives; attempts 1–52 are archived at `/root/.cache/kdev-control/runs/a52.json`, and attempt 53 records the native line-boundary guard and ordinary/formula label correction.
+(SHA-256 `0b78b8785de8b64f23ab3958cde6ceed0e188766cfeddf3c734b6c6149ee3b60`). The compact history points to these archives; attempts 1–53 are archived at `/root/.cache/a53.json`, and attempt 54 records the label-independent destination rule and line-keyed rejection correction.
 
 ```json
 [
@@ -1526,7 +1561,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1536,7 +1571,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1546,7 +1581,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1556,7 +1591,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1566,7 +1601,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1576,7 +1611,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1586,7 +1621,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1596,7 +1631,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1606,7 +1641,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1616,7 +1651,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1626,7 +1661,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1636,7 +1671,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1646,7 +1681,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1656,7 +1691,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1666,7 +1701,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1676,7 +1711,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1686,7 +1721,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1696,7 +1731,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1706,7 +1741,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "blocked",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1716,7 +1751,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1726,7 +1761,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1736,7 +1771,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1746,7 +1781,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1756,7 +1791,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1766,7 +1801,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1776,7 +1811,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1786,7 +1821,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1796,7 +1831,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1806,7 +1841,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1816,7 +1851,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1826,7 +1861,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1836,7 +1871,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1846,7 +1881,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1856,7 +1891,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1866,7 +1901,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1876,7 +1911,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1886,7 +1921,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1896,7 +1931,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1906,7 +1941,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1916,7 +1951,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1926,7 +1961,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1936,7 +1971,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1946,7 +1981,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1956,7 +1991,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1966,7 +2001,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -1976,7 +2011,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -1986,7 +2021,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -1996,7 +2031,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2006,7 +2041,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2016,7 +2051,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2026,7 +2061,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2036,7 +2071,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2046,7 +2081,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2056,7 +2091,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2066,7 +2101,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2076,7 +2111,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2086,7 +2121,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2096,7 +2131,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2106,7 +2141,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2116,7 +2151,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2126,7 +2161,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2136,7 +2171,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2146,7 +2181,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2156,7 +2191,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2166,7 +2201,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2176,7 +2211,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2186,7 +2221,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2196,7 +2231,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2206,7 +2241,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2216,7 +2251,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2226,7 +2261,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2236,7 +2271,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2246,7 +2281,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2256,7 +2291,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2266,7 +2301,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2276,7 +2311,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2286,7 +2321,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2296,7 +2331,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2306,7 +2341,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2316,7 +2351,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2326,7 +2361,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2336,7 +2371,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2346,7 +2381,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2356,7 +2391,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2366,7 +2401,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2376,7 +2411,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2386,7 +2421,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2396,7 +2431,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2406,7 +2441,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2416,7 +2451,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2426,7 +2461,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2436,7 +2471,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2446,7 +2481,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2456,7 +2491,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2466,7 +2501,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2476,7 +2511,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2486,7 +2521,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2496,7 +2531,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2506,7 +2541,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2516,7 +2551,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2526,7 +2561,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2536,7 +2571,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2546,7 +2581,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2556,7 +2591,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2566,7 +2601,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2576,7 +2611,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2586,7 +2621,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2596,7 +2631,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2606,7 +2641,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2616,7 +2651,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2626,7 +2661,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2636,7 +2671,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2646,7 +2681,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2656,7 +2691,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2666,7 +2701,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2676,7 +2711,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2686,7 +2721,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2696,7 +2731,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2706,7 +2741,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2716,7 +2751,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2726,7 +2761,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2736,7 +2771,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2746,7 +2781,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2756,7 +2791,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2766,7 +2801,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2776,7 +2811,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2786,7 +2821,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2796,7 +2831,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2806,7 +2841,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2816,7 +2851,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2826,7 +2861,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2836,7 +2871,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2846,7 +2881,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2856,7 +2891,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2866,7 +2901,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2876,7 +2911,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2886,7 +2921,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2896,7 +2931,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2906,7 +2941,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2916,7 +2951,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2926,7 +2961,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2936,7 +2971,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2946,7 +2981,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2956,7 +2991,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2966,7 +3001,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -2976,7 +3011,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -2986,7 +3021,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -2996,7 +3031,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -3006,7 +3041,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -3016,7 +3051,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -3026,7 +3061,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -3036,7 +3071,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -3046,7 +3081,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
@@ -3056,7 +3091,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "math-syntax-compatibility",
@@ -3066,7 +3101,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "source-range-compatibility",
@@ -3076,13 +3111,43 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     "verdict": "pass",
     "observed": "-",
     "resolution": "-",
-    "evidence": ["/root/.cache/kdev-control/runs/a52.json"]
+    "evidence": ["/root/.cache/a53.json"]
   },
   {
     "id": "formatted-currency",
     "attempt": 53,
     "revision": "89cd8549f041bd978cc6320ce5dc906a6508f480",
     "digest": "e0634e68485f77203f712360a77e23a698a39d066923d15ba10738d219fdc0fb",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": ["/root/.cache/a53.json"]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 53,
+    "revision": "89cd8549f041bd978cc6320ce5dc906a6508f480",
+    "digest": "e0634e68485f77203f712360a77e23a698a39d066923d15ba10738d219fdc0fb",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": ["/root/.cache/a53.json"]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 53,
+    "revision": "89cd8549f041bd978cc6320ce5dc906a6508f480",
+    "digest": "e0634e68485f77203f712360a77e23a698a39d066923d15ba10738d219fdc0fb",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": ["/root/.cache/a53.json"]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 54,
+    "revision": "89cd8549f041bd978cc6320ce5dc906a6508f480",
+    "digest": "2ef86afa526ce40a8333dc12e9c587b96a223b9e4f93773d84dfa170cad431f9",
     "verdict": "pass",
     "criteria_replaced": [],
     "criteria_addressed": [
@@ -3093,35 +3158,34 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "AC-UI-MARKDOWN-MATH-002.5",
       "AC-UI-MARKDOWN-MATH-002.6"
     ],
-    "observed": "Fresh-line/tab guards, ordinary link labels, and formula labels fixed; 522 tests, 461 probes, validation and captures pass.",
-    "resolution": "Fresh-line recovery requires a previous line ending and rejected currency boundary; parsed label grammar separates ordinary links from variable/formula labels.",
+    "observed": "Label-independent report resources and line-keyed rejection tracking fixed; 531 tests, 476 probes, scaling, validation and captures pass.",
+    "resolution": "Destination-only report filename rule ignores labels; per-parser line set stores rejected currency evidence and checks only the previous line in O(1).",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/verification-summary-attempt-53.md",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/focused-vitest.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/reviewer-endpoint-probes.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/red-review32.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/verification-summary-attempt-54.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/reviewer-endpoint-probes.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/red-review33.log",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
       "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts",
-      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
-      "apps/web/lib/markdown/remark-math-compat-rejected-closers.ts"
+      "apps/web/components/shared/markdown-math-renderers-report-boundary.test.tsx"
     ],
     "review": {
       "desktop/chat": {
-        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/pr-assets-final/markdown-math-chat-light--currency-light-chat.png",
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/pr-assets-final/markdown-math-chat-light--currency-light-chat.png",
         "simplicity_verdict": "pass",
         "simplicity": "No new controls or choices were added; the existing composer remains reachable.",
         "visual_verdict": "pass",
         "visual": "Bold prices, prose, inline formulas, and links remain readable in light and dark captures."
       },
       "phone/chat": {
-        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/pr-assets-final/mobile-markdown-math-phone-chat--currency-phone-chat.png",
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/pr-assets-final/mobile-markdown-math-phone-chat--currency-phone-chat.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing phone chat Done action and composer remain reachable.",
         "visual_verdict": "pass",
         "visual": "Prices, wrapped inline math, links, and TeX remain readable. Pixel 5 is browser emulation."
       },
       "desktop/file-preview": {
-        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/pr-assets-final/markdown-math-desktop-preview--currency-desktop-preview.png",
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/pr-assets-final/markdown-math-desktop-preview--currency-desktop-preview.png",
         "simplicity_verdict": "pass",
         "simplicity": "Existing preview controls are unchanged.",
         "visual_verdict": "pass",
@@ -3129,25 +3193,24 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/verification-summary-attempt-53.md": "07963c4c8a5e1acc1332c5c8182313a6778544fa14eda257be3210f40d1defc1",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/focused-vitest.log": "de5a71e0e27e223196fb095b9682c8729243cebaf4c8d3897aa5d2029b30bb42",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/reviewer-endpoint-probes.log": "a1f31c878aefe64dab82a790684927b50120bfd11a5a5c747a8d3058bef00318",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/red-review32.log": "3ed098c71fef22367fecb36bfb2e1c243c682f17079105fcb0934df468d6c496",
-      "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts": "d8f403435910ff930171546727f62017eab062acd33bd7162c33677d0b31c846",
-      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "ca35a32979fc2f616ff842e9acb510b40e7eb016675af4d88f0783d163ca6e5a",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "f2c3f7b7f2ec5fa6bfd54ab1fc557f5c253cc55aa21455daad07db9da82d3a2c",
-      "apps/web/lib/markdown/remark-math-compat-rejected-closers.ts": "2105e937dec72cc348cee825ae14106823105d4a9585ada3433fd2585530b174",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/pr-assets-final/markdown-math-chat-light--currency-light-chat.png": "a21ed3449b8c98592dbd29679449f23144d66c771915cadf4813fd1abbdf53ff",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/pr-assets-final/mobile-markdown-math-phone-chat--currency-phone-chat.png": "f8483c5261f424a5296f9a4bab2c2ba27cf92b2e1dfd7f00be554ddae06ff363",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/pr-assets-final/markdown-math-desktop-preview--currency-desktop-preview.png": "3e1445e2e55d9429bd99e676562b70c822e6dce3391d0b9823c258da07040f3e"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/verification-summary-attempt-54.md": "907747abacb1037c5af6ca82ba17bf2e2e30236debf969109cb4cafc343ad551",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/focused-vitest.log": "6a6725552226cd4de9e0c9ffdb737572faa4e2dd33ba3c7415d3b6bbb1844825",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/reviewer-endpoint-probes.log": "9643069691375a671195ce8be157fed8c0db5e3b1b15d73749a86c96e90ca964",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/red-review33.log": "4032f8cc8b02ac3c9be658f454e4c5e7c392fb16d577723fbf01e114276a716e",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "617851b04e536dab669f8e853ace00cffa4199560df63fc0c46b78a0c9862f70",
+      "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts": "b0fc0ffd25e0866cc91a225e69b444f4395c58fe6218e87e0594b260467d1d05",
+      "apps/web/components/shared/markdown-math-renderers-report-boundary.test.tsx": "7172083ad0c547a77e27f7a43ec6334056099ecd053153f33a1b1bb907810ac5",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/pr-assets-final/markdown-math-chat-light--currency-light-chat.png": "ba79bb54276834e1f6a6a525a0b3e2d347159ddc4d3233aa5d03c68b0b7950ca",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/pr-assets-final/mobile-markdown-math-phone-chat--currency-phone-chat.png": "d6b664664c8d60803b1ff80128b00daa60cb07cff5337bcef0136042af1622c3",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/pr-assets-final/markdown-math-desktop-preview--currency-desktop-preview.png": "9e43ec9623a9544e9fd3866726286ab038febe0d6dac19e9a02972997497196a"
     },
-    "review_state": "Independent review approval for identity 4fe041aa10005049a9d550a65905edd36b7a9d60f3a493e995f88de0496a02df is stale; renewed approval is required."
+    "review_state": "Independent review approval for identity 991bc5fd2e2153c90d90ab108ce199b5bd263f78c35d5969593323e94520c1aa is stale; renewed approval is required."
   },
   {
     "id": "math-syntax-compatibility",
-    "attempt": 53,
+    "attempt": 54,
     "revision": "89cd8549f041bd978cc6320ce5dc906a6508f480",
-    "digest": "e0634e68485f77203f712360a77e23a698a39d066923d15ba10738d219fdc0fb",
+    "digest": "2ef86afa526ce40a8333dc12e9c587b96a223b9e4f93773d84dfa170cad431f9",
     "verdict": "pass",
     "criteria_replaced": [],
     "criteria_addressed": [
@@ -3158,37 +3221,39 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "AC-UI-MARKDOWN-MATH-002.5",
       "AC-UI-MARKDOWN-MATH-002.6"
     ],
-    "observed": "All 522 focused tests, 158 endpoint probes, 303 historical probes, prose oracle, and brace scan pass.",
-    "resolution": "Native line-ending guard, parsed label grammar, incremental prose-depth cache, and zero-round brace scan preserve formulas and resources.",
+    "observed": "All 531 focused tests, 173 endpoint probes, 303 historical probes, scaling, prose oracle, and brace scan pass.",
+    "resolution": "Destination-only report path/filename classification preserves formulas across arbitrary labels; line-keyed Set avoids offset scans.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/reviewer-endpoint-probes.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/historical-renderer-probes.log",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/prose-depth-oracle.jsonl",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/nested-group-scan-probe.jsonl",
-      "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/reviewer-endpoint-probes.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/historical-renderer-probes.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/currency-offset-scaling.jsonl",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/prose-depth-oracle.jsonl",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/nested-group-scan-probe.jsonl",
       "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
       "apps/web/lib/markdown/remark-math-compat-rejected-closers.ts",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
+      "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts",
       "docs/specs/ui/system-design/markdown-math.md"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/reviewer-endpoint-probes.log": "a1f31c878aefe64dab82a790684927b50120bfd11a5a5c747a8d3058bef00318",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/historical-renderer-probes.log": "34b2b84c20a4f472057d03dedfa3973c9c00f8d82df2fbe83dafedc33ad02578",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/prose-depth-oracle.jsonl": "4c1a0189b4e96eeea05cadafd7d8e1f2a4833409b66eeb029db61b0fb64583db",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-33/nested-group-scan-probe.jsonl": "870311df2ca021b35bf1d83eafb32f9fba0e34707036111af85d59ab2f238812",
-      "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts": "d8f403435910ff930171546727f62017eab062acd33bd7162c33677d0b31c846",
-      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "ca35a32979fc2f616ff842e9acb510b40e7eb016675af4d88f0783d163ca6e5a",
-      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "f2c3f7b7f2ec5fa6bfd54ab1fc557f5c253cc55aa21455daad07db9da82d3a2c",
-      "apps/web/lib/markdown/remark-math-compat-rejected-closers.ts": "2105e937dec72cc348cee825ae14106823105d4a9585ada3433fd2585530b174",
-      "docs/specs/ui/system-design/markdown-math.md": "74e0e05ff3cf5daad23c3eac120eff4de0daebb090fcbb137115a277ed8e79a2"
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/reviewer-endpoint-probes.log": "9643069691375a671195ce8be157fed8c0db5e3b1b15d73749a86c96e90ca964",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/historical-renderer-probes.log": "34b2b84c20a4f472057d03dedfa3973c9c00f8d82df2fbe83dafedc33ad02578",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/currency-offset-scaling.jsonl": "d55c6cc3d227b7c6b32e2e1437174252e1a40665c25f884344be406e9d12ef8e",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/prose-depth-oracle.jsonl": "06ecff71018c4e0ce31be5ce4540cb5a99834ed69cbb3d65d48b1e22187d71a3",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/nested-group-scan-probe.jsonl": "afa37bde22025c496da947f427fef137b205e1b13e47fa1306ebfd2e8684659e",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "10bfb9041c5e0c35854fb23117bddaeeba6a01bd20a1287223461c4925feffb5",
+      "apps/web/lib/markdown/remark-math-compat-rejected-closers.ts": "0fb518523567edc4f813537ea6afd03eea04b8adb66862757ab129069316c25e",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "617851b04e536dab669f8e853ace00cffa4199560df63fc0c46b78a0c9862f70",
+      "apps/web/lib/markdown/remark-math-compat-link-shape-helpers.ts": "b0fc0ffd25e0866cc91a225e69b444f4395c58fe6218e87e0594b260467d1d05",
+      "docs/specs/ui/system-design/markdown-math.md": "3425b70007862282f90536d49ea75c7add02f18936e6b20cf362f383e95f8cf1"
     },
-    "review_state": "Independent review approval for identity 4fe041aa10005049a9d550a65905edd36b7a9d60f3a493e995f88de0496a02df is stale; renewed approval is required."
+    "review_state": "Independent review approval for identity 991bc5fd2e2153c90d90ab108ce199b5bd263f78c35d5969593323e94520c1aa is stale; renewed approval is required."
   },
   {
     "id": "source-range-compatibility",
-    "attempt": 53,
+    "attempt": 54,
     "revision": "89cd8549f041bd978cc6320ce5dc906a6508f480",
-    "digest": "e0634e68485f77203f712360a77e23a698a39d066923d15ba10738d219fdc0fb",
+    "digest": "2ef86afa526ce40a8333dc12e9c587b96a223b9e4f93773d84dfa170cad431f9",
     "verdict": "pass",
     "criteria_replaced": [],
     "criteria_addressed": [
@@ -3199,17 +3264,19 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
       "AC-UI-MARKDOWN-MATH-002.5",
       "AC-UI-MARKDOWN-MATH-002.6"
     ],
-    "observed": "All 522 focused tests pass including mention and substitution controls.",
+    "observed": "All 531 focused tests pass including mention and substitution controls.",
     "resolution": "Shared ownership preserves source ranges.",
     "evidence": [
       "apps/web/components/shared/markdown-math-renderers-report-boundary.test.tsx",
-      "apps/web/components/shared/markdown-math-renderers-slash-boundaries.test.tsx"
+      "apps/web/lib/markdown/remark-math-compat.test.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-connector-cases.ts"
     ],
     "sha256": {
-      "apps/web/components/shared/markdown-math-renderers-report-boundary.test.tsx": "f3967593e0ae2dd3ce51977ebaf824f4c3a62e897e015399ad6a5194b208f20f",
-      "apps/web/components/shared/markdown-math-renderers-slash-boundaries.test.tsx": "def51daa21e0bf5e2d60b75b64222d22a1f279cbd6c34a62b5d4654cba7e88be"
+      "apps/web/components/shared/markdown-math-renderers-report-boundary.test.tsx": "7172083ad0c547a77e27f7a43ec6334056099ecd053153f33a1b1bb907810ac5",
+      "apps/web/lib/markdown/remark-math-compat.test.ts": "0d3e80755d180986357609ba940a9ff21d46be969c481151855fa95699544d62",
+      "apps/web/lib/markdown/remark-math-compat-currency-connector-cases.ts": "50eec208262a68d6b0eef8d33919647e665db0a9338a863432a3f2961f097ec8"
     },
-    "review_state": "Independent review approval for identity 4fe041aa10005049a9d550a65905edd36b7a9d60f3a493e995f88de0496a02df is stale; renewed approval is required."
+    "review_state": "Independent review approval for identity 991bc5fd2e2153c90d90ab108ce199b5bd263f78c35d5969593323e94520c1aa is stale; renewed approval is required."
   }
 ]
 ```
@@ -3218,9 +3285,9 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
 
 ```json
 {
-  "progress": "PR #6010 attempt 53 guards fresh-line math recovery by real line endings after rejected currency boundaries only, keeping tabs, spaces, and no-price prose on the native math path, and refines parsed label ownership so ordinary link labels with words, spaces, emphasis, hyphens, numerals, or uppercase single letters remain report anchors while lowercase variable and TeX/operator labels remain formulas. Rejection state is isolated in remark-math-compat-rejected-closers.ts to keep lint budgets. Attempt 53 passes 522 focused tests across 8 files; all 158 endpoint probes, 303 historical renderer probes, the prose-depth oracle, and zero-round nested brace scans pass locally; typecheck, full/targeted lint, Prettier, specification/public-doc, desktop Chromium (3/3), and Pixel 5 browser-emulation (2/2) checks pass with fresh captures inspected.",
-  "files": "See Results attempt 53 evidence and scenario inputs; line-ending/currency guard, rejected-closer state module, label grammar, parser/ReactMarkdown regressions, specification, plan, task, and fresh captures.",
-  "evidence": "See Results attempt 53 evidence paths under fixup-33.",
+  "progress": "PR #6010 attempt 54 removes the bracket-label predicate: standalone report ownership now depends only on report path shape and word-like filename structure, preserving arbitrary labels such as ui/id/a while uppercase, Greek, and numeric-coefficient formula labels remain math. Rejected currency evidence is stored per parser in a Set keyed by source line and the fresh-line guard checks only the previous line in O(1), eliminating quadratic offset scans. Attempt 54 passes 531 focused tests across 8 files; all 173 endpoint probes, 303 historical renderer probes, the scaling probe (linear adds/lookups, zero scans), prose-depth oracle, and zero-round nested brace scans pass locally; typecheck, full/targeted lint, Prettier, specification/public-doc, desktop Chromium (3/3), and Pixel 5 browser-emulation (2/2) checks pass with fresh captures inspected.",
+  "files": "See Results attempt 54 evidence and scenario inputs; destination filename classifier, line-keyed rejection module/state, parser/ReactMarkdown regressions, specification, plan, task, and fresh captures.",
+  "evidence": "See Results attempt 54 evidence paths under fixup-34.",
   "remaining": "Updated PR #6010 CI checks and renewed independent review approval for the new head. Pixel 5 is browser emulation.",
   "next": "Commit and push the correction to PR #6010, republish fresh captures, and request renewed review."
 }

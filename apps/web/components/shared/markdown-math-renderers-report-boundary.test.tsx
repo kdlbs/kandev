@@ -5,6 +5,7 @@ import { MemoizedMarkdown } from "./memoized-markdown";
 const texAnnotationSelector = 'annotation[encoding="application/x-tex"]';
 const unversionedReportHref = "qa/7,report%5D$";
 const qtrHref = "qa1/12,qtr%5D$";
+const versionedReportHref = "qa1/12,report%5D$";
 const variableProductAnnotation = "2 [ab](ab/2,xyr]";
 
 afterEach(cleanup);
@@ -92,7 +93,7 @@ describe("currency Unicode continuation and baseline precedence", () => {
     const paragraphs = Array.from(view.container.querySelectorAll("p"));
     expect(paragraphs).toHaveLength(10);
     for (let index = 0; index < 7; index++) {
-      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe("qa1/12,report%5D$");
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(versionedReportHref);
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
     }
     for (const [index, annotation] of [
@@ -103,7 +104,7 @@ describe("currency Unicode continuation and baseline precedence", () => {
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
       expect(paragraphs[index].querySelector("a")).toBeNull();
     }
-    expect(paragraphs[9].querySelector("a")?.getAttribute("href")).toBe("qa1/12,report%5D$");
+    expect(paragraphs[9].querySelector("a")?.getAttribute("href")).toBe(versionedReportHref);
     expect(paragraphs[9].querySelectorAll(".katex")).toHaveLength(0);
   });
 });
@@ -296,7 +297,7 @@ describe("ordinary report labels and native formula prose boundaries", () => {
     expect(paragraphs).toHaveLength(11);
     for (const [index, href] of [
       [0, unversionedReportHref],
-      [1, "qa1/12,report%5D$"],
+      [1, versionedReportHref],
       [2, unversionedReportHref],
       [3, unversionedReportHref],
     ] as const) {
@@ -311,6 +312,45 @@ describe("ordinary report labels and native formula prose boundaries", () => {
       [8, variableProductAnnotation],
       [9, variableProductAnnotation],
       [10, variableProductAnnotation],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+  });
+});
+
+describe("label-independent report filenames and formula prose boundaries", () => {
+  it("keeps short report labels as links and uppercase or compound formula labels as math", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200, or $300 [ui](qa/7,report]$).",
+          "Compare ($100 and $200, or $300 [id](qa/7,report]$).",
+          "Compare ($100 and $200, or $300 [a](qa1/12,report]$).",
+          "Cost: ($100 and $200, and $2 [F](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $2 [Γ](ab/2,xyr]$).",
+          "Cost: ($100 and $200, and $2 [2x+y](ab/2,xyr]$).",
+          "Estimate ($100 and $200. Formula:\n$2 [F](ab/2,xyr]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(7);
+    for (const [index, href] of [
+      [0, unversionedReportHref],
+      [1, unversionedReportHref],
+      [2, versionedReportHref],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, annotation] of [
+      [3, "2 [F](ab/2,xyr]"],
+      [4, "2 [Γ](ab/2,xyr]"],
+      [5, "2 [2x+y](ab/2,xyr]"],
+      [6, "2 [F](ab/2,xyr]"],
     ] as const) {
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);

@@ -1,5 +1,4 @@
 import {
-  hasCurrencyEvidenceOnPreviousLine,
   isProseLabelColonOpener,
   isPunctuationOrSymbol,
   isWhitespaceCharacter,
@@ -562,7 +561,8 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
   const rejectedClosers = createRejectedCloserState<MathTokenizerContext["events"]>();
 
   construct.tokenize = function (effects, ok, nok) {
-    const openingOffset = this.now().offset;
+    const openingPoint = this.now();
+    const openingOffset = openingPoint.offset;
     const proseParenthesisDepth = unmatchedProseParenthesisDepth(this, openingOffset);
     const rejectionKind = rejectedClosers.offsets.get(this.events)?.get(openingOffset);
     const followsRejectedCloser = rejectionKind !== undefined;
@@ -578,13 +578,14 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
           const isCurrency = isCurrencyDelimiterPair(raw, code) && hasCurrencySeparator(raw);
           const rememberRejectedCloser = !followsRejectedCloser || isCurrency;
           if (rejected && rememberRejectedCloser) {
-            recordRejectedCloser(
-              rejectedClosers,
-              this.events,
-              token.end.offset - 1,
+            recordRejectedCloser({
+              state: rejectedClosers,
+              events: this.events,
+              closeOffset: token.end.offset - 1,
+              line: token.start.line,
               followsRejectedCloser,
               isCurrency,
-            );
+            });
           }
           return nok(code);
         }
@@ -597,11 +598,8 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       !followsRejectedCloser &&
       followsLineEnding &&
       proseParenthesisDepth > 0 &&
-      hasCurrencyEvidenceOnPreviousLine(
-        this.events,
-        rejectedClosers.currencyOffsets.get(this.events),
-        openingOffset,
-      );
+      openingPoint.line > 1 &&
+      rejectedClosers.currencyLines.get(this.events)?.has(openingPoint.line - 1) === true;
     const start = original.call(this, effects, guardedOk, nok);
     if (!followsRejectedCloser && !freshLineGuarded) return start;
     return guardRetryState(start, {

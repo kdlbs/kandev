@@ -3,15 +3,17 @@ import {
   codePointCharacter,
   findIntervalSeparator,
   hasLeadingPathSyntax,
+  hasStandaloneReportFilename,
+  hasTeXCommand,
   hasValidBracesAndCommas,
   isHighSurrogate,
   isLowSurrogate,
-  isMathResourceLabel,
   isProbeFormattingDelimiter,
   isProbeProseCharacter,
   isProbeWhitespace,
   isYearLikeEndpoint,
   reportFilenameShapePattern,
+  stripTeXGroups,
 } from "./remark-math-compat-link-shape-helpers";
 
 type TokenPoint = {
@@ -274,39 +276,6 @@ function resourceProbeInfo(events: MathTokenizerContext["events"]): ResourceProb
   return { destination, hasTitle };
 }
 
-function stripTeXGroups(value: string): string {
-  const removalDelta = new Int32Array(value.length + 1);
-  const openBraces: number[] = [];
-  for (let index = 0; index < value.length; index++) {
-    const character = value[index];
-    if (character === "\\") {
-      index++;
-      continue;
-    }
-    if (character === "{") {
-      openBraces.push(index);
-      continue;
-    }
-    if (character === "}" && openBraces.length > 0) {
-      const openIndex = openBraces.pop() ?? index;
-      removalDelta[openIndex]++;
-      removalDelta[index + 1]--;
-    }
-  }
-
-  let result = "";
-  let removalDepth = 0;
-  for (let index = 0; index < value.length; index++) {
-    removalDepth += removalDelta[index];
-    if (removalDepth === 0) result += value[index];
-  }
-  return result;
-}
-
-function hasTeXCommand(endpoint: string): boolean {
-  return /\\[A-Za-z]/u.test(endpoint);
-}
-
 function hasSlashWordSegment(endpoint: string): boolean {
   if (hasTeXCommand(endpoint)) return false;
   const withoutGroups = stripTeXGroups(endpoint);
@@ -373,21 +342,20 @@ function hasReportPathShape(left: string, right: string): boolean {
   return hasReportPathEndpoints(left, right) || hasReportPathEndpoints(right, left);
 }
 
-function hasStandaloneReportEndpoint(
-  slashEndpoint: string,
-  otherEndpoint: string,
-  mathResourceLabel: boolean,
-): boolean {
-  return !mathResourceLabel && hasReportPathEndpoints(slashEndpoint, otherEndpoint);
+function hasStandaloneReportEndpoint(slashEndpoint: string, otherEndpoint: string): boolean {
+  return (
+    hasReportPathEndpoints(slashEndpoint, otherEndpoint) &&
+    hasStandaloneReportFilename(slashEndpoint, otherEndpoint)
+  );
 }
 
-function hasClearPathShape(left: string, right: string, mathResourceLabel: boolean): boolean {
+function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right))) ||
-    hasStandaloneReportEndpoint(left, right, mathResourceLabel) ||
-    hasStandaloneReportEndpoint(right, left, mathResourceLabel)
+    hasStandaloneReportEndpoint(left, right) ||
+    hasStandaloneReportEndpoint(right, left)
   );
 }
 
@@ -440,13 +408,12 @@ function isTeXFactorDestination(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
-  mathResourceLabel: boolean,
 ): boolean {
   if (hasTitle || hasLinkContext) return false;
   const endpoints = intervalEndpoints(source);
   if (!endpoints) return false;
   const { left, right } = endpoints;
-  if (hasClearPathShape(left, right, mathResourceLabel)) return false;
+  if (hasClearPathShape(left, right)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
   if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
   return true;
@@ -457,11 +424,10 @@ function isTeXFactorResource(
   hasTitle: boolean,
   hasLinkContext: boolean,
   explicitMathOpener: boolean,
-  mathResourceLabel: boolean,
 ): boolean {
   return (
     source !== undefined &&
-    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener, mathResourceLabel)
+    isTeXFactorDestination(source, hasTitle, hasLinkContext, explicitMathOpener)
   );
 }
 
@@ -473,7 +439,6 @@ type NumericBracketLabelProbe = {
   codeTextConstruct: MarkdownTextConstruct;
   linkEnd: TokenizerState;
   nok: TokenizerState;
-  labelState: { value: string };
 };
 
 function scanNumericBracketLabel({
@@ -484,7 +449,6 @@ function scanNumericBracketLabel({
   codeTextConstruct,
   linkEnd,
   nok,
-  labelState,
 }: NumericBracketLabelProbe): TokenizerState | undefined {
   let bracketDepth = 1;
   let escapeNext = false;
@@ -494,7 +458,6 @@ function scanNumericBracketLabel({
     return state?.(code);
   };
   const consumeLabelCharacter = (code: number): void => {
-    if (code >= 0 && code <= 0xffff) labelState.value += String.fromCharCode(code);
     labelText ??= probeEffects.enter("data");
     probeEffects.consume(code);
   };
@@ -562,7 +525,6 @@ export function numericBracketLinkProbe(
   if (!labelStart || !labelEnd || !codeText) return undefined;
   const labelEndConstruct = labelEnd;
   const codeTextConstruct = codeText;
-  const labelState = { value: "" };
 
   return {
     name: "numericBracketLinkProbe",
@@ -575,14 +537,12 @@ export function numericBracketLinkProbe(
         const destinationSource = destination ? this.sliceSerialize(destination) : undefined;
         const reportPathDestination =
           destinationSource !== undefined && hasReportPathDestination(destinationSource);
-        const mathResourceLabel = isMathResourceLabel(labelState.value);
         const finish = (nextCode: TokenizerCode, hasLinkContext: boolean) => {
           const destinationIsTeXFactor = isTeXFactorResource(
             destinationSource,
             hasTitle,
             hasLinkContext,
             explicitMathOpener,
-            mathResourceLabel,
           );
           setLinkEnd(endOffset, destinationEndOffset, hasLinkContext, destinationIsTeXFactor);
           return ok(nextCode);
@@ -609,7 +569,6 @@ export function numericBracketLinkProbe(
         codeTextConstruct,
         linkEnd,
         nok,
-        labelState,
       });
     },
   };
