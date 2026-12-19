@@ -56,10 +56,26 @@ and ZCode CLI 0.18.4.
 ## Model selection
 
 The bridge uses the JavaScript entry path to locate ZCode's adjacent
-provider catalog. Pass a linked `zcode.cjs` as `ZCODE_BIN` and honor an
-explicit `ZCODE_BIN` for wrapper installations. Keep the bridge responsible
+provider catalog. Resolve paths in agentctl from the child environment for
+sessions, probes and inference. Keep machine paths out of shared defaults.
+Honor an explicit `ZCODE_BIN` first. Otherwise resolve
+a linked `zcode.cjs` or a simple POSIX launcher that only executes Node
+with that entry and forwards all arguments. Preserve the wrapper's Node
+path unless `ZCODE_NODE` is set. Inspect only small regular files, never
+evaluate shell code and leave other launchers to the bridge. Keep the bridge responsible
 for provider availability. The bundled public model list alone does not
 establish which options are selectable for an account.
+
+Treat the single-choice BigModel startup catalog as provisional. After
+`session/new`, recognize it by the model select's
+`_meta.zcode.currentProviderId` of `builtin:bigmodel-coding-plan` and one
+flat choice. Check the advertised agent method `zcode-credentials` with
+`authenticate` before binding a fresh session, publishing a probe or using
+one-shot inference. The bridge checks local readiness without starting login.
+A local or mixed catalog can work without account credentials, so skip
+the check for other catalog shapes. Project ACP rejection `-32000` as
+authentication required. Keep other failures distinct. A missing method or
+`-32601` retains normal session creation. Leave native restore unchanged.
 
 Use the ACP probe's typed model select in `configOptions`. Treat each
 [bridge option value](https://github.com/william0wang/zcode-acp/blob/main/docs/CONFIG-OPTIONS.md)

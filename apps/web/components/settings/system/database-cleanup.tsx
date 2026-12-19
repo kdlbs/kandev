@@ -83,14 +83,27 @@ type AdminSectionsProps = {
   workspace: Workspace;
 };
 
+function isAwaitingAcceptedRun(
+  cleanup: DatabaseCleanupController,
+  status: DatabaseCleanupStatus | null,
+) {
+  if (cleanup.acceptedKind !== "run" || cleanup.acceptedOperationId === null) return false;
+  if (
+    status?.run_lookup?.run_id === cleanup.acceptedOperationId &&
+    status.run_lookup.retained === false
+  ) {
+    return false;
+  }
+  return (
+    status?.run?.id !== cleanup.acceptedOperationId &&
+    status?.active?.id !== cleanup.acceptedOperationId
+  );
+}
+
 function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
   const { status, draft, outcome, offline, reviewButtonRef } = workspace;
   const supported = status?.supported === true;
-  const awaitingRun =
-    cleanup.acceptedKind === "run" &&
-    cleanup.acceptedOperationId !== null &&
-    status?.run?.id !== cleanup.acceptedOperationId &&
-    status?.active?.id !== cleanup.acceptedOperationId;
+  const awaitingRun = isAwaitingAcceptedRun(cleanup, status);
   return (
     <>
       {workspace.actionError && (

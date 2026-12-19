@@ -74,7 +74,17 @@ function useReviewFocus(
   const wasOpen = useRef(false);
   useEffect(() => {
     if (wasOpen.current && !reviewOpen) {
-      const timer = window.setTimeout(() => reviewButtonRef.current?.focus(), 0);
+      const timer = window.setTimeout(() => {
+        const reviewButton = reviewButtonRef.current;
+        if (reviewButton && !reviewButton.disabled) {
+          reviewButton.focus();
+          return;
+        }
+        const analyzeButton = document.querySelector<HTMLButtonElement>(
+          '[data-testid="database-cleanup-analyze"]:not([disabled])',
+        );
+        analyzeButton?.focus();
+      }, 0);
       wasOpen.current = reviewOpen;
       return () => window.clearTimeout(timer);
     }

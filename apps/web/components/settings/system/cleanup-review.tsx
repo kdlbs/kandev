@@ -351,14 +351,17 @@ function ReviewFooter({
       </Button>
       <Button
         className={settingsActionClassName("cursor-pointer")}
-        disabled={!canConfirm}
+        disabled={!canConfirm || pending}
         onClick={onConfirm}
         data-testid="cleanup-review-confirm"
       >
-        {pending
-          ? t("system:databaseCleanup.reviewRunning")
-          : t("system:databaseCleanup.reviewConfirm")}
+        {t("system:databaseCleanup.reviewConfirm")}
       </Button>
+      {pending && (
+        <span role="status" className="self-center text-xs text-muted-foreground">
+          {t("system:databaseCleanup.reviewRunning")}
+        </span>
+      )}
     </div>
   );
 }
@@ -413,6 +416,11 @@ export function CleanupReview({
   const setBackupChoice = (checked: boolean) => {
     setBackup(checked);
     if (checked) setSkipAck(false);
+    requestRef.current = null;
+  };
+  const setShrinkChoice = (checked: boolean) => {
+    setShrink(checked);
+    requestRef.current = null;
   };
   return (
     <CleanupDialogShell
@@ -438,7 +446,7 @@ export function CleanupReview({
         skipAck={skipAck}
         onSkipAckChange={setSkipAck}
         shrink={shrink}
-        onShrinkChange={setShrink}
+        onShrinkChange={setShrinkChoice}
         pending={pending}
         errorText={errorText}
         storage={storage}

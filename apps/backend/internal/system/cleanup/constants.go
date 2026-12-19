@@ -16,6 +16,8 @@ const (
 	operationKindAnalysis       = "analysis"
 	backupChoiceBackup          = "backup"
 	backupChoiceSkip            = "skip"
+	backupStateVerifying        = "verifying"
+	backupStateVerified         = "verified"
 	preparationNone             = "none"
 	preparationReady            = "ready"
 	outcomeInvalidSchedule      = "invalid_schedule"

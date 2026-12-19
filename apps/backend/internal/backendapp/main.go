@@ -1440,9 +1440,15 @@ func startGatewayAndServe(
 		SessionCapacityEnvironment: sessionCapacityEnvironment,
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
-		HistoryBackup:              services.TurnHistory,
-		CleanupCandidates:          cleanupCandidatesAdapter{repo: repos.Task},
-		AgentRuntimeRecovery:       agentRuntimeRecovery,
+		CleanupHistory: func(ctx context.Context) error {
+			if services.TurnHistory == nil {
+				return nil
+			}
+			return services.TurnHistory.CleanupExpired(ctx)
+		},
+		HistoryBackup:        services.TurnHistory,
+		CleanupCandidates:    cleanupCandidatesAdapter{repo: repos.Task},
+		AgentRuntimeRecovery: agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {
 				message, err := services.Task.GetMessage(eventCtx, id)
@@ -1782,6 +1788,7 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetBroadcaster(gateway.Hub.BroadcastToSystemMetrics)
 		gateway.Hub.SetSystemMetricsInterestTracker(systemSvc.Metrics)
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
+		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
@@ -3349,6 +3356,7 @@ func buildHTTPServer(
 	// value is stripped with a warning, so the resolver falls back to Host).
 	trusted := configureTrustedProxies(router, log, cfg.Server.TrustedProxies)
 	router.Use(authhttpmw.StripUntrustedForwardedHost(trusted, log))
+	router.Use(authhttpmw.BindTrustedProxies(trusted))
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())

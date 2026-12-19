@@ -82,6 +82,8 @@ func TestRetryShrinkRejectsStaleReceipt(t *testing.T) {
 
 	t.Run("active shrink generation is rechecked before vacuum", func(t *testing.T) {
 		f, ctrl, svc, _, runID := createFailedShrink(t)
+		svc.Stop()
+		ctrl.free = 100_000
 		_, err := svc.change(ctx, func(r *record, _ *sqlx.Tx) error {
 			active := cloneRun(r.LastRun)
 			active.State = "running"
@@ -102,6 +104,7 @@ func TestRetryShrinkRejectsStaleReceipt(t *testing.T) {
 		require.Nil(t, record.ActiveRun)
 		require.NotNil(t, record.LastRun)
 		require.Equal(t, "failed", record.LastRun.Shrink.State)
+		require.Equal(t, "database_changed", record.LastRun.Shrink.Error)
 	})
 
 	_ = createFailedShrink

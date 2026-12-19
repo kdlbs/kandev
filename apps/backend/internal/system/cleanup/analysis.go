@@ -17,6 +17,9 @@ func (s *Service) stepAnalysis(ctx context.Context, id string) error {
 		return nil
 	}
 	op := *r.Operation
+	if err := s.ensurePreviewSeen(ctx, &op); err != nil {
+		return s.handleAnalysisPageError(ctx, id, err)
+	}
 	now := s.now()
 	limits := PageLimits{MaxRows: s.opts.PageRows, MaxBytes: s.opts.PageBytes}
 	page, err := s.opts.Candidates.PreviewPage(ctx, op.Selection, op.Cursor, op.Upper, limits)
@@ -85,7 +88,8 @@ func (s *Service) applyAnalysisPage(
 	if err != nil {
 		return err
 	}
-	if manifest.SelectionDigest != current.SelectionDigest {
+	if manifest.SelectionDigest != current.SelectionDigest ||
+		manifest.Generation != current.Generation || manifest.Digest != current.ManifestDigest {
 		return errManifestInvalid
 	}
 	s.mergeAnalysisPageMetadata(current, page)

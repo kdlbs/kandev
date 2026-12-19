@@ -104,9 +104,13 @@ export function resetDatabase(
 
 // --- Database cleanup ---------------------------------------------------
 
-export function fetchDatabaseCleanup(options?: ApiRequestOptions): Promise<DatabaseCleanupStatus> {
-  return fetchJson<DatabaseCleanupStatus>(`${SYSTEM_BASE}/database/cleanup`, {
-    ...options,
+export function fetchDatabaseCleanup(
+  options?: ApiRequestOptions & { runId?: string },
+): Promise<DatabaseCleanupStatus> {
+  const { runId, ...requestOptions } = options ?? {};
+  const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  return fetchJson<DatabaseCleanupStatus>(`${SYSTEM_BASE}/database/cleanup${query}`, {
+    ...requestOptions,
     cache: "no-store",
   });
 }
@@ -466,18 +470,26 @@ export function analyzeStorage(options?: ApiRequestOptions): Promise<JobAcceptRe
   });
 }
 
+function normalizeStorageResourceSelection(resources: string[]): string[] {
+  return Array.from(new Set(resources.map((resource) => resource.trim()).filter(Boolean)));
+}
+
 export function runStorageMaintenance(
-  resources?: string[],
+  resources: string[],
   force = false,
   options?: ApiRequestOptions,
 ): Promise<JobAcceptResponse> {
+  const selected = normalizeStorageResourceSelection(resources);
+  if (selected.length === 0) {
+    return Promise.reject(new Error("storage cleanup requires a selected resource"));
+  }
   return fetchJson<JobAcceptResponse>(`${SYSTEM_BASE}/storage/run`, {
     ...options,
     init: {
       ...(options?.init ?? {}),
       method: "POST",
       body: JSON.stringify({
-        ...(resources?.length ? { resources } : {}),
+        resources: selected,
         ...(force ? { force: true } : {}),
       }),
     },

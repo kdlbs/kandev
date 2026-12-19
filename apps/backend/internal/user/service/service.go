@@ -27,6 +27,7 @@ var (
 	ErrValidation                    = errors.New("validation error")
 	ErrUserSettingsConflict          = store.ErrUserSettingsRevisionConflict
 	ErrAgentProfileRecentUseConflict = store.ErrAgentProfileRecentUseRevisionConflict
+	ErrRepositoryRecentUseConflict   = store.ErrRepositoryRecentUseRevisionConflict
 )
 
 const (
@@ -37,12 +38,13 @@ const (
 )
 
 type Service struct {
-	sidebarWorkspaceAccess func(context.Context) ([]string, error)
-	repo                   store.Repository
-	recentUseRepo          store.AgentProfileRecentUseRepository
-	eventBus               bus.EventBus
-	logger                 *logger.Logger
-	defaultUser            string
+	sidebarWorkspaceAccess  func(context.Context) ([]string, error)
+	repo                    store.Repository
+	recentUseRepo           store.AgentProfileRecentUseRepository
+	repositoryRecentUseRepo store.RepositoryRecentUseRepository
+	eventBus                bus.EventBus
+	logger                  *logger.Logger
+	defaultUser             string
 }
 
 type TurnChangedFilesPolicyResolutionKind = turnchanges.PolicyResolutionKind
@@ -152,17 +154,19 @@ type SystemMetricsDisplaySettingsPatch struct {
 // and logger.
 func NewService(repo store.Repository, eventBus bus.EventBus, log *logger.Logger) *Service {
 	recentUseRepo, _ := repo.(store.AgentProfileRecentUseRepository)
+	repositoryRecentUseRepo, _ := repo.(store.RepositoryRecentUseRepository)
 	if recentUseLogger, ok := repo.(interface {
 		SetAgentProfileRecentUseLogger(*logger.Logger)
 	}); ok {
 		recentUseLogger.SetAgentProfileRecentUseLogger(log.WithFields(zap.String("component", "user-store")))
 	}
 	return &Service{
-		repo:          repo,
-		recentUseRepo: recentUseRepo,
-		eventBus:      eventBus,
-		logger:        log.WithFields(zap.String("component", "user-service")),
-		defaultUser:   store.DefaultUserID,
+		repo:                    repo,
+		recentUseRepo:           recentUseRepo,
+		repositoryRecentUseRepo: repositoryRecentUseRepo,
+		eventBus:                eventBus,
+		logger:                  log.WithFields(zap.String("component", "user-service")),
+		defaultUser:             store.DefaultUserID,
 	}
 }
 

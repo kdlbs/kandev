@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
@@ -167,7 +167,7 @@ function CategoryEstimateDetails({
       <div className="space-y-2">
         <p>
           {t("system:databaseCleanup.analysisScopeLine", {
-            scope: scopeLabel(draft.scope, t),
+            scope: scopeLabel(operation.scope ?? draft.scope, t),
             checked: outcome.checked,
           })}
         </p>
@@ -199,7 +199,7 @@ function RunningRow({
   const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <Spinner className="size-4" />
+      <Spinner className="size-4" aria-hidden="true" />
       <span data-testid="database-cleanup-analysis-state" data-state={outcome.kind}>
         {t(ANALYZING_KEY)}
       </span>
@@ -386,6 +386,7 @@ export function CleanupAnalysisPanel({
 }: CleanupAnalysisPanelProps) {
   const { t } = useTranslation();
   const [customOpen, setCustomOpen] = useState(false);
+  const customAgesTriggerRef = useRef<HTMLButtonElement>(null);
   const supported = status?.supported === true;
   const analyzing = outcome.kind === "running" || outcome.kind === "awaiting";
   const canAnalyze =
@@ -414,6 +415,7 @@ export function CleanupAnalysisPanel({
         onOpenCustom={openCustom}
       />
       <button
+        ref={customAgesTriggerRef}
         type="button"
         className="flex min-h-7 cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         onClick={openCustom}
@@ -430,7 +432,7 @@ export function CleanupAnalysisPanel({
         onClick={onAnalyze}
         data-testid="database-cleanup-analyze"
       >
-        {analyzing && <Spinner className="mr-1.5 size-3.5" />}
+        {analyzing && <Spinner className="mr-1.5 size-3.5" aria-hidden="true" />}
         {analyzeLabel}
       </Button>
       <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
@@ -452,6 +454,7 @@ export function CleanupAnalysisPanel({
         open={customOpen}
         onOpenChange={setCustomOpen}
         draft={draft}
+        returnFocusRef={customAgesTriggerRef}
         onApply={(ages) => {
           const next: CleanupDraft = {
             ...draft,

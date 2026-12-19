@@ -84,12 +84,12 @@ test.describe.serial("Data & Logs and Storage member gating", () => {
     await expect(page.getByTestId("system-backups-delete")).toHaveCount(0);
 
     await expect(page.getByTestId("storage-analyze")).toHaveCount(0);
-    await expect(page.getByTestId("storage-run-now")).toHaveCount(0);
+    await expect(page.getByTestId("storage-review-open")).toHaveCount(0);
 
     await page.goto(STORAGE_ROUTE);
     // Storage keeps its controls visible but inert, with the reason attached.
     await expect(page.getByTestId("storage-analyze")).toBeDisabled();
-    await expect(page.getByTestId("storage-run-now")).toBeDisabled();
+    await expect(page.getByTestId("storage-review-open")).toBeDisabled();
 
     await ctx.close();
   });
@@ -117,11 +117,11 @@ test.describe.serial("Data & Logs and Storage member gating", () => {
     await expect(page.getByTestId("system-backups-delete").first()).toBeVisible();
     await expect(page.getByTestId("system-backups-admin-only")).toHaveCount(0);
     await expect(page.getByTestId("storage-analyze")).toHaveCount(0);
-    await expect(page.getByTestId("storage-run-now")).toHaveCount(0);
+    await expect(page.getByTestId("storage-review-open")).toHaveCount(0);
 
     await page.goto(STORAGE_ROUTE);
     await expect(page.getByTestId("storage-analyze")).toBeEnabled();
-    await expect(page.getByTestId("storage-run-now")).toBeEnabled();
+    await expect(page.getByTestId("storage-review-open")).toBeEnabled();
 
     await ctx.close();
   });

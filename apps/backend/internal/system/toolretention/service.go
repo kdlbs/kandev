@@ -10,14 +10,15 @@ import (
 )
 
 type Options struct {
-	CreateBackup  func(context.Context) (string, error)
-	VerifyBackup  func(context.Context, string) error
-	Changed       func(context.Context, []string)
-	Report        func(context.Context, *Operation)
-	Log           func(context.Context, string, error)
-	Now           func() time.Time
-	History       HistoryCompactor
-	AdoptionProbe func(context.Context) bool
+	CreateBackup    func(context.Context) (string, error)
+	VerifyBackup    func(context.Context, string) error
+	Changed         func(context.Context, []string)
+	Report          func(context.Context, *Operation)
+	Log             func(context.Context, string, error)
+	Now             func() time.Time
+	History         HistoryCompactor
+	AdoptionProbe   func(context.Context) bool
+	AdoptionProbeTx func(context.Context, *sqlx.Tx) bool
 }
 
 type Service struct {
@@ -51,6 +52,11 @@ func (s *Service) supported() bool {
 // SetAdoptionProbe wires the scheduler ownership check owned by cleanup.
 func (s *Service) SetAdoptionProbe(probe func(context.Context) bool) {
 	s.opts.AdoptionProbe = probe
+}
+
+// SetAdoptionProbeTx wires the transactional ownership check used by mutations.
+func (s *Service) SetAdoptionProbeTx(probe func(context.Context, *sqlx.Tx) bool) {
+	s.opts.AdoptionProbeTx = probe
 }
 
 // Adopted reports whether legacy cleanup policy ownership has been transferred.

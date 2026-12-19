@@ -196,6 +196,7 @@ func claudeBackgroundTerminalObservation(
 		RunID:        work.RunID,
 		Kind:         streams.WorkloadKindShell,
 		Title:        title,
+		Command:      shell.Command,
 		State:        streams.RunStateEnded,
 		SourceCallID: sourceCallID,
 		FinishedAt:   &finishedAt,

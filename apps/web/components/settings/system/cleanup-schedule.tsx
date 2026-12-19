@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
@@ -122,7 +122,8 @@ function SchedulePreparation({
         className="flex items-center gap-1.5 text-xs text-muted-foreground"
         data-testid="cleanup-schedule-preparing"
       >
-        <Spinner className="size-3" /> {t("system:databaseCleanup.schedule.preparing")}
+        <Spinner className="size-3" aria-hidden="true" />{" "}
+        {t("system:databaseCleanup.schedule.preparing")}
       </p>
     );
   }
@@ -144,9 +145,13 @@ function SchedulePreparation({
         at: formatDue(schedule.next_due_at, t(PENDING_KEY)),
       })}`
     : "";
+  const readyKey =
+    schedule.backup_choice === "skip"
+      ? "system:databaseCleanup.schedule.readySkipped"
+      : "system:databaseCleanup.schedule.ready";
   return (
     <p className="text-xs text-muted-foreground" data-testid="cleanup-schedule-next">
-      {t("system:databaseCleanup.schedule.ready")}
+      {t(readyKey)}
       {due}
     </p>
   );
@@ -236,12 +241,14 @@ function ScheduleSelectionSection({
   status,
   draft,
   saving,
+  customAgesRef,
   onDraftChange,
   onOpenCustom,
 }: {
   status: DatabaseCleanupStatus;
   draft: CleanupSelection;
   saving: boolean;
+  customAgesRef: RefObject<HTMLButtonElement | null>;
   onDraftChange: (next: CleanupDraft) => void;
   onOpenCustom: () => void;
 }) {
@@ -255,6 +262,7 @@ function ScheduleSelectionSection({
         disabled={saving}
       />
       <button
+        ref={customAgesRef}
         type="button"
         className="flex min-h-7 cursor-pointer items-center text-sm text-muted-foreground underline-offset-2 hover:underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         onClick={onOpenCustom}
@@ -298,10 +306,13 @@ function ScheduleEditorFooter({
         disabled={disabled || saving}
         data-testid="cleanup-schedule-save"
       >
-        {saving
-          ? t("system:databaseCleanup.schedule.saving")
-          : t("system:databaseCleanup.schedule.confirm")}
+        {t("system:databaseCleanup.schedule.confirm")}
       </Button>
+      {saving && (
+        <span role="status" className="self-center text-xs text-muted-foreground">
+          {t("system:databaseCleanup.schedule.saving")}
+        </span>
+      )}
     </div>
   );
 }
@@ -312,6 +323,7 @@ type ScheduleEditorFormProps = {
   preserved: boolean;
   draft: CleanupSelection;
   backupChoice: BackupChoice;
+  customAgesRef: RefObject<HTMLButtonElement | null>;
   saving: boolean;
   error: string | null;
   onEnabledChange: (enabled: boolean) => void;
@@ -349,6 +361,7 @@ function ScheduleEditorForm(props: ScheduleEditorFormProps) {
             status={props.status}
             draft={draft}
             saving={saving}
+            customAgesRef={props.customAgesRef}
             onDraftChange={props.onDraftChange}
             onOpenCustom={props.onOpenCustom}
           />
@@ -393,6 +406,7 @@ function ScheduleEditor({
   currentDraft,
   preserved,
   offline,
+  returnFocusRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -401,10 +415,13 @@ function ScheduleEditor({
   currentDraft: CleanupSelection;
   preserved: boolean;
   offline: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
+  const customAgesRef = useRef<HTMLButtonElement>(null);
   const schedule = status.schedule;
   const [enabled, setEnabled] = useState(schedule?.enabled === true);
+  const [baselineRevision] = useState(schedule?.revision ?? 0);
   const [draft, setDraft] = useState<CleanupSelection>(() =>
     schedule?.enabled ? scheduleDraft(schedule) : currentDraft,
   );
@@ -418,7 +435,7 @@ function ScheduleEditor({
     if (invalid || cleanup.pending || offline) return;
     setError(null);
     try {
-      const revision = schedule?.revision ?? 0;
+      const revision = baselineRevision;
       await cleanup.saveSchedule(
         enabled
           ? {
@@ -443,6 +460,7 @@ function ScheduleEditor({
       title={t("system:databaseCleanup.schedule.editorTitle")}
       description={t("system:databaseCleanup.schedule.editorDescription")}
       testIdBase="cleanup-schedule-editor"
+      returnFocusRef={returnFocusRef}
       footer={
         <ScheduleEditorFooter
           saving={cleanup.pending}
@@ -458,6 +476,7 @@ function ScheduleEditor({
         preserved={preserved}
         draft={draft}
         backupChoice={backupChoice}
+        customAgesRef={customAgesRef}
         saving={cleanup.pending}
         error={error}
         onEnabledChange={setEnabled}
@@ -470,6 +489,7 @@ function ScheduleEditor({
           open={customOpen}
           onOpenChange={setCustomOpen}
           draft={draft}
+          returnFocusRef={customAgesRef}
           onApply={(ages) => setDraft(applyCustomAges(draft, ages))}
         />
       )}
@@ -490,6 +510,7 @@ export function CleanupScheduleSection({
 }) {
   const { t } = useTranslation();
   const [editorOpen, setEditorOpen] = useState(false);
+  const scheduleOpenRef = useRef<HTMLButtonElement>(null);
   const schedule = status.schedule;
   const rules = schedule?.rules ?? [];
   const preserved = rules.length > 0 && !schedule?.replaced;
@@ -499,6 +520,7 @@ export function CleanupScheduleSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ScheduleSummary status={status} />
         <Button
+          ref={scheduleOpenRef}
           variant="outline"
           size="sm"
           className={ACTION_CLASS}
@@ -521,6 +543,7 @@ export function CleanupScheduleSection({
           currentDraft={currentDraft}
           preserved={preserved}
           offline={offline}
+          returnFocusRef={scheduleOpenRef}
         />
       )}
     </section>

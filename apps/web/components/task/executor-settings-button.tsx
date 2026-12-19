@@ -25,6 +25,7 @@ import { PrepareStatusSection } from "./executor-prepare-status";
 import { ExecutorEnvironmentDisclosure } from "./executor-environment-disclosure";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
+import { useAppStore } from "@/components/state-provider";
 
 type ExecutorSettingsButtonProps = {
   taskId?: string | null;
@@ -42,6 +43,9 @@ export function ExecutorSettingsButton({
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const prepare = usePrepareSummary(sessionId ?? null);
   const isPreparing = isPreparingPhase(prepare.phase);
+  const recoverySummary = useAppStore((state) =>
+    sessionId ? (state.taskSessions.items[sessionId]?.recovery_summary ?? null) : null,
+  );
   // Promote the foreground polling cadence while preparing so the icon flips
   // to "ready" without the user hovering over the trigger.
   const {
@@ -49,6 +53,7 @@ export function ExecutorSettingsButton({
     container,
     ssh,
     pluginExecutor,
+    remoteMetrics,
     kubernetes,
     kubernetesLoaded,
     kubernetesError,
@@ -80,10 +85,14 @@ export function ExecutorSettingsButton({
     <>
       <PrepareStatusSection summary={prepare} />
       <ExecutorEnvironmentDisclosure
+        taskId={taskId}
+        sessionId={sessionId}
+        recoverySummary={recoverySummary}
         env={env}
         container={container}
         ssh={ssh}
         pluginExecutor={pluginExecutor}
+        remoteMetrics={remoteMetrics}
         kubernetes={kubernetes}
         kubernetesLoaded={kubernetesLoaded}
         kubernetesError={kubernetesError}

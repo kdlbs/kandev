@@ -342,12 +342,11 @@ func (r *Registry) ValidateTarget(target ResourceTarget) error {
 }
 
 // RuntimeFlagAgentMutable reports whether the compact settings boundary may
-// persist an override for a runtime flag. Interactive administration retains
-// the separate ability to change installation authentication settings and the
-// single coordinator level.
+// persist an override for a runtime flag. Authentication, tenancy, and
+// coordinator settings remain interactive-only.
 func RuntimeFlagAgentMutable(key string) bool {
 	trimmed := strings.TrimSpace(key)
-	return trimmed != "features.auth" && !isCoordinatorRuntimeFlagKey(trimmed)
+	return trimmed != "features.auth" && trimmed != "features.multiTenancy" && !isCoordinatorRuntimeFlagKey(trimmed)
 }
 
 func isCoordinatorRuntimeFlagKey(key string) bool {

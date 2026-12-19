@@ -37,6 +37,7 @@ import {
 export type SizeWarning = ReturnType<typeof useDatabaseSizeWarning>;
 const NEVER_KEY = "system:databaseNever";
 const ACTION_CLASS = settingsActionClassName("cursor-pointer");
+const UNAVAILABLE_KEY = "system:databaseCleanup.unavailable";
 
 function formatTimestamp(iso: string | null | undefined, fallback: string): string {
   if (!iso) return fallback;
@@ -88,6 +89,64 @@ function formatDriver(driver: string): string {
   if (driver === "postgres") return "PostgreSQL";
   if (driver === "sqlite") return "SQLite";
   return driver;
+}
+
+function sampleTime(database: DatabaseStats): number {
+  const parsed = Date.parse(
+    database.sampled_at ??
+      database.metadata_measured_at ??
+      database.logical_stats_measured_at ??
+      "",
+  );
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function selectDatabaseSample(
+  stats: DatabaseStatsQueryResult,
+  status: DatabaseCleanupStatus | null,
+): DatabaseStats | null {
+  const fromStatus = status?.storage.database ?? null;
+  const fromStats = stats.database;
+  if (!fromStats) return fromStatus;
+  if (!fromStatus) return fromStats;
+  const statusTime = sampleTime(fromStatus);
+  const statsTime = sampleTime(fromStats);
+  if (statusTime !== statsTime) return statusTime > statsTime ? fromStatus : fromStats;
+  return (fromStatus.generation ?? 0) > (fromStats.generation ?? 0) ? fromStatus : fromStats;
+}
+
+function formatLogicalTotal(value: number | null | undefined, unavailable: string): string {
+  return typeof value === "number" && Number.isFinite(value) ? formatBytes(value) : unavailable;
+}
+
+function LogicalTotals({ database }: { database: DatabaseStats }) {
+  const { t } = useTranslation();
+  const unavailable = t(UNAVAILABLE_KEY);
+  return (
+    <div className="rounded-md border px-3 py-2" data-testid="system-db-logical-totals">
+      <p className="mb-1 text-xs font-medium">{t("system:databaseCleanup.logicalTotalsTitle")}</p>
+      <StatRow
+        label={t("system:databaseCleanup.logicalMessageContent")}
+        value={formatLogicalTotal(database.message_content_bytes, unavailable)}
+        testid="system-db-message-content"
+      />
+      <StatRow
+        label={t("system:databaseCleanup.logicalMessageMetadata")}
+        value={formatLogicalTotal(database.message_metadata_bytes, unavailable)}
+        testid="system-db-message-metadata"
+      />
+      <StatRow
+        label={t("system:databaseCleanup.logicalMessagePayloads")}
+        value={formatLogicalTotal(database.message_payload_bytes, unavailable)}
+        testid="system-db-message-payloads"
+      />
+      <StatRow
+        label={t("system:databaseCleanup.logicalGitSnapshots")}
+        value={formatLogicalTotal(database.git_snapshot_bytes, unavailable)}
+        testid="system-db-git-snapshots"
+      />
+    </div>
+  );
 }
 
 export function DatabaseStatsRows({ database }: { database: DatabaseStats }) {
@@ -197,13 +256,11 @@ function sourceValue(
   t: (key: string) => string,
 ) {
   if (!source) {
-    return loading
-      ? t("system:databaseCleanup.loadingSizes")
-      : t("system:databaseCleanup.unavailable");
+    return loading ? t("system:databaseCleanup.loadingSizes") : t(UNAVAILABLE_KEY);
   }
-  if (source.status === "unavailable") return t("system:databaseCleanup.unavailable");
+  if (source.status === "unavailable") return t(UNAVAILABLE_KEY);
   if (source.status === "not_applicable") return t("system:databaseCleanup.notApplicable");
-  if (source.size_bytes === undefined) return t("system:databaseCleanup.unavailable");
+  if (source.size_bytes === undefined) return t(UNAVAILABLE_KEY);
   return formatBytes(source.size_bytes);
 }
 
@@ -298,6 +355,7 @@ function DatabaseFacts({
   return (
     <>
       <DatabaseStatsRows database={database} />
+      <LogicalTotals database={database} />
       <LogicalStatsStatus database={database} isLoading={stats.isLoading} retry={stats.retry} />
       <div className="rounded-md border px-3 py-2 text-xs text-muted-foreground">
         {t("system:databaseCleanup.physicalBreakdownNote")}
@@ -354,7 +412,7 @@ function DatabaseDetailsBody({
   onRefreshStorage,
 }: DatabaseDetailsBodyProps) {
   const { t } = useTranslation();
-  const database = stats.database ?? status?.storage.database ?? null;
+  const database = selectDatabaseSample(stats, status);
   const logicalOnly = status?.storage.logical_only ?? true;
   const physicalAvailable = status?.storage.physical_breakdown_available ?? false;
   const storageKind =
@@ -422,8 +480,8 @@ export function DatabaseDetailsDialog({
             </div>
             <Button
               variant="ghost"
-              size="icon-sm"
-              className={ACTION_CLASS}
+              size="icon"
+              className="cursor-pointer"
               onClick={() => onOpenChange(false)}
               aria-label={t("common:close")}
               data-testid="database-cleanup-details-close"
@@ -457,8 +515,8 @@ export function DatabaseDetailsDialog({
           <Button
             ref={closeRef}
             variant="ghost"
-            size="icon-sm"
-            className={ACTION_CLASS}
+            size="icon"
+            className="cursor-pointer"
             onClick={() => onOpenChange(false)}
             aria-label={t("common:close")}
             data-testid="database-cleanup-details-close"

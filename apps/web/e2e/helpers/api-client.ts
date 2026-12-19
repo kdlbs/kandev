@@ -39,6 +39,7 @@ import type {
   TaskPR,
 } from "../../lib/types/github";
 import type { TaskStatusSummary } from "../../lib/types/task-status-summary";
+import type { WorkloadCapabilities } from "../../lib/types/background-work";
 import type { SecretListItem, SecretScope } from "../../lib/types/http-secrets";
 import type {
   MCPDefinitionInput,
@@ -1964,9 +1965,11 @@ export class ApiClient {
       run_id?: string;
       kind: string;
       title: string;
+      command?: string;
       state: string;
       exit_code?: number;
       output?: string;
+      capabilities?: WorkloadCapabilities;
       revision?: number;
     },
   ): Promise<void> {
@@ -2021,8 +2024,12 @@ export class ApiClient {
     return { messageId: result.message_id, turnId: result.turn_id ?? null };
   }
 
-  async updateSessionMessage(messageId: string, content: string): Promise<void> {
-    await this.request("PATCH", `/api/v1/_test/messages/${messageId}`, { content });
+  async updateSessionMessage(
+    messageId: string,
+    update: string | { content?: string; metadata?: Record<string, unknown> },
+  ): Promise<void> {
+    const body = typeof update === "string" ? { content: update } : update;
+    await this.request("PATCH", `/api/v1/_test/messages/${messageId}`, body);
   }
 
   async deleteSessionMessage(messageId: string): Promise<void> {

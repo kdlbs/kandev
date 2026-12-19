@@ -152,7 +152,8 @@ func newHTTPTaskHandlers(t *testing.T, repo *httpTaskRepo) *TaskHandlers {
 	log := newTestLogger(t)
 	svc := service.NewService(service.Repos{
 		Workspaces: repo, Tasks: repo, TaskRepos: repo,
-		Workflows: repo, Messages: repo, Turns: repo,
+		WorkspaceFolders: repo,
+		Workflows:        repo, Messages: repo, Turns: repo,
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo, ResourceCleanups: repo,

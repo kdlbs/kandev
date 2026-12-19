@@ -110,7 +110,7 @@ func (a cleanupCandidatesAdapter) ApplyPage(
 	if err != nil {
 		return cleanup.ApplyResult{}, err
 	}
-	return cleanup.ApplyResult{Applied: result.Applied, Bytes: result.Bytes, Skipped: result.Skipped}, nil
+	return cleanup.ApplyResult{Applied: result.Applied, Bytes: result.Bytes, Skipped: result.Skipped, ChangedMessageIDs: result.ChangedMessageIDs, HistoryCleanup: result.HistoryCleanup}, nil
 }
 
 // Adapter helpers keep the cleanup package independent of repository types.

@@ -35,6 +35,12 @@ export const CLEANUP_UNIT_KEYS: Record<CleanupAgeUnit, string> = {
   months: "system:databaseCleanup.unitMonths",
 };
 
+export const CLEANUP_AGE_KEYS: Record<CleanupAgeUnit, string> = {
+  days: "system:databaseCleanup.ageDays",
+  weeks: "system:databaseCleanup.ageWeeks",
+  months: "system:databaseCleanup.ageMonths",
+};
+
 export const CLEANUP_SCOPE_KEYS: Record<CleanupScope, string> = {
   finished_or_archived: "system:databaseCleanup.scopeFinished",
   inactive: "system:databaseCleanup.scopeInactive",
@@ -374,7 +380,7 @@ function isPartialOperation(operation: CleanupOperationView): boolean {
 }
 
 export function formatCleanupAge(age: CleanupAge, t: TFunction): string {
-  return `${age.value} ${t(CLEANUP_UNIT_KEYS[age.unit]).toLocaleLowerCase()}`;
+  return t(CLEANUP_AGE_KEYS[age.unit], { count: age.value });
 }
 
 export function categoryLabel(id: CleanupCategoryId, t: TFunction): string {

@@ -20,11 +20,29 @@ const payloadRetentionPath = "payload_retention"
 // accounting field is rejected. Differences outside protected accounting
 // fields, including the payload_retention marker, are allowed.
 func PreservesAccountingEvidence(before, after []byte) bool {
-	beforeFields, ok := accountingFields(before)
+	return preservesAccountingFields(before, after, protectedAccountingKey)
+}
+
+// PreservesAccountingUsageEvidence compares only fields that carry actual
+// accounting evidence, ignoring attribution-only metadata such as task_id
+// and session_id. Cleanup snapshots may remove attribution without dropping
+// usage evidence.
+func PreservesAccountingUsageEvidence(before, after []byte) bool {
+	return preservesAccountingFields(before, after, accountingEvidenceKey)
+}
+
+// PreservesUsageEvidence is the compatibility name for cleanup snapshot
+// retention, which protects usage evidence but may drop attribution keys.
+func PreservesUsageEvidence(before, after []byte) bool {
+	return PreservesAccountingUsageEvidence(before, after)
+}
+
+func preservesAccountingFields(before, after []byte, protected func(string) bool) bool {
+	beforeFields, ok := accountingFieldsWith(before, protected)
 	if !ok {
 		return false
 	}
-	afterFields, ok := accountingFields(after)
+	afterFields, ok := accountingFieldsWith(after, protected)
 	if !ok {
 		return false
 	}
@@ -54,13 +72,13 @@ func HasAccountingEvidence(raw []byte) bool {
 	return len(fields) > 0
 }
 
-func accountingFields(raw []byte) (map[string]string, bool) {
+func accountingFieldsWith(raw []byte, protected func(string) bool) (map[string]string, bool) {
 	value, ok := decodeLosslessJSON(raw)
 	if !ok {
 		return nil, false
 	}
 	fields := map[string]string{}
-	collectAccountingFields(value, "$", fields)
+	collectAccountingFieldsWith(value, "$", fields, protected)
 	return fields, true
 }
 
@@ -79,10 +97,6 @@ func decodeLosslessJSON(raw []byte) (any, bool) {
 		return nil, false
 	}
 	return value, true
-}
-
-func collectAccountingFields(value any, path string, fields map[string]string) {
-	collectAccountingFieldsWith(value, path, fields, protectedAccountingKey)
 }
 
 func collectAccountingFieldsWith(value any, path string, fields map[string]string, protected func(string) bool) {
@@ -227,6 +241,10 @@ var accountingAttributionOnlyKeys = map[string]struct{}{
 	"collected_at":     {},
 }
 
+// IsAccountingEvidenceKey reports whether a JSON object key names stored
+// accounting evidence rather than attribution-only delivery metadata.
+func IsAccountingEvidenceKey(key string) bool { return accountingEvidenceKey(key) }
+
 func accountingEvidenceKey(key string) bool {
 	if _, attributionOnly := accountingAttributionOnlyKeys[strings.ToLower(strings.TrimSpace(key))]; attributionOnly {
 		return false
@@ -248,29 +266,40 @@ func protectedAccountingKey(key string) bool {
 }
 
 func accountingKeyTokens(key string) []string {
-	var tokens []string
-	var current strings.Builder
-	flush := func() {
-		if current.Len() == 0 {
-			return
-		}
-		tokens = append(tokens, strings.ToLower(current.String()))
-		current.Reset()
-	}
 	runes := []rune(key)
+	tokens := make([]string, 0, 4)
+	start := 0
 	for index, r := range runes {
-		switch {
-		case r == '_' || r == '-' || r == ' ' || r == '.' || r == '/':
-			flush()
-		case r >= 'A' && r <= 'Z':
-			if index > 0 && runes[index-1] >= 'a' && runes[index-1] <= 'z' {
-				flush()
-			}
-			current.WriteRune(r)
-		default:
-			current.WriteRune(r)
+		if strings.ContainsRune("_- ./", r) {
+			tokens = appendAccountingToken(tokens, runes, start, index)
+			start = index + 1
+			continue
+		}
+		if accountingTokenBoundary(runes, index) {
+			tokens = appendAccountingToken(tokens, runes, start, index)
+			start = index
 		}
 	}
-	flush()
-	return tokens
+	return appendAccountingToken(tokens, runes, start, len(runes))
+}
+
+func appendAccountingToken(tokens []string, runes []rune, start, end int) []string {
+	if start >= end {
+		return tokens
+	}
+	return append(tokens, strings.ToLower(string(runes[start:end])))
+}
+
+func accountingTokenBoundary(runes []rune, index int) bool {
+	if index == 0 || runes[index] < 'A' || runes[index] > 'Z' {
+		return false
+	}
+	prev := runes[index-1]
+	if prev >= 'a' && prev <= 'z' {
+		return true
+	}
+	if prev < 'A' || prev > 'Z' {
+		return false
+	}
+	return index+1 < len(runes) && runes[index+1] >= 'a' && runes[index+1] <= 'z'
 }

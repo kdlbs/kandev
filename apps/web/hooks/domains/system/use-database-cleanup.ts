@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useSystemInfoBootId } from "@/components/system-info-query-provider";
 import * as systemApi from "@/lib/api/domains/system-api";
@@ -26,6 +26,15 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function runReceiptMissing(
+  status: DatabaseCleanupStatus | undefined,
+  trackedId: string | null,
+  trackedKind: CleanupAcceptedKind | null,
+): boolean {
+  if (!trackedId || !status || (trackedKind !== "run" && trackedKind !== "shrink")) return false;
+  return status.run_lookup?.run_id === trackedId && status.run_lookup.retained === false;
+}
+
 export function trackedCleanupSettled(
   status: DatabaseCleanupStatus | undefined,
   trackedId: string | null,
@@ -39,6 +48,7 @@ export function trackedCleanupSettled(
     if (status.last?.id === trackedId) return status.last.state !== "running";
     return false;
   }
+  if (runReceiptMissing(status, trackedId, trackedKind)) return true;
   if (status.run?.id === trackedId) return status.run.state !== "running";
   if (status.active?.id === trackedId) return status.active.state !== "running";
   return false;
@@ -49,6 +59,8 @@ export function nextCleanupPollDelay(
   trackedId: string | null,
   trackedKind: CleanupAcceptedKind | null,
 ): number | false {
+  if (status?.schedule?.preparation_state === "pending") return POLL_INTERVAL_MS;
+  if (runReceiptMissing(status, trackedId, trackedKind)) return false;
   if (status?.active?.state === "running" || status?.run?.state === "running") {
     return POLL_INTERVAL_MS;
   }
@@ -59,6 +71,7 @@ export function nextCleanupPollDelay(
 export function createDatabaseCleanupQueryKey(
   identity: SystemInfoQueryIdentity,
   trackedId: string | null = null,
+  runId: string | null = null,
 ) {
   return [
     ...DATABASE_CLEANUP_QUERY_KEY_PREFIX,
@@ -68,7 +81,27 @@ export function createDatabaseCleanupQueryKey(
     identity.authenticated,
     identity.userId,
     trackedId,
+    runId,
   ] as const;
+}
+
+function analysisTrackingUpdate(
+  status: DatabaseCleanupStatus,
+  trackedId: string,
+  baselineId: string | null,
+  sawTracked: boolean,
+): { sawTracked: boolean; clear: boolean } {
+  const visibleIds = [status.active?.id, status.last?.id, status.operation_id].filter(Boolean);
+  if (visibleIds.includes(trackedId)) {
+    return {
+      sawTracked: true,
+      clear: trackedCleanupSettled(status, trackedId, "analysis"),
+    };
+  }
+  const visibleId = status.active?.id ?? status.last?.id ?? status.operation_id ?? null;
+  const superseded =
+    sawTracked || (visibleId !== null && visibleId !== trackedId && visibleId !== baselineId);
+  return { sawTracked, clear: superseded };
 }
 
 export type DatabaseCleanupController = {
@@ -95,12 +128,17 @@ function useCleanupQuery(
   acceptedOperationId: string | null,
   acceptedKind: CleanupAcceptedKind | null,
 ) {
+  const runId =
+    acceptedKind === "run" || acceptedKind === "shrink"
+      ? (acceptedOperationId ?? undefined)
+      : undefined;
   const query = useQuery({
-    queryKey: createDatabaseCleanupQueryKey(identity, acceptedOperationId),
+    queryKey: createDatabaseCleanupQueryKey(identity, acceptedOperationId, runId ?? null),
     queryFn: ({ signal }) =>
       systemApi.fetchDatabaseCleanup({
         baseUrl: identity.apiBaseUrl,
         cache: "no-store",
+        runId,
         init: { signal },
       }),
     placeholderData: keepPreviousData,
@@ -218,10 +256,20 @@ export function useDatabaseCleanup(): DatabaseCleanupController {
   const identityKey = JSON.stringify(identity);
   const runner = useCleanupActionRunner();
   const query = useCleanupQuery(identity, identityKey, acceptedOperationId, acceptedKind);
+  const statusRef = useRef<DatabaseCleanupStatus | null>(null);
+  statusRef.current = query.data ?? null;
+  const baselineAnalysisIdRef = useRef<string | null>(null);
+  const sawTrackedAnalysisRef = useRef(false);
   const refresh = useCallback(async () => {
     await query.refetch({ throwOnError: false });
   }, [query.refetch]);
   const acceptOperation = useCallback((id: string, kind: CleanupAcceptedKind) => {
+    if (kind === "analysis") {
+      const current = statusRef.current;
+      baselineAnalysisIdRef.current =
+        current?.active?.id ?? current?.last?.id ?? current?.operation_id ?? null;
+      sawTrackedAnalysisRef.current = false;
+    }
     setAcceptedKind(kind);
     setAcceptedOperationId(id);
   }, []);
@@ -234,8 +282,24 @@ export function useDatabaseCleanup(): DatabaseCleanupController {
   useEffect(() => {
     setAcceptedOperationId(null);
     setAcceptedKind(null);
+    baselineAnalysisIdRef.current = null;
+    sawTrackedAnalysisRef.current = false;
     runner.clearActionError();
   }, [identityKey, runner.clearActionError]);
+  useEffect(() => {
+    if (acceptedKind !== "analysis" || !acceptedOperationId || !query.data) return;
+    const next = analysisTrackingUpdate(
+      query.data,
+      acceptedOperationId,
+      baselineAnalysisIdRef.current,
+      sawTrackedAnalysisRef.current,
+    );
+    sawTrackedAnalysisRef.current = next.sawTracked;
+    if (next.clear) {
+      setAcceptedOperationId(null);
+      setAcceptedKind(null);
+    }
+  }, [acceptedKind, acceptedOperationId, query.data]);
   return {
     status: query.data ?? null,
     isLoading: query.isPending,

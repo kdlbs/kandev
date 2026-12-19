@@ -44,6 +44,8 @@ type Options struct {
 	Log                 func(context.Context, string, error)
 	CreateBackup        func(context.Context) (string, error)
 	VerifyBackup        func(context.Context, string) error
+	Changed             func(context.Context, []string)
+	HistoryCleanup      func(context.Context) error
 	Vacuum              func(context.Context) (VacuumResult, error)
 	FreeSpace           func(string) (int64, error)
 	BackupRequirement   func(context.Context) (int64, error)
@@ -221,6 +223,7 @@ func (s *Service) Stop() {
 		cancel()
 		s.wg.Wait()
 	}
+	s.clearPreviewSeen()
 }
 
 func (s *Service) loop(ctx context.Context) {
@@ -292,11 +295,17 @@ func (s *Service) tick(ctx context.Context) error {
 	if err := s.generationGuard(); err != nil {
 		return err
 	}
+	if err := s.retryManifestDisposals(ctx); err != nil {
+		return err
+	}
+	if err := s.cleanupExpiredManifests(ctx); err != nil {
+		return err
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		return err
 	}
-	if r.Adoption != nil && r.Adoption.Status == "blocked" {
+	if r.Adoption != nil && r.Adoption.Status == "blocked" && !runRunning(r.ActiveRun) && !operationRunning(r.Operation) {
 		if adoptErr := s.AdoptLegacy(ctx); adoptErr != nil {
 			if !errors.Is(adoptErr, ErrAdoptionBlocked) {
 				return adoptErr
@@ -329,7 +338,12 @@ func (s *Service) runTickWork(ctx context.Context, r record) error {
 		return s.stepRun(work, r.ActiveRun.ID)
 	}
 	if !operationRunning(r.Operation) {
-		return s.stepSchedule(ctx)
+		if s.opts.HistoryCleanup != nil {
+			if cleanupErr := s.opts.HistoryCleanup(ctx); cleanupErr != nil {
+				s.logFailure(ctx, "database cleanup history archive cleanup failed", cleanupErr)
+			}
+		}
+		return s.stepSchedule(work)
 	}
 	if r.Operation.Kind == operationKindAnalysis {
 		return s.stepAnalysis(work, r.Operation.ID)
@@ -453,6 +467,15 @@ func (s *Service) Cancel(ctx context.Context, id string) (Status, error) {
 
 // Get returns the status view for the requested audience.
 func (s *Service) Get(ctx context.Context, admin bool) (Status, error) {
+	return s.getStatus(ctx, admin, "")
+}
+
+// GetRun looks up a retained administrator run receipt by run ID.
+func (s *Service) GetRun(ctx context.Context, runID string) (Status, error) {
+	return s.getStatus(ctx, true, runID)
+}
+
+func (s *Service) getStatus(ctx context.Context, admin bool, requestedRunID string) (Status, error) {
 	now := s.now()
 	status := Status{
 		Supported:    s.supported(),
@@ -477,6 +500,25 @@ func (s *Service) Get(ctx context.Context, admin bool) (Status, error) {
 		status.Schedule = scheduleView(r.Schedule)
 		status.Adoption = adoptionView(r.Adoption)
 	}
+	if requestedRunID != "" && admin {
+		status.RunLookup = &RunLookupView{RunID: requestedRunID}
+		view := lookupRunView(&status, &r, requestedRunID)
+		if view == nil {
+			return status, nil
+		}
+		status.RunLookup.Retained = true
+		status.Run = view
+		status.OperationID = view.ID
+		if view.State == stateRunning {
+			status.Active = &OperationView{
+				ID: view.ID, Kind: "cleanup", State: view.State, Phase: view.Phase,
+				StartedAt: view.StartedAt, UpdatedAt: view.UpdatedAt,
+				FinishedAt: view.FinishedAt, Error: view.Error,
+			}
+			status.Phase = view.Phase
+		}
+		return status, nil
+	}
 	if applyActiveRunStatus(&status, r.ActiveRun, admin) {
 		return status, nil
 	}
@@ -488,6 +530,69 @@ func (s *Service) Get(ctx context.Context, admin bool) (Status, error) {
 	}
 	applyOperationStatus(&status, r.Operation, admin, now)
 	return status, nil
+}
+
+func lookupRunView(status *Status, r *record, runID string) *RunView {
+	for _, run := range []*Run{r.ActiveRun, r.LastRun} {
+		if run == nil || run.ID != runID {
+			continue
+		}
+		copy := *run
+		view := runView(&copy)
+		view.Stale = copy.Generation != status.Generation
+		return &view
+	}
+	for index := range r.RunHistory {
+		if r.RunHistory[index].ID == runID {
+			view := r.RunHistory[index]
+			view.Stale = view.Generation != 0 && view.Generation != status.Generation
+			return &view
+		}
+	}
+	return nil
+}
+
+// cleanupExpiredManifests removes candidate pages after an analysis preview
+// expires, while retaining the terminal estimate and any run-owned manifest.
+func (s *Service) cleanupExpiredManifests(ctx context.Context) error {
+	r, err := readRecord(ctx, s.pool.Reader())
+	if err != nil {
+		return err
+	}
+	op := expiredAnalysisManifest(&r, s.now())
+	if op == nil {
+		return nil
+	}
+	var exists bool
+	if err := sqlx.GetContext(ctx, s.pool.Reader(), &exists, s.pool.Reader().Rebind(
+		`SELECT EXISTS(SELECT 1 FROM settings WHERE key=? OR key LIKE ?)`,
+	), previewManifestKey(op.ID), previewManifestPageKeyPrefix(op.ID)+"%"); err != nil || !exists {
+		return err
+	}
+	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		current := expiredAnalysisManifest(r, s.now())
+		if current == nil {
+			return nil
+		}
+		disposeManifestTx(ctx, r, tx, current.ID)
+		return nil
+	})
+	if err == nil {
+		s.forgetPreview(op.ID)
+	}
+	return err
+}
+
+func expiredAnalysisManifest(r *record, now time.Time) *Operation {
+	op := r.Operation
+	if op == nil || op.Kind != operationKindAnalysis || op.State == stateRunning ||
+		op.ExpiresAt == nil || now.Before(*op.ExpiresAt) {
+		return nil
+	}
+	if r.ActiveRun != nil && (r.ActiveRun.PreviewID == op.ID || r.ActiveRun.ID == op.ID) {
+		return nil
+	}
+	return op
 }
 
 func buildOperationView(op *Operation, admin, stale, expired bool) OperationView {
@@ -566,5 +671,12 @@ func (s *Service) InvalidateDatabase() error {
 		s.activeCancel()
 	}
 	s.mu.Unlock()
+	s.clearPreviewSeen()
 	return err
+}
+
+func (s *Service) clearPreviewSeen() {
+	s.previewMu.Lock()
+	s.previewSeen = map[string]map[string]struct{}{}
+	s.previewMu.Unlock()
 }

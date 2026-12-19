@@ -147,7 +147,11 @@ describe("StatsPageClient", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.retrySection).toHaveBeenCalledWith("daily");
-    expect(screen.getByRole("button", { name: "Copy Stats" }).hasAttribute("disabled")).toBe(true);
+    expect(
+      screen
+        .getAllByRole("button", { name: "Copy Stats" })
+        .every((button) => button.hasAttribute("disabled")),
+    ).toBe(true);
   });
 
   it("disables the retry while the section request is active", () => {
@@ -193,10 +197,18 @@ describe("StatsPageClient", () => {
 
   it("enables Copy Stats only after all current sections are ready", () => {
     const { rerender } = render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
-    expect(screen.getByRole("button", { name: "Copy Stats" }).hasAttribute("disabled")).toBe(true);
+    expect(
+      screen
+        .getAllByRole("button", { name: "Copy Stats" })
+        .every((button) => button.hasAttribute("disabled")),
+    ).toBe(true);
 
     mocks.sections = readySections();
     rerender(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
-    expect(screen.getByRole("button", { name: "Copy Stats" }).hasAttribute("disabled")).toBe(false);
+    expect(
+      screen
+        .getAllByRole("button", { name: "Copy Stats" })
+        .every((button) => !button.hasAttribute("disabled")),
+    ).toBe(true);
   });
 });

@@ -293,8 +293,8 @@ func (a *Adapter) sendRetiredOpenCodeLaunches(retired []retiredOpenCodeLaunch) {
 }
 
 // unverifiedOpenCodeWorkloadObservation projects a retained launch as unknown
-// activity. It carries the original command-derived title and identity only:
-// no exit status, output, or capability is fabricated for it.
+// activity while keeping its display title and exact command separate. It does
+// not fabricate exit status, output, or capability evidence.
 func unverifiedOpenCodeWorkloadObservation(
 	payload *streams.NormalizedPayload,
 	toolCallID string,
@@ -309,11 +309,12 @@ func unverifiedOpenCodeWorkloadObservation(
 		title = shell.Command
 	}
 	return &streams.WorkloadRunObservation{
-		WorkID: work.WorkID,
-		RunID:  work.RunID,
-		Kind:   streams.WorkloadKindShell,
-		Title:  title,
-		State:  streams.RunStateUnknown,
+		WorkID:  work.WorkID,
+		RunID:   work.RunID,
+		Kind:    streams.WorkloadKindShell,
+		Title:   title,
+		Command: shell.Command,
+		State:   streams.RunStateUnknown,
 		// The settlement update carries the original launch call so the durable
 		// row keeps its conversation association. Origin turn is preserved by
 		// the recorder because this update has none.

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 )
 
@@ -82,11 +83,16 @@ func seedBenchmarkInventory(b *testing.B, f *cleanupFixture, targetBytes int64) 
 	rows := int(targetBytes / int64(len(payloadChunk)))
 	tx, err := f.pool.Writer().BeginTxx(ctx, nil)
 	require.NoError(b, err)
+	registerBenchRollback := func(tx *sqlx.Tx) {
+		b.Cleanup(func() { _ = tx.Rollback() })
+	}
+	registerBenchRollback(tx)
 	statement, err := tx.PrepareContext(ctx, f.pool.Writer().Rebind(`
 		INSERT INTO task_session_messages
 		(id, task_session_id, task_id, turn_id, author_type, content, type, metadata, requests_input, created_at, updated_at)
 		VALUES (?, ?, ?, ?, 'agent', '', 'tool_execute', ?, 0, ?, ?)`))
 	require.NoError(b, err)
+	b.Cleanup(func() { _ = statement.Close() })
 	old := time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC)
 	var logical int64
 	for index := 0; index < rows; index++ {
@@ -107,14 +113,17 @@ func seedBenchmarkInventory(b *testing.B, f *cleanupFixture, targetBytes int64) 
 		require.NoError(b, err)
 		logical += int64(len(output))
 		if index > 0 && index%200 == 0 {
+			_ = statement.Close()
 			require.NoError(b, tx.Commit())
 			tx, err = f.pool.Writer().BeginTxx(ctx, nil)
 			require.NoError(b, err)
+			registerBenchRollback(tx)
 			statement, err = tx.PrepareContext(ctx, f.pool.Writer().Rebind(`
 				INSERT INTO task_session_messages
 				(id, task_session_id, task_id, turn_id, author_type, content, type, metadata, requests_input, created_at, updated_at)
 				VALUES (?, ?, ?, ?, 'agent', '', 'tool_execute', ?, 0, ?, ?)`))
 			require.NoError(b, err)
+			b.Cleanup(func() { _ = statement.Close() })
 		}
 	}
 	require.NoError(b, tx.Commit())

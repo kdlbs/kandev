@@ -417,6 +417,7 @@ func TestIncompletePreview(t *testing.T) {
 		}}
 		svc := New(f.pool, Options{Candidates: adapter, Now: func() time.Time { return now }, PageRows: 2})
 		svc.Start(ctx)
+		t.Cleanup(svc.Stop)
 		id, err := svc.Analyze(ctx, Selection{
 			Scope: ScopeFinishedOrArchived, Age: Age{Value: 30, Unit: AgeUnitDays},
 			Categories: []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}},

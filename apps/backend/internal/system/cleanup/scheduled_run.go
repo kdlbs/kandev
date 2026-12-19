@@ -16,6 +16,7 @@ func newScheduledRun(
 	backupChoice, receipt string,
 	dueAt, now time.Time,
 	generation uint64,
+	firstMutation bool,
 ) *Run {
 	id := uuid.NewString()
 	if backupChoice != backupChoiceBackup {
@@ -35,6 +36,7 @@ func newScheduledRun(
 	if backupChoice == backupChoiceBackup {
 		run.Backup.State = statePending
 		run.BackupReceipt = receipt
+		run.BackupTrusted = firstMutation
 	}
 	return run
 }
@@ -391,6 +393,14 @@ func (s *Service) applyScheduledRunPreparation(
 		return nil
 	}
 	if run.BackupChoice == backupChoiceBackup {
+		if run.BackupTrusted {
+			run.Backup = BackupResult{
+				Choice: backupChoiceBackup, State: backupStateVerified, Verified: true,
+				SizeBytes: backupReceiptSize(run.BackupReceipt),
+			}
+			startScheduledRemoval(run)
+			return nil
+		}
 		if !prepareScheduledBackup(run) {
 			finalizeRunInRecord(ctx, r, tx, run, stateFailed, "backup_failed", "backup_unavailable", now, nil)
 		}
@@ -435,16 +445,18 @@ func prepareScheduledBackup(run *Run) bool {
 		return false
 	}
 	if size := backupReceiptSize(run.BackupReceipt); size > 0 {
-		run.Backup = BackupResult{Choice: backupChoiceBackup, State: "verifying", SizeBytes: size}
+		run.Backup = BackupResult{Choice: backupChoiceBackup, State: backupStateVerifying, SizeBytes: size}
 	} else {
-		run.Backup = BackupResult{Choice: backupChoiceBackup, State: "verifying"}
+		run.Backup = BackupResult{Choice: backupChoiceBackup, State: backupStateVerifying}
 	}
 	run.Phase = phaseVerifyingBackup
 	return true
 }
 
 func startScheduledRemoval(run *Run) {
-	run.Backup = BackupResult{Choice: backupChoiceSkip, State: "skipped"}
+	if run.BackupChoice != backupChoiceBackup {
+		run.Backup = BackupResult{Choice: backupChoiceSkip, State: "skipped"}
+	}
 	run.Cleanup.State = stateRunning
 	run.Shrink = ShrinkResult{Requested: false, State: stateNotRequested}
 	run.Phase = phaseRemoving

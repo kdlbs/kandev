@@ -143,6 +143,13 @@ a failure.
 
 ## API
 
+These legacy routes apply only before cleanup policy adoption. After adoption,
+GET remains a sanitized compatibility read; PUT, POST `/analyze`, `/run`,
+`/cancel`, and `/cancel-preparation` return HTTP 409 with code
+`cleanup_policy_adopted` without dispatch. Use the
+[Database cleanup API](database-cleanup.md#storage-and-cleanup-estimates) for
+post-adoption contracts.
+
 Routes under `/api/v1/system/database/archived-data-retention`:
 
 | Method | Path | Admission |

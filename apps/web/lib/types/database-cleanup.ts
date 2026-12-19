@@ -235,6 +235,11 @@ export type CleanupAdoptionView = {
   adopted_at?: string;
 };
 
+export type CleanupRunLookup = {
+  run_id: string;
+  retained: boolean;
+};
+
 export type DatabaseCleanupStatus = {
   supported: boolean;
   generation: number;
@@ -244,6 +249,7 @@ export type DatabaseCleanupStatus = {
   active?: CleanupOperationView;
   last?: CleanupOperationView;
   run?: CleanupRunView;
+  run_lookup?: CleanupRunLookup;
   schedule?: CleanupScheduleView;
   adoption?: CleanupAdoptionView;
   operation_id?: string;

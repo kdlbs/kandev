@@ -5,6 +5,7 @@ import { ChangesInlineCommitState } from "./changes-inline-commit-state";
 import {
   useCommitSections,
   useHistoryRowRenderer,
+  useHistoryRows,
   useHistorySections,
   type CommitSection,
   type HistoryExpansionState,
@@ -128,4 +129,37 @@ describe("Changes panel history model memoization", () => {
 
     expect(hook.result.current).toBe(initialRenderer);
   });
+});
+
+it("keeps a clean root's commits open when its sibling has local edits", () => {
+  const props = {
+    ...timelineProps(),
+    hasStaged: true,
+    stagedRepositoryCounts: { core: 1 },
+    commits: [
+      { ...commits[0], repository_name: "core" },
+      { ...commits[0], repository_name: "plugin" },
+    ],
+  };
+  const { result } = renderHook(() => useCommitSections(props));
+  expect(result.current).toMatchObject([
+    { rootName: "core", defaultCollapsed: true },
+    { rootName: "plugin", defaultCollapsed: false },
+  ]);
+});
+
+it("retains a file section for each linked PR", () => {
+  const sections = ["first", "second"].map((sectionKey) => ({
+    kind: "pr" as const,
+    sectionKey,
+    rootName: sectionKey,
+    label: sectionKey,
+    testId: "pr-files-section",
+    collapsed: true,
+    files: [],
+    count: 1,
+    collapsedRepositories: new Set<string>(),
+  }));
+  const { result } = renderHook(() => useHistoryRows(sections));
+  expect(result.current.map((row) => row.sectionKey)).toEqual(["first", "second"]);
 });

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -21,16 +22,20 @@ type CleanupApplyRequest struct {
 }
 
 type CleanupApplyResult struct {
-	Applied int              `json:"applied"`
-	Bytes   int64            `json:"bytes"`
-	Skipped map[string]int64 `json:"skipped,omitempty"`
+	Applied           int              `json:"applied"`
+	Bytes             int64            `json:"bytes"`
+	Skipped           map[string]int64 `json:"skipped,omitempty"`
+	ChangedMessageIDs []string         `json:"changed_message_ids,omitempty"`
+	HistoryCleanup    bool             `json:"history_cleanup,omitempty"`
 }
 
 type cleanupApplyState struct {
-	applied     int
-	bytes       int64
-	skipped     map[string]int64
-	eligibility map[string]bool
+	applied           int
+	bytes             int64
+	skipped           map[string]int64
+	eligibility       map[string]bool
+	changedMessageIDs []string
+	historyCleanup    bool
 }
 
 func (s *cleanupApplyState) skip(reason string) { s.skipped[reason]++ }
@@ -77,7 +82,10 @@ func (r *Repository) ApplyCleanupPage(ctx context.Context, tx *sqlx.Tx, req Clea
 			return CleanupApplyResult{}, err
 		}
 	}
-	return CleanupApplyResult{Applied: state.applied, Bytes: state.bytes, Skipped: state.skipped}, nil
+	return CleanupApplyResult{
+		Applied: state.applied, Bytes: state.bytes, Skipped: state.skipped,
+		ChangedMessageIDs: state.changedMessageIDs, HistoryCleanup: state.historyCleanup,
+	}, nil
 }
 
 func (r *Repository) applyCleanupPageItem(
@@ -180,6 +188,7 @@ func (r *Repository) applyCleanupToolPayload(
 	if err != nil || !updated {
 		return err
 	}
+	state.changedMessageIDs = append(state.changedMessageIDs, row.ID)
 	state.applied++
 	state.bytes += reduced.RemovedBytes
 	return nil
@@ -265,6 +274,10 @@ func (r *Repository) applyCleanupHistory(
 		state.skip("invalid_candidate")
 		return nil
 	}
+	contentIDs, err := cleanupChangeSetContentIDs(ctx, tx, item.Key)
+	if err != nil {
+		return err
+	}
 	expired, err := expireTurnHistorySetWithBudget(ctx, tx, r.db, item.Key, req.Cutoff, scope, models.TurnChangeReasonExpiredAge, req.Now, cleanupEligibilityBudget)
 	if err != nil {
 		return err
@@ -273,9 +286,66 @@ func (r *Repository) applyCleanupHistory(
 		state.skip("protected_tasks")
 		return nil
 	}
+	freed, err := deleteUnlinkedCleanupContents(ctx, tx, contentIDs)
+	if err != nil {
+		return err
+	}
+	state.historyCleanup = true
 	state.applied++
-	state.bytes += item.Bytes
+	state.bytes += freed
 	return nil
+}
+
+func cleanupChangeSetContentIDs(ctx context.Context, tx *sqlx.Tx, changeSetID string) ([]string, error) {
+	rows, err := tx.QueryxContext(ctx, tx.Rebind(`
+		SELECT DISTINCT l.content_id
+		FROM turn_change_content_links l
+		JOIN turn_file_changes f ON f.id = l.file_change_id
+		JOIN turn_repository_changes rc ON rc.id = f.repository_change_id
+		WHERE rc.change_set_id = ?`), changeSetID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func deleteUnlinkedCleanupContents(ctx context.Context, tx *sqlx.Tx, contentIDs []string) (int64, error) {
+	var freed int64
+	for _, id := range contentIDs {
+		var size int64
+		err := tx.GetContext(ctx, &size, tx.Rebind(`
+			SELECT COALESCE(LENGTH(payload_bytes), 0) FROM turn_change_contents WHERE id = ?`), id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return freed, err
+		}
+		result, err := tx.ExecContext(ctx, tx.Rebind(`
+			DELETE FROM turn_change_contents
+			WHERE id = ? AND NOT EXISTS (
+				SELECT 1 FROM turn_change_content_links WHERE content_id = turn_change_contents.id)`), id)
+		if err != nil {
+			return freed, err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return freed, err
+		}
+		if affected == 1 {
+			freed += size
+		}
+	}
+	return freed, nil
 }
 
 func (r *Repository) applyCleanupJob(
@@ -336,6 +406,35 @@ func (r *Repository) applyCleanupJob(
 	return nil
 }
 
+type cleanupPlanApplyRow struct {
+	TaskID         string    `db:"task_id"`
+	RevisionNumber int64     `db:"revision_number"`
+	Content        string    `db:"content"`
+	ContentBytes   int64     `db:"content_bytes"`
+	CreatedAt      time.Time `db:"created_at"`
+}
+
+func loadCleanupPlanApplyRow(ctx context.Context, tx *sqlx.Tx, id string) (*cleanupPlanApplyRow, bool, error) {
+	var row cleanupPlanApplyRow
+	err := tx.GetContext(ctx, &row, tx.Rebind(`
+		SELECT task_id, revision_number, content, LENGTH(content) AS content_bytes, created_at
+		FROM task_plan_revisions WHERE id = ?`), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return &row, true, nil
+}
+
+func cleanupPlanApplyMatches(row *cleanupPlanApplyRow, item CleanupCandidateItem, cutoff time.Time) bool {
+	if (item.TaskID != "" && row.TaskID != item.TaskID) || row.CreatedAt.IsZero() || !row.CreatedAt.Before(cutoff) {
+		return false
+	}
+	return cleanupPlanRevisionVersion(item.Key, row.RevisionNumber, row.ContentBytes, row.CreatedAt, row.Content) == item.Version
+}
+
 func (r *Repository) applyCleanupPlan(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -347,21 +446,11 @@ func (r *Repository) applyCleanupPlan(
 		state.skip("invalid_candidate")
 		return nil
 	}
-	var row struct {
-		TaskID         string    `db:"task_id"`
-		RevisionNumber int64     `db:"revision_number"`
-		CreatedAt      time.Time `db:"created_at"`
-	}
-	err := tx.GetContext(ctx, &row, tx.Rebind(`
-		SELECT task_id, revision_number, created_at FROM task_plan_revisions WHERE id = ?`), item.Key)
-	if errors.Is(err, sql.ErrNoRows) {
-		state.skip(cleanupSkipChanged)
-		return nil
-	}
+	row, found, err := loadCleanupPlanApplyRow(ctx, tx, item.Key)
 	if err != nil {
 		return err
 	}
-	if (item.TaskID != "" && row.TaskID != item.TaskID) || row.CreatedAt.IsZero() || !row.CreatedAt.Before(req.Cutoff) {
+	if !found || !cleanupPlanApplyMatches(row, item, req.Cutoff) {
 		state.skip(cleanupSkipChanged)
 		return nil
 	}
@@ -379,11 +468,11 @@ func (r *Repository) applyCleanupPlan(
 	}
 	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		DELETE FROM task_plan_revisions
-		WHERE id = ? AND task_id = ? AND revision_number = ?
+		WHERE id = ? AND task_id = ? AND revision_number = ? AND content = ?
 		  AND revision_number < (SELECT MAX(revision_number) FROM task_plan_revisions WHERE task_id = ?)
 		  AND NOT EXISTS (SELECT 1 FROM task_plan_revisions child
 			WHERE child.task_id = task_plan_revisions.task_id AND child.revert_of_revision_id = task_plan_revisions.id)`),
-		item.Key, row.TaskID, row.RevisionNumber, row.TaskID)
+		item.Key, row.TaskID, row.RevisionNumber, row.Content, row.TaskID)
 	if err != nil {
 		return err
 	}
@@ -401,11 +490,13 @@ func (r *Repository) applyCleanupPlan(
 }
 
 type cleanupSnapshotRow struct {
-	SessionID string    `db:"session_id"`
-	TaskID    string    `db:"task_id"`
-	Digest    string    `db:"content_digest"`
-	Head      string    `db:"head_commit"`
-	CreatedAt time.Time `db:"created_at"`
+	SessionID   string    `db:"session_id"`
+	TaskID      string    `db:"task_id"`
+	Environment string    `db:"task_environment_id"`
+	Repository  string    `db:"repository_name"`
+	Digest      string    `db:"content_digest"`
+	Head        string    `db:"head_commit"`
+	CreatedAt   time.Time `db:"created_at"`
 }
 
 func (r *Repository) applyCleanupSnapshot(
@@ -462,11 +553,14 @@ func (r *Repository) applyCleanupSnapshot(
 
 func loadCleanupSnapshotRow(ctx context.Context, tx *sqlx.Tx, id string) (*cleanupSnapshotRow, bool, error) {
 	var row cleanupSnapshotRow
-	err := tx.GetContext(ctx, &row, tx.Rebind(`
+	repositoryExpr := snapshotRepositoryExpr(tx.DriverName(), "s")
+	query := fmt.Sprintf(`
 		SELECT COALESCE(s.session_id,'') AS session_id, COALESCE(ts.task_id,'') AS task_id,
+		       COALESCE(s.task_environment_id,'') AS task_environment_id, %s AS repository_name,
 		       COALESCE(s.content_digest,'') AS content_digest, COALESCE(s.head_commit,'') AS head_commit, s.created_at
 		FROM task_session_git_snapshots s LEFT JOIN task_sessions ts ON ts.id = s.session_id
-		WHERE s.id = ?`), id)
+		WHERE s.id = ?`, repositoryExpr)
+	err := tx.GetContext(ctx, &row, tx.Rebind(query), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -488,11 +582,14 @@ func cleanupSnapshotHasSurvivor(
 	id string,
 ) (bool, error) {
 	var hasSurvivor bool
-	err := tx.GetContext(ctx, &hasSurvivor, tx.Rebind(`
+	repositoryExpr := snapshotRepositoryExpr(tx.DriverName(), "newer")
+	query := fmt.Sprintf(`
 		SELECT EXISTS(SELECT 1 FROM task_session_git_snapshots newer
-		WHERE newer.session_id = ? AND newer.content_digest = ?
-		  AND (newer.created_at > ? OR (newer.created_at = ? AND newer.id > ?)))`),
-		row.SessionID, row.Digest, row.CreatedAt, row.CreatedAt, id)
+		WHERE newer.session_id = ? AND COALESCE(newer.task_environment_id,'') = ?
+		  AND newer.content_digest = ? AND %s = ?
+		  AND (newer.created_at > ? OR (newer.created_at = ? AND newer.id > ?)))`, repositoryExpr)
+	err := tx.GetContext(ctx, &hasSurvivor, tx.Rebind(query),
+		row.SessionID, row.Environment, row.Digest, row.Repository, row.CreatedAt, row.CreatedAt, id)
 	return hasSurvivor, err
 }
 

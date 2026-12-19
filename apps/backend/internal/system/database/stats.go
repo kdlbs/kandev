@@ -154,6 +154,9 @@ type Service struct {
 	// DatabaseQuiesce stops database-backed workers before the factory-reset
 	// job snapshots or changes the shared schema. Wired by cmd/kandev.
 	DatabaseQuiesce func() error
+	// OnStandaloneVacuum fences previews after an administrator VACUUM rewrites
+	// the database file. Cleanup's own shrink path does not call this hook.
+	OnStandaloneVacuum func() error
 }
 
 // NewService constructs a Service for the configured SQLite database path.

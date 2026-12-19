@@ -86,7 +86,7 @@ test.describe.serial("Data & Logs and Storage member gating (mobile)", () => {
     await page.goto(STORAGE_ROUTE);
     const analyze = page.getByTestId("storage-analyze");
     await expect(analyze).toBeDisabled();
-    await expect(page.getByTestId("storage-run-now")).toBeDisabled();
+    await expect(page.getByTestId("storage-review-open")).toBeDisabled();
 
     // The reason must stay reachable by touch rather than hover-only: the
     // disabled control keeps a touch-sized target so its tooltip trigger is

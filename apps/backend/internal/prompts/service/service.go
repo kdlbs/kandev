@@ -37,8 +37,8 @@ type PromptReferenceExpansion struct {
 
 const (
 	maxPromptReferenceDepth      = 8
-	maxPromptNameBytes           = 512
-	maxPromptContentBytes        = 1 << 20
+	maxPromptNameBytes           = models.MaxPromptNameBytes
+	maxPromptContentBytes        = models.MaxPromptContentBytes
 	maxPromptReferenceNames      = 2000
 	maxPromptReferenceExpansions = 128
 	maxPromptExpansionBytes      = 4 << 20
@@ -104,6 +104,17 @@ func (s *Service) CreatePrompt(ctx context.Context, name, content string) (*mode
 }
 
 func (s *Service) createPrompt(ctx context.Context, name, content string) (*models.Prompt, error) {
+	prompt, err := s.persistPrompt(ctx, name, content)
+	if err != nil {
+		return nil, err
+	}
+	s.publishChanged(ctx)
+	return prompt, nil
+}
+
+// persistPrompt validates and stores one prompt without publishing the change
+// event, so batch callers such as import publish once for the whole document.
+func (s *Service) persistPrompt(ctx context.Context, name, content string) (*models.Prompt, error) {
 	name = strings.TrimSpace(name)
 	content = strings.TrimSpace(content)
 	if !validPromptFields(name, content) {
@@ -122,7 +133,6 @@ func (s *Service) createPrompt(ctx context.Context, name, content string) (*mode
 		}
 		return nil, translateNameConflict(err)
 	}
-	s.publishChanged(ctx)
 	return prompt, nil
 }
 

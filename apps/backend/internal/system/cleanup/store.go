@@ -31,6 +31,9 @@ type record struct {
 	// GenerationFailure marks a failed durable generation advance so the next
 	// boot cannot trust the previous sidecar value.
 	GenerationFailure bool `json:"generation_failure,omitempty"`
+	// ManifestDisposals retains preview IDs whose delete failed during run
+	// settlement so the worker can retry disposal without repeating cleanup.
+	ManifestDisposals []string `json:"manifest_disposals,omitempty"`
 }
 
 func defaultRecord() record {
@@ -119,9 +122,9 @@ func previewManifestPageKey(previewID string, index int) string {
 
 // readManifestHeaderTx reads only the bounded manifest header. Individual
 // pages live in sibling settings rows.
-func readManifestHeaderTx(ctx context.Context, tx *sqlx.Tx, previewID string) (*Manifest, error) {
+func readManifestHeaderTx(ctx context.Context, tx queryerContextWithRebind, previewID string) (*Manifest, error) {
 	var raw string
-	err := tx.GetContext(ctx, &raw, tx.Rebind(`SELECT value FROM settings WHERE key=?`), previewManifestKey(previewID))
+	err := sqlx.GetContext(ctx, tx, &raw, tx.Rebind(`SELECT value FROM settings WHERE key=?`), previewManifestKey(previewID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return &Manifest{Version: recordVersion, PreviewID: previewID}, nil
 	}
@@ -226,9 +229,9 @@ func appendManifestPageTx(
 	return page, header, nil
 }
 
-func readManifestPageTx(ctx context.Context, tx *sqlx.Tx, previewID string, index int) (*ManifestPage, error) {
+func readManifestPageTx(ctx context.Context, tx queryerContextWithRebind, previewID string, index int) (*ManifestPage, error) {
 	var raw string
-	err := tx.GetContext(ctx, &raw, tx.Rebind(`SELECT value FROM settings WHERE key=?`), previewManifestPageKey(previewID, index))
+	err := sqlx.GetContext(ctx, tx, &raw, tx.Rebind(`SELECT value FROM settings WHERE key=?`), previewManifestPageKey(previewID, index))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, errors.New("missing_manifest_page")
 	}
@@ -273,7 +276,7 @@ func verifyManifestIntegrityTx(ctx context.Context, tx *sqlx.Tx, previewID strin
 	return nil
 }
 
-func loadManifestPagesTx(ctx context.Context, tx *sqlx.Tx, previewID string, header *Manifest) ([]ManifestPage, error) {
+func loadManifestPagesTx(ctx context.Context, tx queryerContextWithRebind, previewID string, header *Manifest) ([]ManifestPage, error) {
 	if header == nil || header.PageCount <= 0 {
 		return nil, nil
 	}
@@ -307,6 +310,66 @@ func deleteManifestTx(ctx context.Context, tx *sqlx.Tx, previewID string) error 
 	}
 	_, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM settings WHERE key=? OR key LIKE ?`),
 		previewManifestKey(previewID), previewManifestPageKeyPrefix(previewID)+"%")
+	return err
+}
+
+func disposeManifestTx(ctx context.Context, r *record, tx *sqlx.Tx, previewID string) {
+	if previewID == "" {
+		return
+	}
+	if err := deleteManifestTx(ctx, tx, previewID); err != nil {
+		r.ManifestDisposals = appendUniqueManifestID(r.ManifestDisposals, previewID)
+		return
+	}
+	r.ManifestDisposals = removeManifestID(r.ManifestDisposals, previewID)
+}
+
+func appendUniqueManifestID(ids []string, id string) []string {
+	for _, existing := range ids {
+		if existing == id {
+			return ids
+		}
+	}
+	return append(ids, id)
+}
+
+func removeManifestID(ids []string, id string) []string {
+	if len(ids) == 0 {
+		return ids
+	}
+	out := ids[:0]
+	for _, existing := range ids {
+		if existing != id {
+			out = append(out, existing)
+		}
+	}
+	return out
+}
+
+func (s *Service) retryManifestDisposals(ctx context.Context) error {
+	r, err := readRecord(ctx, s.pool.Reader())
+	if err != nil {
+		return err
+	}
+	if len(r.ManifestDisposals) == 0 {
+		return nil
+	}
+	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		if len(r.ManifestDisposals) == 0 {
+			return nil
+		}
+		remaining := make([]string, 0, len(r.ManifestDisposals))
+		for _, id := range r.ManifestDisposals {
+			if id == "" {
+				continue
+			}
+			if deleteErr := deleteManifestTx(ctx, tx, id); deleteErr != nil {
+				remaining = append(remaining, id)
+			}
+		}
+		r.ManifestDisposals = remaining
+		return nil
+	})
 	return err
 }
 

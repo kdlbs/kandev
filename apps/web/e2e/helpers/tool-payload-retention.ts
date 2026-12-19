@@ -140,13 +140,31 @@ export async function cleanupStatus(page: Page): Promise<DatabaseCleanupStatus> 
 export async function resetRetention(page: Page) {
   const status = await cleanupStatus(page);
   if (status.active?.state === "running" && status.active.id) {
-    await page.request
-      .post(`${CLEANUP_API}/cancel`, { data: { operation_id: status.active.id } })
-      .catch(() => undefined);
+    const cancelled = await page.request.post(`${CLEANUP_API}/cancel`, {
+      data: { operation_id: status.active.id },
+    });
+    if (!cancelled.ok()) {
+      const body = (await cancelled.json().catch(() => null)) as { code?: string } | null;
+      expect(cancelled.status()).toBe(409);
+      expect(["shrink_in_progress", "conflict"]).toContain(body?.code);
+    }
   }
-  if (status.schedule?.enabled) {
+  await expect
+    .poll(
+      async () => {
+        const current = await cleanupStatus(page);
+        if (current.active?.state === "running" || current.run?.state === "running") {
+          return "running";
+        }
+        return "idle";
+      },
+      { timeout: 60_000, message: "Waiting for cleanup reset to settle" },
+    )
+    .toBe("idle");
+  const current = await cleanupStatus(page);
+  if (current.schedule?.enabled) {
     const response = await page.request.put(`${CLEANUP_API}/schedule`, {
-      data: { revision: status.schedule.revision, enabled: false },
+      data: { revision: current.schedule.revision, enabled: false },
     });
     expect(response.ok(), await response.text()).toBe(true);
   }

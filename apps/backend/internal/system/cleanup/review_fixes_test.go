@@ -299,7 +299,7 @@ func TestAnalysisContinuationBeyondLegacyBudgets(t *testing.T) {
 	require.True(t, status.Last.Coverage.Complete)
 	require.Equal(t, int64(adapter.total), status.Last.Checked)
 	require.Equal(t, int64(adapter.total), estimateRows(status, CategoryToolPayloads))
-	require.Greater(t, status.Last.UpdatedAt, status.Last.StartedAt, "real elapsed progress exceeds the old duration budget")
+	require.Greater(t, status.Last.UpdatedAt.Sub(status.Last.StartedAt), 30*time.Second, "injected elapsed progress exceeds the old duration budget")
 	manifest := loadPersistedManifest(t, f, previewID)
 	require.Equal(t, 1001, manifest.PageCount)
 	require.Len(t, manifest.Pages, 1001)

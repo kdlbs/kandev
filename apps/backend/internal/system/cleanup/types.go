@@ -316,9 +316,11 @@ type ApprovedPage struct {
 
 // ApplyResult reports bounded owner mutations for one approved page.
 type ApplyResult struct {
-	Applied int              `json:"applied"`
-	Bytes   int64            `json:"bytes"`
-	Skipped map[string]int64 `json:"skipped,omitempty"`
+	Applied           int              `json:"applied"`
+	Bytes             int64            `json:"bytes"`
+	Skipped           map[string]int64 `json:"skipped,omitempty"`
+	ChangedMessageIDs []string         `json:"changed_message_ids,omitempty"`
+	HistoryCleanup    bool             `json:"history_cleanup,omitempty"`
 }
 
 // CleanupCandidates is the narrow owner boundary used by the coordinator.
@@ -414,6 +416,7 @@ type ScheduleRule struct {
 	PreparationState string             `json:"preparation_state,omitempty"`
 	Receipt          string             `json:"receipt,omitempty"`
 	ApprovedRevision int64              `json:"approved_revision,omitempty"`
+	FirstMutation    bool               `json:"first_mutation,omitempty"`
 	PolicyRevision   int64              `json:"policy_revision,omitempty"`
 	NextDueAt        *time.Time         `json:"next_due_at,omitempty"`
 	LastDueAt        *time.Time         `json:"last_due_at,omitempty"`
@@ -516,6 +519,7 @@ type Run struct {
 	Selection         NormalizedSelection `json:"selection"`
 	ManifestDigest    string              `json:"manifest_digest"`
 	BackupChoice      string              `json:"backup_choice"`
+	BackupTrusted     bool                `json:"backup_trusted,omitempty"`
 	ShrinkRequested   bool                `json:"shrink_requested"`
 	State             string              `json:"state"`
 	Phase             string              `json:"phase"`
@@ -563,6 +567,7 @@ type RunView struct {
 	ID              string           `json:"id,omitempty"`
 	RequestID       string           `json:"request_id,omitempty"`
 	PreviewID       string           `json:"preview_id,omitempty"`
+	Generation      uint64           `json:"generation,omitempty"`
 	State           string           `json:"state"`
 	Phase           string           `json:"phase"`
 	CancelRequested bool             `json:"cancel_requested,omitempty"`
@@ -593,7 +598,7 @@ func runView(run *Run) RunView {
 	measurements := run.Measurements
 	cleanup.Skipped = cloneCounts(run.Skipped)
 	view := RunView{
-		ID: run.ID, RequestID: run.RequestID, PreviewID: run.PreviewID,
+		ID: run.ID, RequestID: run.RequestID, PreviewID: run.PreviewID, Generation: run.Generation,
 		State: run.State, Phase: run.Phase, CancelRequested: run.CancelRequested,
 		CancelAllowed: run.CancelAllowed, StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt,
 		FinishedAt: run.FinishedAt, AppliedRows: run.AppliedRows, AppliedBytes: run.AppliedBytes,
@@ -706,6 +711,11 @@ type StorageStatus struct {
 
 // Status is the GET /database/cleanup response. Member views omit operation
 // handles, candidate details, backup locations and receipts.
+type RunLookupView struct {
+	RunID    string `json:"run_id"`
+	Retained bool   `json:"retained"`
+}
+
 type Status struct {
 	Supported        bool                 `json:"supported"`
 	Generation       uint64               `json:"generation"`
@@ -715,6 +725,7 @@ type Status struct {
 	Active           *OperationView       `json:"active,omitempty"`
 	Last             *OperationView       `json:"last,omitempty"`
 	Run              *RunView             `json:"run,omitempty"`
+	RunLookup        *RunLookupView       `json:"run_lookup,omitempty"`
 	Schedule         *ScheduleView        `json:"schedule,omitempty"`
 	Adoption         *AdoptionView        `json:"adoption,omitempty"`
 	OperationID      string               `json:"operation_id,omitempty"`

@@ -3,6 +3,15 @@ import type { BuiltinMCPInitialPreferences } from "@/lib/types/builtin-mcp";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
 import { fetchJson, type ApiRequestOptions } from "../client";
 import { getBackendConfig } from "@/lib/config";
+import type { TaskDeletePreflightResponse } from "./task-delete-preflight-api";
+export type {
+  TaskDeletePreflightResponse,
+  TaskDeletePreflightScope,
+  TaskDeletePreflightTaskScope,
+  TaskDeleteScopeFolder,
+  TaskDeleteScopeLocation,
+  TaskDeleteScopeRepository,
+} from "./task-delete-preflight-api";
 import type {
   WorkflowSnapshot,
   ListWorkflowsResponse,
@@ -289,12 +298,6 @@ export type DeleteTaskParams = {
   cascade?: boolean;
   discardWorktreeChanges?: boolean;
   confirmationId?: string;
-};
-
-export type TaskDeletePreflightResponse = {
-  workspace_inspection?: "complete" | "unknown" | "not_requested";
-  requires_discard_consent: boolean;
-  confirmation_id: string;
 };
 
 export async function getTaskDeletePreflight(

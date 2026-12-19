@@ -21,6 +21,7 @@ const UNKNOWN_ID = "bg-unknown";
 const COMPLETED_ID = "bg-completed";
 const LONG_COMMAND =
   "npm run build --watch --filter=@kandev/a-very-long-unbroken-package-name-with-no-separators";
+const PHONE_COPY_COMMAND = '  npm run build --watch\n  echo "phone command end"  ';
 
 async function seedWorkloads(
   apiClient: import("../../helpers/api-client").ApiClient,
@@ -28,6 +29,7 @@ async function seedWorkloads(
   rows: Array<{
     work_id: string;
     title?: string;
+    command?: string;
     kind?: string;
     state: string;
     exit_code?: number;
@@ -41,6 +43,7 @@ async function seedWorkloads(
       run_id: row.work_id,
       kind: row.kind ?? "shell",
       title: row.title ?? row.work_id,
+      command: row.command,
       state: row.state,
       exit_code: row.exit_code,
       revision: 10,
@@ -84,7 +87,12 @@ test.describe("Background work viewer on a phone", () => {
       apiClient,
       sessionId,
       [
-        { work_id: UNKNOWN_ID, title: LONG_COMMAND, state: "unknown" },
+        {
+          work_id: UNKNOWN_ID,
+          title: "Capture build output",
+          command: PHONE_COPY_COMMAND,
+          state: "unknown",
+        },
         { work_id: COMPLETED_ID, title: "Finished job", state: "completed", exit_code: 0 },
       ],
       ws,
@@ -112,9 +120,11 @@ test.describe("Background work viewer on a phone", () => {
     await row.getByTestId(`background-workload-title-${UNKNOWN_ID}`).tap();
     const detail = testPage.getByTestId("background-work-drawer-detail");
     await expect(detail).toBeVisible();
-    await expect(testPage.getByTestId("background-work-detail-command")).toContainText(
-      LONG_COMMAND,
-    );
+    expect(
+      await testPage
+        .getByTestId("background-work-detail-command")
+        .evaluate((element) => element.textContent),
+    ).toBe(PHONE_COPY_COMMAND);
     const viewport = testPage.viewportSize();
     const detailBox = await detail.boundingBox();
     expect(detailBox).not.toBeNull();
@@ -137,6 +147,20 @@ test.describe("Background work viewer on a phone", () => {
     const backBox = await back.boundingBox();
     expect(backBox!.height).toBeGreaterThanOrEqual(44);
     expect(backBox!.width).toBeGreaterThanOrEqual(44);
+    await testPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copyCommand = detail.getByRole("button", { name: "Copy command" });
+    const copyBox = await copyCommand.boundingBox();
+    expect(copyBox).not.toBeNull();
+    expect(copyBox!.height).toBeGreaterThanOrEqual(44);
+    expect(copyBox!.width).toBeGreaterThanOrEqual(44);
+    await copyCommand.tap();
+    await expect
+      .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
+      .toBe(PHONE_COPY_COMMAND);
+    await expect(detail.getByRole("status")).toHaveText("Command copied");
+    await prCapture.screenshot("mobile-background-work-command-copy", {
+      caption: "Phone detail keeps the full wrapped command beside a touch-sized copy action",
+    });
     await back.click();
     await expect(overview).toBeVisible();
     await expect(row.getByRole("button")).toBeFocused();
@@ -204,6 +228,25 @@ test.describe("Background work viewer on a phone", () => {
     await expect(summary.getByTestId(`background-work-summary-item-${RUNNING_ID}`)).toBeVisible();
     await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
     await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
+    await prCapture.screenshot("mobile-background-work-summary", {
+      caption: "Phone running summary shows one touch-sized action per running workload",
+    });
+
+    const runningAction = summary.getByTestId(`background-work-open-button-${RUNNING_ID}`);
+    await runningAction.scrollIntoViewIfNeeded();
+    const runningActionBox = await runningAction.boundingBox();
+    expect(runningActionBox).not.toBeNull();
+    expect(runningActionBox!.height).toBeGreaterThanOrEqual(44);
+    await testPage.touchscreen.tap(
+      runningActionBox!.x + runningActionBox!.width - 3,
+      runningActionBox!.y + runningActionBox!.height / 2,
+    );
+    const detail = testPage.getByTestId("background-work-drawer-detail");
+    await expect(detail).toBeVisible();
+    await expect(testPage.getByTestId("background-work-drawer-back")).toBeVisible();
+    await testPage.getByTestId("background-work-drawer-back").tap();
+    await expect(summary).toBeVisible();
+    await expect(runningAction).toBeFocused();
 
     await summary.getByTestId("background-work-view-all-button").tap();
     const overview = testPage.getByTestId("background-work-mobile-overview");
@@ -267,6 +310,95 @@ test.describe("Background work viewer on a phone", () => {
     await expect(drawer).toBeHidden();
   });
 
+  test("phone running summary identifies monitors as row actions", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone compact background rows",
+      seedData.agentProfileId,
+      {
+        description: "phone compact background rows",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    const ws = watchWs(testPage);
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const sessionId = await firstSessionId(apiClient, task.id);
+    await seedWorkloads(
+      apiClient,
+      sessionId,
+      [
+        {
+          work_id: "phone-shell-35",
+          title: "timeout 35 sprite exec -- bash -lc 'echo phone job'",
+          state: "running",
+        },
+        {
+          work_id: "phone-shell-65",
+          title: "timeout 65s sprite exec -- bash -lc 'echo second phone job'",
+          state: "running",
+        },
+        {
+          work_id: "phone-monitor",
+          title: "Claude Monitor",
+          kind: "monitor",
+          state: "running",
+        },
+        { work_id: WAITING_ID, title: LONG_COMMAND, state: "waiting" },
+        { work_id: UNKNOWN_ID, title: "Unknown poller", state: "unknown" },
+      ],
+      ws,
+    );
+
+    const chip = testPage.getByTestId("background-work-chip");
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText("3 Background Jobs");
+    await chip.tap();
+    const summary = testPage.getByTestId("background-work-summary-list");
+    await expect(summary).toBeVisible();
+    for (const workId of ["phone-shell-35", "phone-shell-65", "phone-monitor"]) {
+      const row = summary.getByTestId(`background-work-summary-item-${workId}`);
+      const action = row.getByTestId(`background-work-open-button-${workId}`);
+      await expect(row).toBeVisible();
+      await expect(row.locator("button")).toHaveCount(1);
+      const box = await action.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+    }
+    const monitorRow = summary.getByTestId("background-work-summary-item-phone-monitor");
+    const monitorAction = monitorRow.getByTestId("background-work-open-button-phone-monitor");
+    await expect(monitorRow.getByText("Monitor", { exact: true })).toBeVisible();
+    await expect(summary.getByTestId(`background-work-summary-item-${WAITING_ID}`)).toHaveCount(0);
+    await expect(summary.getByTestId(`background-work-summary-item-${UNKNOWN_ID}`)).toHaveCount(0);
+    await prCapture.screenshot("mobile-background-work-summary-with-monitor", {
+      caption: "Phone running summary uses one touch-sized action per job, including Monitor",
+    });
+
+    await monitorAction.scrollIntoViewIfNeeded();
+    const monitorBox = await monitorAction.boundingBox();
+    expect(monitorBox).not.toBeNull();
+    await testPage.touchscreen.tap(
+      monitorBox!.x + monitorBox!.width - 3,
+      monitorBox!.y + monitorBox!.height / 2,
+    );
+    await expect(testPage.getByTestId("background-work-drawer-detail")).toBeVisible();
+    await expect(testPage.getByTestId("background-work-detail-command")).toHaveText(
+      "Claude Monitor",
+    );
+    await testPage.getByTestId("background-work-drawer-back").tap();
+    await expect(summary).toBeVisible();
+    await expect(monitorAction).toBeFocused();
+  });
+
   test("an open summary dismisses with the last running job and restores composer focus", async ({
     apiClient,
     seedData,
@@ -319,5 +451,96 @@ test.describe("Background work viewer on a phone", () => {
     await expect(chip).toHaveCount(0);
     await expect(editor).toHaveText("draft survives summary dismissal");
     await expect(editor).toBeFocused();
+  });
+
+  test("a successor command starts without previous phone copy feedback", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone successor command controls",
+      seedData.agentProfileId,
+      {
+        description: "phone successor command controls",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    const ws = watchWs(testPage);
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const sessionId = await firstSessionId(apiClient, task.id);
+    const firstCommand = "  printf '%s' 'first phone inventory'  ";
+    const successorCommand = "  printf '%s' 'successor phone inventory'  ";
+    const workId = "phone-command-state";
+
+    const firstEvent = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: workId,
+      run_id: "phone-command-first-run",
+      kind: "shell",
+      state: "running",
+      title: "First phone inventory",
+      command: firstCommand,
+      revision: 1,
+    });
+    await firstEvent;
+    await testPage.getByTestId("background-work-chip").tap();
+    const summary = testPage.getByTestId("background-work-summary-list");
+    await summary.getByTestId(`background-work-open-button-${workId}`).tap();
+    const detail = testPage.getByTestId("background-work-drawer-detail");
+    await testPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copy = detail.getByRole("button", { name: "Copy command" });
+    await copy.tap();
+    await expect
+      .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
+      .toBe(firstCommand);
+    await expect(detail.getByRole("status")).toHaveText("Command copied");
+
+    const commandlessEvent = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: workId,
+      run_id: "phone-command-successor-run",
+      kind: "shell",
+      state: "running",
+      title: "Successor without command",
+      revision: 2,
+    });
+    await commandlessEvent;
+    await expect(detail.getByTestId("background-work-detail-title")).toHaveText(
+      "Successor without command",
+    );
+    await expect(copy).toHaveCount(0);
+    await expect(detail.getByRole("status")).toHaveCount(0);
+
+    const successorEvent = ws.waitForEvent("session.background_work.updated");
+    await apiClient.recordBackgroundWorkload(sessionId, {
+      work_id: workId,
+      run_id: "phone-command-successor-run",
+      kind: "shell",
+      state: "running",
+      title: "Successor command ready",
+      command: successorCommand,
+      revision: 3,
+    });
+    await successorEvent;
+    await expect(detail.getByTestId("background-work-detail-command")).toHaveText(successorCommand);
+    await expect(copy).toBeVisible();
+    await expect(detail.getByRole("status")).toHaveCount(0);
+    await prCapture.screenshot("mobile-background-work-successor-command-before-copy", {
+      caption: "A successor run starts with its own command and no prior copy feedback",
+    });
+
+    await copy.tap();
+    await expect
+      .poll(() => testPage.evaluate(() => navigator.clipboard.readText()))
+      .toBe(successorCommand);
+    await expect(detail.getByRole("status")).toHaveText("Command copied");
   });
 });

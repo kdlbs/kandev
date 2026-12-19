@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@kandev/ui/dialog";
@@ -26,6 +27,7 @@ export type CleanupDialogShellProps = {
   children: ReactNode;
   footer?: ReactNode;
   desktopClassName?: string;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
 export function CleanupDialogShell({
@@ -37,8 +39,27 @@ export function CleanupDialogShell({
   children,
   footer,
   desktopClassName,
+  returnFocusRef,
 }: CleanupDialogShellProps) {
   const { isMobile } = useResponsiveBreakpoint();
+  const openerRef = useRef<HTMLElement | null>(null);
+  const rememberOpener = () => {
+    if (openerRef.current) return;
+    if (returnFocusRef?.current) {
+      openerRef.current = returnFocusRef.current;
+      return;
+    }
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) openerRef.current = active;
+  };
+  const restoreOpener = (event: Event) => {
+    const target = returnFocusRef?.current ?? openerRef.current;
+    openerRef.current = null;
+    if (!target || !target.isConnected) return;
+    if (target.hasAttribute("disabled") || target.getAttribute("aria-disabled") === "true") return;
+    event.preventDefault();
+    target.focus();
+  };
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
@@ -68,6 +89,8 @@ export function CleanupDialogShell({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid={`${testIdBase}-dialog`}
+        onOpenAutoFocus={rememberOpener}
+        onCloseAutoFocus={restoreOpener}
         className={`flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] min-w-0 flex-col overflow-hidden p-0 ${desktopClassName ?? "sm:max-w-2xl"}`}
       >
         <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12 text-left">
@@ -80,9 +103,9 @@ export function CleanupDialogShell({
           {children}
         </div>
         {footer && (
-          <div className="shrink-0 border-t px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3">
+          <DialogFooter className="shrink-0 border-t px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3">
             {footer}
-          </div>
+          </DialogFooter>
         )}
       </DialogContent>
     </Dialog>

@@ -64,6 +64,8 @@ type accountingQueryer interface {
 	Rebind(string) string
 }
 
+const usageObservationKey = "usage_observation"
+
 func (r *Repository) agentDeliveryPayloadAccountingProven(
 	ctx context.Context,
 	q accountingQueryer,
@@ -71,9 +73,9 @@ func (r *Repository) agentDeliveryPayloadAccountingProven(
 	payload []byte,
 ) (bool, error) {
 	if len(payload) == 0 {
-		return eventType != "usage_observation", nil
+		return eventType != usageObservationKey, nil
 	}
-	accountingBearing := eventType == "usage_observation" || models.HasAccountingEvidence(payload)
+	accountingBearing := eventType == usageObservationKey || models.HasAccountingEvidence(payload)
 	if !accountingBearing {
 		return true, nil
 	}
@@ -97,7 +99,7 @@ func (r *Repository) agentDeliveryPromptAccountingProven(
 	err := tx.GetContext(ctx, &payload, tx.Rebind(`
 		SELECT payload FROM agent_delivery_submissions
 		WHERE id = ? AND payload_pruned_at IS NULL
-		  AND COALESCE(LENGTH(CAST(payload AS BLOB)), 0) = ?`),
+		  AND COALESCE(LENGTH(payload), 0) = ?`),
 		candidate.submissionID, candidate.payloadLength)
 	if err == sql.ErrNoRows {
 		return false, nil
@@ -119,18 +121,27 @@ func (r *Repository) filterAgentDeliveryPromptAccountingProof(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	candidates []agentDeliveryPromptRetentionCandidate,
-) ([]agentDeliveryPromptRetentionCandidate, error) {
+	byteLimit, usedBytes int64,
+) ([]agentDeliveryPromptRetentionCandidate, int64, error) {
 	kept := make([]agentDeliveryPromptRetentionCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
+		if !candidate.canPrune || candidate.payloadLength <= 0 ||
+			(candidate.payloadBytes != 0 && candidate.payloadBytes != candidate.payloadLength) ||
+			candidate.payloadLength > byteLimit-usedBytes {
+			continue
+		}
+		// The payload read itself consumes the bounded preview budget even when
+		// the accounting proof later rejects the candidate.
+		usedBytes += candidate.payloadLength
 		proven, err := r.agentDeliveryPromptAccountingProven(ctx, tx, candidate)
 		if err != nil {
-			return nil, err
+			return nil, usedBytes, err
 		}
 		if proven {
 			kept = append(kept, candidate)
 		}
 	}
-	return kept, nil
+	return kept, usedBytes, nil
 }
 
 func parseAccountingEnvelope(payload []byte, fallbackSessionID string) (accountingEnvelope, bool) {
@@ -138,6 +149,9 @@ func parseAccountingEnvelope(payload []byte, fallbackSessionID string) (accounti
 	decoder.UseNumber()
 	var root map[string]any
 	if err := decoder.Decode(&root); err != nil || root == nil {
+		return accountingEnvelope{}, false
+	}
+	if !accountingEnvelopeShapeValid(root) {
 		return accountingEnvelope{}, false
 	}
 	envelope := accountingEnvelope{
@@ -166,7 +180,7 @@ func parseAccountingEnvelope(payload []byte, fallbackSessionID string) (accounti
 			priceSuppressed:     boolField(usage, "price_suppressed"),
 		}
 	}
-	if observation, ok := root["usage_observation"].(map[string]any); ok {
+	if observation, ok := root[usageObservationKey].(map[string]any); ok {
 		envelope.hasObservation = true
 		envelope.observation = accountingObservation{
 			schemaVersion:      intField(observation, "schema_version"),
@@ -195,6 +209,76 @@ func parseAccountingEnvelope(payload []byte, fallbackSessionID string) (accounti
 		}
 	}
 	return envelope, true
+}
+
+var accountingUsageFields = map[string]struct{}{
+	"input_tokens": {}, "output_tokens": {}, "output_tokens_present": {},
+	"cached_read_tokens": {}, "cached_write_tokens": {}, "thought_tokens": {},
+	"total_tokens": {}, "provider_reported_cost_subcents": {},
+	"provider_reported_cost_present": {}, "estimated": {}, "price_suppressed": {},
+}
+
+var accountingObservationFields = map[string]struct{}{
+	"schema_version": {}, "source": {}, "provider_thread_id": {},
+	"provider_turn_id": {}, "provider_response_id": {}, "scope": {},
+	"completeness": {}, "model": {}, "reasoning_output_tokens": {},
+	"reported_cache_write_tokens": {}, "reported_total_tokens": {},
+	"price_suppressed": {},
+}
+
+// accountingEnvelopeShapeValid rejects payloads whose accounting evidence is
+// not fully covered by the root usage/observation proof shape. Unknown nested
+// fields stay protected instead of being deleted on an incomplete proof.
+func accountingEnvelopeShapeValid(root map[string]any) bool {
+	for key, value := range root {
+		switch key {
+		case "usage":
+			if !accountingObjectShapeValid(value, accountingUsageFields) {
+				return false
+			}
+		case usageObservationKey:
+			if !accountingObjectShapeValid(value, accountingObservationFields) {
+				return false
+			}
+		case "model", "usage_event_id":
+			if accountingValueHasNestedEvidence(value) {
+				return false
+			}
+		default:
+			if models.IsAccountingEvidenceKey(key) || accountingValueHasNestedEvidence(value) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func accountingObjectShapeValid(value any, allowed map[string]struct{}) bool {
+	object, ok := value.(map[string]any)
+	if !ok {
+		return false
+	}
+	for key, child := range object {
+		if models.IsAccountingEvidenceKey(key) {
+			if _, ok := allowed[key]; !ok {
+				return false
+			}
+		}
+		if accountingValueHasNestedEvidence(child) {
+			return false
+		}
+	}
+	return true
+}
+
+func accountingValueHasNestedEvidence(value any) bool {
+	switch value.(type) {
+	case map[string]any, []any:
+		encoded, err := json.Marshal(value)
+		return err != nil || models.HasAccountingEvidence(encoded)
+	default:
+		return false
+	}
 }
 
 func (r *Repository) matchUsageAdmission(ctx context.Context, q accountingQueryer, envelope accountingEnvelope) (bool, error) {

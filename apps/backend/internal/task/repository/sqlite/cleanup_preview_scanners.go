@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -321,19 +322,22 @@ func (r *Repository) scanCleanupPlanRevisions(
 				return done, err
 			}
 		}
-		eligible, budget, err := r.cleanupPlanTaskEligible(ctx, req.Scope, cutoff, cursor.TaskID)
-		if err != nil {
-			return false, err
-		}
-		if budget {
-			state.skip("eligibility_budget")
-			finishCleanupPlanTask(cursor)
-			continue
-		}
-		if !eligible {
-			state.skip("protected_tasks")
-			finishCleanupPlanTask(cursor)
-			continue
+		if cursor.KeyAfter == "" && cursor.MessageRow == 0 {
+			eligible, budget, err := r.cleanupPlanTaskEligible(ctx, req.Scope, cutoff, cursor.TaskID)
+			if err != nil {
+				return false, err
+			}
+			if budget {
+				state.skip("eligibility_budget")
+				finishCleanupPlanTask(cursor)
+				continue
+			}
+			if !eligible {
+				state.skip("protected_tasks")
+				finishCleanupPlanTask(cursor)
+				continue
+			}
+			cursor.MessageRow = -1
 		}
 		done, err := r.scanCleanupPlanTaskRows(ctx, cutoff, cursor, state)
 		if err != nil || done {
@@ -387,16 +391,40 @@ func (r *Repository) scanCleanupPlanTaskRows(
 	if limit <= 0 {
 		return false, nil
 	}
-	type planRow struct {
-		ID             string    `db:"id"`
-		TaskID         string    `db:"task_id"`
-		RevisionNumber int       `db:"revision_number"`
-		ContentBytes   int64     `db:"content_bytes"`
-		CreatedAt      time.Time `db:"created_at"`
+	rows, err := r.loadCleanupPlanScanRows(ctx, cursor, limit)
+	if err != nil {
+		return false, err
 	}
-	var rows []planRow
+	for index, row := range rows {
+		if cleanupPlanScanShouldHalt(state, index) {
+			return false, nil
+		}
+		if processCleanupPlanScanRow(row, cutoff, cursor, state) {
+			return false, nil
+		}
+	}
+	if cleanupPlanScanFinished(state, len(rows), limit) {
+		finishCleanupPlanTask(cursor)
+	}
+	return false, nil
+}
+
+func cleanupPlanScanShouldHalt(state *cleanupPageState, index int) bool {
+	return state.full() || state.stopped || (state.timedOut() && (index > 0 || len(state.items) > 0))
+}
+
+func cleanupPlanScanFinished(state *cleanupPageState, rowCount, limit int) bool {
+	return rowCount == 0 || (!state.full() && !state.stopped && !state.timedOut() && rowCount < limit)
+}
+
+func (r *Repository) loadCleanupPlanScanRows(
+	ctx context.Context,
+	cursor *CleanupPreviewCursor,
+	limit int,
+) ([]cleanupPlanScanRow, error) {
+	var rows []cleanupPlanScanRow
 	err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(`
-		SELECT rev.id, rev.task_id, rev.revision_number, LENGTH(rev.content) AS content_bytes, rev.created_at
+		SELECT rev.id, rev.task_id, rev.revision_number, rev.content, LENGTH(rev.content) AS content_bytes, rev.created_at
 		FROM task_plan_revisions rev
 		WHERE rev.task_id = ? AND rev.revision_number > ?
 		  AND rev.revision_number < (SELECT MAX(revision_number) FROM task_plan_revisions WHERE task_id = rev.task_id)
@@ -404,42 +432,53 @@ func (r *Repository) scanCleanupPlanTaskRows(
 			SELECT 1 FROM task_plan_revisions child
 			WHERE child.task_id = rev.task_id AND child.revert_of_revision_id = rev.id)
 		ORDER BY rev.revision_number LIMIT ?`), cursor.TaskID, cursor.MessageRow, limit)
-	if err != nil {
-		return false, err
-	}
-	for _, row := range rows {
-		if state.halted() {
-			return false, nil
-		}
-		if row.CreatedAt.IsZero() || !row.CreatedAt.Before(cutoff) {
-			state.skip("not_aged")
-			cursor.MessageRow = int64(row.RevisionNumber)
-			cursor.KeyAfter = row.ID
-			continue
-		}
-		stop, oversized := state.budgetStop(row.ContentBytes)
-		if oversized {
-			state.skip("oversize")
-			cursor.MessageRow = int64(row.RevisionNumber)
-			cursor.KeyAfter = row.ID
-			continue
-		}
-		if stop {
-			state.stopped = true
-			return false, nil
-		}
-		state.accept(CleanupCandidateItem{
-			Category: cleanupCategoryPlanRevisions, Key: row.ID, TaskID: cursor.TaskID, Owner: "plans",
-			Version: cleanupSHA(row.ID, cleanupInt(int64(row.RevisionNumber)), cleanupInt(row.ContentBytes), cleanupTime(row.CreatedAt)),
-			Bytes:   row.ContentBytes,
-		})
+	return rows, err
+}
+
+type cleanupPlanScanRow struct {
+	ID             string    `db:"id"`
+	TaskID         string    `db:"task_id"`
+	RevisionNumber int       `db:"revision_number"`
+	Content        string    `db:"content"`
+	ContentBytes   int64     `db:"content_bytes"`
+	CreatedAt      time.Time `db:"created_at"`
+}
+
+func processCleanupPlanScanRow(
+	row cleanupPlanScanRow,
+	cutoff time.Time,
+	cursor *CleanupPreviewCursor,
+	state *cleanupPageState,
+) bool {
+	if row.CreatedAt.IsZero() || !row.CreatedAt.Before(cutoff) {
+		state.skip("not_aged")
 		cursor.MessageRow = int64(row.RevisionNumber)
 		cursor.KeyAfter = row.ID
+		return false
 	}
-	if !state.halted() && len(rows) < limit {
-		finishCleanupPlanTask(cursor)
+	stop, oversized := state.budgetStop(row.ContentBytes)
+	if oversized {
+		state.skip("oversize")
+		cursor.MessageRow = int64(row.RevisionNumber)
+		cursor.KeyAfter = row.ID
+		return false
 	}
-	return false, nil
+	if stop {
+		state.stopped = true
+		return true
+	}
+	state.accept(CleanupCandidateItem{
+		Category: cleanupCategoryPlanRevisions, Key: row.ID, TaskID: cursor.TaskID, Owner: "plans",
+		Version: cleanupPlanRevisionVersion(row.ID, int64(row.RevisionNumber), row.ContentBytes, row.CreatedAt, row.Content),
+		Bytes:   row.ContentBytes,
+	})
+	cursor.MessageRow = int64(row.RevisionNumber)
+	cursor.KeyAfter = row.ID
+	return false
+}
+
+func cleanupPlanRevisionVersion(id string, revision, contentBytes int64, createdAt time.Time, content string) string {
+	return cleanupSHA(id, cleanupInt(revision), cleanupInt(contentBytes), cleanupTime(createdAt), cleanupSHA(content))
 }
 
 func (r *Repository) scanCleanupDuplicateSnapshots(
@@ -456,17 +495,22 @@ func (r *Repository) scanCleanupDuplicateSnapshots(
 		}
 		limit := min(100, state.limit-len(state.items))
 		type snapshotRow struct {
-			ID         string    `db:"id"`
-			SessionID  string    `db:"session_id"`
-			TaskID     string    `db:"task_id"`
-			Digest     string    `db:"content_digest"`
-			HeadCommit string    `db:"head_commit"`
-			Bytes      int64     `db:"bytes"`
-			CreatedAt  time.Time `db:"created_at"`
+			ID          string    `db:"id"`
+			SessionID   string    `db:"session_id"`
+			TaskID      string    `db:"task_id"`
+			Environment string    `db:"task_environment_id"`
+			Repository  string    `db:"repository_name"`
+			Digest      string    `db:"content_digest"`
+			HeadCommit  string    `db:"head_commit"`
+			Bytes       int64     `db:"bytes"`
+			CreatedAt   time.Time `db:"created_at"`
 		}
 		var rows []snapshotRow
-		err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(`
+		repositoryExpr := snapshotRepositoryExpr(r.ro.DriverName(), "s")
+		newerRepositoryExpr := snapshotRepositoryExpr(r.ro.DriverName(), "newer")
+		query := fmt.Sprintf(`
 			SELECT s.id, COALESCE(s.session_id,'') AS session_id, COALESCE(ts.task_id,'') AS task_id,
+			       COALESCE(s.task_environment_id,'') AS task_environment_id, %s AS repository_name,
 			       COALESCE(s.content_digest,'') AS content_digest, COALESCE(s.head_commit,'') AS head_commit,
 			       (COALESCE(LENGTH(s.files),0)+COALESCE(LENGTH(s.metadata),0)+COALESCE(LENGTH(s.branch),0)+
 			        COALESCE(LENGTH(s.remote_branch),0)+COALESCE(LENGTH(s.head_commit),0)+COALESCE(LENGTH(s.base_commit),0)+
@@ -477,9 +521,12 @@ func (r *Repository) scanCleanupDuplicateSnapshots(
 			  AND s.content_digest <> '' AND s.snapshot_type <> 'archive' AND s.triggered_by <> 'agent_completed'
 			  AND EXISTS (
 				SELECT 1 FROM task_session_git_snapshots newer
-				WHERE newer.session_id = s.session_id AND newer.content_digest = s.content_digest
+				WHERE newer.session_id = s.session_id
+				  AND COALESCE(newer.task_environment_id,'') = COALESCE(s.task_environment_id,'')
+				  AND %s = %s AND newer.content_digest = s.content_digest
 				  AND (newer.created_at > s.created_at OR (newer.created_at = s.created_at AND newer.id > s.id)))
-			ORDER BY s.id LIMIT ?`), cursor.KeyAfter, upper.UpperSnapshotID, upper.UpperSnapshotID, limit)
+			ORDER BY s.id LIMIT ?`, repositoryExpr, newerRepositoryExpr, repositoryExpr)
+		err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(query), cursor.KeyAfter, upper.UpperSnapshotID, upper.UpperSnapshotID, limit)
 		if err != nil {
 			return false, err
 		}
@@ -491,7 +538,7 @@ func (r *Repository) scanCleanupDuplicateSnapshots(
 				return false, nil
 			}
 			stopped, processErr := r.processCleanupSnapshotRow(ctx, req.Scope, cutoff, row.ID, row.SessionID, row.TaskID,
-				row.Digest, row.HeadCommit, row.Bytes, row.CreatedAt, cursor, state)
+				row.Environment, row.Repository, row.Digest, row.HeadCommit, row.Bytes, row.CreatedAt, cursor, state)
 			if processErr != nil {
 				return false, processErr
 			}
@@ -510,7 +557,7 @@ func (r *Repository) processCleanupSnapshotRow(
 	ctx context.Context,
 	scope string,
 	cutoff time.Time,
-	id, sessionID, taskID, digest, headCommit string,
+	id, sessionID, taskID, environmentID, repository, digest, headCommit string,
 	size int64,
 	createdAt time.Time,
 	cursor *CleanupPreviewCursor,

@@ -219,7 +219,7 @@ func TestProtectedCandidates(t *testing.T) {
 	require.Greater(t, sumSkipped(toolStatus.Operation.Skipped, "protected_tasks"), int64(0))
 	require.Greater(t, sumSkipped(dataStatus.Operation.Results[dataretention.TargetMessages].Skipped, "protected_tasks"), int64(0))
 
-	assertDeliveryAccountingProof(t, f, now)
+	assertDeliveryAccountingProof(t, f)
 }
 
 func sumSkipped(skipped map[string]int64, key string) int64 {
@@ -258,11 +258,13 @@ func (f *cleanupFixture) seedDeliveryStream(t *testing.T, streamID, taskID, sess
 	require.NoError(t, err)
 }
 
-func assertDeliveryAccountingProof(t *testing.T, f *cleanupFixture, now time.Time) {
+func assertDeliveryAccountingProof(t *testing.T, f *cleanupFixture) {
 	t.Helper()
 	ctx := context.Background()
 	taskID, sessionID, turnID := "task-archived", "session-task-archived", "turn-task-archived"
-	projectedAt := now.Add(-2 * time.Hour)
+	// Relative to the repository clock: beyond the payload grace period and
+	// inside the replay window so compaction prunes bodies without retiring rows.
+	projectedAt := time.Now().UTC().Add(-2 * time.Hour)
 
 	proofEnvelope := map[string]any{
 		"type": "message_chunk", "text": "accounting proof output",
@@ -331,10 +333,11 @@ func assertDeliveryAccountingProof(t *testing.T, f *cleanupFixture, now time.Tim
 	for _, stream := range []string{"stream-proof", "stream-safe"} {
 		var payload string
 		var pruned *time.Time
-		err = f.pool.Reader().QueryRowx(`SELECT payload, payload_pruned_at FROM agent_delivery_inbox WHERE stream_id=?`, stream).Scan(&payload, &pruned)
-		if err == nil {
-			require.Empty(t, payload, stream)
-			require.NotNil(t, pruned, stream)
-		}
+		err = f.pool.Reader().QueryRowx(
+			`SELECT payload, payload_pruned_at FROM agent_delivery_inbox WHERE stream_id=?`, stream,
+		).Scan(&payload, &pruned)
+		require.NoError(t, err, stream)
+		require.Empty(t, payload, stream)
+		require.NotNil(t, pruned, stream)
 	}
 }

@@ -5,7 +5,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-11
+updated: 2026-12-18
 owners:
   - kandev
 ---
@@ -15,23 +15,27 @@ owners:
 ## Purpose and ownership
 
 This design extends the recovery states in
-[dynamic routing](dynamic-agent-routing-02.md) with a dynamic agent profile
-setting that is off by default. The profile already owns the candidate order
-and the fallback rules, so the recovery choice travels with it. It reuses the
-existing route-action transaction and the bounded continuation package and
-never replays a prompt or a tool call.
+[dynamic routing](dynamic-agent-routing-02.md) with two dynamic agent profile
+settings that are off by default. The profile already owns the candidate order
+and the fallback rules, so the recovery choices travel with it. Both reuse the
+existing route-action transaction and the bounded continuation package; neither
+replays a prompt or a tool call.
 
 ## Storage and API
 
-- `dynamic_agent_profiles.midturn_failover_enabled` (integer, default 0) sits
-  next to the profile's optimistic `version`. Create, read, and the versioned
-  update write it in the same row and transaction as the candidate document.
-- The profile API carries it as `dynamic.midturn_failover_enabled`. Every
-  response includes it. An update that omits it keeps the value stored at the
-  expected version; a stale version is rejected as a version conflict, so an
-  old editor never overwrites a newer value.
-- The dynamic profile editor shows the toggle under the candidate list and
-  saves it with the rest of the profile draft.
+- `dynamic_agent_profiles.midturn_failover_enabled`,
+  `failed_route_auto_retry_enabled` (integers, default 0), and
+  `failed_route_auto_retry_max` (integer 1 to 3, default 1) sit next to the
+  profile's optimistic `version`. Create, read, and the versioned
+  update write them in the same row and transaction as the candidate document.
+- The profile API carries them as `dynamic.midturn_failover_enabled`,
+  `dynamic.failed_route_auto_retry_enabled`, and
+  `dynamic.failed_route_auto_retry_max`. Every response includes them. An
+  update that omits one keeps the value stored at the expected version; a
+  stale version is rejected as a version conflict, so an old editor never
+  overwrites a newer value. A limit outside 1 to 3 is a validation error.
+- The dynamic profile editor shows the toggles and the limit under the
+  candidate list and saves them with the rest of the profile draft.
 
 ## Behavior
 
@@ -73,6 +77,47 @@ never replays a prompt or a tool call.
   launch record owns the selected generation until admission becomes available.
   The launch replay starts that candidate or returns the route to manual
   recovery if launch fails.
+- If a provider-capacity failure (the same five codes) leaves a task route in
+  `action_required` or in `waiting` without an eligible candidate, and the
+  driving dynamic profile enables `failed_route_auto_retry_enabled` (default
+  off), the failure handler records one pending retry in the route's durable
+  policy state (`failed_route_retry.pending`: generation, due time, and the
+  failed candidate and code). The limit is read through the profile execution
+  resolver from the same profile; a deleted, disabled, or unreadable profile
+  reads as off. The due time is at least one minute away and no earlier
+  than the earliest availability of a usable candidate. Each candidate must
+  wait for all its applicable binding, keyword model, path/model and account
+  circuits. Use the route's own candidate for `action_required` and all enabled
+  candidates for `waiting`. A route whose usable candidates are all held is
+  not scheduled. The
+  write is fenced on the observed status and policy snapshot, and a pending
+  retry for the same generation is reused, so a redelivered failure schedules
+  once. The shared dynamic recovery timer, which also runs policy waits, fires
+  at the due time; at startup it is re-armed from every `action_required` and
+  `waiting` route that holds a pending retry. The run re-reads the profile
+  setting, takes the same route-action lock and settled-turn check as a manual
+  action, requires the session to be WAITING_FOR_INPUT, and consumes the
+  pending retry in the same fenced write that counts the attempt, before it
+  submits `retry` with `Automatic` set to the backend route-action
+  transaction. The resolver resumes an `action_required` route or reselects a
+  `waiting` route in candidate order and records `auto_failed_route_retry`.
+  Consuming first makes the retry at most once: a crash between the write and
+  the action leaves the route in its recovery state. The chain's attempt count
+  and retried failures are carried to every later generation, so the profile
+  limit (1 to 3, `failed_route_auto_retry_max`) and the repeated
+  same-candidate, same-code stop survive the retry's own claims and a restart;
+  a successful turn clears the chain. A manual Stop clears the durable pending
+  retry and its timer, and rejects redelivery of that generation's failure.
+  Before counting an attempt, the run rechecks the configured cap and the
+  candidate circuits. A newer circuit deadline defers without consuming the
+  attempt. An open recovery block prevents a context-flagged automatic route
+  action from launching a successor, just as it does for a manual route action.
+  A moved generation, a busy or settled session, or the setting turned off
+  makes the run do nothing. When mid-turn
+  failover is also enabled, its automatic Try next runs first; only when that
+  handoff ends in `waiting` does the retry schedule. A person's Retry on a
+  `waiting` route reselects the same way, instead of reporting a pending
+  recovery.
 
 ## Scenarios
 
@@ -83,3 +128,12 @@ never replays a prompt or a tool call.
   not resent. **WHEN** that chain returns to Fable and it hits the same rate
   limit again, **THEN** no further automatic handoff runs and the session keeps
   its recovery controls.
+
+- **GIVEN** a dynamic profile with automatic failed-route retry enabled and a
+  task routed by it whose two candidates are both rate limited before any
+  result, **WHEN** the route is left waiting and the earliest candidate limit
+  resets four minutes later, **THEN** Kandev submits one automatic Retry at
+  that time and the recovered candidate starts with the continuation package.
+  **WHEN** that candidate fails the same way again, or the profile limit is
+  reached, **THEN** no further automatic retry runs and the session keeps its
+  recovery controls.

@@ -2,11 +2,13 @@
 
 import type { TaskSessionMCPSelection } from "@/hooks/domains/session/use-task-session-mcp-selection";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { CompositorPulse } from "@kandev/ui/compositor-pulse";
 import { cn } from "@/lib/utils";
+import { getChatInputBodyClasses, getChatInputEditorShellStyle } from "./chat-input-body-classes";
+import { useComposerCaretVisibility } from "./use-composer-caret-visibility";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TipTapInput } from "./tiptap-input";
 import { ChatInputFocusHint } from "./chat-input-focus-hint";
@@ -47,6 +49,7 @@ export type ChatInputEditorAreaProps = {
   hasPendingAttachmentUploads: boolean;
   planModeEnabled: boolean;
   planModeAvailable: boolean;
+  keyboardDocked?: boolean;
   mcpServers: string[];
   mcpAttachmentHistory?: MCPAttachmentHistory;
   mcpSelection?: TaskSessionMCPSelection | null;
@@ -91,21 +94,27 @@ export type ChatInputEditorAreaProps = {
 function EditorWithTooltip({
   showTooltip,
   isEnhancingPrompt,
+  keyboardDocked,
   className,
   children,
 }: {
   showTooltip: boolean;
   isEnhancingPrompt?: boolean;
+  keyboardDocked?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const fieldRef = useRef<HTMLDivElement>(null);
+  useComposerCaretVisibility(fieldRef, keyboardDocked ?? false);
   return (
     <Tooltip open={showTooltip}>
       <TooltipTrigger asChild>
         <div
+          ref={fieldRef}
           className={cn(
             "flex-1 min-h-0 transition-opacity composer-editor-field",
+            keyboardDocked && "overflow-hidden",
             isEnhancingPrompt && "opacity-50 pointer-events-none",
             className,
           )}
@@ -239,6 +248,7 @@ function ChatInputEditorField({
     <EditorWithTooltip
       showTooltip={p.showRequestChangesTooltip}
       isEnhancingPrompt={p.isEnhancingPrompt}
+      keyboardDocked={p.keyboardDocked}
       className={p.editorClassName}
     >
       <TipTapInput
@@ -378,6 +388,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
         toolbarVariant={p.toolbarVariant}
         hideAgentControls={p.hideAgentControls}
         hidePlanMode={p.hidePlanMode}
+        keyboardDocked={p.keyboardDocked}
       />
     </div>
   );
@@ -441,6 +452,7 @@ export function ChatInputContextArea({
 }
 
 export type ChatInputBodyProps = {
+  keyboardDocked?: boolean;
   containerRef: React.RefObject<HTMLDivElement | null>;
   height: React.CSSProperties["height"];
   resizeHandleProps: { onMouseDown: (e: React.MouseEvent) => void; onDoubleClick: () => void };
@@ -544,15 +556,33 @@ export function ChatInputBody({
   contextAreaProps,
   editorAreaProps,
   promptResultRecovery,
+  keyboardDocked = false,
 }: ChatInputBodyProps) {
   const focusHintVisible = useChatFocusHintVisibility(showFocusHint);
   const glowClass = chatInputGlowClass(isAgentBusy, isStarting);
   const hasGlow = Boolean(glowClass);
   const drop = useChatInputDrop(addFiles);
   const phone = usePhoneContext(contextAreaProps.allItems, editorAreaProps);
+  const classes = getChatInputBodyClasses({
+    hasGlow,
+    keyboardDocked,
+    needsRecovery,
+    isStarting,
+    isAgentBusy,
+    planModeEnabled,
+    hasClarification,
+    showRequestChangesTooltip,
+    hasPendingComments,
+    isDragging: drop.isDragging,
+  });
+  const editorShellStyle = getChatInputEditorShellStyle({
+    height,
+    compact: phone.context.compact ?? false,
+    keyboardDocked,
+  });
 
   return (
-    <div className={cn("relative", { isolate: hasGlow })}>
+    <div className={classes.root}>
       <ChatInputGlow className={glowClass} />
       <ResizeHandle
         planModeEnabled={planModeEnabled}
@@ -561,19 +591,7 @@ export function ChatInputBody({
         {...resizeHandleProps}
       />
       <div
-        className={cn(
-          "flex flex-col overflow-hidden border rounded ",
-          "bg-background border-border",
-          needsRecovery && "opacity-40 pointer-events-none border-red-500/30",
-          isStarting && !isAgentBusy && "chat-input-starting",
-          isAgentBusy && !planModeEnabled && "chat-input-running",
-          isAgentBusy && planModeEnabled && "chat-input-running-plan",
-          planModeEnabled && !isAgentBusy && "border-violet-400/50",
-          hasClarification && "border-sky-400/50",
-          showRequestChangesTooltip && "animate-pulse border-orange-500",
-          hasPendingComments && "border-amber-500/50",
-          drop.isDragging && "border-primary ring-1 ring-primary/30",
-        )}
+        className={classes.surface}
         onDragOver={drop.handleDragOver}
         onDragEnter={drop.handleDragEnter}
         onDragLeave={drop.handleDragLeave}
@@ -583,12 +601,13 @@ export function ChatInputBody({
         <ChatInputContextArea {...contextAreaProps} {...phone.context} />
         <div
           ref={containerRef}
-          style={phone.context.compact ? { minHeight: height } : { height }}
+          style={editorShellStyle}
           data-testid="chat-input-editor-shell"
           className="flex flex-col min-h-0 overflow-hidden"
         >
           <ChatInputEditorArea
             {...editorAreaProps}
+            keyboardDocked={keyboardDocked}
             onImplementPlan={phone.toolbarImplement}
             editorClassName={cn(editorAreaProps.editorClassName, { "pr-28": focusHintVisible })}
           />

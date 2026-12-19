@@ -89,7 +89,7 @@ func (a repoPreviewAdapter) ApplyPage(ctx context.Context, tx *sqlx.Tx, approved
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	return ApplyResult{Applied: result.Applied, Bytes: result.Bytes, Skipped: result.Skipped}, nil
+	return ApplyResult{Applied: result.Applied, Bytes: result.Bytes, Skipped: result.Skipped, ChangedMessageIDs: result.ChangedMessageIDs, HistoryCleanup: result.HistoryCleanup}, nil
 }
 
 func convertCursorToRepo(cursor Cursor) tasksqlite.CleanupPreviewCursor {

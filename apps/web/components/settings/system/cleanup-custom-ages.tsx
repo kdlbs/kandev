@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -130,11 +130,13 @@ export function CleanupCustomAgesDialog({
   onOpenChange,
   draft,
   onApply,
+  returnFocusRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   draft: CleanupSelection;
   onApply: (ages: Record<CleanupCategoryId, CleanupAge>) => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation();
   const [ages, setAges] = useState<Record<CleanupCategoryId, CleanupAge>>(() => initialAges(draft));
@@ -153,6 +155,7 @@ export function CleanupCustomAgesDialog({
       title={t("system:databaseCleanup.customAgesTitle")}
       description={t("system:databaseCleanup.customAgesHelp")}
       testIdBase="database-cleanup-custom-ages"
+      returnFocusRef={returnFocusRef}
       footer={
         <CustomAgesFooter
           canApply={allValid}

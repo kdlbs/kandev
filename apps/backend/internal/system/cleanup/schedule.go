@@ -44,6 +44,15 @@ func (s *Service) IsAdopted(ctx context.Context) bool {
 	return r.Adoption.Adopted
 }
 
+// IsAdoptedTx reads scheduler ownership inside the legacy mutation transaction.
+func (s *Service) IsAdoptedTx(ctx context.Context, tx *sqlx.Tx) bool {
+	if s == nil || !s.supported() || tx == nil {
+		return false
+	}
+	r, err := readRecord(ctx, tx)
+	return err == nil && r.Adoption != nil && r.Adoption.Adopted
+}
+
 // SaveSchedule replaces any preserved legacy rules with one explicit schedule.
 func (s *Service) SaveSchedule(ctx context.Context, update ScheduleUpdate) (*ScheduleView, error) {
 	if !s.supported() {
@@ -170,10 +179,13 @@ func (s *Service) AdoptLegacy(ctx context.Context) error {
 			Adopted: true, Status: "adopted", ClaimID: claimID,
 			ClaimedAt: &now, AdoptedAt: &now, LegacyDisarmed: true,
 		}
+		replaced := r.Schedule != nil && r.Schedule.Replaced
 		if r.Schedule == nil {
 			r.Schedule = &ScheduleState{PreparationState: preparationNone, Enabled: false}
 		}
-		r.Schedule.Rules = rules
+		if !replaced {
+			r.Schedule.Rules = rules
+		}
 		return nil
 	})
 	if err != nil {
@@ -254,6 +266,7 @@ type legacyToolRecord struct {
 	ApprovedRevision int64      `json:"approved_revision"`
 	Receipt          string     `json:"receipt"`
 	NextDueAt        *time.Time `json:"next_due_at"`
+	FirstMutation    bool       `json:"first_mutation"`
 	Operation        *struct {
 		State string `json:"state"`
 	} `json:"operation"`
@@ -286,7 +299,7 @@ func legacyPreparationBlocked(operationRunning bool, prepState string) (string, 
 	if operationRunning {
 		return "legacy_operation_active", nil
 	}
-	if prepState == stateRunning {
+	if prepState == stateRunning || prepState == statePending {
 		return "legacy_preparation_running", nil
 	}
 	switch prepState {
@@ -321,6 +334,7 @@ func buildLegacyToolRule(record legacyToolRecord) (ScheduleRule, error) {
 	rule.PreparationState = record.Preparation.State
 	rule.Receipt = record.Receipt
 	rule.ApprovedRevision = record.ApprovedRevision
+	rule.FirstMutation = record.FirstMutation
 	rule.NextDueAt = copyTime(record.NextDueAt)
 	return rule, nil
 }
@@ -354,6 +368,7 @@ type legacyArchivedRecord struct {
 	Receipt           string     `json:"receipt"`
 	NextDueAt         *time.Time `json:"next_due_at"`
 	StoredPolicyReset bool       `json:"stored_policy_reset"`
+	FirstMutation     bool       `json:"first_mutation"`
 	Operation         *struct {
 		State string `json:"state"`
 	} `json:"operation"`
@@ -371,6 +386,25 @@ func parseLegacyArchivedRule(raw string) (ScheduleRule, string, error) {
 	blocked, err := legacyPreparationBlocked(operationRunning, record.Preparation.State)
 	if err != nil || blocked != "" {
 		return ScheduleRule{}, blocked, err
+	}
+	var shape struct {
+		Policy map[string]json.RawMessage `json:"policy"`
+	}
+	if json.Unmarshal([]byte(raw), &shape) != nil || len(shape.Policy) == 0 {
+		return ScheduleRule{}, "", errors.New("invalid_stored_policy")
+	}
+	for key := range shape.Policy {
+		switch key {
+		case "cleanup_snapshots", "message_metadata", "revision":
+		default:
+			return ScheduleRule{}, "", errors.New("invalid_stored_policy")
+		}
+	}
+	if _, ok := shape.Policy["cleanup_snapshots"]; !ok {
+		record.Policy.CleanupSnapshots.Age.Days = 7
+	}
+	if _, ok := shape.Policy["message_metadata"]; !ok {
+		record.Policy.Messages.Age.Days = 14
 	}
 	rule, err := buildLegacyArchivedRule(record)
 	if err != nil {
@@ -404,8 +438,8 @@ func buildLegacyArchivedRule(record legacyArchivedRecord) (ScheduleRule, error) 
 		},
 		Enabled: active, BackupChoice: record.Preparation.Choice,
 		PreparationState: record.Preparation.State, Receipt: record.Receipt,
-		ApprovedRevision: record.ApprovedRevision, NextDueAt: copyTime(record.NextDueAt),
-		Age: messageAge,
+		ApprovedRevision: record.ApprovedRevision, FirstMutation: record.FirstMutation,
+		NextDueAt: copyTime(record.NextDueAt), Age: messageAge,
 	}, nil
 }
 
@@ -545,7 +579,12 @@ func (s *Service) prepareScheduleReceipt(ctx context.Context, revision int64) (s
 }
 
 func (s *Service) finalizeSchedulePreparation(ctx context.Context, revision int64, receipt string, now time.Time) error {
-	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+	release, err := s.enterAdmission()
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = s.change(ctx, func(r *record, _ *sqlx.Tx) error {
 		if r.Schedule == nil || r.Schedule.Revision != revision || r.Schedule.PreparationState != statePending {
 			return nil
 		}
@@ -564,7 +603,12 @@ func (s *Service) finalizeSchedulePreparation(ctx context.Context, revision int6
 }
 
 func (s *Service) failSchedulePreparation(ctx context.Context, revision int64, code string) error {
-	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+	release, err := s.enterAdmission()
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = s.change(ctx, func(r *record, _ *sqlx.Tx) error {
 		if r.Schedule == nil || r.Schedule.Revision != revision || r.Schedule.PreparationState != statePending {
 			return nil
 		}
@@ -581,9 +625,14 @@ func (s *Service) failSchedulePreparation(ctx context.Context, revision int64, c
 }
 
 func (s *Service) claimDueSchedule(ctx context.Context) error {
+	release, err := s.enterAdmission()
+	if err != nil {
+		return err
+	}
+	defer release()
 	now := s.now()
 	var claimed *Run
-	_, err := s.change(ctx, func(r *record, _ *sqlx.Tx) error {
+	_, err = s.change(ctx, func(r *record, _ *sqlx.Tx) error {
 		claimed = s.claimDueScheduleRecord(r, now)
 		return nil
 	})
@@ -626,7 +675,7 @@ func (s *Service) claimNewSchedule(r *record, schedule *ScheduleState, now, next
 	}
 	run := newScheduledRun(
 		"new", schedule.Revision, selection, schedule.BackupChoice, schedule.Receipt,
-		*schedule.NextDueAt, now, s.currentGeneration(),
+		*schedule.NextDueAt, now, s.currentGeneration(), false,
 	)
 	schedule.NextDueAt = &next
 	schedule.LastOutcome = "due"
@@ -667,7 +716,7 @@ func (s *Service) claimLegacyRule(
 	due := now
 	run := newScheduledRun(
 		rule.ID, schedule.Revision, selection, rule.BackupChoice, rule.Receipt,
-		*rule.NextDueAt, now, s.currentGeneration(),
+		*rule.NextDueAt, now, s.currentGeneration(), rule.FirstMutation,
 	)
 	rule.LastDueAt = &due
 	rule.NextDueAt = &next

@@ -18,6 +18,7 @@ const storageMeasureTimeout = 5 * time.Second
 type storageCacheEntry struct {
 	status     StorageStatus
 	measuredAt time.Time
+	generation uint64
 }
 
 var precompactRecoveryPattern = regexp.MustCompile(`^.*\.pre-compact-\d{8}T\d{6}\.\d{9}Z\.bak$`)
@@ -27,19 +28,24 @@ func (s *Service) storageStatus(ctx context.Context, admin bool) StorageStatus {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	generation := s.currentGeneration()
 	s.storageMu.Lock()
 	cached := s.storageCache
-	if cached != nil && s.now().Sub(cached.measuredAt) < s.opts.StorageCacheTTL {
+	if cached != nil && cached.generation == generation &&
+		s.now().Sub(cached.measuredAt) < s.opts.StorageCacheTTL {
 		status := cloneStorageStatus(cached.status)
 		s.storageMu.Unlock()
 		return sanitizeStorage(status, admin)
 	}
 	s.storageMu.Unlock()
-	status := s.measureStorage(ctx)
+	status := s.measureStorage(ctx, generation)
+	if s.currentGeneration() != generation {
+		status = s.measureStorage(ctx, s.currentGeneration())
+	}
 	return sanitizeStorage(status, admin)
 }
 
-func (s *Service) measureStorage(ctx context.Context) StorageStatus {
+func (s *Service) measureStorage(ctx context.Context, generation uint64) StorageStatus {
 	measureCtx, cancel := context.WithTimeout(ctx, storageMeasureTimeout)
 	defer cancel()
 	now := s.now()
@@ -55,9 +61,13 @@ func (s *Service) measureStorage(ctx context.Context) StorageStatus {
 	}
 	status.Sources = orderedSources(status.Sources)
 	s.fillReviewCapacity(ctx, &status)
-	s.storageMu.Lock()
-	s.storageCache = &storageCacheEntry{status: cloneStorageStatus(status), measuredAt: now}
-	s.storageMu.Unlock()
+	if s.currentGeneration() == generation {
+		s.storageMu.Lock()
+		s.storageCache = &storageCacheEntry{
+			status: cloneStorageStatus(status), measuredAt: now, generation: generation,
+		}
+		s.storageMu.Unlock()
+	}
 	return status
 }
 

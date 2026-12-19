@@ -34,12 +34,25 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService, log HTTPL
 	admin.POST(base+"/cancel", cancelCleanup(service, log))
 }
 
+type runLookupService interface {
+	GetRun(context.Context, string) (Status, error)
+}
+
 func getCleanupStatus(service HTTPService, log HTTPLogger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		adminView := false
 		if identity, ok := authn.IdentityFromContext(ctx); ok && identity.IsAdmin() {
 			adminView = true
+		}
+		if adminView {
+			if runID := c.Query("run_id"); runID != "" {
+				if lookup, ok := service.(runLookupService); ok {
+					status, err := lookup.GetRun(ctx, runID)
+					respond(c, http.StatusOK, status, err, log)
+					return
+				}
+			}
 		}
 		status, err := service.Get(ctx, adminView)
 		respond(c, http.StatusOK, status, err, log)

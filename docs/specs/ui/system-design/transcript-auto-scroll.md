@@ -4,7 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TRANSCRIPT-AUTO-SCROLL-001
 created: 2026-08-27
-updated: 2026-12-15
+updated: 2026-12-18
 owners:
   - kandev
 ---
@@ -440,3 +440,30 @@ deliberate return to latest must still resume follow. Measure a visible row
 through completion in desktop and phone browsers, including the frame when
 the preparation row vanishes. A constant scroll offset alone cannot establish
 that the reader's text stayed still.
+
+## Reading expanded thinking
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24, treat an explicit Thinking toggle
+as a reading action before the row mutates. Expose a transcript-local callback
+to ThinkingMessage through React context with a safe fallback outside a list.
+Keep ExpandableRow and unrelated clicks unchanged. The native coordinator
+cancels pending motion and resize follow, clears stale wheel catch-up and
+uses its existing reader pause. Leave the saved preference untouched.
+
+Suppress native overflow anchoring on this scroll root before the toggle
+commits. A visible TranscriptAutoScrollAnchor can otherwise move the reader
+even with application follow paused. Keep suppression during inspection,
+respecting the existing disabled and motion policies on release. Reconcile
+against the resulting bottom gap after layout, including collapse without
+a scroll event. At the bottom clear the inspection pause and allow normal
+enabled following. Use existing bottom return and Jump to latest handling
+for later returns. Clear local state on root or session replacement and
+cleanup. Preserve navigation and restore priority. Avoid repeated offset
+writes or timers. Desktop and phone keep one native scroll owner.
+
+Use identical padding, wrapping and type metrics for plain code and the
+highlighted Shiki result so that loading syntax colors preserves line layout.
+
+Test the header's screen coordinate frame by frame through multiline expansion,
+delayed rendering and collapse. Verify reduced motion with browser anchoring
+available and verify fresh output after returning to latest.

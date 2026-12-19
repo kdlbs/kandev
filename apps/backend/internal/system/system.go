@@ -21,7 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
@@ -81,6 +81,7 @@ type Wiring struct {
 	SessionCapacityEnvironment sessioncapacity.Environment
 	TaskSessions               sleepinhibition.SessionReader
 	ToolPayloadChanged         func(context.Context, []string)
+	CleanupHistory             func(context.Context) error
 	HistoryCompaction          toolretention.HistoryCompactor
 	HistoryBackup              backups.RetentionSources
 	CleanupCandidates          cleanup.CleanupCandidates
@@ -243,6 +244,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		DatabasePath: databasePath, HomeDir: homeDir,
 		CreateBackup: retentionBackupCreator(backupsSvc, log),
 		VerifyBackup: retentionBackupVerifier(backupsSvc, log),
+		Changed:      wiring.ToolPayloadChanged, HistoryCleanup: wiring.CleanupHistory,
 		Vacuum: func(ctx context.Context) (cleanup.VacuumResult, error) {
 			before, after, reclaimed, err := dbSvc.VacuumNow(ctx)
 			return cleanup.VacuumResult{SizeBefore: before, SizeAfter: after, ReclaimedBytes: reclaimed}, err
@@ -257,6 +259,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 			}
 		},
 	})
+	dbSvc.OnStandaloneVacuum = cleanupSvc.InvalidateDatabase
 
 	var persistenceHandler *systempersistence.Handler
 	if wiring.RequiredStores != nil {
@@ -268,6 +271,8 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	if cleanupSvc != nil {
 		retentionSvc.SetAdoptionProbe(cleanupSvc.IsAdopted)
 		dataRetentionSvc.SetAdoptionProbe(cleanupSvc.IsAdopted)
+		retentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
+		dataRetentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
 	}
 	return &Service{
 		logger:        log,
@@ -312,10 +317,12 @@ func (s *Service) RegisterRestoreRecoveryRoutes(router *gin.Engine) {
 // not here, to keep the existing package's surface unchanged.
 func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	g := router.Group("/api/v1/system")
-	// Destructive install-wide mutations require the admin role. With
+	// Destructive install-wide mutations require a real instance/installation
+	// admin role rather than a mapped organization-scoped SSO admin. With
 	// authentication disabled the synthetic single-user identity is an admin,
-	// so behavior is unchanged; with it enabled, members are read-only here.
-	admin := g.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
+	// so behavior is unchanged; with it enabled, members and mapped org admins
+	// are read-only here.
+	admin := g.Group("", authn.RequireAdmin())
 	if s.AgentRuntimeRecovery != nil {
 		admin.POST("/agent-runtime/retry", handleAgentRuntimeRetry(s.AgentRuntimeRecovery))
 	}

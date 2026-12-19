@@ -52,30 +52,7 @@ func (s *Service) Run(ctx context.Context, req RunRequest, actor string) (RunVie
 	if err != nil {
 		return RunView{}, err
 	}
-	now := s.now()
-	var existing *Run
-	var created *Run
-	_, err = s.change(ctx, func(r *record, tx *sqlx.Tx) error {
-		if normalized.RequestID != "" {
-			if found := findRunByRequest(r, normalized.RequestID); found != nil {
-				existing = cloneRun(found)
-				return nil
-			}
-		}
-		if r.ActiveRun != nil && r.ActiveRun.State == stateRunning {
-			return errors.New("busy")
-		}
-		run, err := validatePreviewForRun(ctx, tx, r, normalized, actor, now, s.currentGeneration())
-		if err != nil {
-			return err
-		}
-		if r.Operation != nil {
-			r.Operation.ConsumedBy = run.ID
-		}
-		r.ActiveRun = run
-		created = cloneRun(run)
-		return nil
-	})
+	existing, created, err := s.startRun(ctx, normalized, actor, s.now())
 	if err != nil {
 		return RunView{}, err
 	}
@@ -87,6 +64,40 @@ func (s *Service) Run(ctx context.Context, req RunRequest, actor string) (RunVie
 	}
 	s.notify()
 	return runView(created), nil
+}
+
+func (s *Service) startRun(ctx context.Context, req RunRequest, actor string, now time.Time) (*Run, *Run, error) {
+	var existing *Run
+	var created *Run
+	_, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
+		if req.RequestID != "" {
+			if found := findRunByRequest(r, req.RequestID); found != nil {
+				if !runMatchesRequest(found, req) {
+					return errors.New("conflict")
+				}
+				existing = cloneRun(found)
+				return nil
+			}
+		}
+		if r.ActiveRun != nil && r.ActiveRun.State == stateRunning {
+			return errors.New("busy")
+		}
+		run, err := validatePreviewForRun(ctx, tx, r, req, actor, now, s.currentGeneration())
+		if err != nil {
+			return err
+		}
+		if r.Operation != nil {
+			r.Operation.ConsumedBy = run.ID
+		}
+		r.ActiveRun = run
+		created = cloneRun(run)
+		return nil
+	})
+	return existing, created, err
+}
+func runMatchesRequest(run *Run, req RunRequest) bool {
+	return run.PreviewID == req.PreviewID && run.BackupChoice == req.BackupChoice &&
+		run.ShrinkRequested == req.Shrink
 }
 
 func findRunByRequest(r *record, requestID string) *Run {
@@ -216,6 +227,9 @@ func (s *Service) reconcileRuns(ctx context.Context) error {
 	if run.Generation != s.currentGeneration() {
 		return s.failRunPhase(ctx, run.ID, run.Phase, errorCodeDatabaseChanged)
 	}
+	if run.CancelRequested && run.Phase != phaseShrinking {
+		return s.finishRunCancelled(ctx, run.ID, s.now())
+	}
 	switch run.Phase {
 	case phaseBackingUp, phaseVerifyingBackup:
 		return s.failRunPhase(ctx, run.ID, "backup_failed", "backup_interrupted")
@@ -331,7 +345,7 @@ func (s *Service) backupRun(ctx context.Context, id string) error {
 			return nil
 		}
 		run.BackupReceipt = receipt
-		run.Backup.State = "verifying"
+		run.Backup.State = backupStateVerifying
 		run.Backup.SizeBytes = size
 		run.Phase = phaseVerifyingBackup
 		run.UpdatedAt = now
@@ -355,6 +369,11 @@ func (s *Service) verifyRunBackup(ctx context.Context, id string) error {
 	if err != nil || r.ActiveRun == nil || r.ActiveRun.ID != id || r.ActiveRun.Phase != phaseVerifyingBackup {
 		return err
 	}
+	release, ok := maintenance.ForPool(s.pool).TryAcquire()
+	if !ok {
+		return nil
+	}
+	defer release()
 	if s.opts.VerifyBackup == nil {
 		return s.failRunPhase(ctx, id, "backup_failed", "backup_unverified")
 	}
@@ -372,7 +391,7 @@ func (s *Service) verifyRunBackup(ctx context.Context, id string) error {
 		}
 		completed := now
 		run.Backup.Verified = true
-		run.Backup.State = "verified"
+		run.Backup.State = backupStateVerified
 		run.Backup.CompletedAt = &completed
 		run.Backup.Error = ""
 		run.Cleanup.State = stateRunning
@@ -380,76 +399,10 @@ func (s *Service) verifyRunBackup(ctx context.Context, id string) error {
 		run.UpdatedAt = now
 		return nil
 	})
-	return err
-}
-
-func (s *Service) removeRunPage(ctx context.Context, id string) error {
-	release, ok := maintenance.ForPool(s.pool).TryAcquire()
-	if !ok {
-		return nil
-	}
-	defer release()
-	now := s.now()
-	var applyErr error
-	_, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
-		run := r.ActiveRun
-		if run == nil || run.ID != id || run.State != stateRunning || run.Phase != phaseRemoving || run.CancelRequested {
-			return nil
-		}
-		return s.removeRunPageTx(ctx, r, tx, run, now, &applyErr)
-	})
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil
-		}
-		if applyErr != nil {
-			return s.failRunPhase(ctx, id, "cleanup_failed", "cleanup_failed")
-		}
 		return err
 	}
-	return nil
-}
-
-func (s *Service) removeRunPageTx(
-	ctx context.Context,
-	r *record,
-	tx *sqlx.Tx,
-	run *Run,
-	now time.Time,
-	applyErr *error,
-) error {
-	if !scheduleRunValid(r, run) {
-		finalizeRunInRecord(ctx, r, tx, run, stateFailed, "schedule_changed", "schedule_changed", now, nil)
-		return nil
-	}
-	if reason, incomplete := scheduledRunIncomplete(run); incomplete {
-		finalizeRunInRecord(ctx, r, tx, run, stateFailed, "scan_incomplete", reason, now, nil)
-		return nil
-	}
-	if run.Generation != s.currentGeneration() {
-		finalizeRunInRecord(ctx, r, tx, run, stateFailed, errorCodeDatabaseChanged, errorCodeDatabaseChanged, now, nil)
-		return nil
-	}
-	manifest, err := readManifestHeaderTx(ctx, tx, run.PreviewID)
-	if err != nil || !manifestMatchesRun(manifest, run) {
-		finalizeRunInRecord(ctx, r, tx, run, stateFailed, "manifest_invalid", "manifest_invalid", now, nil)
-		return nil
-	}
-	if run.PageIndex >= manifest.PageCount {
-		s.finishCleanupPages(run, now)
-		return nil
-	}
-	page, err := readManifestPageTx(ctx, tx, run.PreviewID, run.PageIndex)
-	if err != nil || page.ChainDigest != manifestChainDigest(run.VerifiedChain, page.Digest) {
-		finalizeRunInRecord(ctx, r, tx, run, stateFailed, "manifest_invalid", "manifest_invalid", now, nil)
-		return nil
-	}
-	cutoff := cutoffForCategory(run.Selection, page.Category)
-	if cutoff.IsZero() {
-		finalizeRunInRecord(ctx, r, tx, run, stateFailed, "manifest_invalid", "manifest_invalid", now, nil)
-		return nil
-	}
-	return s.applyCleanupPage(ctx, r, tx, run, manifest, page, cutoff, now, applyErr)
+	return s.removeRunPageWithLease(ctx, id, true)
 }
 
 func scheduledRunIncomplete(run *Run) (string, bool) {
@@ -475,6 +428,8 @@ func (s *Service) applyCleanupPage(
 	cutoff time.Time,
 	now time.Time,
 	applyErr *error,
+	changedIDs *[]string,
+	historyCleanup *bool,
 ) error {
 	approved := ApprovedPage{
 		PreviewID: run.PreviewID, ManifestDigest: run.ManifestDigest,
@@ -487,6 +442,12 @@ func (s *Service) applyCleanupPage(
 	if err != nil {
 		*applyErr = err
 		return err
+	}
+	if len(result.ChangedMessageIDs) > 0 {
+		*changedIDs = append(*changedIDs, result.ChangedMessageIDs...)
+	}
+	if result.HistoryCleanup {
+		*historyCleanup = true
 	}
 	mergeRunPageResult(run, page.Items, result, now)
 	run.VerifiedChain = page.ChainDigest
@@ -557,7 +518,7 @@ func (s *Service) finishRunCancelled(ctx context.Context, id string, now time.Ti
 		if run.Cleanup.State != stateSucceeded {
 			run.Cleanup.State = stateCancelled
 		}
-		if run.Backup.State == statePending || run.Backup.State == "verifying" {
+		if run.Backup.State == statePending || run.Backup.State == backupStateVerifying {
 			run.Backup.State = stateCancelled
 		}
 		if run.Shrink.State == statePending {
@@ -588,7 +549,17 @@ func (s *Service) finalizeActiveRun(
 		if mutate != nil {
 			mutate(run, now)
 		}
-		finalizeRunInRecord(ctx, r, tx, run, state, phase, code, now, &after)
+		finalState, finalPhase, finalCode := state, phase, code
+		if state == stateSucceeded && run.CancelRequested && run.Phase != phaseShrinking {
+			finalState, finalPhase, finalCode = stateCancelled, stateCancelled, stateCancelled
+			if run.Backup.State == statePending || run.Backup.State == backupStateVerifying {
+				run.Backup.State = stateCancelled
+			}
+			if run.Shrink.State == statePending {
+				run.Shrink.State = stateCancelled
+			}
+		}
+		finalizeRunInRecord(ctx, r, tx, run, finalState, finalPhase, finalCode, now, &after)
 		return nil
 	})
 	return err
@@ -655,6 +626,10 @@ func finalizeRunInRecord(
 	if run.Cleanup.Skipped == nil {
 		run.Cleanup.Skipped = cloneCounts(run.Skipped)
 	}
+	if state == stateFailed && run.Cleanup.State == stateRunning {
+		run.Cleanup.State = stateFailed
+		run.Cleanup.Error = code
+	}
 	if run.Cleanup.State == statePending && run.AppliedRows == 0 && state == stateFailed {
 		run.Cleanup.State = "not_started"
 	}
@@ -673,7 +648,7 @@ func finalizeRunInRecord(
 	} else {
 		r.RunHistory = append(r.RunHistory, view)
 	}
-	_ = deleteManifestTx(ctx, tx, run.PreviewID)
+	disposeManifestTx(ctx, r, tx, run.PreviewID)
 }
 
 func cloneInt64(value *int64) *int64 {

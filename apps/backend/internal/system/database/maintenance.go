@@ -37,6 +37,11 @@ func (s *Service) runVacuum(ctx context.Context) (map[string]interface{}, error)
 	if reclaimed < 0 {
 		reclaimed = 0
 	}
+	if s.OnStandaloneVacuum != nil {
+		if err := s.OnStandaloneVacuum(); err != nil {
+			return nil, fmt.Errorf("invalidate cleanup generation: %w", err)
+		}
+	}
 	return map[string]interface{}{
 		"size_before":     before,
 		"size_after":      after,

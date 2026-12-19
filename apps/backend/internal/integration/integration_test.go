@@ -120,7 +120,7 @@ func NewTestServer(t *testing.T) *TestServer {
 		Workflows: taskRepo, Messages: taskRepo, Turns: taskRepo,
 		Sessions: taskRepo, GitSnapshots: taskRepo, RepoEntities: taskRepo,
 		Executors: taskRepo, Environments: taskRepo, TaskEnvironments: taskRepo,
-		Reviews: taskRepo,
+		Reviews: taskRepo, WorkspaceFolders: taskRepo,
 	}, eventBus, log, taskservice.RepositoryDiscoveryConfig{})
 	taskSvc.SetWorkflowStepCreator(workflowSvc)
 	taskSvc.SetWorkflowStepGetter(workflowSvc)

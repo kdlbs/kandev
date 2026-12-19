@@ -249,7 +249,7 @@ function RunHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-start gap-2">
-        {model.running && <Spinner className="mt-0.5 size-4 shrink-0" />}
+        {model.running && <Spinner className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
         {!model.running && run.state === "succeeded" && (
           <IconCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
         )}
@@ -388,12 +388,29 @@ export function CleanupRunPanel({
 }: CleanupRunPanelProps) {
   const { t } = useTranslation();
   const run = status?.run;
+  if (!run && status?.run_lookup && !status.run_lookup.retained) {
+    return (
+      <section
+        className="space-y-2 rounded-md border px-3 py-3"
+        data-testid="database-cleanup-run"
+        data-state="expired"
+      >
+        <p
+          role="status"
+          className="text-sm text-muted-foreground"
+          data-testid="cleanup-run-receipt-unavailable"
+        >
+          {t("system:databaseCleanup.run.receiptUnavailable")}
+        </p>
+      </section>
+    );
+  }
   if (!run) {
     if (!awaiting) return null;
     return (
       <section className="space-y-2 rounded-md border px-3 py-3" data-testid="database-cleanup-run">
         <div className="flex items-center gap-2 text-sm">
-          <Spinner className="size-4" />
+          <Spinner className="size-4" aria-hidden="true" />
           <span>{t("system:databaseCleanup.run.phasePreparing")}</span>
         </div>
       </section>
