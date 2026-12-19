@@ -504,8 +504,9 @@ jobs:
           fi
 
           echo "Running ${#shard_packages[@]} packages in shard ${SHARD_NUMBER}/4"
-          # Keep complete JSON for reports/artifacts while limiting live output
-          # to compiler/process lines and package-level pass/fail summaries.
+          # Keep complete JSON on stdout for reports/artifacts and stderr separate
+          # for diagnostics while limiting live output to package summaries.
+          stderr_file="test-stderr-${SHARD_NUMBER}.log"
           set +e
           go test \
             -race \
@@ -514,7 +515,7 @@ jobs:
             -covermode=atomic \
             -json \
             "${shard_packages[@]}" \
-            2>&1 \
+            2>"${stderr_file}" \
             | tee "test-results-${SHARD_NUMBER}.json" \
             | jq --unbuffered -Rr '
                 . as $line
@@ -529,6 +530,10 @@ jobs:
               '
           pipeline_status=("${PIPESTATUS[@]}")
           set -e
+          if [[ -s "${stderr_file}" ]]; then
+            echo "go test stderr (shard ${SHARD_NUMBER}/4):" >&2
+            cat "${stderr_file}" >&2
+          fi
           pipeline_failure=0
           for status in "${pipeline_status[@]}"; do
             if (( status != 0 )); then
@@ -800,6 +805,7 @@ jobs:
           path: |
             apps/backend/coverage-${{ matrix.shard }}.out
             apps/backend/test-results-${{ matrix.shard }}.json
+            apps/backend/test-stderr-${{ matrix.shard }}.log
           retention-days: 30
 
   repository_tests:

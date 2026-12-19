@@ -65,3 +65,17 @@ Review correction (2026-12-19):
   Normal Run tests has no -skip/-run and executes "${shard_packages[@]}". The
   actual normal retention stress run remains passed in 82.15s.
 - Go cache identity test rerun: 9/9 passed; cache policy unchanged.
+
+PR review fixup (2026-12-19, head a88274fe17 review round):
+- Run tests redirects `go test` stderr to `test-stderr-<shard>.log` and keeps
+  only stdout JSON in `test-results-<shard>.json`; nonempty stderr is surfaced
+  after the run and uploaded with test artifacts. PIPESTATUS still preserves
+  go/tee/jq failures, including go exit 7.
+- Contract test injects a `go: downloading ...` stderr diagnostic: stdout JSON
+  remains parseable, validator exits 0, stderr log and console retain the
+  diagnostic, and exit-code propagation still fails the step.
+- Added catalog drift guard: contract test parses
+  apps/backend/internal/persistence/requiredstores/catalog.go and compares its
+  store IDs and capability sets with both workflow and test Python expectations.
+- Targeted contract tests (including pipeline stderr, upload artifact, catalog
+  guard, owner inventory and SQLite descendants): 8/8 passed.

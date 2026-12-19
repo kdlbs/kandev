@@ -120,15 +120,15 @@ Removed the duplicate static Go race conformance step; complete inventory requir
   {
     "id": "backend-contract",
     "attempt": 1,
-    "revision": "review correction for complete inventory, SQLite descendants and positive retention coverage on 2026-12-19 audit implementation",
-    "digest": "3c96fdfcfa3f3c23756839840dba3451835aedb400dafe6cd82fa4389cf22ea0",
-    "observed": "All four shards reject absent/duplicate storeconformance inventory and require the deterministic partition owner; real static and full-shard JSONL validate exit 0 with required SQLite roots, base/capability descendants (307 child events), harness engine-behavior and historical tag. Omitted/skipped task/crud and capability descendants fail; 30 contract tests passed in 35.459s after warm-cache single-suite rerun, including absent package, absent owning-package events, descendants, malformed/exit/duplicate cases. Normal fixture runs retention plus unrelated case; exact poisoned skip runs only unrelated with poisoned env; actual retention run passed in 82.15s. 9 go-cache tests passed; cache policy unchanged.",
+    "revision": "review fixup separation of Go stderr from JSON evidence and Python catalog drift guard on 2026-12-19 audit implementation",
+    "digest": "19a8a3062094b71419b68ba580106c6a55ea61bf77b46d6a6550e9b4899e5d45",
+    "observed": "All four shards reject absent/duplicate storeconformance inventory and require the deterministic partition owner; real static and full-shard JSONL validate exit 0 with required SQLite roots, base/capability descendants (307 child events), harness engine-behavior and historical tag. Omitted/skipped task/crud and capability descendants fail; absent package/owner events, malformed/exit/duplicate cases fail. Review fixup redirects go test stderr to an uploaded diagnostics log, preserves exit propagation, accepts stderr download diagnostics without polluting JSONL, and compares workflow/test SQLite expectations against requiredstores.Catalog(); 8 targeted contract tests passed (including catalog guard and stderr-noise fixture). Prior full contract 30/30, 9 go-cache tests and 82.15s normal retention run passed; cache policy unchanged.",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "1cdbf1c6f483808fcf23a51729113fe4dee93c315e7fc34feb75925852bcff25"
+      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "d7f425ac33caadb618451f3fd2f607bbdb023ca931c07a7012ee8a10d3b6cb8d"
     }
   }
 ]

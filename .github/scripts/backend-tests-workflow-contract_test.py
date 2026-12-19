@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Contract tests for persistence gates and bounded backend test summaries."""
 
+import ast
 import json
 import os
 import textwrap
@@ -21,6 +22,9 @@ LINT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lint-action-pinning.yml"
 STORECONFORMANCE_PACKAGE = "github.com/kandev/kandev/internal/persistence/storeconformance"
 STORECONFORMANCE_UPGRADES = (
     REPO_ROOT / "apps" / "backend" / "internal" / "persistence" / "storeconformance" / "testdata" / "upgrades"
+)
+REQUIRED_STORE_CATALOG = (
+    REPO_ROOT / "apps" / "backend" / "internal" / "persistence" / "requiredstores" / "catalog.go"
 )
 REQUIRED_STORECONFORMANCE_TESTS = (
     "TestStoreCatalogCompleteness",
@@ -231,6 +235,56 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 timeout=60,
             )
 
+    def go_catalog_expectations(self) -> dict[str, tuple[str, ...]]:
+        source = REQUIRED_STORE_CATALOG.read_text(encoding="utf-8")
+        constants = dict(
+            re.findall(r'^\s*(\w+)(?:\s+\w+)?\s*=\s*"([^"]+)"', source, re.M)
+        )
+
+        def resolve(token: str) -> str:
+            token = token.strip()
+            if token.startswith('"') and token.endswith('"'):
+                return token[1:-1]
+            self.assertIn(token, constants, token)
+            return constants[token]
+
+        marker = "var catalog = []Descriptor{\n"
+        self.assertIn(marker, source)
+        block = source.split(marker, 1)[1].split("\n}\n", 1)[0]
+        stores: dict[str, tuple[str, ...]] = {}
+        for line in block.splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("{ID:"):
+                continue
+            match = re.match(r"\{ID:\s*([^,]+),", stripped)
+            self.assertIsNotNone(match, stripped)
+            store = resolve(match.group(1))
+            self.assertNotIn(store, stores)
+            capabilities = re.search(r"Capabilities:\s*\[\]Capability\{([^}]*)\}", stripped)
+            raw = capabilities.group(1).strip() if capabilities else ""
+            stores[store] = tuple(sorted(resolve(item) for item in raw.split(",") if item.strip()))
+        self.assertTrue(stores)
+        return stores
+
+    def workflow_sqlite_expectations(self) -> dict[str, object]:
+        tree = ast.parse(self.storeconformance_validator())
+        wanted = {
+            "REQUIRED_SQLITE_STORES",
+            "REQUIRED_SQLITE_CAPABILITIES",
+            "REQUIRED_SQLITE_BASE_SCENARIOS",
+        }
+        values: dict[str, object] = {}
+        for node in tree.body:
+            if (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id in wanted
+            ):
+                values[node.targets[0].id] = ast.literal_eval(node.value)
+        self.assertEqual(set(values), wanted)
+        return values
+
     def test_linux_go_caches_use_shared_families_and_main_only_publication(self) -> None:
         jobs = (
             ("static_checks", "test_shards", "static", "all"),
@@ -421,6 +475,18 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertNotEqual(malformed.returncode, 0)
         self.assertIn("malformed JSON", malformed.stderr)
 
+    def test_required_sqlite_expectations_match_go_catalog(self) -> None:
+        catalog = self.go_catalog_expectations()
+        self.assertEqual(len(catalog), len(REQUIRED_SQLITE_STORES))
+        self.assertEqual(set(catalog), set(REQUIRED_SQLITE_STORES))
+        self.assertEqual(REQUIRED_SQLITE_CAPABILITIES, catalog)
+        workflow = self.workflow_sqlite_expectations()
+        self.assertEqual(workflow["REQUIRED_SQLITE_STORES"], REQUIRED_SQLITE_STORES)
+        self.assertEqual(workflow["REQUIRED_SQLITE_CAPABILITIES"], catalog)
+        self.assertEqual(
+            workflow["REQUIRED_SQLITE_BASE_SCENARIOS"], REQUIRED_SQLITE_BASE_SCENARIOS
+        )
+
     def test_postgres_scale_filter_preserves_other_sqlite_and_all_postgres_cases(self) -> None:
         gate = step_block(self.workflow, "Run fixed PostgreSQL 16 persistence gates")
         skip = "^TestDeliveryRetentionStorage(ProtectedGap)?$/SQLite$"
@@ -575,6 +641,9 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 f"  printf '%s\\n' {STORECONFORMANCE_PACKAGE}\n"
                 "  exit 0\n"
                 "fi\n"
+                "if [[ -n \"${FAKE_GO_STDERR:-}\" ]]; then\n"
+                "  printf '%s\\n' \"${FAKE_GO_STDERR}\" >&2\n"
+                "fi\n"
                 "cat \"${FAKE_GO_FIXTURE}\"\n"
                 "exit \"${FAKE_GO_EXIT:-0}\"\n"
             )
@@ -583,7 +652,11 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             jq.write_text("#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n")
             jq.chmod(0o755)
 
-            def run(exit_code: str, packages: list[str] | None = None) -> subprocess.CompletedProcess[str]:
+            def run(
+                exit_code: str,
+                packages: list[str] | None = None,
+                stderr_noise: str = "",
+            ) -> subprocess.CompletedProcess[str]:
                 env = {
                     **os.environ,
                     "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -591,6 +664,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                     "SHARD_NUMBER": "1",
                     "FAKE_GO_FIXTURE": str(fixture_path),
                     "FAKE_GO_EXIT": exit_code,
+                    "FAKE_GO_STDERR": stderr_noise,
                 }
                 if packages is not None:
                     list_go = bin_dir / "go"
@@ -599,6 +673,9 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                         "if [[ \"$1\" == 'list' ]]; then\n"
                         "  printf '%s\\n' \"${FAKE_GO_PACKAGES}\"\n"
                         "  exit 0\n"
+                        "fi\n"
+                        "if [[ -n \"${FAKE_GO_STDERR:-}\" ]]; then\n"
+                        "  printf '%s\\n' \"${FAKE_GO_STDERR}\" >&2\n"
                         "fi\n"
                         "cat \"${FAKE_GO_FIXTURE}\"\n"
                         "exit \"${FAKE_GO_EXIT:-0}\"\n"
@@ -612,9 +689,26 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
 
             passed = run("0")
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
-            failed = run("7")
+            self.assertEqual((root / "test-stderr-1.log").read_text(encoding="utf-8"), "")
+            diagnostic = "go: downloading example.com/test-only v1.0.0"
+            stderr_run = run("0", stderr_noise=diagnostic)
+            self.assertEqual(
+                stderr_run.returncode, 0, stderr_run.stdout + stderr_run.stderr
+            )
+            self.assertIn(diagnostic, stderr_run.stderr)
+            self.assertIn(
+                diagnostic, (root / "test-stderr-1.log").read_text(encoding="utf-8")
+            )
+            evidence_text = (root / "test-results-1.json").read_text(encoding="utf-8")
+            self.assertNotIn(diagnostic, evidence_text)
+            evidence = [
+                json.loads(line) for line in evidence_text.splitlines() if line.strip()
+            ]
+            self.assertEqual(len(evidence), len(events))
+            failed = run("7", stderr_noise="failure diagnostic")
             self.assertEqual(failed.returncode, 7, failed.stdout + failed.stderr)
             self.assertIn("Test pipeline failed with statuses", failed.stderr)
+            self.assertIn("failure diagnostic", failed.stderr)
             duplicate = run("0", [STORECONFORMANCE_PACKAGE, STORECONFORMANCE_PACKAGE])
             self.assertNotEqual(duplicate.returncode, 0)
             self.assertIn("times", duplicate.stderr)
@@ -996,6 +1090,7 @@ func TestSidebarQueryPoolMemoryPlateau(t *testing.T) {
         self.assertIn("if: always()", upload)
         self.assertIn("name: backend-test-results-${{ matrix.shard }}", upload)
         self.assertIn("apps/backend/test-results-${{ matrix.shard }}.json", upload)
+        self.assertIn("apps/backend/test-stderr-${{ matrix.shard }}.log", upload)
 
     def test_summary_writer_changes_run_the_backend_workflow(self) -> None:
         detect = step_block(self.workflow, "Detect relevant changes")

@@ -107,6 +107,12 @@ fixture whose test list contains only TestSendNowNotDeliveredFixture.
 The earlier package results predate the base merge. Renew review evidence
 and check hosted CI on the updated draft before final delivery.
 
+Review fixup keeps `go test` stderr in an uploaded diagnostics log so stdout
+JSON evidence cannot fail on download diagnostics, and the backend contract
+test compares the workflow and test SQLite store/capability expectations with
+`requiredstores.Catalog()`. Eight targeted contract tests cover the stderr
+fixture, upload artifact, catalog drift guard, owner inventory and descendants.
+
 ## Measurement and rollback
 
 Compare three matched baseline and candidate pairs for schedule or environment adoption. Record source and case maps, runner class, cache state, sample size, attempts, failures, retries, skips, runner-minutes, critical path, dependency waits, queue time and elapsed workflow time. Compare loaded and isolated runs. Use existing evidence if comparable. Hosted runs require separate authorization. Where unavailable, retain original placement and report the gap. A local fixture trace establishes request count only. Revert each unsuccessful experiment independently and rerun its baseline. Never mark blocked mandatory proof done.
