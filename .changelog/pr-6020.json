@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Review and remove eligible tool payloads, archived history, and cleanup jobs from one Data & Logs workspace with optional verified backups, safe retries, optional database shrink, and an independent schedule."}
