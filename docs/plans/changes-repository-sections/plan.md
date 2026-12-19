@@ -106,6 +106,8 @@ PR follow-up verified 579 focused tests, the web build, type checking and lint. 
 
 The shared PR selector assertion passed on desktop, phone and tablet with retries disabled. The assertion checks that each checkout contains its own copy of the shared file before opening Review.
 
+A CI failure exposed a missing browser focus event during the session removal test. Both local and remote removal passed three consecutive runs with retries disabled after the test waited for chat readiness and sent focus on tab activation. No session behavior changed.
+
 ## Risks
 
 Identical paths or missing repository IDs can misroute actions. Late history
