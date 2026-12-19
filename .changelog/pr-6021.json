@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Change a task’s priority, rename it or move it without leaving your current task. Right-click a command palette result or press Cmd/Ctrl+K again, then type to find an action."
+}

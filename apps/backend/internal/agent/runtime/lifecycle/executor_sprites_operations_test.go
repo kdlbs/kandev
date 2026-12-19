@@ -14,7 +14,9 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 
@@ -23,6 +25,91 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+func TestSpritesUploadAgentctlFilesystemPutAndExecutableCheck(t *testing.T) {
+	writeAgentctlFixture := func(t *testing.T) *AgentctlResolver {
+		t.Helper()
+		bundleDir := t.TempDir()
+		platform := SSHRemotePlatform{GOOS: sshRemoteGOOSLinux, GOARCH: sshRemoteGOARCHAMD64}
+		binaryPath := filepath.Join(bundleDir, "bin", agentctlBinaryName(platform))
+		require.NoError(t, os.MkdirAll(filepath.Dir(binaryPath), 0o755))
+		require.NoError(t, os.WriteFile(binaryPath, []byte("agentctl fixture binary"), 0o755))
+		return NewAgentctlResolverWithOptions(newTestLogger(), AgentctlResolverOptions{BundleDir: bundleDir})
+	}
+
+	t.Run("terminal upload failure prevents executable check", func(t *testing.T) {
+		api := newSpritesAPIServer(t)
+		api.mu.Lock()
+		api.fileStatus = http.StatusBadRequest
+		api.fileError = "permission denied"
+		api.mu.Unlock()
+
+		executor := newTestSpritesExecutor(nil)
+		executor.agentctlResolver = writeAgentctlFixture(t)
+		client := sprites.New("test-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err := executor.uploadAgentctl(ctx, ctx, client.Sprite("kandev-abc"), nil)
+		require.ErrorContains(t, err, "failed to upload agentctl")
+		require.ErrorContains(t, err, "permission denied")
+
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		require.Equal(t, []spritesFileWrite{{
+			path:    "/usr/local/bin/agentctl",
+			mode:    "0755",
+			content: []byte("agentctl fixture binary"),
+		}}, api.fileWrites)
+		require.Equal(t, []string{"write"}, api.operations)
+		require.Empty(t, api.execCommands)
+	})
+
+	t.Run("successful upload checks the installed executable", func(t *testing.T) {
+		api := newSpritesAPIServer(t)
+		api.mu.Lock()
+		api.fileStatus = http.StatusCreated
+		api.execHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).
+				Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer func() { _ = conn.Close() }()
+			// The SDK writes stdin EOF asynchronously. The remote command
+			// must consume it before exit triggers connection teardown.
+			if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Error(err)
+				return
+			}
+			kind, data, err := conn.ReadMessage()
+			if err != nil || kind != websocket.BinaryMessage || len(data) != 1 || data[0] != byte(sprites.StreamStdinEOF) {
+				t.Errorf("expected stdin EOF, got frame %d %x: %v", kind, data, err)
+				return
+			}
+			if err := conn.WriteJSON(map[string]any{"type": "exit", "exit_code": 0}); err != nil {
+				t.Error(err)
+			}
+		})
+		api.mu.Unlock()
+
+		executor := newTestSpritesExecutor(nil)
+		executor.agentctlResolver = writeAgentctlFixture(t)
+		client := sprites.New("test-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		require.NoError(t, executor.uploadAgentctl(ctx, ctx, client.Sprite("kandev-abc"), nil))
+
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		require.Equal(t, []spritesFileWrite{{
+			path:    "/usr/local/bin/agentctl",
+			mode:    "0755",
+			content: []byte("agentctl fixture binary"),
+		}}, api.fileWrites)
+		require.Equal(t, []string{"write", "exec"}, api.operations)
+		require.Equal(t, [][]string{{"test", "-x", "/usr/local/bin/agentctl"}}, api.execCommands)
+	})
+}
 
 func TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner(t *testing.T) {
 	for _, tc := range []struct {

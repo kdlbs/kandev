@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
@@ -48,6 +49,18 @@ func (s *Service) CreateInvite(ctx context.Context, createdBy, email, role strin
 		OrgID:     orgID,
 		CreatedBy: createdBy,
 		ExpiresAt: time.Now().UTC().Add(ttl),
+	}
+	if role == usermodels.RoleAdmin && s.SSOMode() == store.SSOModeActive {
+		err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+			if err := s.rejectMappedAdminAuthorityChange(ctx, tx, true); err != nil {
+				return err
+			}
+			return store.InsertInviteInAuthTransaction(ctx, tx, invite)
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return invite, token, nil
 	}
 	if err := s.store.CreateInvite(ctx, invite); err != nil {
 		return nil, "", err

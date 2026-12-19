@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/analytics"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -1367,6 +1368,9 @@ func (c *Controller) httpGetStats(ctx *gin.Context) {
 			return
 		}
 		req.EndDate = &t
+	}
+	if req.StartDate == nil && req.EndDate == nil {
+		req.StartDate, _ = analytics.RollingStatsRange(ctx.Query("range"))
 	}
 	stats, err := c.service.GetPRStats(ctx.Request.Context(), req)
 	if err != nil {

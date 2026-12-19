@@ -92,6 +92,21 @@ Excluded or measured separately: hosted scheduling redistribution (04) and
 hosted/loaded frontend timings (07) were not adopted; Go lint/module cache
 policy changes (05, left unchanged) and release publication (06, not executed).
 
+### CI follow-up
+
+The hosted merge build exposed a Sprites WebSocket race, a workspace fixture
+teardown failure and a cancelled E2E build while compiling Send Now. The mock
+now consumes stdin EOF before exit. Workspace teardown stops agents while
+storage is live. Completion checks execution ownership and terminal status
+under the store lock. The POSIX Send Now target builds production sources,
+the fixture and its leak guard, leaving full package coverage in backend CI.
+
+Local verification included 100 race-enabled upload repetitions, ten runs of
+the credential and shutdown cases, 28 E2E workflow checks and a compiled
+fixture whose test list contains only TestSendNowNotDeliveredFixture.
+The earlier package results predate the base merge. Renew review evidence
+and check hosted CI on the updated draft before final delivery.
+
 ## Measurement and rollback
 
 Compare three matched baseline and candidate pairs for schedule or environment adoption. Record source and case maps, runner class, cache state, sample size, attempts, failures, retries, skips, runner-minutes, critical path, dependency waits, queue time and elapsed workflow time. Compare loaded and isolated runs. Use existing evidence if comparable. Hosted runs require separate authorization. Where unavailable, retain original placement and report the gap. A local fixture trace establishes request count only. Revert each unsuccessful experiment independently and rerun its baseline. Never mark blocked mandatory proof done.

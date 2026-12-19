@@ -996,7 +996,6 @@
     "components/quick-chat/quick-chat-modal.test.tsx",
     "components/quick-chat/quick-chat-provider-focus.test.tsx",
     "components/quick-chat/quick-chat-provider.test.ts",
-    "components/quick-chat/quick-chat-repository-action.test.tsx",
     "components/quick-chat/quick-chat-session-view.test.tsx",
     "components/quick-chat/quick-chat-setup.test.tsx",
     "components/quick-chat/quick-chat-tab-item.test.tsx",

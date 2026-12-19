@@ -1,11 +1,97 @@
 import { type Locator, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import type { SeedData } from "../../fixtures/test-base";
 
 export type QuickChatStartResponse = {
   session_id: string;
   task_id: string;
 };
+
+type E2EQuickChatStore = {
+  getState(): {
+    auth: { user?: { id?: string } | null };
+    openQuickChat(
+      sessionId: string,
+      workspaceId: string,
+      agentProfileId?: string,
+      kind?: "chat" | "config",
+      taskId?: string,
+    ): void;
+  };
+};
+
+type E2EQuickChatWindow = Window & { __KANDEV_E2E_STORE__?: E2EQuickChatStore };
+
+export async function openFailedQuickChatOpeningMessage(
+  page: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  title: string,
+  prompt: string,
+) {
+  const task = await apiClient.createTask(seedData.workspaceId, title, {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+    agent_profile_id: seedData.agentProfileId,
+    repository_ids: [seedData.repositoryId],
+  });
+  const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
+    state: "FAILED",
+    agentProfileId: seedData.agentProfileId,
+    repositoryId: seedData.repositoryId,
+    completedAt: new Date().toISOString(),
+  });
+
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const userId = await page.evaluate(() => {
+    const store = (window as E2EQuickChatWindow).__KANDEV_E2E_STORE__;
+    if (!store) throw new Error("E2E app store is unavailable");
+    return store.getState().auth.user?.id ?? "local";
+  });
+  const handoffId = randomUUID();
+  const handoff = {
+    text: prompt,
+    attachments: [],
+    clientMessageId: handoffId,
+    clientQueueId: handoffId,
+    attempted: true,
+    status: "pending" as const,
+  };
+  const key = ["kandev.quickChat.openingMessage", userId, seedData.workspaceId, sessionId]
+    .map(encodeURIComponent)
+    .join(":");
+  await page.evaluate(
+    ({
+      key,
+      handoff: storedHandoff,
+      sessionId: storedSessionId,
+      workspaceId,
+      profileId,
+      taskId,
+    }) => {
+      const store = (window as E2EQuickChatWindow).__KANDEV_E2E_STORE__;
+      if (!store) throw new Error("E2E app store is unavailable");
+      window.sessionStorage.setItem(key, JSON.stringify(storedHandoff));
+      store.getState().openQuickChat(storedSessionId, workspaceId, profileId, "chat", taskId);
+    },
+    {
+      key,
+      handoff,
+      sessionId,
+      workspaceId: seedData.workspaceId,
+      profileId: seedData.agentProfileId,
+      taskId: task.id,
+    },
+  );
+
+  const dialog = page.getByRole("dialog", { name: "Quick Chat" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("pending-opening-message")).toBeVisible();
+  return { dialog, taskId: task.id, sessionId };
+}
 
 type OpeningMessageAttachment = {
   name?: string;
@@ -137,18 +223,13 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 export async function expectContextRowSpacing(dialog: Locator, chip: Locator): Promise<void> {
-  const padding = await chip.evaluate((element) => {
-    let parent = element.parentElement;
-    while (parent && getComputedStyle(parent).display === "contents") {
-      parent = parent.parentElement;
-    }
-    if (!parent) throw new Error("context row missing");
-    const style = getComputedStyle(parent);
+  const row = dialog.getByTestId("composer-context-row");
+  await expect(row).toHaveCount(1);
+  const padding = await row.evaluate((element) => {
+    const style = getComputedStyle(element);
     return { top: parseFloat(style.paddingTop), bottom: parseFloat(style.paddingBottom) };
   });
   expect(padding).toEqual({ top: 8, bottom: 8 });
-  const row = dialog.getByTestId("composer-context-row");
-  await expect(row).toHaveCount(1);
   const rowBox = await row.boundingBox();
   const chipBox = await chip.boundingBox();
   if (!rowBox || !chipBox) throw new Error("context row bounds missing");

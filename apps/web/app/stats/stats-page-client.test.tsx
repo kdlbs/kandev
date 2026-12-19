@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { PRStats } from "@/lib/types/github";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  query: "",
+  fetchGitHubStats: vi.fn(),
   sections: undefined as unknown,
   retrySection: vi.fn(),
   replace: vi.fn(),
@@ -11,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/routing/client-router", () => ({
   useRouter: () => ({ replace: mocks.replace }),
   usePathname: () => "/stats",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 
 vi.mock("@/hooks/use-copy-to-clipboard", () => ({
@@ -76,8 +79,8 @@ vi.mock("./stats-skeletons", () => ({
   WorkloadSkeleton: () => <div>Workload loading</div>,
 }));
 
-vi.mock("@/components/github/pr-stats", () => ({
-  PRStatsPanel: () => <div>Pull request data</div>,
+vi.mock("@/lib/api/domains/github-api", () => ({
+  fetchGitHubStats: mocks.fetchGitHubStats,
 }));
 
 vi.mock("./stats-data", async () => {
@@ -120,11 +123,52 @@ function readySections() {
   };
 }
 
-describe("StatsPageClient", () => {
-  afterEach(() => cleanup());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.query = "";
+  mocks.fetchGitHubStats.mockReset().mockReturnValue(new Promise(() => {}));
+});
 
+afterEach(() => cleanup());
+
+// @covers AC-INTEGRATIONS-GITHUB-PR-STATS-001.1, .3
+it("shows only the current GitHub range", async () => {
+  mocks.sections = readySections();
+  const month = Promise.withResolvers<PRStats>();
+  const week = Promise.withResolvers<PRStats>();
+  const current: PRStats = {
+    total_prs_created: 17,
+    total_prs_reviewed: 2,
+    total_comments: 4,
+    ci_pass_rate: 1,
+    approval_rate: 0.5,
+    avg_time_to_merge_hours: 3,
+    prs_by_day: [],
+  };
+  mocks.fetchGitHubStats
+    .mockReturnValueOnce(month.promise)
+    .mockReturnValueOnce(week.promise)
+    .mockResolvedValueOnce(current);
+  mocks.query = "range=invalid";
+  const { rerender } = render(<StatsPageClient workspaceId="ws-1" />);
+  mocks.query = "range=week";
+  rerender(<StatsPageClient workspaceId="ws-1" />);
+  rerender(<StatsPageClient workspaceId="ws-2" />);
+  expect(mocks.fetchGitHubStats.mock.calls.map(([params]) => params)).toEqual([
+    { workspace_id: "ws-1", range: "month" },
+    { workspace_id: "ws-1", range: "week" },
+    { workspace_id: "ws-2", range: "week" },
+  ]);
+  await screen.findByText("17");
+  await act(async () => {
+    week.resolve({ ...current, total_prs_created: 99 });
+    month.reject(new Error("obsolete"));
+  });
+  expect(screen.getByText("17")).toBeTruthy();
+});
+
+describe("StatsPageClient", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mocks.sections = {
       ...readySections(),
       daily: {
@@ -139,9 +183,11 @@ describe("StatsPageClient", () => {
   it("keeps a retained section visible and exposes an accessible retry", () => {
     render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
 
-    expect(screen.getByRole("status").textContent).toContain(
-      "Statistics are temporarily unavailable",
-    );
+    expect(
+      screen
+        .getAllByRole("status")
+        .some((status) => status.textContent?.includes("Statistics are temporarily unavailable")),
+    ).toBe(true);
     expect(screen.getByText("Activity data")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" }).hasAttribute("disabled")).toBe(false);
 

@@ -52,6 +52,10 @@ func (r *settingsRepository) UpdateTaskCreateLastUsed(context.Context, string, m
 	return nil, false, errors.New("unexpected UpdateTaskCreateLastUsed call")
 }
 
+func (r *settingsRepository) UpdateQuickChatLastUsedByWorkspace(context.Context, string, string, models.QuickChatLastUsed) (*models.UserSettings, bool, error) {
+	return nil, false, errors.New("unexpected UpdateQuickChatLastUsedByWorkspace call")
+}
+
 // Close is a no-op, satisfying the repository interface.
 func (r *settingsRepository) Close() error { return nil }
 

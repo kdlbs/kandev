@@ -253,7 +253,16 @@ build-e2e-delivery-fixture:
 .PHONY: build-e2e-send-now-fixture
 build-e2e-send-now-fixture:
 	@$(call MKDIR,$(BUILD_DIR))
+ifeq ($(OS),Windows_NT)
+	# Native Windows command lines cannot reliably hold the expanded file list.
 	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) ./internal/orchestrator
+else
+	# Compile the production package and the fixture with its leak guard.
+	# The ordinary backend suite still builds and runs every orchestrator test.
+	files=$$($(GO) list -tags fts5 -f '{{range .GoFiles}}./internal/orchestrator/{{.}} {{end}}{{range .CgoFiles}}./internal/orchestrator/{{.}} {{end}}' ./internal/orchestrator) && \
+	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) $$files \
+		./internal/orchestrator/goleak_test.go ./internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go
+endif
 
 ## Build the lean development binary set. Unlike `build`, this does not build
 ## every cross-platform remote helper; dev needs the host helper and, for a
