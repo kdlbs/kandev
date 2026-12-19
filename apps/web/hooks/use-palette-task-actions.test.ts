@@ -6,12 +6,14 @@ import { getTaskResultValue } from "@/components/command-panel-results";
 import { taskId, workspaceId, workflowId } from "@/lib/types/ids";
 import type { ConversationTask } from "@/lib/types/conversation-search";
 import { ApiError } from "@/lib/api/client";
-import { fetchTask } from "@/lib/api/domains/kanban-api";
+import { usePaletteNestTasks } from "./use-palette-nest-tasks";
+import { fetchTask, listTasksByWorkspace } from "@/lib/api/domains/kanban-api";
 import { usePaletteTaskActions, usePaletteTaskDetail } from "./use-palette-task-actions";
 
 vi.mock("@/lib/api/domains/kanban-api", async (original) => ({
   ...(await original<typeof import("@/lib/api/domains/kanban-api")>()),
   fetchTask: vi.fn(),
+  listTasksByWorkspace: vi.fn(),
 }));
 const workspace = workspaceId("w");
 const hit: ConversationTask = {
@@ -113,4 +115,29 @@ it("retains the original conversation through a rename and drops a missing targe
   expect(setSelectedValue).toHaveBeenLastCalledWith(getTaskResultValue(renamed));
   rerender([{ ...hit, id: taskId("other") }]);
   expect(result.current.target).toBeUndefined();
+});
+
+// @covers AC-TASKS-PALETTE-ACTIONS-001.3, AC-TASKS-PALETTE-ACTIONS-001.7
+it("drops previous parent choices on reopening and retries a failed hierarchy read", async () => {
+  const list = vi.mocked(listTasksByWorkspace);
+  const reopened = Promise.withResolvers<Awaited<ReturnType<typeof listTasksByWorkspace>>>();
+  list
+    .mockResolvedValueOnce({ tasks: [hit], total: 1 })
+    .mockReturnValueOnce(reopened.promise)
+    .mockResolvedValueOnce({ tasks: [], total: 0 });
+  const { result, rerender } = renderHook(
+    (open: boolean) => usePaletteNestTasks(open ? workspace : undefined, hit.workflow_id),
+    { initialProps: false },
+  );
+  expect(list).not.toHaveBeenCalled();
+  rerender(true);
+  await waitFor(() => expect(result.current.tasks?.[0]?.id).toBe(hit.id));
+  rerender(false);
+  expect(list.mock.calls[0][2]?.init?.signal?.aborted).toBe(true);
+  rerender(true);
+  expect(result.current.tasks).toBeUndefined();
+  await act(async () => reopened.reject(new Error("offline")));
+  expect(result.current.tasks).toBeNull();
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.tasks).toEqual([]));
 });

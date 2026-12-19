@@ -35,6 +35,7 @@ import { buildSidebarTaskCommands } from "./task-command-items";
 import { PaletteTaskActions } from "./palette-task-actions";
 
 type Props = {
+  focusReturnRef: React.RefObject<HTMLElement | null>;
   taskId: string;
   workspaceId: string;
   title: string;
@@ -154,6 +155,7 @@ function useResultCommands(
   const actions = useTaskRowActions(store, data.allTasks, workspaceId);
   const prefs = useSidebarTaskPrefs();
   const linkHandlers = useSidebarTaskLinking(workspaceId, actions);
+  const [nestingOpen, setNestingOpen] = useState(false);
   const [workflow, setWorkflow] = useState(false);
   const [archive, setArchive] = useState(false);
   const move = useTaskMoveOptions({
@@ -164,6 +166,7 @@ function useResultCommands(
   const result = useExtraActions(task, actions, () => setArchive(true));
   const choices = useTaskCommandChoices({
     task,
+    nestingOpen,
     workflows: data.workflows,
     stepsByWorkflowId: data.stepsByWorkflowId,
     linkHandlers: task.isArchived ? {} : linkHandlers,
@@ -185,7 +188,7 @@ function useResultCommands(
     onDelete: () => actions.handleDeleteTask(task.id),
     onChangeWorkspace: () => requestTaskWorkspaceMove(store, task.id, workspaceId),
   });
-  return { commands, actions, workflow, setWorkflow, archive, setArchive, move };
+  return { commands, actions, setNestingOpen, workflow, setWorkflow, archive, setArchive, move };
 }
 
 function ResultActions(
@@ -199,11 +202,8 @@ function ResultActions(
   },
 ) {
   const { task, data, workspaceId, active, close } = props;
-  const { commands, actions, workflow, setWorkflow, archive, setArchive, move } = useResultCommands(
-    task,
-    data,
-    workspaceId,
-  );
+  const { commands, actions, setNestingOpen, workflow, setWorkflow, archive, setArchive, move } =
+    useResultCommands(task, data, workspaceId);
   const { t } = useTranslation();
   const anchor = useRef<HTMLDivElement>(null);
   const repositories = useAppStore((state) => state.repositories.itemsByWorkspaceId[workspaceId]);
@@ -235,6 +235,7 @@ function ResultActions(
     return (
       <PaletteTaskActions
         {...props}
+        onNestingChange={setNestingOpen}
         title={task.title}
         workflow={task.workflowName}
         items={[props.open, ...commands]}
@@ -254,6 +255,7 @@ function ResultActions(
         <TaskArchiveConfirmation
           open
           forceDialog
+          focusReturnRef={props.focusReturnRef}
           anchorRef={anchor}
           taskId={task.id}
           taskTitle={task.title}
@@ -266,6 +268,7 @@ function ResultActions(
       )}
       {move.moveOptionsStep && (
         <TaskMoveOptionsSurface
+          focusReturnRef={props.focusReturnRef}
           step={move.moveOptionsStep}
           isMoving={move.isMoving}
           onClose={move.closeMoveOptions}
@@ -276,6 +279,7 @@ function ResultActions(
       {workflow && (
         <ChangeWorkflowDialog
           open
+          focusReturnRef={props.focusReturnRef}
           onOpenChange={setWorkflow}
           taskId={task.id}
           workspaceId={workspaceId}
@@ -333,7 +337,7 @@ export function PaletteTaskHost(props: Props) {
   };
   if (invalid) return null;
   return (
-    <TaskFlagEditorProvider onHandoff={setFlag}>
+    <TaskFlagEditorProvider onHandoff={setFlag} focusFallback={props.focusReturnRef}>
       <ResultActions
         {...props}
         task={task ?? { id: taskId, title: props.title, workspaceId }}

@@ -116,6 +116,8 @@ test("opens Actions with the repeated chord and exits from a nested level", asyn
   await page.keyboard.press("Tab");
   const trigger = page.getByTestId("palette-task-actions-trigger");
   await expect(trigger).toContainText("K");
+  const scopedInput = page.locator("[data-palette-actions-scope] [role=combobox]:focus");
+  await expect(scopedInput).toHaveValue("Shortcut result");
   await input.evaluate((element) => {
     const event = new KeyboardEvent("keydown", {
       key: "k",
@@ -136,6 +138,7 @@ test("opens Actions with the repeated chord and exits from a nested level", asyn
   const menu = page.getByTestId("palette-task-actions");
   const filter = menu.getByRole("combobox");
   await expect(filter).toBeFocused();
+  await expect(scopedInput).toHaveValue("");
   await expect(menu).toHaveCSS("opacity", "1");
   const y = (await filter.boundingBox())!.y;
   await page.keyboard.type("prio");
@@ -179,6 +182,19 @@ test("keeps the filter in view on a short screen and closes Actions on phone lay
   await expect(menu.getByText("Delete", { exact: true })).toBeInViewport();
   await expect(menu.getByRole("combobox")).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath("compact.png"), animations: "disabled" });
+  const filter = menu.getByRole("combobox");
+  await filter.fill("e");
+  const list = menu.getByRole("listbox");
+  const branch = menu.getByText("Move to", { exact: true });
+  await branch.scrollIntoViewIfNeeded();
+  await branch.hover();
+  const offset = await list.evaluate((element) => element.scrollTop);
+  expect(offset).toBeGreaterThan(0);
+  await branch.click();
+  await expect(menu.getByText("Workflow step", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(filter).toHaveValue("e");
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(offset);
   await page.setViewportSize({ width: 767, height: 520 });
   await expect(menu).toHaveCount(0);
   await expect(trigger).toHaveCount(0);
@@ -230,6 +246,13 @@ test("dismisses outside and hands off rename and archive to the same result", as
   await expect
     .poll(async () => (await apiClient.getTask(target.task_id)).title)
     .toBe("Renamed result");
+  const opener = page.locator("[data-sidebar-toggle]:visible").first();
+  await opener.focus();
+  await expect(opener).toBeFocused();
+  await open("Renamed result");
+  await menu.getByText("Archive", { exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(opener).toBeFocused();
   await open("Renamed result");
   const archiveEndpoint = "**/api/v1/tasks/" + target.task_id + "/archive*";
   await page.route(
@@ -397,4 +420,38 @@ test("routes Meta+K from the Commands preview and runs a result action", async (
   await page.keyboard.press("Enter");
   await expect(menu).toBeHidden();
   await expect.poll(async () => (await apiClient.getTask(task.task_id)).priority).toBe("high");
+});
+
+// @covers AC-TASKS-PALETTE-ACTIONS-001.3
+test("nests a result in a workflow whose board has not been opened", async ({
+  testPage: page,
+  apiClient,
+  seedData,
+}) => {
+  const workspace = seedData.workspaceId;
+  const source = await apiClient.seedTask(workspace, "Launch checklist", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  const workflow = await apiClient.createWorkflow(workspace, "Checkout", "simple");
+  const { steps } = await apiClient.listWorkflowSteps(workflow.id);
+  const options = { workflow_id: workflow.id, workflow_step_id: steps[0].id };
+  const parent = await apiClient.seedTask(workspace, "Receipt summary", options);
+  const child = await apiClient.seedTask(workspace, "Receipt formatting", options);
+  await page.goto("/t/" + source.task_id);
+  await new SessionPage(page).waitForLoad();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Receipt formatting");
+  await page.keyboard.press("Tab");
+  await page.getByTestId("palette-task-actions-trigger").click();
+  const menu = page.getByTestId("palette-task-actions");
+  await menu.getByText("Nest under", { exact: true }).click();
+  const choice = menu.getByRole("option", { name: "Receipt summary" });
+  await expect(choice).toBeVisible();
+  await expect(menu.getByRole("option", { name: "Launch checklist" })).toHaveCount(0);
+  await choice.click();
+  await expect
+    .poll(async () => (await apiClient.getTask(child.task_id)).parent_id)
+    .toBe(parent.task_id);
+  await expect(page).toHaveURL(new RegExp("/t/" + source.task_id + "$"));
 });

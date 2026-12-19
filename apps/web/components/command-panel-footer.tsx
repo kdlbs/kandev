@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Command, CommandEmpty, CommandInput, CommandList } from "@kandev/ui/command";
@@ -339,6 +339,7 @@ export function CommandPanelView(props: CommandPanelViewProps) {
     onScopeChange,
   } = props;
   const actions = usePaletteTaskActions(props);
+  const focusReturnRef = useRef<HTMLElement | null>(null);
   const { target } = actions;
   const workspaceModeUnavailable =
     !workspaceSearchAvailable && (mode === MODE_SEARCH_FILES || mode === MODE_SEARCH_CONTENT);
@@ -364,7 +365,14 @@ export function CommandPanelView(props: CommandPanelViewProps) {
       <CommandPanelDialog
         open={open}
         onOpenChange={handleOpenChange}
-        contentProps={{ onEscapeKeyDown: props.onEscapeKeyDown }}
+        contentProps={{
+          onEscapeKeyDown: props.onEscapeKeyDown,
+          onOpenAutoFocus: () => {
+            const opener = document.activeElement;
+            focusReturnRef.current =
+              opener instanceof HTMLElement && opener !== document.body ? opener : null;
+          },
+        }}
         overlayClassName="supports-backdrop-filter:backdrop-blur-none!"
       >
         <Command
@@ -411,6 +419,7 @@ export function CommandPanelView(props: CommandPanelViewProps) {
           taskId={target.task.id}
           title={target.task.title}
           workspaceId={target.workspaceId}
+          focusReturnRef={focusReturnRef}
           active={actions.active}
           shortcut={actions.shortcut}
           close={actions.close}

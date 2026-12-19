@@ -187,6 +187,14 @@ See [menu results](task-01-result-menu.md#results) and [shortcut results](task-0
 The browser tests use disposable workspaces. Some source tasks have no runnable agent. Their session warning is independent of the action being tested.
 The native macOS check requires a macOS host. The Linux browser tests can check Meta events and key labels only.
 
+### PR review
+
+The initial result menu read nesting candidates from loaded boards. A browser test reproduced the missing parent in an unopened workflow.
+Opening Nest under now reads the active tasks in that workflow when the board lacks the subject. It applies the existing hierarchy rules. Closing the submenu cancels the read and clears the old choices. The regression test reads the saved parent ID and checks that the original task stays open.
+The shortcut test also checks the scope marker on both focused fields. The opener and Actions remain independently configurable. Other conflicting shortcut pairs still warn.
+The panel restores the saved scroll position after the list applies its filter. Archive, Move, Change workflow and the flag editor receive the original focus target. Browser tests cover a filtered branch and archive cancellation.
+The guide identifies the default shortcuts. Phone tests check the full touch target height without rounding.
+
 ## Risks
 
 - The most serious error is applying Delete to the open task when the user chose another result. Check both records and the route after confirmation.

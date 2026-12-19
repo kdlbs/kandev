@@ -47,13 +47,14 @@ type Props = {
   title: string;
   workflow?: string;
   items: Action[];
+  onNestingChange?: (open: boolean) => void;
   status?: string;
   shortcut: (event: React.KeyboardEvent) => void;
   restore: (event: Event) => void;
   dispatch: (action: () => void) => void;
 };
 
-function useActionLevel({ items, dispatch }: Props) {
+function useActionLevel({ items, dispatch, onNestingChange }: Props) {
   const [frames, setFrames] = useState([initial]);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -69,12 +70,21 @@ function useActionLevel({ items, dispatch }: Props) {
   }, [frames, depth]);
   useLayoutEffect(() => {
     input.current?.focus({ preventScroll: true });
-    if (list.current) list.current.scrollTop = frame.scroll;
+    const element = list.current;
+    if (!element) return;
+    element.scrollTop = frame.scroll;
+    // CommandList resets scroll when cmdk synchronizes the restored search.
+    if (!frame.scroll) return;
+    const restore = requestAnimationFrame(() => {
+      element.scrollTop = frame.scroll;
+    });
+    return () => cancelAnimationFrame(restore);
   }, [depth, frame.scroll, frame.query]);
   function activate(id: string, immediate = false) {
     const item = level.items.find((option) => option.id === id);
     if (!item || item.disabled || consumed.current) return;
     if (item.children?.length) {
+      onNestingChange?.(id === "task-nest");
       setFrames([
         ...frames.slice(0, depth),
         { ...frame, value: id, scroll: list.current?.scrollTop ?? 0 },
@@ -109,7 +119,10 @@ function useActionLevel({ items, dispatch }: Props) {
     activate,
     update,
     keyDown,
-    back: () => setFrames(frames.slice(0, depth)),
+    back: () => {
+      onNestingChange?.(false);
+      setFrames(frames.slice(0, depth));
+    },
   };
 }
 

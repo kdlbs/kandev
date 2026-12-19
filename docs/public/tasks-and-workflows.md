@@ -263,9 +263,9 @@ description search remain available if conversation search is unavailable.
 
 ## Task actions from the command palette
 
-On desktop, press `Cmd/Ctrl+K` and find a task in **Commands** or **Tasks**.
-Right-click the result, or highlight it and press `Cmd/Ctrl+K` again.
-You can also select **Actions** in the footer.
+On desktop, use the **Command Panel** shortcut to find a task in **Commands** or **Tasks**.
+Right-click the result, select **Actions** in the footer, or highlight the result and use the **Task actions in the command palette** shortcut.
+Both shortcuts default to `Cmd/Ctrl+K`. With the defaults, press it once to open the palette and again on a task result to open Actions.
 
 Type in the search field at the top to filter actions for that result.
 For example, type `priority`, press Enter, choose **High**, and press Enter again.

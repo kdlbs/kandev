@@ -77,7 +77,7 @@ test("keeps actions reachable on a desktop layout with a coarse pointer", async 
   const priority = menu.getByRole("option", { name: "Priority" });
   await expect(priority).toBeVisible();
   for (const control of [trigger, priority])
-    expect(Math.round((await control.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => (await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({
     path: test.info().outputPath("coarse.png"),
     animations: "disabled",
