@@ -23,6 +23,7 @@ const runtimeMocks = vi.hoisted(() => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+vi.mock("./repository-order-settings", () => ({ RepositoryOrderSettings: () => null }));
 vi.mock("./agent-generated-task-title-settings", () => ({
   AgentGeneratedTaskTitleSettings: () => null,
 }));

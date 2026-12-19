@@ -1,3 +1,4 @@
+import { createRepositoryOrder } from "./task-create-dialog-repository-order";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -142,4 +143,15 @@ describe("RemoteRepositoryPickerPanel", () => {
     expect(screen.getByRole("status").textContent).toMatch(/loading repositories/i);
     expect(screen.queryByLabelText("Loading")).toBeNull();
   });
+});
+
+it("orders remote chips by relevance before the selected order", () => {
+  const prefix = githubSite({ owner: "aaa", name: "api-tools", full_name: "aaa/api-tools" });
+  renderPanel({
+    accessible: makeAccessible({ repos: [repos[1], prefix] }),
+    repositoryOrder: createRepositoryOrder("alphabetical", "en", [], []),
+  });
+  expect(optionNames()[0]).toContain("aaa/api-tools");
+  fireEvent.change(screen.getByTestId(REPO_INPUT), { target: { value: "api" } });
+  expect(optionNames()[0]).toContain("acme/api");
 });

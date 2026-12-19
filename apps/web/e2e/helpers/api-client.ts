@@ -1542,6 +1542,7 @@ export class ApiClient {
 
   async getUserSettings(): Promise<{
     settings: {
+      repository_picker_sort?: "recent" | "frequent" | "alphabetical";
       sidebar_views_by_workspace: Record<string, SidebarWorkspaceStateApi>;
       sidebar_task_prefs?: UserSettingsResponse["settings"]["sidebar_task_prefs"];
       workspace_id?: string;
@@ -1571,6 +1572,7 @@ export class ApiClient {
   }
 
   async saveUserSettings(settings: {
+    repository_picker_sort?: "recent" | "frequent" | "alphabetical";
     escape_cancels_agent?: boolean;
     enable_preview_on_click?: boolean;
     confirm_task_archive?: boolean;

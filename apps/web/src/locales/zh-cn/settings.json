@@ -1,4 +1,10 @@
 {
+  "repositoryOrder": "仓库顺序",
+  "repositoryOrderDescription": "将仓库添加到任务时，对仓库列表和搜索结果进行排序。",
+  "repositoryOrderRecent": "最近使用",
+  "repositoryOrderFrequent": "最常使用",
+  "repositoryOrderAlphabetical": "按字母顺序",
+  "discoveryAliasesRepositoryOrder": "仓库排序, 最近使用, 最常使用, 字母顺序",
   "notificationFormatterLabel": "通知内容",
   "notificationFormatterDefault": "使用原始通知内容",
   "notificationFormatterUnavailable": "格式化程序不可用。通知将使用原始内容。",
