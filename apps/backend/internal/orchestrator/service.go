@@ -1575,10 +1575,6 @@ type Service struct {
 	// session a generation boundary that reset_agent_context can invalidate.
 	contextWindowGuards sync.Map
 
-	// suppressToast is keyed by the exact resume attempt and execution whose
-	// bootstrap failure should not produce a duplicate toast.
-	suppressToast sync.Map
-
 	// clarificationWatchdogs tracks active clarification primary-path resume watchdogs.
 	// key: "<session_id>::<pending_id>", value: *clarificationWatchdogEntry
 	clarificationWatchdogs sync.Map
@@ -1726,11 +1722,6 @@ type Service struct {
 	dynamicSuccessorCancel  context.CancelFunc
 	dynamicSuccessorStopped bool
 	dynamicSuccessorWorkers sync.WaitGroup
-}
-
-type sessionFailureToastSuppression struct {
-	attemptID        string
-	agentExecutionID string
 }
 
 func (s *Service) officeStallDependencies() (

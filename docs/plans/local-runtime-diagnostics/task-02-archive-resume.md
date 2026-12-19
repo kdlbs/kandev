@@ -50,6 +50,10 @@ Keep focus and the selected task unchanged. Check both states after reload. Only
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/orchestrator/task_launch_failure_test.go",
+    "apps/backend/internal/orchestrator/executor/launch_failure.go",
+    "apps/backend/internal/orchestrator/executor/executor_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_execute.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/archive_resume_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch_test.go",
@@ -84,7 +88,7 @@ Keep focus and the selected task unchanged. Check both states after reload. Only
       "setup": "Hold an automatic resume before registration, with a second active task open",
       "action": "Archive the first task, release the resume, replay it after reload and then cause a genuine launch failure on the second task",
       "expected": "Cleanup wins without a new execution or failure toast on either task. The genuine failure still appears once on its own task. Unarchive permits a fresh resume.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveResumeConflict|TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration|TestWorkspaceRestoreAdmissionRejectsInvalidOwners|TestFailureToastSuppressionMatchesRequestAndExecution|TestHandleAgentStartFailed|TestResumeTaskSession_CleanupAdmissionReturnsArchivedConflict|TestLaunchRestoreWorkspace_CleanupAdmissionReturnsArchivedConflict|TestEnsureWorkspaceExecutionForRestore_PreservesProjectionErrorAfterArchive|TestResumeCleanupAdmissionRollbackFailureRemainsVisible' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/orchestrator/handlers ./internal/orchestrator/executor)\npnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/archive-resume.spec.ts\npnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-archive-resume.spec.ts",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveResumeConflict|TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration|TestWorkspaceRestoreAdmissionRejectsInvalidOwners|TestRunAgentProcessAsync_ResumeDoesNotEscalateTaskState|TestRunAgentProcessAsync_FreshStartEscalatesTaskState|TestHandleAgentStartFailed|TestResumeTaskSession_CleanupAdmissionReturnsArchivedConflict|TestLaunchRestoreWorkspace_CleanupAdmissionReturnsArchivedConflict|TestEnsureWorkspaceExecutionForRestore_PreservesProjectionErrorAfterArchive|TestResumeCleanupAdmissionRollbackFailureRemainsVisible' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/orchestrator/handlers ./internal/orchestrator/executor)\npnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/archive-resume.spec.ts\npnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-archive-resume.spec.ts",
       "surfaces": [
         "desktop",
         "phone"
@@ -96,10 +100,12 @@ Keep focus and the selected task unchanged. Check both states after reload. Only
 
 ## Verification
 
+The asynchronous startup transition carries suppression for its own failure stamp. The resume request can return before the transition publishes. Fresh startup failures and unrelated stamps remain eligible for a toast.
+
 Hold an automatic resume before registration, with a second active task open. Archive the first task, release the resume, replay it after reload and then cause a genuine launch failure on the second task. Cleanup wins without a new execution or failure toast on either task. The genuine failure still appears once on its own task. Unarchive permits a fresh resume.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveResumeConflict|TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration|TestWorkspaceRestoreAdmissionRejectsInvalidOwners|TestFailureToastSuppressionMatchesRequestAndExecution|TestHandleAgentStartFailed|TestResumeTaskSession_CleanupAdmissionReturnsArchivedConflict|TestLaunchRestoreWorkspace_CleanupAdmissionReturnsArchivedConflict|TestEnsureWorkspaceExecutionForRestore_PreservesProjectionErrorAfterArchive|TestResumeCleanupAdmissionRollbackFailureRemainsVisible' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/orchestrator/handlers ./internal/orchestrator/executor)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveResumeConflict|TestLaunch_RollsBackWhenTaskCleanupBeginsDuringRegistration|TestWorkspaceRestoreAdmissionRejectsInvalidOwners|TestRunAgentProcessAsync_ResumeDoesNotEscalateTaskState|TestRunAgentProcessAsync_FreshStartEscalatesTaskState|TestHandleAgentStartFailed|TestResumeTaskSession_CleanupAdmissionReturnsArchivedConflict|TestLaunchRestoreWorkspace_CleanupAdmissionReturnsArchivedConflict|TestEnsureWorkspaceExecutionForRestore_PreservesProjectionErrorAfterArchive|TestResumeCleanupAdmissionRollbackFailureRemainsVisible' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/orchestrator/handlers ./internal/orchestrator/executor)
 pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/archive-resume.spec.ts
 pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-archive-resume.spec.ts
 ```
@@ -293,6 +299,53 @@ Independent. Run managed browser projects sequentially.
       },
       "phone": {
         "capture": ".local-proof/final/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task picker stayed on task B after the stale response; no conflict toast appeared. The paired captures show read-only replay and the genuine failure alert.",
+        "visual_verdict": "pass",
+        "visual": "The phone captures keep the task title and controls legible, with no horizontal overflow and one visible alert for the real failure."
+      }
+    }
+  },
+  {
+    "id": "archive-resume",
+    "attempt": 6,
+    "revision": "a276b623edfac14e6ed09f595a68430cb044b127",
+    "digest": "1315364f04a46add4a3a4dccb55d267913c466c5357bb98c70c3f7a758c0fd39",
+    "observed": "A resume bootstrap failure carries suppression for its own failure stamp from the asynchronous executor commit into state publication. The fresh-start and unrelated stamp controls pass. Desktop and phone still show the genuine launch failure and keep archive replay read-only.",
+    "evidence": [
+      ".local-proof/fixup/02.log",
+      ".local-proof/fixup/chromium.log",
+      ".local-proof/fixup/chromium/archive-resume--archived-resume-no-toast.png",
+      ".local-proof/fixup/chromium/archive-resume--archived-session-replay.png",
+      ".local-proof/fixup/chromium/archive-resume--genuine-launch-failure.png",
+      ".local-proof/fixup/mobile-chrome.log",
+      ".local-proof/fixup/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png",
+      ".local-proof/fixup/mobile-chrome/mobile-archive-resume--archived-session-replay.png",
+      ".local-proof/fixup/mobile-chrome/mobile-archive-resume--genuine-launch-failure.png"
+    ],
+    "sha256": {
+      ".local-proof/fixup/02.log": "8d6e60df6726d4dd0694c84336c86e9355a4a7cd5170df45d7a4f2ceb545ba43",
+      ".local-proof/fixup/chromium.log": "eed816a9a366aec69dec105c4b7df81e90b63113aace8404051afd6d64f18ea1",
+      ".local-proof/fixup/chromium/archive-resume--archived-resume-no-toast.png": "bbdb798cc00b337ab4ea418b114cfde48d89e0e263fd12c8448a8d46b1b7198e",
+      ".local-proof/fixup/chromium/archive-resume--archived-session-replay.png": "1334e5c95b95278ddfb98cd6662fda970bfe7e0f8ede8411e4940f2d03c9cc75",
+      ".local-proof/fixup/chromium/archive-resume--genuine-launch-failure.png": "f4ec06e218d289285ecc36be4c9f6ca29016961e957cb85a623c6cc884340340",
+      ".local-proof/fixup/mobile-chrome.log": "5253358f3257c490a7d98a86702ba6f1550bf52cb1bfafd1935a92cb590b46a4",
+      ".local-proof/fixup/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png": "d8e26877280926ecf549114f4a73c511d51a8fd7ee63108b6e9a9611b75cd865",
+      ".local-proof/fixup/mobile-chrome/mobile-archive-resume--archived-session-replay.png": "19971e7722fd724dc6de84f563b76b2463a08fe4490e251435fbb487a879f3b4",
+      ".local-proof/fixup/mobile-chrome/mobile-archive-resume--genuine-launch-failure.png": "6e9d41af0a0de64e8132586ea0a5af147f83269dd437731e48845111149a1117"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the CI and review fixes.",
+    "review": {
+      "desktop": {
+        "capture": ".local-proof/fixup/chromium/archive-resume--archived-resume-no-toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Task B stayed selected and focused after the stale response for archived task A; the conflict added no toast. The paired captures show the replay remains read-only and a genuine failure remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The desktop captures preserve the active task row, archived read-only state, and single failure alert without horizontal overflow."
+      },
+      "phone": {
+        "capture": ".local-proof/fixup/mobile-chrome/mobile-archive-resume--archived-resume-no-toast.png",
         "simplicity_verdict": "pass",
         "simplicity": "The task picker stayed on task B after the stale response; no conflict toast appeared. The paired captures show read-only replay and the genuine failure alert.",
         "visual_verdict": "pass",

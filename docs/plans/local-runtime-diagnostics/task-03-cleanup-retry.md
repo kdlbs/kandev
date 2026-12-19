@@ -40,6 +40,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/task/service/resource_cleanup_archive_runtime_test.go",
     "apps/backend/internal/task/service/resource_cleanup_jobs.go",
     "apps/backend/internal/task/service/resource_cleanup_unverified.go",
     "apps/backend/internal/task/service/resource_cleanup_inspection_test.go",
@@ -62,7 +63,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
       "setup": "Seed competing registration, changed commit and replaced task directory jobs past the normal retry schedule",
       "action": "Restart twice before the stored deadline, advance a fake clock to expiry, then repair ownership and replay a stale claim",
       "expected": "No early claim or unsafe deletion occurs. Each due conflict retains one scheduled retry and reports the comparison and safe inspection action. Current ownership permits recovery and stale claims cannot mutate it.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveInspectionFailureKeepsDirectory|TestArchiveTaskDirectoryRetriesAfterRestart|TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupTaskDirectoryIdentityConflictIsTyped|TestCleanupTaskDirectoryOwnerConflictIsTyped|TestCleanupTaskDirectoryIdentityAndNoFollow|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupWorktrees_RefusesUnrelatedReplacementAtRecordedPath' ./internal/worktree)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry|TestTaskResourceCleanupJobClaimAndRetry|TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean' ./internal/task/repository/sqlite)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveInspectionFailureKeepsDirectory|TestArchiveReclaimPreservesCheckoutAfterOwnerStopFails|TestArchiveTaskDirectoryRetriesAfterRestart|TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupTaskDirectoryIdentityConflictIsTyped|TestCleanupTaskDirectoryOwnerConflictIsTyped|TestCleanupTaskDirectoryIdentityAndNoFollow|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupWorktrees_RefusesUnrelatedReplacementAtRecordedPath' ./internal/worktree)\n(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry|TestTaskResourceCleanupJobClaimAndRetry|TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean' ./internal/task/repository/sqlite)",
       "surfaces": []
     }
   ]
@@ -71,10 +72,12 @@ Live instance mutations, global timeout increases and unrelated refactors.
 
 ## Verification
 
+For archive and reclaim retries, drive each job at its stored deadline and verify the stopped owner’s checkout is reclaimed only after the archive job captures its manifest.
+
 Seed competing registration, changed commit and replaced task directory jobs past the normal retry schedule. Restart twice before the stored deadline, advance a fake clock to expiry, then repair ownership and replay a stale claim. No early claim or unsafe deletion occurs. Each due conflict retains one scheduled retry and reports the comparison and safe inspection action. Current ownership permits recovery and stale claims cannot mutate it.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveInspectionFailureKeepsDirectory|TestArchiveTaskDirectoryRetriesAfterRestart|TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestArchiveInspectionFailureKeepsDirectory|TestArchiveReclaimPreservesCheckoutAfterOwnerStopFails|TestArchiveTaskDirectoryRetriesAfterRestart|TestCleanupConflictDeadline|TestCleanupConflictDiagnosticsIncludeTaskDirectoryIdentity|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupConflictRetainsCascadeRetryAcrossRestart|TestTaskLifecycleCleanup_MissingWorktree_ReplacementCheckoutStaysRetryable' ./internal/task/service)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestCleanupTaskDirectoryIdentityConflictIsTyped|TestCleanupTaskDirectoryOwnerConflictIsTyped|TestCleanupTaskDirectoryIdentityAndNoFollow|TestCleanupConflictsExposeEveryAffectedResource|TestCleanupWorktrees_RefusesUnrelatedReplacementAtRecordedPath' ./internal/worktree)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestMarkTaskResourceCleanupJobRunningAtRequiresDueRetry|TestTaskResourceCleanupJobClaimAndRetry|TestListDueTaskResourceCleanupJobsIncludesOnlyDueWaitingForClean' ./internal/task/repository/sqlite)
 ```
@@ -201,6 +204,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "Rechecked after integrating main and addressing PR review findings."
+  },
+  {
+    "id": "cleanup-retry",
+    "attempt": 6,
+    "revision": "a276b623edfac14e6ed09f595a68430cb044b127",
+    "digest": "ee1a0d9e8187ba7b515ebc12be13d3835472dae2455bcb524e8cd996436eb220",
+    "observed": "The failing archive and reclaim integration test passed at the recorded retry deadlines. The archive job remained unclaimed before the deadline and captured a manifest once due. Reclaim then removed the stopped owner\u2019s checkout. The broader cleanup checks also passed.",
+    "evidence": [
+      ".local-proof/fixup/03.log"
+    ],
+    "sha256": {
+      ".local-proof/fixup/03.log": "9aeca89963f3bce04e71675943b268696d2fe2f77207747af4649435d6d4bba3"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the CI and review fixes."
   }
 ]
 ```

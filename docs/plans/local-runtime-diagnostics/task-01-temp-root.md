@@ -40,6 +40,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/system/storage/tempartifacts/registry_test.go",
     "apps/backend/internal/system/storage/tempartifacts/registry.go",
     "apps/backend/internal/system/storage/path_safety.go",
     "apps/backend/internal/backendapp/storage_maintenance.go",
@@ -58,7 +59,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
       "setup": "Use a real directory, the macOS /tmp alias, a redirected child and a swapped marker",
       "action": "Start and stop the utility manager twice",
       "expected": "The supported alias and real root permit registration and removal of owned files only. Redirected children and changed markers fail closed.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot|TestCreateBundleDirWithRegistry' ./internal/improvekandev ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot|TestCreateBundleDirWithRegistry|TestRegistryReconcilesLegacyTempRootAlias' ./internal/improvekandev ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)",
       "surfaces": []
     }
   ]
@@ -67,10 +68,12 @@ Live instance mutations, global timeout increases and unrelated refactors.
 
 ## Verification
 
+Reconcile abandons historical rows after their owner exits. Cleanup still rejects an old path stored under the alias, leaving the artifact in place.
+
 Use a real directory, the macOS /tmp alias, a redirected child and a swapped marker. Start and stop the utility manager twice. The supported alias and real root permit registration and removal of owned files only. Redirected children and changed markers fail closed.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot|TestCreateBundleDirWithRegistry' ./internal/improvekandev ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHostUtilityTempRoot|TestCreateBundleDirWithRegistry|TestRegistryReconcilesLegacyTempRootAlias' ./internal/improvekandev ./internal/system/storage/tempartifacts ./internal/system/storage ./internal/agent/hostutility)
 ```
 
 Save the failing baseline and passing assertions. Verify at the service boundary. No rendered surface changes. Confirm the named tests execute. Record any new inputs before collecting final evidence.
@@ -194,6 +197,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "Rechecked after integrating main and addressing PR review findings."
+  },
+  {
+    "id": "temp-root",
+    "attempt": 7,
+    "revision": "a276b623edfac14e6ed09f595a68430cb044b127",
+    "digest": "0877463cb888bcd155313fd91771a31bb542a579d09f54a92ba33a485d4704d9",
+    "observed": "All declared tests passed. A legacy row stored through an aliased parent still reconciles to abandoned. Cleanup preserves the artifact when the recorded path is outside the physical root.",
+    "evidence": [
+      ".local-proof/fixup/01.log"
+    ],
+    "sha256": {
+      ".local-proof/fixup/01.log": "433f3115a6702a4ef55b76113dc6308adb7524da7d87cf9d7935fa1005ce6908"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the CI and review fixes."
   }
 ]
 ```

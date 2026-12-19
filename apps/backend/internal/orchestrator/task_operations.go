@@ -4034,7 +4034,6 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	options = admission.options
 	attempt := admission.attempt
 	defer attempt.finish(s.resumeAttemptStore())
-	defer s.clearSessionFailureToastSuppression(sessionID, attempt.identity())
 	initialPromptHeld := false
 	if options.HoldForInitialPrompt {
 		if !s.resumeAttemptStore().holdForInitialPrompt(attempt) {
