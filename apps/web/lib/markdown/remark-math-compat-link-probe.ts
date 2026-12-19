@@ -359,36 +359,45 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
-function hasGreekLetter(value: string): boolean {
-  return /[\u0370-\u03ff\u1f00-\u1fff]/u.test(value);
+const filenameShapePattern = /^\p{L}[\p{L}\p{N}]*(?:[-_.][\p{L}\p{N}]+)*$/u;
+const cjkLetterPattern = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const filenameVowelPattern = /[aeiouyàáâãäåèéêëìíîïòóôõöùúûüýÿαεηιουωάέήίόύώϊϋΐΰаеёиоуыэюя]/iu;
+
+function hasSequentialAlphabetRun(value: string): boolean {
+  const codePoints = [...value].map((letter) => letter.codePointAt(0) ?? 0);
+  if (codePoints.length < 2) return false;
+  const step = codePoints[1] - codePoints[0];
+  if (step !== 1 && step !== -1) return false;
+  return codePoints.every(
+    (codePoint, index) => index === 0 || codePoint - codePoints[index - 1] === step,
+  );
 }
 
 function hasReportFilenameShape(endpoint: string): boolean {
   const other = stripTeXGroups(endpoint.trim());
-  if (!/\p{L}/u.test(other) || /^\p{L}$/u.test(other)) return false;
-  return /^\p{L}[\p{L}\p{N}]*(?:[-_.][\p{L}\p{N}]+)*$/u.test(other);
+  if (!filenameShapePattern.test(other)) return false;
+  if (cjkLetterPattern.test(other)) return true;
+  const letters = other.match(/\p{L}/gu) ?? [];
+  if (letters.length < 2) return false;
+  const joined = letters.join("");
+  if (hasSequentialAlphabetRun(joined)) return false;
+  let hasVowel = false;
+  let hasConsonant = false;
+  for (const letter of letters) {
+    if (filenameVowelPattern.test(letter)) hasVowel = true;
+    else hasConsonant = true;
+  }
+  return hasVowel && hasConsonant;
 }
 
 function hasReportPathSegment(slashEndpoint: string, otherEndpoint: string): boolean {
-  if (
-    hasTeXCommand(slashEndpoint) ||
-    hasTeXCommand(otherEndpoint) ||
-    hasGreekLetter(slashEndpoint) ||
-    hasGreekLetter(otherEndpoint)
-  ) {
-    return false;
-  }
+  if (hasTeXCommand(slashEndpoint) || hasTeXCommand(otherEndpoint)) return false;
   const segments = stripTeXGroups(slashEndpoint).split("/");
-  const directory = segments.find((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment));
-  const numericId = segments.find((segment) => /^\d+$/u.test(segment));
-  if (!directory || !numericId || !hasReportFilenameShape(otherEndpoint)) return false;
-  const other = stripTeXGroups(otherEndpoint.trim());
-  return (
-    /\d/u.test(directory) ||
-    numericId.length >= 2 ||
-    /[-_]/u.test(other) ||
-    /[^\x00-\x7f]/u.test(other)
+  const hasDirectory = segments.some((segment) =>
+    /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment),
   );
+  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
+  return hasDirectory && hasNumericId && hasReportFilenameShape(otherEndpoint);
 }
 
 function hasClearPathShape(left: string, right: string): boolean {

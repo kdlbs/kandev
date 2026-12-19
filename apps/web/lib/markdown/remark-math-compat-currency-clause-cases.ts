@@ -8,6 +8,7 @@ const report2Destination = "qa/12,report2]$";
 const qa1ReportDestination = "qa1/12,report]$";
 const abCdFormula = "$2 [f](0,ab/cd]$";
 const planReportDestination = "qa1/12,plan]$";
+const qa1ShortReportDestination = "qa1/7,report]$";
 const planReportLink = `[pricing](${planReportDestination})`;
 
 export const currencyClauseCases: CurrencyBoundaryCase[] = [
@@ -402,7 +403,7 @@ export const currencyClauseCases: CurrencyBoundaryCase[] = [
     strong: [],
     code: [],
     links: ["[pricing](qa1/7,report]$)"],
-    linkUrls: ["qa1/7,report]$"],
+    linkUrls: [qa1ShortReportDestination],
   },
   {
     name: "a one-digit report ID with later formula",
@@ -411,7 +412,7 @@ export const currencyClauseCases: CurrencyBoundaryCase[] = [
     strong: [],
     code: [],
     links: ["[pricing](qa1/7,report]$)"],
-    linkUrls: ["qa1/7,report]$"],
+    linkUrls: [qa1ShortReportDestination],
   },
   {
     name: "a one-digit report ID with hyphenated filename and later formula",
@@ -429,7 +430,7 @@ export const currencyClauseCases: CurrencyBoundaryCase[] = [
     strong: [],
     code: [],
     links: ['[pricing](qa1/7,report]$ "Rate sheet")'],
-    linkUrls: ["qa1/7,report]$"],
+    linkUrls: [qa1ShortReportDestination],
   },
   {
     name: "a TeX command in the left formula endpoint",

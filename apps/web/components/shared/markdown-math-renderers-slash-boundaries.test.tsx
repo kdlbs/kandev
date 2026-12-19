@@ -8,6 +8,8 @@ const srcUiLinkSelector = 'a[href="25,src/ui%5D$"]';
 const abCdAnnotation = "2 [f](0,ab/cd]";
 const qa1ReportHref = "qa1/12,report%5D$";
 const planReportHref = "qa1/12,plan%5D$";
+const qa1ShortReportHref = "qa1/7,report%5D$";
+const greekReportHref = "qa1/12,%CF%80%CE%BB%CE%AC%CE%BD%CE%BF%5D$";
 
 afterEach(cleanup);
 describe("currency symbolic quotient and short report ID boundaries", () => {
@@ -328,13 +330,13 @@ describe("currency multi-digit denominators and one-digit report IDs", () => {
       expect(paragraphs[index].querySelector("a")).toBeNull();
     }
     for (const [index, href] of [
-      [5, "qa1/7,report%5D$"],
-      [8, "qa1/7,report%5D$"],
+      [5, qa1ShortReportHref],
+      [8, qa1ShortReportHref],
     ] as const) {
       expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
     }
-    expect(paragraphs[6].querySelector("a")?.getAttribute("href")).toBe("qa1/7,report%5D$");
+    expect(paragraphs[6].querySelector("a")?.getAttribute("href")).toBe(qa1ShortReportHref);
     expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
     expect(paragraphs[7].querySelector("a")?.getAttribute("href")).toBe("qa/7,report-2%5D$");
     expect(paragraphs[7].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
@@ -399,6 +401,67 @@ describe("currency command endpoints and short report filenames", () => {
       [12, "qa1/7,plan%5D$", "x^2"],
       [13, "qa1/12,plans%5D$", "x^2"],
       [16, "qa1/12,%E8%B3%87%E6%96%99%5D$", "x^2"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+    }
+  });
+});
+
+describe("currency product denominators and localized report names", () => {
+  it("keeps multi-digit denominator products as math and localized or plain-ID reports as anchors", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](xy,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/12,xy]$).",
+          "Cost: ($100 and $200, and $2 [f](xy2,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](abcde,ab/12]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/12,αβ]$).",
+          "Cost: ($100 and $200, and $2 [f](αβ,ab/12]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa/7,report]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/7,report]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,πλάνο]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,πλάνο]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](λογ/12,report]$) for details. Later $x^2$.",
+          'Compare ($100 and $200, or $300 [pricing](qa1/12,πλάνο]$ "Price sheet") for details.',
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,πλάνο]$) for details).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,資料]$) for details. Later $x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(15);
+    for (const [index, annotation] of [
+      [0, "2 [f](xy,ab/12]"],
+      [1, "2 [f](ab/12,xy]"],
+      [2, "2 [f](xy2,ab/12]"],
+      [3, "2 [f](abcde,ab/12]"],
+      [4, "2 [f](ab/12,αβ]"],
+      [5, "2 [f](αβ,ab/12]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, href] of [
+      [6, "qa/7,report%5D$"],
+      [9, greekReportHref],
+      [12, greekReportHref],
+      [13, greekReportHref],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, href, annotation] of [
+      [7, "qa/7,report%5D$", "x^2"],
+      [8, qa1ShortReportHref, "x^2"],
+      [10, greekReportHref, "x^2"],
+      [11, "%CE%BB%CE%BF%CE%B3/12,report%5D$", "x^2"],
+      [14, "qa1/12,%E8%B3%87%E6%96%99%5D$", "x^2"],
     ] as const) {
       expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);

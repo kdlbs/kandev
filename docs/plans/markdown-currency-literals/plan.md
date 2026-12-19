@@ -1036,3 +1036,35 @@ browser emulation (2) pass with fresh captures inspected. No acceptance
 criterion is replaced. Review approval for identity
 `955538f14a1327d14b4a47dda4adf721f60c00e06a2ebd9e6ded9ee089cf6e18` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-sixth PR delivery review correction
+
+The independent review of PR #6010 head
+`4d8a1967f12c2837f5b36c0ccc8a6c0d47b86933` found that products beside
+two-digit denominators (`xy,ab/12]`, `ab/12,xy]`, `xy2,ab/12]`,
+`abcde,ab/12]`) became links, while Greek report names (`qa1/12,πλάνο]`,
+`λογ/12,report]`) and a plain one-digit report ID (`qa/7,report]`) were
+consumed as math by directory-digit, ID-width, and Greek-script gates.
+
+Report path classification now uses one word-like filename predicate on the
+opposite endpoint: letter-led letters and numbers with optional `-`, `_`, or `.`
+separators, localized CJK letters, or non-sequential vowel-and-consonant word
+letters, rejecting numerals, TeX commands, single-letter variables, and
+sequential alphabet runs. The slash endpoint requires a letter-start
+alphanumeric directory segment with at least two letters plus a numeric ID
+segment of any width; directory digits, ID width, and Greek spelling no longer
+gate report ownership. The growing clause fixture is split into a separate
+report-case fixture to stay within file bounds. The incremental prose-depth
+cache and zero-round linear TeX-group scan are unchanged.
+
+Parser and ReactMarkdown regressions cover both product positions with
+two-digit denominators, Greek products, plain and versioned one-digit report
+links, Greek filename and directory links, titled/closed controls, and the
+Japanese filename control. Attempt 47 passes 450 focused tests across 7 test
+files; all 303 historical reviewer renderer probe inputs and 16 latest
+independent reviewer probes pass locally; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`41f4875bb1e554bf8d87ac61c6e18f4f135a15683d8d2523441b3e05f66de33d` is stale;
+the corrected candidate requires renewed approval.
