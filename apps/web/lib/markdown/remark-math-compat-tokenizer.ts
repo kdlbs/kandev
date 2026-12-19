@@ -536,40 +536,6 @@ function guardRetryState(
   };
 }
 
-const proseSuffixLimit = 256;
-
-function precedingParsedProse(context: MathTokenizerContext, beforeOffset: number): string {
-  const chunks: Array<{ start: number; text: string }> = [];
-  let length = 0;
-  for (let index = context.events.length - 1; index >= 0 && length < proseSuffixLimit; index--) {
-    const [kind, token] = context.events[index];
-    if (kind !== "enter" || token.type !== "data" || token.end.offset > beforeOffset) continue;
-    const text = context.sliceSerialize(token);
-    chunks.push({ start: token.start.offset, text });
-    length += text.length;
-    if (length > 16 && /[.!?](?:\s|$)|\n/u.test(text)) break;
-  }
-  chunks.sort((first, second) => first.start - second.start);
-  const suffix = chunks.map((chunk) => chunk.text).join("");
-  let sentenceStart = 0;
-  for (const match of suffix.matchAll(/[.!?](?:\s+|$)|\n+/gu)) {
-    sentenceStart = (match.index ?? 0) + match[0].length;
-  }
-  return suffix.slice(sentenceStart);
-}
-
-function hasExplicitMathClauseOpener(
-  context: MathTokenizerContext,
-  openingOffset: number,
-): boolean {
-  const before = precedingParsedProse(context, openingOffset);
-  const connector = /(?:,\s*(?:and|or)\b|\bthen\b)\s*$/iu.test(before);
-  if (!connector) return false;
-  const firstDollar = before.indexOf("$");
-  if (firstDollar <= 0) return false;
-  return /:\s*\(?[^$]*$/u.test(before.slice(0, firstDollar));
-}
-
 export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
   const original = construct.tokenize;
   const mathTextConstruct: MarkdownTextConstruct = { ...construct, tokenize: original };
@@ -584,11 +550,14 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       return mathTextConstruct.tokenize.call(this, effects, guardedOk, nok);
     },
   };
-  const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Set<number>>();
+  const rejectedClosers = new WeakMap<MathTokenizerContext["events"], Map<number, boolean>>();
 
   construct.tokenize = function (effects, ok, nok) {
     const openingOffset = this.now().offset;
-    const followsRejectedCloser = rejectedClosers.get(this.events)?.has(openingOffset) ?? false;
+    const proseParenthesisDepth = unmatchedProseParenthesisDepth(this, openingOffset);
+    const rejectionKind = rejectedClosers.get(this.events)?.get(openingOffset);
+    const followsRejectedCloser = rejectionKind !== undefined;
+    const nestedRejectedCloser = rejectionKind === true;
 
     const guardedOk: TokenizerState = (code) => {
       const token = lastMathTextToken(this.events);
@@ -601,12 +570,13 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
             !followsRejectedCloser ||
             (isCurrencyDelimiterPair(raw, code) && hasCurrencySeparator(raw));
           if (rejected && rememberRejectedCloser) {
+            const closeOffset = token.end.offset - 1;
             let offsets = rejectedClosers.get(this.events);
             if (!offsets) {
-              offsets = new Set<number>();
+              offsets = new Map<number, boolean>();
               rejectedClosers.set(this.events, offsets);
             }
-            offsets.add(token.end.offset - 1);
+            offsets.set(closeOffset, offsets.get(closeOffset) === true || followsRejectedCloser);
           }
           return nok(code);
         }
@@ -621,7 +591,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       effects: effects as MathTokenizerEffects,
       nok,
       openingOffset,
-      explicitMathOpener: hasExplicitMathClauseOpener(this, openingOffset),
+      explicitMathOpener: nestedRejectedCloser && proseParenthesisDepth > 0,
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,
@@ -636,7 +606,7 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
         hasFractionDigit: false,
         trailingWhitespace: false,
       },
-      proseParenthesisDepth: unmatchedProseParenthesisDepth(this, openingOffset),
+      proseParenthesisDepth,
       mathTextConstruct: mathTextLookaheadConstruct,
     });
   };

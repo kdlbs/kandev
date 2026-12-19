@@ -293,7 +293,7 @@ function hasSlashWordSegment(endpoint: string): boolean {
   if (hasTeXCommand(endpoint)) return false;
   const withoutGroups = stripTeXGroups(endpoint);
   if (!withoutGroups.includes("/")) return false;
-  return withoutGroups.split("/").some((segment) => /[A-Za-z]|[^\x00-\x7f]/u.test(segment));
+  return withoutGroups.split("/").some((segment) => /\p{L}{2,}/u.test(segment));
 }
 
 function hasPathWordText(value: string): boolean {
@@ -384,7 +384,9 @@ function isTeXFactorDestination(
   const right = body.slice(separator + 1);
   if (hasClearPathShape(left, right)) return false;
   if (!isTeXFactorEndpoint(left) || !isTeXFactorEndpoint(right)) return false;
-  if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) return explicitMathOpener;
+  if (hasSlashWordSegment(left) || hasSlashWordSegment(right)) {
+    return explicitMathOpener || /^[01]$/u.test(left.trim()) || /^[01]$/u.test(right.trim());
+  }
   return true;
 }
 

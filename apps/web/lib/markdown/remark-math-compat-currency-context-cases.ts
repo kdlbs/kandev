@@ -6,6 +6,7 @@ const srcUiDestination = "25,src/ui]$";
 const srcUiLink = `[pricing](${srcUiDestination})`;
 const shortReportDestination = "qa/12,report]$";
 const shortReportLink = `[pricing](${shortReportDestination})`;
+const abCdFormula = "$2 [f](0,ab/cd]$";
 
 export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
@@ -415,7 +416,7 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
     name: "a symbolic formula after a comma-and-or clause connector",
     source: "Cost: ($100 and $200, or $2 [f](0,ab/cd]$).",
-    formulas: ["$2 [f](0,ab/cd]$"],
+    formulas: [abCdFormula],
     strong: [],
     code: [],
     links: [],
@@ -423,7 +424,7 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
     name: "a symbolic formula after a comma-and-then clause connector",
     source: "Cost: ($100 and $200, then $2 [f](0,ab/cd]$).",
-    formulas: ["$2 [f](0,ab/cd]$"],
+    formulas: [abCdFormula],
     strong: [],
     code: [],
     links: [],
@@ -431,7 +432,7 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
     name: "a symbolic formula after a comma-and-and clause connector",
     source: "Cost: ($100 and $200, and $2 [f](0,ab/cd]$).",
-    formulas: ["$2 [f](0,ab/cd]$"],
+    formulas: [abCdFormula],
     strong: [],
     code: [],
     links: [],
@@ -479,5 +480,48 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [`[pricing](${srcUiDestination} "Rate sheet")`],
     linkUrls: [srcUiDestination],
+  },
+  {
+    name: "a symbolic formula inside prose without a label",
+    source: "Estimate ($100 and $200, and $2 [f](0,ab/cd]$).",
+    formulas: [abCdFormula],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a symbolic formula inside prose with a label control",
+    source: "Estimate: ($100 and $200, and $2 [f](0,ab/cd]$).",
+    formulas: [abCdFormula],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a report link after a labeled third serial price with or",
+    source: `Prices: $100 and $200, or $300 ${shortReportLink}.`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [shortReportLink],
+    linkUrls: [shortReportDestination],
+  },
+  {
+    name: "a report link after a labeled comma-separated serial price list",
+    source: `Prices: $100, $200, or $300 ${shortReportLink}. Later $x^2$.`,
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [shortReportLink],
+    linkUrls: [shortReportDestination],
+  },
+  {
+    name: "a titled report link after a labeled serial price control",
+    source: `Prices: $100 and $200, or $300 [pricing](${shortReportDestination} "Rate sheet").`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [`[pricing](${shortReportDestination} "Rate sheet")`],
+    linkUrls: [shortReportDestination],
   },
 ];

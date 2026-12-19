@@ -149,21 +149,39 @@ function advanceParenthesisCharacter(character: string | undefined, depth: numbe
   return depth;
 }
 
+type ProseDepthState = {
+  index: number;
+  depth: number;
+  seen: Set<string>;
+};
+
+const proseDepthCache = new WeakMap<Array<[string, SourceToken, unknown]>, ProseDepthState>();
+
 export function unmatchedProseParenthesisDepth<Token extends SourceToken>(
   context: ProseContext<Token>,
   beforeOffset: number,
 ): number {
-  const seen = new Set<string>();
-  let depth = 0;
-
-  for (const [kind, token] of context.events) {
-    if (!isPriorProseToken(kind, token, beforeOffset)) continue;
-
-    const range = `${token.start.offset}:${token.end.offset}`;
-    if (seen.has(range)) continue;
-    seen.add(range);
-    depth = advanceParenthesisDepth(context.sliceSerialize(token), depth, token.type);
+  let state = proseDepthCache.get(context.events);
+  if (!state || state.index > context.events.length) {
+    state = { index: 0, depth: 0, seen: new Set<string>() };
+    proseDepthCache.set(context.events, state);
   }
 
-  return depth;
+  while (state.index < context.events.length) {
+    const [kind, token] = context.events[state.index];
+    if (!isPriorProseToken(kind, token, beforeOffset)) {
+      if (token.end.offset > beforeOffset && token.type === "data") break;
+      state.index++;
+      continue;
+    }
+
+    const range = `${token.start.offset}:${token.end.offset}`;
+    if (!state.seen.has(range)) {
+      state.seen.add(range);
+      state.depth = advanceParenthesisDepth(context.sliceSerialize(token), state.depth, token.type);
+    }
+    state.index++;
+  }
+
+  return state.depth;
 }

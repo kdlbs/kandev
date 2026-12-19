@@ -130,3 +130,36 @@ describe("currency clause connector and serial list boundaries", () => {
     expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });
+
+describe("currency unlabeled formula and labeled price list boundaries", () => {
+  it("keeps unlabeled estimate formulas as math and labeled serial third-price links as anchors", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Estimate ($100 and $200, and $2 [f](0,ab/cd]$).",
+          "Estimate: ($100 and $200, and $2 [f](0,ab/cd]$).",
+          "Prices: $100 and $200, or $300 [pricing](qa/12,report]$).",
+          "Prices: $100, $200, or $300 [pricing](qa/12,report]$). Later $x^2$.",
+          'Prices: $100 and $200, or $300 [pricing](qa/12,report]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(5);
+    for (const index of [0, 1]) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(
+        abCdAnnotation,
+      );
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const index of [2, 4]) {
+      expect(paragraphs[index].querySelector(shortReportLinkSelector)?.textContent).toBe("pricing");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[3].querySelector(shortReportLinkSelector)?.textContent).toBe("pricing");
+    expect(paragraphs[3].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});

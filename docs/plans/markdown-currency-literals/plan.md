@@ -853,3 +853,36 @@ with fresh captures inspected. No acceptance criterion is replaced. Review
 approval for identity
 `21d0956df9d6518b08a9e157e08397de3de43ae42605f5ceefbe2e97155d7952` is stale;
 the corrected candidate requires renewed approval.
+
+## Twentieth PR delivery review correction
+
+The independent review of PR #6010 head
+`d8a156f6f7f0b4bac9d209bfdf820acba3267e39` found two label and parenthesis
+regressions: an unlabeled parenthesized estimate formula became a link, while
+labeled serial price lists became math. The review also found that the
+256-character suffix lookup could still visit thousands of skipped code/math
+events before collecting ten source characters.
+
+The prose suffix scanner and label-colon predicate are removed. Opener
+provenance now marks an explicit math candidate only when a nested rejected
+closer is inside an unmatched prose parenthesis group; labeled or unlabeled
+serial price lists outside that context remain price delimiters. Unmatched
+prose-parenthesis depth is cached per event array and scans only newly appended
+events, so each candidate visit processes bounded new context. Slash-word path
+classification requires a segment of at least two letters, preserving `x/2`
+fractions, while a `0` or `1` interval endpoint keeps symbolic quotients such
+as `0,ab/cd]` as math. Instrumentation with 16, 64, 256, and 512 adjacent
+code/math pairs before a price pair records at most 18 event visits and 9
+serialized units per call, with math output preserved.
+
+Parser and ReactMarkdown regressions cover the unlabeled estimate formula,
+labeled controls, labeled serial third-price links with and without later
+formula, titled control, and all prior progressive connector and boundary
+cases. Attempt 41 passes 376 focused tests across 7 test files; all 288
+historical and new reviewer renderer probe inputs pass locally; linear
+TeX-group stripping remains zero-round; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. No acceptance
+criterion is replaced. Review approval for identity
+`e9b408360abc4e6312fddb86964c40cd39558a8b62381a3dce461edb3bb1e3ae` is stale;
+the corrected candidate requires renewed approval.
