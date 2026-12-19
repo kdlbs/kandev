@@ -297,17 +297,17 @@ function hasPathWordText(value: string): boolean {
   );
 }
 
-function hasLongPathWordText(value: string): boolean {
+function hasPathSlashSegment(value: string): boolean {
   if (hasTeXCommand(value)) return false;
   const withoutGroups = stripTeXGroups(value);
-  return (
-    /[A-Za-z]{4,}/u.test(withoutGroups) || (withoutGroups.match(/[^\x00-\x7f]/gu)?.length ?? 0) >= 2
-  );
-}
-
-function hasWordDigitPathSegment(endpoint: string): boolean {
-  if (hasTeXCommand(endpoint)) return false;
-  return /\p{L}{2,}[^/{}\\()]*\/\d/u.test(stripTeXGroups(endpoint));
+  if (
+    /(?:[A-Za-z]{3,}\/[A-Za-z]{2,}|[A-Za-z]{2,}\/[A-Za-z]{3,})/u.test(withoutGroups) ||
+    /\p{L}{2,}\/\d{4,}/u.test(withoutGroups)
+  ) {
+    return true;
+  }
+  const nonAsciiCount = withoutGroups.match(/[^\x00-\x7f]/gu)?.length ?? 0;
+  return nonAsciiCount >= 2 && /\p{L}{2,}\/\p{L}{2,}/u.test(withoutGroups);
 }
 
 function hasDottedWordSegment(endpoint: string): boolean {
@@ -369,9 +369,8 @@ function hasClearPathShape(left: string, right: string): boolean {
   return (
     hasDottedWordSegment(left) ||
     hasDottedWordSegment(right) ||
-    hasWordDigitPathSegment(left) ||
-    hasLongPathWordText(left) ||
-    hasLongPathWordText(right) ||
+    hasPathSlashSegment(left) ||
+    hasPathSlashSegment(right) ||
     (isYearLikeEndpoint(left) && (right.includes("/") || hasPathWordText(right)))
   );
 }

@@ -4,6 +4,7 @@ import { MemoizedMarkdown } from "./memoized-markdown";
 
 const texAnnotationSelector = 'annotation[encoding="application/x-tex"]';
 const bracketDollarLinkHref = "/reports/%5Blatest%5D$";
+const srcUiLinkSelector = 'a[href="25,src/ui%5D$"]';
 
 afterEach(cleanup);
 
@@ -531,9 +532,9 @@ describe("currency subscript and short-segment boundaries", () => {
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
       expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
     }
-    expect(paragraphs[3].querySelector('a[href="25,src/ui%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[3].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
     expect(paragraphs[3].querySelectorAll(".katex")).toHaveLength(0);
-    expect(paragraphs[4].querySelector('a[href="25,src/ui%5D$"]')?.textContent).toBe("pricing");
+    expect(paragraphs[4].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
   });
 });
 
@@ -567,5 +568,43 @@ describe("currency surrounding-prose boundaries", () => {
       "pricing",
     );
     expect(paragraphs[4].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});
+
+describe("currency product and short-directory boundaries", () => {
+  it("keeps four-letter products and left fractions as math while preserving short-directory links", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](0,abcd]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,1]$).",
+          "Cost: ($100 and $200, and $2 [f](0,abc]$).",
+          "Compare $100 and $200 [pricing](25,src/ui]$).",
+          "Compare ($100 and $200 [pricing](25,src/ui]$) for details.",
+          "Compare $100 and $200 [pricing](25,src/ui]$). Later $x^2$.",
+          "Compare ($100 and $200 [pricing](25,src/ui]$) for details).",
+          'Compare $100 and $200 [pricing](25,src/ui]$ "Rate sheet").',
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(8);
+    for (const [index, annotation] of [
+      [0, "2 [f](0,abcd]"],
+      [1, "2 [f](ab/2,1]"],
+      [2, "2 [f](0,abc]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const index of [3, 4, 6, 7]) {
+      expect(paragraphs[index].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    expect(paragraphs[5].querySelector(srcUiLinkSelector)?.textContent).toBe("pricing");
+    expect(paragraphs[5].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
   });
 });

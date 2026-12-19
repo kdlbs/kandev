@@ -729,3 +729,34 @@ desktop Chromium (3), and Pixel 5 browser emulation (2) pass with fresh
 captures inspected. No acceptance criterion is replaced. Review approval for
 identity `96c22398ba3abb42856bc0c3551ddf42c04a9746c523a8ef08d0b6e52947ae39` is stale;
 the corrected candidate requires renewed approval.
+
+## Sixteenth PR delivery review correction
+
+The renewed review of earlier PR #6010 head
+`8e5daa6650f5be41d902fd4e90a149a76841864e` found two path-classification
+regressions introduced by whole-endpoint word-length and left word-to-digit
+heuristics. A four-letter TeX product in the right endpoint (`0,abcd]`) and a
+two-letter fraction in the left endpoint (`ab/2,1]`) became relative links,
+while the real `25,src/ui]$` link became math when it was outside prose
+parentheses or inside an unfinished prose group. Whole-endpoint word-length
+checks are removed, and path detection now requires slash-separated path
+segments: at least one three-plus-letter ASCII side with both sides at least
+two letters, at least two non-ASCII letters with two-letter sides, or a
+word-and-number slash segment whose number has four or more digits. Dotted
+word segments, leading path syntax, and year-like left endpoints still retain
+Markdown links. Products of any length and numeric fractions with shorter
+denominators stay math on either interval side.
+
+The published correction includes the single depth-tracking TeX-group scan and
+linear removal pass from attempt 36 rather than repeated nested-brace
+replacement, with zero replacement rounds in instrumented depth probes. The
+fresh package gate, focused suite, and fresh browser captures are recorded for
+this handoff. Parser, ReactMarkdown, and task-mention regressions cover both
+new formulas, short-directory links outside and inside unfinished or completed
+prose groups, titles, and prior controls. Attempt 37 passes 344 focused tests;
+all 256 historical and new reviewer renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with fresh
+captures inspected. No acceptance criterion is replaced. Review approval for
+identity `18b19c21a3d42083e130c4c7bf8bd4eea67eba185044a01a9cb8c148655916fe` is stale;
+the corrected candidate requires renewed approval.

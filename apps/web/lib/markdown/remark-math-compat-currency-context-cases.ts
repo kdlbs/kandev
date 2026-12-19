@@ -2,6 +2,8 @@ import type { CurrencyBoundaryCase } from "./remark-math-compat-currency-boundar
 
 const qaArchiveDestination = "qa/2025,archive]$";
 const qaArchiveLink = `[pricing](${qaArchiveDestination})`;
+const srcUiDestination = "25,src/ui]$";
+const srcUiLink = `[pricing](${srcUiDestination})`;
 
 export const currencyContextCases: CurrencyBoundaryCase[] = [
   {
@@ -217,5 +219,66 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     code: [],
     links: [qaArchiveLink],
     linkUrls: [qaArchiveDestination],
+  },
+  {
+    name: "a TeX product with four variables in the right interval endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](0,abcd]$).",
+    formulas: ["$2 [f](0,abcd]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a two-letter fraction in the left interval endpoint",
+    source: "Cost: ($100 and $200, and $2 [f](ab/2,1]$).",
+    formulas: ["$2 [f](ab/2,1]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
+    name: "a two-letter directory link outside prose parentheses",
+    source: `Compare $100 and $200 ${srcUiLink}.`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [srcUiLink],
+    linkUrls: [srcUiDestination],
+  },
+  {
+    name: "a two-letter directory link in an unfinished prose group",
+    source: `Compare ($100 and $200 ${srcUiLink} for details.`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [srcUiLink],
+    linkUrls: [srcUiDestination],
+  },
+  {
+    name: "a two-letter directory link followed by a formula outside prose parentheses",
+    source: `Compare $100 and $200 ${srcUiLink}. Later $x^2$.`,
+    formulas: ["$x^2$"],
+    strong: [],
+    code: [],
+    links: [srcUiLink],
+    linkUrls: [srcUiDestination],
+  },
+  {
+    name: "a two-letter directory link inside a completed prose group",
+    source: `Compare ($100 and $200 ${srcUiLink} for details).`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [srcUiLink],
+    linkUrls: [srcUiDestination],
+  },
+  {
+    name: "a titled two-letter directory link outside prose parentheses",
+    source: `Compare $100 and $200 [pricing](${srcUiDestination} "Rate sheet").`,
+    formulas: [],
+    strong: [],
+    code: [],
+    links: [`[pricing](${srcUiDestination} "Rate sheet")`],
+    linkUrls: [srcUiDestination],
   },
 ];
