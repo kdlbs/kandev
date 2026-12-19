@@ -13,6 +13,13 @@ same CSS pixel coordinates. Test while the keyboard state is active.
 A resized viewport passing cannot clear a failed overlay. Label simulated
 and physical environments accurately. Block any required untested state.
 
+For height-sensitive mobile sheets, pickers and scrollable dialogs, include
+a short landscape phone (e.g. 568×320 CSS pixels) in the first pass. Use enough
+rows to overflow. Scroll to and activate the last item by touch, then check
+keyboard focus and activation. Verify the list has usable height and headers,
+search and footers cannot cover the target. Resize across any relevant height
+breakpoint with the surface open. Capture failures before requesting fixes.
+
 1. Name the user goal and start where someone would discover the feature.
    Before acting, identify the apparent primary action and expected result.
    Follow the shortest discoverable path. Count avoidable choices, repeated
