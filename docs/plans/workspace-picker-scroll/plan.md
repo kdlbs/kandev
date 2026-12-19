@@ -61,7 +61,11 @@ On phones, make the Add sheet body a flex column so its tabs, search, results
 viewport and create action fit the sheet's actual height. Only the results
 viewport grows and scrolls; Folders and Sets retain their own scrolling.
 Keep local and remote choice rows at least 44px under coarse pointers, even
-when a wider layout crosses the desktop `sm` breakpoint.
+when a wider layout crosses the desktop `sm` breakpoint. On short landscape
+viewports (height at most 420px), let this repository sheet use the full
+viewport height, hide its drag handle, and compact header and body spacing so a
+complete 44px row remains visible with room for safe areas and notices without
+displacing tabs, search, or actions.
 
 ## ASCII UI preview
 

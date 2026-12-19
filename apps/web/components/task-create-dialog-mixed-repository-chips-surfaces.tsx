@@ -138,6 +138,7 @@ function MobileRepositorySheet({
       }
       contentTestId="mobile-repository-sheet-content"
       bodyClassName={view === "add" ? "flex flex-col" : undefined}
+      compactShort={view === "add"}
       onEscapeKeyDown={(event) => {
         if (
           repositoryCreationOpen ||

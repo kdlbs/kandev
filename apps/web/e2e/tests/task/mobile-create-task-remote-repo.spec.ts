@@ -456,7 +456,6 @@ test.describe("Create task Remote repo picker on mobile", () => {
     testPage,
     apiClient,
     seedData,
-    prCapture,
   }) => {
     test.setTimeout(90_000);
     await runCompactTouchScenario({
@@ -464,7 +463,50 @@ test.describe("Create task Remote repo picker on mobile", () => {
       apiClient,
       workspaceId: seedData.workspaceId,
       viewport: { width: 700, height: 390 },
+    });
+  });
+
+  test("keeps the shortest landscape Add sheet readable with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 568, height: 320 },
       capture: (name, options) => prCapture.screenshot(name, options),
+    });
+  });
+
+  test("keeps a 640x360 landscape Add sheet readable with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 640, height: 360 },
+    });
+  });
+
+  test("keeps the shortest landscape Add sheet fixed during keyboard navigation", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactKeyboardScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 568, height: 320 },
     });
   });
 

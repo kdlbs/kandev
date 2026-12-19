@@ -139,6 +139,13 @@ async function clippingAncestorFailures(option: Locator) {
 async function expectLastOptionUnclippedAndHitTestable(option: Locator) {
   await expect.poll(() => clippingAncestorFailures(option), { timeout: 2_000 }).toEqual([]);
   expect(await locatorIsHitTestable(option), "last option hit test").toBe(true);
+  const box = await requireBox(option, "last option");
+  expect(box.height, "last option rows remain touch-sized").toBeGreaterThanOrEqual(43.9);
+}
+
+async function expectResultsViewportFitsRow(list: Locator) {
+  const box = await requireBox(list, "results viewport");
+  expect(box.height, "results viewport fits a full 44px row").toBeGreaterThanOrEqual(43.9);
 }
 
 export async function runCompactTouchTargetScenario(args: {
@@ -183,6 +190,7 @@ export async function runCompactTouchScenario(args: {
   await expectLastOptionInitiallyHidden(list, lastOption);
   const before = await snapshotControls(page);
   await touchResultsToEnd({ page, list, lastOption });
+  await expectResultsViewportFitsRow(list);
   await expectLastOptionUnclippedAndHitTestable(lastOption);
   await expectTabsReachable(page);
   await expectControlsStationary(page, before);
@@ -205,13 +213,14 @@ export async function runCompactKeyboardScenario(args: {
   page: Page;
   apiClient: ApiClient;
   workspaceId: string;
+  viewport?: Viewport;
 }): Promise<void> {
   const { page, apiClient, workspaceId } = args;
   const { tasksBefore, options } = await openCompactPicker({
     page,
     apiClient,
     workspaceId,
-    viewport: { width: 700, height: 390 },
+    viewport: args.viewport ?? { width: 700, height: 390 },
     provider: "github",
   });
   const list = page.getByTestId("task-repository-picker-results");
@@ -229,6 +238,7 @@ export async function runCompactKeyboardScenario(args: {
     count: TOTAL_COUNT,
   });
   await expect(reached).toBeFocused();
+  await expectResultsViewportFitsRow(list);
   await expectLastOptionUnclippedAndHitTestable(reached);
   await expectTabsReachable(page);
   await expectControlsStationary(page, before);
