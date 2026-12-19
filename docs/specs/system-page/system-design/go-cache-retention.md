@@ -35,10 +35,11 @@ when evicting entries from the bounded window while preserving discovery order
 within each group. When this window runs out above target, start fresh discovery
 with the remaining byte goal carried only for the same validated session.
 Discard the goal on invalidation. On resume, validate active frames within the
-bounded traversal and finish retained directory validation through a resumable
-cursor charged to the shared entry budget; validate candidate parents again when
-they are used. Retain the protected root,
-marker and fuzz tree. Keep executable directories intact until empty.
+bounded traversal. Before deletion authorization, validate the completed
+retained directory set through a resumable cursor charged to the shared entry
+budget, and validate candidate parents again when they are used. Retain the
+protected root, marker and fuzz tree. Keep executable directories intact until
+empty.
 Check metrics.DiskUsage on the selected volume before using hot entries.
 Use available divided by total, with unknown, zero total and errors taking the
 conservative path. An emergency never waives the configured trigger or consent.

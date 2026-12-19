@@ -52,6 +52,7 @@ type cleanupSession struct {
 	directoriesValidated   bool
 	validationActive       bool
 	validationCursor       int
+	retained               bool
 	entries                []cleanupEntry
 	nextDelete             int
 	bytes                  int64
@@ -153,7 +154,7 @@ func (p *Provider) cleanupContentsWithPreparedRoot(
 	if err != nil {
 		return result, err
 	}
-	result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result)
+	session, result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result)
 	if handled {
 		return result, err
 	}
@@ -248,9 +249,10 @@ func (p *Provider) reuseCleanupSession(
 ) (*cacheRootHandle, error) {
 	err := session.verifyRoot()
 	if err == nil {
+		session.retained = true
 		err = session.validateRetainedFrames(ctx)
 	}
-	if err == nil && !session.directoriesValidated {
+	if err == nil && session.traversalDone && !session.directoriesValidated {
 		if !session.validationActive {
 			session.validationActive = true
 			session.validationCursor = 0
@@ -385,29 +387,90 @@ func (p *Provider) measureRemainingCleanup(
 	return remaining
 }
 
+func (p *Provider) validateRetainedSession(
+	ctx context.Context,
+	session *cleanupSession,
+	budget *cleanupEntryBudget,
+	result *CleanupResult,
+) (*cleanupSession, bool, bool, error) {
+	err := session.validateRetainedDirectories(ctx, budget)
+	if errors.Is(err, errCleanupValidationPending) {
+		result.BytesBefore = session.bytes
+		result.BytesBeforeComplete = session.discoveryComplete
+		result.Partial = true
+		result.Reason = cleanupReasonInProgress
+		result.Errors = session.errorsForPass(nil, "entry_limit_reached")
+		return session, true, false, issueError(result.Errors)
+	}
+	if errors.Is(err, errCacheScanStale) {
+		fresh, restartErr := p.restartStaleCleanupSession(session)
+		if restartErr == nil {
+			return fresh, false, true, nil
+		}
+		result.Partial = true
+		if ctx.Err() != nil {
+			result.Errors = []string{cancellationIssue(restartErr)}
+		} else {
+			result.Errors = []string{"cache_root_changed"}
+		}
+		return nil, true, false, restartErr
+	}
+	if err != nil {
+		result.BytesBefore = session.bytes
+		result.BytesBeforeComplete = session.discoveryComplete
+		p.finishCleanupSession(session)
+		result.Partial = true
+		if ctx.Err() != nil {
+			result.Errors = []string{cancellationIssue(err)}
+		} else {
+			result.Errors = []string{"cache_root_changed"}
+		}
+		return nil, true, false, err
+	}
+	return session, false, false, nil
+}
+
 func (p *Provider) discoverCleanup(
 	ctx context.Context,
 	session *cleanupSession,
 	budget *cleanupEntryBudget,
 	result CleanupResult,
-) (CleanupResult, bool, error, error) {
+) (*cleanupSession, CleanupResult, bool, error, error) {
 	passError := ctx.Err()
-	if passError == nil && session.phase == cleanupDiscover && budget.remaining > 0 {
-		processed, discoverErr := session.discover(ctx, budget.remaining)
-		budget.consume(processed)
-		passError = discoverErr
+	for {
+		if passError == nil && session.phase == cleanupDiscover && budget.remaining > 0 && !session.traversalDone {
+			processed, discoverErr := session.discover(ctx, budget.remaining)
+			budget.consume(processed)
+			passError = discoverErr
+		}
+		if passError == nil && session.phase == cleanupDiscover && session.traversalDone &&
+			session.retained && !session.directoriesValidated {
+			var handled, restarted bool
+			var err error
+			session, handled, restarted, err = p.validateRetainedSession(ctx, session, budget, &result)
+			if handled {
+				return session, result, true, nil, err
+			}
+			if restarted {
+				continue
+			}
+		}
+		if passError == nil && session.phase == cleanupDiscover && session.traversalDone {
+			session.planRetentionDeletion(ctx)
+		}
+		break
 	}
 	result.BytesBefore = session.bytes
 	result.BytesBeforeComplete = session.discoveryComplete
 	if session.phase != cleanupDiscover {
-		return result, false, passError, nil
+		return session, result, false, passError, nil
 	}
-	if !session.traversalDone && session.phase == cleanupDiscover {
+	if !session.traversalDone {
 		result.Skipped = true
 		result.Partial = true
 		result.Reason = "incomplete_scan"
 		result.Errors = session.errorsForPass(passError, "entry_limit_reached")
-		return result, true, nil, session.failureForPass(passError, "entry_limit_reached")
+		return session, result, true, nil, session.failureForPass(passError, "entry_limit_reached")
 	}
 	result.Partial = len(session.issues) > 0
 	if !result.Partial {
@@ -418,7 +481,29 @@ func (p *Provider) discoverCleanup(
 		result.Skipped = true
 		result.Reason = "incomplete_scan"
 		result.Errors = append([]string(nil), session.issues...)
-		return result, true, nil, session.failure()
+		return nil, result, true, nil, session.failure()
 	}
-	return result, true, nil, nil
+	return nil, result, true, nil, nil
+}
+
+func (p *Provider) restartStaleCleanupSession(session *cleanupSession) (*cleanupSession, error) {
+	cachePath, adopted := session.cachePath, session.adopted
+	maxBytes, identityKey := session.maxBytes, session.identityKey
+	identity := session.identity
+	p.finishCleanupSession(session)
+	rootHandle, err := p.openValidatedCacheRoot(cachePath, adopted, identity)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := newCleanupSessionWithRoot(
+		cachePath, adopted, maxBytes, identityKey, identity, rootHandle,
+	)
+	if err != nil {
+		return nil, err
+	}
+	fresh.now = p.cleanupNow
+	fresh.diskUsage = p.cleanupDiskUsage
+	fresh.scanTime = p.cleanupNow()
+	p.cleanupState = fresh
+	return fresh, nil
 }

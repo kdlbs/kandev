@@ -7,6 +7,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/system/metrics"
 )
 
 // TestCleanupRestartsRecreatedShardBeforeResume reproduces the incident where a
@@ -415,6 +418,73 @@ func TestCleanupRetainsInvalidationIssueWhenSamplesFull(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("issues = %#v, want one cache_parent_changed marker", session.issues)
+	}
+}
+
+// TestCleanupValidatesDirectoriesDiscoveredAfterResume ensures a retained
+// scan does not authorize deletion from stale totals after a directory was
+// added after earlier validation and later replaced under a small budget.
+func TestCleanupValidatesDirectoriesDiscoveredAfterResume(t *testing.T) {
+	now := time.Now()
+	cachePath := t.TempDir()
+	for _, name := range []string{"a", "b", "c", "d"} {
+		writeCleanupFixtureAt(
+			t, filepath.Join(cachePath, name, "x"), strings.Repeat("x", 30), now.Add(-8*time.Hour),
+		)
+	}
+	provider, _ := newRetentionTestProvider(
+		t, 100, cachePath, now,
+		func(context.Context, string) (metrics.DiskCapacity, error) {
+			return metrics.DiskCapacity{TotalBytes: 100, AvailableBytes: 50}, nil
+		},
+	)
+	cleanup := func() (CleanupResult, error) {
+		return provider.cleanupContentsWithLimit(
+			context.Background(), cachePath, true, 100, 2, cacheFilesystemIdentity,
+		)
+	}
+	for pass := 0; pass < 3; pass++ {
+		result, err := cleanup()
+		if err == nil || !result.Partial || result.ReclaimedBytes != 0 {
+			t.Fatalf("discovery pass %d = (%#v, %v), want retained partial progress", pass, result, err)
+		}
+	}
+	bPath := filepath.Join(cachePath, "b")
+	if err := os.Rename(bPath, filepath.Join(t.TempDir(), "b-removed")); err != nil {
+		t.Fatalf("move replaced shard: %v", err)
+	}
+	if err := os.Mkdir(bPath, 0o700); err != nil {
+		t.Fatalf("create empty replacement shard: %v", err)
+	}
+	completed := false
+	for pass := 0; pass < 20; pass++ {
+		result, err := cleanup()
+		if result.ReclaimedBytes != 0 {
+			t.Fatalf("pass %d reclaimed %d bytes below the trigger after replacement: %#v", pass, result.ReclaimedBytes, result)
+		}
+		if err != nil && !result.Partial {
+			t.Fatalf("pass %d = (%#v, %v), want partial progress or clean completion", pass, result, err)
+		}
+		if err == nil && !result.Partial {
+			if result.BytesBefore != 90 || result.BytesAfter == nil || *result.BytesAfter != 90 {
+				t.Fatalf("clean readback = %#v, want 90 bytes before and after", result)
+			}
+			completed = true
+			break
+		}
+	}
+	if !completed {
+		t.Fatal("retained validation did not complete under the small budget")
+	}
+	for _, name := range []string{"a", "c", "d"} {
+		data, err := os.ReadFile(filepath.Join(cachePath, name, "x"))
+		if err != nil || len(data) != 30 {
+			t.Fatalf("protected shard %s changed: len=%d err=%v", name, len(data), err)
+		}
+	}
+	entries, err := os.ReadDir(bPath)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("replacement shard changed: entries=%d err=%v", len(entries), err)
 	}
 }
 

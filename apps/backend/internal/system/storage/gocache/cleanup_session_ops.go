@@ -61,6 +61,9 @@ func (s *cleanupSession) verifyRoot() error {
 // is ordinary cache churn; an unsafe replacement or unavailable mount identity
 // is a safety failure.
 func (s *cleanupSession) validateRetainedFrames(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if len(s.stack) > cleanupMaxDepth {
 		return errors.New("go-cache retained traversal exceeds the depth limit")
 	}
@@ -194,7 +197,7 @@ func (s *cleanupSession) discover(ctx context.Context, entryLimit int) (int, err
 	if len(s.stack) == 0 {
 		s.markTraversalDone()
 	}
-	if s.traversalDone && s.phase == cleanupDiscover {
+	if s.traversalDone && s.phase == cleanupDiscover && (!s.retained || s.directoriesValidated) {
 		s.planRetentionDeletion(ctx)
 	}
 	return processed, nil
@@ -751,7 +754,7 @@ func (p *Provider) CleanupContinuationWithSettings(
 		restartRoot.close()
 		return result, false, nil
 	}
-	result, handled, passError, discoverErr := p.discoverCleanup(cleanupCtx, session, budget, result)
+	session, result, handled, passError, discoverErr := p.discoverCleanup(cleanupCtx, session, budget, result)
 	if handled {
 		return result, true, discoverErr
 	}
