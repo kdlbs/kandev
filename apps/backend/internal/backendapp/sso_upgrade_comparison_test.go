@@ -20,6 +20,16 @@ var ssoMainlineAddedTables = map[string]bool{
 	"project_worker_actions":           true,
 	"project_worker_handoffs":          true,
 	"user_repository_recent_use":       true,
+	"usage_collection_snapshot_grants": true,
+	"usage_collection_snapshot_pins":   true,
+	"usage_ownership_namespaces":       true,
+	"usage_ownership_scope_state":      true,
+	"usage_ownership_outputs":          true,
+	"usage_ownership_generations":      true,
+	"usage_ownership_manifest_pages":   true,
+	"usage_ownership_manifests":        true,
+	"usage_ownership_chunks":           true,
+	"usage_ownership_claims":           true,
 }
 
 var ssoMainlineAddedColumns = map[string]map[string]ssoColumnExpectation{
@@ -29,7 +39,14 @@ var ssoMainlineAddedColumns = map[string]map[string]ssoColumnExpectation{
 		"agent_project_profile_id": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
 	},
 	"task_session_background_work": {
-		"command": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+		"command":           {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+		"source_provenance": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+	},
+	"usage_collection_snapshots": {
+		"created_at": {
+			Type: "timestamp", AltType: "timestamp without time zone",
+			Nullable: false, Default: "'1970-01-01 00:00:00'", HasDefault: true,
+		},
 	},
 }
 
@@ -48,6 +65,7 @@ var ssoCandidateAddedColumns = map[string]map[string]ssoColumnExpectation{
 
 type ssoColumnExpectation struct {
 	Type       string
+	AltType    string
 	Nullable   bool
 	Default    string
 	HasDefault bool
@@ -210,7 +228,9 @@ func compareSSOColumnNames(table string, expected, actual []string, additions ma
 }
 
 func compareSSOColumnExpectation(table string, actual ssoColumnSchema, expected ssoColumnExpectation) error {
-	if strings.ToLower(actual.Type) != expected.Type || actual.Nullable != expected.Nullable ||
+	actualType := strings.ToLower(actual.Type)
+	typeMatches := actualType == expected.Type || (expected.AltType != "" && actualType == expected.AltType)
+	if !typeMatches || actual.Nullable != expected.Nullable ||
 		actual.HasDefault != expected.HasDefault || normalizeSSODefault(actual.Default) != expected.Default {
 		return fmt.Errorf("table %s added column %s has unexpected definition: %+v", table, actual.Name, actual)
 	}
@@ -266,6 +286,7 @@ func checkSSOMainlineBackfill(table string, historical, control ssoTableData) er
 		"agent_project_tier":       {Kind: "string", Value: ""},
 		"agent_project_profile_id": {Kind: "string", Value: ""},
 		"command":                  {Kind: "string", Value: ""},
+		"source_provenance":        {Kind: "string", Value: ""},
 	} {
 		if _, ok := ssoMainlineAddedColumns[table][column]; !ok {
 			continue
@@ -539,10 +560,18 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 	t.Run("background command backfill", func(t *testing.T) {
 		historical, control := ssoComparisonFixture()
 		work := control.Tables["task_session_background_work"]
-		work.Rows[0][len(work.Columns)-1] = ssoCellValue{Kind: "string", Value: "unexpected"}
+		work.Rows[0][5] = ssoCellValue{Kind: "string", Value: "unexpected"}
 		control.Tables["task_session_background_work"] = work
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision),
 			"added column command has value")
+	})
+	t.Run("background source provenance backfill", func(t *testing.T) {
+		historical, control := ssoComparisonFixture()
+		work := control.Tables["task_session_background_work"]
+		work.Rows[0][6] = ssoCellValue{Kind: "string", Value: "unexpected"}
+		control.Tables["task_session_background_work"] = work
+		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision),
+			"added column source_provenance has value")
 	})
 	t.Run("background command default", func(t *testing.T) {
 		historical, control := ssoComparisonFixture()
@@ -613,7 +642,8 @@ func ssoComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {
 	}, []ssoCellValue{{Kind: "nil"}, {Kind: "string", Value: ""}, {Kind: "string", Value: ""}})
 	control.Tables["task_session_background_work"] = appendColumns(control.Tables["task_session_background_work"], []ssoColumnSchema{
 		{Name: "command", Type: "TEXT", Nullable: false, Default: "''", HasDefault: true},
-	}, []ssoCellValue{{Kind: "string", Value: ""}})
+		{Name: "source_provenance", Type: "TEXT", Nullable: false, Default: "''", HasDefault: true},
+	}, []ssoCellValue{{Kind: "string", Value: ""}, {Kind: "string", Value: ""}})
 	tasks := control.Tables["tasks"]
 	tasks.Indexes = []ssoIndexSchema{
 		{Name: "idx_tasks_agent_project_id", Definition: "CREATE INDEX idx_tasks_agent_project_id ON tasks(agent_project_id)"},

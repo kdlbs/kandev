@@ -80,3 +80,19 @@ func TestSessionSummaryServiceUsesNarrowReads(t *testing.T) {
 			reader.batchSummaryCalls, reader.listSummaryCalls, reader.fullBatchCalls, reader.fullListCalls)
 	}
 }
+
+func TestTaskSessionSummaryObservationPreservesWorkflowReplacement(t *testing.T) {
+	observation := taskSessionSummaryObservation(&models.TaskSession{
+		ID: "session-replacement", TaskID: "task-replacement",
+		Metadata: map[string]interface{}{
+			models.SessionMetaKeyWorkflowReplacement: true,
+			"unrelated_blob":                         "ignored",
+		},
+	})
+	if observation.Metadata[models.SessionMetaKeyWorkflowReplacement] != true {
+		t.Fatalf("workflow replacement projection = %#v, want true", observation.Metadata)
+	}
+	if _, ok := observation.Metadata["unrelated_blob"]; ok {
+		t.Fatalf("summary fallback retained unrelated metadata: %#v", observation.Metadata)
+	}
+}

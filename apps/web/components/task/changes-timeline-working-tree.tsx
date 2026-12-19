@@ -2,20 +2,20 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
-import { RootContextMenuIfAvailable } from "./root-context-menu";
+import { ChangesRootHeader, UnassignedPullRequests } from "./changes-root-header";
 import { useMultiSelect } from "@/hooks/use-multi-select";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { useAppStore } from "@/components/state-provider";
-import { Button } from "@kandev/ui/button";
 import type { OpenDiffOptions } from "@/lib/state/diff-target-types";
 import { FileRow, BulkActionTargetBar } from "./changes-panel-file-row";
 import { FileSectionActions } from "./changes-panel-repo-groups";
+import { splitChangesFilePath } from "./changes-file-tree-model";
 import { TreeDirRow } from "./changes-panel-tree";
-import { ChangesPanelGroupHeader } from "./changes-panel-group-header";
 import type { ChangedFile } from "./changes-panel-helpers";
+import type { RootPullRequest } from "./changes-root-pull-requests";
 import {
   buildChangesTimelineRows,
   changesDirectoryExpansionKey,
@@ -42,6 +42,9 @@ const SECTION_DOT_COLORS: Record<ChangesFileSection, string> = {
 };
 
 type ChangesWorkingTreeProps = {
+  rootLinks?: ReadonlyMap<string | null, RootPullRequest[]>;
+  rootOrder?: string[];
+  filtering?: boolean;
   hasUnstaged: boolean;
   hasStaged: boolean;
   unstagedFiles: ChangedFile[];
@@ -68,8 +71,7 @@ type ChangesWorkingTreeProps = {
   beforeLayoutKey: string;
   contextKey?: string;
   focusRequest?: ChangesTimelineFocusRequest;
-  historyRowsBefore?: ChangesHistoryTimelineRow[];
-  historyRowsAfter?: ChangesHistoryTimelineRow[];
+  historyRows?: ChangesHistoryTimelineRow[];
   renderHistoryRow?: (row: ChangesHistoryTimelineRow) => React.ReactNode;
 };
 
@@ -85,8 +87,19 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   const touchMode = isMobile || !isFinePointer;
   const disclosure = useWorkingTreeDisclosureState();
   const selection = useWorkingTreeSelection(props);
-  const rows = useWorkingTreeRows(props, layout, disclosure, selection);
-  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(props);
+  const rows = useWorkingTreeRows(props, layout, disclosure, selection, isMobile);
+  const groupByRoot = rows[0]?.kind === "repository";
+  const unassigned = props.filtering ? undefined : props.rootLinks?.get(null);
+  const { focusRequest, historyRows } = props;
+  const targetRoot = focusRequest
+    ? historyRows?.find((row) => row.key === focusRequest.rowKey)?.rootName
+    : undefined;
+  const { revealRepository } = disclosure;
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    revealRepository(changesRepositoryExpansionKey(targetRoot ?? ""));
+  }, [focusRequest, revealRepository, targetRoot]);
+  const { anchorRef, scrollMargin } = useWorkingTreeScrollMargin(props, !!unassigned?.length);
   const clearSelectionOnEscape = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== "Escape") return;
@@ -101,7 +114,9 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   );
 
   return (
-    <div ref={anchorRef} className="min-w-0" onKeyDown={clearSelectionOnEscape}>
+    <div className="min-w-0" onKeyDown={clearSelectionOnEscape}>
+      {unassigned?.length ? <UnassignedPullRequests links={unassigned} /> : null}
+      <div ref={anchorRef} />
       <ChangesTimelineViewport
         rows={rows}
         scrollElement={props.scrollElement}
@@ -110,7 +125,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
         scrollMargin={scrollMargin}
         bottomPadding={12}
         estimateSize={estimateSize}
-        getGroups={getTimelineGroups}
+        getGroups={(row) => getTimelineGroups(row, groupByRoot)}
         renderRow={(row) =>
           renderChangesTimelineRow({
             row,
@@ -129,21 +144,20 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
 }
 
 type WorkingTreeDisclosureState = {
-  collapsedSections: Set<ChangesFileSection>;
+  collapsedSections: Set<string>;
   collapsedRepositories: Set<string>;
   collapsedDirectories: Set<string>;
-  toggleSection: (variant: ChangesFileSection) => void;
+  revealRepository: (key: string) => void;
+  toggleSection: (variant: string) => void;
   toggleRepository: (key: string) => void;
   toggleDirectory: (key: string) => void;
 };
 
 function useWorkingTreeDisclosureState(): WorkingTreeDisclosureState {
-  const [collapsedSections, setCollapsedSections] = useState<Set<ChangesFileSection>>(
-    () => new Set(),
-  );
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set());
   const [collapsedRepositories, setCollapsedRepositories] = useState<Set<string>>(() => new Set());
   const [collapsedDirectories, setCollapsedDirectories] = useState<Set<string>>(() => new Set());
-  const toggleSection = useCallback((variant: ChangesFileSection) => {
+  const toggleSection = useCallback((variant: string) => {
     setCollapsedSections((current) => toggleSetValue(current, variant));
   }, []);
   const toggleRepository = useCallback((key: string) => {
@@ -153,7 +167,15 @@ function useWorkingTreeDisclosureState(): WorkingTreeDisclosureState {
     setCollapsedDirectories((current) => toggleSetValue(current, key));
   }, []);
 
+  const revealRepository = useCallback(
+    (key: string) =>
+      setCollapsedRepositories((current) =>
+        current.has(key) ? toggleSetValue(current, key) : current,
+      ),
+    [],
+  );
   return {
+    revealRepository,
     collapsedSections,
     collapsedRepositories,
     collapsedDirectories,
@@ -194,28 +216,27 @@ function useWorkingTreeSelection(props: ChangesWorkingTreeProps): WorkingTreeSel
 
 function buildWorkingTreeSections(
   props: ChangesWorkingTreeProps,
-  collapsedSections: ReadonlySet<ChangesFileSection>,
   selection: Pick<WorkingTreeSelectionState, "unstagedSelectedKeys" | "stagedSelectedKeys">,
 ): ChangesTimelineSectionInput[] {
   const sections: ChangesTimelineSectionInput[] = [];
-  if (props.hasUnstaged) {
-    sections.push({
-      variant: "unstaged",
-      files: props.unstagedFiles,
-      count: props.unstagedCount,
-      repositoryCounts: props.unstagedRepositoryCounts,
-      collapsed: collapsedSections.has("unstaged"),
-      selectedKeys: selection.unstagedSelectedKeys,
-    });
-  }
   if (props.hasStaged) {
     sections.push({
       variant: "staged",
       files: props.stagedFiles,
       count: props.stagedCount,
       repositoryCounts: props.stagedRepositoryCounts,
-      collapsed: collapsedSections.has("staged"),
+      collapsed: false,
       selectedKeys: selection.stagedSelectedKeys,
+    });
+  }
+  if (props.hasUnstaged) {
+    sections.push({
+      variant: "unstaged",
+      files: props.unstagedFiles,
+      count: props.unstagedCount,
+      repositoryCounts: props.unstagedRepositoryCounts,
+      collapsed: false,
+      selectedKeys: selection.unstagedSelectedKeys,
     });
   }
   return sections;
@@ -226,17 +247,29 @@ function useWorkingTreeRows(
   layout: string,
   disclosure: WorkingTreeDisclosureState,
   selection: WorkingTreeSelectionState,
+  compactFolders: boolean,
 ): ChangesTimelineRow[] {
-  const workingRows = useMemo(
+  return useMemo(
     () =>
       buildChangesTimelineRows({
+        compactFolders,
         layout: layout === "tree" ? "tree" : "flat",
-        sections: buildWorkingTreeSections(props, disclosure.collapsedSections, selection),
+        sections: buildWorkingTreeSections(props, selection),
+        collapsedSections: disclosure.collapsedSections,
+        history: props.historyRows ?? [],
+        links: props.rootLinks,
+        rootOrder: props.rootOrder,
+        filtering: props.filtering,
         collapsedRepositories: disclosure.collapsedRepositories,
         collapsedDirectories: disclosure.collapsedDirectories,
       }),
     [
       layout,
+      compactFolders,
+      props.historyRows,
+      props.rootLinks,
+      props.rootOrder,
+      props.filtering,
       props.hasUnstaged,
       props.unstagedFiles,
       props.unstagedCount,
@@ -252,13 +285,9 @@ function useWorkingTreeRows(
       selection.stagedSelectedKeys,
     ],
   );
-  return useMemo(
-    () => [...(props.historyRowsBefore ?? []), ...workingRows, ...(props.historyRowsAfter ?? [])],
-    [props.historyRowsBefore, props.historyRowsAfter, workingRows],
-  );
 }
 
-function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps) {
+function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps, hasUnassigned: boolean) {
   const [scrollMargin, setScrollMargin] = useState(0);
   const anchorRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -287,7 +316,7 @@ function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps) {
       observer.disconnect();
       window.removeEventListener("resize", updateScrollMargin);
     };
-  }, [props.scrollElement, props.beforeLayoutKey]);
+  }, [props.scrollElement, props.beforeLayoutKey, hasUnassigned]);
   return { anchorRef, scrollMargin };
 }
 
@@ -365,7 +394,7 @@ function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
     case "repository":
       return renderRepositoryTimelineRow(row, args);
     case "directory":
-      return renderDirectoryTimelineRow(row, args.toggleDirectory, args.touchMode);
+      return renderDirectoryTimelineRow(row, args);
     case "file":
       return renderFileTimelineRow(row, args);
     case "selection":
@@ -378,9 +407,11 @@ function renderSectionTimelineRow(
   args: ChangesTimelineRowRenderArgs,
 ) {
   const isUnstaged = row.variant === "unstaged";
+  const folder = row.inlineFile && splitChangesFilePath(row.inlineFile.path).folder;
+  const file = row.collapsed ? undefined : row.inlineFile;
   const label = args.t(isUnstaged ? "task:unstagedFiles" : "task:stagedFiles");
   return (
-    <div className="relative flex gap-2.5">
+    <div className={cn("relative flex gap-2.5", row.inlineFile && row.repositoryName && "pl-2")}>
       <div className="flex flex-col items-center justify-center">
         <div
           className={`relative z-10 size-1.5 shrink-0 rounded-full ${SECTION_DOT_COLORS[row.variant]}`}
@@ -390,29 +421,47 @@ function renderSectionTimelineRow(
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            className="flex min-h-7 min-w-0 items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-foreground/70 cursor-pointer hover:text-foreground/90 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-            onClick={() => args.toggleSection(row.variant)}
+            className={cn(
+              "flex min-h-7 min-w-0 items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-foreground/70 cursor-pointer hover:text-foreground/90 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11",
+              row.inlineFile && "w-[31%] min-w-11",
+            )}
+            onClick={() => args.toggleSection(row.key)}
             aria-expanded={!row.collapsed}
             data-testid={`${row.variant}-files-section-collapse-toggle`}
             data-changes-row-focus
           >
-            {label}
-            <span className="text-muted-foreground/50 font-normal">({row.count})</span>
-            {row.collapsed ? (
-              <IconChevronRight className="h-3 w-3 text-muted-foreground/50" />
-            ) : (
-              <IconChevronDown className="h-3 w-3 text-muted-foreground/50" />
-            )}
+            <span className="flex min-w-0 flex-col items-start">
+              <span className="flex max-w-full items-center gap-1">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+                <span className="text-muted-foreground/50 font-normal">({row.count})</span>
+                {row.collapsed ? (
+                  <IconChevronRight className="h-3 w-3 text-muted-foreground/50" />
+                ) : (
+                  <IconChevronDown className="h-3 w-3 text-muted-foreground/50" />
+                )}
+              </span>
+              {folder && (
+                <span
+                  className="max-w-full truncate text-left normal-case tracking-normal font-normal text-muted-foreground"
+                  title={folder}
+                >
+                  {folder}
+                </span>
+              )}
+            </span>
           </button>
-          {row.singleRepository && (
-            <FileSectionActions
-              primaryLabel={isUnstaged ? args.t("task:stageAll") : args.t("task:commit")}
-              secondaryLabel={isUnstaged ? undefined : args.t("task:unstageAll")}
-              onAction={isUnstaged ? args.props.onRepoStageAll : args.props.onRepoCommit}
-              onSecondaryAction={isUnstaged ? undefined : args.props.onRepoUnstageAll}
-              disabled={args.props.isLoading}
-            />
+          {file && (
+            <div className="min-w-0 flex-1">{renderInlineFile(row.variant, file, args)}</div>
           )}
+          <FileSectionActions
+            touchMode={args.touchMode}
+            repositoryName={row.repositoryName}
+            primaryLabel={isUnstaged ? args.t("task:stageAll") : args.t("task:commit")}
+            secondaryLabel={isUnstaged ? undefined : args.t("task:unstageAll")}
+            onAction={isUnstaged ? args.props.onRepoStageAll : args.props.onRepoCommit}
+            onSecondaryAction={isUnstaged || file ? undefined : args.props.onRepoUnstageAll}
+            disabled={args.props.isLoading}
+          />
         </div>
       </div>
     </div>
@@ -424,31 +473,26 @@ function renderRepositoryTimelineRow(
   args: ChangesTimelineRowRenderArgs,
 ) {
   const { props } = args;
-  const isUnstaged = row.variant === "unstaged";
-  const isStaged = row.variant === "staged";
   return (
-    <ChangesRepositoryTimelineRow
+    <ChangesRootHeader
       row={row}
-      displayName={props.repoDisplayName?.(row.repositoryName) ?? args.t("common:repository")}
-      primaryLabel={isUnstaged ? args.t("task:stageAll") : args.t("task:commit")}
-      secondaryLabel={isStaged ? args.t("task:unstageAll") : undefined}
-      onPrimaryAction={isUnstaged ? props.onRepoStageAll : props.onRepoCommit}
-      onSecondaryAction={isStaged ? props.onRepoUnstageAll : undefined}
-      disabled={props.isLoading}
-      touchMode={args.touchMode}
-      onToggle={() =>
-        args.toggleRepository(changesRepositoryExpansionKey(row.variant, row.repositoryName))
+      displayName={
+        props.repoDisplayName?.(row.repositoryName) ||
+        row.repositoryName ||
+        args.t("common:repository")
       }
+      touchMode={args.touchMode}
+      onToggle={() => args.toggleRepository(row.key)}
     />
   );
 }
 
 function renderDirectoryTimelineRow(
   row: Extract<ChangesTimelineRow, { kind: "directory" }>,
-  toggleDirectory: ChangesTimelineRowRenderArgs["toggleDirectory"],
-  touchMode: boolean,
+  args: ChangesTimelineRowRenderArgs,
 ) {
-  return (
+  const { touchMode, toggleDirectory } = args;
+  const folder = (
     <TreeDirRow
       row={row.row}
       baseIndentPx={row.nested ? 12 : 0}
@@ -458,10 +502,28 @@ function renderDirectoryTimelineRow(
       }
     />
   );
+  if (!row.inlineFile) return folder;
+  return (
+    <div className="flex items-center gap-2">
+      <div className="min-w-11 max-w-[34%]">{folder}</div>
+      <div className="min-w-0 flex-1">{renderInlineFile(row.variant, row.inlineFile, args)}</div>
+    </div>
+  );
+}
+
+function renderInlineFile(
+  variant: ChangesFileSection,
+  file: ChangedFile,
+  args: ChangesTimelineRowRenderArgs,
+) {
+  return renderFileTimelineRow({ variant, file, treeMode: true, indentPx: 0 }, args);
 }
 
 function renderFileTimelineRow(
-  row: Extract<ChangesTimelineRow, { kind: "file" }>,
+  row: Pick<
+    Extract<ChangesTimelineRow, { kind: "file" }>,
+    "variant" | "file" | "treeMode" | "indentPx"
+  >,
   args: ChangesTimelineRowRenderArgs,
 ) {
   const selection = row.variant === "unstaged" ? args.unstagedSelection : args.stagedSelection;
@@ -506,109 +568,22 @@ function renderSelectionTimelineRow(
   );
 }
 
-function ChangesRepositoryTimelineRow({
-  row,
-  displayName,
-  primaryLabel,
-  secondaryLabel,
-  onPrimaryAction,
-  onSecondaryAction,
-  disabled,
-  onToggle,
-  touchMode,
-}: {
-  row: Extract<ChangesTimelineRow, { kind: "repository" }>;
-  displayName: string;
-  primaryLabel: string;
-  secondaryLabel?: string;
-  onPrimaryAction?: (repositoryName: string) => void;
-  onSecondaryAction?: (repositoryName: string) => void;
-  disabled: boolean;
-  onToggle: () => void;
-  touchMode: boolean;
-}) {
-  const stop = (event: React.MouseEvent) => event.stopPropagation();
-  const roots = useActiveTaskRepositoryRoots();
-  const root = roots.byTrackerName.get(row.repositoryName);
-  const headerLabel = root?.displayLabel ?? displayName;
-  return (
-    <div className={row.treeMode ? "-ml-2" : ""}>
-      <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-        <RootContextMenuIfAvailable root={root} surface="changes">
-          <ChangesPanelGroupHeader
-            label={headerLabel}
-            count={row.count}
-            collapsed={row.collapsed}
-            onToggle={onToggle}
-            testId="changes-repo-header"
-            touchMode={touchMode}
-          />
-        </RootContextMenuIfAvailable>
-        {(onPrimaryAction || onSecondaryAction) && (
-          <div className="flex items-center gap-1" onClick={stop}>
-            {onPrimaryAction && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 min-h-6 px-1.5 text-[10px] cursor-pointer [@media(pointer:coarse)]:min-h-11"
-                data-testid="repo-group-action"
-                disabled={disabled}
-                onClick={() => onPrimaryAction(row.repositoryName)}
-              >
-                {primaryLabel}
-              </Button>
-            )}
-            {onSecondaryAction && secondaryLabel && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 min-h-6 px-1.5 text-[10px] text-muted-foreground cursor-pointer [@media(pointer:coarse)]:min-h-11"
-                data-testid="repo-group-secondary-action"
-                disabled={disabled}
-                onClick={() => onSecondaryAction(row.repositoryName)}
-              >
-                {secondaryLabel}
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function getSectionGroup(
-  row: Extract<ChangesTimelineRow, { variant: ChangesFileSection }>,
-): ChangesTimelineGroup {
-  return {
-    key: `changes-section:${row.variant}`,
-    testId: `${row.variant}-files-section`,
-  };
-}
-
-function getRepositoryGroup(
-  row: Extract<ChangesTimelineRow, { variant: ChangesFileSection }>,
-): ChangesTimelineGroup | undefined {
-  if (row.kind === "repository") {
-    return {
-      key: row.repositoryGroupKey,
-      testId: "changes-repo-group",
-      attributes: { "data-repository-name": row.repositoryName || "" },
-    };
-  }
-  if ((row.kind === "directory" || row.kind === "file") && row.repositoryGroupKey) {
-    return {
-      key: row.repositoryGroupKey,
-      testId: "changes-repo-group",
-      attributes: { "data-repository-name": row.repositoryName || "" },
-    };
-  }
-  return undefined;
-}
-
-function getTimelineGroups(row: ChangesTimelineRow): ChangesTimelineGroup[] {
-  if ("groups" in row) return row.groups;
-  const section = getSectionGroup(row);
-  const repository = getRepositoryGroup(row);
-  return repository ? [section, repository] : [section];
+function getTimelineGroups(row: ChangesTimelineRow, groupByRoot: boolean): ChangesTimelineGroup[] {
+  const name = "groups" in row ? row.rootName : row.repositoryName;
+  const groups: ChangesTimelineGroup[] = groupByRoot
+    ? [
+        {
+          key: changesRepositoryExpansionKey(name ?? ""),
+          testId: "changes-repo-group",
+          attributes: { "data-repository-name": name ?? "" },
+        },
+      ]
+    : [];
+  if ("groups" in row) return [...groups, ...row.groups];
+  if (row.kind !== "repository")
+    groups.push({
+      key: JSON.stringify(["changes-section", name, row.variant]),
+      testId: `${row.variant}-files-section`,
+    });
+  return groups;
 }

@@ -711,6 +711,9 @@
   "empty": "(空)",
   "emptyGroup": "空グループ",
   "emptyPlan": "(空のプラン)",
+  "embeddedRepository": "埋め込み Git リポジトリ",
+  "embeddedRepositoryHelp": "変更にはアタッチされたリポジトリが表示されます。内部ブランチを確認するには、内部リポジトリとブランチを含むタスクを使用してください。",
+  "embeddedRepositoryHelpNamed": "変更にはアタッチされたリポジトリ {{repository}} が表示されます。内部ブランチを確認するには、内部リポジトリとブランチを含むタスクを使用してください。",
   "enhancedPromptApplied": "拡張プロンプト適用済み。",
   "enhancedPromptInserted": "拡張プロンプト挿入済み。",
   "enterAUrlAboveOrStart": "上に URL 入力、または dev server 起動",
@@ -3732,5 +3735,14 @@
   "envPanelNoEnvironment": "このセッションにはまだ環境がありません。次回の起動では現在の設定が使われます。",
   "envPanelChatFreshnessNotice": "エージェントには新しい環境が必要です。再開すると古い値が残ることがあります。環境を置き換えると未コミットの作業が失われる可能性があります。",
   "envPanelChatFreshnessUnverified": "エージェントに新しい環境が必要な可能性があります。前回の警告を確認できませんでした。環境を置き換えると未コミットの作業が失われる可能性があります。",
-  "envPanelViewEnvironment": "環境を表示"
+  "envPanelViewEnvironment": "環境を表示",
+  "toolActionEdit": "編集",
+  "toolActionWrite": "書き込み",
+  "toolActionSearch": "検索",
+  "toolSearchQuery": "「{{query}}」を検索",
+  "toolFindGlob": "{{glob}} を検索",
+  "toolSearchIn": "内",
+  "toolGlobFilter": "({{glob}})",
+  "toolFileDetailsUnavailable": "詳細は利用できません",
+  "toolFileOpen": "開く"
 }

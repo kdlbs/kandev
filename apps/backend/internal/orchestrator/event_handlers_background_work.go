@@ -25,11 +25,44 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 	}
 	obs := *payload.Data.BackgroundWork
 	obs.SessionID = sessionID
+	if obs.OriginTurnID == "" {
+		obs.OriginTurnID = payload.Data.TurnID
+		if obs.OriginTurnID == "" {
+			obs.OriginTurnID = s.nonCreatingActiveTurnID(ctx, sessionID)
+		}
+	}
+	s.stampBackgroundWorkSourceEvidence(payload, &obs)
 	published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, sessionID)
 	if s.eventBus != nil && changed {
 		subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 	}
+}
+
+// stampBackgroundWorkSourceEvidence attaches the enclosing event's provider
+// provenance to the in-process observation. The persistence writer uses it to
+// resolve one verified Claude detached shell across adapter identities; it is
+// never persisted or republished.
+func (s *Service) stampBackgroundWorkSourceEvidence(
+	payload *runtime.AgentStreamEventPayload,
+	obs *streams.WorkloadRunObservation,
+) {
+	if payload == nil || payload.Data == nil || obs == nil {
+		return
+	}
+	obs.SourceAgentID = payload.AgentType
+	obs.SourceNativeSessionID = payload.Data.ACPSessionID
+	if payload.AgentType != claudeACPProviderID || obs.Kind != streams.WorkloadKindShell {
+		obs.SourceVerified = false
+		return
+	}
+	if payload.Data.Normalized != nil {
+		work := payload.Data.Normalized.BackgroundWork()
+		obs.SourceVerified = work != nil && work.Kind == streams.BackgroundWorkKindShell &&
+			payload.Data.Normalized.IsVerifiedBackgroundWork()
+		return
+	}
+	obs.SourceVerified = obs.Capabilities.HasDeclaration()
 }
 
 // recordBackgroundWorkObservation persists one observation and returns the
@@ -58,7 +91,8 @@ func (s *Service) recordBackgroundWorkObservation(
 		// launch replay only fills missing metadata and must not replace the
 		// accepted live capabilities. Dynamic availability always follows the
 		// committed state.
-		if !obs.LaunchOnly && obs.Capabilities.HasDeclaration() {
+		if !obs.LaunchOnly && obs.Capabilities.HasDeclaration() &&
+			!committed.Capabilities.HasDeclaration() {
 			committed.Capabilities = obs.Capabilities
 		}
 		committed.Capabilities = streams.ApplyWorkloadActionAvailability(
@@ -260,6 +294,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 	default:
 		return
 	}
+	s.stampBackgroundWorkSourceEvidence(payload, &obs)
 
 	if s.backgroundWorkObserver != nil {
 		published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, payload.SessionID)

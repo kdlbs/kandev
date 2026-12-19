@@ -1,0 +1,43 @@
+{
+  "scenario": "coverage",
+  "attempt": 6,
+  "first_failure": {
+    "check": "TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost",
+    "observed": "The synthetic ownership publication contained one known USD contribution worth 28,798 subcents and one unknown-price contribution. The report totals showed USD, mixed basis, and partial cost coverage, but cost_subcents was null. The only nonempty currency was USD."
+  },
+  "resolution": "The report aggregate now returns the known same-currency subtotal for partial cost coverage. When unknown cost exists, only known cost amounts with matched rate evidence contribute, preserving work applicability. The effective rate remains unavailable until cost and token coverage are complete and matched.",
+  "rechecks": [
+    {
+      "command": "TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp go test ./internal/analytics/repository/sqlite -run '^TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost$' -count=1 -v",
+      "result": "first run failed as expected because the known subtotal was null"
+    },
+    {
+      "command": "TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 go test -p=2 ./internal/analytics/repository/sqlite -run '^(TestUsageReportTotalsExposeKnownCostSubtotalWithUnknownCost|TestUsageOwnershipReportTotalsExposeKnownCostSubtotalWithUnknownCost|TestSessionUsagePreservesUnknownAndZeroValues|TestUsageHistoryReportDecimalCurrenciesAndRateSort|TestUsageHistoryMetricApplicabilityForNativeAndReportedCost|TestUsageOwnershipAggregateAccumulatesExactCostBeforeRounding|TestUsageOwnershipAggregateMissingCostKeepsUnknownBasis)$' -count=1",
+      "result": "pass on SQLite; partial subtotals are visible, effective rates remain null, known zero stays present, unrelated prices remain excluded, and day/month summary paths retain the subtotal"
+    },
+    {
+      "command": "GOMAXPROCS=2 go test -p=2 ./internal/analytics/repository/sqlite -run '^(TestUsageOwnershipPostgresReportTotalsExposeKnownCostSubtotalWithUnknownCost|TestSessionUsagePreservesUnknownAndZeroValues|TestUsageHistoryReportDecimalCurrenciesAndRateSort|TestUsageHistoryMetricApplicabilityForNativeAndReportedCost)$' -count=1",
+      "result": "pass on disposable PostgreSQL 18.6 with the private DSN loaded in KANDEV_TEST_POSTGRES_DSN"
+    },
+    {
+      "command": "TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 go test -p=2 ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass for the SQLite analytics repository package"
+    },
+    {
+      "command": "TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 bash scripts/lint-go-changed apps/backend/internal/analytics/repository/sqlite/usage_history_report_aggregate.go apps/backend/internal/analytics/repository/sqlite/usage_history_report_partial_cost_test.go apps/backend/internal/analytics/repository/sqlite/usage_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate.go",
+      "result": "pass with zero issues"
+    },
+    {
+      "command": "gofmt -l apps/backend/internal/analytics/repository/sqlite/usage_history_report_aggregate.go apps/backend/internal/analytics/repository/sqlite/usage_history_report_partial_cost_test.go apps/backend/internal/analytics/repository/sqlite/usage_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_aggregate.go",
+      "result": "pass; no unformatted Go files"
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    }
+  ],
+  "installed_attempt42": {
+    "sanitized_result": "Token totals matched exactly. The API reported null cost_subcents, partial coverage, mixed basis, and an oracle known USD subtotal of 28,798 subcents.",
+    "recheck": "paired installed attempt43 is being run separately with the frozen Host fix and seeded USD custom pricing"
+  }
+}

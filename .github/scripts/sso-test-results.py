@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 
-CONTROL_REVISION = "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f"
+CONTROL_REVISION = "b5d683e292bd3982a079a3bc94d930c2961cdced"
 UPGRADE_CELLS = tuple(
     f"{engine}/{mode}"
     for engine in ("sqlite", "postgres")

@@ -1,5 +1,13 @@
 # Independent review
 
+If delivery is active, follow [renewal](renewal.md) for a scoped independent
+recheck and direct verdict to delivery. Do not signal completion of PR.
+The full initial Review procedure follows.
+
+When a draft exists, check the verified PR head and [CI obligations](ci.md).
+Run independent review while CI runs. A held fork run may remain an explicit
+delivery blocker. Report its URL without taking privileged actions.
+
 Read the original request, design, acceptance criteria and
 [evidence handoff](evidence-handoff.md). Revalidate the package and compare
 the actual changes with the intended behavior. Record the base and reviewed
@@ -27,6 +35,11 @@ review-only proof in the approved report for final delivery validation.
 Keep the review checkout read-only. Run checks that can write files in an
 isolated disposable checkout matching the reviewed inputs, including local
 changes. If isolation or input parity is unavailable, block that check.
+
+Choose reviewer-specific synthetic data before browser setup where the
+scenario permits. Confirm it is visible in the relevant state. See the
+[proof requirements](review-report.md) before capturing. Keep deterministic
+fixtures intact when required. Never alter an image to defeat a hash check.
 
 Run [`/code-review`](../../code-review/SKILL.md) and [`/qa`](../../qa/SKILL.md)
 as one review. Reuse valid evidence for unchanged behavior. Independently
@@ -73,6 +86,13 @@ separate **simplicity** and **visual quality** verdicts. Explain whether
 the next action is obvious and whether hierarchy, spacing and legibility
 hold up. Explain inapplicable layouts. Separate optional polish from defects.
 
+Group findings against one stable candidate before requesting corrections.
+When a probe fails, test related cases that share the same cause. For a
+timing issue, try partial state, local edits and a stale reply after a fresh
+update. Include regressions already checked in the same message so the
+implementer can target the fix. Report urgent risks immediately. If a fix
+arrives during review, separate old observations from the new candidate.
+
 1. For a failure, give the implementer the scenario, reproduction steps,
    expected and observed outcome, severity and evidence. For a blocker,
    name the missing prerequisite and next safe action.
@@ -86,7 +106,8 @@ hold up. Explain inapplicable layouts. Separate optional polish from defects.
    [review report](review-report.md) for a versioned package before
    approval or a completion signal. Require exit zero, `action=approved`
    and every applicable judgment to pass. Send the verdict, tested inputs,
-   evidence pointers and nonblocking limitations to delivery.
+   evidence pointers and nonblocking limitations to delivery. Include the
+   assigned reviewer session ID in the private handoff for renewed approval.
 
 For example, a required phone capture that cannot be opened blocks the
 visual verdict even when the browser test passed. Inspect a fresh capture

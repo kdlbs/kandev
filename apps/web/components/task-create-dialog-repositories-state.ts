@@ -42,7 +42,7 @@ export type RepositorySelectionAction =
   | { type: "set-folders"; rows: SelectionUpdater<TaskWorkspaceFolderSelection> }
   | { type: "set-dirty"; dirty: boolean }
   | { type: "hydrate"; selections: TaskWorkspaceSelection[] }
-  | { type: "reset"; selections: TaskWorkspaceSelection[] };
+  | { type: "reset"; selections: TaskWorkspaceSelection[]; markTouched?: boolean };
 
 /** Resolves the canonical list while keeping legacy mode-shaped test doubles usable. */
 export function resolveRepositorySelections(input: {
@@ -67,7 +67,15 @@ export function repositorySelectionReducer(
     return state.touched ? state : { selections: action.selections, touched: false, dirty: false };
   }
   if (action.type === "reset") {
-    return { selections: action.selections, touched: false, dirty: false };
+    // `markTouched` distinguishes a user-driven replacement (repository set
+    // apply) from the pristine reset used when a form opens: only the pristine
+    // reset may be re-hydrated by async defaults such as the last-used
+    // workspace contents snapshot.
+    return {
+      selections: action.selections,
+      touched: action.markTouched ?? false,
+      dirty: false,
+    };
   }
 
   if (action.type === "append") {
@@ -321,6 +329,17 @@ function useRepositorySelectionStateActions(dispatch: Dispatch<RepositorySelecti
     (selections: TaskWorkspaceSelection[]) => dispatch({ type: "reset", selections }),
     [dispatch],
   );
+  /**
+   * Replaces the selection list as a user edit. Unlike the open-form
+   * `resetRepositorySelections`, this marks the draft touched so async
+   * defaults (last-used contents snapshot, repository autopick) cannot
+   * replace rows the user just applied, e.g. from a repository set.
+   */
+  const applyRepositorySelections = useCallback(
+    (selections: TaskWorkspaceSelection[]) =>
+      dispatch({ type: "reset", selections, markTouched: true }),
+    [dispatch],
+  );
   const hydrateRepositorySelections = useCallback(
     (selections: TaskWorkspaceSelection[]) => dispatch({ type: "hydrate", selections }),
     [dispatch],
@@ -332,6 +351,7 @@ function useRepositorySelectionStateActions(dispatch: Dispatch<RepositorySelecti
     setWorkspaceFolders,
     setRepositoriesDirty,
     resetRepositorySelections,
+    applyRepositorySelections,
     hydrateRepositorySelections,
   };
 }

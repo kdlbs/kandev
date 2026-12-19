@@ -54,6 +54,7 @@ export type WorkloadRunObservation = {
   started_at?: string | null;
   finished_at?: string | null;
   revision: number;
+  replaced_work_ids?: string[];
 };
 
 export type BackgroundWorkSnapshot = {

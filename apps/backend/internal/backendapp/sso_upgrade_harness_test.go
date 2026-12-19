@@ -31,7 +31,7 @@ import (
 const (
 	ssoUpgradePriorRevision          = "a56c3eea74571fd69b15190db39f349849bee6da"
 	ssoUpgradeOrder02PriorRevision   = "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
-	ssoUpgradeControlRevision        = "4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f"
+	ssoUpgradeControlRevision        = "b5d683e292bd3982a079a3bc94d930c2961cdced"
 	ssoUpgradeFixtureRevision        = "upgrade-01-prior-1"
 	ssoUpgradeOrder02FixtureRevision = "upgrade-02-prior-1"
 	ssoUpgradePriorRevisionEnv       = "KANDEV_SSO_UPGRADE_PRIOR_REVISION"

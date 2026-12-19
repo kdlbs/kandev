@@ -4,6 +4,7 @@ system: ui
 requirements:
   - REQ-UI-APP-THEMES-001
   - REQ-UI-APP-THEMES-002
+  - REQ-UI-APP-THEMES-003
 ---
 
 # Extensible Application Theme Rendering
@@ -131,6 +132,53 @@ Quick toggle/command actions keep their binary helpers; a custom dark theme's
 Switch to Light Mode commits builtin light. Built-in recovery is always available
 without uninstalling a pack. Package installation does not select it.
 
+## Command palette selection
+
+`GlobalCommands` registers one Preferences command with `CommandItem.children`.
+Retain `pref-theme` and the separate Settings discovery link. Use
+`useCommandChildren` for filtering scope, Back and query restoration.
+The desktop dialog and phone drawer share the same commands and actions.
+Keep the existing header above one scrolling result list. Support a full-row
+tap and keep Back reachable when the keyboard reduces the available space.
+
+Build children from the built-ins and the same `themeInventory.themes` that
+`ThemeSettingsCard` uses. Key each child by its selection, using
+`themeReference(package_id, key)` for a variant. Show the variant name and
+package context. Include package names and IDs in keywords because search
+ignores `context`. Add the key when labels still collide. Compare with
+`savedTheme` for a check and localized accessible text. Never mark a fallback
+base as saved for a missing reference. Keep built-ins available during inventory
+loading. Rebuild on inventory, locale and selection changes.
+
+Use the standard close-on-selection action. The app-level `AppThemeProvider`
+owns the selection after the palette closes. Keep the existing synchronous
+Appearance save contract. Share its validated storage write with the palette.
+
+1. If `theme` differs from `savedTheme`, leave the preview intact. Explain
+   how to finish the edit in Appearance. Browsing never calls `previewTheme`.
+2. Commit built-ins directly. For a variant, resolve its current descriptor.
+   Reuse cached content by digest or request only that definition through
+   the theme domain loader and `getThemeDefinition`.
+3. Before publishing, check the current store, authenticated owner, inventory
+   boot, reference, digest and latest selection request. A later selection,
+   preview, restore, commit or provider teardown invalidates pending work.
+   Ignore superseded results. Reject a removed or changed target.
+4. Validate readiness with `resolveEffectiveTheme` against current data,
+   including the returned definition. Avoid a pre-request React closure over
+   the old definitions. Persist the reference before advancing saved and
+   visible state. Reuse the digest cache and existing transition suppression.
+5. On a current failure, show a localized toast. Leave the prior theme intact
+   and allow another selection. A failed request must not interrupt the
+   active theme's own loading or recovery.
+
+When Appearance is mounted, synchronize its clean theme field and saved
+baseline with provider commits. Preserve unrelated edits. Before a delayed
+write, compare the local selection revision and the value in browser storage
+with the values at submission. A new palette choice or a different value
+saved in another tab supersedes the write. Only restore a later draft preview
+after committing the submitted theme. A save of unrelated settings must leave
+pending theme loads alone. No new permission, endpoint or storage key is needed.
+
 ## Desktop and phone
 
 Appearance uses the existing focused preferences page, SettingsRow and responsive
@@ -154,6 +202,7 @@ in the implementation plan.
 | --- | --- |
 | REQ-UI-APP-THEMES-001 | Selection; Canonical tokens; Runtime renderer adapters |
 | REQ-UI-APP-THEMES-002 | Selection; Preview, persistence, startup, and failure; Desktop and phone |
+| REQ-UI-APP-THEMES-003 | [Command palette selection](#command-palette-selection) |
 
 Unit/conformance tests cover unknown identifiers, role defaults, clearing previous
 overrides, storage-failure/bootstrap behavior, digest-based invalidation, auth
@@ -175,3 +224,4 @@ Do not treat a theme prop or a built-in monokai string as proof of imported-them
 ## Implementation plan
 
 - [Extensible theme support](../../../plans/application-themes/plan.md)
+- [Command palette theme selection](../../../plans/palette-themes/plan.md)

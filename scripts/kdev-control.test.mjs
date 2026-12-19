@@ -281,6 +281,9 @@ if (calls === 1) {
   process.exit(1);
 }
 const args = process.argv.slice(2);
+if (args.includes("mobile-chrome")) {
+  fs.writeFileSync(callsPath + ".grep", args[args.indexOf("--grep") + 1]);
+}
 const output = args[args.indexOf("--output") + 1];
 fs.mkdirSync(output, { recursive: true });
 const files = [
@@ -332,6 +335,13 @@ fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({ suite
   assert.equal(summary.projects[0].recovery.firstFailure.reason, "EADDRINUSE");
   assert.equal(summary.projects[1].recovery.retries, 0);
   assert.equal(readFileSync(calls, "utf8"), "3");
+  const pattern = new RegExp(readFileSync(calls + ".grep", "utf8"));
+  const composer = readFileSync(
+    join(import.meta.dirname, "../apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts"),
+    "utf8",
+  );
+  const titles = Array.from(composer.matchAll(/test\(["']([^"']+)["']/g), (match) => match[1]);
+  assert.ok(titles.some((title) => title.includes("send") && pattern.test(title)));
 });
 
 test("contention recovery is bounded, preserves the first failure and requires idempotence", async () => {

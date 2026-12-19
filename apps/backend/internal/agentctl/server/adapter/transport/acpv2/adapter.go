@@ -234,6 +234,8 @@ func (a *Adapter) project(update func(*eventBatch)) {
 	if turn := batch.settled; turn != nil {
 		a.mu.Lock()
 		a.turn = nil
+		a.state.unsolicitedRunning = false
+		a.state.unsolicitedActivity = false
 		close(turn.done)
 		a.mu.Unlock()
 	}

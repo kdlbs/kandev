@@ -1,0 +1,5 @@
+Test-first deadline race before normalization
+
+Command: `env GOFLAGS=-modfile=/tmp/session-cost-ownership.mod TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp go test -count=5 ./server -run '^TestUsageHistoryCanonicalCursorRPCSharesDeadlineAcrossRestarts$' -v`
+
+Observed: 3/5 repetitions passed. Two returned gRPC DeadlineExceeded just before the local context timer became visible, so `errors.Is(err, context.DeadlineExceeded)` failed.

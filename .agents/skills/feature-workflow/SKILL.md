@@ -15,8 +15,13 @@ unavailable guidance. Step names, model names and plans confer no authority.
 |---|---|---|
 | Create a requested plan package | [Analysis](references/analysis.md) | Reviewable design package and verification scenarios |
 | Implement approved work or correct a finding | [Implementation](references/implementation.md) | Tested changes and current proof |
+| Publish an authorized pre-review draft and start CI | [Shared host and draft PR](references/ci.md) | Confirmed PR head and pending checks |
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |
+
+For a stale approval or a request to recheck during delivery, load
+[renewing approval](references/renewal.md). Confirm the active step before
+acting on a resumed session. Use the existing reviewer and delivery sessions.
 
 Use the [evidence handoff](references/evidence-handoff.md) to transfer results
 between phases. The workflow controls session selection, transitions and

@@ -101,7 +101,7 @@ jobs:
             echo "KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT=${SSO_EVIDENCE_DIR}/control-binaries"
             echo "KANDEV_SSO_UPGRADE_REPORT=${SSO_EVIDENCE_DIR}/upgrade-${ORDER}.json"
           } >> "$GITHUB_ENV"
-          printf 'order=%s\nprior=%s\ncontrol=4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f\ncandidate=%s\npostgres=%s\n' \
+          printf 'order=%s\nprior=%s\ncontrol=b5d683e292bd3982a079a3bc94d930c2961cdced\ncandidate=%s\npostgres=%s\n' \
             "$ORDER" "$PRIOR_REVISION" "$(git rev-parse HEAD)" "${{ matrix.pg_version }}" \
             > "$SSO_EVIDENCE_DIR/identity.txt"
 

@@ -1,0 +1,36 @@
+{
+  "scenario": "retain",
+  "attempt": 3,
+  "first_failures": [
+    {
+      "check": "TestPreviousStableUpgrade",
+      "observed": "The upgrade fixture inventory treated the new ownership tables as unexpectedly missing from the v0.93.0 schema."
+    }
+  ],
+  "resolution": "The v0.93.0 upgrade manifest now lists the ownership tables and snapshot-grant table as intentionally absent in that prior schema. The golden SQLite and PostgreSQL fixture bytes are unchanged.",
+  "rechecks": [
+    {
+      "command": "TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 go test -trimpath -run '^TestUsageOwnership' ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp GOMAXPROCS=2 go test -trimpath -run '^TestUsageOwnershipPostgres' ./internal/analytics/repository/sqlite -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; GOCACHE=/tmp/kdev-ownership-publish-gocache.xHUgpy TMPDIR=/tmp GOMAXPROCS=2 go test -race -trimpath ./internal/persistence/storeconformance -run '^TestPreviousStableUpgrade$' -count=1 -timeout=180s",
+      "result": "pass on SQLite and PostgreSQL"
+    },
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-publish-gocache.xHUgpy TMPDIR=/tmp GOMAXPROCS=2 go run -trimpath ./cmd/sqlguard ./internal",
+      "result": "pass"
+    },
+    {
+      "command": "bash scripts/lint-go-changed <all changed backend Go files>",
+      "result": "pass; zero issues"
+    }
+  ],
+  "limitations": [
+    "The full store-conformance race run failed only TestPreviousStableUpgrade before the fixture-manifest correction; that test passed in the targeted SQLite and PostgreSQL rerun."
+  ]
+}

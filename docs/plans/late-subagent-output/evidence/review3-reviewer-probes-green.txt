@@ -1,0 +1,23 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestReviewFallbackChild|TestReviewSiblingReentry|TestReviewReverseCollision' -v ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite
+Note: TestReviewNativeScope is the reviewer's unchanged informational scope control; it was not part of the requested correction set and was omitted here.
+=== RUN   TestReviewFallbackChild
+    reviewer_test.go:16: type=message_chunk parent="launch" append=false text="late child\n"
+    reviewer_test.go:16: type=message_streaming parent="launch" append=false text="late child\n"
+--- PASS: TestReviewFallbackChild (0.00s)
+=== RUN   TestReviewSiblingReentry
+    reviewer_test.go:30: owner="A" id=a52c6f21-0121-4136-a76a-ee535d53e89d append=false content=chunk-A
+    reviewer_test.go:30: owner="B" id=f988d861-80e3-4897-bdf7-abb804d5f3d2 append=false content=chunk-B
+    reviewer_test.go:30: owner="" id=a25f87cd-fc60-453f-bc1c-ac529a7b06d9 append=false content=chunk-
+    reviewer_test.go:30: owner="A" id=a52c6f21-0121-4136-a76a-ee535d53e89d append=true content=chunk-A
+    reviewer_test.go:30: owner="B" id=f988d861-80e3-4897-bdf7-abb804d5f3d2 append=true content=chunk-B
+    reviewer_test.go:30: owner="" id=a25f87cd-fc60-453f-bc1c-ac529a7b06d9 append=true content=chunk-
+--- PASS: TestReviewSiblingReentry (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.065s
+=== RUN   TestReviewReverseCollision
+    reviewer_test.go:13: step=0 canonical="agent-delivery-segment-cc1857b17f828fc675088d4d7965df27" turns=1 rows=1 receipt=&{SessionID:review BaseRevision:2 Revision:3 Operations:[{Kind:upsert Entity:message ID:agent-delivery-segment-cc1857b17f828fc675088d4d7965df27 SessionID:review TaskID:delivery-fixture-task-review AuthorType:agent PreviousSessionID: Message:0x1b631a456540 Turn:<nil> HadOutput:<nil> ConfigurationCommandResult:<nil>}] Complete:true}
+    reviewer_test.go:13: step=1 canonical="shared" turns=2 rows=2 receipt=&{SessionID:review BaseRevision:3 Revision:5 Operations:[{Kind:upsert Entity:turn ID:agent-delivery-turn-review-stream-2 SessionID:review TaskID:delivery-fixture-task-review AuthorType: PreviousSessionID: Message:<nil> Turn:0x1b631ae14c60 HadOutput:<nil> ConfigurationCommandResult:<nil>} {Kind:upsert Entity:message ID:shared SessionID:review TaskID:delivery-fixture-task-review AuthorType:agent PreviousSessionID: Message:0x1b631a456700 Turn:<nil> HadOutput:<nil> ConfigurationCommandResult:<nil>}] Complete:true}
+--- PASS: TestReviewReverseCollision (0.17s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	0.215s
+Result: exit=0
