@@ -659,6 +659,10 @@ type FeaturesConfig struct {
 	// ACPV2 opts qualified local structured sessions into ACP v2.
 	ACPV2 bool `mapstructure:"acp_v2" json:"acpV2"`
 
+	// ResumeQueueAfterSilentRestore turns Auto-run back on after a successful
+	// silent restart restore that paused it. Off in every shipped profile.
+	ResumeQueueAfterSilentRestore bool `mapstructure:"resume_queue_after_silent_restore" json:"resumeQueueAfterSilentRestore"`
+
 	// OpenCodePlugin supplies the Kandev integration plugin to supported
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`

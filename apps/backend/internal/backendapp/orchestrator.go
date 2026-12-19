@@ -119,6 +119,7 @@ func provideOrchestrator(
 		zap.Bool("enabled", sessionCapacityResolution.Effective.Enabled))
 	namespace := resolveEventNamespace(cfg)
 	serviceCfg.QueueGroup = "orchestrator." + namespace
+	serviceCfg.ResumeQueueAfterSilentRestore = cfg != nil && cfg.Features.ResumeQueueAfterSilentRestore
 	busMode := "memory"
 	if cfg != nil && strings.TrimSpace(cfg.NATS.URL) != "" {
 		busMode = "nats"
