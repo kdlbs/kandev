@@ -12,6 +12,8 @@ command:panel-browser@apps/web/components/session-commands.tsx
 command:panel-changes@apps/web/components/session-commands.tsx
 command:panel-plan@apps/web/components/session-commands.tsx
 command:panel-terminal@apps/web/components/session-commands.tsx
+command:pref-change-theme@apps/web/components/global-commands.tsx
+command:pref-theme-@apps/web/components/global-commands.tsx
 command:pref-theme@apps/web/components/global-commands.tsx
 command:quick-chat@apps/web/components/global-commands.tsx
 command:session-cancel@apps/web/components/session-commands.tsx

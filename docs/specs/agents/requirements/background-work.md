@@ -48,7 +48,7 @@ background-liveness requirements remain authoritative in their own scope.
 
 **Intent:** Observe independent work across turns and reconnects without confusing ownership.
 
-- **AC-AGENTS-BACKGROUND-WORK-002.1:** When a root turn finishes while a child or command continues, that workload shall remain visible under its original session and origin turn without producing another root completion or creating a Kandev task/session.
+- **AC-AGENTS-BACKGROUND-WORK-002.1:** When a root turn finishes while a child or command continues, that workload shall remain visible under its original session and origin turn without producing another root completion or creating a Kandev task/session. Late child output and status updates shall neither open a root turn nor make a settled session busy, including after reload.
 - **AC-AGENTS-BACKGROUND-WORK-002.2:** When duplicate, delayed, or reordered observations arrive, one logical workload/run shall be represented once; observations from an old run shall not mutate a successor run or another session.
 - **AC-AGENTS-BACKGROUND-WORK-002.3:** When a browser reconnects or the backend/runtime restarts, retained history shall remain inspectable; unverified live work shall become unknown until the provider establishes current state. Failed or incomplete discovery shall not imply completion.
 - **AC-AGENTS-BACKGROUND-WORK-002.4:** When a provider supplies nested parentage, the system shall display it. Missing or ambiguous parentage shall remain explicitly unresolved rather than attaching work to the most recently active turn.

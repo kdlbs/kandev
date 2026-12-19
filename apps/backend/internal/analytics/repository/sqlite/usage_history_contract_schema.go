@@ -38,7 +38,13 @@ func (r *Repository) ensureUsageContractSchema(ctx context.Context) error {
 		`CREATE TABLE IF NOT EXISTS usage_collection_grants (source TEXT NOT NULL, binding_id TEXT NOT NULL, scope_id TEXT NOT NULL,
 			PRIMARY KEY(source, binding_id))`,
 		`CREATE TABLE IF NOT EXISTS usage_collection_snapshots (snapshot_id TEXT PRIMARY KEY, source TEXT NOT NULL,
-			workspace_id TEXT NOT NULL, scope_id TEXT NOT NULL, upper_bound BIGINT NOT NULL)`,
+			workspace_id TEXT NOT NULL, scope_id TEXT NOT NULL, upper_bound BIGINT NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+		`CREATE TABLE IF NOT EXISTS usage_collection_snapshot_pins (scope_id TEXT NOT NULL, source TEXT NOT NULL,
+			retention_role TEXT NOT NULL, snapshot_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY(scope_id,source,retention_role))`,
+		`CREATE INDEX IF NOT EXISTS idx_usage_snapshot_pins_snapshot
+			ON usage_collection_snapshot_pins(scope_id,source,snapshot_id)`,
 		`CREATE TABLE IF NOT EXISTS usage_observation_items (source TEXT NOT NULL, item_id TEXT NOT NULL, scope_id TEXT NOT NULL,
 			subject_id TEXT NOT NULL, binding_id TEXT NOT NULL, source_table TEXT NOT NULL DEFAULT '', observation_id TEXT NOT NULL,
 			revision BIGINT NOT NULL DEFAULT 0, payload_digest TEXT NOT NULL DEFAULT '', retired INTEGER NOT NULL DEFAULT 0,
@@ -52,6 +58,9 @@ func (r *Repository) ensureUsageContractSchema(ctx context.Context) error {
 		if _, err := r.db.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("usage contract schema: %w", err)
 		}
+	}
+	if _, err := r.db.ExecContext(ctx, `ALTER TABLE usage_collection_snapshots ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT '1970-01-01 00:00:00'`); err != nil && !db.IsDuplicateColumnError(err) {
+		return err
 	}
 	if err := r.ensureUsageCollectionContextEvidence(ctx); err != nil {
 		return err
@@ -71,7 +80,10 @@ func (r *Repository) ensureUsageContractSchema(ctx context.Context) error {
 	if err := r.ensureUsageWorkRepairSchema(ctx); err != nil {
 		return err
 	}
-	return r.ensureUsageCurrentTargetSchema(ctx)
+	if err := r.ensureUsageCurrentTargetSchema(ctx); err != nil {
+		return err
+	}
+	return r.ensureUsageOwnershipSchema(ctx)
 }
 
 func (r *Repository) ensureUsageCollectionContextEvidence(ctx context.Context) error {

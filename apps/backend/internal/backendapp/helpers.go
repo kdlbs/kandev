@@ -2943,6 +2943,7 @@ func registerMCPAndDebugRoutes(
 	}
 	mcpHandlers.SetPromptReader(p.services.Prompts)
 	mcpHandlers.SetPromptWriter(p.services.Prompts, func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
+	mcpHandlers.SetPromptTransfer(p.services.Prompts)
 	mcpHandlers.SetTaskStopper(p.orchestratorSvc)
 	if p.orchestratorSvc != nil {
 		mcpHandlers.SetExternalSessionControl(p.orchestratorSvc)

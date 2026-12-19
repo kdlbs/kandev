@@ -675,8 +675,12 @@ const (
 	SessionMetaKeyWorkflowProfileSwitchStopIntent = "workflow_profile_switch_stop_intent"
 	// SessionMetaKeyOrigin identifies immutable task-session provenance. Unlike
 	// IsPrimary, it never changes when the user selects another conversation tab.
-	SessionMetaKeyOrigin                 = "origin"
-	SessionOriginTaskInitial             = "task_initial"
+	SessionMetaKeyOrigin     = "origin"
+	SessionOriginTaskInitial = "task_initial"
+	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
+	// workflow destination. It is a display-only hint and is never inherited
+	// from task metadata.
+	SessionMetaKeyWorkflowReplacement    = "workflow_replacement"
 	SessionMetaKeyContextWindow          = "context_window"
 	SessionMetaKeyContextCompactionCount = "context_compaction_count"
 	// SessionMetaKeyContextCompactionReporting holds provider-derived collection

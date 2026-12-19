@@ -72,7 +72,7 @@ contracts are used but not owned here:
 | `internal/promptsync` (new) | Single-row config store, service (config, sync run, status), poller, and HTTP handlers. |
 | `internal/workflow` repository | Adds `ListPromptReferenceTexts`, which returns every workflow prompt and step prompt in the installation for the deletion guard. |
 | `internal/backendapp` | Wires the store, service, poller, and routes. Registers the store descriptor and its conformance adapter. |
-| Web: `components/settings/prompt-sync-*` | Prompt Sync card, dialog, and status on Settings > Prompts. |
+| Web: `components/settings/prompt-sync-*` | Prompt Sync toolbar entry, dialog, and status on Settings > Prompts. |
 | Web: prompt list rows | Synced badge, with edit and delete hidden for synced prompts. |
 
 ## Data and contracts
@@ -472,11 +472,14 @@ list, the `unchanged` flag, and the stored status match the current output
   `repo-sync-form.ts`, `RepoSyncFields`, the removal controls, and
   `WorkflowSyncStatusCard`.
 - `hooks/domains/settings/use-prompt-sync.ts` owns the configuration, draft,
-  and actions. `prompt-sync-section.tsx` is a settings group above the prompt
-  list: **Set up** when unconfigured, otherwise the shared status card with
-  **Configure** and **Sync now**. `prompt-sync-dialog.tsx`
-  holds a workspace select (credential workspace) plus the shared fields, and
-  **Save** and **Remove sync** with inline or mobile confirmation.
+  and actions. `usePromptSyncEntry` (in `prompt-sync-section.tsx`) owns the
+  dialog state and reset-on-open refresh; the prompts page renders its entry
+  button first in the page header action toolbar with the fixed **Prompt
+  Sync** label, mirroring the Workflows tab header. `PromptSyncSection` is
+  presentational: nothing while unconfigured, otherwise the status card with
+  **Sync now**. `prompt-sync-dialog.tsx` holds a workspace select
+  (credential workspace) plus the shared fields, **Save**, and **Remove
+  sync** with inline or mobile confirmation.
 - Prompt Sync translates the GitHub rate-limit message in the existing
   toast and status card. The same **Sync now** action retries on desktop
   and phone.
@@ -501,9 +504,7 @@ list, the `unchanged` flag, and the stored status match the current output
   (`SettingsPromptEditor` with `readOnly`) set `data-read-only` and a dashed
   frame. `app/globals.css` distinguishes the surface in both light and dark
   palettes, preserves readable text contrast and hides the cursor.
-- `PromptSyncSection` renders its group with `frame="none"`: only the
-  heading and **Set up** while unconfigured, then the status card as the
-  single outline.
+- `PromptSyncSection` draws no group: the status card is the single outline.
 - `PromptConflictReviewList` (`prompt-conflict-review.tsx`) explains the
   local and repository versions once in a legend, then renders one compact
   row per prompt: name and path, a `Local | switch | Repository` control

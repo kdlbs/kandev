@@ -28,6 +28,8 @@ type ThemeContextValue = {
   theme: Theme;
   savedTheme: Theme;
   setTheme: (theme: string) => void;
+  selectTheme: (theme: Theme) => Promise<void>;
+  captureThemeSaveGuard: () => () => boolean;
   previewTheme: (theme: string) => void;
   commitTheme: (theme: string) => void;
   restoreTheme: () => void;
@@ -84,6 +86,86 @@ function applyTheme(attribute: AppThemeProviderProps["attribute"], resolvedTheme
   root.setAttribute(attribute ?? "data-theme", resolvedTheme);
 }
 
+function useThemePreference(storageKey: string, defaultTheme: Theme, systemTheme: ResolvedTheme) {
+  const [savedTheme, setSavedTheme] = useState<Theme>(() =>
+    readStoredTheme(storageKey, defaultTheme),
+  );
+  const [theme, setThemeState] = useState(savedTheme);
+  const { inventory, definitions, error, refresh, selectInstalled, cancelSelection } =
+    useThemeInventory(theme);
+  const selectionRevision = useRef(0);
+  // Appearance saves and definition fetches can both outlive a newer selection.
+  const captureThemeSaveGuard = useCallback(() => {
+    const revision = selectionRevision.current;
+    const stored = window.localStorage.getItem(storageKey);
+    return () =>
+      revision === selectionRevision.current && stored === window.localStorage.getItem(storageKey);
+  }, [storageKey]);
+  const persist = useCallback(
+    (nextTheme: Theme) => {
+      cancelSelection();
+      window.localStorage.setItem(storageKey, nextTheme);
+      selectionRevision.current++;
+      setSavedTheme(nextTheme);
+      setThemeState(nextTheme);
+    },
+    [cancelSelection, storageKey],
+  );
+
+  const selectTheme = useCallback(
+    async (nextTheme: Theme) => {
+      if (!isThemeSelection(nextTheme)) return;
+      if (!nextTheme.startsWith("theme:")) return persist(nextTheme);
+      selectionRevision.current++;
+      const current = captureThemeSaveGuard();
+      return selectInstalled(nextTheme, (choice) => {
+        if (current()) persist(choice);
+      });
+    },
+    [captureThemeSaveGuard, selectInstalled, persist],
+  );
+
+  const commitTheme = useCallback(
+    (nextTheme: string) => {
+      if (!isThemeSelection(nextTheme)) return;
+      if (nextTheme.startsWith("theme:")) {
+        const candidate = resolveEffectiveTheme(nextTheme, systemTheme, inventory, definitions);
+        if (candidate.status !== "ready") throw new Error(t("plugins:failedToLoadPlugins"));
+      }
+      persist(nextTheme);
+    },
+    [persist, systemTheme, inventory, definitions],
+  );
+
+  const previewTheme = useCallback(
+    (nextTheme: string) => {
+      if (!isThemeSelection(nextTheme)) return;
+      cancelSelection();
+      setThemeState(nextTheme);
+    },
+    [cancelSelection],
+  );
+
+  const restoreTheme = useCallback(() => {
+    cancelSelection();
+    setThemeState(savedTheme);
+  }, [cancelSelection, savedTheme]);
+
+  return {
+    theme,
+    savedTheme,
+    selectTheme,
+    captureThemeSaveGuard,
+    commitTheme,
+    restoreTheme,
+    previewTheme,
+    inventory,
+    definitions,
+    error,
+    refresh,
+  };
+}
+
 export function AppThemeProvider({
   children,
   attribute = "class",
@@ -92,12 +174,20 @@ export function AppThemeProvider({
   disableTransitionOnChange = false,
   storageKey = "theme",
 }: AppThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(() => readStoredTheme(storageKey, defaultTheme));
-  const [savedTheme, setSavedTheme] = useState<Theme>(() =>
-    readStoredTheme(storageKey, defaultTheme),
-  );
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
-  const { inventory, definitions, error, refresh } = useThemeInventory(theme);
+  const {
+    theme,
+    savedTheme,
+    selectTheme,
+    captureThemeSaveGuard,
+    commitTheme,
+    restoreTheme,
+    previewTheme,
+    inventory,
+    definitions,
+    error,
+    refresh,
+  } = useThemePreference(storageKey, defaultTheme, systemTheme);
   const bases = useRef(new Map<string, ResolvedTheme>());
   const effectiveTheme = useMemo(
     () =>
@@ -135,34 +225,13 @@ export function AppThemeProvider({
     update();
   }, [attribute, disableTransitionOnChange, resolvedTheme, effectiveTheme]);
 
-  const commitTheme = useCallback(
-    (nextTheme: string) => {
-      if (!isThemeSelection(nextTheme)) return;
-      if (nextTheme.startsWith("theme:")) {
-        const candidate = resolveEffectiveTheme(nextTheme, systemTheme, inventory, definitions);
-        if (candidate.status !== "ready") throw new Error(t("plugins:failedToLoadPlugins"));
-      }
-      window.localStorage.setItem(storageKey, nextTheme);
-      setSavedTheme(nextTheme);
-      setThemeState(nextTheme);
-    },
-    [storageKey, systemTheme, inventory, definitions],
-  );
-
-  const previewTheme = useCallback((nextTheme: string) => {
-    if (!isThemeSelection(nextTheme)) return;
-    setThemeState(nextTheme);
-  }, []);
-
-  const restoreTheme = useCallback(() => {
-    setThemeState(savedTheme);
-  }, [savedTheme]);
-
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme,
       savedTheme,
       setTheme: commitTheme,
+      selectTheme,
+      captureThemeSaveGuard,
       previewTheme,
       commitTheme,
       restoreTheme,
@@ -174,6 +243,8 @@ export function AppThemeProvider({
       refreshThemes: refresh,
     }),
     [
+      selectTheme,
+      captureThemeSaveGuard,
       commitTheme,
       previewTheme,
       resolvedTheme,
@@ -198,6 +269,8 @@ export function useTheme(): ThemeContextValue {
     theme: "system",
     savedTheme: "system",
     setTheme: () => {},
+    selectTheme: async () => {},
+    captureThemeSaveGuard: () => () => true,
     previewTheme: () => {},
     commitTheme: () => {},
     restoreTheme: () => {},

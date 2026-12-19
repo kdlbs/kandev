@@ -2,6 +2,8 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommandItem } from "@/lib/commands/types";
 import { activateLocale, DEFAULT_LOCALE } from "@/lib/i18n";
+import { findFirstMatchingCommand } from "@/lib/commands/search";
+import type { ThemeDescriptor } from "@/lib/theme/theme-types";
 import { GlobalCommands } from "./global-commands";
 
 const DEFAULT_WORKSPACE_ID = "workspace-1";
@@ -29,6 +31,9 @@ const mocks = vi.hoisted(() => {
     quickChatLauncherCalls: [] as unknown[][],
     keyboardShortcutCalls: [] as unknown[][],
     setTheme: vi.fn(),
+    selectTheme: vi.fn(async () => {}),
+    themes: [] as ThemeDescriptor[],
+    savedTheme: "system",
   };
 });
 
@@ -40,7 +45,14 @@ vi.mock("@/components/state-provider", () => ({
     }),
 }));
 vi.mock("@/components/theme/app-theme", () => ({
-  useTheme: () => ({ resolvedTheme: "dark", setTheme: mocks.setTheme }),
+  useTheme: () => ({
+    resolvedTheme: "dark",
+    setTheme: mocks.setTheme,
+    theme: mocks.savedTheme,
+    savedTheme: mocks.savedTheme,
+    selectTheme: mocks.selectTheme,
+    themeInventory: { themes: mocks.themes },
+  }),
 }));
 vi.mock("@/hooks/use-app-destinations", () => ({
   useStaticDestinations: () => mocks.destinations.map((destination) => ({ ...destination })),
@@ -78,6 +90,8 @@ function navigationCommand(): CommandItem {
 
 beforeEach(async () => {
   mocks.commands = [];
+  mocks.themes = [];
+  mocks.savedTheme = "system";
   mocks.workspaceId = DEFAULT_WORKSPACE_ID;
   mocks.quickChatLauncherCalls = [];
   mocks.keyboardShortcutCalls = [];
@@ -172,4 +186,47 @@ describe("GlobalCommands navigation commands", () => {
     expect(translated.group).toBe("Navegação");
     expect(translated.keywords).toEqual(["estatísticas", "análises", "métricas"]);
   });
+});
+
+// @covers AC-UI-APP-THEMES-003.1 AC-UI-APP-THEMES-003.3
+it("lists searchable theme variants and marks only the saved reference", async () => {
+  const variant = {
+    package_name: "Aurora",
+    key: "night",
+    label: "Night",
+    base: "dark" as const,
+    version: "1",
+    digest: "abc",
+  };
+  mocks.themes = ["first", "second"].map((package_id) => ({ ...variant, package_id }));
+  const { rerender } = render(<GlobalCommands />);
+  const choices = () =>
+    mocks.commands.find((cmd) => cmd.id === "pref-change-theme")?.children ?? [];
+  expect(choices().map((item) => item.label)).toEqual([
+    "System",
+    "Light",
+    "Dark",
+    "Night",
+    "Night",
+  ]);
+  expect(
+    choices()
+      .filter((item) => item.checked)
+      .map((item) => item.label),
+  ).toEqual(["System"]);
+  const second = findFirstMatchingCommand(choices(), "second");
+  expect(second?.context).toContain("second");
+  expect(findFirstMatchingCommand(choices(), "Aurora")?.label).toBe("Night");
+  second?.action?.();
+  expect(mocks.selectTheme).toHaveBeenCalledWith("theme:second/night");
+  mocks.savedTheme = "theme:second/night";
+  mocks.themes = mocks.themes.slice(0, 1);
+  rerender(<GlobalCommands />);
+  expect(choices()).toHaveLength(4);
+  expect(choices().some((item) => item.checked)).toBe(false);
+  expect(mocks.commands.find((cmd) => cmd.id === "pref-theme")?.label).toBe("Switch to Light Mode");
+  await act(async () => {
+    await activateLocale("pt-pt");
+  });
+  expect(choices()[0].label).toBe("Sistema");
 });

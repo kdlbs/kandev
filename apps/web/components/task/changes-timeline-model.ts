@@ -1,6 +1,8 @@
-import { groupByRepositoryName, isSingleRepoGroup } from "@/lib/group-by-repo";
+import { groupByRepositoryName } from "@/lib/group-by-repo";
 import type { VisibleRow } from "@/hooks/use-tree";
+import { changedFileTargetFromSelectionKey } from "./changes-timeline-selection";
 import type { ChangedFile } from "./changes-panel-helpers";
+import type { RootPullRequest } from "./changes-root-pull-requests";
 import {
   buildChangesTree,
   flattenChangesTree,
@@ -29,43 +31,43 @@ type ChangesLayout = "flat" | "tree";
 export type ChangesTimelineRow =
   | {
       kind: "section";
+      inlineFile?: ChangedFile;
       key: string;
       variant: ChangesFileSection;
       count: number;
       collapsed: boolean;
-      singleRepository: boolean;
+      repositoryName: string;
     }
   | {
       kind: "repository";
       key: string;
-      repositoryGroupKey: string;
-      variant: ChangesFileSection;
-      repositoryName: string;
+      links: RootPullRequest[];
       count: number;
+      repositoryName: string;
       collapsed: boolean;
-      treeMode: boolean;
+      sticky: true;
     }
   | {
       kind: "directory";
       key: string;
       variant: ChangesFileSection;
       repositoryName: string;
-      repositoryGroupKey?: string;
       row: VisibleRow<ChangesTreeNode>;
       nested: boolean;
+      inlineFile?: ChangedFile;
     }
   | {
       kind: "file";
       key: string;
       variant: ChangesFileSection;
       file: ChangedFile;
-      repositoryGroupKey?: string;
-      repositoryName?: string;
+      repositoryName: string;
       treeMode: boolean;
       indentPx: number;
     }
   | {
       kind: "selection";
+      repositoryName: string;
       key: string;
       variant: ChangesFileSection;
       selectedKeys: string[];
@@ -85,11 +87,8 @@ export type ChangesTimelineSectionInput = {
 
 const CHANGES_KEY_PREFIX = "changes";
 
-export function changesRepositoryExpansionKey(
-  variant: ChangesFileSection,
-  repositoryName: string,
-): string {
-  return JSON.stringify([CHANGES_KEY_PREFIX, "repository", variant, repositoryName]);
+export function changesRepositoryExpansionKey(repositoryName: string): string {
+  return JSON.stringify([CHANGES_KEY_PREFIX, "repository", repositoryName]);
 }
 
 export function changesDirectoryExpansionKey(
@@ -104,90 +103,134 @@ function rowKey(...parts: unknown[]): string {
   return JSON.stringify([CHANGES_KEY_PREFIX, ...parts]);
 }
 
-export function buildChangesTimelineRows(args: {
+type TimelineInput = {
+  compactFolders?: boolean;
   layout: ChangesLayout;
   sections: ChangesTimelineSectionInput[];
   collapsedRepositories: ReadonlySet<string>;
+  collapsedSections?: ReadonlySet<string>;
   collapsedDirectories: ReadonlySet<string>;
-}): ChangesTimelineRow[] {
+  history?: ChangesHistoryTimelineRow[];
+  links?: ReadonlyMap<string | null, RootPullRequest[]>;
+  rootOrder?: string[];
+  filtering?: boolean;
+};
+
+function splitLocalSections(sections: ChangesTimelineSectionInput[]) {
+  const byRoot = new Map<string, ChangesTimelineSectionInput[]>();
+  for (const section of sections) {
+    const groups = groupByRepositoryName(section.files, (file) => file.repositoryName);
+    for (const { repositoryName, items } of groups) {
+      const scoped = byRoot.get(repositoryName) ?? [];
+      scoped.push({
+        ...section,
+        files: items,
+        count:
+          section.repositoryCounts?.[repositoryName] ??
+          (groups.length === 1 ? section.count : undefined) ??
+          items.length,
+        selectedKeys: section.selectedKeys.filter(
+          (key) =>
+            (changedFileTargetFromSelectionKey(key)?.repositoryName ?? "") === repositoryName,
+        ),
+      });
+      byRoot.set(repositoryName, scoped);
+    }
+  }
+  return byRoot;
+}
+
+function groupTimelineInputs(args: TimelineInput) {
+  const local = splitLocalSections(args.sections);
+  const history = new Map<string, ChangesHistoryTimelineRow[]>();
+  for (const row of args.history ?? []) {
+    const name = row.rootName ?? "";
+    const bucket = history.get(name) ?? [];
+    bucket.push(row);
+    history.set(name, bucket);
+  }
+  const names = new Set([...(args.rootOrder ?? []), ...local.keys(), ...history.keys()]);
+  for (const name of args.links?.keys() ?? [])
+    if (!args.filtering && name !== null) names.add(name);
+  return { local, history, names, showHeaders: names.size > 1 || !names.has("") };
+}
+
+export function buildChangesTimelineRows(args: TimelineInput): ChangesTimelineRow[] {
   const rows: ChangesTimelineRow[] = [];
-  for (const section of args.sections) appendWorkingTreeSectionRows(rows, section, args);
+  const { local, history, names, showHeaders } = groupTimelineInputs(args);
+  for (const name of names) {
+    const sections = local.get(name) ?? [];
+    const links = args.links?.get(name) ?? [];
+    if (!sections.length && !history.has(name) && (!links.length || args.filtering)) continue;
+    const key = changesRepositoryExpansionKey(name);
+    const collapsed = args.collapsedRepositories.has(key);
+    if (showHeaders || links.length) {
+      rows.push({
+        kind: "repository",
+        sticky: true,
+        key,
+        repositoryName: name,
+        collapsed,
+        links,
+        count: sections.reduce(
+          (total, section) => total + (section.count ?? section.files.length),
+          0,
+        ),
+      });
+      if (collapsed) continue;
+    }
+    for (const section of sections) appendWorkingTreeSectionRows(rows, section, args, name);
+    for (const row of history.get(name) ?? []) rows.push(row);
+  }
   return rows;
 }
 
 function appendWorkingTreeSectionRows(
   rows: ChangesTimelineRow[],
   section: ChangesTimelineSectionInput,
-  options: Pick<
-    Parameters<typeof buildChangesTimelineRows>[0],
-    "layout" | "collapsedRepositories" | "collapsedDirectories"
-  >,
+  options: TimelineInput,
+  repositoryName: string,
 ): void {
-  const groups = groupByRepositoryName(section.files, (file) => file.repositoryName);
-  const singleRepository = section.files.length > 0 && isSingleRepoGroup(groups);
+  const key = rowKey("section", repositoryName, section.variant);
+  const collapsed = options.collapsedSections?.has(key) ?? section.collapsed;
+  const count = section.count ?? section.files.length;
+  const inlineFile =
+    options.compactFolders && options.layout === "tree" && count === 1 && section.files.length === 1
+      ? section.files[0]
+      : undefined;
   rows.push({
     kind: "section",
-    key: rowKey("section", section.variant),
+    inlineFile,
+    key,
     variant: section.variant,
-    count: section.count ?? section.files.length,
-    collapsed: section.collapsed,
-    singleRepository,
+    repositoryName,
+    count,
+    collapsed,
   });
-  if (section.collapsed || section.files.length === 0) return;
-
-  if (singleRepository) {
+  if (collapsed) return;
+  if (!inlineFile)
     appendWorkingTreeFiles({
       rows,
       section,
-      files: groups[0].items,
+      files: section.files,
       layout: options.layout,
+      compactFolders: options.compactFolders,
       collapsedDirectories: options.collapsedDirectories,
-      repositoryName: "",
-      nested: false,
+      repositoryName,
+      nested: !!repositoryName,
     });
-  } else {
-    for (const group of groups) {
-      const repositoryGroupKey = changesRepositoryExpansionKey(
-        section.variant,
-        group.repositoryName,
-      );
-      const collapsed = options.collapsedRepositories.has(repositoryGroupKey);
-      rows.push({
-        kind: "repository",
-        key: rowKey("repository", section.variant, group.repositoryName),
-        repositoryGroupKey,
-        variant: section.variant,
-        repositoryName: group.repositoryName,
-        count: section.repositoryCounts?.[group.repositoryName] ?? group.items.length,
-        collapsed,
-        treeMode: options.layout === "tree",
-      });
-      if (!collapsed) {
-        appendWorkingTreeFiles({
-          rows,
-          section,
-          files: group.items,
-          layout: options.layout,
-          collapsedDirectories: options.collapsedDirectories,
-          repositoryName: group.repositoryName,
-          nested: options.layout === "tree",
-          repositoryGroupKey,
-        });
-      }
-    }
-  }
-
-  if (section.selectedKeys.length > 0) {
+  if (section.selectedKeys.length)
     rows.push({
       kind: "selection",
-      key: rowKey("selection", section.variant),
+      key: rowKey("selection", repositoryName, section.variant),
+      repositoryName,
       variant: section.variant,
       selectedKeys: section.selectedKeys,
     });
-  }
 }
 
 function appendWorkingTreeFiles(options: {
+  compactFolders?: boolean;
   rows: ChangesTimelineRow[];
   section: ChangesTimelineSectionInput;
   files: ChangedFile[];
@@ -195,18 +238,8 @@ function appendWorkingTreeFiles(options: {
   collapsedDirectories: ReadonlySet<string>;
   repositoryName: string;
   nested: boolean;
-  repositoryGroupKey?: string;
 }): void {
-  const {
-    rows,
-    section,
-    files,
-    layout,
-    collapsedDirectories,
-    repositoryName,
-    nested,
-    repositoryGroupKey,
-  } = options;
+  const { rows, section, files, layout, collapsedDirectories, repositoryName, nested } = options;
   if (layout !== "tree") {
     for (const file of files) {
       rows.push({
@@ -214,7 +247,7 @@ function appendWorkingTreeFiles(options: {
         key: rowKey("file", section.variant, repositoryName, file.changeLayer ?? "", file.path),
         variant: section.variant,
         file,
-        ...(repositoryGroupKey ? { repositoryGroupKey, repositoryName } : {}),
+        repositoryName,
         treeMode: false,
         indentPx: 0,
       });
@@ -226,15 +259,25 @@ function appendWorkingTreeFiles(options: {
   const visibleRows = flattenChangesTree(tree, (path) =>
     collapsedDirectories.has(changesDirectoryExpansionKey(section.variant, repositoryName, path)),
   );
-  for (const treeRow of visibleRows) {
+  for (let index = 0; index < visibleRows.length; index++) {
+    const treeRow = visibleRows[index];
     if (treeRow.isDir) {
+      const inlineFile =
+        options.compactFolders &&
+        treeRow.depth === 0 &&
+        treeRow.isExpanded &&
+        treeRow.node.children?.length === 1
+          ? treeRow.node.children[0].file
+          : undefined;
+      // The expanded leaf shares the directory's virtual row and its measurement.
+      if (inlineFile) index++;
       rows.push({
         kind: "directory",
         key: rowKey("directory", section.variant, repositoryName, treeRow.path),
         variant: section.variant,
         repositoryName,
-        ...(repositoryGroupKey ? { repositoryGroupKey } : {}),
         row: treeRow,
+        inlineFile,
         nested,
       });
       continue;
@@ -246,7 +289,7 @@ function appendWorkingTreeFiles(options: {
       key: rowKey("file", section.variant, repositoryName, file.changeLayer ?? "", file.path),
       variant: section.variant,
       file,
-      ...(repositoryGroupKey ? { repositoryGroupKey, repositoryName } : {}),
+      repositoryName,
       treeMode: true,
       indentPx: (nested ? 12 : 0) + treeRow.depth * 12,
     });

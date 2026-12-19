@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/db/dialect"
 )
 
 // RunUsageHistoryProjectionBatch discovers work through durable sequence and
@@ -113,7 +115,11 @@ func (r *Repository) collectUsageProjectionGarbage(parent context.Context, limit
 	var scope, generation, build string
 	err = tx.QueryRowxContext(ctx, `SELECT scope_id, generation, build_id FROM usage_projection_builds WHERE state = 'garbage' ORDER BY scope_id, generation, build_id LIMIT 1`).Scan(&scope, &generation, &build)
 	if errors.Is(err, sql.ErrNoRows) {
-		return r.collectRetiredUsageProjectionTx(ctx, tx, limit)
+		done, err := r.collectRetiredUsageProjectionTx(ctx, tx, limit)
+		if err != nil || !done {
+			return done, err
+		}
+		return r.collectExpiredUsageOwnershipGeneration(parent, limit)
 	}
 	if err != nil {
 		return false, err
@@ -140,6 +146,75 @@ func (r *Repository) collectUsageProjectionGarbage(parent context.Context, limit
 		return false, err
 	}
 	return false, tx.Commit()
+}
+
+func (r *Repository) collectExpiredUsageOwnershipGeneration(parent context.Context, limit int) (bool, error) {
+	ctx, release, err := r.beginAnalyticsOperation(parent)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var generationID, scope string
+	currentTimestamp := `CURRENT_TIMESTAMP`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		currentTimestamp = `(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')`
+	}
+	err = tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT generation_id,scope_id FROM usage_ownership_generations
+		WHERE (state='staging' AND expires_at < `+currentTimestamp+`) OR
+			(state='sealed' AND expires_at < `+currentTimestamp+`) OR
+			(state='aborted' AND (EXISTS(SELECT 1 FROM usage_ownership_claims c WHERE c.generation_id=usage_ownership_generations.generation_id)
+				OR EXISTS(SELECT 1 FROM usage_ownership_chunks c WHERE c.generation_id=usage_ownership_generations.generation_id)
+				OR EXISTS(SELECT 1 FROM usage_ownership_manifests m WHERE m.generation_id=usage_ownership_generations.generation_id)
+				OR EXISTS(SELECT 1 FROM usage_ownership_manifest_pages p WHERE p.generation_id=usage_ownership_generations.generation_id)))
+		ORDER BY expires_at,generation_id LIMIT 1`)).Scan(&generationID, &scope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r.collectSupersededUsageOwnershipTx(ctx, tx, limit)
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := r.deleteUsageOwnershipGenerationBatchTx(ctx, tx, generationID, scope, limit); err != nil {
+		return false, err
+	}
+	var remaining bool
+	if err := tx.GetContext(ctx, &remaining, r.db.Rebind(`SELECT EXISTS(
+		SELECT 1 FROM usage_ownership_claims WHERE generation_id=? UNION ALL
+		SELECT 1 FROM usage_ownership_chunks WHERE generation_id=? UNION ALL
+		SELECT 1 FROM usage_ownership_manifests WHERE generation_id=? UNION ALL
+		SELECT 1 FROM usage_ownership_manifest_pages WHERE generation_id=?)`), generationID, generationID, generationID, generationID); err != nil {
+		return false, err
+	}
+	if !remaining {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE usage_ownership_generations SET state='aborted',chunk_count=0,claim_count=0,byte_count=0,updated_at=?
+			WHERE generation_id=? AND state IN ('staging','sealed','aborted')`), time.Now().UTC(), generationID); err != nil {
+			return false, err
+		}
+	}
+	return false, tx.Commit()
+}
+
+func (r *Repository) deleteUsageOwnershipGenerationBatchTx(ctx context.Context, tx *sqlx.Tx, generationID, scope string, limit int) error {
+	limit = projectionLimit(limit)
+	queries := []string{
+		`DELETE FROM usage_ownership_claims WHERE claim_id IN (SELECT claim_id FROM usage_ownership_claims WHERE generation_id=? AND scope_id=? LIMIT ?)`,
+		`DELETE FROM usage_ownership_chunks WHERE (generation_id,binding_id,chunk_index) IN
+			(SELECT generation_id,binding_id,chunk_index FROM usage_ownership_chunks WHERE generation_id=? AND scope_id=? LIMIT ?)`,
+		`DELETE FROM usage_ownership_manifests WHERE (generation_id,binding_id) IN
+			(SELECT generation_id,binding_id FROM usage_ownership_manifests WHERE generation_id=? AND scope_id=? LIMIT ?)`,
+		`DELETE FROM usage_ownership_manifest_pages WHERE (generation_id,page_index) IN
+			(SELECT generation_id,page_index FROM usage_ownership_manifest_pages WHERE generation_id=? AND scope_id=? LIMIT ?)`,
+	}
+	for _, query := range queries {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(query), generationID, scope, limit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Repository) collectRetiredUsageProjectionTx(ctx context.Context, tx *sqlx.Tx, limit int) (bool, error) {

@@ -68,6 +68,9 @@ func (r *Repository) MutateUsageObservationsTx(ctx context.Context, tx *sqlx.Tx,
 	if err := r.lockUsageBatchScopesTx(ctx, tx, source, batch); err != nil {
 		return result, nil, err
 	}
+	if err := r.rejectLegacyUsageMutationAfterOwnershipTx(ctx, tx, source, batch); err != nil {
+		return result, nil, err
+	}
 	if batch.CompleteSetRevision != nil {
 		status, err := r.admitCompleteSetTx(ctx, tx, source, batch)
 		if err != nil {
@@ -82,7 +85,7 @@ func (r *Repository) MutateUsageObservationsTx(ctx context.Context, tx *sqlx.Tx,
 	if err := validateUsageMutationIDs(batch); err != nil {
 		return result, nil, err
 	}
-	result, changes, err := r.applyUsageBatchTx(ctx, tx, source, batch, result)
+	result, changes, err := r.applyUsageBatchTx(ctx, tx, source, batch, result, false)
 	if err == nil {
 		err = r.groupUsageProjectionMutationsTx(ctx, tx, changes)
 	}
@@ -114,10 +117,10 @@ func appendUsageReceipt(result *pluginsdk.UsageObservationBatchResultV1, receipt
 	}
 }
 
-func (r *Repository) applyUsageBatchTx(ctx context.Context, tx *sqlx.Tx, source string, batch pluginsdk.UsageObservationBatchV1, result pluginsdk.UsageObservationBatchResultV1) (pluginsdk.UsageObservationBatchResultV1, []models.UsageMutation, error) {
+func (r *Repository) applyUsageBatchTx(ctx context.Context, tx *sqlx.Tx, source string, batch pluginsdk.UsageObservationBatchV1, result pluginsdk.UsageObservationBatchResultV1, internalOwnership bool) (pluginsdk.UsageObservationBatchResultV1, []models.UsageMutation, error) {
 	var mutations []models.UsageMutation
 	for _, input := range batch.Observations {
-		receipt, changes, err := r.upsertObservationTx(ctx, tx, source, input)
+		receipt, changes, err := r.upsertObservationTx(ctx, tx, source, input, internalOwnership)
 		if err != nil {
 			return result, nil, err
 		}
@@ -158,17 +161,23 @@ func (r *Repository) lockUsageBatchScopesTx(ctx context.Context, tx *sqlx.Tx, so
 	if batch.CompleteSetRevision != nil {
 		bindings[batch.CompleteSetRevision.SubjectBinding] = true
 	}
-	workspaces := map[string]bool{}
+	workspaces := map[string]map[string]bool{}
 	for binding := range bindings {
-		var workspace string
-		err := tx.GetContext(ctx, &workspace, r.db.Rebind(`SELECT b.workspace_id FROM usage_collection_bindings b JOIN usage_collection_grants g ON g.binding_id = b.binding_id WHERE b.binding_id = ? AND g.source = ?`), binding, source)
+		var retained struct {
+			WorkspaceID string `db:"workspace_id"`
+			ScopeID     string `db:"scope_id"`
+		}
+		err := tx.GetContext(ctx, &retained, r.db.Rebind(`SELECT b.workspace_id,b.scope_id FROM usage_collection_bindings b JOIN usage_collection_grants g ON g.binding_id = b.binding_id WHERE b.binding_id = ? AND g.source = ?`), binding, source)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		workspaces[workspace] = true
+		if workspaces[retained.WorkspaceID] == nil {
+			workspaces[retained.WorkspaceID] = map[string]bool{}
+		}
+		workspaces[retained.WorkspaceID][retained.ScopeID] = true
 	}
 	ids := make([]string, 0, len(workspaces))
 	for id := range workspaces {
@@ -176,8 +185,23 @@ func (r *Repository) lockUsageBatchScopesTx(ctx context.Context, tx *sqlx.Tx, so
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		if _, err := r.authorizedUsageScopeTx(ctx, tx, id); err != nil {
+		var currentScope string
+		err := tx.GetContext(ctx, &currentScope, r.db.Rebind(`SELECT s.scope_id FROM workspaces w JOIN usage_scopes s ON s.workspace_id = w.id AND s.organization_id = COALESCE(w.org_id, '') WHERE w.id = ?`), id)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !workspaces[id][currentScope]) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		scope, err := r.authorizedUsageScopeTx(ctx, tx, id)
+		if err != nil {
 			return ErrUsageNotVisible
+		}
+		if scope != currentScope {
+			return ErrUsageNotVisible
+		}
+		if _, _, err := r.lockUsageProjectionScopeTx(ctx, tx, scope); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -202,7 +226,7 @@ func (r *Repository) findObservationItemTx(ctx context.Context, tx *sqlx.Tx, sou
 	return item, err
 }
 
-func (r *Repository) upsertObservationTx(ctx context.Context, tx *sqlx.Tx, source string, input pluginsdk.UsageObservationV1) (pluginsdk.UsageObservationWriteResultV1, []models.UsageMutation, error) {
+func (r *Repository) upsertObservationTx(ctx context.Context, tx *sqlx.Tx, source string, input pluginsdk.UsageObservationV1, internalOwnership bool) (pluginsdk.UsageObservationWriteResultV1, []models.UsageMutation, error) {
 	receipt := pluginsdk.UsageObservationWriteResultV1{Operation: "observation", ItemID: input.ItemID, Status: usageWriteRejected}
 	measurement, err := validateContractObservation(input)
 	if err != nil {
@@ -232,10 +256,10 @@ func (r *Repository) upsertObservationTx(ctx context.Context, tx *sqlx.Tx, sourc
 		}
 		return r.observationReceiptTx(ctx, tx, stored, "observation", status)
 	}
-	return r.acceptObservationTx(ctx, tx, target, stored, measurement, input, receipt)
+	return r.acceptObservationTx(ctx, tx, target, stored, measurement, input, receipt, internalOwnership)
 }
 
-func (r *Repository) acceptObservationTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget, stored observationItem, measurement models.SessionUsageMeasurement, input pluginsdk.UsageObservationV1, receipt pluginsdk.UsageObservationWriteResultV1) (pluginsdk.UsageObservationWriteResultV1, []models.UsageMutation, error) {
+func (r *Repository) acceptObservationTx(ctx context.Context, tx *sqlx.Tx, target retainedTarget, stored observationItem, measurement models.SessionUsageMeasurement, input pluginsdk.UsageObservationV1, receipt pluginsdk.UsageObservationWriteResultV1, internalOwnership bool) (pluginsdk.UsageObservationWriteResultV1, []models.UsageMutation, error) {
 	source := stored.Source
 	previous, rejected, err := r.previousUsageObservationTx(ctx, tx, stored, input)
 	if err != nil || rejected != "" {
@@ -249,7 +273,7 @@ func (r *Repository) acceptObservationTx(ctx context.Context, tx *sqlx.Tx, targe
 	measurement.UsageIdentity = "v1:" + input.ItemID
 	measurement.TranscriptID = target.ExternalSessionID
 	measurement.CollectedAt = time.Now().UTC()
-	work, status, eventID, err := r.resolveContractWorkIdentityTx(ctx, tx, target, source, input.WorkIdentity)
+	work, status, eventID, err := r.resolveContractWorkIdentityTx(ctx, tx, target, source, input.WorkIdentity, internalOwnership)
 	if err != nil {
 		return receipt, nil, err
 	}
@@ -398,8 +422,16 @@ func (r *Repository) admitRetainedCorrectionTx(ctx context.Context, tx *sqlx.Tx,
 }
 
 func contractWorkIdentity(target retainedTarget, source string, identity *pluginsdk.UsageWorkIdentityV1) (string, string) {
+	return contractWorkIdentityWithProvenance(target, source, identity, false)
+}
+
+func contractWorkIdentityWithProvenance(target retainedTarget, source string, identity *pluginsdk.UsageWorkIdentityV1, internalOwnership bool) (string, string) {
 	if identity == nil || (identity.Scheme == "transcript_binding" && identity.ID != "" && (identity.ID == target.ExternalSessionID || identity.ID == target.BindingID)) {
 		return transcriptUsageWork(target.ScopeID, target.SubjectID, target.ExternalSessionID), usageIdentityProven
+	}
+	if internalOwnership && identity.Scheme == "ownership_key" && identity.ID != "" && identity.Authority != nil && *identity.Authority != "" {
+		work := uuid.NewSHA1(uuid.NameSpaceURL, []byte("usage-ownership-work:"+target.ScopeID+":"+source+":"+*identity.Authority+":"+identity.ID)).String()
+		return work, usageIdentityProven
 	}
 	encoded, _ := json.Marshal(identity)
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("usage-unproven:"+target.SubjectID+":"+source+":"+string(encoded))).String(), usageIdentityUnproven

@@ -25,7 +25,18 @@ type registryEntry struct {
 
 type registry map[string]*registryEntry
 
+// PrepareOptions controls how Prepare reconciles existing claims.
+type PrepareOptions struct {
+	// AllowOwnedAdvance lets another owner advance a known Kandev
+	// generation while retaining existing owners' cleanup claims.
+	AllowOwnedAdvance bool
+}
+
 func Prepare(ctx context.Context, workspace, privateRoot, owner string, files []File) error {
+	return PrepareWithOptions(ctx, workspace, privateRoot, owner, files, PrepareOptions{})
+}
+
+func PrepareWithOptions(ctx context.Context, workspace, privateRoot, owner string, files []File, opts PrepareOptions) error {
 	var changes []remoteFileChange
 	return withRegistry(ctx, workspace, func(root *os.Root, entries registry) error {
 		for _, file := range files {
@@ -37,7 +48,7 @@ func Prepare(ctx context.Context, workspace, privateRoot, owner string, files []
 			if err != nil {
 				return err
 			}
-			if err := materializeRemoteFile(root, relative, owner, file, entries, &change); err != nil {
+			if err := materializeRemoteFile(root, relative, owner, file, entries, &change, opts.AllowOwnedAdvance); err != nil {
 				return err
 			}
 			changes = append(changes, change)
@@ -142,7 +153,7 @@ func relativeConfigPath(workspace, privateRoot string, file File) (string, error
 	return relative, nil
 }
 
-func materializeRemoteFile(root *os.Root, relative, owner string, file File, entries registry, change *remoteFileChange) error {
+func materializeRemoteFile(root *os.Root, relative, owner string, file File, entries registry, change *remoteFileChange, allowOwnedAdvance bool) error {
 	if err := checkRelativePath(root, relative); err != nil {
 		return err
 	}
@@ -158,7 +169,7 @@ func materializeRemoteFile(root *os.Root, relative, owner string, file File, ent
 			return err
 		}
 	}
-	if err := validateRemoteFileClaims(previous, owner, change.original, content); err != nil {
+	if err := validateRemoteFileClaims(previous, owner, change.original, content, allowOwnedAdvance); err != nil {
 		return err
 	}
 	change.written, err = atomicRootWriteInfo(root, relative, content, info)
@@ -174,12 +185,15 @@ func materializeRemoteFile(root *os.Root, relative, owner string, file File, ent
 	return nil
 }
 
-func validateRemoteFileClaims(previous *registryEntry, owner string, existing, proposed []byte) error {
+func validateRemoteFileClaims(previous *registryEntry, owner string, existing, proposed []byte, allowOwnedAdvance bool) error {
 	if previous == nil {
 		return nil
 	}
 	for claim := range previous.Owners {
 		if claim == owner {
+			continue
+		}
+		if allowOwnedAdvance && previous.Fingerprint != "" && previous.Fingerprint == Fingerprint(existing) {
 			continue
 		}
 		var before, after any

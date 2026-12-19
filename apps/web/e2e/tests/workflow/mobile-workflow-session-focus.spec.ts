@@ -4,8 +4,63 @@ import {
   createWorkflowSessionFocusScenario,
   waitForNewWorkflowSession,
 } from "./workflow-session-focus-helpers";
+import {
+  runWorkflowSessionFailureScenario,
+  runWorkflowSessionPreSubmissionFailureScenario,
+  runWorkflowSessionSwitchScenario,
+} from "./workflow-session-focus-renderers";
 
 test.describe("Mobile workflow session focus", () => {
+  test("keeps a fresh workflow destination scoped to its own prompt on phone", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    await runWorkflowSessionSwitchScenario({
+      page: testPage,
+      apiClient,
+      seedData,
+      gateDirectory: backend.tmpDir,
+      testInfo,
+      mobile: true,
+      surface: "phone",
+    });
+  });
+
+  test("keeps a failed workflow destination free of the task description while its prompt is withheld on phone", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await runWorkflowSessionFailureScenario({
+      page: testPage,
+      apiClient,
+      seedData,
+      testInfo,
+      mobile: true,
+      surface: "phone",
+    });
+  });
+
+  test("keeps a true pre-submission failed workflow destination free of the task description on phone", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await runWorkflowSessionPreSubmissionFailureScenario({
+      page: testPage,
+      apiClient,
+      seedData,
+      testInfo,
+      mobile: true,
+      surface: "phone",
+    });
+  });
+
   test("shows the new committed recipient in chat without opening the keyboard", async ({
     testPage,
     apiClient,

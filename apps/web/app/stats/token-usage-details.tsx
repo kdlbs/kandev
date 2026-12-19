@@ -79,7 +79,7 @@ export function UsageDetails({ row, view, showLink = false }: RowProps & { showL
     [t("stats:costCoverage"), t(coverageLabelKey(row.cost_coverage))],
     [
       t("stats:effectiveRate"),
-      formatRate(row.effective_cost_per_million, row.currency, unavailable),
+      formatRate(row.effective_cost_per_million, row.currency, unavailable, t),
     ],
     [t("stats:calendar"), usageCalendarLabel(row, t)],
     [t("stats:coverage"), t(coverageLabelKey(row.stale ? "stale" : row.coverage))],

@@ -72,7 +72,10 @@ function commitTaskSessionLoad(
 ): TaskSession[] {
   const { sessions, force, hydrationEpochsAtRequestStart } = commit;
   if (taskSessionLoadIsCurrent(store, taskId, generation) && commit.membershipIsCurrent()) {
-    store.getState().setTaskSessionsForTask(taskId, sessions, hydrationEpochsAtRequestStart);
+    const fetchedSessionIds = new Set(sessions.map((session) => session.id));
+    store
+      .getState()
+      .setTaskSessionsForTask(taskId, sessions, hydrationEpochsAtRequestStart, fetchedSessionIds);
     return sessions;
   }
   // Forced callers use this result to choose a pending-action owner. Never

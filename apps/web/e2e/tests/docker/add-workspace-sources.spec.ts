@@ -131,10 +131,9 @@ test.describe("Docker executor — attach workspace sources", () => {
       // Attaching the repository creates an untracked change and can activate
       // the Changes tab after the earlier Files selection. Wait for that status
       // update before selecting Files so a late activation cannot hide its tree.
-      const sourceChange = session.changes.getByRole("button", {
-        name: "fixture-docker-second-source-main",
-        exact: true,
-      });
+      const sourceChange = session.changes.locator(
+        '[data-changes-file="fixture-docker-second-source-main/"]',
+      );
       await expect(sourceChange).toBeVisible({ timeout: 60_000 });
       await expect(
         testPage.locator(".dv-tab.dv-active-tab").filter({ hasText: /^Changes(?: \(\d+\))?$/ }),

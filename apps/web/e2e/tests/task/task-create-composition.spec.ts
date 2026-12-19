@@ -1,6 +1,10 @@
 import { test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
-import { COMPOSITION_CASES, verifyTaskCreateComposition } from "./task-create-composition-helpers";
+import {
+  COMPOSITION_CASES,
+  verifyResponsiveTaskCreateLayout,
+  verifyTaskCreateComposition,
+} from "./task-create-composition-helpers";
 
 useRegularMode();
 
@@ -21,3 +25,20 @@ for (const signal of COMPOSITION_CASES) {
     });
   });
 }
+
+// @covers AC-UI-MOBILE-TASK-LAYOUT-001.4
+test("Create Task retains its draft and responsive actions across phone and desktop widths", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  test.setTimeout(120_000);
+  await verifyResponsiveTaskCreateLayout({
+    page: testPage,
+    api: apiClient,
+    workspaceId: seedData.workspaceId,
+    capture: prCapture,
+    testInfo: test.info(),
+  });
+});

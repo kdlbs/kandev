@@ -1,0 +1,130 @@
+Task 01 verification record
+Revision under test: b02f59c58608 with workspace changes.
+
+Acceptance scenarios
+- scope-matrix: PASS. The service preflight matrix covers location, folder-only, inherit_parent, cascade, deduplication/cap, repository display data, missing paths, and retain-mode scope. The HTTP handler test separately proves JSON passthrough.
+- folders-survive: PASS. Physical cleanup covers one and two selected host folders on Local and Worktree in delete and retain modes; seeded files survive.
+- consequences: PASS. 77 focused web tests pass, including the scope-driven copy and dialog wiring. i18n validation, lint, and typecheck pass.
+- e2e-repo-folder: PASS. Managed desktop Chromium passed 4/4; managed phone Chrome passed 2/2. Both create a repository-plus-folder Worktree task through New Task, reload it, open Delete, and verify the folder note alongside the worktree effect. The phone test also asserts no document horizontal overflow and touch-sized task actions.
+
+Verification commands and results
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestTaskDeletePreflight|TestDeleteTaskKeepsSelectedHostFolders' ./internal/task/service ./internal/task/handlers` — PASS for service tests; the handler package had no tests matching that expression. See `32-backend-task01.log`.
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestHTTPTaskDeletePreflight' ./internal/task/handlers` — PASS. See `33-handler-preflight-test.log`.
+- `bash scripts/lint-go-changed ...` over the changed backend files — PASS, 0 issues. See `28-go-lint.log`.
+- `cd apps/web && pnpm exec vitest run components/task/task-cleanup-summary.test.ts components/task/task-delete-confirm-dialog.test.tsx hooks/use-task-delete-preflight.test.ts components/quick-chat/quick-chat-delete-dialog.test.tsx` — PASS, 4 files and 77 tests. See `34-web-unit.log`.
+- `cd apps/web && pnpm run i18n:zh-hant && pnpm run i18n:pseudo && pnpm run i18n:check` — PASS. See `06-i18n-check.log`.
+- `cd apps/web && pnpm run lint` — PASS. See `48-web-lint-final.log`.
+- `cd apps/web && pnpm run lint:e2e-sleeps e2e/tests/task/create-task-workspace-contents.spec.ts e2e/tests/task/mobile-create-task-workspace-contents.spec.ts` — PASS. See `49-e2e-sleep-lint.log`.
+- `cd apps/web && pnpm run typecheck` — PASS. See `53-web-typecheck-final.log`.
+- `python3 scripts/list-docs.py validate` — PASS, 501 decisions and 2323 specifications validated. See `50-docs-validate-final.log`.
+- `python3 scripts/lint-spec-files.py --all` — PASS. See `51-spec-lint-final.log`.
+- `git diff --check` — PASS (exit 0, no output). See command record `52-diff-check-final.log` and this report.
+- Managed E2E desktop: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium e2e/tests/task/create-task-workspace-contents.spec.ts` — PASS, 4/4. See `45-desktop-e2e-capture.log`.
+- Managed E2E phone: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome e2e/tests/task/mobile-create-task-workspace-contents.spec.ts` — PASS, 2/2. See `47-mobile-e2e-retry-capture.log`.
+
+Preserved failures and resolution
+- Initial desktop attempt 37 failed because the cleanup-effect locator matched both effect rows. Attempt 43 then exposed the same strict-mode issue for cleanup notes. Both selectors were narrowed by expected text; desktop passed in attempts 44 and 45.
+- Initial mobile attempt 46 failed because its cleanup-effect locator matched both effect rows. It was narrowed by expected text; phone passed in attempt 47.
+- Full original runner logs are preserved under `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/` (including `37-desktop-e2e-full.log`, `43-desktop-e2e-retry-full.log`, and `46-mobile-e2e-capture-full.log`).
+
+Visual review
+- Desktop screenshot: `delete-worktree-folder-desktop.png`. The effect and folder-survival note are both readable in the open confirmation; Cancel and Delete remain visible.
+- Phone screenshot: `delete-worktree-folder-phone.png`. The body wraps within the phone viewport, actions stack at full width, the test reports no horizontal overflow, and the folder note remains visible.
+
+## Reverification 2026-12-17
+Revision: `b02f59c58608-dirty`. Task 01 was reopened when compatibility fixtures and current browser tests were added to its input manifest.
+
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -trimpath -tags fts5 ./internal/task/service ./internal/task/handlers -count=1 -run 'TestTaskDeletePreflight|TestDeleteTaskKeepsSelectedHostFolders|TestHTTPTaskDeletePreflight|TestHTTPRestartConfigChat|TestHTTPDeleteTask|TestWSDeleteTask|TestHTTPRetainedDelete|TestHTTPUnverifiedDelete'` — PASS. Scope matrix, physical folder-retention cases, and HTTP/WS preflight consumers passed. See `87-task01-backend-focused.log`.
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -trimpath -tags fts5 ./internal/task/handlers -count=1` — PASS, entire handlers package. See `88-task01-handlers-package-final.log`.
+- Quick Chat preflight consumer — PASS, 1 file and 7 tests. See `89-quick-chat-compatibility.log`.
+- Six focused web files — PASS, 6 files and 95 tests, including scope-driven consequences, dialog behavior, keep-files selection, and Quick Chat. See `99-web-focused-after-ui-fix.log`.
+- `bash scripts/lint-go-changed` over all 16 changed Go files — PASS, 0 issues. `gofmt -l` on the same files returned no paths. See `103-go-lint-final.log`.
+- Final managed desktop browser flow — PASS, 5/5. Final managed phone flow — PASS, 3/3. Both reload the task and inspect the cleanup effects and folder note. See `104-desktop-e2e-final.log` and `105-mobile-e2e-final.log`; current captures are `delete-worktree-folder-desktop.png` and `delete-worktree-folder-phone.png`.
+- Web lint, typecheck, production build, locale generation/key checks, E2E sleep lint, docs validation, spec lint, and `git diff --check` passed. Detailed output is in the numbered attempt logs and Task 02 evidence.
+
+Preserved failed attempts and resolutions:
+- Attempt 80 ran the broad service and handler package tests before handler test fixtures implemented the new batch task/folder reads. The handler failures reported missing task rows in those stubs. The fixtures were updated; the focused backend tests and full handlers package then passed (attempts 87 and 88). Attempt 80 also hit `TestRecoverTaskBranches_RestoresCheckoutBranchWhenBranchSurvives`: adding `WorkspaceFolders` to the shared service helper enabled runner-mutability publication, whose event path called `ListTaskRepositoriesByTaskIDs` on the branch-recovery stub. This was caused by the shared fixture change, not an unrelated failure. The stub now groups its repository rows by task, and the full service package passes in the review-fix verification.
+- The first changed-file Go lint attempt was refused while another workspace's `golangci-lint` was active. The unchanged command was retried after that run ended and passed (attempt 103). See `90-go-lint-blocked.log`.
+- An early managed E2E run hit a loopback port collision (attempt 79). Later E2E retries first found stale backend, delivery, Send Now, and plugin-package artifacts (attempts 91, 93, 95, and 97). The runner's requested build targets succeeded (92, 94, 96, and 98), after which the final desktop and phone browser projects passed.
+
+Final visual review:
+- Desktop `delete-worktree-folder-desktop.png`: the task title, execution context, repository, worktree effect, and folder-survival note remain readable; actions are available.
+- Phone `delete-worktree-folder-phone.png`: text wraps within the dialog, action controls stack at full width, and the browser check reports no horizontal overflow.
+
+## Review fix verification 2026-12-17
+
+Candidate base: `b02f59c5860893541797ed01186a762a78c3f128`.
+
+- F1 reproduction: full service package panicked in `TestRecoverTaskBranches_RestoresCheckoutBranchWhenBranchSurvives` before the recovery fixture implemented `ListTaskRepositoriesByTaskIDs` (attempt 107). The corrected batch method groups only requested task IDs. The final full service package passed with this fixture (attempt 130).
+- F2 reproduction: the new source-free Local and Worktree assertions both returned empty cleanup counts before the scope fix (attempt 108). The final scope matrix passes and reports each scratch executor (attempt 129).
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -tags fts5 -count=1 ./internal/task/service` — PASS, 89.565s (attempt 130).
+- `env GOFLAGS='-p=2' GOMAXPROCS=2 go test -tags fts5 -count=1 -run '^TestTaskDeletePreflightScopeSummary$' ./internal/task/service` — PASS (attempt 129). This includes the Local and Worktree source-free cases.
+- Six focused web test files — PASS, 96 tests (attempt 121), including the scratch Worktree cleanup summary and dialog behavior. The cleanup-summary file alone also passed 35/35 (attempt 111).
+- Managed desktop browser project — PASS, 5/5; managed phone project — PASS, 3/3 on the final backend source (attempts 132 and 133). Both include scratch Worktree deletion context and keep-files help. Captures: `delete-scratch-worktree-desktop.png` and `delete-scratch-worktree-phone.png`.
+- Changed-package Go lint — PASS, 0 issues (attempt 131).
+- `gofmt -l` over all changed backend Go files — PASS, no files reported (attempt 134). The first lint attempt after F2 (attempt 127) found cyclomatic complexity 16 in `aggregateTaskDeleteScope`; the folder-only predicate was extracted and lint passed on retry.
+
+Preserved review retries:
+- Attempts 107 and 108 are the F1 and F2 red tests.
+- Attempts 114, 116, and 117 sampled the phone keep-files target during the alert dialog's 100ms zoom-in animation and observed 42.3px transformed bounds. The E2E sizing helper now polls for the settled box before checking the existing 44px minimum. Final phone project passes in attempts 133.
+- Attempt 127 preserves the initial cyclop finding; attempt 131 is the passing lint rerun.
+
+## PR review remediation recheck 2026-12-17
+
+Candidate revision: `24872c6f381f-dirty` (base `b02f59c5860893541797ed01186a762a78c3f128`). The recheck fixes the open PR findings about environment worktrees surviving cleared task-repository attachments, and retain previews replacing the cached delete inspection.
+
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/task/service/` — PASS, full service package, 101.681s. This includes branch recovery, the scope matrix, and physical folder-survival cases. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-backend-final-service.log`.
+- `cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestTaskDeletePreflightScopeSummary$' ./internal/task/service` — PASS, 0.231s. The matrix includes source-free Local and Worktree counts and a retained environment worktree after task repository attachments are cleared. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-backend-final-scope.log`.
+- `bash scripts/lint-go-changed apps/backend/internal/task/service/task_delete_scope_summary.go apps/backend/internal/task/service/task_delete_scope_summary_test.go` — PASS, 0 issues. `gofmt -l` on both files reports no paths. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-go-final-lint.log`.
+- Six focused web files — PASS, 97/97, including the retain-preview `not_requested` regression. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-web-final-focused.log`.
+- Web lint, E2E sleep lint, typecheck, and `i18n:check` — PASS. Logs: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-web-lint.log`, `review-final-web-sleep-lint.log`, `review-final-web-typecheck.log`, and `review-final-i18n.log`.
+- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `git diff --check` — PASS. Logs: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-fix-docs.log` and the final command record in this session.
+- Managed desktop: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium e2e/tests/task/create-task-workspace-contents.spec.ts` — PASS, 5/5 after a fresh production build. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-desktop-e2e.log`.
+- Managed phone: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project mobile-chrome e2e/tests/task/mobile-create-task-workspace-contents.spec.ts` — PASS, 3/3 after a fresh production build. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-final-phone-e2e.log`.
+
+Preserved attempts and resolutions:
+
+- RED reproduction logs from the new regressions remain at `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-red-backend.log` and `review-red-web.log`.
+- The first changed-file Go lint run found complexity limits in `taskDeleteScopeExecutor` (`review-fix-go-lint.log`). Environment loading and executor lookup were split into helpers; the final changed-file lint passes.
+- The first web lint run found the test suite callback exceeded its 100-line limit (`review-fix-web-lint.log`). The regression body was moved to a helper; the final web lint passes.
+- A formatter command was first run from `apps/` with repository-root-relative Go paths and failed before changing files. The setup failure and the successful root-level rerun are recorded in `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/review-fix-formatting-setup.log`.
+
+Visual review: the remediation changes scope calculation and cached preflight state, without changing dialog markup or copy. Existing desktop and phone captures from the approved review remain representative; the current managed flows passed on both surfaces. Desktop capture: `delete-worktree-folder-desktop.png`; phone capture: `delete-worktree-folder-phone.png`.
+
+Final package checks after recording evidence:
+
+- `python3 scripts/list-docs.py validate` — PASS, 501 decisions and 2323 specifications (`review-final-docs_validate.log`).
+- `python3 scripts/lint-spec-files.py --all` — PASS (`review-final-spec_lint.log`).
+- `python3 scripts/plan.py validate docs/plans/folder-task-delete-copy --json` — PASS, both work orders complete with no evidence gaps (`review-final-plan_validate-success.log`).
+- `python3 scripts/plan.py handoff docs/plans/folder-task-delete-copy --phase implement --base origin/main --json` — PASS (`review-final-plan_handoff.log`).
+- `git diff --check` and `gofmt -l` on the changed backend Go files — PASS (`review-final-diff_check.log`).
+
+## F3 review correction 2026-12-17
+
+Candidate: `24872c6f381f-dirty` before the correction; the current local candidate is recorded by the final `scripts/plan.py handoff` output. F3 reported that soft-deleted environment worktree rows were counted by the scope summary although `WorktreeProvider.GetAllByTaskID` excludes them, and that cleanup inventory covers every task environment.
+
+- RED: `go test -trimpath -tags fts5 -count=1 -run '^TestTaskDeletePreflightScopeSummary$' ./internal/task/service` failed as expected for deleted status, `deleted_at`, and a live worktree in a retired environment. Logs: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-red-scope-matrix-clean.log`; the initial fixture setup and first RED attempt remain in `r3-red-scope-setup.log` and `r3-red-scope-matrix.log`.
+- GREEN: `go test -trimpath -tags fts5 -count=1 -run '^(TestTaskDeletePreflightScopeSummary|TestTaskDeleteScopeSummaryCachesExecutorLookups)$' ./internal/task/service` — PASS. Deleted-status rows, rows with `deleted_at`, and rows with both are excluded; live worktrees from retired environments retain the cleanup count. The provider inventory is reused for dirty inspection. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-focused-after-fixture.log`.
+- Full service package: `go test -trimpath -tags fts5 -count=1 ./internal/task/service/` — PASS, 102.037s, including branch recovery and physical folder-survival cases. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-full-service-final.log`.
+- Changed-file Go lint over `task_delete_preflight.go`, `task_delete_scope_summary.go`, and `task_delete_scope_summary_test.go` — PASS, 0 issues. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-go-lint-final.log`.
+- Five focused web files — PASS, 90/90, including cleanup summary, dialog, keep-files, and preflight hook behavior. Log: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-web-focused-final.log`.
+- Managed production-build desktop flow — PASS, 5/5. Phone flow against the same fresh build — PASS, 3/3. Both reload tasks and verify folder/repository and scratch Worktree delete outcomes. Logs: `/root/.cache/kdev-control/runs/folder-task-delete-copy/attempts/r3-desktop-e2e-full.log` and `r3-phone-e2e-full.log`; runner summaries: `r3-desktop-e2e-invocation.log` and `r3-phone-e2e-invocation.log`.
+
+Preserved attempts and resolutions:
+- `r3-red-scope-setup.log` records a fixture compile error from using `*sqlx.DB` where the repository exposes `*sql.DB`. The fixture now wraps the DB with `sqlx.NewDb` for the real SQLite worktree store.
+- `r3-red-scope-matrix.log` records the first behavioral attempt, including the discovery that `CreateTaskEnvironment` does not persist `DeletedAt` on inserted repo rows. The regression fixture now writes the intended tombstone state directly to SQLite before querying the cleanup store.
+- `r3-red-scope-matrix-clean.log` preserves the full intended red: the old summary counted deleted rows and missed live worktrees in retired environments.
+- `r3-full-service.log` preserves the first full-package failure: the executor-lookup test loaded scope inventory without configuring a provider. The fixture now sets the provider, and the final full service package passes.
+
+The F3 correction changes backend scope classification. Existing desktop and phone captures remain representative for their respective folder-only and repository/Worktree flows; the refreshed managed runs pass on both screen sizes.
+
+Final artifact checks for the F3 correction
+- `python3 scripts/list-docs.py validate` — PASS, 501 decisions and 2323 specifications (`r3-docs-validate-final.log`).
+- `python3 scripts/lint-spec-files.py --all` — PASS (`r3-spec-lint-final.log`).
+- `git diff --check` — PASS; no output (`r3-diff-check-before-results.txt`).
+- `gofmt -l` on the three changed backend Go files — PASS; no files reported (`r3-gofmt-final.txt`).
+- `python3 scripts/plan.py validate docs/plans/folder-task-delete-copy --json` — PASS, both work orders complete with no evidence gaps (`r3-plan-validate-final.json`).
+
+Delivery E2E assertion follow-up — 2026-12-17
+
+The only order-01 implementation input changed in the CI follow-up is the shared mobile E2E scenario's title assertion, which now measures the nested truncating span. Backend source, service/handler tests, task creation/attachment validation, and cleanup behavior were unchanged. Existing backend proof remains applicable; the focused dialog suite passes 93/93, and the changed mobile test plus the shared desktop/mobile immediate-delete checks were rerun with retries disabled. Exact current logs and the preserved failed desktop assertion are in `evidence/ci-fixup-checks.txt`.

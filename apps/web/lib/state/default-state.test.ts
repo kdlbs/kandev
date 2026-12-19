@@ -60,6 +60,48 @@ describe("prompt hydration authority (AC-UI-PINNED-PROMPT-AVAILABILITY-001.6)", 
   });
 });
 
+describe("task session authority hydration", () => {
+  it("marks hydrated session rows from both maps without consulting task loaded flags", () => {
+    const loaded = { id: "loaded", task_id: "task-1" };
+    const unloaded = { id: "unloaded", task_id: "task-2" };
+    const byTaskOnly = { id: "by-task-only", task_id: "task-3" };
+    const state = mergeInitialState({
+      taskSessions: { items: { loaded, unloaded } },
+      taskSessionsByTask: {
+        itemsByTaskId: {
+          "task-1": [loaded],
+          "task-2": [unloaded],
+          "task-3": [byTaskOnly],
+        },
+        loadingByTaskId: {},
+        loadedByTaskId: { "task-1": true, "task-2": false },
+      },
+    } as unknown as HydrationState);
+
+    expect(state.taskSessions.authoritativeBySessionId).toEqual({
+      loaded: true,
+      unloaded: true,
+      "by-task-only": true,
+    });
+  });
+
+  it("ignores caller-supplied authority markers in hydration input", () => {
+    const state = mergeInitialState({
+      taskSessions: {
+        items: {},
+        authoritativeBySessionId: { forged: true },
+      },
+      taskSessionsByTask: {
+        itemsByTaskId: {},
+        loadingByTaskId: {},
+        loadedByTaskId: {},
+      },
+    } as unknown as HydrationState);
+
+    expect(state.taskSessions.authoritativeBySessionId).toEqual({});
+  });
+});
+
 describe("quick chat hydration state", () => {
   it("marks an empty boot snapshot ready for the active workspace", () => {
     const state = mergeInitialState({
