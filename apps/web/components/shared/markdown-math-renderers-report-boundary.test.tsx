@@ -227,3 +227,46 @@ describe("currency or-list KPI abbreviation and word-like function endpoint", ()
     expect(paragraphs[1].querySelector("a")).toBeNull();
   });
 });
+
+describe("currency connector variants and internal-run filenames", () => {
+  it("keeps report links across connector variants and preserves run-bearing filenames and short folders", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Compare ($100 and $200, and $300 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, *or* $300 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, then $300 [pricing](qa/7,report]$).",
+          "Compare ($100 and $200, or\n$300 [pricing](qa/7,report]$).",
+          "Cost: ($100 and $200, or $2 [f](ab/2,xyr]$).",
+          "Cost: ($100 and $200, or $2 [f](xyr,ab/2]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,defect]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,report-def]$).",
+          "Compare $100 and $200 [pricing](25,src1/x/ui2]$).",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(9);
+    for (let index = 0; index < 4; index++) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe("qa/7,report%5D$");
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, annotation] of [
+      [4, "2 [f](ab/2,xyr]"],
+      [5, "2 [f](xyr,ab/2]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, href] of [
+      [6, "qa1/12,defect%5D$"],
+      [7, "qa1/12,report-def%5D$"],
+      [8, "25,src1/x/ui2%5D$"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+  });
+});

@@ -1207,3 +1207,36 @@ and Pixel 5 browser emulation (2) pass with fresh captures inspected. No
 acceptance criterion is replaced. Review approval for identity
 `879764eb98bf68cc2148e30c04e024f903483c9293a9a735e39476feaec1c16f` is stale;
 the corrected candidate requires renewed approval.
+
+## Thirty-first PR delivery review correction
+
+The independent review of PR #6010 head
+`0d1a73e0c05febeaa89fe7045eaa613bb5713a74` found that connector wording and
+emphasis (`and`, `*or*`, `then`, soft line break) changed destination
+ownership, that the alphabet-run filter rejected genuine versioned filenames
+`qa1/12,defect]` and `qa1/12,report-def]`, and that the all-segments length
+guard rejected `25,src1/x/ui2]`.
+
+Standalone unversioned report ownership now uses parsed bracket-label context
+instead of connector spelling: a single-letter math or TeX/operator formula
+label retains explicit TeX interval math, while an ordinary multi-character
+link label permits report-shaped destinations across `and`, `or`, emphasized
+connectors, `then`, and soft line breaks. The tokenizer treats `then` as a
+currency separator and guards fresh numeric candidates after a line break
+inside an unmatched prose parenthesis. Report filename structure no longer
+applies alphabet-run filtering, and slash-word ownership requires a pure-letter
+segment of at least two letters or two multi-character letter-bearing segments
+among intermediate folders, preserving `25,src1/x/ui2]` alongside `ab1/2]`
+math. The deprecated attempt-48 precedence ADR remains withdrawn and all
+established renders are preserved.
+
+Parser and ReactMarkdown regressions cover connector variants, `xyr` symbolic
+products in both endpoint orders, `defect` and `report-def` resources,
+`25,src1/x/ui2]`, and all prior cases. Attempt 52 passes 514 focused tests
+across 8 test files; all 143 latest endpoint probes and 303 historical renderer
+probe inputs pass locally; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. No acceptance
+criterion is replaced. Review approval for identity
+`ee8f8e67c9319efb706aa7aa60ddb64ac0102ac18af106c30e2af47e70201b40` is stale;
+the corrected candidate requires renewed approval.

@@ -135,7 +135,9 @@ function hasCurrencySeparator(raw: string): boolean {
     .slice(amount[0].length)
     .replace(/(?:\*{1,2}|_{1,2})/gu, "")
     .trim();
-  return separator === "," || /^(?:,\s*)?(?:and|or|to|through|about|or\s+about)$/iu.test(separator);
+  return (
+    separator === "," || /^(?:,\s*)?(?:and|or|then|to|through|about|or\s+about)$/iu.test(separator)
+  );
 }
 
 function tokenizerCodeCharacter(code: number | null): string | undefined {
@@ -454,7 +456,6 @@ function continueGuardedMath(
     const linkProbe = numericBracketLinkProbe(
       retry.context,
       {
-        openingOffset: retry.openingOffset,
         proseDepth: retry.proseParenthesisDepth,
         mathTextConstruct: retry.mathTextConstruct,
         explicitMathOpener: retry.explicitMathOpener,
@@ -587,14 +588,19 @@ export function guardSingleDollarTokenizer(construct: MathTextConstruct): void {
       return ok(code);
     };
 
+    const freshLineGuarded =
+      !followsRejectedCloser &&
+      this.previous !== null &&
+      this.previous < 0 &&
+      proseParenthesisDepth > 0;
     const start = original.call(this, effects, guardedOk, nok);
-    if (!followsRejectedCloser) return start;
+    if (!followsRejectedCloser && !freshLineGuarded) return start;
     return guardRetryState(start, {
       context: this,
       effects: effects as MathTokenizerEffects,
       nok,
       openingOffset,
-      explicitMathOpener: nestedRejectedCloser && proseParenthesisDepth > 0,
+      explicitMathOpener: (nestedRejectedCloser || freshLineGuarded) && proseParenthesisDepth > 0,
       openingRunLength: 0,
       closingRunLength: 0,
       bracketDepth: 0,
