@@ -292,7 +292,7 @@ test("mobile full queue stays usable while editing, removing and clearing messag
   );
   const queueIdentity = await apiClient.getQueueSessionIdentity(taskId, sessionId);
 
-  await expectFullQueueScrolls(session);
+  await expectFullQueueScrolls(session, "tap");
 
   const chat = session.activeChat();
   const panel = chat.getByTestId("queued-ghost-list");

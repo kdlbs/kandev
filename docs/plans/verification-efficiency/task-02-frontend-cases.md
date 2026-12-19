@@ -202,15 +202,17 @@ Consolidated 23 repeated frontend cases into mapped keepers; transferred the AC-
   {
     "id": "keeper-proof",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "18a2a27ab6239d8ab2683d8f4fb3e68b04592b9a3f4ec271cd2cfaac72c20af2",
-    "observed": "Focused 24-file suite fell from 414 to 391 passed tests with no failures or skips. All 23 keeper mutation proofs failed under a reversible production mutation and passed after exact source restoration; pair map and sha256 restoration recorded.",
+    "revision": "review reconciliation with retained project allocation on 2026-12-19 audit implementation",
+    "digest": "e2716f0e3eb7b35a99b05922d900f97a5993512aa4f39327779b9de0be398b6f",
+    "observed": "Focused 24-file suite fell from 414 to 391 passed tests with no failures or skips. All 23 keeper mutation proofs failed under a reversible production mutation and passed after exact source restoration; pair map and sha256 restoration recorded. After restoring reviewed project mapping to b5d683e292, the 24-file focused suite reran 391/391 passed (14.54s).",
     "verdict": "pass",
     "evidence": [
-      "docs/plans/verification-efficiency/evidence/task-02/keeper-proof.json"
+      "docs/plans/verification-efficiency/evidence/task-02/keeper-proof.json",
+      "docs/plans/verification-efficiency/evidence/task-02/retained-project-selection.txt"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-02/keeper-proof.json": "c6fb126c6bf08bab0e29baefd5257ff00c61c0c254154c086ed371d1750ff380"
+      "docs/plans/verification-efficiency/evidence/task-02/keeper-proof.json": "c6fb126c6bf08bab0e29baefd5257ff00c61c0c254154c086ed371d1750ff380",
+      "docs/plans/verification-efficiency/evidence/task-02/retained-project-selection.txt": "0776f29d2711bbfd0fdd63feba66aa81abdb4f6d3705b768526a62f3612eb04c"
     }
   }
 ]

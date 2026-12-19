@@ -159,8 +159,8 @@ Combined clarification option/header feedback with a held real backend respond r
   {
     "id": "clarification-response",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "94ae20999fa68895ad0220429e36fbb26eefbebd4698adcec4b0adb8be65137f",
+    "revision": "review correction for mobile tap on 2026-12-19 audit implementation",
+    "digest": "352795048f099543b121f08d5183e868be5992748aa60ddaff07610289babf05",
     "observed": "Desktop clarification combined case verifies no initial status, visible translated submitting status before disabled Skip, one held real respond request, and rendered real answer. Full Chromium run passed 44/44; 29 unit tests passed; forced intermediate failure exited cleanly and restored source bytes.",
     "verdict": "pass",
     "evidence": [
@@ -173,23 +173,23 @@ Combined clarification option/header feedback with a held real backend respond r
   {
     "id": "mobile-queue",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "94ae20999fa68895ad0220429e36fbb26eefbebd4698adcec4b0adb8be65137f",
-    "observed": "Combined phone full-queue case passed with ten-row scrolling geometry, touch-safe Save/Cancel/Remove/clear controls, edited text persistence, overflow check, positions #5/#9, API count 0, and panel/chip dismissal; mobile spec 9/9 passed.",
+    "revision": "review correction restoring mobile tap on 2026-12-19 audit implementation",
+    "digest": "352795048f099543b121f08d5183e868be5992748aa60ddaff07610289babf05",
+    "observed": "Combined phone full-queue case taps the queue chip, scrolls ten rows, edits row ten with Save/Cancel touch targets, persists text, removes the fifth entry, compacts positions #5/#9, clears nine, confirms API count 0 and panel/chip dismissal; mobile spec 9/9 passed (1.8m). Chromium desktop message-queue suite 15/15 passed (3.3m) with default click retained.",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-03/mobile-queue.txt"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-03/mobile-queue.txt": "d1bfdca7fb949cacaab8dce6600744adcd078b4d370aee66ffc78c6a57090c38"
+      "docs/plans/verification-efficiency/evidence/task-03/mobile-queue.txt": "8b8fa6a0f90f9ff189e909ae6e9e68044b717f5bec5e57af6cfc28d2f90c7052"
     }
   },
   {
     "id": "busy-turn",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "94ae20999fa68895ad0220429e36fbb26eefbebd4698adcec4b0adb8be65137f",
-    "observed": "All four busy-turn cases use per-test mockTurnGate markers released after observed queued rows/Remove/unchecked Auto-run/plan indicator and held in finally; 44 Chromium tests and 29 unit tests passed; forced failure teardown exited in 10s with no blocked turn.",
+    "revision": "review correction retaining desktop click path on 2026-12-19 audit implementation",
+    "digest": "352795048f099543b121f08d5183e868be5992748aa60ddaff07610289babf05",
+    "observed": "All four busy-turn cases use per-test mockTurnGate markers released after observed queued rows/Remove/unchecked Auto-run/plan indicator and held in finally; 44 Chromium tests and 29 unit tests passed; forced failure teardown exited in 10s with no blocked turn. Message-queue Chromium suite reran 15/15 after scroll helper change.",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-03/busy-turn.txt"

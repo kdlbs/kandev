@@ -26,3 +26,19 @@ Full browser command: e2e:run --host --shards 1 --project chromium
   tests/session/session-primary-removal => 36 passed (7.9m, no skips/retries).
 No hosted comparable pairs are authorized, so matrix/workflow redistribution is
 retained; only the file split/fallback placement changes.
+
+Review fallback (2026-12-19):
+- Split experiment result retained above for audit; the 3-file split was not
+  adopted because authorized comparable hosted pairs are unavailable. Original
+  placement retained: tests/session/session-primary-removal.spec.ts contains all
+  36 journeys; the two candidate spec paths were removed from repository and
+  scenario inputs.
+- Preserved single settings read: registerRemovalSettingsHooks captures the full
+  baseline (unread divider/dot/hide delay, agent close behavior, prevent auto
+  start, preview-on-click) with one GET and restores it after every case; owned
+  removal setup applies defaults with one PATCH.
+- Playwright discovery on retained layout: 36 tests in 1 file.
+- Planner tests: 48 passed (3 files).
+- Full browser command: e2e:run --host --shards 1 --project chromium
+  tests/session/session-primary-removal => 36 passed (7.8m, 0 skipped/retried).
+- Matrix/workflow redistribution remains unchanged.

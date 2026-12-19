@@ -75,6 +75,54 @@ REQUIRED_SQLITE_STORES = (
     "workflow",
     "workflow-sync",
 )
+REQUIRED_SQLITE_BASE_SCENARIOS = ("fresh", "replay", "crud")
+REQUIRED_SQLITE_CAPABILITIES = {
+    "agent-settings": ("boolean", "conflict", "timestamp"),
+    "analytics": ("timestamp",),
+    "auth": ("boolean", "conflict", "timestamp", "transaction"),
+    "auth-hostnames": ("conflict", "timestamp"),
+    "automation": ("boolean", "conflict", "timestamp", "transaction"),
+    "canvas": ("boolean", "conflict", "timestamp", "transaction"),
+    "coordinator": ("boolean", "conflict", "timestamp", "transaction"),
+    "delivery": ("conflict", "timestamp", "transaction"),
+    "editor": ("conflict", "timestamp"),
+    "github": ("boolean", "conflict", "timestamp"),
+    "gitlab": ("boolean", "conflict", "timestamp"),
+    "jira": ("boolean", "conflict", "timestamp"),
+    "linear": ("boolean", "conflict", "timestamp"),
+    "message-queue": ("boolean", "conflict", "timestamp", "transaction"),
+    "notification": ("boolean", "conflict", "timestamp"),
+    "office": ("boolean", "conflict", "timestamp", "transaction"),
+    "office-config-sync": ("boolean", "conflict", "timestamp"),
+    "organization-units": ("conflict", "timestamp"),
+    "organizations": ("boolean", "conflict", "timestamp"),
+    "plugin-command-receipts": (),
+    "plugin-instance-state": ("boolean", "conflict", "timestamp"),
+    "plugin-instances": ("boolean", "conflict", "timestamp"),
+    "plugin-marketplace": ("boolean", "conflict", "timestamp"),
+    "plugin-settings": ("boolean", "conflict", "timestamp"),
+    "plugin-source-issue-links": ("conflict", "transaction"),
+    "plugin-state": ("boolean", "conflict", "timestamp"),
+    "plugin-user-state": ("boolean", "conflict", "timestamp"),
+    "prompt-sync": ("boolean", "conflict", "timestamp"),
+    "prompts": ("conflict", "timestamp"),
+    "quick-terminal": ("conflict", "timestamp"),
+    "runtime-flags": ("boolean", "conflict", "timestamp"),
+    "schema-meta": (),
+    "secrets": ("conflict", "timestamp", "transaction"),
+    "sentry": ("boolean", "conflict", "timestamp"),
+    "ssh-connections": ("conflict", "transaction"),
+    "storage": ("conflict", "timestamp", "transaction"),
+    "system-settings": ("conflict", "timestamp"),
+    "task": ("boolean", "conflict", "timestamp", "transaction"),
+    "task-share": ("conflict", "timestamp"),
+    "telemetry-contract": ("conflict", "timestamp"),
+    "terminal": ("boolean", "conflict", "timestamp"),
+    "user": ("boolean", "conflict", "timestamp"),
+    "utility": ("boolean", "conflict", "timestamp"),
+    "workflow": ("conflict", "timestamp", "transaction"),
+    "workflow-sync": ("boolean", "conflict", "timestamp"),
+}
 
 POSTGRES_18_DIGEST = "sha256:4ef4dbc939d61acea57712655ddb4b4ab27419c913f94cca0cd57cb3ea3c2280"
 
@@ -144,8 +192,16 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             events.append(event("pass", test, Elapsed=0.1))
         children = [
             "TestStoreConformance/harness/sqlite3",
+            "TestStoreConformance/harness/sqlite3/engine-behavior",
             *(f"TestStoreConformance/sqlite3/{store}" for store in REQUIRED_SQLITE_STORES),
-            f"TestStoreConformance/sqlite3/task/crud",
+            *(
+                f"TestStoreConformance/sqlite3/{store}/{scenario}"
+                for store in REQUIRED_SQLITE_STORES
+                for scenario in (
+                    *REQUIRED_SQLITE_BASE_SCENARIOS,
+                    *REQUIRED_SQLITE_CAPABILITIES[store],
+                )
+            ),
             "TestStoreConformance/harness/pgx",
             "TestStoreConformance/pgx/task",
             f"TestPreviousStableUpgrade/sqlite3/{tag}",
@@ -282,6 +338,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         for name in REQUIRED_STORECONFORMANCE_TESTS:
             self.assertIn(name, validator)
         self.assertIn("TestStoreConformance/harness/sqlite3", validator)
+        self.assertIn("TestStoreConformance/harness/sqlite3/engine-behavior", validator)
         self.assertIn("TestPreviousStableUpgrade/sqlite3/{tag}", validator)
 
         valid = self.storeconformance_events()
@@ -294,6 +351,29 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertNotEqual(missing_result.returncode, 0)
         self.assertIn(child, missing_result.stderr)
 
+        for descendant in (
+            "TestStoreConformance/sqlite3/task/crud",
+            "TestStoreConformance/sqlite3/task/boolean",
+            "TestStoreConformance/harness/sqlite3/engine-behavior",
+        ):
+            with self.subTest(missing_descendant=descendant):
+                omitted = [entry for entry in valid if entry.get("Test") != descendant]
+                omitted_result = self.run_storeconformance_validator(omitted)
+                self.assertNotEqual(omitted_result.returncode, 0)
+                self.assertIn(descendant, omitted_result.stderr)
+
+                skipped_descendant = [
+                    {**entry, "Action": "skip"}
+                    if entry.get("Test") == descendant and entry.get("Action") == "pass"
+                    else entry
+                    for entry in valid
+                ]
+                skipped_descendant_result = self.run_storeconformance_validator(
+                    skipped_descendant
+                )
+                self.assertNotEqual(skipped_descendant_result.returncode, 0)
+                self.assertIn("skipped", skipped_descendant_result.stderr)
+
         skipped = [
             {**entry, "Action": "skip"}
             if entry.get("Test") == child and entry.get("Action") == "pass"
@@ -303,6 +383,12 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         skipped_result = self.run_storeconformance_validator(skipped)
         self.assertNotEqual(skipped_result.returncode, 0)
         self.assertIn("skipped", skipped_result.stderr)
+
+        absent_package = self.run_storeconformance_validator(
+            [{"Action": "pass", "Package": "example.com/unrelated"}]
+        )
+        self.assertNotEqual(absent_package.returncode, 0)
+        self.assertIn("owning package", absent_package.stderr)
 
         tagged = "TestPreviousStableUpgrade/sqlite3/v0.93.0"
         missing_tag = [entry for entry in valid if entry.get("Test") != tagged]
@@ -436,8 +522,35 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                      "SHARD_INDEX": "0", "SHARD_NUMBER": "1"},
             )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("selected", result.stderr)
+        self.assertIn("inventory", result.stderr)
         self.assertIn("times", result.stderr)
+
+    def test_missing_storeconformance_package_fails_every_shard(self) -> None:
+        script = self.run_tests_script()
+        script = script.split("# Keep complete JSON", 1)[0]
+        with tempfile.TemporaryDirectory(prefix="missing-storeconformance-") as directory:
+            root = Path(directory)
+            go = root / "go"
+            go.write_text(
+                "#!/usr/bin/env bash\n"
+                "[[ \"$*\" == 'list ./...' ]] || exit 9\n"
+                "for index in {1..25}; do\n"
+                "  printf 'github.com/kandev/kandev/internal/future/part%s\\n' \"$index\"\n"
+                "done\n"
+            )
+            go.chmod(0o755)
+            for index in range(4):
+                with self.subTest(shard=index + 1):
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        capture_output=True,
+                        text=True,
+                        env={**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"],
+                             "SHARD_INDEX": str(index), "SHARD_NUMBER": str(index + 1)},
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Complete package inventory is missing", result.stderr)
+                    self.assertIn(STORECONFORMANCE_PACKAGE, result.stderr)
 
     def test_ordinary_shard_preserves_pipeline_failures_and_validates_evidence(self) -> None:
         script = self.run_tests_script()
@@ -523,6 +636,8 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         normal = step_block(self.workflow, "Run tests")
         self.assertNotIn("TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit", normal)
         self.assertNotIn("-skip", normal)
+        self.assertNotIn("-run", normal)
+        self.assertIn('"${shard_packages[@]}"', normal)
         gate = self.workflow.split("  test:\n", 1)[1].split("  postgres-boot:\n", 1)[0]
         self.assertIn("- test_shards", gate)
         self.assertIn("- test_ambient_env", gate)
@@ -532,9 +647,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             (root / "contract_test.go").write_text(
                 'package poisonedcontract\n'
                 'import ("os"; "testing")\n'
-                'func TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit(t *testing.T) {\n'
-                '  t.Fatal("retention stress case ran despite exclusion")\n'
-                '}\n'
+                'func TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit(t *testing.T) {}\n'
                 'func TestUnrelatedNewProcessCase(t *testing.T) {\n'
                 '  if os.Getenv("GITLAB_HOST") != "https://gitlab.ambient-ci.invalid" ||\n'
                 '    os.Getenv("GITLAB_TOKEN") != "glpat-ambient-ci-not-a-real-token" {\n'
@@ -543,18 +656,28 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 '}\n',
                 encoding="utf-8",
             )
+            env = {
+                **os.environ,
+                "KANDEV_GITLAB_HOST": "https://gitlab.ambient-ci.invalid",
+                "GITLAB_HOST": "https://gitlab.ambient-ci.invalid",
+                "GITLAB_TOKEN": "glpat-ambient-ci-not-a-real-token",
+            }
+            normal_result = subprocess.run(
+                ["go", "test", "-json", "./..."],
+                cwd=root, capture_output=True, text=True, timeout=60, env=env,
+            )
+            self.assertEqual(
+                normal_result.returncode, 0, normal_result.stdout + normal_result.stderr
+            )
+            normal_reached = {
+                event["Test"]
+                for line in normal_result.stdout.splitlines()
+                if (event := json.loads(line)).get("Action") in ("pass", "fail")
+                and "Test" in event
+            }
             result = subprocess.run(
                 ["go", "test", "-json", "-skip", skip, "./..."],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                timeout=60,
-                env={
-                    **os.environ,
-                    "KANDEV_GITLAB_HOST": "https://gitlab.ambient-ci.invalid",
-                    "GITLAB_HOST": "https://gitlab.ambient-ci.invalid",
-                    "GITLAB_TOKEN": "glpat-ambient-ci-not-a-real-token",
-                },
+                cwd=root, capture_output=True, text=True, timeout=60, env=env,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             reached = {
@@ -563,6 +686,8 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 if (event := json.loads(line)).get("Action") in ("pass", "fail")
                 and "Test" in event
             }
+        self.assertIn("TestUnrelatedNewProcessCase", normal_reached)
+        self.assertIn("TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit", normal_reached)
         self.assertIn("TestUnrelatedNewProcessCase", reached)
         self.assertNotIn("TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit", reached)
 

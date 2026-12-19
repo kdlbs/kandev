@@ -2,7 +2,15 @@
   "runner": {
     "class": "local task VM; not GitHub hosted",
     "available_cpu": 12,
-    "node": "3.13.5"
+    "node": "unknown",
+    "node_note": "Version not captured with verifiable provenance for these measurements"
+  },
+  "adopted": false,
+  "fallback": "Original project allocation retained because qualifying matched hosted/loaded comparison pairs and runner-minute evidence are unavailable.",
+  "retained_projects": {
+    "components/automations/automation-payload.test.ts": "browser",
+    "lib/state/slices/session/message-signature.test.ts": "browser",
+    "scripts/lib/native-lint-wiring.test.ts": "browser-locales (unlisted default)"
   },
   "workers": 2,
   "runs_per_mode": 3,
@@ -67,5 +75,10 @@
     "selection_and_suites": "vitest run scripts/vitest-project-selection.test.ts scripts/lib/native-lint-wiring.test.ts components/automations/automation-payload.test.ts lib/state/slices/session/message-signature.test.ts",
     "result": "4 files passed, 78 tests passed"
   },
-  "notes": "Local shared-host runner, installed dependencies/cache present; loaded hosted CI and optimizer dependency timing not authorized. Native lint wiring remains dominated by oxlint child processes; setup overhead median reduced from ~2.78s to ~0.96s while total median improved; default browser-locales fallback and unknown-file isolation preserved."
+  "retained_verification": {
+    "transaction": "vitest-reviewed-projects.json restored to b5d683e292; no candidate Node moves remain",
+    "command": "(cd apps && pnpm --filter @kandev/web exec vitest run scripts/vitest-project-selection.test.ts scripts/lib/native-lint-wiring.test.ts components/automations/automation-payload.test.ts lib/state/slices/session/message-signature.test.ts)",
+    "result": "4 files passed, 78 tests passed (43.67s); project selection tests enforce one project per file with browser-locales default"
+  },
+  "notes": "Local shared-host runner, installed dependencies/cache present; loaded hosted CI and optimizer dependency timing not authorized. Node version not captured with verifiable provenance and marked unknown. Native lint wiring remains dominated by oxlint child processes; setup overhead median reduced from ~2.78s to ~0.96s while total median improved; default browser-locales fallback and unknown-file isolation preserved. Local experiment retained for audit; original project allocation kept because qualifying matched pairs and runner-minute proof are missing."
 }

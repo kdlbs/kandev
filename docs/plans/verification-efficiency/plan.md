@@ -65,28 +65,32 @@ spec lint and list-docs validation pass.
 
 - 01: sidebar request trace 83 → 63 across 10 cases; 10 desktop + 10 phone
   sidebar cases, Go sidebar test and 19 API-client tests passed.
-- 02: 24 focused files 414 → 391 tests; all 23 reversible keeper mutation
-  proofs failed then passed after exact byte restoration.
-- 03: 44 Chromium chat/queue cases passed, 9 mobile queue-management cases
-  passed, 29 unit tests passed; forced-failure cleanup probes exited cleanly.
-- 04: 36 session-removal identities preserved once across 3 files; discovery,
-  planner replay (48 unit tests), failed-resume/stale-membership settings
-  restore and 36/36 browser cases passed. Matrix/workflow redistribution was
-  retained because authorized hosted comparison pairs are unavailable.
-- 05: real static and full-shard JSONL conformance evidence validated (4
-  required tests, 307 SQLite child events, no skips/changed outcomes); 29
-  contract tests, 9 cache tests and the 82.15s retention case passed.
+- 02: 24 focused files 414 → 391 tests; all 23 reversible keeper
+  mutation proofs failed then passed after exact byte restoration; restored
+  reviewed project mapping reran 391/391 tests.
+- 03: 44 Chromium chat/queue cases and 29 unit tests passed; restored mobile
+  queue chip tap verified by 9 mobile queue cases and 15 Chromium queue cases,
+  including the full ten-row tap/scroll/edit/save/remove/clear sequence.
+- 04: split experiment recorded 21/6/9 manifest and planner fallback, but
+  fallback retained the original 36-case single-file layout because matched
+  hosted pairs are unavailable; single-read settings capture/restore preserved,
+  discovery 36 tests in 1 file, 48 planner tests and 36/36 browser cases passed.
+- 05: complete-inventory owner check and strict required SQLite root/descendant
+  validation verified real static and full-shard evidence (4 required tests,
+  307 SQLite child events) plus absent-package/descendant/skip cases; 30
+  contract tests, 9 cache tests and the 82.15s normal retention case passed;
+  poisoned exclusion runs only the unrelated case.
 - 06: recursive runtime packaging keeps configured GOENV flags by default,
   forwards caller flags including explicit empty values, and passes the
   extended runtime-bundle contract test.
-- 07: three reviewed pure suites moved to Node with identical selected
-  identities/outcomes; local three-pair medians decreased for each suite
-  (1.533→0.932s, 1.506→0.967s, 45.584→39.266s). Hosted/loaded confirmation
-  remains unclaimed without CI authorization.
+- 07: local Node trial recorded three matched pairs with lower medians
+  (1.533→0.932s, 1.506→0.967s, 45.584→39.266s), but fallback retained the
+  original browser/browser-locales allocation because qualifying hosted/loaded
+  and runner-minute proof is unavailable; restored layout reran 78/78 tests.
 
-Excluded or measured separately: hosted scheduling redistribution (04),
-hosted/loaded frontend timings (07), Go lint/module cache policy changes (05,
-left unchanged), and release publication (06, not executed).
+Excluded or measured separately: hosted scheduling redistribution (04) and
+hosted/loaded frontend timings (07) were not adopted; Go lint/module cache
+policy changes (05, left unchanged) and release publication (06, not executed).
 
 ## Measurement and rollback
 

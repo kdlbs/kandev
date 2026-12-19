@@ -133,22 +133,22 @@ sequential
 
 ## Results
 
-Moved pure reviewed suites automation-payload, message-signature, and native-lint-wiring to the existing Node list after three matched local pairs showed lower median execution and runner-minutes with identical identities/outcomes.
+Retained original project allocation after the local three-pair Node trial; the fallback keeps tested suites on browser/browser-locales because qualifying hosted/loaded comparison pairs and runner-minute proof are unavailable.
 
 ```json
 [
   {
     "id": "vitest-environment",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "7391e046e3335a6af2fb7ed226c5d9a7a2934d17a74674858a24539a6a3cd66b",
-    "observed": "Moved three suites from browser/browser-locales to node; four-file verification passed 78/78. Three alternating matched pairs per suite confirmed lower medians: automation 1.533\u21920.932s, message-signature 1.506\u21920.967s, native-lint-wiring 45.584\u219239.266s with child-process-inclusive setup overhead lower; compare-setup-reports identity/outcome match true for all. Default browser-locales fallback preserved; hosted/loaded CI pairs not authorized and noted.",
+    "revision": "review fallback to retained project allocation on 2026-12-19 audit implementation",
+    "digest": "f02451e284ffd6e6b4e18ad966712cb869e7be9dd10dc48fc7432e7af9b46ad0",
+    "observed": "Local experiment moved three suites browser/browser-locales to node; four-file verification passed 78/78 and three local alternating pairs showed lower medians (automation 1.533->0.932s, message-signature 1.506->0.967s, native-lint-wiring 45.584->39.266s). Fallback rejects adoption because qualifying hosted/loaded pairs and runner-minute proof are missing; original project allocation retained and vitest-reviewed-projects.json restored to base. Retained rerun passed 78/78 in 43.67s. Evidence marks Node version unknown.",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-07/vitest-environment.json"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-07/vitest-environment.json": "5dd50d907cc6b923a722e230a1632cbe8aadebd87683e443abd68104581513d6"
+      "docs/plans/verification-efficiency/evidence/task-07/vitest-environment.json": "5b6def95857baed74bf40e49cf5ec0e968b1a4d1fe1d85c4946d9d3ce8eef6ab"
     }
   }
 ]

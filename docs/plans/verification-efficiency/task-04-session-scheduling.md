@@ -45,8 +45,6 @@ New shards, altered test-level parallelism, higher retry budgets, changing appli
     "apps/web/e2e/helpers/api-client.ts",
     "apps/web/e2e/playwright.config.ts",
     "apps/web/e2e/tests/session/session-primary-removal.spec.ts",
-    "apps/web/e2e/tests/session/session-primary-removal-boot.spec.ts",
-    "apps/web/e2e/tests/session/session-primary-removal-routing.spec.ts",
     "apps/web/e2e/helpers/session-removal.ts",
     "apps/web/e2e/helpers/session-route-admission.ts",
     "apps/web/e2e/helpers/unread-divider.ts",
@@ -105,8 +103,6 @@ If the split is rejected, record the decision and remove only the two uncreated 
 - `apps/web/e2e/helpers/api-client.ts`
 - `apps/web/e2e/playwright.config.ts`
 - `apps/web/e2e/tests/session/session-primary-removal.spec.ts`
-- `apps/web/e2e/tests/session/session-primary-removal-boot.spec.ts`
-- `apps/web/e2e/tests/session/session-primary-removal-routing.spec.ts`
 - `apps/web/e2e/helpers/session-removal.ts`
 - `apps/web/e2e/helpers/session-route-admission.ts`
 - `apps/web/e2e/helpers/unread-divider.ts`
@@ -136,22 +132,22 @@ sequential
 
 ## Results
 
-Split the 36 session-removal journeys into original/core, real Go boot, and explicit routing files with shared hooks and identical titles/annotations/media; retained current scheduling matrix because hosted comparison pairs are unavailable.
+Rejected the 3-file split fallback and retained the original 36-case layout with shared single-read settings capture/restore after the experiment showed identical identities; hosted comparison pairs remain unavailable.
 
 ```json
 [
   {
     "id": "removal-inventory",
     "attempt": 1,
-    "revision": "working tree candidate at 2026-12-19 audit implementation",
-    "digest": "28a78ef4236e8be1773e95422239266fd7e0535e0bb7f5aaaac2f86efe1e2ed8",
-    "observed": "Playwright discovery lists the same 36 suite/title identities exactly once (21 core, 6 boot, 9 routing), 0 missing/duplicates/extras; all four workflow modes retained. Planner replay classifies changed original file warm (540s) and new files unknown fallback (60s/90s); 48 planner tests passed. Full browser suite passed 36/36; failed-resume and stale-membership cases passed with per-test settings capture/restore from one GET. Matrix/workflow redistribution retained (no authorized hosted pairs).",
+    "revision": "review fallback to retained single-file layout on 2026-12-19 audit implementation",
+    "digest": "dfbcdbf1142c6bcdd00f8c0a8dbe125021befd5d99e256ad2bae74e4283a17a2",
+    "observed": "Split experiment recorded 36 identities across 21/6/9 files and planner fallback but was not adopted because authorized hosted pairs are unavailable. Retained single spec contains all 36 journeys once; removed candidate paths from inputs. Single settings read captures baseline via one GET and restores after every case. Discovery: 36 tests in 1 file; planner tests 48/48; Chromium browser suite 36/36 passed (7.8m, no skips/retries).",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-04/removal-inventory.txt"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-04/removal-inventory.txt": "b1a472ded32430e660c1791c0a55f2eb9b2b66a6b0930433f9e40581dcbcacdc"
+      "docs/plans/verification-efficiency/evidence/task-04/removal-inventory.txt": "a30c84b6da34eeafb2febbced247ef99ef8fa27cf1116803147b1c4349478608"
     }
   }
 ]

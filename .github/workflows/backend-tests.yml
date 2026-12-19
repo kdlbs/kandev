@@ -437,8 +437,14 @@ jobs:
           fi
 
           mapfile -t all_packages <<<"${package_list}"
+          storeconformance_package="github.com/kandev/kandev/internal/persistence/storeconformance"
+          storeconformance_inventory=0
+          storeconformance_shard=-1
           shard_packages=()
           for package in "${all_packages[@]}"; do
+            if [[ "${package}" == "${storeconformance_package}" ]]; then
+              storeconformance_inventory=$((storeconformance_inventory + 1))
+            fi
             # The required repository matrix owns this package's complete inventory.
             if [[ "${package}" == github.com/kandev/kandev/internal/task/repository/sqlite ]]; then continue; fi
             # Keep measured heavy integration packages on the otherwise light
@@ -451,25 +457,44 @@ jobs:
                 checksum="${checksum%% *}"
                 package_shard=$(( checksum % 4 )) ;;
             esac
+            if [[ "${package}" == "${storeconformance_package}" ]]; then
+              storeconformance_shard="${package_shard}"
+            fi
             if (( package_shard == SHARD_INDEX )); then
               shard_packages+=("${package}")
             fi
           done
+
+          if (( storeconformance_inventory == 0 )); then
+            echo "Complete package inventory is missing ${storeconformance_package}" >&2
+            exit 1
+          fi
+          if (( storeconformance_inventory > 1 )); then
+            echo "Complete package inventory contains ${storeconformance_package} ${storeconformance_inventory} times" >&2
+            exit 1
+          fi
+          if (( storeconformance_shard < 0 || storeconformance_shard > 3 )); then
+            echo "Complete package inventory assigned ${storeconformance_package} invalid shard ${storeconformance_shard}" >&2
+            exit 1
+          fi
 
           if (( ${#shard_packages[@]} == 0 )); then
             echo "Shard ${SHARD_NUMBER}/4 selected no packages"
             exit 1
           fi
 
-          storeconformance_package="github.com/kandev/kandev/internal/persistence/storeconformance"
           storeconformance_owner=0
           for package in "${shard_packages[@]}"; do
             if [[ "${package}" == "${storeconformance_package}" ]]; then
               storeconformance_owner=$((storeconformance_owner + 1))
             fi
           done
-          if (( storeconformance_owner > 1 )); then
-            echo "Shard ${SHARD_NUMBER}/4 selected ${storeconformance_package} ${storeconformance_owner} times" >&2
+          storeconformance_expected_owner=0
+          if (( storeconformance_shard == SHARD_INDEX )); then
+            storeconformance_expected_owner=1
+          fi
+          if (( storeconformance_owner != storeconformance_expected_owner )); then
+            echo "Shard ${SHARD_NUMBER}/4 selected ${storeconformance_package} ${storeconformance_owner} times; expected ${storeconformance_expected_owner} for inventory partition ${storeconformance_shard}" >&2
             exit 1
           fi
 
@@ -573,12 +598,63 @@ jobs:
               "workflow",
               "workflow-sync",
           )
+          REQUIRED_SQLITE_BASE_SCENARIOS = ("fresh", "replay", "crud")
+          REQUIRED_SQLITE_CAPABILITIES = {
+              "agent-settings": ("boolean", "conflict", "timestamp"),
+              "analytics": ("timestamp",),
+              "auth": ("boolean", "conflict", "timestamp", "transaction"),
+              "auth-hostnames": ("conflict", "timestamp"),
+              "automation": ("boolean", "conflict", "timestamp", "transaction"),
+              "canvas": ("boolean", "conflict", "timestamp", "transaction"),
+              "coordinator": ("boolean", "conflict", "timestamp", "transaction"),
+              "delivery": ("conflict", "timestamp", "transaction"),
+              "editor": ("conflict", "timestamp"),
+              "github": ("boolean", "conflict", "timestamp"),
+              "gitlab": ("boolean", "conflict", "timestamp"),
+              "jira": ("boolean", "conflict", "timestamp"),
+              "linear": ("boolean", "conflict", "timestamp"),
+              "message-queue": ("boolean", "conflict", "timestamp", "transaction"),
+              "notification": ("boolean", "conflict", "timestamp"),
+              "office": ("boolean", "conflict", "timestamp", "transaction"),
+              "office-config-sync": ("boolean", "conflict", "timestamp"),
+              "organization-units": ("conflict", "timestamp"),
+              "organizations": ("boolean", "conflict", "timestamp"),
+              "plugin-command-receipts": (),
+              "plugin-instance-state": ("boolean", "conflict", "timestamp"),
+              "plugin-instances": ("boolean", "conflict", "timestamp"),
+              "plugin-marketplace": ("boolean", "conflict", "timestamp"),
+              "plugin-settings": ("boolean", "conflict", "timestamp"),
+              "plugin-source-issue-links": ("conflict", "transaction"),
+              "plugin-state": ("boolean", "conflict", "timestamp"),
+              "plugin-user-state": ("boolean", "conflict", "timestamp"),
+              "prompt-sync": ("boolean", "conflict", "timestamp"),
+              "prompts": ("conflict", "timestamp"),
+              "quick-terminal": ("conflict", "timestamp"),
+              "runtime-flags": ("boolean", "conflict", "timestamp"),
+              "schema-meta": (),
+              "secrets": ("conflict", "timestamp", "transaction"),
+              "sentry": ("boolean", "conflict", "timestamp"),
+              "ssh-connections": ("conflict", "transaction"),
+              "storage": ("conflict", "timestamp", "transaction"),
+              "system-settings": ("conflict", "timestamp"),
+              "task": ("boolean", "conflict", "timestamp", "transaction"),
+              "task-share": ("conflict", "timestamp"),
+              "telemetry-contract": ("conflict", "timestamp"),
+              "terminal": ("boolean", "conflict", "timestamp"),
+              "user": ("boolean", "conflict", "timestamp"),
+              "utility": ("boolean", "conflict", "timestamp"),
+              "workflow": ("conflict", "timestamp", "transaction"),
+              "workflow-sync": ("boolean", "conflict", "timestamp"),
+          }
 
 
           def fail(message):
               print(f"storeconformance evidence: {message}", file=sys.stderr)
               raise SystemExit(1)
 
+
+          if set(REQUIRED_SQLITE_CAPABILITIES) != set(REQUIRED_SQLITE_STORES):
+              fail("required SQLite store capability mapping is incomplete")
 
           upgrades_dir = Path(sys.argv[1])
           results_path = Path(sys.argv[2])
@@ -642,7 +718,16 @@ jobs:
 
           required_children = [
               "TestStoreConformance/harness/sqlite3",
+              "TestStoreConformance/harness/sqlite3/engine-behavior",
               *(f"TestStoreConformance/sqlite3/{store}" for store in REQUIRED_SQLITE_STORES),
+              *(
+                  f"TestStoreConformance/sqlite3/{store}/{scenario}"
+                  for store in REQUIRED_SQLITE_STORES
+                  for scenario in (
+                      *REQUIRED_SQLITE_BASE_SCENARIOS,
+                      *REQUIRED_SQLITE_CAPABILITIES[store],
+                  )
+              ),
               *(f"TestPreviousStableUpgrade/sqlite3/{tag}" for tag in tags),
           ]
           for test in required_children:

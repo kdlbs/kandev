@@ -4,8 +4,8 @@ Combined mobile-chrome case `mobile full queue stays usable while editing,
 removing and clearing messages` (replaces two seeded cases):
 - Starts watchWs before navigation; seeds ten multiline entries via
   seedFullQueueTask with auto-merge off (registerSeparateQueueRows).
-- expectFullQueueScrolls: composer fits, internal scroll region overflows,
-  last row in viewport.
+- expectFullQueueScrolls(session, "tap"): taps queue-chip, composer fits,
+  internal scroll region overflows, last row in viewport.
 - Edits row ten via touch edit, asserts Save and Cancel touch targets (>=44px),
   saves edited text, asserts persisted row text and no document horizontal overflow.
 - Removes fifth row: touch targets for remove/clear/close, 9 entries, "9 of 10",
@@ -16,3 +16,13 @@ removing and clearing messages` (replaces two seeded cases):
     tests/chat/mobile-message-queue-management.spec.ts
   Result: 9 passed (0 failed, 0 skipped, 0 retried), 2.0m.
 It keeps original scrolling, touch geometry, overflow, removal and clearing coverage.
+
+Review correction (2026-12-19):
+- Restored tap on the full mobile queue chip: expectFullQueueScrolls takes an
+  explicit interaction mode; mobile passes "tap", desktop defaults to click.
+- Reran mobile-chrome tests/chat/mobile-message-queue-management.spec.ts:
+  9 passed, 0 failed/skipped/retried (1.8m); the full-queue case exercised
+  tap, scroll, row-ten edit, Save, fifth-row removal and clear in sequence.
+- Reran Chromium tests/chat/message-queue.spec.ts on the retained click path:
+  15 passed, 0 failed/skipped/retried (3.3m).
+- Clarification and mockTurnGate cases were unchanged; prior evidence retained.

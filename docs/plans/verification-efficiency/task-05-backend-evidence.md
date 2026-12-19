@@ -113,22 +113,22 @@ sequential
 
 ## Results
 
-Removed the duplicate static Go race conformance step; ordinary owning shard validates complete JSONL for four required tests and required SQLite children; poisoned job excludes only the exact durable retention stress test.
+Removed the duplicate static Go race conformance step; complete inventory requires exactly one owning shard; ordinary owning shard validates four required tests, required SQLite roots and descendants, harness child and manifest tag; poisoned job excludes only the exact durable retention stress case while normal flow retains direct positive coverage.
 
 ```json
 [
   {
     "id": "backend-contract",
     "attempt": 1,
-    "revision": "post-push workflow indentation correction on 2026-12-19 audit implementation",
-    "digest": "9999bed2c56fcc1e18bc04cb5f2db20e0af848afc4d7f1e146049ae347f45615",
-    "observed": "Real static and full-shard JSONL (race + atomic coverage) both validate: four required tests pass once, all required SQLite children pass (307 events), no missing/skipped SQLite or changed outcomes; pgx no-DSN skips allowed. After correcting embedded YAML block-scalar indentation, 29 contract tests passed, YAML bash -n passed, both native JSONL proofs revalidated exit 0, 9 go-cache tests passed; retention test passed in 82.15s; cache policy unchanged.",
+    "revision": "review correction for complete inventory, SQLite descendants and positive retention coverage on 2026-12-19 audit implementation",
+    "digest": "3c96fdfcfa3f3c23756839840dba3451835aedb400dafe6cd82fa4389cf22ea0",
+    "observed": "All four shards reject absent/duplicate storeconformance inventory and require the deterministic partition owner; real static and full-shard JSONL validate exit 0 with required SQLite roots, base/capability descendants (307 child events), harness engine-behavior and historical tag. Omitted/skipped task/crud and capability descendants fail; 30 contract tests passed in 35.459s after warm-cache single-suite rerun, including absent package, absent owning-package events, descendants, malformed/exit/duplicate cases. Normal fixture runs retention plus unrelated case; exact poisoned skip runs only unrelated with poisoned env; actual retention run passed in 82.15s. 9 go-cache tests passed; cache policy unchanged.",
     "verdict": "pass",
     "evidence": [
       "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt"
     ],
     "sha256": {
-      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "1ecb6d1c02ad746290771dac9487f6be7eae98a29562d08ba581068a3780044c"
+      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "1cdbf1c6f483808fcf23a51729113fe4dee93c315e7fc34feb75925852bcff25"
     }
   }
 ]
