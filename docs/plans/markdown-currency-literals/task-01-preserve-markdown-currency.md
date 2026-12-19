@@ -3194,7 +3194,7 @@ The full Results JSON through attempt 19 is archived byte-for-byte at
     },
     "sha256": {
       "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/verification-summary-attempt-54.md": "907747abacb1037c5af6ca82ba17bf2e2e30236debf969109cb4cafc343ad551",
-      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/focused-vitest.log": "6a6725552226cd4de9e0c9ffdb737572faa4e2dd33ba3c7415d3b6bbb1844825",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/focused-vitest.log": "a6c8330571e05b04141b541789af595e2d5e6412141ea27dd1e49c3eb6739dfb",
       "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/reviewer-endpoint-probes.log": "9643069691375a671195ce8be157fed8c0db5e3b1b15d73749a86c96e90ca964",
       "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-34/red-review33.log": "4032f8cc8b02ac3c9be658f454e4c5e7c392fb16d577723fbf01e114276a716e",
       "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "617851b04e536dab669f8e853ace00cffa4199560df63fc0c46b78a0c9862f70",
