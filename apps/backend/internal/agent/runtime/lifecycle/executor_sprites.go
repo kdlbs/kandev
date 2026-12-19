@@ -163,7 +163,10 @@ func (r *SpritesExecutor) newSpritesClient(token string) *sprites.Client {
 	if baseURL == "" {
 		baseURL = defaultSpritesAPIBaseURL
 	}
-	return sprites.New(token, sprites.WithBaseURL(baseURL))
+	// Use dedicated WebSockets. A pooled control connection can reset the
+	// agentctl probe even when the private Sprite proxy is reachable.
+	client := &http.Client{Transport: http.DefaultTransport, Timeout: 30 * time.Second}
+	return sprites.New(token, sprites.WithBaseURL(baseURL), sprites.WithHTTPClient(client), sprites.WithDisableControl())
 }
 
 func (r *SpritesExecutor) newSpritesV2Client(token string) *spritesv2.Client {

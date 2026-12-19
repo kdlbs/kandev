@@ -140,7 +140,8 @@ export class SessionRead<T> {
     const backgroundDelay =
       force || !applyBackgroundDelay ? 0 : Math.max(0, this.options.backgroundDelay?.() ?? 0);
     const effectiveDelay = Math.max(delay, backgroundDelay);
-    if (effectiveDelay === 0) {
+    // A retry requested by the current fetch must wait for its flight to clear.
+    if (effectiveDelay === 0 && !this.flight) {
       this.clearTimer();
       this.start();
       return;

@@ -546,3 +546,20 @@ func runLocalTransferScript(script string, args []string, data []byte) error {
 	}
 	return nil
 }
+
+func TestSpritesV1CommandErrorsHideProviderDetails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "private provider detail", http.StatusForbidden)
+	}))
+	defer server.Close()
+	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
+	sprite := executor.newSpritesClient("fixture").Sprite("fixture")
+	_, outputErr := executor.runSpriteCommandOutput(t.Context(), "fixture", sprite, spriteBackendV1, "true")
+	_, inputErr := executor.runSpriteCommandInput(t.Context(), "fixture", sprite, spriteBackendV1, "true", bytes.NewReader(nil))
+	_, combinedErr := executor.runSpriteCommandCombinedEnv(t.Context(), "fixture", sprite, spriteBackendV1, "true", nil)
+	for name, err := range map[string]error{"output": outputErr, "input": inputErr, "combined": combinedErr} {
+		if err == nil || (err.Error() != "sprite command transport failed with HTTP 403" && err.Error() != "sprite command failed") {
+			t.Errorf("%s returned an unsanitized provider error: %v", name, err)
+		}
+	}
+}

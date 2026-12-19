@@ -115,16 +115,6 @@ func checkSavedSpriteRecovery(t *testing.T, status string) {
 	exec := newTestSpritesExecutor(&mockSecretStore{store: map[string]string{"sprite-token": "api-token"}})
 	exec.agentctlPort = spritesAgentctlPort
 	exec.spriteAPIBaseURL = api.URL
-	setter, ok := interface{}(exec).(spritesClientFactorySetter)
-	if !ok {
-		t.Fatal("SpritesExecutor does not expose the recovery client factory seam")
-	}
-	setter.setSpritesClientFactory(func(token string) *sprites.Client {
-		if token != "api-token" {
-			t.Errorf("Sprites API token = %q, want resolved secret", token)
-		}
-		return sprites.New(token, sprites.WithBaseURL(api.URL), sprites.WithDisableControl())
-	})
 	recovery, ok := interface{}(exec).(DetailedRecoveryBackend)
 	if !ok {
 		t.Fatal("SpritesExecutor must classify unknown versus absent remote recovery candidates")

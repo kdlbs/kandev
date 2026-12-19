@@ -143,8 +143,11 @@ func safeSpriteCommandError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
 	}
 	var apiErr *sprites.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode > 0 {
@@ -181,7 +184,8 @@ func (r *SpritesExecutor) runSpriteCommandOutput(
 	if backend != spriteBackendV1 {
 		return nil, fmt.Errorf("sprite backend identity is required for command transport")
 	}
-	return sprite.CommandContext(ctx, name, args...).Output()
+	out, err := sprite.CommandContext(ctx, name, args...).Output()
+	return out, safeSpriteCommandError(err)
 }
 
 func (r *SpritesExecutor) runSpriteCommandInput(
@@ -209,7 +213,8 @@ func (r *SpritesExecutor) runSpriteCommandInput(
 	}
 	cmd := sprite.CommandContext(ctx, name, args...)
 	cmd.Stdin = stdin
-	return cmd.Output()
+	out, err := cmd.Output()
+	return out, safeSpriteCommandError(err)
 }
 
 func (r *SpritesExecutor) runSpriteCommandCombinedEnv(
@@ -232,7 +237,8 @@ func (r *SpritesExecutor) runSpriteCommandCombinedEnv(
 	}
 	cmd := sprite.CommandContext(ctx, name, args...)
 	cmd.Env = env
-	return cmd.CombinedOutput()
+	out, err := cmd.CombinedOutput()
+	return out, safeSpriteCommandError(err)
 }
 
 func (r *SpritesExecutor) writeFileWithRetry(
