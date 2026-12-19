@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Page, Route } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 import type {
   StorageMaintenanceRun,
   StorageMaintenanceSettings,
@@ -69,10 +69,16 @@ export function seedSystemTemporaryFile(
 
 export async function mockStorageDiskCapacity(
   page: Page,
-  options: { temporaryUsedPercent?: number; temporaryAvailableBytes?: number } = {},
+  options: {
+    mainUsedPercent?: number;
+    temporaryUsedPercent?: number;
+    temporaryAvailableBytes?: number;
+  } = {},
 ): Promise<void> {
+  const mainUsedPercent = options.mainUsedPercent ?? 60;
   const temporaryUsedPercent = options.temporaryUsedPercent ?? 95;
   const temporaryTotalBytes = 100 * 1024 ** 3;
+  const mainAvailableBytes = Math.round((temporaryTotalBytes * (100 - mainUsedPercent)) / 100);
   const temporaryAvailableBytes =
     options.temporaryAvailableBytes ??
     Math.round((temporaryTotalBytes * (100 - temporaryUsedPercent)) / 100);
@@ -83,9 +89,9 @@ export async function mockStorageDiskCapacity(
       body: JSON.stringify({
         path: "/isolated/home",
         total_bytes: temporaryTotalBytes,
-        used_bytes: temporaryTotalBytes * 0.6,
-        available_bytes: temporaryTotalBytes * 0.4,
-        used_percent: 60,
+        used_bytes: temporaryTotalBytes - mainAvailableBytes,
+        available_bytes: mainAvailableBytes,
+        used_percent: mainUsedPercent,
         available: true,
         observed_at: "2026-09-28T10:00:00.000Z",
         temporary_roots: [
@@ -862,4 +868,44 @@ export async function mockProgressiveStorageOverview(page: Page): Promise<{
     });
   });
   return { complete: () => (completed = true) };
+}
+
+export async function openAllDiskUsage(page: Page): Promise<void> {
+  const toggle = page.getByTestId("storage-all-disk-usage");
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  await expect(page.getByTestId("storage-overview-card")).toBeVisible();
+}
+
+export async function openStorageRule(page: Page, rule: string): Promise<void> {
+  const trigger = page.getByTestId(`storage-rule-${rule}-trigger`);
+  await trigger.scrollIntoViewIfNeeded();
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+  await expect(page.getByTestId(`storage-rule-${rule}-content`)).toBeVisible();
+}
+
+export async function openStorageReview(
+  page: Page,
+  invoker = "storage-review-open",
+): Promise<void> {
+  const trigger = page.getByTestId(invoker);
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const dialog = page.getByTestId("storage-review-dialog");
+  const drawer = page.getByTestId("storage-review-drawer");
+  await expect(dialog.or(drawer)).toBeVisible();
+}
+
+export async function reviewOverlay(page: Page) {
+  const dialog = page.getByTestId("storage-review-dialog");
+  return (await dialog.count()) > 0 ? dialog : page.getByTestId("storage-review-drawer");
+}
+
+export async function confirmStorageReview(page: Page): Promise<void> {
+  const overlay = await reviewOverlay(page);
+  await overlay.getByTestId("storage-review-confirm").click();
 }

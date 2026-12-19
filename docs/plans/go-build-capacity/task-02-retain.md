@@ -1,0 +1,160 @@
+---
+id: "02-retain"
+specification_version: 1
+title: "Keep recently used cache entries"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-SYSTEM-PAGE-GO-RETENTION-001
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-GO-RETENTION-001.1
+  - AC-SYSTEM-PAGE-GO-RETENTION-001.2
+system_design:
+  - ../../specs/system-page/system-design/go-cache-retention.md
+---
+
+# Keep recently used cache entries
+
+## Summary
+
+Change discovery and deletion in the shared provider. Exercise explicit and scheduled entry points with injected clocks, capacity and small pass budgets. Update operations guidance for retention and remaining bytes.
+
+## In scope
+
+Deliver the scenarios below using disposable fixtures and the listed integration points.
+
+## Out of scope
+
+Live maintenance, shared cache deletion during verification, platform-wide flags and rendered UI.
+
+## Acceptance
+
+- Both old files disappear, 70 remain and equality deletes nothing. Check on-disk contents and reported successful unlinks.
+- Only critical capacity can release eligible hot data. Refreshed and foreign sentinels survive cancellation, stale continuation and restart.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/system/metrics/disk.go",
+    "apps/backend/internal/system/storage/gocache/cleanup_hot_protection_test.go",
+    "apps/backend/internal/system/storage/gocache/cleanup_session.go",
+    "apps/backend/internal/system/storage/gocache/cleanup_session_invalidation_test.go",
+    "apps/backend/internal/system/storage/gocache/cleanup_session_ops.go",
+    "apps/backend/internal/system/storage/gocache/cleanup_session_recovery_test.go",
+    "apps/backend/internal/system/storage/gocache/direct_cleanup.go",
+    "apps/backend/internal/system/storage/gocache/direct_cleanup_safety_test.go",
+    "apps/backend/internal/system/storage/gocache/direct_cleanup_test.go",
+    "apps/backend/internal/system/storage/gocache/provider.go",
+    "apps/backend/internal/system/storage/gocache/provider_test.go",
+    "apps/backend/internal/system/storage/gocache/retention.go",
+    "docs/public/operations.md"
+  ],
+  "scenarios": [
+    {
+      "id": "select",
+      "ac": [
+        "AC-SYSTEM-PAGE-GO-RETENTION-001.1"
+      ],
+      "owner": "02-retain",
+      "setup": "Use a temporary adopted cache with 100 units as trigger, 70 recent and two old 20-unit files, newest first",
+      "action": "Run TestCleanupRetention across multiple passes and repeat at exactly 100",
+      "expected": "Both old files disappear, 70 remain and equality deletes nothing. Check on-disk contents and reported successful unlinks",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/system/storage/gocache)",
+      "surfaces": []
+    },
+    {
+      "id": "churn",
+      "ac": [
+        "AC-SYSTEM-PAGE-GO-RETENTION-001.2"
+      ],
+      "owner": "02-retain",
+      "setup": "Construct hot-only excess, fuzz, replaced shard and changed file fixtures with normal, unavailable and critical capacity",
+      "action": "Run TestCleanupHotProtection and the existing retained mount and symlink regressions",
+      "expected": "Only critical capacity can release eligible hot data. Refreshed and foreign sentinels survive cancellation, stale continuation and restart",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/system/storage/gocache)",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Run from the repository root. Retain the command output and independent
+observations for each scenario. Cover the failure described under Risks.
+These are nonvisual checks.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/system/storage/gocache)
+```
+
+## Files likely touched
+
+- `apps/backend/internal/system/storage/gocache/cleanup_session.go`
+- `apps/backend/internal/system/storage/gocache/direct_cleanup.go`
+- `apps/backend/internal/system/storage/gocache/provider.go`
+- `apps/backend/internal/system/storage/gocache/direct_cleanup_test.go`
+- `apps/backend/internal/system/storage/gocache/cleanup_session_recovery_test.go`
+- `apps/backend/internal/system/storage/gocache/provider_test.go`
+- `apps/backend/internal/system/metrics/disk.go`
+- `docs/public/operations.md`
+
+## Dependencies
+
+None
+
+## Risks
+
+A stale snapshot can remove a replacement. Swap a shard immediately before unlink and independently read its sentinel.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Use the linked design and the scenario fixtures above. Preserve existing
+safety and cancellation tests alongside new coverage.
+
+## Results
+
+```json
+[
+  {
+    "id": "select",
+    "attempt": 1,
+    "revision": "5222000876b3a58b7690e00ae1f4278e978d56a4 (working tree)",
+    "digest": "470b9d776f103cc18695add647572bc0857c9d9ed34e4007ea380681edc2c97f",
+    "observed": "TestCleanupRetention, boundary and target tests pass: two old entries are removed across bounded passes, recent entries remain, equality at the 100-byte trigger deletes nothing, successful unlinks account for 40 bytes against the 75-byte goal, and the target is floor(3*max_bytes/4).",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-select.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-select.txt": "ce17766131604819dd9fae03701ee8836c3759f3db477dba46f1a950c002f565"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "churn",
+    "attempt": 1,
+    "revision": "5222000876b3a58b7690e00ae1f4278e978d56a4 (working tree)",
+    "digest": "470b9d776f103cc18695add647572bc0857c9d9ed34e4007ea380681edc2c97f",
+    "observed": "TestCleanupHotProtection, TestCleanupHotProtectionRevalidatesCapacity and retained-session safety tests pass. Normal and unavailable capacity preserve hot entries and fuzz; critical capacity releases eligible hot entries; resumed deletion revalidates capacity before each hot unlink and protects remaining hot entries on recovered or unknown capacity. Reviewer fixture TestReviewRecoverCapacity confirms the second pass at 50% free removes 0 bytes with hot_entries_protected.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-churn.txt",
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-recover-capacity.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-churn.txt": "586e91060e659995d0a5cb5790151149fb142cb3fb66d31368bc66eb6f61f43a",
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-recover-capacity.txt": "b656c1da657c8b27505c4516b559d09d71027d8bc992a0d61cfaa1d1aaf13042"
+    },
+    "verdict": "pass"
+  }
+]
+```

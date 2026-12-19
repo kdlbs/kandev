@@ -1,19 +1,87 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { settingsWithDockerAcknowledgement } from "@/hooks/domains/system/use-storage-maintenance";
 import { DedicatedDockerDialog, ExternalGoCacheDialog } from "./storage-confirmation-dialogs";
 import {
-  DockerSection,
-  GoCacheSection,
-  QuarantineSection,
-  ScheduleSection,
-  TemporaryArtifactsSection,
-  WorkspaceSection,
+  StoragePolicyCardContent,
+  type StoragePolicyCardProps,
+  type StorageRuleId,
 } from "./storage-policy-card";
-import type { PolicySectionProps, StoragePolicyCardProps } from "./storage-policy-card";
+import type { StorageRuleSection } from "./storage-presets";
+
+const SECTION_RULE: Partial<Record<StorageRuleSection, StorageRuleId>> = {
+  "go-cache": "go-cache",
+  workspaces: "workspaces",
+  docker: "docker",
+  dependencies: "dependencies",
+  "temporary-artifacts": "temporary-artifacts",
+  quarantine: "quarantine",
+};
+
+function usePolicyCardDialogs(
+  settings: { go_cache: { adopted_path: string } },
+  savedSettings: { go_cache: { adopted_path: string } },
+) {
+  const [dockerDialogOpen, setDockerDialogOpen] = useState(false);
+  const [adoptionDialogOpen, setAdoptionDialogOpen] = useState(false);
+  const savedAdoptionPath = savedSettings.go_cache.adopted_path;
+  const [adoptionPath, setAdoptionPath] = useState(savedAdoptionPath);
+  const previousSavedAdoptionPath = useRef(savedAdoptionPath);
+  useEffect(() => {
+    const previousPath = previousSavedAdoptionPath.current;
+    setAdoptionPath((currentPath) =>
+      currentPath === previousPath ? savedAdoptionPath : currentPath,
+    );
+    previousSavedAdoptionPath.current = savedAdoptionPath;
+  }, [savedAdoptionPath]);
+  return {
+    dockerDialogOpen,
+    setDockerDialogOpen,
+    adoptionDialogOpen,
+    setAdoptionDialogOpen,
+    adoptionPath,
+    setAdoptionPath,
+  };
+}
+
+function usePolicyRuleState(
+  revealIssue: StoragePolicyCardProps["revealIssue"],
+  containerRef: RefObject<HTMLDivElement | null>,
+) {
+  const [openRules, setOpenRules] = useState<ReadonlySet<StorageRuleId>>(new Set());
+  const focusedNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (!revealIssue) return;
+    const rule = SECTION_RULE[revealIssue.sectionId];
+    if (rule) {
+      setOpenRules((current) => (current.has(rule) ? current : new Set([...current, rule])));
+    }
+  }, [revealIssue]);
+  useEffect(() => {
+    if (!revealIssue || focusedNonce.current === revealIssue.nonce) return;
+    const rule = SECTION_RULE[revealIssue.sectionId];
+    if (rule && !openRules.has(rule)) return;
+    focusedNonce.current = revealIssue.nonce;
+    const target = containerRef.current?.querySelector<HTMLElement>(
+      `[data-testid="${revealIssue.fieldId}"]`,
+    );
+    if (!target) return;
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest" });
+    }
+    target.focus();
+  }, [revealIssue, openRules, containerRef]);
+  const toggleRule = (rule: StorageRuleId) => {
+    setOpenRules((current) => {
+      const next = new Set(current);
+      if (next.has(rule)) next.delete(rule);
+      else next.add(rule);
+      return next;
+    });
+  };
+  return { openRules, toggleRule };
+}
 
 export function StoragePolicyCard({
   settings,
@@ -25,73 +93,62 @@ export function StoragePolicyCard({
   onAdopt,
   onCleanDependencies,
   onCleanTemporaryArtifacts,
-}: StoragePolicyCardProps) {
-  const { t } = useTranslation();
-  const [dockerDialogOpen, setDockerDialogOpen] = useState(false);
-  const [adoptionDialogOpen, setAdoptionDialogOpen] = useState(false);
-  const savedAdoptionPath = savedSettings.go_cache.adopted_path;
-  const [adoptionPath, setAdoptionPath] = useState(savedAdoptionPath);
-  const previousSavedAdoptionPath = useRef(savedAdoptionPath);
-
-  useEffect(() => {
-    const previousPath = previousSavedAdoptionPath.current;
-    setAdoptionPath((currentPath) =>
-      currentPath === previousPath ? savedAdoptionPath : currentPath,
-    );
-    previousSavedAdoptionPath.current = savedAdoptionPath;
-  }, [savedAdoptionPath]);
-
-  const sectionProps: PolicySectionProps = {
-    settings,
-    savedSettings,
-    capabilities,
-    pending,
-    pendingReason,
-    onChange,
-  };
-
+  onReviewCleanup,
+  sizes,
+  validationIssues,
+  revealIssue,
+  allDiskUsageExpanded,
+  onToggleAllDiskUsage,
+}: StoragePolicyCardProps & {
+  allDiskUsageExpanded?: boolean;
+  onToggleAllDiskUsage?: () => void;
+}) {
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const dialogs = usePolicyCardDialogs(settings, savedSettings);
+  const { openRules, toggleRule } = usePolicyRuleState(revealIssue, containerRef);
   return (
-    <section className="min-w-0 space-y-4" data-testid="storage-policy-card">
-      <div>
-        <h2 className={SETTINGS_TYPOGRAPHY.sectionTitle}>{t("system:storagePolicyTitle")}</h2>
-        <p className={SETTINGS_TYPOGRAPHY.sectionDescription}>
-          {t("system:storagePolicyDescription")}
-        </p>
-      </div>
-      <div className="space-y-3">
-        <ScheduleSection {...sectionProps} />
-        <WorkspaceSection {...sectionProps} onCleanDependencies={onCleanDependencies} />
-        <GoCacheSection
-          {...sectionProps}
-          adoptionPath={adoptionPath}
-          setAdoptionPath={setAdoptionPath}
-          onOpenAdoption={() => setAdoptionDialogOpen(true)}
-        />
-        <DockerSection {...sectionProps} onOpenDedicated={() => setDockerDialogOpen(true)} />
-        <QuarantineSection {...sectionProps} />
-        <TemporaryArtifactsSection
-          {...sectionProps}
-          onCleanTemporaryArtifacts={onCleanTemporaryArtifacts}
-        />
-      </div>
+    <div ref={containerRef} className="min-w-0">
+      <StoragePolicyCardContent
+        settings={settings}
+        savedSettings={savedSettings}
+        capabilities={capabilities}
+        pending={pending}
+        pendingReason={pendingReason}
+        onChange={onChange}
+        onCleanDependencies={onCleanDependencies}
+        onCleanTemporaryArtifacts={onCleanTemporaryArtifacts}
+        onReviewCleanup={onReviewCleanup}
+        sizes={sizes}
+        issues={validationIssues}
+        openRules={openRules}
+        toggleRule={toggleRule}
+        advancedOpen={advancedOpen}
+        setAdvancedOpen={setAdvancedOpen}
+        adoptionPath={dialogs.adoptionPath}
+        setAdoptionPath={dialogs.setAdoptionPath}
+        onOpenAdoption={() => dialogs.setAdoptionDialogOpen(true)}
+        onOpenDedicated={() => dialogs.setDockerDialogOpen(true)}
+        allDiskUsageExpanded={allDiskUsageExpanded}
+        onToggleAllDiskUsage={onToggleAllDiskUsage}
+      />
       <DedicatedDockerDialog
-        open={dockerDialogOpen}
-        onOpenChange={setDockerDialogOpen}
+        open={dialogs.dockerDialogOpen}
+        onOpenChange={dialogs.setDockerDialogOpen}
         onConfirm={() => {
-          const next = settingsWithDockerAcknowledgement(settings, true);
-          onChange(next);
-          setDockerDialogOpen(false);
+          onChange(settingsWithDockerAcknowledgement(settings, true));
+          dialogs.setDockerDialogOpen(false);
         }}
       />
       <ExternalGoCacheDialog
-        path={adoptionPath}
-        open={adoptionDialogOpen}
-        onOpenChange={setAdoptionDialogOpen}
+        path={dialogs.adoptionPath}
+        open={dialogs.adoptionDialogOpen}
+        onOpenChange={dialogs.setAdoptionDialogOpen}
         onConfirm={() => {
-          void onAdopt(adoptionPath.trim());
-          setAdoptionDialogOpen(false);
+          void onAdopt(dialogs.adoptionPath.trim());
+          dialogs.setAdoptionDialogOpen(false);
         }}
       />
-    </section>
+    </div>
   );
 }

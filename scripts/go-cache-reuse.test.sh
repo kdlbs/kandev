@@ -33,6 +33,21 @@ source_dir_a="$tmp_dir/source-a"
 source_dir_b="$tmp_dir/source-b"
 mkdir -p "$cache_dir" "$source_dir_a" "$source_dir_b"
 
+wrapper="$tmp_dir/recording-tool-wrapper"
+wrapper_log="$tmp_dir/recording-tool-wrapper.log"
+cat >"$wrapper" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+tool="$1"
+shift
+printf '%s\n' "${tool##*/}" >>"$TOOL_WRAPPER_LOG"
+exec "$tool" "$@"
+EOF
+chmod +x "$wrapper"
+export TOOL_WRAPPER_LOG="$wrapper_log"
+# Keep the caller's tool wrapper in GOFLAGS; -trimpath stays a command flag.
+export GOFLAGS="-toolexec=$wrapper"
+
 write_fixture() {
   local source_dir="$1"
   cat >"$source_dir/go.mod" <<'EOF'
@@ -65,23 +80,41 @@ write_fixture "$source_dir_b"
 
 build_artifact() (
   cd "$1"
-  GOCACHE="$cache_dir" GOFLAGS=-trimpath go list -export -buildvcs=false -f '{{.Export}} {{.BuildID}}' .
+  GOCACHE="$cache_dir" go list -export -trimpath -buildvcs=false -f '{{.Export}} {{.BuildID}}' .
 )
 
 test_artifact() (
   cd "$1"
-  GOCACHE="$cache_dir" GOFLAGS=-trimpath go list -test -export -buildvcs=false \
+  GOCACHE="$cache_dir" go list -test -export -trimpath -buildvcs=false \
     -f '{{if .ForTest}}{{.Export}} {{.BuildID}}{{end}}' .
 )
 
+artifact_path() {
+  local path id
+  read -r path id <<<"$1"
+  printf '%s' "$path"
+}
+
+artifact_id() {
+  local path id
+  read -r path id <<<"$1"
+  printf '%s' "$id"
+}
+
 assert_same_artifact() {
   local label="$1" expected="$2" actual="$3"
-  [[ "$expected" == "$actual" ]] || fail "$label did not reuse the same cache artifact: '$expected' != '$actual'"
+  [[ -n "$(artifact_path "$expected")" && -n "$(artifact_id "$expected")" ]] ||
+    fail "$label artifact path and build ID were not reported: '$expected'"
+  [[ "$(artifact_path "$expected")" == "$(artifact_path "$actual")" ]] ||
+    fail "$label did not reuse the same export path: '$(artifact_path "$expected")' != '$(artifact_path "$actual")'"
+  [[ "$(artifact_id "$expected")" == "$(artifact_id "$actual")" ]] ||
+    fail "$label did not reuse the same build ID: '$(artifact_id "$expected")' != '$(artifact_id "$actual")'"
 }
 
 assert_changed_artifact() {
   local label="$1" before="$2" after="$3"
-  [[ "$before" != "$after" ]] || fail "$label did not invalidate after source changed: '$before'"
+  [[ "$(artifact_id "$before")" != "$(artifact_id "$after")" ]] ||
+    fail "$label did not invalidate the build ID after source changed: '$before'"
 }
 
 build_a="$(build_artifact "$source_dir_a")"
@@ -92,8 +125,11 @@ test_b="$(test_artifact "$source_dir_b")"
 assert_same_artifact "build" "$build_a" "$build_b"
 assert_same_artifact "test compilation" "$test_a" "$test_b"
 
-(cd "$source_dir_a" && GOCACHE="$cache_dir" GOFLAGS=-trimpath go test -buildvcs=false ./...)
-(cd "$source_dir_b" && GOCACHE="$cache_dir" GOFLAGS=-trimpath go test -buildvcs=false ./...)
+(cd "$source_dir_a" && GOCACHE="$cache_dir" go test -trimpath -buildvcs=false ./...)
+(cd "$source_dir_b" && GOCACHE="$cache_dir" go test -trimpath -buildvcs=false ./...)
+
+[[ -s "$wrapper_log" ]] || fail "caller's -toolexec wrapper was not invoked"
+grep -qx 'compile' "$wrapper_log" || fail "caller's -toolexec wrapper did not observe compilation"
 
 cat >"$source_dir_b/main_test.go" <<'EOF'
 package main
@@ -111,7 +147,7 @@ test_b_after_test_edit="$(test_artifact "$source_dir_b")"
 build_b_after_test_edit="$(build_artifact "$source_dir_b")"
 assert_changed_artifact "test compilation" "$test_b" "$test_b_after_test_edit"
 assert_same_artifact "non-test build after test-only edit" "$build_b" "$build_b_after_test_edit"
-(cd "$source_dir_b" && GOCACHE="$cache_dir" GOFLAGS=-trimpath go test -buildvcs=false ./...)
+(cd "$source_dir_b" && GOCACHE="$cache_dir" go test -trimpath -buildvcs=false ./...)
 
 cat >"$source_dir_b/main.go" <<'EOF'
 package main
@@ -136,6 +172,6 @@ build_b_after_source_edit="$(build_artifact "$source_dir_b")"
 test_b_after_source_edit="$(test_artifact "$source_dir_b")"
 assert_changed_artifact "build" "$build_b" "$build_b_after_source_edit"
 assert_changed_artifact "test compilation after source edit" "$test_b_after_test_edit" "$test_b_after_source_edit"
-(cd "$source_dir_b" && GOCACHE="$cache_dir" GOFLAGS=-trimpath go test -buildvcs=false ./...)
+(cd "$source_dir_b" && GOCACHE="$cache_dir" go test -trimpath -buildvcs=false ./...)
 
 printf 'Go cache trimpath reuse and source invalidation checks passed.\n'

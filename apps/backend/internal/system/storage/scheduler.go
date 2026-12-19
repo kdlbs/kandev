@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+const (
+	schedulerContinuationDelay = 30 * time.Second
+	schedulerMaxContinuations  = 8
+)
+
 type SchedulerSettings interface {
 	GetSettings(ctx context.Context) (StorageMaintenanceSettings, error)
 }
@@ -29,6 +34,11 @@ type Scheduler struct {
 	wake        chan struct{}
 	latest      StorageMaintenanceSettings
 	wg          sync.WaitGroup
+}
+
+type continuationOutcome struct {
+	run MaintenanceRun
+	err error
 }
 
 func NewScheduler(settings SchedulerSettings, runner ScheduledRunner, options SchedulerOptions) *Scheduler {
@@ -95,27 +105,144 @@ func (s *Scheduler) Stop() {
 
 func (s *Scheduler) run(
 	ctx context.Context,
-	settings StorageMaintenanceSettings,
+	initial StorageMaintenanceSettings,
 	wake <-chan struct{},
 ) {
 	defer s.wg.Done()
-	var interval <-chan time.Time
+	settings := initial
+	var fullTimer <-chan time.Time
 	if settings.Enabled {
-		interval = s.after(settingsInterval(settings))
+		fullTimer = s.after(settingsInterval(settings))
+	}
+	var continuationTimer <-chan time.Time
+	continuationCount := 0
+	continuationToken := ""
+	var lastProgress uint64
+	var activeCancel context.CancelFunc
+	var activeDone chan continuationOutcome
+
+	clearContinuation := func() {
+		continuationTimer = nil
+		continuationCount = 0
+		continuationToken = ""
+		lastProgress = 0
+	}
+	cancelActive := func() {
+		if activeCancel != nil {
+			activeCancel()
+		}
+		if activeDone != nil {
+			<-activeDone
+		}
+		activeCancel = nil
+		activeDone = nil
+	}
+	handleFullDue := func() {
+		cancelActive()
+		clearContinuation()
+		fullTimer = nil
+		settings = s.latestSettings()
+		if !settings.Enabled {
+			return
+		}
+		run, _ := s.runner.Run(ctx, RunTriggerScheduled, settings)
+		fullTimer = s.after(settingsInterval(settings))
+		continuationRunner, ok := s.runner.(GoContinuationRunner)
+		if !ok || !goCacheBudgetExhaustionOnly(run) {
+			return
+		}
+		token, progress, live := continuationRunner.GoCacheContinuationStatus()
+		if live && token != "" && progress > 0 {
+			continuationToken = token
+			lastProgress = progress
+			continuationCount = 0
+			continuationTimer = s.after(schedulerContinuationDelay)
+		}
 	}
 	for {
+		if fullTimer != nil {
+			select {
+			case <-fullTimer:
+				handleFullDue()
+				continue
+			default:
+			}
+		}
+		var doneChannel <-chan continuationOutcome
+		if activeDone != nil {
+			doneChannel = activeDone
+		}
 		select {
 		case <-ctx.Done():
+			cancelActive()
 			return
 		case <-wake:
+			cancelActive()
+			clearContinuation()
 			settings = s.latestSettings()
-			interval = nil
+			fullTimer = nil
 			if settings.Enabled {
-				interval = s.after(settingsInterval(settings))
+				fullTimer = s.after(settingsInterval(settings))
 			}
-		case <-interval:
-			_, _ = s.runner.Run(ctx, RunTriggerScheduled, settings)
-			interval = s.after(settingsInterval(settings))
+		case <-fullTimer:
+			handleFullDue()
+		case <-continuationTimer:
+			continuationTimer = nil
+			if continuationToken == "" || continuationCount >= schedulerMaxContinuations {
+				clearContinuation()
+				continue
+			}
+			continuationRunner, ok := s.runner.(GoContinuationRunner)
+			if !ok {
+				clearContinuation()
+				continue
+			}
+			latest, err := s.settings.GetSettings(ctx)
+			if err != nil || !latest.Enabled || !latest.GoCache.Enabled {
+				clearContinuation()
+				continue
+			}
+			settings = latest
+			workerCtx, cancel := context.WithCancel(ctx)
+			done := make(chan continuationOutcome, 1)
+			activeCancel = cancel
+			activeDone = done
+			continuationCount++
+			token := continuationToken
+			snapshot := settings
+			go func() {
+				run, runErr := continuationRunner.RunGoCacheContinuation(
+					workerCtx, RunTriggerScheduled, snapshot, token,
+				)
+				done <- continuationOutcome{run: run, err: runErr}
+			}()
+		case outcome := <-doneChannel:
+			if activeCancel != nil {
+				activeCancel()
+			}
+			activeCancel = nil
+			activeDone = nil
+			if outcome.err != nil || ctx.Err() != nil || continuationToken == "" {
+				clearContinuation()
+				continue
+			}
+			continuationRunner, ok := s.runner.(GoContinuationRunner)
+			if !ok || !goCacheBudgetExhaustionOnly(outcome.run) {
+				clearContinuation()
+				continue
+			}
+			token, progress, live := continuationRunner.GoCacheContinuationStatus()
+			if !live || token != continuationToken || progress <= lastProgress {
+				clearContinuation()
+				continue
+			}
+			lastProgress = progress
+			if continuationCount >= schedulerMaxContinuations {
+				continuationToken = ""
+				lastProgress = 0
+				continue
+			}
+			continuationTimer = s.after(schedulerContinuationDelay)
 		}
 	}
 }

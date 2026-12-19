@@ -72,6 +72,7 @@ export function NumberField({
   onChange,
   testId,
   isDirty = false,
+  error,
 }: {
   label: string;
   help: string;
@@ -82,7 +83,9 @@ export function NumberField({
   onChange: (value: number) => void;
   testId: string;
   isDirty?: boolean;
+  error?: string;
 }) {
+  const errorId = `${testId}-error`;
   return (
     <div className="min-w-0 space-y-1">
       <div className="flex items-center gap-1">
@@ -100,7 +103,14 @@ export function NumberField({
         className={settingsControlClassName()}
         data-testid={testId}
         data-settings-dirty={isDirty}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
       />
+      {error && (
+        <p id={errorId} role="alert" className="break-words text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

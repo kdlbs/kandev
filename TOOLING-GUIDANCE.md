@@ -31,7 +31,13 @@ changes before attempting repairs.
 
 ### Go build caches
 
-Build/test targets use `-trimpath` so identical packages can reuse cached artifacts across worktrees. Selected-package lint defaults `GOFLAGS` to `-trimpath` when it is unset or empty. Non-empty caller flags retain control of trimpath, including `-trimpath=false` for diagnostics that need absolute paths.
+Build/test targets use `-trimpath` so identical packages can reuse cached artifacts across worktrees. Local selected-package lint runs `bash scripts/lint-go-changed <changed-go-files>`.
+
+`scripts/lint-go-changed` resolves the effective `GOFLAGS` inside `apps/backend`. When the process environment defines `GOFLAGS`, including an empty value, those flags win; otherwise it reads `go env GOFLAGS`. It preserves quoted tokens using Go's quoted-split rules, appends `-trimpath` only when no trimpath token is present (including explicit `-trimpath=false`), and appends `-p=$GOMAXPROCS` only when no package-limit token is present. It fails visibly when `go env` cannot be read. `GOMEMLIMIT` defaults to `3GiB` and `GOMAXPROCS` defaults to `2`.
+
+For diagnostics that need to compare export variants, use the opt-in `python3 scripts/go-cache-variants.py` helper. It warns that `go list -export` can compile, compares two authorized worktrees with matched toolchain, tags, architecture, race mode, source digests and flags, deduplicates export files by identity, and reports package import names, variant counts, artifact bytes and hashed build IDs without paths, flags or environment values. Pass one package at a time or use `--serial` to bound export work. The helper reads the shared Go build cache and never clears it.
+
+On Linux with a user systemd manager and unified cgroups, run a repository Go command with an opt-in private `GOTMPDIR` via `python3 scripts/go-scratch.py -- <command>`. The helper creates an owner-only scratch root under a transient user scope, preserves `GOCACHE`, stdin, output and child exit status, releases completed scratch, and runs a 24-hour janitor for inactive owned records. An existing `GOTMPDIR` is passed through without management. Unregistered directories, shared temporary roots, active scopes and ambiguous records are never removed.
 
 When an experiment replaces `HOME`, set `GOCACHE` explicitly to a shared build cache unless cache isolation is part of the experiment. Resolve the shared path with `go env GOCACHE` before replacing `HOME`; changing `HOME` also changes Go's default cache location. Reuse the path instead of copying the cache into each experiment.
 

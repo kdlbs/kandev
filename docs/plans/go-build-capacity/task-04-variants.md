@@ -1,0 +1,145 @@
+---
+id: "04-variants"
+specification_version: 1
+title: "Measure large package variants"
+status: done
+wave: 2
+depends_on: ["01-flags"]
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-SYSTEM-PAGE-GO-RETENTION-002
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-GO-RETENTION-002.2
+system_design:
+  - ../../specs/system-page/system-design/go-cache-retention.md
+---
+
+# Measure large package variants
+
+## Summary
+
+Provide an opt-in comparison command and document a bounded sampling procedure for orchestrator, agent/runtime/lifecycle and task/service. Record before and after results or unexplained differences and a recommendation for each. Limit the experiment to two existing authorized worktrees, one package at a time.
+
+## In scope
+
+Deliver the scenarios below using disposable fixtures and the listed integration points.
+
+## Out of scope
+
+Live maintenance, shared cache deletion during verification, platform-wide flags and rendered UI.
+
+## Acceptance
+
+- Each export counts once, causes stay distinct or unknown, and output omits private paths and flags.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "TOOLING-GUIDANCE.md",
+    "scripts/go-cache-reuse.test.sh",
+    "scripts/go-cache-variants.py",
+    "scripts/go-cache-variants.test.py"
+  ],
+  "scenarios": [
+    {
+      "id": "variants",
+      "ac": [
+        "AC-SYSTEM-PAGE-GO-RETENTION-002.2"
+      ],
+      "owner": "04-variants",
+      "setup": "Use two temporary fixture trees with known duplicate exports, a changed source, different tags and missing metadata",
+      "action": "Run VariantTest.test_compare and compare results with file sizes and build IDs",
+      "expected": "Each export counts once, causes stay distinct or unknown, and output omits private paths and flags",
+      "check": "python3 scripts/go-cache-variants.test.py\npython3 scripts/go-cache-variants.py --help",
+      "surfaces": []
+    },
+    {
+      "id": "sample",
+      "ac": [
+        "AC-SYSTEM-PAGE-GO-RETENTION-002.2"
+      ],
+      "owner": "04-variants",
+      "setup": "Select a second authorized checkout, set SECOND_WORKTREE to its absolute root and verify 20 GiB of free space",
+      "action": "Sample each package serially, record the revision and compare like variants",
+      "expected": "A size breakdown and a supported explanation or explicit unknown for each package, without absolute paths",
+      "check": "python3 scripts/go-cache-variants.py --left \"$PWD/apps/backend\" --right \"${SECOND_WORKTREE:?Set an existing authorized checkout}/apps/backend\" --tags fts5 --serial ./internal/orchestrator ./internal/agent/runtime/lifecycle ./internal/task/service",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Run from the repository root. Retain the command output and independent
+observations for each scenario. Cover the failure described under Risks.
+These are nonvisual checks. Set SECOND_WORKTREE to an existing authorized checkout before sampling. Record the free space before and after each package. Leave the sample pending if no second checkout is available.
+
+```bash
+python3 scripts/go-cache-variants.test.py
+python3 scripts/go-cache-variants.py --help
+python3 scripts/go-cache-variants.py --left "$PWD/apps/backend" --right "${SECOND_WORKTREE:?Set an existing authorized checkout}/apps/backend" --tags fts5 --serial ./internal/orchestrator ./internal/agent/runtime/lifecycle ./internal/task/service
+```
+
+## Files likely touched
+
+- `scripts/go-cache-variants.py`
+- `scripts/go-cache-variants.test.py`
+- `TOOLING-GUIDANCE.md`
+- `scripts/go-cache-reuse.test.sh`
+
+## Dependencies
+
+01-flags
+
+## Risks
+
+Export may trigger an expensive build. First test fixtures with a 1 GiB private budget. For real samples use the existing shared cache, stop below 20 GiB free and never delete its contents.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Use the linked design and the scenario fixtures above. Preserve existing
+safety and cancellation tests alongside new coverage.
+
+## Results
+
+```json
+[
+  {
+    "id": "variants",
+    "attempt": 1,
+    "revision": "5222000876b3a58b7690e00ae1f4278e978d56a4 (working tree)",
+    "digest": "71a68a17fc9eeaf499c34c3be72c242f805662efdec7daa94682aa2146415e8b",
+    "observed": "VariantTest.test_compare passes: duplicate exports count once, changed sources/tags/missing metadata remain distinct or unknown, inaccessible paths fail closed, and output contains import names, counts, sizes and hashed build IDs without private paths or flags.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/04-variants.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/04-variants.txt": "33d7f11638abdee3207ed36003ffe8a27eae653dda1fc7a3d3afa3a4d79fb307"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "sample",
+    "attempt": 1,
+    "revision": "5222000876b3a58b7690e00ae1f4278e978d56a4 (working tree)",
+    "digest": "71a68a17fc9eeaf499c34c3be72c242f805662efdec7daa94682aa2146415e8b",
+    "observed": "Sampled current backend against an authorized disposable copy at revision 5222000876 with matched metadata; orchestrator (991 graph variants, 2558835498 bytes), lifecycle (985, 1477161118 bytes) and task service (928, 1618516528 bytes) all report identical causes with hashed build IDs only. Free space stayed above 20 GiB (47665274880 to 45510168576 bytes).",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/04-sample.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/04-sample.txt": "9c49f91f38dd3c3283d47a84f2c986f0db4a49b643bf9edd001fb8dd36d3774c"
+    },
+    "verdict": "pass"
+  }
+]
+```
