@@ -659,6 +659,7 @@ async function assertScrollableLocalizedPhoneConfirmation(page: Page, advice: Lo
   ];
   for (const control of controls) {
     await expect(control).toBeVisible();
+    await expect(control).toBeInViewport({ ratio: 1 });
     const box = await control.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(44);

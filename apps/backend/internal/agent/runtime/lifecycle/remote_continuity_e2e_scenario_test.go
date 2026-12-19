@@ -574,6 +574,9 @@ func runRemoteContinuityExplicitStopScenario(t *testing.T, spec remoteContinuity
 
 func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteContinuityProviderSpec) {
 	t.Helper()
+	// Keep the live session occupying the slot recorded by the queued task.
+	// Otherwise the startup capacity sweep can legitimately admit that task.
+	t.Setenv("KANDEV_MAX_CONCURRENT_SESSIONS", "1")
 	cfg := requireRemoteContinuityHarness(t, spec)
 	root := t.TempDir()
 	registerRemoteContinuityCleanup(t, cfg)
@@ -595,6 +598,12 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 
 	before := controller.readRuntimeCounters(t)
 	require.Equal(t, 3, before.Sessions, "live, stopped and protected-queue sessions")
+	var spritesBefore []string
+	if spec.Sprites {
+		names, err := remoteContinuityListSpriteNames(t.Context(), cfg.SpritesToken)
+		require.NoError(t, err)
+		spritesBefore = names
+	}
 	require.Equal(t, 1, before.QueuedMessages)
 	require.Equal(t, 1, before.AutoRunDisabled)
 	controller.stop(t, syscall.SIGKILL)
@@ -653,6 +662,11 @@ func runRemoteContinuityRestartNoDispatchScenario(t *testing.T, spec remoteConti
 
 	afterOpen := controller.readRuntimeCounters(t)
 	require.Equal(t, before, afterOpen, "opening live, stopped and protected-queued tasks must not start, resume or dispatch work")
+	if spec.Sprites {
+		names, err := remoteContinuityListSpriteNames(t.Context(), cfg.SpritesToken)
+		require.NoError(t, err)
+		require.Equal(t, spritesBefore, names, "restart and passive opens must preserve the Sprite inventory")
+	}
 	t.Logf("continuity restart-no-dispatch provider=%s live_session=%s stopped_session=%s queued_session=%s "+
 		"sessions_before=%d sessions_after_restart=%d sessions_after_open=%d "+
 		"execution_rows_before=%d execution_rows_after_restart=%d execution_rows_after_open=%d "+
