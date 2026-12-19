@@ -242,6 +242,9 @@ func (c *Collector) sampleMemoryPressure(now time.Time) *MemoryPressureEvidence 
 	evidence := memoryPressureEvidence(now, reading, limit, reclaimDelta, oomKillDelta)
 	if evidence.AssessmentAvailable {
 		updatePressureTrend(state, reading, limit, reclaimDelta)
+	} else {
+		state.constrainedCount = 0
+		state.healthyCount = 0
 	}
 
 	evidence.Sustained = state.sustained

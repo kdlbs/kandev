@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   IconAlertTriangle,
   IconCircleCheck,
@@ -259,8 +259,148 @@ function RecoveryNotice({
   );
 }
 
+function StartFreshConfirmation({
+  summary,
+  taskId,
+  sessionId,
+  ownerKey,
+  showStartFresh,
+  busy,
+  onRecovery,
+}: {
+  summary: RecoverySummary | null;
+  taskId: string;
+  sessionId: string;
+  ownerKey: string;
+  showStartFresh: boolean;
+  busy: boolean;
+  onRecovery: (action: "resume" | "fresh_start") => void;
+}) {
+  const { t } = useTranslation();
+  const [confirmedScope, setConfirmedScope] = useState<string | null>(null);
+  const confirmationScope = JSON.stringify([
+    ownerKey,
+    summary?.revision ?? null,
+    summary?.safe_action ?? null,
+    summary?.workspace_lost === true,
+    showStartFresh,
+  ]);
+  const currentConfirmationScope = useRef(confirmationScope);
+  currentConfirmationScope.current = confirmationScope;
+  useEffect(() => {
+    if (confirmedScope !== null && confirmedScope !== confirmationScope) {
+      setConfirmedScope(null);
+    }
+  }, [confirmedScope, confirmationScope]);
+  const confirmFreshOpen = confirmedScope === confirmationScope && showStartFresh;
+  const setConfirmFreshOpen = (open: boolean) => setConfirmedScope(open ? confirmationScope : null);
+
+  const confirmFresh = () => {
+    const confirmedScopeIsCurrent =
+      confirmedScope !== null &&
+      confirmedScope === confirmationScope &&
+      confirmedScope === currentConfirmationScope.current;
+    setConfirmFreshOpen(false);
+    if (
+      !confirmedScopeIsCurrent ||
+      !showStartFresh ||
+      summary?.safe_action !== "start_fresh" ||
+      summary.workspace_lost !== true ||
+      summary.task_id !== taskId ||
+      summary.session_id !== sessionId
+    ) {
+      return;
+    }
+    onRecovery("fresh_start");
+  };
+  const confirmDescription: ReactNode = <p>{t("task:recoveryConfirmStartFreshBody")}</p>;
+  const fallback = (
+    <StartFreshFallback
+      open={confirmFreshOpen}
+      onOpenChange={setConfirmFreshOpen}
+      onConfirm={confirmFresh}
+      description={confirmDescription}
+      busy={busy}
+    />
+  );
+  return (
+    <>
+      {showStartFresh && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="remote-continuity-start-fresh"
+          disabled={busy}
+          onClick={() => setConfirmFreshOpen(true)}
+          className={controlSizingClassName("standard", "cursor-pointer")}
+        >
+          {t("task:recoveryStartFresh")}
+        </Button>
+      )}
+      <MobileActionConfirmation
+        open={confirmFreshOpen}
+        targetKey={ownerKey}
+        onOpenChange={setConfirmFreshOpen}
+        onConfirm={confirmFresh}
+        title={t("task:recoveryConfirmStartFreshTitle")}
+        description={confirmDescription}
+        cancelLabel={t("common:cancel")}
+        confirmLabel={t("task:recoveryStartFresh")}
+        confirmTestId="remote-continuity-confirm-start-fresh"
+        testId="remote-continuity-start-fresh-confirmation"
+        disabled={busy}
+        completionPolicy="close-before-dispatch"
+        fallback={fallback}
+      />
+    </>
+  );
+}
+
+function StartFreshFallback({
+  open,
+  onOpenChange,
+  onConfirm,
+  description,
+  busy,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+  description: ReactNode;
+  busy: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent data-testid="remote-continuity-start-fresh-confirmation">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("task:recoveryConfirmStartFreshTitle")}</AlertDialogTitle>
+          <AlertDialogDescription asChild>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy} className="cursor-pointer">
+            {t("common:cancel")}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            disabled={busy}
+            data-testid="remote-continuity-confirm-start-fresh"
+            className="cursor-pointer"
+            onClick={onConfirm}
+          >
+            {t("task:recoveryStartFresh")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function RecoveryControls({
   summary,
+  taskId,
+  sessionId,
+  ownerKey,
   pressure,
   showResume,
   showStartFresh,
@@ -269,6 +409,9 @@ function RecoveryControls({
   onRecovery,
 }: {
   summary: RecoverySummary | null;
+  taskId: string;
+  sessionId: string;
+  ownerKey: string;
   pressure: ReturnType<typeof getSessionMemoryPressureNotice>;
   showResume: boolean;
   showStartFresh: boolean;
@@ -277,8 +420,6 @@ function RecoveryControls({
   onRecovery: (action: "resume" | "fresh_start") => void;
 }) {
   const { t } = useTranslation();
-  const [confirmFreshOpen, setConfirmFreshOpen] = useState(false);
-  const confirmDescription: ReactNode = <p>{t("task:recoveryConfirmStartFreshBody")}</p>;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <RecoveryDetailsControl
@@ -304,55 +445,14 @@ function RecoveryControls({
           {resuming ? t("task:resuming") : t("task:resume")}
         </Button>
       )}
-      {showStartFresh && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid="remote-continuity-start-fresh"
-          disabled={busy}
-          onClick={() => setConfirmFreshOpen(true)}
-          className={controlSizingClassName("standard", "cursor-pointer")}
-        >
-          {t("task:recoveryStartFresh")}
-        </Button>
-      )}
-      <MobileActionConfirmation
-        open={confirmFreshOpen}
-        targetKey="remote-workspace-lost"
-        onOpenChange={setConfirmFreshOpen}
-        onConfirm={() => onRecovery("fresh_start")}
-        title={t("task:recoveryConfirmStartFreshTitle")}
-        description={confirmDescription}
-        cancelLabel={t("common:cancel")}
-        confirmLabel={t("task:recoveryStartFresh")}
-        confirmTestId="remote-continuity-confirm-start-fresh"
-        testId="remote-continuity-start-fresh-confirmation"
-        disabled={busy}
-        completionPolicy="close-before-dispatch"
-        fallback={
-          <AlertDialog open={confirmFreshOpen} onOpenChange={setConfirmFreshOpen}>
-            <AlertDialogContent data-testid="remote-continuity-start-fresh-confirmation">
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t("task:recoveryConfirmStartFreshTitle")}</AlertDialogTitle>
-                <AlertDialogDescription asChild>{confirmDescription}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={busy} className="cursor-pointer">
-                  {t("common:cancel")}
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={busy}
-                  data-testid="remote-continuity-confirm-start-fresh"
-                  className="cursor-pointer"
-                  onClick={() => onRecovery("fresh_start")}
-                >
-                  {t("task:recoveryStartFresh")}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        }
+      <StartFreshConfirmation
+        summary={summary}
+        taskId={taskId}
+        sessionId={sessionId}
+        ownerKey={ownerKey}
+        showStartFresh={showStartFresh}
+        busy={busy}
+        onRecovery={onRecovery}
       />
     </div>
   );
@@ -376,15 +476,49 @@ function summarizeRecoveryView(
   };
 }
 
-function invokeRecoveryAction(
+function dispatchCurrentRecoveryAction(
   recoveryActions: ReturnType<typeof useSessionRecoveryActions>,
   action: "resume" | "fresh_start",
+  view: ReturnType<typeof summarizeRecoveryView>,
 ) {
-  if (recoveryActions.recoveryError) {
-    void recoveryActions.handleRetry();
-    return;
+  if (
+    (action === "resume" && view.showResume) ||
+    (action === "fresh_start" && view.showStartFresh)
+  ) {
+    void recoveryActions.handleRecover(action);
   }
-  void recoveryActions.handleRecover(action);
+}
+
+function RecoveryStatusContent({
+  view,
+  summary,
+  resuming,
+}: {
+  view: ReturnType<typeof summarizeRecoveryView>;
+  summary: RecoverySummary | null;
+  resuming: boolean;
+}) {
+  if (view.adviceKey) {
+    return (
+      <RecoveryNotice
+        adviceKey={view.adviceKey}
+        warning={view.warning}
+        summary={summary}
+        resuming={resuming}
+      />
+    );
+  }
+  if (resuming) {
+    return <RecoveryNotice adviceKey={null} warning={false} summary={summary} resuming />;
+  }
+  return (
+    <>
+      <SummaryConnectionBadge summary={summary} compact={view.compact} />
+      <span className="min-w-0 break-words tabular-nums [overflow-wrap:anywhere]">
+        {view.lastSyncText}
+      </span>
+    </>
+  );
 }
 
 function RemoteContinuitySummaryContent({
@@ -403,35 +537,9 @@ function RemoteContinuitySummaryContent({
   const connected = useAppStore((state) => state.connection.status === "connected");
   const pressure = getSessionMemoryPressureNotice(metrics, session.id, connected, Date.now());
   const view = summarizeRecoveryView(session, summary, t);
-  const onRecovery = (action: "resume" | "fresh_start") => {
-    invokeRecoveryAction(recoveryActions, action);
-  };
-  const hasNotice = view.adviceKey !== null;
+  const onRecovery = (action: "resume" | "fresh_start") =>
+    dispatchCurrentRecoveryAction(recoveryActions, action, view);
   const resuming = recoveryActions.busyAction === "resume";
-  let statusContent: ReactNode;
-  if (hasNotice) {
-    statusContent = (
-      <RecoveryNotice
-        adviceKey={view.adviceKey}
-        warning={view.warning}
-        summary={summary}
-        resuming={resuming}
-      />
-    );
-  } else if (resuming) {
-    statusContent = (
-      <RecoveryNotice adviceKey={null} warning={false} summary={summary} resuming={resuming} />
-    );
-  } else {
-    statusContent = (
-      <>
-        <SummaryConnectionBadge summary={summary} compact={view.compact} />
-        <span className="min-w-0 break-words tabular-nums [overflow-wrap:anywhere]">
-          {view.lastSyncText}
-        </span>
-      </>
-    );
-  }
 
   return (
     <div
@@ -449,9 +557,21 @@ function RemoteContinuitySummaryContent({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        {statusContent}
+        <RecoveryStatusContent view={view} summary={summary} resuming={resuming} />
+        {recoveryActions.recoveryError && (
+          <p
+            role="alert"
+            data-testid="remote-continuity-recovery-error"
+            className="basis-full min-w-0 break-words text-destructive [overflow-wrap:anywhere]"
+          >
+            {t("task:sessionRecoveryFailedDetail")}
+          </p>
+        )}
         <RecoveryControls
           summary={summary}
+          taskId={session.task_id}
+          sessionId={session.id}
+          ownerKey={JSON.stringify([session.task_id, session.id, summary?.generation ?? null])}
           pressure={pressure}
           showResume={view.showResume}
           showStartFresh={view.showStartFresh}

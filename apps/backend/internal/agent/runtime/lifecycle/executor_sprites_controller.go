@@ -26,8 +26,8 @@ const (
 )
 
 type spriteControllerLockRef struct {
-	mu   sync.Mutex
-	refs int
+	token chan struct{}
+	refs  int
 }
 
 // spriteControllerLocks serializes listener recovery for sessions that share
@@ -41,29 +41,47 @@ func newSpriteControllerLocks() *spriteControllerLocks {
 	return &spriteControllerLocks{locks: make(map[string]*spriteControllerLockRef)}
 }
 
-func (l *spriteControllerLocks) lock(spriteName string) func() {
+func (l *spriteControllerLocks) lock(ctx context.Context, spriteName string) (func(), error) {
 	l.mu.Lock()
 	if l.locks == nil {
 		l.locks = make(map[string]*spriteControllerLockRef)
 	}
 	ref := l.locks[spriteName]
 	if ref == nil {
-		ref = &spriteControllerLockRef{}
+		ref = &spriteControllerLockRef{token: make(chan struct{}, 1)}
 		l.locks[spriteName] = ref
 	}
 	ref.refs++
 	l.mu.Unlock()
 
-	ref.mu.Lock()
-	return func() {
-		ref.mu.Unlock()
-		l.mu.Lock()
-		ref.refs--
-		if ref.refs == 0 {
-			delete(l.locks, spriteName)
+	select {
+	case ref.token <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			<-ref.token
+			l.releaseRef(spriteName, ref)
+			return nil, err
 		}
-		l.mu.Unlock()
+	case <-ctx.Done():
+		l.releaseRef(spriteName, ref)
+		return nil, ctx.Err()
 	}
+
+	var released sync.Once
+	return func() {
+		released.Do(func() {
+			<-ref.token
+			l.releaseRef(spriteName, ref)
+		})
+	}, nil
+}
+
+func (l *spriteControllerLocks) releaseRef(spriteName string, ref *spriteControllerLockRef) {
+	l.mu.Lock()
+	ref.refs--
+	if ref.refs == 0 && l.locks[spriteName] == ref {
+		delete(l.locks, spriteName)
+	}
+	l.mu.Unlock()
 }
 
 func managedSpritesControllerStart(req *ExecutorCreateRequest, port int) (string, bool) {
@@ -104,7 +122,10 @@ func recoverSpriteControllerForResume(
 	if ctx == nil || locks == nil || strings.TrimSpace(spriteName) == "" || probe == nil {
 		return fmt.Errorf("retained Sprite controller identity is incomplete")
 	}
-	unlock := locks.lock(spriteName)
+	unlock, err := locks.lock(ctx, spriteName)
+	if err != nil {
+		return err
+	}
 	defer unlock()
 	if err := ctx.Err(); err != nil {
 		return err

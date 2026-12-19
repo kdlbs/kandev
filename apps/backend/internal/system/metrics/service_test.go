@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -106,6 +107,58 @@ func TestServiceCollectExecutionsPreservesTimestampedPressureForSession(t *testi
 	}
 }
 
+func TestServicePublishCollectsExecutionMetricsOnlyWhenEnabled(t *testing.T) {
+	svc := newTestService(t)
+	client := &recordingMetricsClient{}
+	provider := &countingExecutionProvider{sources: []ExecutionSource{{
+		ID:        "exec-1",
+		Label:     "Executor",
+		SessionID: "session-1",
+		Client:    client,
+	}}}
+	svc.SetExecutionProvider(provider)
+	svc.mu.Lock()
+	svc.interested["client-1"] = struct{}{}
+	svc.mu.Unlock()
+
+	var snapshots []Snapshot
+	svc.SetBroadcaster(func(message *ws.Message) {
+		var snapshot Snapshot
+		if err := json.Unmarshal(message.Payload, &snapshot); err != nil {
+			t.Errorf("decode metrics notification: %v", err)
+			return
+		}
+		snapshots = append(snapshots, snapshot)
+	})
+
+	settings := DefaultSettings()
+	svc.publish(context.Background(), settings)
+	if provider.calls != 0 {
+		t.Fatalf("execution provider calls with collection disabled = %d, want 0", provider.calls)
+	}
+	if len(snapshots) != 1 || hasSessionMetricSource(snapshots[0], "session-1") {
+		t.Fatalf("disabled collection snapshot = %+v, want host metrics without execution sources", snapshots)
+	}
+
+	settings.CollectExecution = true
+	svc.publish(context.Background(), settings)
+	if provider.calls != 1 {
+		t.Fatalf("execution provider calls with collection enabled = %d, want 1", provider.calls)
+	}
+	if len(snapshots) != 2 || !hasSessionMetricSource(snapshots[1], "session-1") {
+		t.Fatalf("enabled collection snapshot = %+v, want session execution metrics", snapshots)
+	}
+}
+
+func hasSessionMetricSource(snapshot Snapshot, sessionID string) bool {
+	for _, source := range snapshot.Sources {
+		if source.SessionID == sessionID {
+			return true
+		}
+	}
+	return false
+}
+
 func newTestService(t *testing.T) *Service {
 	t.Helper()
 	conn, err := sqlx.Open("sqlite3", ":memory:")
@@ -175,6 +228,16 @@ func unsubscribeAll(t *testing.T, svc *Service) {
 
 type staticExecutionProvider struct {
 	sources []ExecutionSource
+}
+
+type countingExecutionProvider struct {
+	sources []ExecutionSource
+	calls   int
+}
+
+func (p *countingExecutionProvider) MetricExecutions() []ExecutionSource {
+	p.calls++
+	return p.sources
 }
 
 func (p staticExecutionProvider) MetricExecutions() []ExecutionSource {

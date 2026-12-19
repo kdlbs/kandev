@@ -5,6 +5,7 @@ import { Trans } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { getSessionMemoryPressureNotice } from "@/hooks/domains/session/session-git-pressure";
+import { useSystemMetricsSubscription } from "@/hooks/use-system-metrics-subscription";
 import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ export function SessionMemoryPressureNotice({ sessionId }: { sessionId: string |
       sessionId ? state.taskSessions.items[sessionId]?.execution_runtime : null,
     ),
   );
+  useSystemMetricsSubscription(isRemoteSession);
   const metrics = useAppStore((state) => state.system.metrics);
   const connected = useAppStore((state) => state.connection.status === "connected");
   const notice = getSessionMemoryPressureNotice(metrics, sessionId, connected, Date.now());

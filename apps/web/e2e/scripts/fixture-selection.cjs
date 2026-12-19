@@ -67,17 +67,15 @@ function consumeKnownOption(args, index, arg) {
  * keep the full fixture set.
  */
 function resolveFixtureBuildTargets(argv) {
-  const testCommand = argv.indexOf("test");
-  const args = testCommand >= 0 ? argv.slice(testCommand + 1) : argv;
   const selectedFixtures = new Set();
   let selectedSpecCount = 0;
 
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
     if (arg === "--") continue;
 
     if (arg.startsWith("-")) {
-      const nextIndex = consumeKnownOption(args, index, arg);
+      const nextIndex = consumeKnownOption(argv, index, arg);
       if (nextIndex === undefined) return [...ALL_FIXTURES];
       index = nextIndex;
       continue;

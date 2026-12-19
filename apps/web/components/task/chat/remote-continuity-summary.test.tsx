@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecoverySummary, TaskSession } from "@/lib/types/http";
 
@@ -9,7 +9,14 @@ const mocks = vi.hoisted(() => ({
   recoveryError: null as Error | null,
   busyAction: null as string | null,
   resumingLabel: "Resuming...",
+  freshConfirmation: null as null | (() => void),
 }));
+
+const START_FRESH_TEST_ID = "remote-continuity-start-fresh";
+const START_FRESH_CONFIRMATION_TEST_ID = "remote-continuity-start-fresh-confirmation";
+const CONFIRM_START_FRESH_TEST_ID = "remote-continuity-confirm-start-fresh";
+const TASK_ID = "task-1";
+const SESSION_ID = "session-1";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
@@ -30,8 +37,18 @@ vi.mock("@/components/recovery-details-control", () => ({
 }));
 
 vi.mock("@/components/confirmation/mobile-action-confirmation", () => ({
-  MobileActionConfirmation: ({ open, fallback }: { open: boolean; fallback: ReactNode }) =>
-    open ? <>{fallback}</> : null,
+  MobileActionConfirmation: ({
+    open,
+    fallback,
+    onConfirm,
+  }: {
+    open: boolean;
+    fallback: ReactNode;
+    onConfirm: () => void;
+  }) => {
+    if (open) mocks.freshConfirmation = onConfirm;
+    return open ? <>{fallback}</> : null;
+  },
 }));
 
 vi.mock("react-i18next", () => ({
@@ -43,6 +60,7 @@ vi.mock("react-i18next", () => ({
         "task:recoveryStartFresh": "Start fresh",
         "task:recoveryConfirmStartFreshTitle": "Start a new session?",
         "task:recoveryConfirmStartFreshBody": "Files that were not pushed cannot be recovered.",
+        "task:sessionRecoveryFailedDetail": "The session could not be recovered.",
         "task:recoveryDetailsTitle": "Session details",
         "task:recoveryDetails": "Details",
         "common:cancel": "Cancel",
@@ -58,13 +76,20 @@ afterEach(() => {
   mocks.handleRetry.mockReset();
   mocks.recoveryError = null;
   mocks.busyAction = null;
+  mocks.freshConfirmation = null;
 });
 
-function remoteSession(safeAction: "none" | "resume" | "start_fresh", workspaceLost = false) {
+function remoteSession(
+  safeAction: "none" | "resume" | "start_fresh",
+  workspaceLost = false,
+  taskId = TASK_ID,
+  sessionId = SESSION_ID,
+  generation = 1,
+) {
   const recoverySummary: RecoverySummary = {
-    task_id: "task-1",
-    session_id: "session-1",
-    generation: 1,
+    task_id: taskId,
+    session_id: sessionId,
+    generation,
     revision: 1,
     workspace_lifetime: "resource",
     output_recovery: "journaled",
@@ -76,15 +101,15 @@ function remoteSession(safeAction: "none" | "resume" | "start_fresh", workspaceL
     ...(workspaceLost ? { workspace_lost: true } : {}),
   };
   return {
-    id: "session-1",
-    task_id: "task-1",
+    id: sessionId,
+    task_id: taskId,
     state: "FAILED",
     execution_runtime: "sprites",
     recovery_summary: recoverySummary,
   } as TaskSession;
 }
 
-describe("remote continuity recovery actions", () => {
+describe("remote continuity recovery status", () => {
   it("shows a progress label while Resume is pending", () => {
     mocks.busyAction = "resume";
     render(<RemoteContinuitySummary session={remoteSession("resume")} />);
@@ -112,28 +137,119 @@ describe("remote continuity recovery actions", () => {
     expect(status.getAttribute("role")).toBe("status");
     expect(status.textContent).toBe(mocks.resumingLabel);
   });
+});
 
+describe("remote continuity Start fresh eligibility", () => {
   it("does not offer fresh start when ownership is unknown", () => {
     render(<RemoteContinuitySummary session={remoteSession("none")} />);
 
-    expect(screen.queryByTestId("remote-continuity-start-fresh")).toBeNull();
+    expect(screen.queryByTestId(START_FRESH_TEST_ID)).toBeNull();
   });
+});
 
+describe("remote continuity Start fresh confirmation", () => {
   it("waits for confirmation before starting fresh after confirmed workspace loss", () => {
     render(<RemoteContinuitySummary session={remoteSession("start_fresh", true)} />);
-    const startFresh = screen.getByTestId("remote-continuity-start-fresh");
+    const startFresh = screen.getByTestId(START_FRESH_TEST_ID);
 
     fireEvent.click(startFresh);
-    expect(screen.getByTestId("remote-continuity-start-fresh-confirmation")).toBeTruthy();
+    expect(screen.getByTestId(START_FRESH_CONFIRMATION_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Files that were not pushed cannot be recovered.")).toBeTruthy();
     expect(mocks.handleRecover).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(mocks.handleRecover).not.toHaveBeenCalled();
     fireEvent.click(startFresh);
-    fireEvent.click(screen.getByTestId("remote-continuity-confirm-start-fresh"));
+    fireEvent.click(screen.getByTestId(CONFIRM_START_FRESH_TEST_ID));
 
     expect(mocks.handleRecover).toHaveBeenCalledTimes(1);
     expect(mocks.handleRecover).toHaveBeenCalledWith("fresh_start");
+  });
+});
+
+describe("remote continuity Start fresh confirmation invalidation", () => {
+  it("invalidates an open fresh-start confirmation when eligibility is withdrawn", () => {
+    const { rerender } = render(
+      <RemoteContinuitySummary session={remoteSession("start_fresh", true)} />,
+    );
+    fireEvent.click(screen.getByTestId(START_FRESH_TEST_ID));
+    expect(screen.getByTestId("remote-continuity-confirm-start-fresh")).toBeTruthy();
+
+    rerender(<RemoteContinuitySummary session={remoteSession("none", false)} />);
+
+    expect(screen.queryByTestId(START_FRESH_CONFIRMATION_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(CONFIRM_START_FRESH_TEST_ID)).toBeNull();
+    expect(mocks.handleRecover).not.toHaveBeenCalled();
+    expect(mocks.handleRetry).not.toHaveBeenCalled();
+
+    rerender(<RemoteContinuitySummary session={remoteSession("start_fresh", true)} />);
+
+    expect(screen.queryByTestId(START_FRESH_CONFIRMATION_TEST_ID)).toBeNull();
+    expect(mocks.handleRecover).not.toHaveBeenCalled();
+  });
+
+  it("invalidates an open fresh-start confirmation when the session owner changes", () => {
+    const { rerender } = render(
+      <RemoteContinuitySummary session={remoteSession("start_fresh", true)} />,
+    );
+    fireEvent.click(screen.getByTestId(START_FRESH_TEST_ID));
+
+    rerender(
+      <RemoteContinuitySummary
+        session={remoteSession("start_fresh", true, "task-2", "session-2")}
+      />,
+    );
+
+    expect(screen.queryByTestId(START_FRESH_CONFIRMATION_TEST_ID)).toBeNull();
+    expect(mocks.handleRecover).not.toHaveBeenCalled();
+    expect(mocks.handleRetry).not.toHaveBeenCalled();
+  });
+
+  it("invalidates an open fresh-start confirmation when the recovery generation changes", () => {
+    const { rerender } = render(
+      <RemoteContinuitySummary session={remoteSession("start_fresh", true)} />,
+    );
+    fireEvent.click(screen.getByTestId(START_FRESH_TEST_ID));
+
+    rerender(
+      <RemoteContinuitySummary
+        session={remoteSession("start_fresh", true, TASK_ID, SESSION_ID, 2)}
+      />,
+    );
+
+    expect(screen.queryByTestId(START_FRESH_CONFIRMATION_TEST_ID)).toBeNull();
+    expect(mocks.handleRecover).not.toHaveBeenCalled();
+    expect(mocks.handleRetry).not.toHaveBeenCalled();
+  });
+
+  it("rejects a delayed confirmation callback after eligibility is withdrawn", () => {
+    const { rerender } = render(
+      <RemoteContinuitySummary session={remoteSession("start_fresh", true)} />,
+    );
+    fireEvent.click(screen.getByTestId(START_FRESH_TEST_ID));
+    const delayedConfirm = mocks.freshConfirmation;
+    expect(delayedConfirm).toBeTypeOf("function");
+
+    rerender(<RemoteContinuitySummary session={remoteSession("none", false)} />);
+
+    expect(screen.queryByTestId(START_FRESH_CONFIRMATION_TEST_ID)).toBeNull();
+    act(() => delayedConfirm?.());
+
+    expect(mocks.handleRecover).not.toHaveBeenCalled();
+    expect(mocks.handleRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe("remote continuity Start fresh dispatch after Resume rejection", () => {
+  it("dispatches the confirmed action after a Resume rejection and shows localized feedback", () => {
+    mocks.recoveryError = new Error("Resume was rejected");
+    render(<RemoteContinuitySummary session={remoteSession("start_fresh", true)} />);
+
+    expect(screen.getByRole("alert").textContent).toBe("The session could not be recovered.");
+    fireEvent.click(screen.getByTestId(START_FRESH_TEST_ID));
+    fireEvent.click(screen.getByTestId(CONFIRM_START_FRESH_TEST_ID));
+
+    expect(mocks.handleRecover).toHaveBeenCalledExactlyOnceWith("fresh_start");
+    expect(mocks.handleRetry).not.toHaveBeenCalled();
   });
 });

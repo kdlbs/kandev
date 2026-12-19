@@ -528,6 +528,28 @@ describe("globalSetup", () => {
     expect(existsSync).toHaveBeenCalledWith(requiredFixture);
   });
 
+  it("keeps fixture selection aligned with the runner when an option value is test", () => {
+    vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
+    process.argv = [
+      "node",
+      "playwright",
+      "test",
+      "--output",
+      "test",
+      "tests/chat/send-now-not-delivered.spec.ts",
+      "tests/task/task-create-composition.spec.ts",
+    ];
+    const sendNowFixture = path.join(backendDirForTest(), "bin", "e2e-send-now-fixture");
+    const existsSync = vi
+      .spyOn(fs, "existsSync")
+      .mockImplementation((artifactPath) => artifactPath !== sendNowFixture);
+
+    expect(() => runGlobalSetup({ verifyPluginFixtureIdentity: false })).toThrow(
+      /Required E2E artifact not found:.*e2e-send-now-fixture/s,
+    );
+    expect(existsSync).toHaveBeenCalledWith(sendNowFixture);
+  });
+
   it("defaults unknown selections to every fixture and ignores fixture override env vars", () => {
     vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
     vi.stubEnv("KANDEV_E2E_FIXTURES", "none");
