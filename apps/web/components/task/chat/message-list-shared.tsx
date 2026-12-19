@@ -36,6 +36,8 @@ import type { ScrollToMessageOptions } from "./message-list-types";
 export type MessageListProps = {
   items: RenderItem[];
   messages: Message[];
+  /** Transient user content admitted before its persisted message is available. */
+  pendingOpeningMessage?: ReactNode;
   /** Action messages rendered after the env prep error status in the footer. */
   footerActionMessages?: Message[];
   permissionsByToolCallId: Map<string, Message>;

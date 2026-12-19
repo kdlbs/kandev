@@ -486,6 +486,7 @@ export type UserSettingsState = {
   sidebarTaskColorAutomation: SidebarTaskColorAutomation;
   sidebarTaskColors: Record<string, TaskColor | null>;
   taskCreateLastUsed: TaskCreateLastUsedState;
+  quickChatLastUsedByWorkspace: Record<string, QuickChatLastUsedState>;
   jiraSavedViews: unknown;
   jiraTaskPresets: unknown;
   githubSavedPresets: unknown;
@@ -529,6 +530,13 @@ export type TaskCreateLastUsedState = {
   workflowIdsByWorkspace: Record<string, string>;
   workspaceSourcesByWorkspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
   synced?: boolean;
+};
+
+export type QuickChatLastUsedState = {
+  agentProfileId: string | null;
+  executorId: string | null;
+  executorProfileId: string | null;
+  workspaceSources: TaskCreateLastUsedSourceApi[];
 };
 
 export type SettingsSliceState = {

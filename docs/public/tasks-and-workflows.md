@@ -263,7 +263,20 @@ description search remain available if conversation search is unavailable.
 
 ## Task actions from the command palette
 
-While a task is open, `Cmd/Ctrl+K` offers the task actions available from its sidebar
+On desktop, use the **Command Panel** shortcut to find a task in **Commands** or **Tasks**.
+Right-click the result, select **Actions** in the footer, or highlight the result and use the **Task actions in the command palette** shortcut.
+Both shortcuts default to `Cmd/Ctrl+K`. With the defaults, press it once to open the palette and again on a task result to open Actions.
+
+Type in the search field at the top to filter actions for that result.
+For example, type `priority`, press Enter, choose **High**, and press Enter again.
+The task you were viewing stays open. Choose **Open task** to switch to the result.
+
+Press Escape to go back one level. Press the Actions shortcut again to return
+directly to your search. To change or clear this shortcut, open **Settings** >
+**Preferences** > **Keyboard Shortcuts** and find **Task actions in the command palette**.
+This setting is separate from **Command Panel**.
+
+While a task is open, `Cmd/Ctrl+K` also offers the task actions available from its sidebar
 menu, including Pin/Unpin, Color, Priority, Edit, Rename, Create subtask, Nest under,
 Link, Move to (a workflow step, a different workflow, or a different workspace),
 Archive, and Delete. Detach and plugin actions

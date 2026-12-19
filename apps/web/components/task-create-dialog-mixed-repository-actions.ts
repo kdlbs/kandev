@@ -7,10 +7,8 @@ import type {
   RemoteRepository,
   UseRemoteRepositoriesResult,
 } from "@/hooks/domains/integrations/use-remote-repositories";
-import type {
-  DialogFormState,
-  TaskWorkspaceSelection,
-} from "@/components/task-create-dialog-types";
+import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
+import type { MixedRepositoryChipsState } from "@/components/task-create-dialog-mixed-repository-types";
 import { resolveRepositorySelections } from "@/components/task-create-dialog-repositories-state";
 import { normalizeRepoPath } from "@/components/task-create-dialog-repo-chip-utils";
 import {
@@ -36,7 +34,7 @@ export function buildLocalRepositorySelection(
 
 type MixedRepositoryActionsArgs = {
   accessible?: Pick<UseRemoteRepositoriesResult, "githubHost" | "gitlabHost">;
-  fs: DialogFormState;
+  fs: MixedRepositoryChipsState;
   selectionCount: number;
   isLocalExecutor: boolean;
   onCreateRepository?: (key: string) => void;
@@ -177,7 +175,10 @@ function useRepositoryAppendActions({
   return { addLocal, addRemote, addPastedRemote, addFolder, openNewLocalRepository };
 }
 
-function localRepositoryAlreadySelected(fs: DialogFormState, choice: LocalRepositoryChoice) {
+function localRepositoryAlreadySelected(
+  fs: MixedRepositoryChipsState,
+  choice: LocalRepositoryChoice,
+) {
   const path = choice.localPath ? normalizeRepoPath(choice.localPath) : "";
   return resolveRepositorySelections(fs).some(
     (selection) =>
@@ -187,7 +188,10 @@ function localRepositoryAlreadySelected(fs: DialogFormState, choice: LocalReposi
   );
 }
 
-function remoteRepositoryAlreadySelected(fs: DialogFormState, repository: RemoteRepository) {
+function remoteRepositoryAlreadySelected(
+  fs: MixedRepositoryChipsState,
+  repository: RemoteRepository,
+) {
   return resolveRepositorySelections(fs).some((selection) => {
     if (selection.kind !== "remote") return false;
     const identity = selectedRemoteRepositoryIdentity(selection);
@@ -195,7 +199,7 @@ function remoteRepositoryAlreadySelected(fs: DialogFormState, repository: Remote
   });
 }
 
-function pastedRemoteAlreadySelected(fs: DialogFormState, url: string) {
+function pastedRemoteAlreadySelected(fs: MixedRepositoryChipsState, url: string) {
   const normalized = normalizeRemoteRepositoryURL(url);
   return Boolean(
     normalized &&
@@ -206,7 +210,7 @@ function pastedRemoteAlreadySelected(fs: DialogFormState, url: string) {
   );
 }
 
-function folderAlreadySelected(fs: DialogFormState, path: string): boolean {
+function folderAlreadySelected(fs: MixedRepositoryChipsState, path: string): boolean {
   const normalizedPath = normalizeWorkspaceFolderPath(path);
   return resolveRepositorySelections(fs).some(
     (selection) =>
@@ -216,7 +220,7 @@ function folderAlreadySelected(fs: DialogFormState, path: string): boolean {
 }
 
 function useRepositoryRemoveActions(
-  fs: DialogFormState,
+  fs: MixedRepositoryChipsState,
   selectionCount: number,
   onAllWorkspaceSourcesRemoved?: () => void,
   onRepositorySelectionRemoved?: (remaining: TaskWorkspaceSelection[]) => void,
@@ -261,11 +265,14 @@ function useRepositoryRemoveActions(
   return { removeLocal, removeRemote, removeFolder };
 }
 
-function remainingSelections(fs: DialogFormState, removedKey: string): TaskWorkspaceSelection[] {
+function remainingSelections(
+  fs: MixedRepositoryChipsState,
+  removedKey: string,
+): TaskWorkspaceSelection[] {
   return resolveRepositorySelections(fs).filter((selection) => selection.key !== removedKey);
 }
 
-function selectionIsFolderOnly(fs: DialogFormState): boolean {
+function selectionIsFolderOnly(fs: MixedRepositoryChipsState): boolean {
   const selections = resolveRepositorySelections(fs).filter((selection) => {
     if (selection.kind === "remote") return Boolean(selection.url.trim());
     if (selection.kind === "folder") return Boolean(selection.localPath.trim());

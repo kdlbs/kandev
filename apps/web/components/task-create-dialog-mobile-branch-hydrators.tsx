@@ -13,7 +13,7 @@ import {
 type MobileRepositoryBranchHydratorsProps = {
   rows: TaskRepoRow[];
   repositories: Repository[];
-  fs: DialogFormState;
+  fs: Pick<DialogFormState, "currentLocalBranch" | "currentLocalBranchLoading">;
   workspaceId: string | null;
   isLocalExecutor: boolean;
   onRowBranchChange: (key: string, value: string) => void;

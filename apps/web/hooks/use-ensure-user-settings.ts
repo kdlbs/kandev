@@ -8,6 +8,7 @@ import type { AppState } from "@/lib/state/store";
 import type { StoreApi } from "zustand";
 import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
 import type { TaskCreateLastUsedState, UserSettingsState } from "@/lib/state/slices/settings/types";
+import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
 
 type LoadedUserSettings = {
   settings: UserSettingsState;
@@ -78,6 +79,21 @@ function mergeTaskCreateLastUsedForLoadedSettings(settings: UserSettingsState): 
   return mergeTaskCreateLastUsedOverlay(settings, readQueuedTaskCreateLastUsedState());
 }
 
+function mergeQuickChatLastUsedForFetch(
+  fetched: UserSettingsState,
+  current: UserSettingsState,
+): UserSettingsState {
+  const order = compareUserSettingsRevisions(current.revision, fetched.revision);
+  if (order === null || order < 0) return fetched;
+  return {
+    ...fetched,
+    quickChatLastUsedByWorkspace: {
+      ...fetched.quickChatLastUsedByWorkspace,
+      ...current.quickChatLastUsedByWorkspace,
+    },
+  };
+}
+
 export function useEnsureUserSettings(enabled = true) {
   const store = useAppStoreApi();
   const userSettings = useAppStore((state) => state.userSettings);
@@ -99,7 +115,10 @@ export function useEnsureUserSettings(enabled = true) {
     loadUserSettingsOnce(store, controller.signal)
       .then((result) => {
         if (cancelled || !result) return;
-        const next = mergeTaskCreateLastUsedForFetch(result);
+        const next = mergeQuickChatLastUsedForFetch(
+          mergeTaskCreateLastUsedForFetch(result),
+          store.getState().userSettings,
+        );
         setUserSettings(next);
       })
       .finally(() => {

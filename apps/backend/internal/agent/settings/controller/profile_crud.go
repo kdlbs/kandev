@@ -146,6 +146,20 @@ func (c *Controller) AgentProfileExists(ctx context.Context, id string) (bool, e
 	return profile != nil, nil
 }
 
+func (c *Controller) AgentProfileName(ctx context.Context, id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	profile, err := c.repo.GetAgentProfile(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if profile == nil {
+		return "", nil
+	}
+	return profile.Name, nil
+}
+
 func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest) (*dto.AgentProfileDTO, error) {
 	if err := sessioncapacity.ValidateGrade(req.ExecutionGrade); err != nil {
 		return nil, err

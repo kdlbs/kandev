@@ -787,6 +787,8 @@
   "integrationShortcuts": "Integrações",
   "shortcutOpenIntegration": "Abrir {{integration}}",
   "shortcutBottomTerminal": "Alternar terminal inferior",
+  "shortcutPaletteTaskActions": "Ações da tarefa na paleta de comandos",
+  "shortcutPaletteInvalid": "Use Ctrl, Command ou Alt com uma tecla que não controla o menu.",
   "shortcutCommandPanel": "Painel de comandos",
   "shortcutCommandPanelAlt": "Painel de comandos (alternativo)",
   "shortcutFileSearch": "Pesquisa de ficheiros",
