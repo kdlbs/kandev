@@ -14,6 +14,7 @@ import {
   movePickerFocus,
   PickerLoadingStatus,
   PickerSearchRow,
+  RepositoryPickerResultsViewport,
 } from "@/components/picker-controls";
 import type {
   RemoteRepository,
@@ -87,7 +88,7 @@ export function RemoteRepositoryPickerPanel({
       relevance: repositoryMatchTier(remote.fullName, value),
     })) ?? allowedRepos;
   return (
-    <div className="flex flex-col" onKeyDown={movePickerFocus}>
+    <div className="flex min-h-0 flex-col" onKeyDown={movePickerFocus}>
       <PickerSearchRow
         searchAction={searchAction}
         value={value}
@@ -170,7 +171,7 @@ function PickerList({
   const { t } = useTranslation();
   const { repos, loading, error } = accessible;
   return (
-    <div className="h-56 max-h-[calc(100vh-16rem)] overflow-y-auto p-1">
+    <RepositoryPickerResultsViewport className="h-56 max-h-[calc(100vh-16rem)] shrink">
       {submitError ? (
         <div role="alert" className="px-2 py-3 text-xs text-destructive">
           {submitError}
@@ -201,7 +202,7 @@ function PickerList({
           onPick={onPick}
         />
       ))}
-    </div>
+    </RepositoryPickerResultsViewport>
   );
 }
 

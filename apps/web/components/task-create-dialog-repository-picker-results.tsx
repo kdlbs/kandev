@@ -84,8 +84,9 @@ function LocalChoiceButton({
       disabled={disabled}
       onClick={() => onSelect(selectedChoice)}
       data-testid="task-repository-local-option"
+      data-picker-option=""
       className={cn(
-        "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8 [@media(pointer:coarse)]:!min-h-11",
+        "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8 max-md:min-h-11 [@media(pointer:coarse)]:!min-h-11",
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
       )}
     >
@@ -246,7 +247,8 @@ function RemoteChoiceButton({
       type="button"
       onClick={() => onPick(repository)}
       data-testid="task-repository-remote-option"
-      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8 [@media(pointer:coarse)]:!min-h-11"
+      data-picker-option=""
+      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8 max-md:min-h-11 [@media(pointer:coarse)]:!min-h-11"
     >
       <RemoteRepositoryProviderIcon provider={repository.provider} />
       <RemoteChoiceDetails repository={repository} />
@@ -306,24 +308,4 @@ function SourceError({ error, onRetry }: { error: Error; onRetry: () => void }) 
       </Button>
     </div>
   );
-}
-
-export function resultOptions(container: HTMLElement | null): HTMLElement[] {
-  return Array.from(container?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []);
-}
-
-/** ArrowUp/ArrowDown rove focus between result options; ArrowUp from the first returns to search. */
-export function moveResultFocus(
-  event: React.KeyboardEvent,
-  container: HTMLElement | null,
-  input: HTMLElement | null,
-) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const options = resultOptions(container);
-  const index = options.indexOf(document.activeElement as HTMLElement);
-  if (index < 0) return;
-  event.preventDefault();
-  if (event.key === "ArrowDown") options[Math.min(index + 1, options.length - 1)]?.focus();
-  else if (index === 0) input?.focus();
-  else options[index - 1]?.focus();
 }

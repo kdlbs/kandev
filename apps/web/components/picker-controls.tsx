@@ -21,23 +21,49 @@ export function isPlainEnter(event: React.KeyboardEvent<HTMLInputElement>): bool
   );
 }
 
+function pickerFocusTargets(panel: HTMLElement): HTMLElement[] {
+  return Array.from(
+    panel.querySelectorAll<HTMLElement>("[data-picker-input], [data-picker-option]"),
+  ).filter((target) => !target.matches(":disabled"));
+}
+
 /**
  * Arrow-key focus movement between a picker's search input and its options.
  * Attach to the panel element; the input and option buttons are found by their
- * `data-picker-input` and `data-picker-option` attributes.
+ * `data-picker-input` and `data-picker-option` attributes. ArrowUp from the
+ * first option returns to search, and disabled options are skipped.
  */
 export function movePickerFocus(event: React.KeyboardEvent<HTMLElement>): void {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const panel = event.currentTarget;
-  const targets = [
-    ...panel.querySelectorAll<HTMLElement>("[data-picker-input]"),
-    ...panel.querySelectorAll<HTMLElement>("[data-picker-option]"),
-  ];
+  const targets = pickerFocusTargets(event.currentTarget);
   const index = targets.findIndex((target) => target === document.activeElement);
   if (index === -1) return;
   const next = event.key === "ArrowDown" ? Math.min(index + 1, targets.length - 1) : index - 1;
   event.preventDefault();
-  targets[Math.max(next, 0)]!.focus();
+  targets[Math.max(next, 0)]?.focus();
+}
+
+/** Single scroll-owning viewport shared by every repository picker results list. */
+export function RepositoryPickerResultsViewport({
+  className,
+  testId,
+  viewportRef,
+  children,
+}: {
+  className?: string;
+  testId?: string;
+  viewportRef?: React.Ref<HTMLDivElement>;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      ref={viewportRef}
+      data-testid={testId}
+      className={cn("min-h-0 overflow-y-auto px-1 py-1", className)}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** Loading row whose translated text is the only announced status. */
@@ -88,7 +114,7 @@ export function PickerSearchRow({
   refresh,
 }: PickerSearchRowProps) {
   return (
-    <div className="mx-2 mt-2 flex items-center gap-1">
+    <div className="mx-2 mt-2 flex shrink-0 items-center gap-1">
       <input
         autoFocus
         value={value}
