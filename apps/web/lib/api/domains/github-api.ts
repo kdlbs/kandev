@@ -1,4 +1,5 @@
 import { fetchJson, fetchJsonWithRetry, ApiError, type ApiRequestOptions } from "../client";
+import type { StatsRange } from "./stats-api";
 import type {
   GitHubOrg,
   GitHubRepoInfo,
@@ -475,11 +476,12 @@ export async function fetchRepoBranches(
 
 // Stats
 export async function fetchGitHubStats(
-  params?: { workspace_id?: string; start_date?: string; end_date?: string },
+  params?: { workspace_id?: string; range?: StatsRange; start_date?: string; end_date?: string },
   options?: ApiRequestOptions,
 ) {
   const query = new URLSearchParams();
   if (params?.workspace_id) query.set("workspace_id", params.workspace_id);
+  if (params?.range) query.set("range", params.range);
   if (params?.start_date) query.set("start_date", params.start_date);
   if (params?.end_date) query.set("end_date", params.end_date);
   const suffix = query.toString();
