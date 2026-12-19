@@ -300,8 +300,10 @@ test.describe("Mobile remote task metrics", () => {
     await expect(machineSpecifications).toHaveCount(0);
     const taskSheetError = makeRemoteMetrics(remote, executionId, { cpuAvailable: false });
     await socket.publish("phone-task-sheet-metric-error", taskSheetError);
-    await expect(machineSpecifications).toHaveCount(0);
-    socket.mark("phone disabled and failed metric states hide still-fresh scoped machine facts");
+    await expect(usage.getByLabel("CPU -", { exact: true })).toBeVisible();
+    await expect(usage.getByLabel("Memory 58%")).toBeVisible();
+    await expect(machineSpecifications).toContainText("Controlled ARM controller");
+    socket.mark("one unavailable reading preserves other readings and fresh machine facts");
 
     remoteSample = makeRemoteMetrics(remote, executionId, { cpu: 9 });
     remoteEnvironment.remoteMetrics = scopedRemoteSnapshot(
@@ -311,6 +313,7 @@ test.describe("Mobile remote task metrics", () => {
       armMachine,
     );
     await socket.publish("phone-fresh-after-metric-error", remoteSample);
+    await expect(usage.getByLabel("CPU 9%")).toBeVisible();
     await expect(machineSpecifications).toContainText("Controlled ARM controller");
 
     const reset = disclosure.getByTestId("executor-settings-reset");
