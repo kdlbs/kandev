@@ -382,5 +382,7 @@
   "restoreUserSettings": "恢复用户设置",
   "sessionConfigRestoreOriginalHelp": "重新应用当前对话的起始模型和可选选项。",
   "sessionConfigRestoreUserSettingsHelp": "使用你最新的聊天选择。其他设置会恢复为起始值。",
-  "sessionConfigRestoreUserSettings": "恢复用户设置"
+  "sessionConfigRestoreUserSettings": "恢复用户设置",
+  "sessionConfigAgentFamilyLabel": "智能体系列",
+  "sessionConfigOperationLabel": "操作"
 }

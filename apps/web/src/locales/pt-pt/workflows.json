@@ -382,5 +382,7 @@
   "restoreUserSettings": "Restaurar definições do utilizador",
   "sessionConfigRestoreOriginalHelp": "Reaplica o modelo inicial e as opções selecionáveis da conversa ativa.",
   "sessionConfigRestoreUserSettingsHelp": "Usa as suas últimas escolhas de conversa. As restantes definições regressam aos valores iniciais.",
-  "sessionConfigRestoreUserSettings": "Restaurar definições do utilizador"
+  "sessionConfigRestoreUserSettings": "Restaurar definições do utilizador",
+  "sessionConfigAgentFamilyLabel": "Família de agentes",
+  "sessionConfigOperationLabel": "Operação"
 }

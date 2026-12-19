@@ -65,16 +65,25 @@ Shared desktop and phone order. Keep the existing editor scroll area, wrap help 
 {
   "version": 1,
   "inputs": [
-    "apps/web/components/settings/workflow-session-config-editor.tsx",
-    "apps/web/components/settings/workflow-session-config-editor.test.tsx",
-    "apps/web/components/settings/workflow-session-config-rule-card.tsx",
+    ".changelog/pr-6037.json",
+    "apps/web/components/settings/workflow-session-config-carry-warning.test.tsx",
     "apps/web/components/settings/workflow-session-config-carry-warning.tsx",
-    "apps/web/hooks/domains/kanban/use-workflow-move-preview-revision.ts",
-    "apps/web/hooks/domains/kanban/use-workflow-move-preview-revision.test.ts",
-    "apps/web/e2e/tests/workflow/workflow-settings.spec.ts",
-    "apps/web/e2e/tests/workflow/workflow-move-preview.spec.ts",
-    "apps/web/e2e/tests/workflow/mobile-workflow-settings.spec.ts",
+    "apps/web/components/settings/workflow-session-config-editor.test.tsx",
+    "apps/web/components/settings/workflow-session-config-editor.tsx",
+    "apps/web/components/settings/workflow-session-config-rule-card.tsx",
+    "apps/web/components/task/workflow-move-preview.test.tsx",
+    "apps/web/e2e/helpers/api-client.ts",
     "apps/web/e2e/tests/workflow/mobile-workflow-move-preview.spec.ts",
+    "apps/web/e2e/tests/workflow/mobile-workflow-settings.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-move-preview.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-restore-editor-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-restore-preview-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-settings.spec.ts",
+    "apps/web/hooks/domains/kanban/use-workflow-move-preview-revision.test.ts",
+    "apps/web/hooks/domains/kanban/use-workflow-move-preview-revision.ts",
+    "apps/web/lib/types/workflow-actions.ts",
+    "apps/web/lib/workflows/session-config-carry-analysis.test.ts",
+    "apps/web/lib/workflows/session-config-carry-analysis.ts",
     "apps/web/src/locales/en/task.json",
     "apps/web/src/locales/en/workflows.json",
     "apps/web/src/locales/fr/task.json",
@@ -93,11 +102,7 @@ Shared desktop and phone order. Keep the existing editor scroll area, wrap help 
     "apps/web/src/locales/zh-hk/workflows.json",
     "apps/web/src/locales/zh-tw/task.json",
     "apps/web/src/locales/zh-tw/workflows.json",
-    "docs/public/tasks-and-workflows.md",
-    "apps/web/components/task/workflow-move-preview.tsx",
-    "apps/web/lib/types/workflow-actions.ts",
-    "apps/web/lib/workflows/session-config-carry-analysis.ts",
-    "apps/web/lib/workflows/session-config-carry-analysis.test.ts"
+    "docs/public/tasks-and-workflows.md"
   ],
   "scenarios": [
     {
@@ -233,12 +238,173 @@ See the linked design and the existing tests in the scenario inputs.
 
 ## Results
 
-Updated all localized workflow labels, help copy, carry-forward actions, and move-preview wording for both restore operations. Added `restore_user_settings` to workflow action types, carry analysis, and the editor selector with per-operation help text. Fixed targets and fixed profiles disable the conflicting conditional toggle. Added `user_session_settings` to preview revision inputs while excluding the pending capture marker. Updated the public task/workflow guide with the example and compatibility note.
+Updated the workflow editor and move preview with distinct localized Restore original and Restore user settings actions, per-operation help text, accessible labels for the Agent family and Operation triggers, and 44px operation and agent option targets only on phone and coarse pointers. Both restore selections save, export, import, reload, and block conditional settings on explicit session targets. Desktop hover previews and phone move-options drawers predict the starting model or latest manual choice, apply both restores across Set overrides and reloads, and retain the resulting state. TDD red evidence for the mobile operation menu is in `tdd-red-mobile-options.log` and `tdd-red-mobile-options.png` in the same evidence directory; final Playwright, Vitest, i18n, TypeScript, lint, formatting, and documentation checks pass as recorded below.
 
-Verification passed:
-
-- Frontend unit tests for carry analysis, editor, carry warning, preview revision, and preview localization (42 tests).
-- Playwright chromium: workflow editor and move preview cases passed (4 tests), including selecting, saving, and reloading `restore_user_settings`.
-- Playwright mobile-chrome: mobile workflow editor and move preview cases passed (2 tests), including touch-sized restore selection, fallback help, and no horizontal overflow.
-- `pnpm run i18n:check` and pseudo locale regeneration.
-- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and `git diff --check`.
+```json
+[
+  {
+    "id": "editor-desktop",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "0a36fa1da268bf4c644f6f424cbbafa15137c3661d546640c3abb4e5a003cd7f",
+    "observed": "Desktop Playwright passes save, export/import, reload, keyboard selection, Escape focus return, labeled Agent family and Operation triggers, compact option heights, and disabled conditional controls on an explicit target; Vitest passes all 42 editor, carry, warning, revision, and preview tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/vitest.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/i18n-check.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/typecheck.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/oxlint.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/prettier.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/docs-checks.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-operation-options.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/editor": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-editor.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The rule labels the Agent family and Operation selects and shows one short restore help line; both restore operations share the same menu.",
+        "visual_verdict": "pass",
+        "visual": "The expanded Conditional session options card keeps both selects, the Restore user settings help text, and Save visible at desktop width; the operation menu lists four distinct choices without clipping."
+      },
+      "desktop/disabled": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An explicit session target disables Override session options so conditional rules cannot open for that step.",
+        "visual_verdict": "pass",
+        "visual": "The Targeted step panel shows the disabled Override session options checkbox with no conditional editor below it."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-chromium.log": "feecd3c61f7ed119a66cd109c33ee7e64ff0ee17c77ead8950c8ba7d791a2748",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/vitest.log": "98858ace8cbda4261a3bc6d7db33b177851ed1fcacc459c7d546319f64a723c6",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/i18n-check.log": "e0837ecd5e9bfd4c64da2b5c867403ecedeb1a0c5f1c4823ccb46a13167fe540",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/typecheck.log": "2b6c646827ea6a1346efaa5d010fc5eeb7ad89a73ae1803bec8ad6d2a435cebe",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/oxlint.log": "a831a1a324afb0ee5922dc6bfee4ed779c4b33d1c1bea5bb4f160d81e0964952",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/docs-checks.log": "02cea3b125a3b79d48ddc01653b3c8aa5a19ab6cc6a682562ea258c24efab2c6",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-operation-options.png": "d47a33ede793b98fe67de53715ca719b15f10bbf6dc6f9e674b836165fc38fa3",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-editor.png": "79854bca7c3af3ed7af783d7de18c162f39850acd9e363201839c4ed48a261d9",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-disabled.png": "2bf633d089f43db6ac6f28881e76bf1a2fff437760b955d307bf413e199166a8"
+    }
+  },
+  {
+    "id": "preview-desktop",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "0a36fa1da268bf4c644f6f424cbbafa15137c3661d546640c3abb4e5a003cd7f",
+    "observed": "Desktop hover preview predicts the starting model for Restore original and the edited manual model after a Set override for Restore user settings; both moves persist the predicted model and options across reloads and match the shared Go resolver, with starting metadata unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/vitest.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-restored-original.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/preview": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The popover leads with Move here and one prediction line; extra details stay behind the disclosure control.",
+        "visual_verdict": "pass",
+        "visual": "The popover shows Reuse current session and mock-smart to mock-fast with one planned change, effort high to medium, inside the desktop viewport."
+      },
+      "desktop/restored": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "After restoring the edited manual choice and reloading, the task remains on Restore User with the latest model active.",
+        "visual_verdict": "pass",
+        "visual": "The stepper marks Restore User active, the composer shows Mock Smart / High, and the transcript fits the desktop layout."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-chromium.log": "feecd3c61f7ed119a66cd109c33ee7e64ff0ee17c77ead8950c8ba7d791a2748",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log": "137dc5b66402a6ac96c4c17f4ede3020a994de33cc87f80956ccf05772112c4a",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log": "87d4f0a8fed2f0cbc008da518faad85b5ba1fa2714d7f6666d7271c393387517",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/vitest.log": "98858ace8cbda4261a3bc6d7db33b177851ed1fcacc459c7d546319f64a723c6",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-restored-original.png": "3027e332570f3d6fe22fa6706480a6e5bfd205584ec6d711067a135ef34b6665",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-preview.png": "a3590293efb70772fd2da7ebff1e6ae614bd8852029322e7d80b58ef3c96c491",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/desktop-restored.png": "ce4ce993b3051df061e9fe98b83d1383eb9014aeb19effa1fb0682fa610b1ae0"
+    }
+  },
+  {
+    "id": "editor-phone",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "0a36fa1da268bf4c644f6f424cbbafa15137c3661d546640c3abb4e5a003cd7f",
+    "observed": "Phone Playwright measures all four operation targets at 44px or taller, confirms labeled triggers, keyboard and touch selection, wrapped fallback help, no horizontal overflow, save/export/import/reload, and disabled conditional controls on an explicit target.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-mobile.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/vitest.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-mobile-options.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-mobile-options.png",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-operation-options.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/editor": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-editor.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone rule stacks the labeled Agent family and Operation selects with 44px option targets and one short wrapped restore help line.",
+        "visual_verdict": "pass",
+        "visual": "All four operation choices fit the phone card with large touch rows, and the selected Restore user settings help wraps above the sticky Save bar without horizontal overflow."
+      },
+      "phone/disabled": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An explicit session target disables Override session options on phone so conditional editing stays blocked.",
+        "visual_verdict": "pass",
+        "visual": "The Targeted step panel shows the disabled Override session options row with the initial agent session control and no clipped labels at phone width."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-mobile.log": "05a1c01aafcec590549fc7ce75a71ef093ae416185c8bfb668ddc9140ae8719f",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/vitest.log": "98858ace8cbda4261a3bc6d7db33b177851ed1fcacc459c7d546319f64a723c6",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-mobile-options.log": "c5b96bc8efe8a558b1869be9c462c07988d5d5c434c9e84d0fa4b9da30597399",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-mobile-options.png": "d203cfe211b9acf06c47a88bdd66c153fc6be225668df5412d4288e0ebb855dc",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-operation-options.png": "cde9f0bdaeceb12b468a8afb2fc17e2e25eecdb41cc276296201385b126c8fef",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-editor.png": "938dd373e9ff5a7cb86a44acf0e9ea5ad320e5bc1a88b4164c065aeb896c0b5d",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-disabled.png": "310c8775a7a65f6a3cfebabec646f1eb53457dbe1ef8ac48512e81784ea08279"
+    }
+  },
+  {
+    "id": "preview-phone",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "0a36fa1da268bf4c644f6f424cbbafa15137c3661d546640c3abb4e5a003cd7f",
+    "observed": "Phone move-options drawer previews and applies Restore original, then previews Restore user settings after editing the manual model and a Set override, applies the predicted mock-smart/high change, and retains it after reload.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-mobile.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-preview-original.png",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-restored-original.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/preview": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone move sheet keeps destination, one-time options, and one prediction footer in a single scrollable drawer.",
+        "visual_verdict": "pass",
+        "visual": "The drawer fits the phone viewport with touch-sized actions and predicts mock-fast to mock-smart for the edited manual model after the Set override."
+      },
+      "phone/restored": {
+        "capture": "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "After Restore user settings and reload, the phone task stays on Restore User with the latest manual model selected.",
+        "visual_verdict": "pass",
+        "visual": "The phone task shows the restored transcript and Mock Smart / High in the composer with no horizontal overflow."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/e2e-mobile.log": "05a1c01aafcec590549fc7ce75a71ef093ae416185c8bfb668ddc9140ae8719f",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log": "137dc5b66402a6ac96c4c17f4ede3020a994de33cc87f80956ccf05772112c4a",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-preview-original.png": "db3ecbb13daa6596da6ae4b0fb22bf0148266cb7671a8dedfd7a1f2d715a6de3",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-restored-original.png": "23518bfa6e59d8fdea21ede1eaf949256af667d9015433f7c2bca1ac34220c6c",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-preview.png": "09bc2a45bf2b5df0e831d5272931dd88a74a92a5ce5b88ad0ca8006976db9a61",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/phone-restored.png": "384ee6bc76449546e43d5b6584f1619a4b70c5c5b855703b29138cc9492ce14d"
+    }
+  }
+]
+```

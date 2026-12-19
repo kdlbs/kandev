@@ -2,14 +2,17 @@ package orchestrator
 
 import (
 	"context"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
-	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -121,6 +124,249 @@ func TestSessionSettingsRestoreOriginalAndUserChoices(t *testing.T) {
 	}
 }
 
+func TestSessionSettingsReusedSessionLiveStoppedRestartAndPreviewAgree(t *testing.T) {
+	ctx := context.Background()
+	repo, svc, agent, _, primary := seedConfigureSessionTest(t, "task-reuse-settings", "session-a-reuse", "codex")
+	for key, value := range map[string]interface{}{
+		models.SessionMetaKeyOriginalEffectiveConfig: models.SessionOriginalEffectiveConfiguration{
+			Model: "A-original", ConfigOptions: map[string]string{"effort": "high"},
+		},
+		models.SessionMetaKeyUserSessionSettings: models.SessionRuntimeConfig{Model: "A-preference"},
+		models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
+			Model: "A-current", ConfigOptions: map[string]string{"effort": "low"},
+		},
+	} {
+		if err := repo.SetSessionMetadataKey(ctx, primary.ID, key, value); err != nil {
+			t.Fatalf("seed primary metadata %s: %v", key, err)
+		}
+	}
+	primaryBefore, err := repo.GetTaskSession(ctx, primary.ID)
+	if err != nil {
+		t.Fatalf("reload primary baseline: %v", err)
+	}
+
+	secondary := &models.TaskSession{
+		ID: "session-b-reuse", TaskID: primary.TaskID,
+		AgentProfileID: "profile-b", ExecutionProfileID: "route-b", RouteGeneration: 1,
+		State:                models.TaskSessionStateWaitingForInput,
+		AgentProfileSnapshot: map[string]interface{}{"agent_name": "codex"},
+	}
+	if err := repo.CreateTaskSession(ctx, secondary); err != nil {
+		t.Fatalf("CreateTaskSession: %v", err)
+	}
+	for key, value := range map[string]interface{}{
+		models.SessionMetaKeyOriginalEffectiveConfig: models.SessionOriginalEffectiveConfiguration{
+			Model: "Luna", ConfigOptions: map[string]string{"effort": "high"},
+		},
+		models.SessionMetaKeyUserSessionSettings: models.SessionRuntimeConfig{Model: "Mini"},
+		models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
+			Model: "Sol", ConfigOptions: map[string]string{"effort": "low"},
+		},
+	} {
+		if err := repo.SetSessionMetadataKey(ctx, secondary.ID, key, value); err != nil {
+			t.Fatalf("seed secondary metadata %s: %v", key, err)
+		}
+	}
+	reloadSecondary := func() *models.TaskSession {
+		t.Helper()
+		loaded, err := repo.GetTaskSession(ctx, secondary.ID)
+		if err != nil {
+			t.Fatalf("reload secondary: %v", err)
+		}
+		return loaded
+	}
+	preview := func(session *models.TaskSession, rule *wfmodels.WorkflowStep) *WorkflowMovePreview {
+		t.Helper()
+		return buildWorkflowMovePreview(workflowMovePreviewInput{
+			TaskID: primary.TaskID, SourceSession: session, Sessions: []*models.TaskSession{session},
+			Destination: rule, TargetProfileID: "profile-b",
+			StartPolicy:     models.WorkflowProfileSessionStartPolicyReuse,
+			SourceEndPolicy: models.WorkflowProfileSessionEndPolicyPark,
+		})
+	}
+	restoreOriginal := configureSessionStep("step-reuse-original", "codex", "restore_original", "", nil)
+	restoreUser := configureSessionStep("step-reuse-user", "codex", "restore_user_settings", "", nil)
+	setRule := configureSessionStep("step-reuse-set", "codex", "set", "model-sol", map[string]string{"effort": "low"})
+	assertPreview := func(session *models.TaskSession, rule *wfmodels.WorkflowStep, wantModel, wantEffort string) {
+		t.Helper()
+		got := preview(session, rule)
+		if got.Model.After.ID != wantModel || got.Model.After.ConfigOptions["effort"] != wantEffort {
+			t.Fatalf("preview after = %+v, want %s/%s", got.Model.After, wantModel, wantEffort)
+		}
+	}
+
+	initial := reloadSecondary()
+	assertPreview(initial, restoreOriginal, "Luna", "high")
+	assertPreview(initial, restoreUser, "Mini", "high")
+
+	agent.isAgentRunning = false
+	svc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, initial, restoreUser)
+	if len(agent.setSessionModelCalls) != 0 || len(agent.setSessionConfigCalls) != 0 {
+		t.Fatalf("stopped restore wrote provider settings: %+v %+v",
+			agent.setSessionModelCalls, agent.setSessionConfigCalls)
+	}
+	stopped := reloadSecondary()
+	overrides, ok := models.LoadSessionRuntimeConfigOverrides(stopped.Metadata)
+	if !ok || overrides.Model != "Mini" || overrides.ConfigOptions["effort"] != "high" {
+		t.Fatalf("stopped overrides = %+v, %v; want Mini/high", overrides, ok)
+	}
+	preferences, ok := models.LoadUserSessionSettings(stopped.Metadata)
+	if !ok || preferences.Model != "Mini" || len(preferences.ConfigOptions) != 0 {
+		t.Fatalf("preferences after stopped restore = %+v, %v; want Mini only", preferences, ok)
+	}
+	assertPreview(stopped, restoreUser, "Mini", "high")
+	assertPreview(stopped, restoreOriginal, "Luna", "high")
+
+	restartedSvc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agent)
+	agent.isAgentRunning = true
+	restartedSvc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, stopped, restoreUser)
+	if len(agent.setSessionModelCalls) != 0 || len(agent.setSessionConfigCalls) != 0 {
+		t.Fatalf("post-restart equal restore wrote provider settings: %+v %+v",
+			agent.setSessionModelCalls, agent.setSessionConfigCalls)
+	}
+
+	restartedSvc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, stopped, restoreOriginal)
+	if len(agent.setSessionModelCalls) != 1 || agent.setSessionModelCalls[0].ModelID != "Luna" {
+		t.Fatalf("original model calls = %+v, want Luna", agent.setSessionModelCalls)
+	}
+	if len(agent.setSessionConfigCalls) != 1 || agent.setSessionConfigCalls[0].ConfigID != "effort" ||
+		agent.setSessionConfigCalls[0].Value != "high" {
+		t.Fatalf("original option calls = %+v, want effort high", agent.setSessionConfigCalls)
+	}
+	restoredOriginal := reloadSecondary()
+	originalOverrides, ok := models.LoadSessionRuntimeConfigOverrides(restoredOriginal.Metadata)
+	if !ok || originalOverrides.Model != "Luna" || originalOverrides.ConfigOptions["effort"] != "high" {
+		t.Fatalf("original overrides = %+v, %v; want Luna/high", originalOverrides, ok)
+	}
+	assertPreview(restoredOriginal, restoreOriginal, "Luna", "high")
+	assertPreview(restoredOriginal, restoreUser, "Mini", "high")
+
+	chatSvc := taskservice.NewService(
+		taskservice.Repos{Sessions: repo}, nil, testLogger(), taskservice.RepositoryDiscoveryConfig{},
+	)
+	owner := sessionRuntimeConfigOwner(restoredOriginal)
+	if err := chatSvc.PersistSessionRuntimeModel(ctx, secondary.ID, "model-latest", owner); err != nil {
+		t.Fatalf("PersistSessionRuntimeModel: %v", err)
+	}
+	if err := chatSvc.PersistSessionRuntimeConfigOption(ctx, secondary.ID, "effort", "medium", owner); err != nil {
+		t.Fatalf("PersistSessionRuntimeConfigOption: %v", err)
+	}
+	restartedSvc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, reloadSecondary(), setRule)
+	setApplied := reloadSecondary()
+	setOverrides, _ := models.LoadSessionRuntimeConfigOverrides(setApplied.Metadata)
+	if setOverrides.Model != "model-sol" || setOverrides.ConfigOptions["effort"] != "low" {
+		t.Fatalf("set overrides = %+v, want model-sol/low", setOverrides)
+	}
+	assertPreview(setApplied, restoreUser, "model-latest", "medium")
+	restartedSvc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, setApplied, restoreUser)
+	finalSecondary := reloadSecondary()
+	finalOverrides, ok := models.LoadSessionRuntimeConfigOverrides(finalSecondary.Metadata)
+	if !ok || finalOverrides.Model != "model-latest" || finalOverrides.ConfigOptions["effort"] != "medium" {
+		t.Fatalf("final overrides = %+v, %v; want model-latest/medium", finalOverrides, ok)
+	}
+	finalPreferences, ok := models.LoadUserSessionSettings(finalSecondary.Metadata)
+	if !ok || finalPreferences.Model != "model-latest" || finalPreferences.ConfigOptions["effort"] != "medium" {
+		t.Fatalf("final preferences = %+v, %v; want model-latest/medium", finalPreferences, ok)
+	}
+	assertPreview(finalSecondary, restoreUser, "model-latest", "medium")
+	if original, ok := models.LoadOriginalSessionEffectiveConfiguration(finalSecondary.Metadata); !ok ||
+		original.Model != "Luna" || original.ConfigOptions["effort"] != "high" {
+		t.Fatalf("starting snapshot = %+v, %v; want immutable Luna/high", original, ok)
+	}
+	primaryAfter, err := repo.GetTaskSession(ctx, primary.ID)
+	if err != nil {
+		t.Fatalf("reload primary after reuse: %v", err)
+	}
+	if !reflect.DeepEqual(primaryBefore.Metadata, primaryAfter.Metadata) {
+		t.Fatalf("primary metadata changed: %#v -> %#v", primaryBefore.Metadata, primaryAfter.Metadata)
+	}
+}
+
+func TestSessionSettingsRestoresReapplyOptionsAcrossModelSwitch(t *testing.T) {
+	for _, operation := range []string{"restore_original", "restore_user_settings"} {
+		for _, reset := range []bool{false, true} {
+			name := operation + "/no reset"
+			if reset {
+				name = operation + "/provider resets option"
+			}
+			t.Run(name, func(t *testing.T) {
+				ctx := context.Background()
+				repo, svc, agent, _, primary := seedConfigureSessionTest(t, "review-restore", "primary-restore", "codex")
+				secondary := &models.TaskSession{
+					ID: "secondary-restore", TaskID: primary.TaskID,
+					AgentProfileID: "profile-review", State: models.TaskSessionStateWaitingForInput,
+					IsPrimary: true, AgentProfileSnapshot: map[string]interface{}{"agent_name": "codex"},
+					Metadata: map[string]interface{}{
+						models.SessionMetaKeyOriginalEffectiveConfig: models.SessionOriginalEffectiveConfiguration{
+							Model: "Luna", ConfigOptions: map[string]string{"effort": "high"},
+						},
+						models.SessionMetaKeyUserSessionSettings: models.SessionRuntimeConfig{Model: "Mini"},
+						models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
+							Model: "Sol", ConfigOptions: map[string]string{"effort": "high"},
+						},
+					},
+				}
+				if err := repo.CreateTaskSession(ctx, secondary); err != nil {
+					t.Fatalf("CreateTaskSession: %v", err)
+				}
+				secondary, err := repo.GetTaskSession(ctx, secondary.ID)
+				if err != nil {
+					t.Fatalf("GetTaskSession: %v", err)
+				}
+				step := configureSessionStep("restore-step", "codex", operation, "", nil)
+				wantModel := "Luna"
+				if operation == "restore_user_settings" {
+					wantModel = "Mini"
+				}
+				preview := buildWorkflowMovePreview(workflowMovePreviewInput{
+					TaskID: primary.TaskID, SourceSession: secondary, Sessions: []*models.TaskSession{secondary},
+					Destination: step, TargetProfileID: "profile-review",
+					StartPolicy:     models.WorkflowProfileSessionStartPolicyReuse,
+					SourceEndPolicy: models.WorkflowProfileSessionEndPolicyPark,
+				})
+				if preview.Model.After.ID != wantModel || preview.Model.After.ConfigOptions["effort"] != "high" {
+					t.Fatalf("preview after = %+v, want %s/high", preview.Model.After, wantModel)
+				}
+
+				model, effort := "Sol", "high"
+				agent.setSessionModelFunc = func(_ context.Context, sessionID, modelID string) error {
+					if sessionID != secondary.ID {
+						t.Fatalf("model switch targeted %q, want %q", sessionID, secondary.ID)
+					}
+					model = modelID
+					if reset {
+						effort = "low"
+					}
+					return nil
+				}
+				svc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, secondary, step)
+				for _, call := range agent.setSessionConfigCalls {
+					effort = call.Value
+				}
+				if model != wantModel || effort != "high" {
+					t.Fatalf("active settings = %s/%s, want %s/high", model, effort, wantModel)
+				}
+				if len(agent.setSessionConfigCalls) != 1 || agent.setSessionConfigCalls[0].ConfigID != "effort" ||
+					agent.setSessionConfigCalls[0].Value != "high" {
+					t.Fatalf("option calls = %+v, want one effort=high reapplication", agent.setSessionConfigCalls)
+				}
+				stored, err := repo.GetTaskSession(ctx, secondary.ID)
+				if err != nil {
+					t.Fatalf("reload session: %v", err)
+				}
+				overrides, ok := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
+				if !ok || overrides.Model != wantModel || overrides.ConfigOptions["effort"] != "high" {
+					t.Fatalf("persisted overrides = %+v, %v; want %s/high", overrides, ok, wantModel)
+				}
+				prefs, ok := models.LoadUserSessionSettings(stored.Metadata)
+				if !ok || prefs.Model != "Mini" || len(prefs.ConfigOptions) != 0 {
+					t.Fatalf("manual preferences = %+v, %v; want Mini only", prefs, ok)
+				}
+			})
+		}
+	}
+}
+
 func TestSessionSettingsCaptureIncludesNewTaskSeedAndExcludesStartStepSet(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
@@ -229,187 +475,298 @@ func (a *sessionModelStateAgent) GetModelStateForSession(string) *lifecycle.Cach
 	return a.state
 }
 
-func TestSessionSettingsLiveRestoreSkipsUnsupportedOptionWithOneWarning(t *testing.T) {
+type runtimeConfigWriteGate struct {
+	first     string
+	arrived   chan string
+	start     chan struct{}
+	firstDone chan struct{}
+	once      sync.Once
+}
+
+type orderedRuntimeConfigRepo struct {
+	*sqliterepo.Repository
+	role string
+	gate *runtimeConfigWriteGate
+}
+
+func (r *orderedRuntimeConfigRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	update func(map[string]interface{}),
+) (bool, error) {
+	r.gate.arrived <- r.role
+	<-r.gate.start
+	if r.role != r.gate.first {
+		<-r.gate.firstDone
+	}
+	changed, err := r.Repository.UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+		ctx, sessionID, owner, update,
+	)
+	if r.role == r.gate.first {
+		r.gate.once.Do(func() { close(r.gate.firstDone) })
+	}
+	return changed, err
+}
+
+func TestWorkflowAndChatRuntimeWritesOverlapInBothCommitOrders(t *testing.T) {
+	for _, first := range []string{"workflow", "chat"} {
+		t.Run("first="+first, func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedSession(t, repo, "task-overlap", "session-primary-overlap", "step-overlap")
+			primary, err := repo.GetTaskSession(ctx, "session-primary-overlap")
+			if err != nil {
+				t.Fatalf("load primary: %v", err)
+			}
+			primary.AgentProfileSnapshot = map[string]interface{}{"agent_name": "codex"}
+			primary.ExecutionProfileID = "route-primary"
+			primary.RouteGeneration = 1
+			if err := repo.UpdateTaskSession(ctx, primary); err != nil {
+				t.Fatalf("update primary: %v", err)
+			}
+			if err := repo.SetSessionMetadataKey(ctx, primary.ID, models.SessionMetaKeyRuntimeConfigOverrides, models.SessionRuntimeConfig{
+				Model: "primary-model", ConfigOptions: map[string]string{"effort": "max"},
+			}); err != nil {
+				t.Fatalf("set primary overrides: %v", err)
+			}
+			if err := repo.SetSessionMetadataKey(ctx, primary.ID, models.SessionMetaKeyUserSessionSettings, models.SessionRuntimeConfig{
+				Model: "primary-preference",
+			}); err != nil {
+				t.Fatalf("set primary preferences: %v", err)
+			}
+			primaryBefore, err := repo.GetTaskSession(ctx, primary.ID)
+			if err != nil {
+				t.Fatalf("reload primary before overlap: %v", err)
+			}
+
+			secondary := &models.TaskSession{
+				ID: "session-secondary-overlap", TaskID: primary.TaskID,
+				State:              models.TaskSessionStateWaitingForInput,
+				ExecutionProfileID: "route-secondary", RouteGeneration: 1,
+				AgentProfileSnapshot: map[string]interface{}{"agent_name": "codex"},
+			}
+			if err := repo.CreateTaskSession(ctx, secondary); err != nil {
+				t.Fatalf("CreateTaskSession: %v", err)
+			}
+			secondary, err = repo.GetTaskSession(ctx, secondary.ID)
+			if err != nil {
+				t.Fatalf("load secondary: %v", err)
+			}
+			owner := sessionRuntimeConfigOwner(secondary)
+			gate := &runtimeConfigWriteGate{
+				first: first, arrived: make(chan string, 2),
+				start: make(chan struct{}), firstDone: make(chan struct{}),
+			}
+			workflowSvc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+			workflowSvc.repo = &orderedRuntimeConfigRepo{Repository: repo, role: "workflow", gate: gate}
+			messages := &mockMessageCreator{}
+			workflowSvc.messageCreator = messages
+			chatSvc := taskservice.NewService(
+				taskservice.Repos{Sessions: &orderedRuntimeConfigRepo{Repository: repo, role: "chat", gate: gate}},
+				nil, testLogger(), taskservice.RepositoryDiscoveryConfig{},
+			)
+			var wg sync.WaitGroup
+			wg.Add(2)
+			var chatErr error
+			go func() {
+				defer wg.Done()
+				workflowSvc.applyWorkflowSessionConfigBeforeLaunch(ctx, primary.TaskID, secondary,
+					configureSessionStep("step-overlap", "codex", "set", "", map[string]string{"effort": "low"}))
+			}()
+			go func() {
+				defer wg.Done()
+				chatErr = chatSvc.PersistSessionRuntimeModel(ctx, secondary.ID, "model-mini", owner)
+			}()
+			arrived := map[string]bool{}
+			for range 2 {
+				arrived[<-gate.arrived] = true
+			}
+			if !arrived["workflow"] || !arrived["chat"] {
+				t.Fatalf("arrived writers = %#v, want workflow and chat", arrived)
+			}
+			close(gate.start)
+			wg.Wait()
+			if chatErr != nil {
+				t.Fatalf("PersistSessionRuntimeModel: %v", chatErr)
+			}
+			if warnings := messages.workflowSessionConfigWarnings(); len(warnings) != 0 {
+				t.Fatalf("workflow persistence warnings = %#v", warnings)
+			}
+			stored, err := repo.GetTaskSession(ctx, secondary.ID)
+			if err != nil {
+				t.Fatalf("reload secondary: %v", err)
+			}
+			overrides, ok := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
+			if !ok || overrides.Model != "model-mini" || overrides.ConfigOptions["effort"] != "low" {
+				t.Fatalf("secondary overrides = %+v, %v; want model-mini and effort low", overrides, ok)
+			}
+			preferences, ok := models.LoadUserSessionSettings(stored.Metadata)
+			if !ok || preferences.Model != "model-mini" || len(preferences.ConfigOptions) != 0 {
+				t.Fatalf("secondary preferences = %+v, %v; want model-mini only", preferences, ok)
+			}
+			primaryAfter, err := repo.GetTaskSession(ctx, primary.ID)
+			if err != nil {
+				t.Fatalf("reload primary after overlap: %v", err)
+			}
+			if !reflect.DeepEqual(primaryBefore.Metadata, primaryAfter.Metadata) {
+				t.Fatalf("primary metadata changed during secondary write: %#v -> %#v",
+					primaryBefore.Metadata, primaryAfter.Metadata)
+			}
+		})
+	}
+}
+
+func TestWorkflowSessionConfigPersistenceRejectsStaleRouteOwner(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
-	seedSession(t, repo, "task-partial", "session-partial", "step-source")
-	session, err := repo.GetTaskSession(ctx, "session-partial")
+	seedSession(t, repo, "task-stale-owner", "session-stale-owner", "step-stale-owner")
+	session, err := repo.GetTaskSession(ctx, "session-stale-owner")
 	if err != nil {
-		t.Fatalf("GetTaskSession: %v", err)
+		t.Fatalf("load session: %v", err)
 	}
-	session.State = models.TaskSessionStateWaitingForInput
-	session.AgentProfileSnapshot = map[string]interface{}{"agent_name": "codex"}
+	session.ExecutionProfileID = "route-a"
+	session.RouteGeneration = 1
 	if err := repo.UpdateTaskSession(ctx, session); err != nil {
-		t.Fatalf("UpdateTaskSession: %v", err)
+		t.Fatalf("update route: %v", err)
 	}
-	if _, err := repo.RemoveSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyStartingConfigCapturePending); err != nil {
-		t.Fatalf("remove pending marker: %v", err)
-	}
-	if err := repo.SetSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyOriginalEffectiveConfig, models.SessionOriginalEffectiveConfiguration{
-		Model: "gpt-5.6-luna",
-		ConfigOptions: map[string]string{
-			"reasoning_effort": "high",
-			"verbosity":        "high",
-		},
-	}); err != nil {
-		t.Fatalf("set starting snapshot: %v", err)
-	}
-	if err := repo.SetSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyRuntimeConfigOverrides, models.SessionRuntimeConfig{
-		Model: "gpt-5.6-sol",
-		ConfigOptions: map[string]string{
-			"reasoning_effort": "low",
-			"verbosity":        "low",
-		},
-	}); err != nil {
-		t.Fatalf("set current overrides: %v", err)
-	}
-	agent := &sessionModelStateAgent{
-		mockAgentManager: &mockAgentManager{
-			isAgentRunning: true, setSessionModelSupported: true, setSessionConfigSupported: true,
-		},
-		state: &lifecycle.CachedModelState{
-			ConfigOptions: []streams.ConfigOption{
-				{Type: "select", ID: "reasoning_effort"},
-				{Type: "toggle", ID: "fast_mode"},
-			},
-			ConfigOptionsSettled: true,
-		},
-	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agent)
-	messages := &mockMessageCreator{}
-	svc.messageCreator = messages
 	session, err = repo.GetTaskSession(ctx, session.ID)
+	if err != nil {
+		t.Fatalf("reload route: %v", err)
+	}
+	owner := sessionRuntimeConfigOwner(session)
+	session.ExecutionProfileID = "route-b"
+	session.RouteGeneration = 2
+	if err := repo.UpdateTaskSession(ctx, session); err != nil {
+		t.Fatalf("switch route: %v", err)
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	err = svc.persistWorkflowSessionConfigOverride(ctx, session.ID, owner,
+		sessionConfigurationTarget{model: "model-stale"})
+	if err == nil || !strings.Contains(err.Error(), "route changed") {
+		t.Fatalf("stale workflow write error = %v, want route changed", err)
+	}
+	stored, err := repo.GetTaskSession(ctx, session.ID)
 	if err != nil {
 		t.Fatalf("reload session: %v", err)
 	}
-
-	svc.applyWorkflowSessionConfigOnEnter(ctx, "task-partial", session,
-		configureSessionStep("step-restore", "codex", "restore_original", "", nil))
-
-	if len(agent.setSessionModelCalls) != 1 || agent.setSessionModelCalls[0].ModelID != "gpt-5.6-luna" {
-		t.Fatalf("model calls = %#v, want Luna", agent.setSessionModelCalls)
-	}
-	if len(agent.setSessionConfigCalls) != 1 || agent.setSessionConfigCalls[0].ConfigID != "reasoning_effort" ||
-		agent.setSessionConfigCalls[0].Value != "high" {
-		t.Fatalf("config calls = %#v, want only supported effort", agent.setSessionConfigCalls)
-	}
-	updated, err := repo.GetTaskSession(ctx, session.ID)
-	if err != nil {
-		t.Fatalf("reload restored session: %v", err)
-	}
-	overrides, ok := models.LoadSessionRuntimeConfigOverrides(updated.Metadata)
-	if !ok || overrides.Model != "gpt-5.6-luna" || overrides.ConfigOptions["reasoning_effort"] != "high" ||
-		overrides.ConfigOptions["verbosity"] != "low" {
-		t.Fatalf("restored overrides = %+v, %v; want model/effort restored and verbosity retained", overrides, ok)
-	}
-	warnings := messages.workflowSessionConfigWarnings()
-	if len(warnings) != 1 || !strings.Contains(warnings[0], "verbosity") ||
-		!strings.Contains(warnings[0], "previous values") {
-		t.Fatalf("warnings = %#v, want one partial-result warning naming verbosity", warnings)
+	if _, ok := models.LoadSessionRuntimeConfigOverrides(stored.Metadata); ok {
+		t.Fatalf("stale workflow write stored overrides: %#v", stored.Metadata)
 	}
 }
 
-func TestSessionSettingsPreviewProjectsRestoresActiveSessionAndLegacyFallback(t *testing.T) {
-	previewStep := func(operation string) *wfmodels.WorkflowStep {
-		return configureSessionStep("step-target", "codex", operation, "", nil)
-	}
-	baseMetadata := func() map[string]interface{} {
-		return map[string]interface{}{
-			models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
-				Model:         "gpt-5.6-sol",
-				ConfigOptions: map[string]string{"reasoning_effort": "low"},
-			},
-			models.SessionMetaKeyOriginalEffectiveConfig: models.SessionOriginalEffectiveConfiguration{
-				Model:         "gpt-5.6-luna",
-				ConfigOptions: map[string]string{"reasoning_effort": "high"},
-			},
-			models.SessionMetaKeyUserSessionSettings: models.SessionRuntimeConfig{
-				Model: "gpt-5.6-mini",
+func TestSessionSettingsCaptureLeavesMarkerForStaleEventsAndSupersededSteps(t *testing.T) {
+	t.Run("stale and duplicate events", func(t *testing.T) {
+		ctx := context.Background()
+		repo := setupTestRepo(t)
+		seedSession(t, repo, "task-stale-capture", "session-stale-capture", "step-start")
+		session, err := repo.GetTaskSession(ctx, "session-stale-capture")
+		if err != nil {
+			t.Fatalf("GetTaskSession: %v", err)
+		}
+		session.AgentProfileSnapshot = map[string]interface{}{"agent_name": "codex"}
+		session.ExecutionProfileID = "profile-stale"
+		if err := repo.UpdateTaskSession(ctx, session); err != nil {
+			t.Fatalf("UpdateTaskSession: %v", err)
+		}
+		seedExecutorRunning(t, repo, session.ID, session.TaskID, "execution-current")
+		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+		stale := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task-stale-capture", SessionID: session.ID,
+			ExecutionID: "execution-stale", ExecutionProfileID: "profile-stale",
+			Data: &lifecycle.AgentStreamEventData{
+				CurrentModelID: "gpt-5.6-luna",
+				Data:           map[string]any{"original_config_settled": true},
 			},
 		}
-	}
-	currentSession := func(metadata map[string]interface{}) *models.TaskSession {
-		return &models.TaskSession{
-			ID: "session-current", TaskID: "task-1", AgentProfileID: "profile-analysis",
-			State: models.TaskSessionStateWaitingForInput, IsPrimary: true,
-			AgentProfileSnapshot: map[string]interface{}{"agent_name": "codex"},
-			Metadata:             metadata,
+		snapshot, err := svc.captureStartingSessionConfiguration(ctx, stale)
+		if err != nil || snapshot != nil {
+			t.Fatalf("stale capture = %+v, %v; want no snapshot", snapshot, err)
 		}
-	}
-	buildPreview := func(session *models.TaskSession, operation string) *WorkflowMovePreview {
-		return buildWorkflowMovePreview(workflowMovePreviewInput{
-			TaskID: "task-1", SourceSession: session, Sessions: []*models.TaskSession{session},
-			Destination: previewStep(operation), TargetProfileID: "profile-analysis",
-			StartPolicy:     models.WorkflowProfileSessionStartPolicyReuse,
-			SourceEndPolicy: models.WorkflowProfileSessionEndPolicyPark,
+		current, err := repo.GetTaskSession(ctx, session.ID)
+		if err != nil {
+			t.Fatalf("reload after stale event: %v", err)
+		}
+		if !models.SessionStartingConfigCapturePending(current.Metadata) {
+			t.Fatalf("stale event consumed pending capture marker: %#v", current.Metadata)
+		}
+		if _, ok := models.LoadOriginalSessionEffectiveConfiguration(current.Metadata); ok {
+			t.Fatalf("stale event wrote starting snapshot: %#v", current.Metadata)
+		}
+
+		valid := &lifecycle.AgentStreamEventPayload{
+			TaskID: "task-stale-capture", SessionID: session.ID,
+			ExecutionID: "execution-current", ExecutionProfileID: "profile-stale",
+			Data: &lifecycle.AgentStreamEventData{
+				CurrentModelID: "gpt-5.6-luna",
+				OriginalConfigCandidate: []streams.ConfigOption{
+					{Type: "select", ID: "reasoning_effort", CurrentValue: "high"},
+				},
+				Data: map[string]any{"original_config_settled": true},
+			},
+		}
+		snapshot, err = svc.captureStartingSessionConfiguration(ctx, valid)
+		if err != nil || snapshot == nil || snapshot.Model != "gpt-5.6-luna" ||
+			snapshot.ConfigOptions["reasoning_effort"] != "high" {
+			t.Fatalf("valid capture = %+v, %v; want Luna/high", snapshot, err)
+		}
+		duplicate, err := svc.captureStartingSessionConfiguration(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "task-stale-capture", SessionID: session.ID,
+			ExecutionID: "execution-current", ExecutionProfileID: "profile-stale",
+			Data: &lifecycle.AgentStreamEventData{
+				CurrentModelID: "gpt-5.6-sol",
+				OriginalConfigCandidate: []streams.ConfigOption{
+					{Type: "select", ID: "reasoning_effort", CurrentValue: "low"},
+				},
+				Data: map[string]any{"original_config_settled": true},
+			},
 		})
-	}
-
-	restoreUser := buildPreview(currentSession(baseMetadata()), "restore_user_settings")
-	if restoreUser.Model.After.ID != "gpt-5.6-mini" || restoreUser.Model.After.ConfigOptions["reasoning_effort"] != "high" ||
-		restoreUser.Model.AfterSource != previewSourceStepRule || len(restoreUser.Notices) != 0 {
-		t.Fatalf("restore user preview = %#v, want manual model with starting fallback and no notices", restoreUser)
-	}
-	restoreOriginal := buildPreview(currentSession(baseMetadata()), "restore_original")
-	if restoreOriginal.Model.After.ID != "gpt-5.6-luna" ||
-		restoreOriginal.Model.After.ConfigOptions["reasoning_effort"] != "high" ||
-		restoreOriginal.Model.AfterSource != "original" || len(restoreOriginal.Notices) != 0 {
-		t.Fatalf("restore original preview = %#v, want starting model and original source", restoreOriginal)
-	}
-
-	legacyMetadata := baseMetadata()
-	delete(legacyMetadata, models.SessionMetaKeyOriginalEffectiveConfig)
-	for _, operation := range []string{"restore_original", "restore_user_settings"} {
-		legacy := buildPreview(currentSession(legacyMetadata), operation)
-		foundMissing := false
-		for _, notice := range legacy.Notices {
-			if notice.Code == "missing_original_snapshot" {
-				foundMissing = true
-			}
+		if err != nil || duplicate == nil || duplicate.Model != "gpt-5.6-luna" ||
+			duplicate.ConfigOptions["reasoning_effort"] != "high" {
+			t.Fatalf("duplicate capture = %+v, %v; want immutable Luna/high", duplicate, err)
 		}
-		if !foundMissing || legacy.Model.After.ID != "gpt-5.6-sol" ||
-			legacy.Model.AfterSource != "override" {
-			t.Fatalf("legacy %s preview = %#v, want missing snapshot notice and unchanged override", operation, legacy)
-		}
-	}
+	})
 
-	for _, operation := range []string{"restore_original", "restore_user_settings"} {
-		fresh := buildWorkflowMovePreview(workflowMovePreviewInput{
-			TaskID: "task-1", Destination: previewStep(operation), TargetProfileID: "profile-new",
-			ProfileInfo: &executor.AgentProfileInfo{ProfileID: "profile-new", ProfileName: "New", AgentName: "codex", Model: "gpt-5.6-luna"},
-			StartPolicy: models.WorkflowProfileSessionStartPolicyReuse, SessionlessLaunchAllowed: true,
-		})
-		if fresh.Outcome != WorkflowMovePreviewOutcomeCreateNew || len(fresh.Notices) != 0 ||
-			fresh.Model.After.ID != "gpt-5.6-luna" {
-			t.Fatalf("fresh %s preview = %#v, want unchanged launch values without notice", operation, fresh)
+	t.Run("superseded step", func(t *testing.T) {
+		ctx := context.Background()
+		repo := setupTestRepo(t)
+		seedSession(t, repo, "task-step-capture", "session-step-capture", "step-before")
+		stepSession, err := repo.GetTaskSession(ctx, "session-step-capture")
+		if err != nil {
+			t.Fatalf("load step session: %v", err)
 		}
-	}
-}
-
-func TestSessionSettingsRestoreUserSettingsUsesStartingValuesWithoutManualFields(t *testing.T) {
-	session := &models.TaskSession{
-		Metadata: map[string]interface{}{
-			models.SessionMetaKeyOriginalEffectiveConfig: models.SessionOriginalEffectiveConfiguration{
-				Model:         "gpt-5.6-luna",
-				ConfigOptions: map[string]string{"reasoning_effort": "high"},
+		stepSession.AgentProfileSnapshot = map[string]interface{}{"agent_name": "codex"}
+		if err := repo.UpdateTaskSession(ctx, stepSession); err != nil {
+			t.Fatalf("update step session: %v", err)
+		}
+		task, err := repo.GetTask(ctx, "task-step-capture")
+		if err != nil {
+			t.Fatalf("GetTask: %v", err)
+		}
+		task.WorkflowStepID = "step-after"
+		if err := repo.UpdateTask(ctx, task); err != nil {
+			t.Fatalf("move task step: %v", err)
+		}
+		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+		moved, err := svc.captureStartingSessionConfiguration(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "task-step-capture", SessionID: stepSession.ID,
+			Data: &lifecycle.AgentStreamEventData{
+				CurrentModelID: "gpt-5.6-luna",
+				Data:           map[string]any{"original_config_settled": true},
 			},
-		},
-	}
-	resolved, ok := resolveConfigureSessionTarget(session, wfmodels.ConfigureSessionRule{
-		AgentName: "codex", Operation: wfmodels.ConfigureSessionRestoreUserSettings,
+		})
+		if err != nil || moved != nil {
+			t.Fatalf("step-changed capture = %+v, %v; want no snapshot", moved, err)
+		}
+		retired, err := repo.GetTaskSession(ctx, stepSession.ID)
+		if err != nil {
+			t.Fatalf("reload step session: %v", err)
+		}
+		if models.SessionStartingConfigCapturePending(retired.Metadata) {
+			t.Fatalf("step change kept pending capture marker: %#v", retired.Metadata)
+		}
+		if _, ok := models.LoadOriginalSessionEffectiveConfiguration(retired.Metadata); ok {
+			t.Fatalf("step change wrote starting snapshot: %#v", retired.Metadata)
+		}
 	})
-	if !ok || resolved.appliedManual || resolved.target.model != "gpt-5.6-luna" ||
-		resolved.target.configOptions["reasoning_effort"] != "high" {
-		t.Fatalf("resolved fallback = %+v, %v", resolved, ok)
-	}
-	session.Metadata[models.SessionMetaKeyUserSessionSettings] = models.SessionRuntimeConfig{
-		Model: "gpt-5.6-mini",
-	}
-	resolved, ok = resolveConfigureSessionTarget(session, wfmodels.ConfigureSessionRule{
-		AgentName: "codex", Operation: wfmodels.ConfigureSessionRestoreUserSettings,
-	})
-	if !ok || !resolved.appliedManual || resolved.target.model != "gpt-5.6-mini" ||
-		resolved.target.configOptions["reasoning_effort"] != "high" {
-		t.Fatalf("resolved manual overlay = %+v, %v", resolved, ok)
-	}
 }

@@ -1,5 +1,5 @@
 import { expectPreviewFooter } from "./workflow-move-preview-assertions";
-import type { Page, Request } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
@@ -14,6 +14,17 @@ import {
   movePreviewRequestPredicate,
   waitForPreviewTaskSessionsLoaded,
 } from "./workflow-move-preview-stability-helpers";
+import {
+  EDITED_RESTORE_MODEL,
+  EDITED_RESTORE_OPTIONS,
+  expectRestorePreview,
+  expectRestoredSession,
+  moveToOverrideAgain,
+  readRestoreSessionMetadata,
+  seedRestorePreviewFixture,
+  setEditedRestorePreference,
+  waitForRestoredModel,
+} from "./workflow-restore-preview-helpers";
 
 async function injectCompetingPreview(
   page: Page,
@@ -46,6 +57,23 @@ async function injectCompetingPreview(
     await route.continue();
   });
   return () => injected;
+}
+
+function waitForMoveResponse(page: Page, taskId: string) {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === `/api/v1/tasks/${taskId}/move`,
+  );
+}
+
+async function dismissStepPreview(page: Page, popover: Locator) {
+  await page.mouse.move(600, 500);
+  await page.evaluate(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  });
+  await expect(popover).toBeHidden();
 }
 
 /** Observes a completed successful preview for the requested task and destination step. */
@@ -207,6 +235,111 @@ test.describe("Workflow move preview", () => {
     } finally {
       testPage.off("request", requestListener);
     }
+  });
+
+  test("previews and applies both restore rules across reloads", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await testPage.setViewportSize({ width: 1600, height: 1000 });
+    const fixture = await seedRestorePreviewFixture(apiClient, seedData, "Desktop Restore Preview");
+    await testPage.goto(`/t/${fixture.taskId}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+
+    const restoreOriginal = await openStepPreview(
+      testPage,
+      fixture.taskId,
+      "Restore Original",
+      fixture.restoreOriginalStepId,
+    );
+    const originalLabel = expectRestorePreview(
+      restoreOriginal.preview,
+      fixture,
+      fixture.originalModel,
+      "original",
+    );
+    await expect(restoreOriginal.popover.getByTestId("workflow-move-preview")).toContainText(
+      originalLabel,
+    );
+    await restoreOriginal.popover.getByTestId("workflow-move-preview-details-toggle").click();
+    await expect(
+      restoreOriginal.popover.getByTestId("workflow-move-preview-details"),
+    ).toContainText(originalLabel);
+    await prCapture.screenshot("desktop-restore-original-preview", {
+      caption:
+        "Desktop move preview predicting the conversation's starting model for Restore original.",
+    });
+    await dismissStepPreview(testPage, restoreOriginal.popover);
+
+    const restoreUser = await openStepPreview(
+      testPage,
+      fixture.taskId,
+      "Restore User",
+      fixture.restoreUserStepId,
+    );
+    const userLabel = expectRestorePreview(restoreUser.preview, fixture, "mock-slow", "step_rule");
+    await expect(restoreUser.popover.getByTestId("workflow-move-preview")).toContainText(userLabel);
+    await dismissStepPreview(testPage, restoreUser.popover);
+
+    const originalMovePreview = await openStepPreview(
+      testPage,
+      fixture.taskId,
+      "Restore Original",
+      fixture.restoreOriginalStepId,
+    );
+    const originalMove = waitForMoveResponse(testPage, fixture.taskId);
+    await originalMovePreview.popover.getByTestId("workflow-step-move-here").click();
+    expect((await originalMove).ok()).toBe(true);
+    await waitForRestoredModel(apiClient, fixture, fixture.originalModel);
+    const restoredOriginal = await readRestoreSessionMetadata(apiClient, fixture.primarySessionId);
+    expectRestoredSession(restoredOriginal, fixture, fixture.originalModel);
+    expect(restoredOriginal.user_session_settings?.model).toBe("mock-slow");
+
+    await testPage.reload();
+    await session.waitForLoad();
+    const reloadedOriginal = await readRestoreSessionMetadata(apiClient, fixture.primarySessionId);
+    expectRestoredSession(reloadedOriginal, fixture, fixture.originalModel);
+    await prCapture.screenshot("desktop-restored-original", {
+      caption: "Desktop task after Restore original, reloaded with the starting model retained.",
+    });
+
+    await setEditedRestorePreference(apiClient, fixture);
+    await moveToOverrideAgain(apiClient, fixture);
+    await testPage.reload();
+    await session.waitForLoad();
+
+    const editedRestoreUser = await openStepPreview(
+      testPage,
+      fixture.taskId,
+      "Restore User",
+      fixture.restoreUserStepId,
+    );
+    expectRestorePreview(
+      editedRestoreUser.preview,
+      fixture,
+      EDITED_RESTORE_MODEL,
+      "step_rule",
+      EDITED_RESTORE_OPTIONS,
+    );
+    const userMove = waitForMoveResponse(testPage, fixture.taskId);
+    await editedRestoreUser.popover.getByTestId("workflow-step-move-here").click();
+    expect((await userMove).ok()).toBe(true);
+    await waitForRestoredModel(apiClient, fixture, EDITED_RESTORE_MODEL);
+    const restoredUser = await readRestoreSessionMetadata(apiClient, fixture.primarySessionId);
+    expectRestoredSession(restoredUser, fixture, EDITED_RESTORE_MODEL, EDITED_RESTORE_OPTIONS);
+    expect(restoredUser.user_session_settings?.model).toBe(EDITED_RESTORE_MODEL);
+    await testPage.reload();
+    await session.waitForLoad();
+    const reloadedUser = await readRestoreSessionMetadata(apiClient, fixture.primarySessionId);
+    expectRestoredSession(reloadedUser, fixture, EDITED_RESTORE_MODEL, EDITED_RESTORE_OPTIONS);
+    await prCapture.screenshot("desktop-restored-user", {
+      caption:
+        "Desktop task after Restore user settings, reloaded with the edited manual choice retained.",
+    });
   });
 
   test("matches other-session reuse and fresh-session creation", async ({

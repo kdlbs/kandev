@@ -382,5 +382,7 @@
   "restoreUserSettings": "Ŕēśţōŕē ũśēŕ śēţţĩńĝś",
   "sessionConfigRestoreOriginalHelp": "Ŕēàƥƥĺŷ ţĥē àćţĩvē ćōńvēŕśàţĩōń'ś śţàŕţĩńĝ ḿōďēĺ àńď śēĺēćţàƀĺē ōƥţĩōńś.",
   "sessionConfigRestoreUserSettingsHelp": "Ũśē ŷōũŕ ĺàţēśţ ćĥàţ ćĥōĩćēś. Ōţĥēŕ śēţţĩńĝś ŕēţũŕń ţō ţĥēĩŕ śţàŕţĩńĝ vàĺũēś.",
-  "sessionConfigRestoreUserSettings": "Ŕēśţōŕē ũśēŕ śēţţĩńĝś"
+  "sessionConfigRestoreUserSettings": "Ŕēśţōŕē ũśēŕ śēţţĩńĝś",
+  "sessionConfigAgentFamilyLabel": "Àĝēńţ ƒàḿĩĺŷ",
+  "sessionConfigOperationLabel": "Ōƥēŕàţĩōń"
 }

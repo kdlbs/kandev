@@ -382,5 +382,7 @@
   "restoreUserSettings": "ユーザー設定を復元",
   "sessionConfigRestoreOriginalHelp": "アクティブな会話の開始時のモデルと選択可能なオプションを再適用します。",
   "sessionConfigRestoreUserSettingsHelp": "最新のチャット選択を使用します。その他の設定は開始値に戻ります。",
-  "sessionConfigRestoreUserSettings": "ユーザー設定を復元"
+  "sessionConfigRestoreUserSettings": "ユーザー設定を復元",
+  "sessionConfigAgentFamilyLabel": "エージェントファミリー",
+  "sessionConfigOperationLabel": "操作"
 }

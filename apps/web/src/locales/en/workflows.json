@@ -382,5 +382,7 @@
   "restoreUserSettings": "Restore user settings",
   "sessionConfigRestoreOriginalHelp": "Reapply the active conversation's starting model and selectable options.",
   "sessionConfigRestoreUserSettingsHelp": "Use your latest chat choices. Other settings return to their starting values.",
-  "sessionConfigRestoreUserSettings": "Restore user settings"
+  "sessionConfigRestoreUserSettings": "Restore user settings",
+  "sessionConfigAgentFamilyLabel": "Agent family",
+  "sessionConfigOperationLabel": "Operation"
 }

@@ -393,5 +393,7 @@
   "restoreUserSettings": "Restaurer les paramètres utilisateur",
   "sessionConfigRestoreOriginalHelp": "Réapplique le modèle et les options sélectionnables de départ de la conversation active.",
   "sessionConfigRestoreUserSettingsHelp": "Utilise vos derniers choix de discussion. Les autres paramètres reviennent à leurs valeurs de départ.",
-  "sessionConfigRestoreUserSettings": "Restaurer les paramètres utilisateur"
+  "sessionConfigRestoreUserSettings": "Restaurer les paramètres utilisateur",
+  "sessionConfigAgentFamilyLabel": "Famille d'agents",
+  "sessionConfigOperationLabel": "Opération"
 }

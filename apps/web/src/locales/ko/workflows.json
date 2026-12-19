@@ -382,5 +382,7 @@
   "restoreUserSettings": "사용자 설정 복원",
   "sessionConfigRestoreOriginalHelp": "활성 대화의 시작 모델과 선택 가능한 옵션을 다시 적용합니다.",
   "sessionConfigRestoreUserSettingsHelp": "최신 채팅 선택을 사용합니다. 다른 설정은 시작 값으로 돌아갑니다.",
-  "sessionConfigRestoreUserSettings": "사용자 설정 복원"
+  "sessionConfigRestoreUserSettings": "사용자 설정 복원",
+  "sessionConfigAgentFamilyLabel": "에이전트 패밀리",
+  "sessionConfigOperationLabel": "작업"
 }

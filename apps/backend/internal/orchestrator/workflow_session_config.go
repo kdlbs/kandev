@@ -251,12 +251,17 @@ func filterUnchangedRestoreTarget(
 ) sessionConfigurationTarget {
 	effective, _ := models.LoadEffectiveSessionRuntimeConfig(session)
 	filtered := sessionConfigurationTarget{}
-	if target.model != "" && target.model != strings.TrimSpace(effective.Model) {
+	modelChanging := target.model != "" && target.model != strings.TrimSpace(effective.Model)
+	if modelChanging {
 		filtered.model = target.model
 	}
 	for id, value := range target.configOptions {
-		if current, ok := effective.ConfigOptions[id]; ok && strings.TrimSpace(current) == value {
-			continue
+		// A model change can reset options to provider defaults. Reapply every
+		// required option so the resulting model reaches the target state.
+		if !modelChanging {
+			if current, ok := effective.ConfigOptions[id]; ok && strings.TrimSpace(current) == value {
+				continue
+			}
 		}
 		if filtered.configOptions == nil {
 			filtered.configOptions = make(map[string]string)

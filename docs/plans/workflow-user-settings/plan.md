@@ -24,7 +24,7 @@ Restore only the active conversation’s settings. Keep routing, permission mode
 
 ## Decisions
 
-2026-12-19. The user chose to keep Restore original and add Restore user settings after reviewing the single-operation proposal. Criteria 1.5 and 1.7 and preview 1.3 now require distinct targets. Repeat reuse, editor and preview checks on both layouts. Review clarified 1.4 and 1.6. Repeat ownership with overlapping chat and workflow writes, and fallback with manual edits but no snapshot. This package has no implementation evidence yet.
+2026-12-19. The user chose to keep Restore original and add Restore user settings after reviewing the single-operation proposal. Criteria 1.5 and 1.7 and preview 1.3 now require distinct targets. Repeat reuse, editor and preview checks on both layouts. Review clarified 1.4 and 1.6. Repeat ownership with overlapping chat and workflow writes, and fallback with manual edits but no snapshot.
 
 ## Technical approach
 
@@ -64,20 +64,14 @@ Order 2 covers editor 1.7, target exclusion 2.12 and move preview 1.3 in workflo
 
 ## Verification results
 
-Implemented on 2026-12-19 with focused backend, frontend, and documentation checks:
+Implemented on 2026-12-19 with focused backend, frontend, browser, and documentation checks recorded under `/root/.cache/kdev-control/runs/5945-workflow-user-settings/`:
 
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/workflow/models ./internal/agent/runtime/lifecycle -run 'ConfigureSession|PublishOriginalConfigOptions')`
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/task/models ./internal/task/service ./internal/task/repository/sqlite ./internal/orchestrator -run 'SessionSettings|RuntimeConfig|WorkflowSession|ConfigureSession|OriginalEffective|WorkflowMovePreview|WorkflowAndChatWrites')`
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/task/handlers -run 'SessionConfiguration|RuntimeConfig|Model')`
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/workflow/service ./internal/workflow/controller -run 'ConfigureSession|Import|Export|SessionTarget|Step')`
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run 'Original|SessionModelsEvent|ProviderRestored|WorkflowSessionConfig|ConfigureSession')`
-- Frontend unit tests: `session-config-carry-analysis`, `workflow-session-config-editor`, `workflow-session-config-carry-warning`, `use-workflow-move-preview-revision`, and `workflow-move-preview` (42 tests passed).
-- Playwright chromium: targeted `workflow-settings.spec.ts` and `workflow-move-preview.spec.ts` cases passed (4 tests).
-- Playwright mobile-chrome: targeted `mobile-workflow-settings.spec.ts` and `mobile-workflow-move-preview.spec.ts` cases passed (2 tests).
-- Go lint on the changed packages (`lint-go-changed` package set with the same comparison base, rerun with a 20m timeout after two shared-lock timeouts) reported 0 issues.
-- `pnpm run i18n:check` passed; pseudo locale regenerated from English.
-- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and `git diff --check` passed.
-- TypeScript check (`tsrs --noEmit --fast`) reported only the two pre-existing generated-file imports (`@/generated/changelog.json`, `@/generated/release-notes.json`).
+- TDD red evidence before the model-switch fix: `TestSessionSettingsRestoresReapplyOptionsAcrossModelSwitch` failed all four subtests (`tdd-red-model-reset.log`); the mobile option menu measured 28px rows with unnamed closed triggers (`tdd-red-mobile-options.log` and `tdd-red-mobile-options.png`).
+- Backend green suites: orchestrator `TestSessionSettings...`, overlap, stale route owner, and restore-preview tests; task models, service, and sqlite runtime settings tests; task handler session configuration feedback tests; workflow models, service, and controller tests; lifecycle ConfigureSession and PublishOriginalConfigOptions tests.
+- Frontend checks: 42 Vitest tests passed; `tsrs --noEmit --fast`, Oxlint `--deny-warnings`, and Prettier on changed files passed.
+- Playwright chromium: 3 passed covering the desktop editor, accessible options, save/export/import/reload, disabled explicit target, and both restore previews/moves/reloads.
+- Playwright mobile-chrome: 3 passed covering 44px phone operation targets, labeled triggers, Escape focus and keyboard/touch actions, wrapped help, no horizontal overflow, both editor restore choices, and both phone restore previews/moves/reloads.
+- Documentation, localization, and repository checks: `pnpm run i18n:check`, `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and `git diff --check`.
 
 ## Risks
 

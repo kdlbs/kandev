@@ -4,6 +4,7 @@ import { promptEditorText } from "../../helpers/settings-prompt-editor";
 import { KanbanPage } from "../../pages/kanban-page";
 import { WorkflowSettingsPage, seedWorkflowListView } from "../../pages/workflow-settings-page";
 import { dwell } from "../../helpers/causal-waits";
+import { exerciseRestoreEditorRoundTrip } from "./workflow-restore-editor-helpers";
 
 async function maxRingSpread(locator: Locator): Promise<number> {
   const boxShadow = await locator.evaluate((element) => getComputedStyle(element).boxShadow);
@@ -201,13 +202,32 @@ test.describe("Workflow settings", () => {
       },
     ]);
 
-    await editor.getByTestId("session-config-operation-0").click();
+    const operationTrigger = editor.getByTestId("session-config-operation-0");
+    await expect(editor.getByRole("combobox", { name: "Agent family" })).toBeVisible();
+    await expect(editor.getByRole("combobox", { name: "Operation" })).toBeVisible();
+    await expect(operationTrigger).toHaveAccessibleName("Operation");
+    await operationTrigger.click();
     await expect(
       testPage.getByRole("option", { name: "Restore original", exact: true }),
     ).toBeVisible();
     await expect(
       testPage.getByRole("option", { name: "Restore user settings", exact: true }),
     ).toBeVisible();
+    const desktopOptionHeights = await testPage
+      .getByRole("option")
+      .evaluateAll((options) => options.map((option) => option.getBoundingClientRect().height));
+    expect(desktopOptionHeights).toHaveLength(4);
+    expect(Math.max(...desktopOptionHeights)).toBeLessThan(44);
+    await prCapture.screenshot("desktop-operation-options", {
+      caption:
+        "Workflow step operation menu with distinct Set, Keep, Restore original and Restore user settings choices.",
+    });
+    await testPage.keyboard.press("Escape");
+    await expect(operationTrigger).toBeFocused();
+    await operationTrigger.press("Enter");
+    await testPage.getByRole("option", { name: "Restore original", exact: true }).press("Enter");
+    await expect(operationTrigger).toContainText("Restore original");
+    await operationTrigger.press("Enter");
     await testPage.getByRole("option", { name: "Restore user settings", exact: true }).click();
     await expect(editor.getByTestId("session-config-restore-help-0")).toContainText(
       "Use your latest chat choices. Other settings return to their starting values.",
@@ -715,6 +735,23 @@ test.describe("Workflow settings", () => {
       (candidate) => candidate.id === workflow.id,
     );
     expect(persisted?.prompt).toBe(sharedPrompt);
+  });
+
+  test("round-trips both restore actions and blocks conditional settings on a target", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await exerciseRestoreEditorRoundTrip({
+      page: testPage,
+      apiClient,
+      seedData,
+      touch: false,
+      prefix: "desktop",
+      prCapture,
+    });
   });
 });
 

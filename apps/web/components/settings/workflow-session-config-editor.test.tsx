@@ -414,6 +414,8 @@ describe("SessionConfigRuleCard model options", () => {
       />,
     );
 
+    expect(screen.getByRole("combobox", { name: "Agent family" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Operation" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Settings for codex" }));
     expect(await screen.findByTestId("config-option-trigger-reasoning_effort")).toBeTruthy();
   });

@@ -50,22 +50,31 @@ No profile routing, provider protocol, permission or schema changes.
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/task/models/models.go",
-    "apps/backend/internal/task/service/service_turns.go",
-    "apps/backend/internal/task/service/service_runtime_config_route_test.go",
-    "apps/backend/internal/task/repository/sqlite/session.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_profile.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session.go",
+    "apps/backend/internal/agent/runtime/lifecycle/types.go",
+    "apps/backend/internal/agent/runtime/runtime.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
-    "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
-    "apps/backend/internal/orchestrator/workflow_session_config.go",
-    "apps/backend/internal/orchestrator/event_handlers_workflow_session_config_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_execute.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/workflow_move_preview.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_test.go",
+    "apps/backend/internal/orchestrator/workflow_session_config.go",
+    "apps/backend/internal/orchestrator/workflow_session_config_capture.go",
+    "apps/backend/internal/orchestrator/workflow_session_user_settings_restore_test.go",
+    "apps/backend/internal/orchestrator/workflow_session_user_settings_test.go",
+    "apps/backend/internal/task/handlers/process_handlers_test.go",
+    "apps/backend/internal/task/models/models.go",
+    "apps/backend/internal/task/repository/sqlite/session.go",
+    "apps/backend/internal/task/service/service_runtime_config_route_test.go",
+    "apps/backend/internal/task/service/service_turns.go",
+    "apps/backend/internal/task/service/session_user_settings_test.go",
     "apps/backend/internal/workflow/models/session_config.go",
-    "apps/backend/internal/workflow/models/session_config_test.go",
-    "apps/backend/internal/orchestrator/workflow_move_preview.go",
-    "apps/backend/internal/orchestrator/service.go",
-    "apps/backend/internal/agent/runtime/lifecycle/session.go",
-    "apps/backend/internal/agent/runtime/lifecycle/session_test.go"
+    "apps/backend/internal/workflow/models/session_config_user_settings_test.go",
+    "docs/decisions/2026-08-01-workflow-session-original-configuration.md",
+    "docs/decisions/2026-12-19-workflow-user-settings.md",
+    "docs/specs/tasks/system-design/workflow-step-fixed-profile-routing.md"
   ],
   "scenarios": [
     {
@@ -156,10 +165,69 @@ See the linked design and the existing tests in the scenario inputs.
 
 ## Results
 
-Implemented per-session starting capture, sparse manual preferences, shared runtime/preview restoration resolution, route-guarded workflow override writes, and best-effort live validation with one warning per attempt. `restore_user_settings` validates and round-trips beside `restore_original`. Preview predicts unchanged launch values for new sessions, reports missing starting snapshots for existing sessions, and overlays manual choices with `step_rule` source.
+Implemented per-session starting capture, sparse manual preferences, shared runtime and preview restoration, route-guarded workflow override writes, and model-switch option reapplication. Restore original returns to the immutable starting snapshot; Restore user settings overlays the latest manual model and options on starting fallback values; legacy sessions without a snapshot warn once and skip both restores. Real overlapping chat and workflow writes serialize in both commit orders, stale route owners and stale captures are rejected, and provider option resets during a model switch now reapply target options for both restore operations. TDD red evidence for the model-switch bug is in `/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log`; the focused orchestrator, task service, repository, model, lifecycle, and handler suites pass as recorded below.
 
-Verification passed:
-
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/workflow/models ./internal/agent/runtime/lifecycle -run 'ConfigureSession|PublishOriginalConfigOptions')`
-- `(cd apps/backend && go test -trimpath -count=1 ./internal/task/models ./internal/task/service ./internal/task/repository/sqlite ./internal/orchestrator -run 'SessionSettings|RuntimeConfig|WorkflowSession|ConfigureSession|OriginalEffective|WorkflowMovePreview')`
-- Added focused coverage for seed capture, start-step Set exclusion, restore choices, preview fallbacks, live unsupported-option warnings, commit-order workflow/chat writes, explicit-target validation, legacy warnings, sparse preferences, model-alias normalization, and pending-marker retirement.
+```json
+[
+  {
+    "id": "ownership",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "07d1205a56accc96ad0155c328bd39d1726b264fbfd93b1b19061856977efe9a",
+    "observed": "Barrier-interleaved guarded workflow and chat writes pass in both commit orders: persisted overrides keep the chat model and workflow effort, manual preferences record only the chat model, starting values remain unchanged, stale route writes fail, and stale captures leave the pending marker.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-task-session-settings.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-task-handlers.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-workflow-models-lifecycle.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log": "87d4f0a8fed2f0cbc008da518faad85b5ba1fa2714d7f6666d7271c393387517",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-task-session-settings.log": "f696e51adb4c8171dabeaa85ea9e8f44418ef30b6489cdde828850f2a62e3b7a",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-task-handlers.log": "49d9491b65b70ff68d89631097137a469b4509c62da1a79f653d392c20863498",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-workflow-models-lifecycle.log": "2b93fa4e9e7ee3f389cf4c1c88031a073be678fa7d81406e70fd4709499f4123"
+    }
+  },
+  {
+    "id": "reuse",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "07d1205a56accc96ad0155c328bd39d1726b264fbfd93b1b19061856977efe9a",
+    "observed": "A/B reuse leaves the original session metadata unchanged; stopped, restarted, and live paths apply and preview Luna/high for Restore original and Mini or latest manual choices for Restore user settings. Model switch resets now reapply target options for both restore operations, matching preview, live prompt-path state, persisted overrides, and sparse preferences.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-workflow-models-lifecycle.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log": "87d4f0a8fed2f0cbc008da518faad85b5ba1fa2714d7f6666d7271c393387517",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log": "137dc5b66402a6ac96c4c17f4ede3020a994de33cc87f80956ccf05772112c4a",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-workflow-models-lifecycle.log": "2b93fa4e9e7ee3f389cf4c1c88031a073be678fa7d81406e70fd4709499f4123",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log": "f2dc4397cde1d7156a0d4b610ceda0971bd8b8dbb97c9a6e65116c129e92b532"
+    }
+  },
+  {
+    "id": "fallback",
+    "attempt": 1,
+    "revision": "514408e3655f29abe793e8413a59651ab6b8c58c + working tree",
+    "digest": "07d1205a56accc96ad0155c328bd39d1726b264fbfd93b1b19061856977efe9a",
+    "observed": "Fresh and equal restore cases stay silent and unchanged; legacy sessions without a snapshot emit one missing_original_snapshot warning per attempt and skip writes; unsupported live options warn once while the valid model and supported options apply; capture markers survive stale events and retire for duplicate or superseded steps.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-task-session-settings.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-workflow-service-controller.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-session-settings.log": "87d4f0a8fed2f0cbc008da518faad85b5ba1fa2714d7f6666d7271c393387517",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-orchestrator-restore-preview.log": "137dc5b66402a6ac96c4c17f4ede3020a994de33cc87f80956ccf05772112c4a",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-task-session-settings.log": "f696e51adb4c8171dabeaa85ea9e8f44418ef30b6489cdde828850f2a62e3b7a",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/go-workflow-service-controller.log": "5021a14bdd5be888cfc5376bd09a89f85bdc8adaa7bef1f928a2b733f962d9ec"
+    }
+  }
+]
+```
