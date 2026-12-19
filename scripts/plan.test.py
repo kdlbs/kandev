@@ -13,6 +13,145 @@ PACKAGE = Path("docs/plans/example")
 
 
 class HandoffTest(HandoffFixture):
+    def test_scoped_formatter_rejects_mixed_edits_and_path_escape(self):
+        path = self.root / "apps/web/view.ts"
+        path.parent.mkdir(parents=True)
+        path.write_text("staged")
+        self.git("add", "apps/web/view.ts")
+        path.write_text("working")
+        index = self.git("ls-files", "-s")
+        script = ROOT / "scripts/verification_format.py"
+        link = self.root / "apps/web/alias.ts"
+        link.symlink_to(path)
+        for name, error in [("apps/web/view.ts", "partial staging"), ("apps/web", "regular"),
+                            ("apps/web/alias.ts", "regular")]:
+            result = subprocess.run([sys.executable, script, "--write", name], env=self.env,
+                                    cwd=self.root, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+        self.assertEqual(self.git("ls-files", "-s"), index)
+        self.assertEqual(path.read_text(), "working")
+
+    def test_context_distinguishes_fresh_evidence_from_missing_and_invalid_attempts(self):
+        order = dict(id="flow", status="in_progress", resume=True,
+                     scenarios=[dict(id=name) for name in ("submit", "recover", "cancel")])
+        digest = self.multi_order_digests([order])["flow"]
+        submit = self.local_attempt("submit", digest, "submit.txt")
+        recover = self.local_attempt("recover", digest, "recover.txt")
+        order["results"] = [submit, recover]
+        self.write_multi_order_package([order])
+
+        def states():
+            result = self.cli("plan.py", "context", self.folder)
+            self.assertTrue(result["advisory"])
+            self.assertNotIn("submit.txt", json.dumps(result))
+            return [item["evidence"] for item in result["focus"]["scenarios"]]
+
+        self.assertEqual(states(), ["current", "current", "missing"])
+        (self.folder / "evidence/recover.txt").write_text("tampered")
+        self.assertEqual(states(), ["current", "refresh", "missing"])
+        (self.root / "flow.py").write_text("changed")
+        self.assertEqual(states(), ["refresh", "refresh", "missing"])
+        self.handoff(ok=False)
+
+    def test_compact_handoff_preserves_identity_and_errors(self):
+        self.package(done=True)
+        full = self.handoff()
+        args = ["plan.py", "handoff", self.folder, "--phase", "implement", "--base", self.base, "--summary"]
+        result = self.cli(*args)
+        for key in ("action", "base", "identity", "reviewed_identity", "carried_obligations"):
+            self.assertEqual(result[key], full[key])
+        self.assertNotIn("scenarios", result)
+        self.assertNotIn("implementation_hashes", result)
+        self.source.write_text("stale")
+        self.assertIn("stale", str(self.cli(*args, ok=False)["errors"]))
+
+    def format_handoff(self, ok=True):
+        return self.cli("plan.py", "handoff", self.folder, "--phase", "implement",
+                        "--base", self.base, "--check-format", ok=ok)
+
+    def test_explicit_ci_coverage_and_go_report(self):
+        import io
+        import zipfile
+        import ci_evidence as ci
+
+        spec = dict(workflow="backend-tests.yml", job="Backend", step="Tests",
+                    approval=dict(approved_by="reviewer", rationale="expensive", scope="delivery"),
+                    go=dict(artifact="results", report="go.json", package="example/app", tests=["TestA", "TestA/pg"]))
+        ci.validate(spec)
+        for override in (dict(workflow="../unknown"), dict(step=""), dict(approval={}), dict(go={"tests": []})):
+            with self.assertRaises(ValueError):
+                ci.validate(dict(spec, **override))
+
+        def report(*events):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as archive:
+                archive.writestr("go.json", "".join(json.dumps(dict(Package=p, Test=t, Action=a)) + "\n"
+                                                    for p, t, a in events))
+            ci.go_tests(data.getvalue(), spec["go"])
+
+        parent = ("example/app", "TestA", "pass")
+        child = ("example/app", "TestA/pg", "pass")
+        report(parent, child)
+        for other in ((), (("other", "TestA/pg", "pass"),),
+                      (child, ("example/app", "TestA/pg", "skip")),
+                      (("example/app", "TestA/pg", "fail"),)):
+            with self.assertRaises(ValueError):
+                report(parent, *other)
+        with self.assertRaises(ValueError):
+            ci.go_tests(b"not an archive", spec["go"])
+
+    def test_formatting_before_approval(self):
+        # A new E2E file must be checked even before it enters the index.
+        path = "apps/web/e2e/tests/git/embedded repository.spec.ts"
+        source = self.root / path
+        source.parent.mkdir(parents=True)
+        source.write_text("const x=1")
+        self.config["inputs"].append(path)
+        self.package(done=True)
+        tools = self.root / ".git" / "bin"
+        tools.mkdir()
+        runner = tools / "pnpm"
+        runner.write_text("""#!/bin/sh
+test "$1 $2 $3 $4" = "exec prettier --list-different --ignore-unknown" || exit 2
+test "$5" = "web/e2e/tests/git/embedded repository.spec.ts" || exit 2
+grep -qx 'const x = 1;' "$5" && exit 0
+echo "$5"
+exit 1
+""")
+        runner.chmod(0o755)
+        self.env["PATH"] = str(tools) + ":" + self.env["PATH"]
+        rejected = self.format_handoff(ok=False)
+        self.assertIn("prettier-format", str(rejected["errors"]))
+        self.assertIn("embedded repository.spec.ts", str(rejected["errors"]))
+        self.assertEqual(source.read_text(), "const x=1")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        source.write_text("const x = 1;\n")
+        self.format_handoff(ok=False)  # Existing receipts must still be refreshed.
+        self.package(done=True)
+        self.git("add", path)
+        self.assertEqual(self.format_handoff()["action"], "complete")
+        runner.write_text("#!/bin/sh\necho 'formatter configuration failed' >&2\nexit 2\n")
+        self.assertIn("configuration failed", str(self.format_handoff(ok=False)["errors"]))
+
+    def test_gofmt_before_approval(self):
+        path = "apps/backend/sample.go"
+        source = self.root / path
+        source.parent.mkdir(parents=True)
+        source.write_text("package sample\nvar x=1\n")
+        self.config["inputs"].append(path)
+        self.package(done=True)
+        self.git("add", path)
+        self.git("commit", "-qm", "unformatted")
+        tools = self.root / ".git" / "bin"
+        tools.mkdir()
+        runner = tools / "gofmt"
+        runner.write_text('#!/bin/sh\ntest "$1" = "-l" || exit 2\necho "$2"\n')
+        runner.chmod(0o755)
+        self.env["PATH"] = str(tools) + ":" + self.env["PATH"]
+        self.assertIn(path, str(self.format_handoff(ok=False)["errors"]))
+        self.assertEqual(source.read_text(), "package sample\nvar x=1\n")
+
     def test_historical_validation_does_not_authorize_execution(self):
         # The pre-workflow-document version 1 digest for this fixture.
         old = "14fb205b2af232855e504d1da57fa60bcbe22f371c5254dd9a0bf96cd52b9b73"

@@ -16,9 +16,9 @@ The [chat motion design](chat-motion.md) continues to own animation eligibility 
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
-| REQ-UI-MARKDOWN-MATH-001 | Shared pipeline, Renderer integration, Presentation and mobile |
+| Requirement              | Design sections                                                 |
+| ------------------------ | --------------------------------------------------------------- |
+| REQ-UI-MARKDOWN-MATH-001 | Shared pipeline, Renderer integration, Presentation and mobile  |
 | REQ-UI-MARKDOWN-MATH-002 | Syntax compatibility, Safety and failure behavior, Verification |
 
 ## Shared pipeline
@@ -30,25 +30,27 @@ before the application stylesheet. This lets Vite bundle the referenced font
 assets. Fonts remain bundled assets, without a CDN dependency.
 
 `components/shared/markdown-components.tsx` exports both plugin lists.
-The remark list retains GFM, breaks, and emoji, then adds math and any required syntax compatibility transform.
+The remark list retains GFM, breaks, and emoji, then adds math through `remarkMathCompat`.
 The rehype list contains KaTeX with trust disabled and the standard HTML/MathML output.
 Use `PluggableList` where available instead of adding another untyped array.
 
 ## Syntax compatibility
 
-The requested examples define the contract. Default plugin behavior alone is insufficient evidence for currency or single-line display support.
-First, reproduce those cases with the installed library versions.
-A small proposed `lib/markdown/remark-math-compat.ts` transform addresses confirmed parser gaps after `remarkMath`.
-It operates on parsed math nodes and their original source positions, without a whole-document regular-expression rewrite.
+`remarkMathCompat` in `lib/markdown/remark-math-compat.ts` installs `remark-math` and wraps the registered micromark math text tokenizer.
+The shared renderer and the task-mention parser install the same plugin so they agree on math source ranges.
+The wrapper checks the original token and the next character before the tokenizer accepts an inline math match.
+For a one-dollar delimiter pair, reject the candidate when either inner edge is whitespace or each dollar sign is immediately followed by an ASCII digit.
+Use the tokenizer's failure continuation so Markdown can resolve emphasis and links and recognize a later formula from the original source.
+Keep the closing offsets of rejected candidates for the current parse. If micromark retries at one of those offsets, apply a secondary boundary check before accepting the next candidate so the rejected close cannot consume a later formula opener, code span, or link delimiter. Recognize opening punctuation, quote marks, code ticks, and CommonMark left-flanking emphasis runs at that boundary. Preserve valid numeric math such as `$2x$` when the retry reaches it through ordinary prose.
+Within an active math candidate, treat TeX character escapes as math data rather than Markdown constructs. When a registered Markdown construct check fails, pass the current code point to the math tokenizer before guarding its returned state; do not retry a failed construct at the same offset. This preserves escaped and bracketed TeX after currency and prevents a failed retry from stalling a single-line message.
+When a retried candidate starts with a numeric prefix and a bracket group, defer configured Markdown construct checks inside the group and evaluate the same syntax for integer and decimal prefixes. Permit internal spacing, so both `$2 [x+1]$` and `$2.5 [x+1]$` remain math. Do not classify bracket contents as TeX from punctuation such as `+` or `-`; link labels may contain the same characters. Preserve a dollar inside a spaced numeric bracket label as Markdown, while allowing a closing dollar after a half-open interval such as `$2 [0,1)$`. After a closed numeric bracket, confirm a following Markdown link with the configured link-start and link-end constructs before returning dollars in its destination or title to Markdown. Distinguish the link's own close from an independent prose-group close that follows it: a dollar remains in a complete link destination when the link closes before the prose group, even when prose follows the link before the group close. Count escaped literal prose parentheses from their `characterEscape` tokens and decoded character references such as `&#40;`, while code spans and link destinations remain outside prose depth. Let link constructs handle angle destinations, quoted titles, escapes, and their punctuation; do not infer a complete link from balanced parentheses alone. If the link construct is incomplete, preserve the math candidate through its closing delimiter, including valid TeX factors with unmatched grouping punctuation such as `$2 [f](0,1]$`. This also preserves escaped destinations and `]$HOME` inside code labels; the decimal point alone does not choose the grammar. Track an immediately following parenthesis group after a closed numeric bracket so TeX such as `$2[x+1](y)$` remains intact. Sized TeX such as `$2\\left[x+1\\right]$` remains math. Continue checking configured constructs outside numeric TeX groups to preserve code, link, and autolink behavior. Track opening and closing dollar delimiter run lengths so a mismatched run remains inside the math candidate and later boundary checks still run. Recognize a colon after a letter or digit, including across closing emphasis markers, parenthesized unit groups, percent/degree suffix symbols, and Markdown backslash escapes on those suffixes, as a prose-label boundary when formula content immediately follows the closing dollar. When a numeric-bracket link probe finds an apparent link destination before its closing dollar, return to Markdown before a dollar inside that link so complete links keep their destinations and titles, unless the destination is a TeX interval factor. Keep a resource with a title as Markdown, treat a Markdown-escaped parenthesis or other punctuation escape as destination data rather than a TeX control sequence, and do not use bracket label spelling to choose ownership. A destination ending in an unmatched `]` is a TeX interval factor when it has a top-level `,` or `;` separating two non-empty TeX endpoint expressions, unless it has clear path syntax. Keep leading path, query, or fragment syntax; dotted word segments such as filename extensions; slash segments with a prose-length word (four or more ASCII letters or two or more non-ASCII letters); word-to-numeric slash segments such as `qa/2025` or localized `資料/2025`; and year-like left endpoints paired with a slash or word segment as Markdown links. Do not count the argument of a TeX command such as `\mathrm{USD}` as a path word, and do not treat a numeric denominator or short symbolic fraction (`x/2`, `x/y`, `ab/cd`) by itself as a path. For remaining short slash-word endpoints such as `0,abc/d`, ownership follows the nested rejected-candidate boundary: an explicit formula opener after currency connector text keeps math, while a link adjacent to the first rejected price yields to the complete Markdown link. An endpoint containing a TeX control sequence (a backslash followed by an ASCII letter) is accepted; otherwise allow symbolic letters and products, numbers, decimal points, fractions with a non-edge slash, operators, parentheses, balanced braces with internal commas, whitespace, and Unicode symbols, and reject unescaped backslashes, unbalanced braces, top-level endpoint commas, and other punctuation. Keep a closing dollar at the end of a TeX factor destination inside the math candidate; an earlier dollar still returns to Markdown, and a rejected currency boundary cannot consume a later formula or link. Keep ordinary link destinations and document titles intact.Keep ordinary link destinations and document titles intact.Keep ordinary link destinations and document titles intact.Keep ordinary link destinations and document titles intact.Keep ordinary link destinations and document titles intact.Keep ordinary link destinations and document titles intact. and document titles intact. Run configured `labelEnd` boundary checks for complete labels, but snapshot and restore label token balance and inactivity fields after speculative constructs so math lookahead preserves the enclosing link without mutating its live label state.
+When deciding whether a rejected numeric delimiter closes a price range, match a numeric amount followed only by formatting markers and a comma or supported connector (`and`, `or`, `to`, `through`, `about`, or `or about`). Do not classify a later formula opener from ordinary prose that merely ends with one of those words. Recognize comma-only formatted price lists as ranges, too.
+For example, `**$123.45**, or about **$67/day**` produces two `strong` nodes with literal dollar signs.
+Valid `$E = mc^2$`, `$2x$`, and `$100$` continue through the upstream tokenizer. Ordinary Markdown constructs handle escaped dollars and code.
+A formula that starts with a digit and is followed immediately by a digit after the closing dollar can use spacing after the delimiter.
+Backslash escapes remain available for other ambiguous literal dollars.
 
-For single-dollar inline nodes, inspect the original delimiter-adjacent characters.
-If either inner character is whitespace, restore the exact source slice as a text node.
-This preserves `$100 and $200`, whose apparent closing dollar has preceding whitespace.
-Keep ordinary `$E = mc^2$`, `$2x$`, and `$100$` valid.
-Escaped delimiters and code nodes remain outside this transform.
-Ambiguous unescaped dollar pairs beyond this rule retain standard math parsing. Literal dollars can use backslash escapes.
-
-A paragraph containing only a double-dollar expression becomes a display math node if the parser produced inline math.
+After parsing, a paragraph containing only a double-dollar expression becomes a display math node if the parser produced inline math.
 Use the source slice to distinguish double-dollar delimiters from single-dollar syntax.
 Preserve source positions and create the standard math HAST markers through the library's node shape.
 Multiline display math remains native parser behavior.
@@ -58,12 +60,12 @@ An expression embedded within a larger sentence retains native inline behavior.
 
 All paths in this section are relative to `apps/web/`.
 
-| Consumer | Rehype order |
-| --- | --- |
-| `components/shared/memoized-markdown.tsx` | Shared KaTeX plugins, then motion plugins |
-| `components/task/markdown-preview-content.tsx` | Raw HTML, sanitizer with math markers, shared KaTeX plugins |
-| `components/task/simple/markdown-comment.tsx` | Existing comment sanitizer with math markers, shared KaTeX plugins |
-| `components/task/chat/messages/kandev/document-renderers.tsx` | Shared KaTeX plugins |
+| Consumer                                                      | Rehype order                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `components/shared/memoized-markdown.tsx`                     | Shared KaTeX plugins, then motion plugins                          |
+| `components/task/markdown-preview-content.tsx`                | Raw HTML, sanitizer with math markers, shared KaTeX plugins        |
+| `components/task/simple/markdown-comment.tsx`                 | Existing comment sanitizer with math markers, shared KaTeX plugins |
+| `components/task/chat/messages/kandev/document-renderers.tsx` | Shared KaTeX plugins                                               |
 
 `MemoizedMarkdown` memoizes the combined plugin array and retains the normalized source for motion offsets.
 KaTeX-generated nodes have no source mapping suitable for text animation.
@@ -121,6 +123,7 @@ They cover both sanitized pipelines, motion composition, currency, code, links, 
 Preview tests retain source-line comment coverage and existing raw-HTML safety assertions.
 Browser tests prove bundled fonts, theme rendering, and phone overflow containment.
 The [work order](../../../plans/markdown-math/task-01-render-math.md) owns exact commands and evidence.
+The [currency work order](../../../plans/markdown-currency-literals/task-01-preserve-markdown-currency.md) covers formatted amounts beside formulas and parser agreement for task mentions.
 
 ## Documentation
 

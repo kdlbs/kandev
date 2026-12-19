@@ -1,0 +1,2344 @@
+---
+id: "01-preserve-markdown-currency"
+specification_version: 1
+title: "Preserve formatted Markdown currency"
+status: "done"
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-UI-MARKDOWN-MATH-001
+  - REQ-UI-MARKDOWN-MATH-002
+acceptance_criteria:
+  - AC-UI-MARKDOWN-MATH-001.1
+  - AC-UI-MARKDOWN-MATH-001.2
+  - AC-UI-MARKDOWN-MATH-001.3
+  - AC-UI-MARKDOWN-MATH-001.6
+  - AC-UI-MARKDOWN-MATH-002.1
+  - AC-UI-MARKDOWN-MATH-002.2
+  - AC-UI-MARKDOWN-MATH-002.3
+  - AC-UI-MARKDOWN-MATH-002.4
+  - AC-UI-MARKDOWN-MATH-002.5
+  - AC-UI-MARKDOWN-MATH-002.6
+system_design:
+  - ../../specs/ui/system-design/markdown-math.md
+---
+
+# Task 01: Preserve Formatted Markdown Currency
+
+## Summary
+
+Keep literal dollar amounts readable in shared Markdown by validating
+single-dollar pairs before the parser accepts them. Preserve the upstream
+math syntax and make task-mention protection use the configured renderer
+semantics.
+
+## In scope
+
+- Install and guard `remark-math` through `remarkMathCompat`. Use the same
+  configured plugin in both callers. Move the inline whitespace check into
+  the guard and retain the standalone double-dollar display transform.
+- Add the failing rendered regression first. Extend existing tokenizer,
+  task-mention, shared renderer, and browser coverage where needed.
+- Update the existing [Markdown math reference](../../public/sessions-and-review.md#render-math-in-markdown)
+  with the formatted currency example and keep the escape syntax guidance.
+
+## Out of scope
+
+- Message storage and API changes, agent instructions, and sanitizer policy changes.
+- New parsing dependencies or layout and interaction changes.
+
+## Acceptance
+
+- The reported paragraph renders two exact `<strong>` prices and ordinary
+  intervening prose on desktop and phone. A valid inline formula appended to
+  that paragraph renders as the only formula in it.
+- Existing whitespace, escapes, code, display math, sanitizer, source mapping,
+  and motion checks pass. The task-mention parser protects genuine math and
+  allows mention substitution between formatted prices.
+
+## ASCII UI preview
+
+### UI-01: Currency prose in completed assistant chat
+
+```text
+That leaves [$123.45: bold], or about [$67/day: bold].
+```
+
+See the [before/after preview](plan.md#ui-01-currency-prose-in-completed-assistant-chat).
+Same paragraph structure on both viewports. Phone wrapping uses the existing
+chat content width. Brackets annotate the sketch for `AC-UI-MARKDOWN-MATH-002.6`.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    ".changelog/pr-6000.json",
+    "apps/pnpm-lock.yaml",
+    "apps/web/components/shared/markdown-components.test.tsx",
+    "apps/web/components/shared/markdown-components.tsx",
+    "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx",
+    "apps/web/components/shared/markdown-math-renderers.test.tsx",
+    "apps/web/components/shared/memoized-markdown.tsx",
+    "apps/web/components/task/markdown-preview-content.math.test.tsx",
+    "apps/web/components/task/markdown-preview-content.tsx",
+    "apps/web/e2e/tests/chat/markdown-math.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
+    "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
+    "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
+    "apps/web/lib/markdown/remark-math-compat.test.ts",
+    "apps/web/lib/markdown/remark-math-compat.ts",
+    "apps/web/lib/tasks/task-mention-markdown.test.ts",
+    "apps/web/lib/tasks/task-mention-markdown.ts",
+    "apps/web/package.json",
+    "docs/public/sessions-and-review.md"
+  ],
+  "scenarios": [
+    {
+      "id": "formatted-currency",
+      "owner": "01-preserve-markdown-currency",
+      "ac": [
+        "AC-UI-MARKDOWN-MATH-001.1",
+        "AC-UI-MARKDOWN-MATH-001.3",
+        "AC-UI-MARKDOWN-MATH-001.6",
+        "AC-UI-MARKDOWN-MATH-002.4",
+        "AC-UI-MARKDOWN-MATH-002.6"
+      ],
+      "setup": "Use the reported bold prices followed by an inline equation in one assistant paragraph. Include invalid TeX followed by prose and later valid math in both chat fixtures; use the same currency paragraph in the existing sanitized file preview fixture. The same reply contains an immediate link with a dollar destination, a code span in an immediate link label, and a sized bracket formula after a currency connector. Add immediate links with escaped destination parentheses and a `]` inside a code span in the label; also render half-open intervals `$2[0,1)$` and `$2\\left[0,1\\right)$` after the price connector. Also render `Cost: ($100 and $200, and $2 [f](0,1]$).` and `Cost: $100 and $200[read `export V=]$HOME`](/pricing).` as independent assistant paragraphs.",
+      "action": "Render the raw currency paragraph, then continue through invalid TeX and later valid math. Open the saved reply on desktop and phone and the preview on desktop.",
+      "expected": "Both exact currency amounts are bold, intervening prose is ordinary text, and the intended equation alone is math in that paragraph. Invalid TeX does not hide surrounding prose or later formulas. The preview retains existing safety behavior. The links remain usable, the embedded code remains code, and the sized formula renders in full beside literal prices. Both half-open interval expressions remain a single formula. The escaped destination resolves with its literal close parenthesis, and the code label retains `export V=]$HOME` as code without producing math. The outside closing parenthesis remains prose after the formula, and the directly attached link keeps its `/pricing` destination and inline-code label without creating math.",
+      "check": "Run the named Vitest renderer regression, the existing motion and sanitizer cases, and the extended Chromium and mobile-chrome specs. Inspect the completed reply and preview captures. Inspect the exact link destinations, code node, and sized formula in desktop chat and Pixel 5 chat captures. Run the exact escaped-link and code-label cases and the two half-open interval cases in parser, ReactMarkdown, desktop, and Pixel 5 coverage. Assert the outer-parenthesized formula and directly attached code link in the desktop Chromium and Pixel 5 chat cases.",
+      "surfaces": ["desktop/chat", "phone/chat", "desktop/file-preview"]
+    },
+    {
+      "id": "math-syntax-compatibility",
+      "owner": "01-preserve-markdown-currency",
+      "ac": [
+        "AC-UI-MARKDOWN-MATH-001.1",
+        "AC-UI-MARKDOWN-MATH-001.2",
+        "AC-UI-MARKDOWN-MATH-002.1",
+        "AC-UI-MARKDOWN-MATH-002.2",
+        "AC-UI-MARKDOWN-MATH-002.3"
+      ],
+      "setup": "Use numeric and ordinary TeX, a compact currency range, escaped dollar text, code spans and fences, whitespace-adjacent pairs, and the existing display formulas. Parse each reviewer boundary as its own paragraph: plain currency before ($x^2$), formatted currency before ($x^2$), inline code `$HOME` after currency, and link `[$item](/manual)` after currency. Also cover whitespace-prefixed and signed prices, a padded dollar pair, `$2x$` immediately after a formatted price, three formatted prices before parenthesized math, plain or whitespace-prefixed currency before `*$x^2$*`, `_$x^2$_`, and `“$x^2$”`, plus GFM `~~$x^2$~~` and `~$x^2$~`. Include a bare GFM URL containing `$item` before a later formula. Include `$2[x+1]$`, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` after prices, including after `and` and `or` price connectors and after the formatted `and` example; retain the ordinary-prose `about` and `tends to` controls. Include the single-line `e2e:message` task description with escaped backslashes and literal `\\n` line breaks. Include `$2x$` followed by LF, CRLF, and tab boundaries in one paragraph; keep `$100$`, `$x$2`, the original currency source range, and both shared-plugin consumers covered. Include the exact single-line parser source `Cost: $100 and $200\\\\nCost: $100 and $200. Read `export V=$HOME` before proceeding.`; its separator is two literal characters. Run that parse-and-transform input in a child process with a timeout. Also protect a simple-title task mention inside `$2[x + @Review estimate]$` after currency and after the `and` connector. Also parse these separate paragraphs: `Cost: $100 and $200 [pricing guide](/docs/$item).`, `Cost: $100 and $200 [read `export V=$HOME`](/pricing).`, and `Cost: $100 and $200, and $2\\left[x+1\\right]$ is the multiplier.` Assert literal prices, complete link labels and destinations, inline code, and the complete sized TeX source. Include the same sized formula with `@Review estimate` inside for the task-mention consumer. Also parse `Cost: $100 and $200, and $2[0,1)$ is a scaled interval.` and the sized `\\left[0,1\\right)` variant. Parse immediate links with an escaped `\\)` destination and with `]$HOME` inside an inline-code label. Add spaced integer and decimal numeric brackets after currency, plus decimal-price links with an escaped destination parenthesis and `]$HOME` inside an inline-code label. Also parse separate paragraphs `$2 [f](x)$` and `$2 [0,1](x)$` after currency, a hyphenated link label with an escaped destination parenthesis and `$item`, and a reference link whose label contains `$`. Add decimal-price links with an angle destination containing `)` and `$item`, and a quoted title containing `)` and `$item`; verify their complete destinations and labels. Also parse `$2 [f](0,1]$` as a complete formula despite its unmatched parenthesis, and protect `@Review estimate` inside `$2 [f](0, @Review estimate]$` in the shared task-mention consumer. Include exact separate paragraphs `Cost: ($100 and $200, and $2 [f](0,1]$).` and `Cost: $100 and $200[read `export V=]$HOME`](/pricing).`; compare the boundary with the prose parenthesis retained and the code label attached directly to the second price. Include the same outer-parenthesized TeX with `@Review estimate` inside its source range. Also render these independent paragraphs: `Compare the plans ($100 and $200[pricing](/reports/[latest]$)).`, `Compare the plans ($100 and $200 [pricing](/reports/[latest]$)).`, and `Cost: \\($100 and $200, and $2 [f](0,1]$ ).`. Also parse `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) for details).` and `Compare the plans ($100 and $200 [pricing](/reports/[latest]$) ).` so the complete link remains intact before the separate prose close. Count a `&#40;` opener around the same unmatched-factor formula. Keep code-span and link-destination parentheses out of the prose-group context. Also parse separate paragraphs with a bracketed-dollar link followed by an escaped prose close, literal `R&D` before the prose close, `R&D ` as a passing control, and `&#41;` as a decoded closer. Also parse `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0,1)$ for details.` and a balanced `$f(1)$` control after the same currency formula.  Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the real `$[0,1)$` lookahead control. Also parse both prose groups with a bracketed-dollar destination and later currency: `Compare the plans ($100 and $200 [pricing](/reports/[latest]$), or $300). Add $400 if needed.` and the same paragraph with `$ 300`. The complete link must survive when the later native math pair is rejected by the shared boundary rule. Retain the genuine `$[0,1)$` lookahead control. Also parse real link labels containing two prices before dollar-bearing destinations or titles, emphasized and underscore-emphasized prose labels followed immediately by a formula, and a path-like link destination ending in `]`; retain the simple-destination, balanced-bracket, ordinary-label, and formula controls. Also parse fractional TeX interval factors after currency, relative and fragment link destinations ending in an unmatched bracket, and formatted and plain labels with parenthesized units before a colon-adjacent formula. Also parse symbolic TeX endpoints (`\\pi`, `\\infty`, `\\frac{1}{2}`, `1/n`), numeric and one-letter relative link destinations ending in `]`, and an ungrouped percent unit label before a formula. Also parse decimal, negative, fractional, command, and semicolon-separated TeX interval endpoints, comma-bearing relative paths, and Markdown-escaped percent-label units. Also parse indexed roots, Unicode pi and text-command TeX endpoints, short relative path segments, and one-character escaped percent labels. Also parse three literal or formatted currency amounts before genuine Markdown links with dollar-bearing or bracketed-dollar destinations, both with and without a later formula. Also parse one-price TeX interval formulas after a prose semicolon or conjunction, using explicit radical or Unicode pi endpoints, and a formatted first price before an indexed-root interval formula. Also parse complete titled links and Markdown-escaped-parenthesis link destinations whose bracket destination ends in a dollar, including formula-like labels, alongside alphabetic fractions (`x/y`), symbolic products (`ab`), and subscript constructs (`x_{1,2}`) in TeX interval endpoints. Also parse spaced, equality, and multi-letter bracket formula labels (`f + g`, `x=y`, `ab`) inside numeric TeX intervals, and relative report links with short, numeric, or localized labels (`A`, `1`, `料金`) to `reports/2025,archive]$`. Also parse four-digit numeric endpoints (`2025,2030`, `1000,2500`), symbolic product fractions (`0,ab/cd`), and relative links with dotted filename (`export.csv,archive`) or localized directory (`資料/2025,料金`) destinations. Also parse numeric-denominator fractions (`0,x/2`, `x/2,1`), multi-letter symbolic fractions (`ab/cd,1`), and one-price four-digit intervals, plus relative links with word or localized right-side folders after three prices. Also parse triple-product quotient endpoints (`0,abc/d`), typeset command quotient endpoints (`0,\\mathrm{USD}/h`), and relative links with the identical destination `0,abc/d`, two-letter directories (`qa/2025`, `ui/2025`), and following formulas.",
+      "action": "Parse fixtures with the configured shared plugin and run the existing shared Markdown tests.",
+      "expected": "Valid math retains its node type and source slice after plain or formatted currency, including `$2x$`, `$2[x+1]$` after `and` and `or` connectors, `$2\\%$`, `$2\\{x\\}$`, and `$2~x$` at an ambiguous boundary. The exact numeric bracket formula remains math after a price comparison or a formatted price followed by `and`. A rejected currency boundary cannot reopen as math or consume a later formula, code span, link, bare GFM URL, or single- or double-tilde strikethrough opener. A failed construct probe advances the tokenizer once, so the single-line escaped task description terminates. Negative micromark line-ending and tab sentinels use whitespace flanking semantics and never reach `String.fromCodePoint`; LF, CRLF, and tab inputs render without exceptions. Currency, code, escapes, whitespace-adjacent single-dollar pairs, `$100$`, and `$x$2` retain their existing meaning and source positions. The literal backslash-n source parses and transforms before the bounded child timeout; the code span remains active. The simple-title task mention stays inside the numeric TeX range and is not substituted, including after a price connector. Immediate links after currency preserve their Markdown destinations and code labels without producing math. Sized `\\left[...\\right]` TeX remains one complete formula, and a task mention inside it remains protected. Half-open intervals with plain and sized TeX delimiters remain math despite the unmatched square bracket. Immediate links with escaped destination parentheses and bracket punctuation in code labels retain complete destinations, labels, and inline code, with no false math. `$2 [x+1]$` and `$2.5 [x+1]$` remain math under the same rule, and the decimal point alone does not choose Markdown syntax. Decimal-price links retain their complete destination, label, and code span. Spaced `$2 [f](x)$` and `$2 [0,1](x)$` remain math; the hyphenated escaped-destination link and `$`-bearing reference label remain complete links without false math. The outer prose `)` stays outside `$2 [f](0,1]$` even though it could close a Markdown link-like group, and the link without whitespace remains a complete `/pricing` link with inline code `export V=]$HOME` and no math. A complete `/reports/[latest]$` destination remains in its link, whether or not a space separates `$200` from the label, and the link close remains separate from the outer prose close. The escaped literal `\\(` and a decoded `&#40;` open prose grouping. `$2 [f](0,1]$` remains one formula with its trailing prose `)` outside the formula even though the TeX factor has an unmatched parenthesis. Parentheses inside code spans and link destinations do not affect prose grouping. Parser-confirmed character escapes and references contribute their decoded parenthesis to prose grouping; an invalid reference such as `&D` resumes at the current character so its following `)` is counted. A later valid inline formula is skipped as a complete native math range during the link-boundary scan, so its internal `)` cannot close an earlier prose group or create a false link. Both later-price paragraphs keep every amount as literal currency, retain the complete `/reports/%5Blatest%5D$` link, and produce no false math. A prospective math range rejected by the shared eligibility guard is scanned as prose so the outer `)` closes the group; genuine interval math remains a complete skipped range. Real link labels with dollar-bearing destinations or titles stay complete links with literal prices and no math. Emphasized prose labels keep formatting before a formula opened after a colon. A path-like destination ending in an unmatched `]` remains a link, while a TeX factor with an unmatched bracket and no path slash remains math. Fractional TeX interval factors remain complete formulas while absolute, relative, and fragment link destinations remain links. Formatted and plain labels with parenthesized units keep emphasis and the following formula. Symbolic and command TeX factors remain complete formulas, short numeric and one-letter relative destinations remain links, and formatted or plain labels with percent units keep formatting and the following formula. Decimal, negative, fractional, command, and semicolon-separated endpoints remain TeX formulas; comma-bearing word paths remain links; escaped percent unit labels keep formatting and the following formula. Indexed-root, Unicode, and text-command endpoints remain math; short path segments remain links; one-character escaped percent labels keep their label and following formula. Three literal or formatted currency amounts before a genuine link remain currency, the link stays complete, and a later formula still parses. A one-price TeX interval formula with an explicit radical or Unicode pi endpoint remains math and is not converted to a link, whether or not prose precedes the formula after a semicolon. Titled resources and destinations with Markdown-escaped parentheses remain complete Markdown links even when the destination ends in a dollar; Markdown-escaped punctuation does not create a TeX command. Symbolic alphabetic fractions, products, and subscript endpoints remain complete TeX formulas. Spaced, equality, and multi-letter formula labels remain inside the single TeX formula rather than becoming links. Complete relative report links with short, numeric, or localized labels remain links with literal prices and no math; slash-separated multi-letter path segments and year-like leading path segments stay links. Nested formula openers after currency connector text keep large numeric and symbolic fraction intervals as one formula, while complete relative links with dotted or localized path segments remain links with both prices literal. Numeric-denominator and multi-letter symbolic fractions remain TeX formulas, one-price four-digit intervals remain math, and three-price relative links with word or localized paths remain links with literal prices; following formulas render independently. Formula contexts keep `abc/d` and `\\mathrm{USD}/h` as TeX, while the adjacent-price link control with the identical `0,abc/d` destination stays a complete link; two-letter relative directories remain links and later formulas render independently.",
+      "check": "Assert real parsed nodes and source slices in remark-math-compat.test.ts and ReactMarkdown output in markdown-math-renderers-prose-boundary.test.tsx for both connector examples and the formatted-price conjunction. Run the exact one-line messageScript task-description probe with a timeout to verify it terminates. Reuse task-mention coverage for both shared consumers. Include a child-process timeout regression for the exact parser-only source and exact `Review estimate` task-mention assertions after ordinary prose and the `and` connector. Assert exact source slices and node shapes for the two immediate links, the nested code span, and sized TeX in both consumers. Assert exact math source for both interval variants and exact link/code nodes for escaped destinations and code labels in the configured parser and shared ReactMarkdown renderer. Assert both spaced numeric formulas, link-like TeX factors, the hyphenated escaped-destination link, the dollar-bearing reference link, decimal-price link/code cases, and exact angle-destination and quoted-title links in parser and ReactMarkdown tests. Assert `$2 [f](0,1]$` remains one formula and the exact `@Review estimate` source remains protected inside that range; exercise the rendered cases in desktop Chromium and Pixel 5 chat. Assert both exact outputs and source offsets in parser and ReactMarkdown tests, protect the task mention inside the outer-parenthesized formula, and render both exact cases in desktop Chromium and Pixel 5 chat. Assert the exact complete link destination and no formula for both parenthesized links, including when words or whitespace separate the link close from the prose close; assert the formula source slice and outside prose close for the escaped-opener case, plus the code/destination parenthesis control, in the configured parser and ReactMarkdown renderer. Exercise the exact chat paragraphs in desktop Chromium and Pixel 5 chat. Assert the exact link destination and visible trailing text for escaped, ampersand, spaced, and decoded-reference closes. Assert two separate math source slices for the unmatched-factor formula followed by `$[0,1)$`, no link, and a passing balanced `$f(1)$` control in the parser, renderer, desktop Chromium, and Pixel 5 chat cases. Add parser and ReactMarkdown assertions for both later-price paragraphs, the exact link destination, and zero math nodes; retain the genuine interval control. Exercise both exact paragraphs in desktop Chromium and Pixel 5 chat and assert the links remain and no KaTeX is emitted. Assert real priced link labels with dollar destinations and titles, emphasized colon labels, and path-like bracket destinations in parser and ReactMarkdown coverage; retain the simple-destination, balanced-bracket, plain-label, and formula controls. Assert fractional interval factors, relative and fragment bracket destinations, and unit-labelled colon paragraphs in parser and ReactMarkdown tests alongside absolute-path, slashless-interval, and balanced controls. Assert TeX control-sequence and symbolic fraction factors, numeric and one-letter relative destinations, and percent-unit labels in parser and ReactMarkdown tests alongside the absolute-path, balanced, and prior controls. Assert decimal/negative/fractional/command/semicolon interval endpoints, comma-bearing relative paths, and escaped percent labels in parser and ReactMarkdown tests alongside prior controls. Assert indexed-root/Unicode/text commands, short path segments, and one-character escaped unit labels in parser and ReactMarkdown tests alongside prior controls. Assert three-price and formatted-price genuine links, bracketed destination variants, a later formula, and one-price radical/pi formulas in parser and ReactMarkdown tests alongside prior controls. Assert titled and escaped-parenthesis links plus alphabetic fraction, symbolic product, and subscript TeX endpoints in parser and ReactMarkdown tests alongside path links and prior controls. Assert spaced, equality, and multi-letter formula labels and relative report links with short, numeric, and localized labels in parser and ReactMarkdown tests alongside prior controls. Assert large numeric intervals, symbolic product fractions, dotted-file and localized-directory relative links in parser and ReactMarkdown tests alongside prior controls. Assert numeric-denominator and multi-letter fractions, one-price four-digit intervals, and three-price word/localized path links in parser and ReactMarkdown tests alongside prior controls. Assert the identical destination formula/link pair, TeX command quotient endpoint, and two-letter directory links in parser and ReactMarkdown tests alongside prior controls.",
+      "surfaces": []
+    },
+    {
+      "id": "source-range-compatibility",
+      "owner": "01-preserve-markdown-currency",
+      "ac": [
+        "AC-UI-MARKDOWN-MATH-001.1",
+        "AC-UI-MARKDOWN-MATH-002.1",
+        "AC-UI-MARKDOWN-MATH-002.2",
+        "AC-UI-MARKDOWN-MATH-002.3",
+        "AC-UI-MARKDOWN-MATH-002.5",
+        "AC-UI-MARKDOWN-MATH-002.6"
+      ],
+      "setup": "Put a resolvable task mention between two prices and the same mention inside genuine math after conventional, whitespace-prefixed, sign-prefixed, three-price, and connector-led ranges. Include `$2[x + @Review estimate]$` after the `and` connector. Use the existing display formula line and chat motion fixtures. Include `Cost: $100 and $200, and $2\\left[x + @Review estimate\\right]$ is the multiplier.` and assert that no task token appears inside its formula source. Include `Cost: $100 and $200, and $2[0, @Review estimate)$ is a scaled interval.` and the sized `\\left[0, @Review estimate\\right)` variant. Also protect `@Review estimate` inside `$2 [x + @Review estimate]$`, `$2.5 [x + @Review estimate]$`, and `$2 [f](x) + @Review estimate$` after the price connector. Also put a resolved `@Review estimate` inside `Cost: ($100 and $200, and $2 [f](0, @Review estimate]$).`. Also protect resolved `@Review estimate` inside `Cost: \\($100 and $200, and $2 [f](0, @Review estimate]$ ).` and `Cost: &#40;$100 and $200, and $2 [f](0, @Review estimate]$ ).`. Also protect a resolved `@Review estimate` inside `Cost: ($100 and $200, and $2 [f](0,1]$ ). Compare $[0, @Review estimate)$ for details.`. Include real link labels containing `@Review estimate` and two prices before dollar-bearing destinations or titles, plus a simple-destination control. Include formatted and plain unit-labelled labels before formulas containing a resolved task mention. Include an ungrouped percent unit label before a formula containing a resolved task mention. Include a Markdown-escaped percent unit label before a formula containing a resolved task mention. Include a one-character escaped percent unit label before a formula containing a resolved task mention. Also protect a resolved task mention in a formula after a short literal percent unit label and in a formula with an explicit pi endpoint after one price. Also check a mention inside a priced link label after three currency amounts and a prose mention after that completed link. Also protect mentions inside titled and escaped-path priced links and symbolic formula endpoints, and substitute prose mentions after a completed escaped-path priced link. Also protect task mentions inside spaced-label numeric TeX intervals and short or localized relative report links, and check a mention after a completed short-label report link. Also protect mentions inside localized-directory relative links. Also check a mention inside and after a three-price relative report link.",
+      "action": "Prepare task mentions, map a preview selection to source lines, and render the incoming formula with text animation enabled.",
+      "expected": "Only the prose mention is substituted. Formula source line anchors and surrounding-text animation retain their original boundaries. A resolved task mention inside either half-open interval remains part of the formula source and is not substituted. Both integer and decimal spaced bracket formulas retain the original task mention inside their source ranges, including after a parenthesized TeX factor. A closing prose parenthesis after the formula does not end its shared math source range; the resolved task mention remains within that formula and is not substituted. Escaped and decoded character-reference prose openers are counted while the task mention remains within the exact math source range and is not substituted. The complete later interval formula remains in its source range, and its resolved task mention is not substituted even though the interval contains a closing parenthesis. A task mention inside a complete link label remains protected when the label contains currency and the destination or title contains a dollar; the simple-destination control also remains protected. A task mention inside formulas following unit-labelled formatted or plain labels remains part of the formula source and is not substituted. A task mention inside a formula following a percent-unit label remains part of the formula source and is not substituted. A task mention inside a formula following a Markdown-escaped percent unit label remains protected and is not substituted. A task mention inside a formula following a one-character escaped percent unit label remains protected and is not substituted. The mention inside the formula after a short literal percent label remains part of the formula and is not substituted. The mention inside the priced link label following three amounts remains protected, while the prose mention after the completed link is substituted. Mentions inside titled or escaped-path priced link labels stay protected, mentions in symbolic endpoints after price ranges stay in their formula source, and a prose mention after the completed escaped-path link is substituted. Mentions inside spaced-label formulas and short/localized report link labels remain protected in their source ranges, and a prose mention after the completed short-label report link is substituted. Mentions inside localized-directory relative link labels remain protected. The mention inside the three-price report link label remains protected, while a prose mention after the completed link is substituted.",
+      "check": "Run task-mention-markdown.test.ts, markdown-preview-content.math.test.tsx, and the existing chat motion case in markdown-math-renderers.test.tsx. Assert zero task-reference tokens and unchanged source for both interval variants using the shared task-mention parser. Assert both spaced integer and decimal task-mention cases remain unsubstituted, including the parenthesized-factor case. Add the exact `$2 [f](x) + @Review estimate$` case to prove the mention remains inside the formula range. Assert zero task-reference tokens and unchanged formula source for the outer-parenthesized unmatched-factor case. Assert zero task-reference tokens and unchanged source for the mention inside the escaped-opener and decoded-character-reference formulas in the shared task-mention parser. Assert unchanged source and zero task-reference tokens for the later half-open interval formula after the unmatched-factor formula. Assert zero task-reference tokens for both real-link label cases and the simple control in task-mention-markdown.test.ts, alongside parser and renderer link preservation. Assert zero task-reference tokens for both unit-labelled formula cases in the shared task-mention parser. Assert zero task-reference tokens for the percent-unit label mention case in the shared task-mention parser. Assert zero task-reference tokens for the escaped percent-unit mention case in the shared task-mention parser. Assert zero task-reference tokens for the one-character escaped percent mention case in the shared task-mention parser. Assert zero task-reference tokens for the short literal percent label and priced-link-label mention cases, and one substituted mention after the completed priced link in the shared task-mention parser. Assert zero task-reference tokens for titled/escaped link labels and symbolic endpoint formulas, and one substituted mention after the completed escaped-path link in the shared task-mention parser. Assert zero task-reference tokens for spaced-label and relative-link mention cases and one substituted prose mention after the completed short-label report link in the shared task-mention parser. Assert zero task-reference tokens for the localized-directory link mention case in the shared task-mention parser. Assert zero task-reference tokens for the three-price relative link mention label and one substituted prose mention after it in the shared task-mention parser.",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+From the repository root, install workspace dependencies with
+`(cd apps && pnpm install --frozen-lockfile)` if the worktree is fresh.
+Add the regression in `markdown-math-renderers.test.tsx` and run the first
+command before altering the parser. The failure should show a KaTeX element
+in the currency paragraph and missing `<strong>` amounts. Run all commands
+again after the fix.
+
+```bash
+(cd apps/web && pnpm exec vitest run components/shared/markdown-math-renderers.test.tsx -t 'renders bold currency followed by inline math')
+(cd apps/web && pnpm exec vitest run lib/markdown/remark-math-compat.test.ts lib/markdown/remark-math-compat-currency-boundary-cases.ts lib/tasks/task-mention-markdown.test.ts components/shared/markdown-components.test.tsx components/shared/markdown-math-renderers.test.tsx components/shared/markdown-math-renderers-prose-boundary.test.tsx components/task/markdown-preview-content.math.test.tsx)
+(cd apps/web && pnpm run typecheck)
+(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings lib/markdown/remark-math-compat.ts lib/markdown/remark-math-compat-tokenizer.ts lib/markdown/remark-math-compat-link-probe.ts lib/markdown/remark-math-compat-prose-context.ts lib/markdown/remark-math-compat.test.ts lib/markdown/remark-math-compat-currency-boundary-cases.ts lib/markdown/remark-math-compat-currency-prose-link-cases.ts lib/tasks/task-mention-markdown.ts lib/tasks/task-mention-markdown.test.ts components/shared/markdown-components.tsx components/shared/markdown-math-renderers.test.tsx components/shared/markdown-math-renderers-prose-boundary.test.tsx e2e/tests/chat/markdown-math.spec.ts e2e/tests/chat/mobile-markdown-math.spec.ts)
+(cd apps/web && pnpm run lint)
+(cd apps/web && pnpm exec prettier --check lib/markdown/remark-math-compat.ts lib/markdown/remark-math-compat-tokenizer.ts lib/markdown/remark-math-compat-link-probe.ts lib/markdown/remark-math-compat-prose-context.ts lib/markdown/remark-math-compat.test.ts lib/markdown/remark-math-compat-currency-boundary-cases.ts lib/markdown/remark-math-compat-currency-prose-link-cases.ts lib/tasks/task-mention-markdown.ts lib/tasks/task-mention-markdown.test.ts components/shared/markdown-components.tsx components/shared/markdown-math-renderers.test.tsx components/shared/markdown-math-renderers-prose-boundary.test.tsx e2e/tests/chat/markdown-math.spec.ts e2e/tests/chat/mobile-markdown-math.spec.ts)
+CAPTURE_PR_ASSETS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium e2e/tests/chat/markdown-math.spec.ts -- --retries=0
+CAPTURE_PR_ASSETS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium e2e/tests/chat/markdown-math.spec.ts -- --retries=0
+CAPTURE_PR_ASSETS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome e2e/tests/chat/mobile-markdown-math.spec.ts -- --retries=0
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+node --test scripts/validate-public-docs.test.mjs
+node scripts/validate-public-docs.mjs
+git diff --check
+python3 scripts/plan.py validate docs/plans/markdown-currency-literals
+python3 scripts/plan.py handoff docs/plans/markdown-currency-literals --phase implement --base 7e9761fcedf91cc8d2e5dfa4e009829efc49150f --json
+```
+
+The fourth independent Review recheck also requires the exact GFM
+strikethrough-after-currency case and rendered LF, CRLF, and tab cases. Keep
+these in the parser and shared chat renderer suites so the negative tokenizer
+sentinels and the later formula boundary are exercised directly.
+
+The highest-risk case is currency and a real formula sharing one paragraph.
+Use the existing mock-agent script and wait for the full reply before opening
+the chat. Within the assistant paragraph, assert exact bold text, visible
+prose, and one math node containing the appended equation. Extend the existing
+file-preview fixture with the same paragraph. After the managed browser runs,
+inspect and record the desktop and phone chat and desktop preview captures.
+Check readability and wrapping in the current scroll owner and record the
+separate simplicity and visual observations required by the
+[UI review](../../../.agents/skills/qa/references/ui-review.md).
+
+## Review correction
+
+The source is the blocking Review finding on dirty candidate
+`7e9761fcedf91cc8d2e5dfa4e009829efc49150f`, returned to the existing
+implementer for correction. It identified four separate-paragraph cases where
+a rejected currency pair's second dollar reopened math and consumed the later
+formula, inline code, or link. The fix records that source offset as ineligible
+for math reopening during the same parse. No acceptance criterion is replaced;
+the correction satisfies `AC-UI-MARKDOWN-MATH-001.1`,
+`AC-UI-MARKDOWN-MATH-002.1`, `.2`, `.3`, and `.6`.
+
+Repeat the five-file focused Vitest suite, web typecheck and targeted Oxlint,
+desktop Chromium and mobile-chrome Markdown math specs, specification
+validation and lint, public-doc tests and validation, and `git diff --check`.
+The attempt 2 Results entry links the test-first failure, current logs,
+inspected captures and hashes. Independent Review remains open.
+
+## Follow-up Review correction
+
+The second independent recheck source is
+`review-nwnodooa/provisional-edge-probe.jsonl`, against the same dirty base
+revision. It showed that the previous digit-pair state missed `$ 100 and
+$200` and `$-10.00 and $200`, so each still reopened a later `($x^2$)` as
+false math. The adjacent cases found a whitespace-padded dollar pair before
+a formula, a valid `$2x$` formula immediately after a formatted price, and an
+odd count of formatted prices before formula. These cases are separate
+paragraphs in both the parser and shared-renderer tests, and the task-mention
+consumer also exercises the currency boundaries.
+
+The tokenizer retains rejected closing offsets for the current parse and
+checks a retry at each such offset before accepting a candidate that reaches
+Markdown syntax. The check must keep legitimate `$2x$` math at that offset.
+This correction comes from the independent Review finding and replaces no
+acceptance criteria. Repeat the focused consumer suite, typecheck, targeted
+Oxlint, desktop and phone E2E, package validation, spec validation and lint,
+public-doc validation, and diff check. Attempt 3 records the red reproduction,
+green logs, captures, hashes, changed files, and Review-open disposition.
+
+## Third follow-up Review correction
+
+The third independent recheck, documented in
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-810ff609/recheck.md`,
+found false math ranges when a later formula followed currency inside single
+or underscore emphasis, or curly quotes. The candidate consumed the opening
+delimiter and left the intended formula unrendered. Add the exact separate-
+paragraph examples, including whitespace-prefixed currency, to the real
+tokenizer and shared renderer coverage. The retry boundary uses opening
+Unicode punctuation, quote marks, code ticks, and CommonMark emphasis flanking
+to identify an inline opener while leaving numeric math after ordinary prose
+eligible. No AC changes; this implements existing literal-currency and
+inline-math criteria. Rerun the five-file focused Vitest suite, typecheck,
+targeted Oxlint, desktop and phone Markdown math E2E, package/spec/public-doc
+validation, and `git diff --check`. Preserve each failed attempt and return
+the new evidence to the same reviewer while Review remains open.
+
+## Fourth follow-up Review correction
+
+The fourth Review recheck, recorded in attempt 11, found `RangeError` failures
+after LF, CRLF, and tab sentinels and a reopened price range before GFM
+strikethrough. The shared tokenizer now maps negative micromark sentinels to
+whitespace for flanking and recognizes `~~` as a delimiter run. Exact parser,
+shared-renderer, and task-mention cases retain the intended formula and strike
+markup. This correction replaces no acceptance criteria; attempt 5 preserves
+the reviewer report, initial failures, rechecks, and hashes.
+
+## Fifth follow-up Review correction
+
+The fifth independent Review recheck came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against dirty base
+`7e9761fcedf91cc8d2e5dfa4e009829efc49150f`. Its authoritative probe is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-f764a85c/adjacent-draft-review.jsonl`
+(SHA-256 source prefix `8bf98fbf0513c1668a814f0fa267109acf5e018dedafb43d5e26083fd65d9b5e`).
+The exact code-span body, inline-link destination, and URI-autolink examples
+were parsed as false math after currency, removing the Markdown constructs.
+The same message noted the earlier line-break input had failed in Chromium and
+Pixel 5 task routes.
+
+The shared retry check now examines an active code span, link destination, or
+URI autolink in the tokenizer candidate prefix before it can accept a dollar
+inside that construct. Parser, rendered component, and task-mention tests cover
+all three examples; desktop and phone task-route assertions cover the code,
+link destination, autolink, soft line break, and visible following message. The
+GFM strikethrough, whitespace and signed prices, padded dollar, valid numeric
+math, original offsets, and both consumers remain covered. This correction
+changes no acceptance criteria. Keep Review open and return the new evidence to
+the same reviewer. Attempt 6 records this correction and its fresh checks.
+
+## Sixth follow-up Review correction
+
+The sixth independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against dirty base
+`7e9761fcedf91cc8d2e5dfa4e009829efc49150f`. The exact probe is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-d221653a/additional-probe.jsonl`
+(SHA-256 `df1db1f65d4eb7625954de4e97701e3cffcf499aa2274429b3778f7e65c14a40`)
+and the matching renderer snapshot is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-d221653a/snapshot.json`
+(SHA-256 `ed9d4f92e82c5ef0aac16788ad98e9695bb9f5715c4cdf18bf76e209d2170d5f`).
+It found a false math range after currency before single-tilde GFM
+strikethrough and a dollar inside a bare GFM URL. The shared retry now checks
+the active parser's registered text constructs using micromark's `effects.check`
+and leaves successful syntax to the configured Markdown parser. The exact
+single-tilde and URL-with-later-formula examples are covered in parser,
+ReactMarkdown, task-mention, desktop, and phone tests. No acceptance criterion
+is replaced. Rerun the five-file focused Vitest suite, typecheck, targeted
+Oxlint, Prettier, Chromium and mobile-chrome specs, package/spec/public-doc
+validation, and `git diff --check`. Preserve the initial failures and return
+fresh evidence to the same reviewer while Review remains open.
+
+The reviewer recheck against implementation identity
+`d221653a35fc4318c4c5b0d626407f528ed916073fc3e771c0333ca6f755a524` still
+reproduced the single-tilde GFM strike and bare GFM URL regressions. The exact
+base/candidate evidence is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-d221653a/additional-probe.jsonl`
+(SHA-256 `df1db1f65d4eb7625954de4e97701e3cffcf499aa2274429b3778f7e65c14a40`)
+and
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-d221653a/snapshot.json`
+(SHA-256 `ed9d4f92e82c5ef0aac16788ad98e9695bb9f5715c4cdf18bf76e209d2170d5f`).
+
+The shared retry rule now asks the active micromark parser to check its
+registered text constructs with `effects.check`; this lets GFM strikethrough
+and protocol autolinks retain their configured behavior. The exact
+single-tilde and bare-URL paragraphs, both with and without a later formula,
+are covered by parser and shared ReactMarkdown assertions. Side-by-side
+renderer evidence records all 26 prior controls and six additional GFM cases
+passing with parser SHA
+`acb331f9137844001d5657c3cd553819ccaef7f381c43c14d6d572beeb546714`.
+The updated five-file focused suite passes 110 tests; typecheck, lint,
+formatting, docs checks, and phone chat and file-preview E2E pass. The phone
+capture was inspected.
+
+Desktop chat remains blocked before the Markdown assertions. The fresh
+Chromium build succeeded, but the light-theme task route timed out twice
+without mounting `session-chat`; the dark-theme route was interrupted after
+the same route issue appeared. The browser log reports
+`task environment executor type unavailable`. The route/environment owner is
+not identified in the available logs. This still blocks the desktop chat
+acceptance check; rerun the Chromium chat spec when the task route mounts its
+session panel, then inspect the desktop chat capture. No acceptance criterion
+is replaced. Attempt 7 records current outputs and the blocker.
+
+## Seventh follow-up Review correction
+
+The seventh independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against dirty base
+`7e9761fcedf91cc8d2e5dfa4e009829efc49150f`. Its authoritative report and
+probes are under
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-acb331f9/`.
+It found that retry checks interpreted TeX brackets and escapes as Markdown
+inside valid `$2[x+1]$` and `$2\%$` formulas, and that rendering the exact
+single-line task description generated by `messageScript` stalled. The first
+retry adjustment restored those formulas but regressed the three-formatted-
+price case; excluding character escapes alone did not stop the task-description
+stall. The final guard excludes character escapes from Markdown probes inside
+math and, when a construct probe fails, advances the math tokenizer on that
+code point before rewrapping the state. This preserves the accepted price and
+math controls while terminating the escaped task-description parse.
+
+Exact parser, shared ReactMarkdown/KaTeX, and task-mention regressions cover
+numeric bracket math, escaped percent and braces, TeX spacing, the one-line
+task description, `$100$`, `$2x$`, `$x$2`, original source offsets, currency
+fixtures, and both consumers. The five-file focused Vitest suite passes 126
+tests; web typecheck, full and targeted Oxlint, and Prettier pass. The
+production E2E build passed; final Chromium chat and preview passed all three
+tests, and Pixel 5 chat and preview passed both tests with retries disabled.
+The E2E assertions restore composer focus. I inspected the desktop light/dark,
+preview, and Pixel 5 captures for readability, formula wrapping, control
+visibility, and overflow. Specification validation and lint, public-doc tests
+and validation, and `git diff --check` pass. The full attempt 1-7 history is
+archived in `workorder-before-attempt-8.md`; attempt 8 records all current
+checks, captures, hashes, and the original timeout evidence. No acceptance
+criterion is replaced. Review remains open for the same reviewer.
+
+## Eighth follow-up Review correction
+
+The eighth independent Review report came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against tokenizer SHA
+`acb331f9137844001d5657c3cd553819ccaef7f381c43c14d6d572beeb546714`.
+The exact parser-only source and base/candidate outputs are preserved in
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-acb331f9/parse-only-confirmation.jsonl`;
+the task-mention mismatch is in `task-mention-numeric-probe.jsonl` in that
+folder. The previous candidate stalled with a literal backslash-n between two
+currency fragments, and substituted `@Review estimate` inside
+`$2[x + @Review estimate]$`.
+
+The attempt 8 tokenizer change already advances the math tokenizer once when
+a registered Markdown construct check fails. The current parser SHA
+`e84e0a437a1c5b3e470ac5c644872a477b9777184f5dad89a91033f529a9c956` returns
+for the exact source under a three-second bounded parser-only comparison, and
+both baseline/current task-mention probes protect the formula. Added a bounded
+child-process parser regression with a ten-second timeout, plus an exact
+simple-title mention case. No production parser change or acceptance-criteria
+replacement was needed. Attempt 9 records the focused suite, exact probes,
+checks, and hashes; keep Review open for the same reviewer.
+
+## Tenth follow-up Review correction
+
+The tenth independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against tokenizer SHA
+`6b74efda578758605c7e975546c8257e7a6f3e35602640b756ee7c36ed5f5ae7`.
+Its exact renderer and task-mention probes are under
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-6b74efda/`.
+It found that a connector after a price pair could make a numeric bracket
+formula's `[x+1]` look like a Markdown link label. The formula was then left
+literal, and the corresponding `@Review estimate` was substituted in the
+task-mention consumer.
+
+The retry now tracks a numeric prefix and its balanced bracket group. Within
+that group the shared tokenizer skips Markdown construct checks, while still
+checking constructs outside it. Exact parser, ReactMarkdown, and task-mention
+regressions cover `and`, `or`, the formatted-price conjunction, and the
+simple-title mention after `and`. The red run records all seven expected
+failures before the correction; the focused shared-consumer suite passes 141
+tests after it. Desktop Chromium passes the light chat, dark chat, and preview
+cases; Pixel 5 mobile-chrome passes chat and preview. Both shared consumers,
+earlier math and currency controls, source offsets, code/link/GFM behavior,
+and the bounded parser fixture remain covered. This correction replaces no
+acceptance criteria; Review remains open for the same reviewer.
+
+## Twelfth follow-up Review correction
+
+The independent Review recheck from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd` reported two failures on tokenizer SHA
+`3839fb220edc0f93c1661336d1aa2d4c7c0c1c601889da8044869e6aeb32a285`:
+currency followed by plain or sized half-open interval math lost its formula
+and let a task mention escape the math source; immediate links failed when a
+destination contained an escaped `)` or a code-span label contained `]$HOME`.
+The exact independent parser and task-mention probes are in the returned
+`3839fb22` evidence folder. The shared retry now permits the closing dollar
+of half-open intervals and delegates Markdown link destinations and code-span
+punctuation to micromark. The fix preserves prior numeric, GFM, code, link,
+offset, and both-consumer behavior. No acceptance criterion was replaced.
+
+The exact red parser and task-mention regressions failed before the correction;
+the corrected five-file focused suite passes 158 tests. Typecheck, full lint,
+targeted Oxlint, Prettier, specification validation/lint, public-doc tests and
+validation, and `git diff --check` pass. Chromium passes light chat, dark chat,
+and preview (3); Pixel 5 mobile-chrome passes chat and preview (2). The
+desktop and phone captures were inspected. Several initial browser runs exposed
+only test locator issues with hidden internal links, destination text, and two
+code links sharing a URL; those logs are retained in attempt 12 and the final
+browser run passes. Evidence and hashes are in
+`/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-25/`.
+Review remains open for the same reviewer.
+
+## Thirteenth follow-up Review correction
+
+The thirteenth independent Review finding, from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites tokenizer SHA
+`f8391582ab48455e3f47cc0edfa4c13d75ba56b7e56f79a196b3ae71eea80c0a` and
+the probes in `review-nwnodooa/returned-f8391582/`. It found that `$2
+[x+1]$` after currency lost math and task-mention protection, while decimal
+currency before escaped-destination links or links with `]$HOME` inside a code
+label lost their Markdown structure. The shared retry now tracks the bracket
+label and following destination boundary for both integer and decimal
+prefixes. Regression coverage includes `$2 [x+1]$`, the passing control
+`$2.5 [x+1]$`, task mentions inside both, and decimal prices before both link
+forms. No acceptance criterion is replaced.
+
+Attempt 13 passes the five-file focused suite (167 tests), typecheck, full and
+targeted Oxlint, Prettier, desktop Chromium (3) and Pixel 5 mobile-chrome (2).
+The final desktop and phone screenshots were inspected; formulas and links
+remain readable, and the composer and Done action remain reachable. Logs,
+captures, the exact reviewer probes, and hashes are recorded in Work Order
+Results attempt 13. Return updated evidence to the same reviewer; Review
+remains open.
+
+## Fourteenth follow-up Review correction
+
+The next independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd` against tokenizer SHA
+`ab5192e7877c6dae6587b02c93b6c644c3a11bc2abac794d37b9b95666969c31`. Its
+authoritative probes are
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-ab5192e7/math-operator-and-link-label-probe.jsonl`
+and
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-ab5192e7/task-mention-math-label-probe.jsonl`.
+It found that the numeric-bracket retry used `+` and `-` inside a label to
+decide whether the construct was TeX, losing `$2 [f](x)$` and
+`$2 [0,1](x)$` while preserving the operator-bearing `[f+g]` control. It also
+lost a decimal-price link whose label contains a hyphen and parsed the dollar
+inside a reference-link label as math. The correction removes the operator
+guess, tracks escaped parentheses in a following group, retains a closing
+dollar after a complete TeX factor, and returns dollars inside the link label
+or destination to Markdown. The task-mention case
+`$2 [f](x) + @Review estimate$` verifies that the shared source range remains
+protected. This addresses existing math and Markdown compatibility criteria;
+no acceptance criterion is replaced. Attempt 14 records the red failure,
+focused checks, and desktop and Pixel 5 rechecks. Review remains open for the
+same reviewer.
+
+## Latest Review correction (attempt 17)
+
+The current Review finding, against tokenizer SHA
+`e5ee30e30ca88e85930ed61ff14609180468e7eac37cbb06661a387637762480` and helper
+SHA `f24906437c30bb960fdd025c42408317f5db5cd276e2743ba6d2bbb59d97540e`, found
+that a prose close after `$2 [f](0,1]$` could be consumed as a link boundary,
+a dollar inside `/reports/[latest]$` could be treated as math, and an
+unmatched backtick in a link label prevented the later destination from being
+recognized. The shared tokenizer now uses the configured link construct to
+distinguish a verified destination from a formula close, keeps an outer prose
+parenthesis outside the math source, and treats a failed inline-code span in a
+label as literal text before validating the complete link. Exact parser,
+ReactMarkdown, desktop, phone, and task-mention cases cover the three findings
+and retain the no-space, angle-destination, closed-code-label, and formula
+source controls. These changes refine the existing compatibility criteria;
+no acceptance criterion is replaced. Return updated evidence to the same
+reviewer and keep Review open.
+
+## Eighteenth follow-up Review correction
+
+The eighteenth independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against attempt 17 package identity
+`0c887247f19a7a66610febcfbe073d2f1f0d6037ec8c43085d6c9f891f1a1358` and
+shared tokenizer entry SHA
+`e5ee30e30ca88e85930ed61ff14609180468e7eac37cbb06661a387637762480`. Its
+pinned comparison is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-145fc2c4/parenthesized-link-probe.jsonl`.
+The report found that link destination dollars were consumed as false math
+when a complete link closed before an independent prose `)`, and that the
+escaped literal `\(` was missed when computing prose context for valid
+numeric TeX with an unmatched factor parenthesis. The same source range must
+remain protected from task-mention substitution. The correction uses actual
+prose tokens, including `characterEscape`, while keeping code spans and link
+destinations outside prose depth; a validated link's close is compared with
+the independent prose-group close. Exact parser, ReactMarkdown, desktop,
+phone, and task-mention regressions preserve both findings and the earlier
+attempt 17 controls. No acceptance criterion is replaced. Review remains open
+for the same reviewer.
+
+## Nineteenth follow-up Review correction
+
+The nineteenth independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against attempt 18 package identity
+`20d750bc701021b5ff21d90d1d4e1d1c03b2bae0af69da4b638dc0693a70a370` and
+tokenizer helper SHA `8f0b17d194a34ba89a56be4f92fab52b5a0602722655ee4ee48a4e21c2d8d6d5`.
+Its same-dependency comparison is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-8f0b17d1/link-trailing-prose-probe.jsonl`.
+It found that a dollar inside a complete Markdown destination was still
+treated as math when words or whitespace appeared between the link's closing
+parenthesis and a separate prose-group close. It also found that the prose
+scanner did not count the decoded opener in `&#40;` before a valid numeric
+formula with an unmatched factor parenthesis. The retry now checks for the
+outer prose close after the parsed link while skipping configured Markdown
+constructs, and counts decoded parenthesis references in existing prose
+context. Parser, ReactMarkdown, desktop, Pixel 5, and task-mention regressions
+preserve the complete link and formula source ranges. These cases refine
+`AC-UI-MARKDOWN-MATH-001.1`, `AC-UI-MARKDOWN-MATH-002.1`,
+`AC-UI-MARKDOWN-MATH-002.2`, `AC-UI-MARKDOWN-MATH-002.3`,
+`AC-UI-MARKDOWN-MATH-002.5`, and `AC-UI-MARKDOWN-MATH-002.6`; no
+acceptance criterion is replaced. Return updated evidence to the same
+reviewer and keep Review open.
+
+## Twentieth follow-up Review correction
+
+The twentieth independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against attempt 19 package identity
+`3eac3ab50ed3811859a76ef81b9539536d3f2859e80c39960f128080b9d0f277` and
+link probe SHA `4bcec284737c47e50daaf9ec0d348c05761de573da19b2392407a44e0180c155`.
+Its same-dependency comparison is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-3312f6d0/prose-close-tokenization-probe.jsonl`.
+The findings were that escaped and decoded prose closes were not both
+recognized during the link boundary check, failed character references could
+consume the next prose character, and a parenthesis inside later TeX could be
+mistaken for a prose close. The retry now probes the registered character
+escape, character reference, and original math tokenizer constructs while
+scanning. Parser, ReactMarkdown, desktop, Pixel 5, and task-mention regressions
+cover the exact reports and the escaped, R&D, reference, interval, and
+balanced-formula controls. This refines `AC-UI-MARKDOWN-MATH-001.1`,
+`AC-UI-MARKDOWN-MATH-002.1`, `AC-UI-MARKDOWN-MATH-002.2`,
+`AC-UI-MARKDOWN-MATH-002.3`, `AC-UI-MARKDOWN-MATH-002.5`, and
+`AC-UI-MARKDOWN-MATH-002.6`; no acceptance criterion is replaced.
+Return updated evidence to the same reviewer and keep Review open.
+
+## Twenty-first follow-up Review correction
+
+The twenty-first independent Review finding came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against attempt 20 handoff identity
+`f1925bc243f91d8adf1b0d77da1c9f0580e430dbf90ad58fc87fd3fe95ac2122`.
+Its same-dependency comparison is
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-5a9140a3/prices-around-prose-close-probe.jsonl`.
+The retry lookahead skipped a later pair that the shared inline-math guard
+would reject, hiding the true prose close and dropping the earlier bracketed
+destination link. The lookahead now applies the same nonrecursive math
+eligibility check before skipping a prospective range, so it resumes scanning
+prose at rejected openers while valid interval math remains atomic. Parser,
+ReactMarkdown, desktop, Pixel 5, and task-mention cases cover the two later-
+price variants and the genuine interval control. The prior attempt 20 proof
+references to in-repository test files are repository-relative so the package
+gate remains portable. These changes refine the existing math, link, and
+source-range criteria; none are replaced. Return current evidence to the same
+reviewer and keep Review open.
+
+## PR delivery review correction
+
+The PR #6000 review found four bounded parser regressions after the initial
+delivery commit: a formula immediately after a colon prose label could be
+consumed by a retried price, an apparent link destination inside an unclosed
+prose group could lose its link, a mismatched dollar run disabled later
+boundary checks and swallowed a display formula and code span, and a speculative
+`labelEnd` probe could balance an outer link label. The shared tokenizer now
+tracks opening and closing dollar run lengths, treats a prose-label colon as an
+opener boundary when formula content follows, requires an unmatched closing
+bracket in the link-probe destination before allowing a math close, and excludes
+`labelEnd` from generic construct probes. Parser and shared-renderer cases cover
+all four regressions plus punctuation and closed-group controls. Attempt 22
+passes 213 focused tests, typecheck, full lint, Prettier, specification checks,
+desktop Chromium (3), and Pixel 5 browser emulation (2) with fresh captures.
+The minor repeated-price scan note is accepted because work stays bounded by
+paragraph length. No acceptance criterion is replaced. The parser behavior
+changed materially, so independent review approval for the previous candidate is
+stale and the corrected inputs require renewed approval.
+
+## Second PR delivery review correction
+
+The renewed independent review of PR #6000 head
+`77fa50a07c53ecf80b2cf81c10fa836a1f8ae6d0` found three blocking regressions.
+Excluding live `labelEnd` probing consumed real link labels with currency
+before dollar-bearing destinations or titles, including task mentions inside
+those labels. The colon prose-label rule did not look through closing emphasis
+markers, so `**Rate**:$x^2$` lost bold formatting and the later formula. The
+unmatched-bracket exception also treated a path-like destination such as
+`/reports/archive]$` as TeX and removed the link. The parser now snapshots and
+restores label token state around configured construct probes, looks through
+closing emphasis markers for prose-label colons, and allows the
+unmatched-bracket exception only for TeX-like destinations with no path slash.
+Parser, ReactMarkdown, and task-mention regressions cover all three findings
+and the simple-destination, balanced-bracket, plain-label, and formula
+controls. Attempt 23 passes 221 focused tests, typecheck, full and targeted
+lint, Prettier, specification and public-document checks, desktop Chromium
+(3), and Pixel 5 browser emulation (2) with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`1d03d0610af2df72f6cfc38048ba908b9fd4580183845481b57537fb92d0beb5` is stale;
+the corrected candidate requires renewed approval.
+
+## Third PR delivery review correction
+
+The next independent Review of PR #6000 head
+`5a490f64c8046247af0889c9ddc6a208e6432094` found regressions from the slash
+and colon heuristics. A slash-containing fractional TeX interval
+`$2 [f](0,1/2]$` was treated as a path, while relative `archive]$` and
+fragment `#archive]$` destinations were treated as TeX. Parenthesized unit
+labels such as `**Rate (%)**:$x^2$` and `Rate (%):$x^2$` also failed the colon
+lookback, including task-mention protection. The destination classifier now
+separates path, fragment, URL, and word-like destinations from non-path
+fractions, and the colon lookback skips emphasis markers, whitespace, and
+parenthesized unit groups. Parser, ReactMarkdown, and task-mention
+regressions cover the reported cases and prior controls. Attempt 24 passes
+230 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`1b043f726b63f7a0bd686b44e41d3a3159f123f494f43e0bb6dd3a3f2aa97432` is stale;
+the corrected candidate requires renewed approval.
+
+## Fourth PR delivery review correction
+
+The next independent Review of PR #6000 head
+`967c8a5136184294d661019e7d7b8ed5a3e291b1` found three compatibility
+regressions. TeX control sequences and symbolic fractions such as
+`$2 [f](0,\\pi]$`, `(0,\\infty]`, `(0,\\frac{1}{2}]`, and `(0,1/n]$` were read
+as link paths because their destination contains letters or a slash. Short
+relative destinations `2026]$` and `q]$` were read as TeX. A formatted label
+with an ungrouped percent unit, `**Rate %**:$x^2$`, failed the colon lookback
+and its mention consumer substituted inside the intended formula. The
+destination boundary now recognizes a comma-separated TeX interval factor
+ending in an unmatched closing bracket, preserving numeric, symbolic, and
+command fractions while retaining paths, fragments, and short relative links.
+The colon lookback also skips trailing percent and degree unit symbols. Parser,
+ReactMarkdown, and task-mention regressions cover all reported cases and prior
+controls. Attempt 25 passes 240 focused tests; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. The prior
+changelog CI failure was a runner promisor transport outage; its exact
+workflow validation passed locally and a fresh head run is required. No
+acceptance criterion is replaced. Review approval for identity
+`668741a628ac83e5a9564b54ca19cbc4099f051f4538dc3fcad8a5c85b2bf0fb` is stale;
+the corrected candidate requires renewed approval.
+
+## Fifth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`c42e23c2b8398dcdfd7d2a38853202243c52317a` found three more boundary gaps.
+Decimal, negative, fractional, and TeX-command left endpoints were rejected by
+the interval matcher, and semicolon-separated intervals were not recognized.
+Comma-bearing relative paths such as `2025,archive/prices]$` and
+`2025,report]$` were treated as TeX. A formatted label with a Markdown-escaped
+percent unit, `**Rate \%**:$x^2$`, failed the colon lookback and its mention
+consumer substituted inside the later formula. The destination boundary now
+parses top-level `,` or `;` interval separators and validates each endpoint with
+an explicit TeX token grammar, preserving paths with word segments as links.
+The colon lookback strips escaped unit suffix symbols. Parser, ReactMarkdown,
+and task-mention regressions cover all reported cases and prior controls.
+Attempt 26 passes 252 focused tests; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. The prior c42e CI
+checkout failures were GitHub transport outages; failed workflows were rerun
+and fresh checks are tracked separately. No acceptance criterion is replaced.
+Review approval for identity
+`816caa996d3d00a05b338929b7b426af61b6d0d5cdda84e1b0055da957a802be` is stale;
+the corrected candidate requires renewed approval.
+
+## Sixth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`b317ca4212189cf2c7475a9ff6cead2c3fc66f3d` found remaining content-heuristic
+gaps. Indexed roots (`\sqrt[3]{8}`), literal Unicode `π`, and `\text{max}`
+endpoints were rejected because endpoint parsing enumerated TeX tokens. Short
+relative paths with numeric or letter segments (`2025,q/1]$`, `2025,a/b]$`)
+were accepted as TeX, and one-character escaped-unit labels (`**r\%**:`,
+`**1\%**:`) lost their label letter because the suffix scan skipped two
+characters. The boundary now uses structural retry provenance: initial
+rejected closers yield to apparent links, while nested rejected closers from a
+retry after currency connector text preserve the native math candidate (which
+matches the merge base). The escaped-suffix scan steps back over only the
+escape marker, preserving single-character labels. Parser, ReactMarkdown, and
+task-mention regressions cover the cases and prior controls. Attempt 27 passes
+261 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`66c20018488bce4a25e59be082c6032b5ee7f008e96333230bedef1302c4f35d` is stale;
+the corrected candidate requires renewed approval.
+
+## Seventh PR delivery review correction
+
+The independent recheck of PR #6000 head
+`28d49a009ec6c68a3b3f34d8103911f8d33d1805` found that structural retry
+provenance was insufficient: when a second remembered rejection preceded
+another price, or a preceding formula followed one price, the retry ownership
+decision overrode complete Markdown links and valid TeX intervals. The
+structural retry-provenance state was replaced with destination-aware
+ownership from the probed link destination. For a destination ending in an
+unmatched `]` with a top-level `,` or `;` separator, TeX endpoints containing
+a backslash or composed of single-letter variables, numbers, decimals,
+fractions with digit denominators, operators, braces, or Unicode symbols
+remain math; multi-letter word paths and slash segments following a letter
+remain links. The unused parenthesis-depth event scan and math lookahead were
+removed. Parser, ReactMarkdown, and task-mention regressions cover the paired
+link and formula cases plus prior controls. Attempt 28 passes 275 focused
+tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`4fbc12a0ebd3276480bf740e40514efa5a1e52018d34e48810a4e5bfaeb50f53` is stale;
+the corrected candidate requires renewed approval.
+
+## Eighth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`f852f088cca7bb4209fe491a8146f82434553d7b` found two remaining
+destination-ownership regressions. Titled link destinations and destinations
+with Markdown-escaped parentheses were classified as TeX interval factors,
+and alphabetic fractions, products, and subscripts (`x/y`, `ab`, `x_{1,2}`)
+were rejected as links. The boundary now preserves any resource with a title,
+treats Markdown punctuation escapes as destination data instead of TeX
+commands, and requires a formula-like bracket label before treating a
+link-like destination as a TeX factor. Endpoint parsing accepts symbolic
+letters and products, alphabetic fractions, balanced subscripts with commas,
+and TeX control sequences while still preserving path links. Parser,
+ReactMarkdown, and task-mention regressions cover the paired title,
+escaped-path, symbolic-endpoint cases and prior controls. Attempt 29 passes
+288 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`61bc91ee5376a6a78499cdcafb3f765d720cf6bc5fbff30dc5b6a1089e0914a2` is stale;
+the corrected candidate requires renewed approval.
+
+## Ninth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`6bf5dd9efcd28e881a05fa6b42532a150c3fcb9b` found that label-spelling and
+endpoint rules misclassified formula labels and relative paths. Spaced,
+operator, and multi-letter formula labels (`f + g`, `x=y`, `ab`) lost their
+formulas, and complete relative links with short, numeric, or localized
+labels (`A`, `1`, `料金`) to `reports/2025,archive]$` became math. The boundary
+no longer uses label spelling for ownership. TeX interval classification
+remains destination-based, rejects titled resources and slash-separated
+multi-letter path segments, rejects leading year-like path endpoints, and
+retains rich formula labels and symbolic endpoints. Parser, ReactMarkdown,
+and task-mention regressions cover the reported cases and prior controls.
+Attempt 30 passes 298 focused tests; all 199 historical renderer probe inputs
+pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`d88521c42431b878df735577a826cfc1cc444057498c3bb9cf5bb906c892b8d7` is stale;
+the corrected candidate requires renewed approval.
+
+## Tenth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`e4494b6275d50223b2ef6fae3c40004d97be0e43` found that shape-only
+destination rules still misclassified large numeric intervals and symbolic
+product fractions as links, and dotted filename or localized-directory
+relative paths as math. Four-digit year guards and word-slash checks rejected
+`2025,2030`, `1000,2500`, and `0,ab/cd`; dotted `export.csv,archive` and
+localized `資料/2025,料金` paths slipped through. Rejection tracking now
+records nested rejected candidates again. Clear path markers (leading path
+syntax, dotted word filenames, and multi-letter or localized path segments)
+stay links; ambiguous year-like numeric intervals and right word-slash
+endpoints follow parse provenance: nested formula openers after connector
+text keep math, while link boundaries adjacent to the first rejected price
+preserve links. Parser, ReactMarkdown, and task-mention regressions cover the
+paired cases and prior controls. Attempt 31 passes 305 focused tests; all 209
+historical renderer probe inputs pass locally; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`2759c4dd6b168b967ebaea33b05479f0bf067f961f16447c0a59d619c01aa17a` is stale;
+the corrected candidate requires renewed approval.
+
+## Eleventh PR delivery review correction
+
+The independent recheck of PR #6000 head
+`c38a294da14bfb6123ef623a3c20744f06383554` found retry-depth provenance and a
+numeric-denominator path predicate misclassified paired TeX and link cases.
+`25,report/summary` was treated as math after three prices while
+`0,x/2`, `x/2,1`, and `ab/cd,1` became links; localized right folders and
+single-price four-digit intervals also failed. Rejected-candidate provenance
+was removed from destination ownership, and no numeric denominator rule
+remains. TeX endpoints allow short symbolic fractions and pure large numeric
+intervals. Relative links are recognized by clear path syntax (leading path
+syntax, dotted filenames, prose-length or localized slash segments, and
+year-like left endpoints paired with path words or slashes), independent of
+retry depth or bracket labels. Parser, ReactMarkdown, and task-mention
+regressions cover all paired cases and prior controls. Attempt 32 passes 315
+focused tests; all 219 historical renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity `cbc00275d075358ee7e293beebca193c90f3acae08ebc2cd10d4e5814fa0655b`
+is stale; the corrected candidate requires renewed approval.
+
+## Twelfth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`8f085fbf84e42cd2747ad016497cff45e27a9535` found that the word-length
+path predicate misclassified `0,abc/d` and `0,\mathrm{USD}/h` as links, and
+missed two-letter relative directories `qa/2025` and `ui/2025`. Nested
+rejected-candidate provenance was restored only for ambiguous short
+slash-word endpoints. Clear path syntax handles prose-length files and
+directories, word-to-numeric directories, dotted files, localized directories,
+titles, and year-like path prefixes, and command argument groups are not
+counted as path words. The identical `0,abc/d` destination stays math in the
+formula context and remains a link in the adjacent-price link control, while
+`report/summary` and short directory links stay links and numeric-denominator
+or symbolic fractions stay math. Parser, ReactMarkdown, and task-mention
+regressions cover all paired cases and prior controls. Attempt 33 passes 322
+focused tests; all 228 historical renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity `694742382c416da6e1ae789329724bf22dbc3e1adac5ade58e5605d62b16c11b`
+is stale; the corrected candidate requires renewed approval.
+
+## Files likely touched
+
+- `apps/web/lib/markdown/remark-math-compat.ts`, `apps/web/lib/markdown/remark-math-compat-tokenizer.ts`, and tests.
+- `apps/web/lib/markdown/remark-math-compat-prose-context.ts` and
+  `apps/web/lib/markdown/remark-math-compat-link-probe.ts`.
+- `apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts`.
+- `apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts` and
+  `apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts`.
+- `apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts`.
+- `apps/web/components/shared/markdown-components.tsx` and
+  `apps/web/components/shared/markdown-math-renderers.test.tsx` and
+  `apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx`.
+- `apps/web/lib/tasks/task-mention-markdown.ts` and its test.
+- `apps/web/e2e/tests/chat/markdown-math.spec.ts` and
+  `apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts`.
+- `docs/specs/ui/requirements/markdown-math.md` and
+  `docs/specs/ui/system-design/markdown-math.md`.
+- `docs/public/sessions-and-review.md` and this package's delivery status.
+
+## Dependencies
+
+None.
+
+## Risks
+
+Run the mixed paragraph checks through both real plugin registrations. A
+wiring mismatch can restore bold output while still hiding a task mention in a
+false math range. See the [plan risks](plan.md#risks).
+
+## Results
+
+Historical and attempt 17 Results details remain preserved byte-for-byte in
+`/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-30/full-results-before-compaction-attempt-17.json`
+(SHA-256 `6e0030e6d915fb37d0521b08502c8bc0b71dc81dd53babd4481daa66874bbb09`).
+The full Results JSON through attempt 19 is archived byte-for-byte at
+`/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-33/full-results-before-compaction-attempt-19.json`
+(SHA-256 `1aa15bd3515fa87cf2e9590123ba94eae825519680481afd63ad40e88c606e51`). The pre-compaction Results JSON through attempt 20 is preserved at
+`/root/.cache/kdev-control/runs/markdown-currency-literals/attempt-34/full-results-through-attempt-20.json`
+(SHA-256 `0b78b8785de8b64f23ab3958cde6ceed0e188766cfeddf3c734b6c6149ee3b60`). The compact history points to these archives; attempts 1–32 are archived in `full-results-through-attempt-32.json`, and attempt 33 records the current renewed review correction.
+
+```json
+[
+  {
+    "id": "formatted-currency",
+    "attempt": 1,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "07034b2e220f733477e16896c5392935066ad84953c97c0e36cf11e4c0c653a3",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 1,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "07034b2e220f733477e16896c5392935066ad84953c97c0e36cf11e4c0c653a3",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 1,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "07034b2e220f733477e16896c5392935066ad84953c97c0e36cf11e4c0c653a3",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 2,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "ed9764a271d3b8b45f603146fceea231c4f99f098f713552243fd5a4166e5824",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 2,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "ed9764a271d3b8b45f603146fceea231c4f99f098f713552243fd5a4166e5824",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 2,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "ed9764a271d3b8b45f603146fceea231c4f99f098f713552243fd5a4166e5824",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 3,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "095166afe38a2a96ee47d412722fc570a3c540b428fbda1060b73b2a14438a12",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 3,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "095166afe38a2a96ee47d412722fc570a3c540b428fbda1060b73b2a14438a12",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 3,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "095166afe38a2a96ee47d412722fc570a3c540b428fbda1060b73b2a14438a12",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 4,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "c759ee120c8af5b53e86f61be09fd73c8f3d0f881ce8a44c822e674d01d78524",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 4,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "c759ee120c8af5b53e86f61be09fd73c8f3d0f881ce8a44c822e674d01d78524",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 4,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "c759ee120c8af5b53e86f61be09fd73c8f3d0f881ce8a44c822e674d01d78524",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 5,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "39d31107d9e2151fec03261d654223be08e7d9351960cedbd50ed9d1c6cf3eb4",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 5,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "39d31107d9e2151fec03261d654223be08e7d9351960cedbd50ed9d1c6cf3eb4",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 5,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "39d31107d9e2151fec03261d654223be08e7d9351960cedbd50ed9d1c6cf3eb4",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 6,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "94f11d4ba12b16bef5508f862b1211be728cb076768f8d28dac17ebed72e24a2",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 6,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "94f11d4ba12b16bef5508f862b1211be728cb076768f8d28dac17ebed72e24a2",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 6,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "94f11d4ba12b16bef5508f862b1211be728cb076768f8d28dac17ebed72e24a2",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 7,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "24c35c922f6c8d1f4c6a2e1dd1511fef312d8ca6bfc46cac3eeb1fa334c56c31",
+    "verdict": "blocked",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 7,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "24c35c922f6c8d1f4c6a2e1dd1511fef312d8ca6bfc46cac3eeb1fa334c56c31",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 7,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "24c35c922f6c8d1f4c6a2e1dd1511fef312d8ca6bfc46cac3eeb1fa334c56c31",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 8,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "8bfd15bfec91b8357e7ea8bf5ec39a51d3dd95affa6106595bd1a2217397e032",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 8,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "8bfd15bfec91b8357e7ea8bf5ec39a51d3dd95affa6106595bd1a2217397e032",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 8,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "8bfd15bfec91b8357e7ea8bf5ec39a51d3dd95affa6106595bd1a2217397e032",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 9,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "f40871bc717b93a126a034d8c03982c33b4ef4e207dbf77bb812c1b0f5ce5abe",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 9,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "f40871bc717b93a126a034d8c03982c33b4ef4e207dbf77bb812c1b0f5ce5abe",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 9,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "f40871bc717b93a126a034d8c03982c33b4ef4e207dbf77bb812c1b0f5ce5abe",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 10,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "35356c807d0661ac0760f7d79bb687f3bc54a3137b6acaa56b2efaf5347fad0e",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 10,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "35356c807d0661ac0760f7d79bb687f3bc54a3137b6acaa56b2efaf5347fad0e",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 10,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "35356c807d0661ac0760f7d79bb687f3bc54a3137b6acaa56b2efaf5347fad0e",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 11,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "1aa15f056faaf805b813a3aac60d705c7ad42f416595a82a471dda62d9df8406",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 11,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "1aa15f056faaf805b813a3aac60d705c7ad42f416595a82a471dda62d9df8406",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 11,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "1aa15f056faaf805b813a3aac60d705c7ad42f416595a82a471dda62d9df8406",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 12,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "84d0d707be00896bf0727f30a0ed213efbb4e920fa30c52d54b9dc1ee7664771",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 12,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "84d0d707be00896bf0727f30a0ed213efbb4e920fa30c52d54b9dc1ee7664771",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 12,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "84d0d707be00896bf0727f30a0ed213efbb4e920fa30c52d54b9dc1ee7664771",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 13,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4718b750fd63052e4ef0672925c5dd6b23213f4fa8381bbe99e60b1cabe404e7",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 13,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4718b750fd63052e4ef0672925c5dd6b23213f4fa8381bbe99e60b1cabe404e7",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 13,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4718b750fd63052e4ef0672925c5dd6b23213f4fa8381bbe99e60b1cabe404e7",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 14,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b07f06f2d702cf707e6342a7bf4b804fc033c2c3ed1f1c3d3e515ed2d1da4b23",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 14,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b07f06f2d702cf707e6342a7bf4b804fc033c2c3ed1f1c3d3e515ed2d1da4b23",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 14,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b07f06f2d702cf707e6342a7bf4b804fc033c2c3ed1f1c3d3e515ed2d1da4b23",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 15,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "acd960ff890f99889066525609e1051915d4a124c9caad162f130359039bd887",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 15,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "acd960ff890f99889066525609e1051915d4a124c9caad162f130359039bd887",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 15,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "acd960ff890f99889066525609e1051915d4a124c9caad162f130359039bd887",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 16,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "e989f84a6bf36d06b743f2b65887b76545ca5f378b4e59814897c945ba18b0a5",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 16,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "e989f84a6bf36d06b743f2b65887b76545ca5f378b4e59814897c945ba18b0a5",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 16,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "e989f84a6bf36d06b743f2b65887b76545ca5f378b4e59814897c945ba18b0a5",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 17,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4bee057efe9244a12d734ac4660cb47087db211094fbe64c5f5fd302b735c024",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 17,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4bee057efe9244a12d734ac4660cb47087db211094fbe64c5f5fd302b735c024",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 17,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4bee057efe9244a12d734ac4660cb47087db211094fbe64c5f5fd302b735c024",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 18,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "6affac9a1054a7fe4120702820912f83391db2b62f3fa510ffed9ff83c276980",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 18,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "6affac9a1054a7fe4120702820912f83391db2b62f3fa510ffed9ff83c276980",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 18,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "6affac9a1054a7fe4120702820912f83391db2b62f3fa510ffed9ff83c276980",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 19,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "571f4154d28f9c8c696288e46160da955d93202cf4e0fcecf1e3cc662c8198a0",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 19,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "571f4154d28f9c8c696288e46160da955d93202cf4e0fcecf1e3cc662c8198a0",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 19,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "571f4154d28f9c8c696288e46160da955d93202cf4e0fcecf1e3cc662c8198a0",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 20,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "14177b5f87075f58931860eb47380034e7a10c3635576353f013435df5c64a74",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 20,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "14177b5f87075f58931860eb47380034e7a10c3635576353f013435df5c64a74",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 20,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "14177b5f87075f58931860eb47380034e7a10c3635576353f013435df5c64a74",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 21,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "f2a309c402e7782680cafb19b1440df88ce72df55d1fbff82fa41f8ba80f8f29",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 21,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "f2a309c402e7782680cafb19b1440df88ce72df55d1fbff82fa41f8ba80f8f29",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 21,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "f2a309c402e7782680cafb19b1440df88ce72df55d1fbff82fa41f8ba80f8f29",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 22,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "52857624a6c0f79013ea4a427bfc885630abe2e4eadd11d8662221ce45827883",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 22,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "52857624a6c0f79013ea4a427bfc885630abe2e4eadd11d8662221ce45827883",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 22,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "52857624a6c0f79013ea4a427bfc885630abe2e4eadd11d8662221ce45827883",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 23,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b44fdd1f5e19cc6b2997afb855e6192f15e4b210e1904e427b9db59d6e387af6",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 23,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b44fdd1f5e19cc6b2997afb855e6192f15e4b210e1904e427b9db59d6e387af6",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 23,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b44fdd1f5e19cc6b2997afb855e6192f15e4b210e1904e427b9db59d6e387af6",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 24,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 24,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 24,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "aa67b13b89e9d409dc701c36bd8f0741c362e61e7288ea93de3d574717b99b01",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 25,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bf4fff6d1c1a34f087bf194e32dee0829484c85e896ae057fce295c72e187694",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 25,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bf4fff6d1c1a34f087bf194e32dee0829484c85e896ae057fce295c72e187694",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 25,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bf4fff6d1c1a34f087bf194e32dee0829484c85e896ae057fce295c72e187694",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 26,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b7712595da75fe651c3d8054442a82a4828e926bf10db1e10c52deef79706757",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 26,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b7712595da75fe651c3d8054442a82a4828e926bf10db1e10c52deef79706757",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 26,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "b7712595da75fe651c3d8054442a82a4828e926bf10db1e10c52deef79706757",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 27,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "ffbde05b7369b3aecb1e0a9e4f4df38a766e4a72a1e615ac12e1dd506437989b",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 27,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "ffbde05b7369b3aecb1e0a9e4f4df38a766e4a72a1e615ac12e1dd506437989b",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 27,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "ffbde05b7369b3aecb1e0a9e4f4df38a766e4a72a1e615ac12e1dd506437989b",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 28,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "9023cf58d5580cd43b6af86b459cc51a941843eeeed425abbd3ed7cebc05a1ee",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 28,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "9023cf58d5580cd43b6af86b459cc51a941843eeeed425abbd3ed7cebc05a1ee",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 28,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "9023cf58d5580cd43b6af86b459cc51a941843eeeed425abbd3ed7cebc05a1ee",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 29,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bd65874b3287f4f008f3bf77a9afae6f12cb026a01149f0c6072ef6576b243f4",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 29,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bd65874b3287f4f008f3bf77a9afae6f12cb026a01149f0c6072ef6576b243f4",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 29,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "bd65874b3287f4f008f3bf77a9afae6f12cb026a01149f0c6072ef6576b243f4",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 30,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "29f5577962f74acab8161b926bec297c5fb6c89eddc122948f8d27ba12bd9460",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 30,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "29f5577962f74acab8161b926bec297c5fb6c89eddc122948f8d27ba12bd9460",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 30,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "29f5577962f74acab8161b926bec297c5fb6c89eddc122948f8d27ba12bd9460",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 31,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4c54af74e2d3a636b3f235b98120322bfe2711629554e02d90107511e834ff55",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 31,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4c54af74e2d3a636b3f235b98120322bfe2711629554e02d90107511e834ff55",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 31,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "4c54af74e2d3a636b3f235b98120322bfe2711629554e02d90107511e834ff55",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 32,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "e2f7a81cc6fed6f16d453c8bd96b11bcd355e055d79dc3f872d136d0b92e981c",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 32,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "e2f7a81cc6fed6f16d453c8bd96b11bcd355e055d79dc3f872d136d0b92e981c",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 32,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "e2f7a81cc6fed6f16d453c8bd96b11bcd355e055d79dc3f872d136d0b92e981c",
+    "verdict": "pass",
+    "observed": "-",
+    "resolution": "-",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/full-results-through-attempt-32.json"
+    ]
+  },
+  {
+    "id": "formatted-currency",
+    "attempt": 33,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "d41ce825dda9518fab4c2b5e13aab529ecaa79f3527b0884221104acbf6ae00c",
+    "verdict": "pass",
+    "criteria_replaced": [],
+    "criteria_addressed": [
+      "AC-UI-MARKDOWN-MATH-001.1",
+      "AC-UI-MARKDOWN-MATH-002.1",
+      "AC-UI-MARKDOWN-MATH-002.2",
+      "AC-UI-MARKDOWN-MATH-002.3",
+      "AC-UI-MARKDOWN-MATH-002.5",
+      "AC-UI-MARKDOWN-MATH-002.6"
+    ],
+    "observed": "Twelfth review findings addressed: ambiguous short slash-word destinations use nested rejected-candidate provenance so identical 0,abc/d stays math in formula context and link in adjacent-price control; TeX command groups and numeric-denominator/symbolic fractions stay math; two-letter relative directories qa/2025 and ui/2025 stay links. Focused suite passes 322 tests; all 228 historical renderer probe inputs pass locally; typecheck, lint, Prettier, specification, public-doc, desktop Chromium (3/3), and Pixel 5 emulation (2/2) checks pass with fresh captures inspected.",
+    "resolution": "Clear path syntax handles prose-length and localized paths, word-to-numeric directories, dotted files, titles, and year-like prefixes; ambiguous short slash words follow nested rejected-candidate context; TeX commands and fractions remain math.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/targeted-oxlint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/spec-validation-lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-capture-summary.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-capture-summary.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/manifest.json",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/manifest.json",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts",
+      "apps/web/e2e/tests/chat/markdown-math.spec.ts",
+      "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png"
+    ],
+    "review": {
+      "desktop/chat": {
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No new controls or choices were added; the existing composer remains reachable.",
+        "visual_verdict": "pass",
+        "visual": "Bold prices, prose, and inline formulas remain readable in light and dark captures."
+      },
+      "phone/chat": {
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing phone chat Done action and composer remain reachable.",
+        "visual_verdict": "pass",
+        "visual": "Prices, wrapped inline math, links, and code remain readable. Pixel 5 is browser emulation."
+      },
+      "desktop/file-preview": {
+        "capture": "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Existing preview controls are unchanged.",
+        "visual_verdict": "pass",
+        "visual": "Sanitized preview prose, currency, and formulas remain readable."
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md": "62f579334fe679e10a213e4a19b63f2cc547edabaf9ad6b8e3b1d9ba8c8b13b2",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log": "c564105c41607a5668a3871b42a4794c8f212e07cdbeff38124527a9e12a4a22",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log": "77e546b79499144dc3ae47faa4560a14f112cc8da5cccb34f4f77efd575ef90e",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log": "8a90c9344a5620040ac0066905708248dd49b75b4f5a2216869318e4b12d9342",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/targeted-oxlint.log": "e18e09dfd4be61566f4ca56d7803f1d69a362c1fcb0b414d6927ac8ecdca2e7c",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/spec-validation-lint.log": "354f88b81ec10e5d708f4c88009b85f50478fd6547e51d54870bfdd1390f3eee",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-tests.log": "39e4061d88c0806915c52176548415a58bb981a591deb7a3aa17d57c4fc5380a",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-validation.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-capture-summary.log": "bbf998f7e1d113707e3e10d0215af285a55f6e126b74acab65045b6005985bcd",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-e2e-full.log": "0258ef0580ed6eeec1e8bccc939d808dbbfa99c1648f298118fb1bf4ac00b3ba",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-capture-summary.log": "f4bb2789dd814d5e1378d95b6e10534c4e21dade098f55d90daeef026c10313d",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-e2e-full.log": "288b62e58497c3cb2a69855697462c0009d14173c9b9fd5e98f9ae2a5f739b45",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/manifest.json": "0df09d89c86a9a590f6ca21e519e8e285066550c5b282af04e8e0ec93d01af09",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/manifest.json": "881fc1dc6ba0b6be8538a3bd3e68c0fda26a72bc3a79f698de3b30e0a967a609",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "ab8d1b7016b7d6a447e4386502913827c1321c71905cdf446f2dd4b1b174e3c1",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "2cc1e72159423013e9fe842ae015ed3df05a9997874b4240eb6b7b409a72ecdf",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "c2cb9b93e2af84f9659b3899336c6571b67413a8cabce7855af0a5047e378528",
+      "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts": "f012ffe7bade49923e9e76c2d57c5f3d2eaca7ab9904486c301e253cbe5147f2",
+      "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts": "ca2bad75006674f0de8a11aee5cf3aaec9ce9053dd751d30c7c4c614aba69060",
+      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts": "aff29eba8dfdf3c0374e95e081ce6ad0acef5e6ee88a685c44c49b1e33d1315a",
+      "apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts": "869cd6be815dcc21c66422c5f0eed9284c4360f0b4bab2971eb15c503ec40095",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "ff765a1db1ccd5c9b69c19367544f130de01d9614b32ebac6368e388608223c1",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts": "2520d803fcef4cd795afedd9ca275ce857cb9037c59c8dd1126673db234a1e0d",
+      "apps/web/e2e/tests/chat/markdown-math.spec.ts": "e8f7a3f57f70a20bc569238ee0acfb25ee50d95026bf2d87e76d11a84d6203e4",
+      "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts": "1000d5b6a7c2411889c3ef1c7ee9b2dd9b6f5098a5f95189982182e9a06b7b2d",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png": "0f10000763c3132f9d7000de2b20b1db4a9246b8e7b743a5de3fb1c70b88d0cd",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png": "9e7421c96df2fe0fe894c6001908dd51b6a874381b637b395e887473f0de6cbc",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png": "3e275e9290254e597ab637d3a97ec94e6c287be9e97304bf5ac8b26ad8c3e569",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png": "08718459ff2c600ff56f0393f6bab707051e4fb99eb275959b53a89dee6faeec"
+    },
+    "review_state": "Twelfth PR #6000 review correction recorded; independent review approval for the prior identity is stale and renewed approval is required."
+  },
+  {
+    "id": "math-syntax-compatibility",
+    "attempt": 33,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "d41ce825dda9518fab4c2b5e13aab529ecaa79f3527b0884221104acbf6ae00c",
+    "verdict": "pass",
+    "criteria_replaced": [],
+    "criteria_addressed": [
+      "AC-UI-MARKDOWN-MATH-001.1",
+      "AC-UI-MARKDOWN-MATH-002.1",
+      "AC-UI-MARKDOWN-MATH-002.2",
+      "AC-UI-MARKDOWN-MATH-002.3",
+      "AC-UI-MARKDOWN-MATH-002.5",
+      "AC-UI-MARKDOWN-MATH-002.6"
+    ],
+    "observed": "All 322 focused tests pass, including identical-destination formula/link pair, command quotient endpoints, two-letter directory relative links, and prior controls. All 228 historical renderer probe inputs passed in local verification. Fresh desktop and phone browser runs pass.",
+    "resolution": "Ambiguous short slash-word endpoints follow nested formula-opener provenance, while clear path markers preserve relative links and commands/fractions stay TeX.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/targeted-oxlint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/spec-validation-lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-capture-summary.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-capture-summary.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-e2e-full.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/manifest.json",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/manifest.json",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts",
+      "apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts",
+      "apps/web/e2e/tests/chat/markdown-math.spec.ts",
+      "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md": "62f579334fe679e10a213e4a19b63f2cc547edabaf9ad6b8e3b1d9ba8c8b13b2",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log": "c564105c41607a5668a3871b42a4794c8f212e07cdbeff38124527a9e12a4a22",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log": "77e546b79499144dc3ae47faa4560a14f112cc8da5cccb34f4f77efd575ef90e",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log": "8a90c9344a5620040ac0066905708248dd49b75b4f5a2216869318e4b12d9342",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/targeted-oxlint.log": "e18e09dfd4be61566f4ca56d7803f1d69a362c1fcb0b414d6927ac8ecdca2e7c",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/spec-validation-lint.log": "354f88b81ec10e5d708f4c88009b85f50478fd6547e51d54870bfdd1390f3eee",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-tests.log": "39e4061d88c0806915c52176548415a58bb981a591deb7a3aa17d57c4fc5380a",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-validation.log": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-capture-summary.log": "bbf998f7e1d113707e3e10d0215af285a55f6e126b74acab65045b6005985bcd",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-e2e-full.log": "0258ef0580ed6eeec1e8bccc939d808dbbfa99c1648f298118fb1bf4ac00b3ba",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-capture-summary.log": "f4bb2789dd814d5e1378d95b6e10534c4e21dade098f55d90daeef026c10313d",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-e2e-full.log": "288b62e58497c3cb2a69855697462c0009d14173c9b9fd5e98f9ae2a5f739b45",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/manifest.json": "0df09d89c86a9a590f6ca21e519e8e285066550c5b282af04e8e0ec93d01af09",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/manifest.json": "881fc1dc6ba0b6be8538a3bd3e68c0fda26a72bc3a79f698de3b30e0a967a609",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "ab8d1b7016b7d6a447e4386502913827c1321c71905cdf446f2dd4b1b174e3c1",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "2cc1e72159423013e9fe842ae015ed3df05a9997874b4240eb6b7b409a72ecdf",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "c2cb9b93e2af84f9659b3899336c6571b67413a8cabce7855af0a5047e378528",
+      "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts": "f012ffe7bade49923e9e76c2d57c5f3d2eaca7ab9904486c301e253cbe5147f2",
+      "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts": "ca2bad75006674f0de8a11aee5cf3aaec9ce9053dd751d30c7c4c614aba69060",
+      "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts": "aff29eba8dfdf3c0374e95e081ce6ad0acef5e6ee88a685c44c49b1e33d1315a",
+      "apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts": "869cd6be815dcc21c66422c5f0eed9284c4360f0b4bab2971eb15c503ec40095",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "ff765a1db1ccd5c9b69c19367544f130de01d9614b32ebac6368e388608223c1",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts": "2520d803fcef4cd795afedd9ca275ce857cb9037c59c8dd1126673db234a1e0d",
+      "apps/web/e2e/tests/chat/markdown-math.spec.ts": "e8f7a3f57f70a20bc569238ee0acfb25ee50d95026bf2d87e76d11a84d6203e4",
+      "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts": "1000d5b6a7c2411889c3ef1c7ee9b2dd9b6f5098a5f95189982182e9a06b7b2d"
+    },
+    "review_state": "Twelfth PR #6000 review correction recorded; independent review approval for the prior identity is stale and renewed approval is required."
+  },
+  {
+    "id": "source-range-compatibility",
+    "attempt": 33,
+    "revision": "7e9761fcedf91cc8d2e5dfa4e009829efc49150f",
+    "digest": "d41ce825dda9518fab4c2b5e13aab529ecaa79f3527b0884221104acbf6ae00c",
+    "verdict": "pass",
+    "criteria_replaced": [],
+    "criteria_addressed": [
+      "AC-UI-MARKDOWN-MATH-001.1",
+      "AC-UI-MARKDOWN-MATH-002.1",
+      "AC-UI-MARKDOWN-MATH-002.2",
+      "AC-UI-MARKDOWN-MATH-002.3",
+      "AC-UI-MARKDOWN-MATH-002.5",
+      "AC-UI-MARKDOWN-MATH-002.6"
+    ],
+    "observed": "All 322 focused tests pass, including prior mention protection and substitution controls with the updated destination ownership.",
+    "resolution": "Shared destination ownership and mention parsing keep formula and link source ranges protected and substitute following prose mentions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md": "62f579334fe679e10a213e4a19b63f2cc547edabaf9ad6b8e3b1d9ba8c8b13b2",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log": "c564105c41607a5668a3871b42a4794c8f212e07cdbeff38124527a9e12a4a22",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log": "77e546b79499144dc3ae47faa4560a14f112cc8da5cccb34f4f77efd575ef90e",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log": "2c166e4df89eea54af2f4f98bf42accdbb1edf3a929bc7153fbc2c7ddce92092",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log": "8a90c9344a5620040ac0066905708248dd49b75b4f5a2216869318e4b12d9342",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log": "620be5739e840cf55cf884ddf34d19936c1f1cf9bd91afcc40555ecbbfec3805",
+      "apps/web/lib/markdown/remark-math-compat-link-probe.ts": "ab8d1b7016b7d6a447e4386502913827c1321c71905cdf446f2dd4b1b174e3c1",
+      "apps/web/lib/markdown/remark-math-compat-tokenizer.ts": "2cc1e72159423013e9fe842ae015ed3df05a9997874b4240eb6b7b409a72ecdf",
+      "apps/web/lib/markdown/remark-math-compat-prose-context.ts": "c2cb9b93e2af84f9659b3899336c6571b67413a8cabce7855af0a5047e378528",
+      "apps/web/lib/tasks/task-mention-markdown.test.ts": "2520d803fcef4cd795afedd9ca275ce857cb9037c59c8dd1126673db234a1e0d",
+      "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx": "ff765a1db1ccd5c9b69c19367544f130de01d9614b32ebac6368e388608223c1"
+    },
+    "review_state": "Twelfth PR #6000 review correction recorded; independent review approval for the prior identity is stale and renewed approval is required."
+  }
+]
+```
+
+## Resume
+
+```json
+{
+  "progress": "Attempt 33 corrects renewed PR #6000 findings: ambiguous short slash-word destinations use nested rejected-candidate context to preserve identical-destination math/link pairs; command arguments, numeric-denominator fractions, and symbolic fractions remain TeX; two-letter and localized relative directories remain links. Focused suite passes 322 tests; all 228 historical renderer probe inputs pass locally; typecheck, lint, Prettier, specification, public-doc, desktop Chromium (3/3), and Pixel 5 browser-emulation (2/2) checks pass with fresh captures inspected. Package validation/next complete; review approval for prior identity is stale.",
+  "files": [
+    ".changelog/pr-6000.json",
+    "apps/web/components/shared/markdown-components.tsx",
+    "apps/web/components/shared/markdown-math-renderers.test.tsx",
+    "apps/web/components/shared/markdown-math-renderers-prose-boundary.test.tsx",
+    "apps/web/e2e/tests/chat/markdown-math.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-boundary-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-context-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-prose-link-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-currency-review-cases.ts",
+    "apps/web/lib/markdown/remark-math-compat-link-probe.ts",
+    "apps/web/lib/markdown/remark-math-compat-prose-context.ts",
+    "apps/web/lib/markdown/remark-math-compat-tokenizer.ts",
+    "apps/web/lib/markdown/remark-math-compat.test.ts",
+    "apps/web/lib/markdown/remark-math-compat.ts",
+    "apps/web/lib/tasks/task-mention-markdown.test.ts",
+    "apps/web/lib/tasks/task-mention-markdown.ts",
+    "docs/plans/markdown-currency-literals/plan.md",
+    "docs/plans/markdown-currency-literals/task-01-preserve-markdown-currency.md",
+    "docs/public/sessions-and-review.md",
+    "docs/specs/ui/requirements/markdown-math.md",
+    "docs/specs/ui/system-design/markdown-math.md"
+  ],
+  "evidence": [
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/verification-summary-attempt-33.md",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/red-review12.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/focused-vitest.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/typecheck.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/lint.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/targeted-oxlint.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/prettier.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/spec-validation-lint.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-tests.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/public-doc-validation.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/diff-check.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-capture-summary.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/desktop-e2e-full.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-capture-summary.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/mobile-e2e-full.log",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/manifest.json",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/manifest.json",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-light--currency-light-chat.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-chat-dark--currency-dark-chat.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-desktop/markdown-math-desktop-preview--currency-desktop-preview.png",
+    "/root/.cache/kdev-control/runs/markdown-currency-literals/delivery/fixup-12/pr-assets-mobile/mobile-markdown-math-phone-chat--currency-phone-chat.png"
+  ],
+  "remaining": "Renewed independent review approval for the new package identity and fresh exact-head PR CI and review checks after push. Pixel 5 is browser emulation.",
+  "next": "Commit the correction, push PR #6000, republish fresh captures, and request renewed approval."
+}
+```

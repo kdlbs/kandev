@@ -20,7 +20,6 @@ import { MarkdownImage } from "./markdown-image";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import remarkGemoji from "remark-gemoji";
-import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { InlineCode } from "@/components/task/chat/messages/inline-code";
 import { CodeBlock } from "@/components/task/chat/messages/code-block";
@@ -86,7 +85,6 @@ export const remarkPlugins: MarkdownPluginList = [
   remarkGfm,
   remarkBreaks,
   remarkGemoji,
-  remarkMath,
   remarkMathCompat,
   preserveReferenceDefinitions,
 ];

@@ -1,0 +1,663 @@
+---
+created: 2026-12-17
+status: implemented
+requirements:
+  - REQ-UI-MARKDOWN-MATH-001
+  - REQ-UI-MARKDOWN-MATH-002
+system_design:
+  - ../../specs/ui/system-design/markdown-math.md
+legacy_specs: []
+---
+
+# Implementation Plan: Markdown Currency Literals
+
+## Overview
+
+One sequential work order restores formatted currency in shared Markdown and
+proves that valid math still renders beside it. UI owns the reusable Markdown
+rendering contract. Agents and Tasks own the source messages and documents.
+The [existing requirements](../../specs/ui/requirements/markdown-math.md) add
+`AC-UI-MARKDOWN-MATH-002.6` for the formatted case that the original plain
+currency fixture missed. The
+[Markdown math design](../../specs/ui/system-design/markdown-math.md#syntax-compatibility)
+specifies the parser boundary. The original
+[Markdown math package](../markdown-math/plan.md) records the delivered
+formula feature and its baseline coverage.
+
+## Evidence and root cause
+
+The [issue and screenshot](https://github.com/kdlbs/kandev/issues/5973) show
+formatting loss in an assistant reply. The smallest reproduction is to render
+one line through the shared Markdown math plugins on revision `7e9761fcedf9`.
+
+```markdown
+That leaves **$123.45**, or about **$67/day**.
+```
+
+The installed `remark-math` tokenizer accepts both single dollars as a pair.
+Their inner edges are `1` and `*`, so the post-parse whitespace guard in
+`remark-math-compat.ts` accepts the result. The formatted output contains one
+KaTeX expression with source `123.45**, or about **` and zero `<strong>`
+elements. By that point the Markdown parser has already lost the emphasis
+boundaries inside the math node.
+
+A temporary in-memory wrapper around the installed tokenizer rejected the
+match before acceptance. The same renderer produced two strong elements and
+zero math elements. Nine rendered checks covered currency, same-paragraph
+math, numeric math, code, escaping, whitespace, and display math. A separate
+nested-block check verified that the two strong nodes and inline formula
+still point to their original source slices.
+
+The blocking Review recheck found a second boundary after the original fix:
+rejecting a currency pair allowed its closing dollar to reopen inline math.
+That swallowed a later parenthesized formula, an inline code span, or a link.
+The tokenizer now keeps that source offset ineligible as a math opener for the
+rest of the parse, letting Markdown reach those later constructs. This
+correction implements existing acceptance criteria; it replaces none.
+
+A follow-up independent recheck showed the same reopening after whitespace-
+and sign-prefixed currency pairs, and after an odd number of formatted prices.
+It also identified a valid `$2x$` formula at the ambiguous boundary. The
+rejected-close retry now checks the candidate's Markdown boundary before
+rejecting it, so formula source remains math while parentheses, code spans,
+links, and emphasis remain Markdown. Exact cases and the numeric control are
+in the third verification attempt; no acceptance criterion was replaced.
+
+A third independent Review recheck found that the boundary check still missed
+single-marker emphasis, underscore emphasis, and curly opening quotes after
+currency. The new retry rule recognizes CommonMark left-flanking emphasis
+runs, opening Unicode punctuation, quote marks, code ticks, and link or
+parenthesis openers. It keeps numeric formulas at an ordinary prose boundary
+eligible. The exact examples are separate paragraphs in parser and renderer
+tests. This corrects the implementation under existing criteria and replaces
+none.
+
+A fourth independent Review recheck found that micromark passes negative
+sentinel codes for line endings and tabs to the post-dollar flanking check, and
+that the check did not recognize GFM `~~` strikethrough after a rejected price
+closer. The shared boundary logic now treats negative codes as whitespace
+before decoding any actual character, and recognizes a left-flanking GFM
+strikethrough run. Parser and rendered-chat regressions cover LF, CRLF, tabs,
+and the exact strikethrough paragraph. The `$100$`, `$2x$`, `$x$2`, original
+currency range, source offsets, and task-mention consumer controls remain in
+the same focused verification. No acceptance criterion is replaced.
+
+## Scope
+
+### In scope
+
+- Single-dollar eligibility before Markdown commits the math match.
+- Shared rendering and matching task-mention protection ranges.
+- Focused regression tests for desktop and phone chat, plus existing shared renderer checks.
+- An updated example in the public Markdown math syntax reference.
+
+### Out of scope
+
+- Stored transcript rewriting, agent prompt changes, and backend migrations.
+- New delimiter modes, renderer replacement, theme changes, and mobile layout changes.
+
+## Technical approach
+
+Make `remarkMathCompat` install the existing `remark-math` plugin and guard
+its registered `$` text construct as described in the system design. Reject
+single-dollar matches with an inner whitespace edge or with an ASCII digit
+immediately after each dollar. The original tokenizer's failure path returns
+control to Markdown, so emphasis and later valid formulas resolve from the
+same source. When a rejected close is retried as an opener, recognize Markdown
+and quote boundaries from opening punctuation and delimiter flanking rules.
+Probe registered text constructs from the active micromark parser while the
+retry candidate is read. A successful configured construct check returns
+control to Markdown, including code spans, links, GFM strikethrough, and bare
+GFM URL autolinks. Keep the existing quote and emphasis boundary checks for
+syntax handled by delimiter resolution. Treat micromark's negative
+line-break and tab sentinels as whitespace before flanking checks. Keep
+standalone double-dollar display promotion in the existing transform and
+share the configured plugin between `markdown-components.tsx` and
+`task-mention-markdown.ts`.
+
+When a configured construct check fails, advance the math tokenizer on that
+same code point before wrapping its next state. Ignore Markdown character
+escape checks inside a pending math candidate so TeX escapes such as `\%`
+remain part of the formula. This also prevents retries from stalling on
+unmatched escaped sequences in single-line task descriptions.
+
+The digit rule is scoped to candidates that start like currency. For example,
+`$100$` and `$x$2` retain their math interpretation. A digit-leading formula
+followed immediately by another digit requires spacing after the delimiter.
+Moving the existing whitespace check to tokenization also protects a genuine
+formula after a price, where the space before the formula opener makes it
+ineligible to close the price.
+
+## ASCII UI preview
+
+### UI-01: Currency prose in completed assistant chat
+
+Entry is the existing task session chat on desktop and phone. The screenshot
+and local renderer establish the malformed before state.
+
+```text
+Before  That leaves **[math: 123.45**, or about **]67/day**.
+After   That leaves [$123.45: bold], or about [$67/day: bold].
+```
+
+Brackets label the illustration. The two amounts are bold in one paragraph
+with regular-weight prose and punctuation. The phone reuses the same paragraph
+and wraps it within the existing transcript. The closest phone exemplar is
+`mobile-markdown-math.spec.ts`, including local formula overflow beside prose.
+This view maps to `AC-UI-MARKDOWN-MATH-002.6`.
+
+## Tests
+
+Start with `renders bold currency followed by inline math` in
+`apps/web/components/shared/markdown-math-renderers.test.tsx`. The report
+fixture must fail on the actual memoized renderer before the implementation.
+Verify both bold amounts, normal prose between them, no KaTeX for currency,
+and one genuine formula when appended to the same paragraph.
+
+Reuse the existing parser, Markdown rendering, sanitized preview and comment,
+chat motion, source-line, and task-mention suites. The work order maps
+eligibility, original positions, parser agreement, and shared rendering to
+exact assertions and commands.
+
+## E2E tests
+
+Extend the existing mock-agent chat fixtures in
+`apps/web/e2e/tests/chat/markdown-math.spec.ts` (`chromium`) and
+`apps/web/e2e/tests/chat/mobile-markdown-math.spec.ts` (`mobile-chrome`).
+Assert both bold prices and the nearby real formula in the same assistant
+paragraph. Keep the existing theme, display math, and phone containment checks.
+Also assert numeric TeX with brackets and escapes after prices, and restore
+composer focus after the completed reply renders. Capture the completed reply
+at both viewports for `AC-UI-MARKDOWN-MATH-002.6`.
+
+## Work orders
+
+- [x] [Task 01: Preserve formatted Markdown currency](task-01-preserve-markdown-currency.md) (wave 1, no dependencies)
+
+## Verification results
+
+The third 2026-12-17 Review correction first failed in the real parser and
+shared renderer on single-marker emphasis, underscore emphasis, and curly
+quotes after currency. The tokenizer now recognizes opening punctuation,
+quote marks, code ticks, and CommonMark emphasis flanking at a rejected-close
+retry, while preserving numeric math at ordinary prose boundaries. The five-
+file focused Vitest suite passed all 89 tests; web typecheck and targeted
+Oxlint passed. Desktop Chromium passed three cases and mobile-chrome passed
+two. Specification validation and lint, 63 public-doc tests, 61 published-page
+validation, and `git diff --check` passed. Light and dark desktop chat, the
+desktop preview, and Pixel 5 emulation captures were inspected. No physical-
+device result is claimed. Work order Results attempt 4 records the red
+reproduction, resolved test and lint issues, current logs, captures, commands,
+and SHA-256 values. The third Review finding changes no acceptance criteria;
+the same reviewer is being asked to recheck and Review remains open.
+
+The fourth 2026-12-17 Review correction first failed in both parser and
+rendered-chat cases: LF, CRLF and tab after `$2x$` raised `RangeError` from
+negative micromark sentinels, and currency before GFM strikethrough reopened
+math at the wrong dollar. Converting sentinel codes to whitespace for flanking
+and recognizing `~~` fixed all four regressions. The updated five-file focused
+Vitest suite passed 98 tests; typecheck and targeted Oxlint passed. Desktop and
+phone chat E2E, the exact command results, captured screenshots, and package
+validation are recorded in Work order Results attempt 5. This correction
+changes no acceptance criteria; Review remains open for the same reviewer.
+
+The fifth 2026-12-18 Review correction found that a retried currency closer
+could still let a later dollar inside a code span, link destination, or URI
+autolink reopen math. The shared tokenizer now checks the candidate prefix for
+those active Markdown constructs. Exact parser, rendered-component, and
+task-mention cases pass alongside the earlier numeric, whitespace, signed,
+formatted-price, offset, and GFM controls. The focused Vitest suite passed all
+102 tests; typecheck, targeted Oxlint, and Prettier passed. Production-build
+desktop Chromium passed all three cases and Pixel 5 mobile-chrome passed both,
+with retries disabled on the final runs. The task routes preserve the code,
+links, formula, soft line break, and following text. I inspected the desktop
+light/dark, desktop preview, and Pixel 5 captures; content remains readable,
+the composer and Done action remain reachable, and no new layout or overflow
+issue appeared. Specification and public-doc validation passed. Work Order
+Results attempt 6 retains the earlier selector and transient workspace-404
+failures, their fixes, final logs, captures, and hashes. No acceptance
+criterion changed; Review remains open for the same reviewer.
+
+The sixth independent Review correction found that single-tilde GFM
+strikethrough and a bare GFM URL containing `$item` could still be swallowed
+by a retried currency delimiter. The retry now checks registered text
+constructs through the configured micromark parser, rather than maintaining
+partial code, link, URL, and delimiter scans. Parser, shared renderer,
+task-mention, desktop, and phone fixtures cover both exact cases and keep the
+previous numeric, offset, whitespace, and formula controls. The focused
+five-file Vitest suite passed 108 tests. This correction replaces no
+acceptance criteria; Review remains open for the same reviewer.
+
+The independent recheck against that handoff still reproduced single-tilde
+strikethrough and the bare GFM URL with a later formula. The current parser
+guard checks active text constructs registered by micromark through
+`effects.check`, and exact parser and shared-renderer cases pass for both the
+later-formula URL and a URL with no later formula. The five-file focused suite
+passes 110 tests, and current side-by-side probes pass all 26 baseline cases
+and six additional GFM cases. Phone chat and file-preview E2E pass. Desktop
+chat remains blocked before Markdown assertions: the task route did not mount
+`session-chat` on two light-theme attempts, and the second attempt was
+interrupted during the dark-theme route after the same issue. The browser
+logs report `task environment executor type unavailable`; the desktop chat
+surface therefore remains unverified. No acceptance criterion is replaced.
+Work order Results attempt 7 and Resume retain evidence and the next safe
+action; Review stays open.
+
+The seventh independent Review correction came from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`; its source is the numeric TeX probe
+and combined task-description comparison under
+`/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-acb331f9/`.
+It found that retry checks treated TeX brackets and escapes as Markdown inside
+valid `$2[x+1]$` and `$2\%$` formulas, and that a failed construct check
+retried the same character indefinitely in the single-line `messageScript`
+task description. TeX character escapes now remain part of an active math
+candidate; a failed construct check advances the math tokenizer on that
+character before guarding the returned state. Exact parser,
+ReactMarkdown/KaTeX, task-mention, and escaped-task-description regressions
+pass. The rebuilt desktop suite passes all three tests, including light/dark
+chat and preview; the phone suite passes both chat and preview tests. I
+inspected desktop and Pixel 5 captures and verified composer focus, visible
+controls, and local formula overflow. Typecheck, full and targeted Oxlint,
+Prettier, specification and public-doc checks, and package validation pass.
+This correction replaces no acceptance criteria. Work order Results attempt 8
+retains the initial timeout and the resolved checks; Review remains open for
+the same reviewer.
+
+Attempt 16 corrects the independent Review finding from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, against attempt-15 identity
+`a2b61a4d51382f09b94f0f00fa52580a3b77439161b1696d203d9f153af2b4bb` and
+tokenizer SHA `e5ee30e30ca88e85930ed61ff14609180468e7eac37cbb06661a387637762480`.
+The parser and ReactMarkdown preserve the outer-parenthesized `$2 [f](0,1]$`
+formula and keep the following prose parenthesis outside math. The
+code-labelled `/pricing` link attached directly to `$200` retains its inline
+code label; task-mention protection retains the formula's exact source. The
+five-file focused suite passes 180 tests. Typecheck, targeted and full
+Oxlint, Prettier, spec validation/lint, public-doc tests/validation, and
+`git diff --check` pass. The first built Chromium run exposed merged fixture
+paragraphs; adding explicit blank-line separators corrected the fixture, and
+current desktop Chromium passes 3 tests and Pixel 5 emulation passes 2.
+Current light/dark chat, file-preview, and phone captures were inspected.
+Attempt 16 records the original failure, exact reviewer probes, logs,
+captures, and hashes. No acceptance criterion is replaced; Independent Review
+remains open for the same reviewer.
+
+## Risks
+
+- An AST-only text replacement can recover dollars while still losing bold or
+  a following inline formula. Assert rendered structure and the exact formula
+  source in the same paragraph.
+- The adapter depends on the registered micromark math construct. Exercise the
+  real plugin pipeline and task-mention parser when either dependency changes.
+- A streaming prefix that ends at a bare `$` can be ambiguous until the next
+  character arrives. Verify the completed paragraph and the existing motion path.
+
+A subsequent independent recheck against tokenizer SHA `acb331f9137844001d5657c3cd553819ccaef7f381c43c14d6d572beeb546714` found a parser-only stall on a literal backslash-n between two currency fragments and a task mention substituted inside bracketed numeric TeX. The attempt 8 guard already advances after a failed registered-construct probe; current SHA `e84e0a437a1c5b3e470ac5c644872a477b9777184f5dad89a91033f529a9c956` passes the exact parser and mention probes. Added a bounded child-process regression and the exact simple-title mention fixture. No acceptance criterion is replaced. Attempt 9 records current checks, and Review remains open for the same reviewer.
+
+The ninth independent recheck found that a trailing prose word such as `about` or `to` could be mistaken for a currency connector before numeric bracket math, and comma-only formatted price lists did not preserve their final amount. The shared retry now recognizes a numeric amount followed only by formatting, a comma, or a supported connector; unrelated prose cannot classify a later formula opener as a price. Parser and ReactMarkdown regressions preserve `$2[x+1]$` after `about` and `tends to`, and the comma-separated list keeps all three strong prices while rendering only `$x^2$`. The task-mention consumer retains `@Review estimate` inside both matching formulas. The focused five-file suite passed 134 tests; typecheck, targeted and full Oxlint, and Prettier passed. Production desktop Chromium passed light chat, dark chat, and preview (3 tests); Pixel 5 mobile-chrome passed chat and preview (2 tests). I inspected the captures and confirmed the existing composer and Done action remain reachable. No acceptance criterion is replaced; the same reviewer is being asked to recheck and Review remains open. The tenth independent Review found that a price connector can also lead into a numeric bracket formula. Attempt 10 covers `and` and `or` connectors, the formatted-price conjunction, the matching task-mention range, and balanced TeX bracket handling during retries.
+
+The eleventh independent Review correction, from session `9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites tokenizer SHA `e169994ecdf083cfce7d6195f3580bcd306e4f91b071f849faeec6463b7b2b71` and its saved probes in `review-nwnodooa/returned-e169994e/`. It found that immediate Markdown links with a dollar destination or code label could be consumed by retry math, and that sized `\left[...\right]` TeX after a currency connector lost math and task-mention protection. The shared retry now tracks the balanced numeric bracket and immediate parenthesis groups, returning dollars in Markdown destinations to the Markdown parser while preserving complete sized TeX. The focused five-file suite passes 150 tests; typecheck, targeted/full Oxlint, Prettier, specification/public-doc checks, desktop Chromium (3), and Pixel 5 mobile-chrome (2) pass. Fresh desktop light/dark, preview, and phone captures were inspected; links and math remain readable, and the composer and Done action remain visible. Work Order Results attempt 11 records commands, findings, and hashes. No acceptance criterion was replaced; Review remains open for the same reviewer.
+
+The twelfth independent Review recheck from session `9bd706dc-e265-47dc-b81d-d40fa10b8abd` found two remaining compatibility edges on tokenizer SHA `3839fb220edc0f93c1661336d1aa2d4c7c0c1c601889da8044869e6aeb32a285`: half-open intervals after currency were rejected because the TeX square bracket has no matching `]`, and the numeric bracket retry misread escaped parentheses in Markdown link destinations or a closing bracket inside a code label. Added red regressions for both intervals, both link forms, and task-mention source ranges. The shared tokenizer now recognizes a half-open formula close, distinguishes an integer link label from a numeric bracket group, and delegates complete Markdown links to micromark so escapes and code spans own their punctuation. Attempt 12 passes the five-file focused suite (158 tests), typecheck, full lint, targeted Oxlint, Prettier, specification/public-document checks, and `git diff --check`; Chromium passes all three chat/preview tests and Pixel 5 mobile-chrome passes both tests. The desktop light/dark, preview, and phone captures were inspected. Work Order Results attempt 12 records the checks, evidence hashes, and preserved initial failures. No acceptance criterion is replaced; independent Review remains open.
+
+The thirteenth independent Review finding, from session `9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites tokenizer SHA `f8391582ab48455e3f47cc0edfa4c13d75ba56b7e56f79a196b3ae71eea80c0a` and `/root/.cache/kdev-control/runs/markdown-currency-literals/review-nwnodooa/returned-f8391582/`. It found that integer numeric brackets with internal whitespace lost math and task-mention protection, while decimal currency before escaped-destination links or links whose code label contains `]$HOME` lost Markdown structure. The retry now evaluates bracket labels and link boundaries the same way for integer and decimal prefixes. Exact `$2 [x+1]$` and `$2.5 [x+1]$` formulas, their task-mention source ranges, and the decimal-price links are covered in parser, ReactMarkdown, desktop, and phone fixtures. Attempt 13 passes 167 focused tests, web typecheck, full and targeted Oxlint, Prettier, desktop Chromium (3), and Pixel 5 mobile-chrome (2). The final desktop light/dark, desktop preview, and phone captures were inspected. Work Order Results attempt 13 records the evidence and preserved failed attempts. No acceptance criterion is replaced; the same reviewer is asked to recheck and Review remains open.
+
+The fourteenth independent Review correction, from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites tokenizer SHA
+`ab5192e7877c6dae6587b02c93b6c644c3a11bc2abac794d37b9b95666969c31` and
+the probes in `review-nwnodooa/returned-ab5192e7/`. It found that numeric TeX
+with parenthesized factors, hyphenated Markdown link labels, and reference
+link labels containing `$` were misclassified after currency. The shared
+retry no longer classifies bracket contents by `+` or `-`; it preserves
+spaced numeric TeX factors and delegates Markdown links and reference labels
+to the configured parser. Attempt 14 passes 173 focused tests, web typecheck,
+full Oxlint, Prettier, specification and public-document validation, desktop
+Chromium light/dark and preview (3), and Pixel 5 mobile-chrome (2). Review
+remains open for the same reviewer. No acceptance criterion is replaced.
+
+The fifteenth independent Review correction, from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites tokenizer SHA
+`13023231f595b3b3e66e076dae34b4e5d5325e43a1c67912c3578616fae9e308` and
+probes in `review-nwnodooa/returned-13023231/`. It found that punctuation inside
+a valid angle-destination or quoted-title link after decimal currency was
+counted as TeX grouping, so the complete link was consumed as false math. It
+also found that a valid factor `$2 [f](0,1]$` after currency was rejected due
+to its intentionally unmatched parenthesis, and a mention in that same formula
+range was substituted. The correction uses the configured link constructs to
+confirm complete Markdown link boundaries independently of destination/title
+punctuation, while preserving valid TeX through its closing delimiter. Exact
+parser, ReactMarkdown, and task-mention regressions cover both behaviors. No
+acceptance criterion is replaced; Review remains open for the same reviewer.
+The tokenizer guard is kept in the adjacent
+`remark-math-compat-tokenizer.ts` module so the shared parser entry point stays
+within the web code-size limit. The extraction changes no parser behavior.
+
+## Seventeenth follow-up Review correction
+
+The next independent Review correction, from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites tokenizer SHA
+`e5ee30e30ca88e85930ed61ff14609180468e7eac37cbb06661a387637762480` and helper
+SHA `f24906437c30bb960fdd025c42408317f5db5cd276e2743ba6d2bbb59d97540e`. It
+found that a spaced prose close after numeric TeX let a link probe steal the
+formula, that a dollar in a bracketed link destination could reopen math, and
+that an unmatched backtick in a link label prevented a valid link from being
+recognized. The shared parser now tracks the destination end and unmatched
+prose parenthesis context for the formula boundary, and lets failed native code
+spans fall back to literal label text before validating the complete link.
+Parser, ReactMarkdown, and task-mention regressions preserve the exact source
+range, complete link destinations, and prior angle-destination, quoted-title,
+closed-code-label, and formula-protection controls. The focused six-target
+suite passes 184 tests; typecheck, targeted/full Oxlint, Prettier, specification
+and public-document checks pass. Production Chromium passes three tests,
+including light/dark chat and preview, and Pixel 5 emulation passes two. I
+inspected all four current captures; transcript wrapping is contained and the
+composer and Done action remain reachable. No acceptance criterion is
+replaced. Review remains open for the same reviewer.
+
+## Sixteenth follow-up Review correction
+
+The next independent Review correction, from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd`, cites the attempt 15 identity
+`a2b61a4d51382f09b94f0f00fa52580a3b77439161b1696d203d9f153af2b4bb` and
+probes in `review-nwnodooa/returned-e5ee30e3/`. It found that a parenthesis
+outside `$2 [f](0,1]$` could complete a false Markdown link, hiding the math,
+and a code span in a link label attached directly to `$200` could be consumed
+as math. The shared link probe now parses registered inline-code constructs
+inside labels, and a math close remains eligible before the apparent link close
+when the numeric TeX factor still has an unmatched parenthesis. Added parser,
+ReactMarkdown, task-mention, desktop, and phone assertions for both boundaries
+and retained the prior destination, title, code-label, and mention controls.
+These are corrections within `AC-UI-MARKDOWN-MATH-001.1`,
+`AC-UI-MARKDOWN-MATH-002.1`, `.2`, `.3`, `.5`, and `.6`; no acceptance
+criterion is replaced. Review remains open for the same reviewer.
+
+The nineteenth independent Review correction from session
+`9bd706dc-e265-47dc-b81d-d40fa10b8abd` found that a complete dollar-bearing
+link destination could still be consumed when prose followed the link before
+the outer parenthesis, and that a decoded `&#40;` prose opener was omitted from
+context for a valid unmatched-factor formula. The parser now confirms the
+complete link before evaluating a separate outer close and counts decoded
+parenthesis references while excluding code and destinations. Attempt 19
+passes the focused five-file suite (196 tests), typecheck, full and targeted
+Oxlint, Prettier, specification and public-document checks, and package
+handoff validation. Desktop Chromium passes 3 tests and Pixel 5 browser
+emulation passes 2; the light/dark chat, preview, and phone captures were
+inspected. No acceptance criterion is replaced. Independent Review remains
+open for the same reviewer.
+
+## Twenty-first follow-up Review correction
+
+The attempt 20 recheck found that a later price pair rejected by the shared math
+guard was still skipped as valid math by the lookahead, which hid the prose
+close and removed the preceding dollar-bearing link. The lookahead now applies
+the same nonrecursive eligibility check before skipping a prospective range.
+The ordinary and padded later-price cases, controls, and a genuine interval
+formula pass in the same-dependency renderer. The focused suite passes 206
+tests; desktop Chromium passes 3 and Pixel 5 browser emulation passes 2.
+Typecheck, lint, formatting, specification, public-document, and implementation
+package checks pass. Work Order Results attempt 21 records the proof, hashes,
+and inspected desktop and phone captures. No acceptance criterion is replaced.
+Independent Review remains open for the same reviewer.
+
+## PR delivery review correction
+
+The PR #6000 review found four bounded parser regressions after the initial
+delivery commit: a formula immediately after a colon prose label could be
+consumed by a retried price, an apparent link destination inside an unclosed
+prose group could lose its link, a mismatched dollar run disabled later
+boundary checks and swallowed a display formula and code span, and a speculative
+`labelEnd` probe could balance an outer link label. The shared tokenizer now
+tracks opening and closing dollar run lengths, treats a prose-label colon as an
+opener boundary when formula content follows, requires an unmatched closing
+bracket in the link-probe destination before allowing a math close, and excludes
+`labelEnd` from generic construct probes. Parser and shared-renderer cases cover
+all four regressions plus punctuation and closed-group controls. The focused
+suite passes 213 tests; typecheck, full lint, Prettier, specification checks,
+desktop Chromium, and Pixel 5 browser-emulation checks pass with fresh captures.
+The minor repeated-price scan note remains accepted because work stays bounded
+by paragraph length. No acceptance criterion is replaced. The parser behavior
+changed materially, so independent review approval for the previous candidate is
+stale and the corrected inputs require renewed approval before delivery.
+
+## Second PR delivery review correction
+
+The renewed independent review of PR #6000 head
+`77fa50a07c53ecf80b2cf81c10fa836a1f8ae6d0` found three blocking regressions.
+Excluding live `labelEnd` probing consumed real link labels with currency
+before dollar-bearing destinations or titles, including task mentions inside
+those labels. The colon prose-label rule did not look through closing emphasis
+markers, so `**Rate**:$x^2$` lost bold formatting and the later formula. The
+unmatched-bracket exception also treated a path-like destination such as
+`/reports/archive]$` as TeX and removed the link. The parser now snapshots and
+restores label token state around configured construct probes, looks through
+closing emphasis markers for prose-label colons, and allows the
+unmatched-bracket exception only for TeX-like destinations with no path slash.
+Parser, ReactMarkdown, and task-mention regressions cover all three findings
+and the simple-destination, balanced-bracket, plain-label, and formula
+controls. Attempt 23 passes 221 focused tests, typecheck, full and targeted
+lint, Prettier, specification and public-document checks, desktop Chromium
+(3), and Pixel 5 browser emulation (2) with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`1d03d0610af2df72f6cfc38048ba908b9fd4580183845481b57537fb92d0beb5` is stale;
+the corrected candidate requires renewed approval.
+
+## Third PR delivery review correction
+
+The next independent Review of PR #6000 head
+`5a490f64c8046247af0889c9ddc6a208e6432094` found regressions from the slash
+and colon heuristics. A slash-containing fractional TeX interval
+`$2 [f](0,1/2]$` was treated as a path, while relative `archive]$` and
+fragment `#archive]$` destinations were treated as TeX. Parenthesized unit
+labels such as `**Rate (%)**:$x^2$` and `Rate (%):$x^2$` also failed the colon
+lookback, including task-mention protection. The destination classifier now
+separates path, fragment, URL, and word-like destinations from non-path
+fractions, and the colon lookback skips emphasis markers, whitespace, and
+parenthesized unit groups. Parser, ReactMarkdown, and task-mention
+regressions cover the reported cases and prior controls. Attempt 24 passes
+230 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`1b043f726b63f7a0bd686b44e41d3a3159f123f494f43e0bb6dd3a3f2aa97432` is stale;
+the corrected candidate requires renewed approval.
+
+## Fourth PR delivery review correction
+
+The next independent Review of PR #6000 head
+`967c8a5136184294d661019e7d7b8ed5a3e291b1` found three compatibility
+regressions. TeX control sequences and symbolic fractions such as
+`$2 [f](0,\\pi]$`, `(0,\\infty]`, `(0,\\frac{1}{2}]`, and `(0,1/n]$` were read
+as link paths because their destination contains letters or a slash. Short
+relative destinations `2026]$` and `q]$` were read as TeX. A formatted label
+with an ungrouped percent unit, `**Rate %**:$x^2$`, failed the colon lookback
+and its mention consumer substituted inside the intended formula. The
+destination boundary now recognizes a comma-separated TeX interval factor
+ending in an unmatched closing bracket, preserving numeric, symbolic, and
+command fractions while retaining paths, fragments, and short relative links.
+The colon lookback also skips trailing percent and degree unit symbols. Parser,
+ReactMarkdown, and task-mention regressions cover all reported cases and prior
+controls. Attempt 25 passes 240 focused tests; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. The prior
+changelog CI failure was a runner promisor transport outage; its exact
+workflow validation passed locally and a fresh head run is required. No
+acceptance criterion is replaced. Review approval for identity
+`668741a628ac83e5a9564b54ca19cbc4099f051f4538dc3fcad8a5c85b2bf0fb` is stale;
+the corrected candidate requires renewed approval.
+
+## Fifth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`c42e23c2b8398dcdfd7d2a38853202243c52317a` found three more boundary gaps.
+Decimal, negative, fractional, and TeX-command left endpoints were rejected by
+the interval matcher, and semicolon-separated intervals were not recognized.
+Comma-bearing relative paths such as `2025,archive/prices]$` and
+`2025,report]$` were treated as TeX. A formatted label with a Markdown-escaped
+percent unit, `**Rate \%**:$x^2$`, failed the colon lookback and its mention
+consumer substituted inside the later formula. The destination boundary now
+parses top-level `,` or `;` interval separators and validates each endpoint with
+an explicit TeX token grammar, preserving paths with word segments as links.
+The colon lookback strips escaped unit suffix symbols. Parser, ReactMarkdown,
+and task-mention regressions cover all reported cases and prior controls.
+Attempt 26 passes 252 focused tests; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. The prior c42e CI
+checkout failures were GitHub transport outages; failed workflows were rerun
+and fresh checks are tracked separately. No acceptance criterion is replaced.
+Review approval for identity
+`816caa996d3d00a05b338929b7b426af61b6d0d5cdda84e1b0055da957a802be` is stale;
+the corrected candidate requires renewed approval.
+
+## Sixth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`b317ca4212189cf2c7475a9ff6cead2c3fc66f3d` found remaining content-heuristic
+gaps. Indexed roots (`\sqrt[3]{8}`), literal Unicode `π`, and `\text{max}`
+endpoints were rejected because endpoint parsing enumerated TeX tokens. Short
+relative paths with numeric or letter segments (`2025,q/1]$`, `2025,a/b]$`)
+were accepted as TeX, and one-character escaped-unit labels (`**r\%**:`,
+`**1\%**:`) lost their label letter because the suffix scan skipped two
+characters. The boundary now uses structural retry provenance: initial
+rejected closers yield to apparent links, while nested rejected closers from a
+retry after currency connector text preserve the native math candidate (which
+matches the merge base). The escaped-suffix scan steps back over only the
+escape marker, preserving single-character labels. Parser, ReactMarkdown, and
+task-mention regressions cover the cases and prior controls. Attempt 27 passes
+261 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`66c20018488bce4a25e59be082c6032b5ee7f008e96333230bedef1302c4f35d` is stale;
+the corrected candidate requires renewed approval.
+
+## Seventh PR delivery review correction
+
+The independent recheck of PR #6000 head
+`28d49a009ec6c68a3b3f34d8103911f8d33d1805` found that structural retry
+provenance was insufficient: when a second remembered rejection preceded
+another price, or a preceding formula followed one price, the retry ownership
+decision overrode complete Markdown links and valid TeX intervals. The
+structural retry-provenance state was replaced with destination-aware
+ownership from the probed link destination. For a destination ending in an
+unmatched `]` with a top-level `,` or `;` separator, TeX endpoints containing
+a backslash or composed of single-letter variables, numbers, decimals,
+fractions with digit denominators, operators, braces, or Unicode symbols
+remain math; multi-letter word paths and slash segments following a letter
+remain links. The unused parenthesis-depth event scan and math lookahead were
+removed. Parser, ReactMarkdown, and task-mention regressions cover the paired
+link and formula cases plus prior controls. Attempt 28 passes 275 focused
+tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`4fbc12a0ebd3276480bf740e40514efa5a1e52018d34e48810a4e5bfaeb50f53` is stale;
+the corrected candidate requires renewed approval.
+
+## Eighth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`f852f088cca7bb4209fe491a8146f82434553d7b` found two remaining
+destination-ownership regressions. Titled link destinations and destinations
+with Markdown-escaped parentheses were classified as TeX interval factors,
+and alphabetic fractions, products, and subscripts (`x/y`, `ab`, `x_{1,2}`)
+were rejected as links. The boundary now preserves any resource with a title,
+treats Markdown punctuation escapes as destination data instead of TeX
+commands, and requires a formula-like bracket label before treating a
+link-like destination as a TeX factor. Endpoint parsing accepts symbolic
+letters and products, alphabetic fractions, balanced subscripts with commas,
+and TeX control sequences while still preserving path links. Parser,
+ReactMarkdown, and task-mention regressions cover the paired title,
+escaped-path, symbolic-endpoint cases and prior controls. Attempt 29 passes
+288 focused tests; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`61bc91ee5376a6a78499cdcafb3f765d720cf6bc5fbff30dc5b6a1089e0914a2` is stale;
+the corrected candidate requires renewed approval.
+
+## Ninth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`6bf5dd9efcd28e881a05fa6b42532a150c3fcb9b` found that label-spelling and
+endpoint rules misclassified formula labels and relative paths. Spaced,
+operator, and multi-letter formula labels (`f + g`, `x=y`, `ab`) lost their
+formulas, and complete relative links with short, numeric, or localized
+labels (`A`, `1`, `料金`) to `reports/2025,archive]$` became math. The boundary
+no longer uses label spelling for ownership. TeX interval classification
+remains destination-based, rejects titled resources and slash-separated
+multi-letter path segments, rejects leading year-like path endpoints, and
+retains rich formula labels and symbolic endpoints. Parser, ReactMarkdown,
+and task-mention regressions cover the reported cases and prior controls.
+Attempt 30 passes 298 focused tests; all 199 historical renderer probe inputs
+pass locally; typecheck, full/targeted lint, Prettier, specification and
+public-document checks, desktop Chromium (3), and Pixel 5 browser emulation
+(2) pass with fresh captures inspected. No acceptance criterion is replaced.
+Review approval for identity
+`d88521c42431b878df735577a826cfc1cc444057498c3bb9cf5bb906c892b8d7` is stale;
+the corrected candidate requires renewed approval.
+
+## Tenth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`e4494b6275d50223b2ef6fae3c40004d97be0e43` found that shape-only
+destination rules still misclassified large numeric intervals and symbolic
+product fractions as links, and dotted filename or localized-directory
+relative paths as math. Four-digit year guards and word-slash checks rejected
+`2025,2030`, `1000,2500`, and `0,ab/cd`; dotted `export.csv,archive` and
+localized `資料/2025,料金` paths slipped through. Rejection tracking now
+records nested rejected candidates again. Clear path markers (leading path
+syntax, dotted word filenames, and multi-letter or localized path segments)
+stay links; ambiguous year-like numeric intervals and right word-slash
+endpoints follow parse provenance: nested formula openers after connector
+text keep math, while link boundaries adjacent to the first rejected price
+preserve links. Parser, ReactMarkdown, and task-mention regressions cover the
+paired cases and prior controls. Attempt 31 passes 305 focused tests; all 209
+historical renderer probe inputs pass locally; typecheck, full/targeted lint,
+Prettier, specification and public-document checks, desktop Chromium (3), and
+Pixel 5 browser emulation (2) pass with fresh captures inspected. No
+acceptance criterion is replaced. Review approval for identity
+`2759c4dd6b168b967ebaea33b05479f0bf067f961f16447c0a59d619c01aa17a` is stale;
+the corrected candidate requires renewed approval.
+
+## Eleventh PR delivery review correction
+
+The independent recheck of PR #6000 head
+`c38a294da14bfb6123ef623a3c20744f06383554` found retry-depth provenance and a
+numeric-denominator path predicate misclassified paired TeX and link cases.
+`25,report/summary` was treated as math after three prices while
+`0,x/2`, `x/2,1`, and `ab/cd,1` became links; localized right folders and
+single-price four-digit intervals also failed. Rejected-candidate provenance
+was removed from destination ownership, and no numeric denominator rule
+remains. TeX endpoints allow short symbolic fractions and pure large numeric
+intervals. Relative links are recognized by clear path syntax (leading path
+syntax, dotted filenames, prose-length or localized slash segments, and
+year-like left endpoints paired with path words or slashes), independent of
+retry depth or bracket labels. Parser, ReactMarkdown, and task-mention
+regressions cover all paired cases and prior controls. Attempt 32 passes 315
+focused tests; all 219 historical renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity `cbc00275d075358ee7e293beebca193c90f3acae08ebc2cd10d4e5814fa0655b`
+is stale; the corrected candidate requires renewed approval.
+
+## Twelfth PR delivery review correction
+
+The independent recheck of PR #6000 head
+`8f085fbf84e42cd2747ad016497cff45e27a9535` found that the word-length
+path predicate misclassified `0,abc/d` and `0,\mathrm{USD}/h` as links, and
+missed two-letter relative directories `qa/2025` and `ui/2025`. Nested
+rejected-candidate provenance was restored only for ambiguous short
+slash-word endpoints. Clear path syntax handles prose-length files and
+directories, word-to-numeric directories, dotted files, localized directories,
+titles, and year-like path prefixes, and command argument groups are not
+counted as path words. The identical `0,abc/d` destination stays math in the
+formula context and remains a link in the adjacent-price link control, while
+`report/summary` and short directory links stay links and numeric-denominator
+or symbolic fractions stay math. Parser, ReactMarkdown, and task-mention
+regressions cover all paired cases and prior controls. Attempt 33 passes 322
+focused tests; all 228 historical renderer probe inputs pass locally;
+typecheck, full/targeted lint, Prettier, specification and public-document
+checks, desktop Chromium (3), and Pixel 5 browser emulation (2) pass with
+fresh captures inspected. No acceptance criterion is replaced. Review approval
+for identity `694742382c416da6e1ae789329724bf22dbc3e1adac5ade58e5605d62b16c11b`
+is stale; the corrected candidate requires renewed approval.
