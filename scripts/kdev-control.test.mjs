@@ -114,7 +114,11 @@ test(
     t.after(() => rmSync(home, { recursive: true, force: true }));
     mkdirSync(join(home, "scripts"));
     const cli = join(home, "scripts/kdev-control.mjs");
-    copyFileSync(import.meta.dirname + "/kdev-control.mjs", cli);
+    for (const script of ["kdev-control.mjs", "kdev-verification.mjs"])
+      copyFileSync(
+        join(import.meta.dirname, script),
+        join(home, "scripts", script),
+      );
     writeFileSync(
       join(home, "scripts/dev-isolated"),
       '#!/bin/sh\nkill -TERM "$PPID"\nsleep 1\n',
@@ -172,7 +176,11 @@ test("failed launch releases its checkout and leaves unrelated processes alone",
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, "scripts"));
   const cli = join(home, "scripts/kdev-control.mjs");
-  copyFileSync(new URL("./kdev-control.mjs", import.meta.url), cli);
+  for (const script of ["kdev-control.mjs", "kdev-verification.mjs"])
+    copyFileSync(
+      new URL("./" + script, import.meta.url),
+      join(home, "scripts", script),
+    );
   writeFileSync(
     join(home, "scripts/dev-isolated"),
     '#!/bin/sh\necho "$PPID" > "$KDEV_CONTROL_DIR/backend.pid"\nexit 1\n',
@@ -207,13 +215,198 @@ test("readiness requires a workspace and usable mock provider", () => {
 
 test("capabilities and invalid instance names require no running app", () => {
   const cli = import.meta.dirname + "/kdev-control.mjs";
+  const home = mkdtempSync(join(tmpdir(), "capabilities-"));
+  writeFileSync(join(home, "credential-fixture"), "CAPABILITY_SECRET");
   const run = (...args) =>
-    spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
-  assert.equal(
-    JSON.parse(run("doctor", "--capabilities", "--json").stdout).platform,
-    process.platform,
-  );
+    spawnSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        KDEV_TEST_SECRET: "CAPABILITY_SECRET",
+      },
+    });
+  try {
+    const result = run("doctor", "--capabilities", "--json");
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.platform, process.platform);
+    assert.deepEqual(Object.keys(report.tools ?? {}).sort(), [
+      "go",
+      "node",
+      "pnpm",
+      "python3",
+    ]);
+    assert.ok(Object.values(report.tools).every((available) => typeof available === "boolean"));
+    assert.deepEqual(Object.keys(report.browsers ?? {}), ["playwright_chromium"]);
+    assert.equal(typeof report.browsers.playwright_chromium, "boolean");
+    assert.deepEqual(report.environment, {
+      proof_kind: "local_simulated",
+      simulated_provider: true,
+      hosted: false,
+      physical_device: false,
+    });
+    assert.equal(report.proof_environment, "local_simulated");
+    assert.equal(report.simulated_provider, true);
+    assert.doesNotMatch(result.stdout, /CAPABILITY_SECRET/);
+    assert.deepEqual(readdirSync(home), ["credential-fixture"]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
   assert.match(run("stop", "--instance", "../other").stderr, /instance name/);
+});
+
+test("smoke retries transient runner contention and keeps the first failure", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "smoke-contention-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  const calls = join(home, "calls");
+  writeFileSync(
+    join(bin, "git"),
+    "#!/bin/sh\ncase \"$1\" in\n  rev-parse) printf 'fixture-revision\\n' ;;\n  status) ;;\n  *) exit 2 ;;\nesac\n",
+    { mode: 0o700 },
+  );
+  writeFileSync(
+    join(bin, "pnpm"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const callsPath = process.env.KDEV_TEST_CALLS;
+const calls = Number(fs.existsSync(callsPath) ? fs.readFileSync(callsPath, "utf8") : "0") + 1;
+fs.writeFileSync(callsPath, String(calls));
+if (calls === 1) {
+  if (process.env.CAPTURE_PR_ASSETS) throw Error("shared capture enabled");
+  console.error("launcher preamble");
+  console.log("EADDRINUSE: runner port is already in use");
+  process.exit(1);
+}
+const args = process.argv.slice(2);
+if (args.includes("mobile-chrome")) {
+  fs.writeFileSync(callsPath + ".grep", args[args.indexOf("--grep") + 1]);
+}
+const output = args[args.indexOf("--output") + 1];
+fs.mkdirSync(output, { recursive: true });
+const files = [
+  "tests/task/create-task.spec.ts",
+  "tests/chat/composer-focus-after-send.spec.ts",
+  "tests/session/pause-resume-recovery.spec.ts",
+  "tests/session/durable-reattachment.spec.ts",
+  "tests/session/mobile-pause-resume-recovery.spec.ts",
+  "tests/task/mobile-creation-auto-focus.spec.ts",
+  "tests/chat/mobile-composer-focus-after-send.spec.ts",
+  "tests/session/mobile-repeated-native-resume.spec.ts",
+];
+const specs = files.map((file, index) => {
+  const screenshot = path.join(output, "capture-" + index + ".png");
+  const video = path.join(output, "capture-" + index + ".webm");
+  fs.writeFileSync(screenshot, "synthetic screenshot");
+  fs.writeFileSync(video, "synthetic video");
+  return {
+    file,
+    tests: [{ results: [{ status: "passed", duration: 1, attachments: [
+      { name: "screenshot", contentType: "image/png", path: screenshot },
+      { name: "video", contentType: "video/webm", path: video },
+    ] }] }],
+  };
+});
+fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, JSON.stringify({ suites: [{ specs }] }));
+`,
+    { mode: 0o700 },
+  );
+  const result = spawnSync(
+    process.execPath,
+    [import.meta.dirname + "/kdev-control.mjs", "smoke", "--journeys", "all", "--json"],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        PATH: bin,
+        KDEV_TEST_CALLS: calls,
+        CAPTURE_PR_ASSETS: "1",
+      },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const summary = JSON.parse(result.stdout);
+  assert.equal(summary.proof_environment, "local_simulated");
+  assert.equal(summary.simulated_provider, true);
+  assert.equal(summary.projects[0].recovery.retries, 1);
+  assert.equal(summary.projects[0].recovery.firstFailure.reason, "EADDRINUSE");
+  assert.equal(summary.projects[1].recovery.retries, 0);
+  assert.equal(readFileSync(calls, "utf8"), "3");
+  const pattern = new RegExp(readFileSync(calls + ".grep", "utf8"));
+  const composer = readFileSync(
+    join(import.meta.dirname, "../apps/web/e2e/tests/chat/mobile-composer-focus-after-send.spec.ts"),
+    "utf8",
+  );
+  const titles = Array.from(composer.matchAll(/test\(["']([^"']+)["']/g), (match) => match[1]);
+  assert.ok(titles.some((title) => title.includes("send") && pattern.test(title)));
+});
+
+test("contention recovery is bounded, preserves the first failure and requires idempotence", async () => {
+  const verification = await import("./kdev-verification.mjs");
+  assert.equal(typeof verification.classifyFailure, "function");
+  assert.equal(typeof verification.withContentionRecovery, "function");
+  const { classifyFailure, withContentionRecovery } = verification;
+  assert.deepEqual(classifyFailure(new Error("EADDRINUSE: address already in use")), {
+    retryable: true,
+    reason: "EADDRINUSE",
+  });
+  assert.deepEqual(classifyFailure(new Error("build lock is busy")), {
+    retryable: true,
+    reason: "lock_contention",
+  });
+  assert.equal(classifyFailure(new Error("401 unauthorized credential" )).retryable, false);
+  assert.equal(classifyFailure(new Error("AssertionError: expected ready" )).retryable, false);
+
+  let attempts = 0;
+  const recovered = await withContentionRecovery(
+    async () => {
+      attempts++;
+      if (attempts === 1) throw Error("EADDRINUSE: address already in use");
+      return "ready";
+    },
+    { idempotent: true, maxRetries: 2, wait: async () => {} },
+  );
+  assert.equal(recovered.value, "ready");
+  assert.equal(recovered.retries, 1);
+  assert.equal(recovered.firstFailure.reason, "EADDRINUSE");
+
+  let exhaustedAttempts = 0;
+  await assert.rejects(
+    withContentionRecovery(
+      async () => {
+        exhaustedAttempts++;
+        throw Error("runner lock is busy");
+      },
+      { idempotent: true, maxRetries: 2, wait: async () => {} },
+    ),
+    (error) => {
+      assert.equal(error.recovery.retries, 2);
+      assert.equal(error.recovery.firstFailure.reason, "lock_contention");
+      return true;
+    },
+  );
+  assert.equal(exhaustedAttempts, 3);
+
+  for (const [message, idempotent] of [
+    ["401 unauthorized credential", true],
+    ["AssertionError: expected ready", true],
+    ["EADDRINUSE: address already in use", false],
+  ]) {
+    let runs = 0;
+    await assert.rejects(
+      withContentionRecovery(
+        async () => {
+          runs++;
+          throw Error(message);
+        },
+        { idempotent, maxRetries: 2, wait: async () => {} },
+      ),
+    );
+    assert.equal(runs, 1);
+  }
 });
 
 test("selection requires review for unknown impact and includes adjacent recovery", async () => {
@@ -267,9 +460,9 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   const lease = new DatabaseSync(join(dir, "lease.sqlite"));
   lease.exec("BEGIN EXCLUSIVE");
   writeFileSync(join(dir, "cursor"), "previous");
-  assert.match(maintain(dir, true, () => assert.fail()).blocked, /running/);
+  assert.match((await maintain(dir, true, () => assert.fail())).blocked, /running/);
   lease.close();
-  const dirty = maintain(
+  const dirty = await maintain(
     dir,
     true,
     () => assert.fail(),
@@ -277,7 +470,7 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   );
   assert.deepEqual(dirty.gaps, ["dirty checkout"]);
   let clean = true;
-  const changed = maintain(
+  const changed = await maintain(
     dir,
     true,
     () => {
@@ -287,10 +480,10 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
     () => clean,
   );
   assert.deepEqual(changed.gaps, ["dirty checkout"]);
-  const run = maintain(
+  const run = await maintain(
     dir,
     true,
-    () => ({
+    async () => ({
       ok: false,
       projects: [{ blocked: "unavailable" }],
     }),
@@ -298,6 +491,9 @@ test("maintenance skips a live lease and keeps the last successful cursor", asyn
   );
   assert.ok(run.gaps.includes("fixture unavailable"));
   assert.equal(readFileSync(join(dir, "cursor"), "utf8"), "previous");
+  const success = await maintain(dir, true, async () => ({ ok: true }), () => true);
+  assert.ok(success.ok);
+  assert.equal(readFileSync(join(dir, "cursor"), "utf8"), success.revision);
 });
 
 test("an abandoned browser request stays fenced while its service is live", async (t) => {
@@ -319,7 +515,7 @@ test("maintenance retains a sanitized failure when smoke throws", async (t) => {
   const { maintain } = await import("./kdev-verification.mjs");
   const dir = mkdtempSync(join(tmpdir(), "maintain-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const result = maintain(
+  const result = await maintain(
     dir,
     true,
     () => {

@@ -387,6 +387,7 @@ export const defaultSessionState: SessionSliceState = {
   turnChanges: { bySession: {}, nextOffsetBySession: {}, loadedBySession: {} },
   taskSessions: {
     items: {},
+    authoritativeBySessionId: {},
     activityEpochBySession: {},
     readCursorEpochBySession: {},
     workspaceRecoveryEpochBySession: {},
@@ -971,6 +972,9 @@ function buildRemoveTaskSessionAction(set: ImmerSet) {
     set((draft) => {
       if (options?.confirmed) recordConfirmedSessionRemoval(draft.taskSessions, sessionId);
       delete draft.taskSessions.items[sessionId];
+      if (draft.taskSessions.authoritativeBySessionId) {
+        delete draft.taskSessions.authoritativeBySessionId[sessionId];
+      }
       if (draft.taskSessions.activityEpochBySession) {
         delete draft.taskSessions.activityEpochBySession[sessionId];
       }
@@ -1080,8 +1084,10 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
       taskId: string,
       sessions: Parameters<SessionSlice["setTaskSessionsForTask"]>[1],
       hydrationEpochsAtRequestStart: Parameters<SessionSlice["setTaskSessionsForTask"]>[2],
+      fetchedSessionIds: Parameters<SessionSlice["setTaskSessionsForTask"]>[3],
     ) =>
       set((draft) => {
+        const authoritative = (draft.taskSessions.authoritativeBySessionId ??= {});
         const admitted = admitTaskSessionRows(
           draft.taskSessions,
           draft.taskSessionsByTask.itemsByTaskId[taskId] ?? [],
@@ -1089,6 +1095,10 @@ function buildTaskSessionReconciliationActions(set: ImmerSet) {
         );
         const merged = admitted.map((session) => {
           const existing = draft.taskSessions.items[session.id];
+          // Only rows from the fetched snapshot are authoritative; appended or reconciled live rows stay unresolved.
+          if (fetchedSessionIds?.has(session.id)) {
+            authoritative[session.id] = true;
+          }
           const requestEpoch = hydrationEpochsAtRequestStart[session.id];
           resetQueueStateForReincarnation(draft, existing, session);
           const snapshot = mergeTaskSessionSnapshot(existing, session, {

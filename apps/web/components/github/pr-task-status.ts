@@ -68,7 +68,9 @@ export function canAttemptPRMerge(pr: TaskPR): boolean {
   return isPRReadyToMerge({ ...pr, mergeable_state: "clean" });
 }
 
-export function isPRDraft(pr: TaskPR): boolean {
+export function isPRDraft(
+  pr: Partial<Pick<TaskPR, "state" | "is_draft" | "mergeable_state">>,
+): boolean {
   if (pr.state !== "open") return false;
   return typeof pr.is_draft === "boolean" ? pr.is_draft : pr.mergeable_state === "draft";
 }

@@ -5,6 +5,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -18,8 +21,9 @@ import (
 )
 
 const (
-	fixtureAuthV2TTL      = 5 * time.Minute
-	fixtureAuthV2Capacity = 4096
+	fixtureAuthV2TTL              = 5 * time.Minute
+	fixtureAuthV2Capacity         = 4096
+	fixtureAuthV2FinishBarrierEnv = "KANDEV_FIXTURE_AUTH_FINISH_BARRIER_URL"
 )
 
 type fixtureAuthV2State struct {
@@ -92,9 +96,11 @@ func (p *fixturePlugin) StartAuthV2(_ context.Context, req *pluginsdk.AuthV2Star
 	}}, nil
 }
 
-func (p *fixturePlugin) FinishAuthV2(_ context.Context, req *pluginsdk.AuthV2FinishRequest) (*pluginsdk.AuthV2FinishResponse, error) {
-	if req == nil || req.Version != pluginsdk.AuthV2Version || req.Binding == "" || req.Revision == 0 ||
-		req.Attempt == "" || req.State == "" || req.Code == "" {
+func (p *fixturePlugin) FinishAuthV2(ctx context.Context, req *pluginsdk.AuthV2FinishRequest) (*pluginsdk.AuthV2FinishResponse, error) {
+	if err := waitFixtureAuthV2FinishBarrier(ctx); err != nil {
+		return fixtureAuthV2Error("unavailable"), nil
+	}
+	if !validFixtureAuthV2Finish(req) {
 		return fixtureAuthV2Error("invalid_request"), nil
 	}
 	p.authV2.mu.Lock()
@@ -120,6 +126,33 @@ func (p *fixturePlugin) FinishAuthV2(_ context.Context, req *pluginsdk.AuthV2Fin
 		Subject: subject, Email: email, EmailVerified: true, DisplayName: displayName,
 		Groups: &pluginsdk.AuthV2GroupSet{Status: pluginsdk.AuthV2GroupSetStatusComplete, Values: groups},
 	}}, nil
+}
+
+func validFixtureAuthV2Finish(req *pluginsdk.AuthV2FinishRequest) bool {
+	return req != nil && req.Version == pluginsdk.AuthV2Version && req.Binding != "" && req.Revision != 0 &&
+		req.Attempt != "" && req.State != "" && req.Code != ""
+}
+
+func waitFixtureAuthV2FinishBarrier(ctx context.Context) error {
+	endpoint := strings.TrimSpace(os.Getenv(fixtureAuthV2FinishBarrierEnv))
+	if endpoint == "" {
+		return nil
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return fmt.Errorf("create fixture finish barrier request: %w", err)
+	}
+	client := &http.Client{Timeout: time.Minute}
+	response, err := client.Do(request)
+	if err != nil {
+		return fmt.Errorf("wait on fixture finish barrier: %w", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	_, _ = io.Copy(io.Discard, response.Body)
+	if response.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("fixture finish barrier returned %d", response.StatusCode)
+	}
+	return nil
 }
 
 func fixtureAuthV2Error(code string) *pluginsdk.AuthV2FinishResponse {

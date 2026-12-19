@@ -34,6 +34,9 @@ Describe the interaction direction and the data that crosses each boundary.
 ## Failure and recovery
 
 Describe retries, degraded behavior, user-visible errors, and safe failure.
+Keep phase, prerequisite, proof-kind and deferral-approval choices in the
+work-order scenarios. A design may explain the technical constraint, but must
+not turn a failed or unavailable check into a passing product outcome.
 
 ## Persistence
 

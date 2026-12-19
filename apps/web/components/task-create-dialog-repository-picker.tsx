@@ -10,6 +10,11 @@ import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dia
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import type { TaskRepoRow } from "./task-create-dialog-types";
 import type { Branch, LocalRepository, Repository } from "@/lib/types/http";
+import { useOptionalAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
+import {
+  ensureRepositoryRecentUseLoaded,
+  type RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 import {
   useRepositoryCloneSource,
   type RepositoryCloneSourceState,
@@ -24,7 +29,6 @@ import {
   looksLikeSupportedRemoteURL,
 } from "@/components/workspace-source-picker/remote-url";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
-import { normalizeRepoPath } from "@/components/task-create-dialog-repo-chip-utils";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import {
@@ -37,9 +41,14 @@ import {
 import {
   LocalChoiceList,
   RemoteChoiceList,
+  UnifiedChoiceList,
   SourceErrors,
   type RepositoryPickerLocalChoice,
 } from "@/components/task-create-dialog-repository-picker-results";
+import {
+  rankRepositoryPickerChoices,
+  type RepositoryPickerChoice,
+} from "./task-create-dialog-repository-picker-ranking";
 
 export type LocalRepositoryChoice = {
   repositoryId?: string;
@@ -49,6 +58,8 @@ export type LocalRepositoryChoice = {
   expectedOrigin?: string;
   remoteBranches?: Branch[];
 };
+
+const EMPTY_REPOSITORY_RECENT_USE: RepositoryRecentUseState = { records: {}, loaded: false };
 
 export type RepositoryPickerProps = {
   repositories: Repository[];
@@ -74,6 +85,7 @@ export type RepositoryPickerProps = {
  */
 function useLocalChoices(
   {
+    accessible,
     repositories,
     discoveredRepositories,
     selectedLocalRows,
@@ -82,10 +94,48 @@ function useLocalChoices(
   }: RepositoryPickerProps,
   query: string,
   activeSource: RepositorySource,
+  providerIds: RemoteRepositoryProvider[],
 ) {
-  const localChoices = useMemo(
-    () => filterLocalChoices(repositories, discoveredRepositories, query, selectedLocalRows),
-    [discoveredRepositories, query, repositories, selectedLocalRows],
+  const store = useOptionalAppStoreApi();
+  const recentUse = useOptionalAppStore(
+    (state) => state.repositoryRecentUse,
+    EMPTY_REPOSITORY_RECENT_USE,
+  );
+  useEffect(() => {
+    if (store && workspaceId) void ensureRepositoryRecentUseLoaded(store);
+  }, [store, workspaceId]);
+  const rankedChoices = useMemo(
+    () =>
+      rankRepositoryPickerChoices({
+        repositories,
+        discoveredRepositories,
+        remoteRepositories: accessible.repos,
+        activeSource,
+        readyProviderIds: providerIds,
+        query,
+        userRecentRepositoryIds: workspaceId
+          ? recentUse.records[workspaceId]?.repositoryIds
+          : undefined,
+        selectedLocalRows,
+      }),
+    [
+      accessible.repos,
+      activeSource,
+      discoveredRepositories,
+      providerIds,
+      query,
+      recentUse.records,
+      repositories,
+      selectedLocalRows,
+      workspaceId,
+    ],
+  );
+  const localChoices = rankedChoices.filter(
+    (choice): choice is Extract<RepositoryPickerChoice, { kind: "local" }> =>
+      choice.kind === "local",
+  );
+  const remoteChoices = rankedChoices.flatMap((choice) =>
+    choice.kind === "remote" ? [choice.repository] : [],
   );
   const cloneSourceCandidates = useMemo(
     () =>
@@ -101,7 +151,7 @@ function useLocalChoices(
     cloneSourceCandidates,
     Boolean(remoteOriginMode && (!activeSource || activeSource === "local")),
   );
-  return { localChoices, cloneSources };
+  return { localChoices, remoteChoices, rankedChoices, cloneSources };
 }
 
 export function RepositoryPicker(props: RepositoryPickerProps) {
@@ -134,8 +184,12 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
     search(query);
   }, [query, search]);
 
-  const { localChoices, cloneSources } = useLocalChoices(props, query, activeSource);
-  const remoteChoices = useRemoteChoices(accessible.repos, activeSource, query, providerIds);
+  const { localChoices, remoteChoices, rankedChoices, cloneSources } = useLocalChoices(
+    props,
+    query,
+    activeSource,
+    providerIds,
+  );
   const activeError =
     activeSource === "local"
       ? undefined
@@ -180,12 +234,14 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         resultsRef={resultsRef}
         inputRef={inputRef}
         activeSource={activeSource}
+        combinedSources={combinedSources}
         mobile={mobile}
+        rankedChoices={rankedChoices}
         localChoices={localChoices}
         cloneSourceStates={cloneSources.states}
         remoteOriginMode={remoteOriginMode}
         remoteChoices={remoteChoices}
-        loading={accessible.loading}
+        loading={activeSource !== "local" && accessible.loading}
         error={activeError}
         onSelectLocal={onSelectLocal}
         onSelectRemote={onSelectRemote}
@@ -213,26 +269,6 @@ function CreateRepositoryAction({ onClick }: { onClick: () => void }) {
       <IconFolderPlus className="size-4" />
       {t("task:createNewRepository")}
     </button>
-  );
-}
-
-function useRemoteChoices(
-  repos: RemoteRepository[],
-  activeSource: RepositorySource,
-  query: string,
-  providerIds: RemoteRepositoryProvider[],
-): RemoteRepository[] {
-  return useMemo(
-    () =>
-      repos.filter(
-        (repository) =>
-          activeSource !== "local" &&
-          (activeSource
-            ? repository.provider === activeSource
-            : providerIds.includes(repository.provider)) &&
-          matchesRepositoryQuery(repository, query),
-      ),
-    [repos, activeSource, query, providerIds],
   );
 }
 
@@ -341,7 +377,9 @@ function RepositoryPickerResults({
   resultsRef,
   inputRef,
   activeSource,
+  combinedSources,
   mobile,
+  rankedChoices,
   localChoices,
   cloneSourceStates,
   remoteOriginMode,
@@ -355,7 +393,9 @@ function RepositoryPickerResults({
   resultsRef: React.RefObject<HTMLDivElement | null>;
   inputRef: React.RefObject<HTMLInputElement | null>;
   activeSource: RepositorySource;
+  combinedSources: boolean;
   mobile: boolean;
+  rankedChoices: RepositoryPickerChoice[];
   localChoices: RepositoryPickerLocalChoice[];
   cloneSourceStates: Record<string, RepositoryCloneSourceState>;
   remoteOriginMode?: boolean;
@@ -378,24 +418,39 @@ function RepositoryPickerResults({
       )}
       data-testid="task-repository-picker-results"
     >
-      {(activeSource === "local" || (!activeSource && localChoices.length > 0)) && (
-        <LocalChoiceList
-          choices={localChoices}
+      {combinedSources ? (
+        <UnifiedChoiceList
+          choices={rankedChoices}
           cloneSourceStates={cloneSourceStates}
           remoteOriginMode={remoteOriginMode}
-          onSelect={onSelectLocal}
-        />
-      )}
-      {activeSource !== "local" &&
-      (activeSource || remoteChoices.length || !localChoices.length || loading) ? (
-        <RemoteChoiceList
-          repositories={remoteChoices}
           loading={loading}
           error={error}
-          onPick={onSelectRemote}
+          onSelectLocal={onSelectLocal}
+          onSelectRemote={onSelectRemote}
           onRetry={onRefresh}
         />
-      ) : null}
+      ) : (
+        <>
+          {(activeSource === "local" || (!activeSource && localChoices.length > 0)) && (
+            <LocalChoiceList
+              choices={localChoices}
+              cloneSourceStates={cloneSourceStates}
+              remoteOriginMode={remoteOriginMode}
+              onSelect={onSelectLocal}
+            />
+          )}
+          {activeSource !== "local" &&
+          (activeSource || remoteChoices.length || !localChoices.length || loading) ? (
+            <RemoteChoiceList
+              repositories={remoteChoices}
+              loading={loading}
+              error={error}
+              onPick={onSelectRemote}
+              onRetry={onRefresh}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -526,54 +581,6 @@ function useReadyProviderIds(accessible: UseRemoteRepositoriesResult): RemoteRep
     }
     return accessible.availableProviders;
   }, [accessible.availableProviders, accessible.providerCatalog]);
-}
-
-function filterLocalChoices(
-  repositories: Repository[],
-  discoveredRepositories: LocalRepository[],
-  query: string,
-  selectedRows: TaskRepoRow[] = [],
-): RepositoryPickerLocalChoice[] {
-  const needle = query.trim().toLowerCase();
-  const registered = repositories.filter((repository) => repository.local_path?.trim());
-  const workspacePaths = new Set(
-    registered.map((repository) => normalizeRepoPath(repository.local_path)),
-  );
-  const workspace = registered.map((repository) => ({
-    key: `workspace:${repository.id}`,
-    label: repository.name,
-    path: repository.local_path,
-    choice: { repositoryId: repository.id, defaultBranch: repository.default_branch },
-  }));
-  const discovered = discoveredRepositories
-    .filter((repository) => !workspacePaths.has(normalizeRepoPath(repository.path)))
-    .map((repository) => ({
-      key: `path:${repository.path}`,
-      label: repository.name || repository.path,
-      path: repository.path,
-      choice: { localPath: repository.path, defaultBranch: repository.default_branch },
-    }));
-  const selectedIds = new Set(selectedRows.map((row) => row.repositoryId));
-  const selectedPaths = new Set(
-    selectedRows.flatMap((row) => (row.localPath ? [normalizeRepoPath(row.localPath)] : [])),
-  );
-  const choices: RepositoryPickerLocalChoice[] = [...workspace, ...discovered];
-  return choices
-    .filter((option) => !needle || `${option.label} ${option.path}`.toLowerCase().includes(needle))
-    .map((option) => ({
-      ...option,
-      alreadyAdded:
-        (option.choice.repositoryId !== undefined && selectedIds.has(option.choice.repositoryId)) ||
-        selectedPaths.has(normalizeRepoPath(option.path)),
-    }));
-}
-
-function matchesRepositoryQuery(repository: RemoteRepository, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  return [repository.fullName, repository.url, repository.providerHost]
-    .filter(Boolean)
-    .some((value) => value!.toLowerCase().includes(needle));
 }
 
 function isSupportedRemoteURL(value: string, matchesURL: (url: string) => boolean): boolean {

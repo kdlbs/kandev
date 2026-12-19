@@ -1,4 +1,5 @@
-import { type Locator, type Page, expect } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import type { WsWatcher } from "../../helpers/causal-waits";
@@ -68,19 +69,51 @@ export async function waitForTwoFrames(page: Page) {
   );
 }
 
-export async function stabilizeTranscriptLayout(page: Page, list: Locator) {
-  await list.evaluate(async (element) => {
-    const read = () => `${element.scrollTop}:${element.scrollHeight}:${element.clientHeight}`;
+export async function stabilizeTranscriptLayout(page: Page, list: Locator, quietWindowMs = 0) {
+  await list.evaluate(async (element, quietWindowMs) => {
+    const read = () => {
+      const bounds = element.getBoundingClientRect();
+      const responses = element.querySelectorAll<HTMLElement>(
+        "[data-agent-message-body][data-message-id]",
+      );
+      const response = responses[responses.length - 1];
+      const responseBounds = response?.getBoundingClientRect();
+      return [
+        element.scrollTop,
+        element.scrollHeight,
+        element.clientHeight,
+        bounds.top,
+        bounds.bottom,
+        responseBounds?.top,
+        responseBounds?.bottom,
+      ]
+        .map((value) => (typeof value === "number" ? value.toFixed(2) : ""))
+        .join(":");
+    };
     let previous = read();
+    const startedAt = performance.now();
+    let lastChangeAt = startedAt;
     let stableFrames = 0;
-    for (let frame = 0; frame < 45; frame += 1) {
+    for (let frame = 0; frame < 120; frame += 1) {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const now = performance.now();
       const current = read();
-      stableFrames = current === previous ? stableFrames + 1 : 0;
+      if (current === previous) {
+        stableFrames += 1;
+      } else {
+        stableFrames = 0;
+        lastChangeAt = now;
+      }
       previous = current;
-      if (stableFrames >= 3) return;
+      if (
+        stableFrames >= 3 &&
+        now - startedAt >= quietWindowMs &&
+        now - lastChangeAt >= quietWindowMs
+      ) {
+        return;
+      }
     }
-  });
+  }, quietWindowMs);
   await waitForTwoFrames(page);
 }
 
@@ -230,6 +263,7 @@ export async function stopRowFrameProbe(page: Page) {
       0,
     );
     return {
+      samples: probe.samples,
       sampleCount: probe.samples.length,
       first,
       final: probe.samples[probe.samples.length - 1] ?? 0,
@@ -351,4 +385,181 @@ export async function promptRowGeometry(list: Locator, promptMarker: string, las
     },
     { marker: promptMarker, lastLine: lastLineText },
   );
+}
+
+async function seedThinkingTask(page: Page, api: ApiClient, seed: SeedData) {
+  const task = await api.createTaskWithAgent(
+    seed.workspaceId,
+    "Thinking position",
+    seed.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seed.workflowId,
+      workflow_step_id: seed.startStepId,
+      repository_ids: [seed.repositoryId],
+    },
+  );
+  const id = task.session_id;
+  if (!id) throw new Error("Missing session");
+  await waitForSessionDone(api, task.id, id, "Thinking session should finish");
+  await api.seedAgentMessages(id, 30, "History");
+  const steps = Array.from({ length: 40 }, (_, i) => "Reasoning step " + (i + 1));
+  steps[1] = [
+    "```ts",
+    "function verify() {",
+    '  return "' + "x".repeat(150) + '";',
+    "}",
+    "```",
+  ].join("\n");
+  const content = steps.join("\n\n");
+  await api.seedSessionMessage(id, { type: "thinking", content });
+  await api.seedSessionMessage(id, { type: "message", content: "Short reply" });
+  await page.goto("/t/" + task.id);
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  const chat = session.activeChat();
+  const list = chat.locator(".chat-message-list");
+  const append = async (text: string) => {
+    await api.seedSessionMessage(id, { type: "message", content: text });
+    await expect(chat.getByText(text, { exact: true })).toBeVisible();
+  };
+  return { chat, list, session, append };
+}
+
+async function expandWithCode(
+  chat: Locator,
+  header: Locator,
+  activate: (target: Locator) => Promise<void>,
+) {
+  const probe = await header.evaluateHandle((element) => {
+    const row = element.closest('[id^="msg-"]')!;
+    const positions: number[] = [];
+    let sawPlainCode = false;
+    const sample = () => {
+      const after = Array.from(row.querySelectorAll("p")).find(
+        (p) => p.textContent === "Reasoning step 3",
+      );
+      if (!after) return;
+      if (!row.querySelector("pre.shiki")) sawPlainCode = true;
+      positions.push(after.getBoundingClientRect().top);
+    };
+    const observer = new MutationObserver(sample);
+    observer.observe(row, { childList: true, subtree: true });
+    return { observer, positions, sample, sawPlainCode: () => sawPlainCode };
+  });
+  await activate(header);
+  await expect(chat.locator("pre.shiki .line").first()).toBeVisible();
+  const { positions, sawPlainCode } = await probe.evaluate(async (state) => {
+    await document.fonts.ready;
+    state.observer.disconnect();
+    state.sample();
+    return { positions: state.positions, sawPlainCode: state.sawPlainCode() };
+  });
+  await probe.dispose();
+  expect(sawPlainCode).toBe(true);
+  expect(
+    Math.max(...positions) - Math.min(...positions),
+    JSON.stringify(positions),
+  ).toBeLessThanOrEqual(1);
+}
+
+export async function checkThinkingPosition(
+  page: Page,
+  api: ApiClient,
+  seed: SeedData,
+  mobile: boolean,
+  mode: "animated" | "instant" | "reduced",
+) {
+  await page.emulateMedia({ reducedMotion: mode === "reduced" ? "reduce" : "no-preference" });
+  if (mode === "instant") {
+    await page.addInitScript(() => localStorage.setItem("kandev.settings.chatAnimations", "false"));
+  }
+  const { chat, list, session, append } = await seedThinkingTask(page, api, seed);
+  const header = chat.getByTestId("thinking-message-preview");
+  const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
+  const latest = chat.getByTestId("jump-to-latest-button");
+  const activate = (target: Locator) => (mobile ? target.tap() : target.click());
+  await expect(header).toHaveCount(1);
+  await waitForTranscriptOverflow(list);
+  await waitForTranscriptEnd(list);
+  await stabilizeTranscriptLayout(page, list);
+  const capture = async (name: string) => {
+    if (mode === "animated") await page.screenshot({ path: test.info().outputPath(name + ".png") });
+  };
+  const checkFrames = async (name: string) => {
+    await stabilizeTranscriptLayout(page, list);
+    const frames = await stopRowFrameProbe(page);
+    await writeFile(test.info().outputPath(name + "-frames.json"), JSON.stringify(frames));
+    expect(frames.maxDisplacement, JSON.stringify(frames)).toBeLessThanOrEqual(1);
+  };
+  const row = await header.evaluate((el) => el.closest('[id^="msg-"]')!.id);
+  await startRowFrameProbe(list, row);
+  await expandWithCode(chat, header, activate);
+  await expect(chat.getByText("Reasoning step 40", { exact: true })).toBeVisible();
+  await checkFrames("expand");
+  await capture("expanded");
+  await startRowFrameProbe(list, row);
+  await activate(toggle);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await activate(toggle);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await checkFrames("toggle");
+  await startRowFrameProbe(list, row);
+  await activate(header);
+  await checkFrames("collapse");
+  await waitForTranscriptEnd(list);
+  await capture("collapsed");
+  await append("Follow after collapse");
+  await waitForTranscriptEnd(list);
+  await stabilizeTranscriptLayout(page, list);
+  await startRowFrameProbe(list, row);
+  await activate(header);
+  await append("More detail");
+  await capture("reading");
+  await stabilizeTranscriptLayout(page, list);
+  await activate(header);
+  await expect(chat.getByText("Reasoning step 40", { exact: true })).toHaveCount(0);
+  await checkFrames("output");
+  await activate(header);
+  await activate(latest);
+  await waitForTranscriptEnd(list);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await append("Follow again");
+  await waitForTranscriptEnd(list);
+  await capture("returned");
+  // Move the expanded header near the top so collapse must clamp to the new end.
+  await header.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await activate(header);
+  await waitForTranscriptEnd(list);
+  await list.evaluate((el) => {
+    el.scrollTop -= 120;
+  });
+  await stabilizeTranscriptLayout(page, list);
+  await startRowFrameProbe(list, row);
+  await activate(header);
+  await append("Earlier reading");
+  await checkFrames("earlier");
+  await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await waitForTranscriptEnd(list);
+  await stabilizeTranscriptLayout(page, list);
+  await append("Manual return");
+  await waitForTranscriptEnd(list);
+  await header.scrollIntoViewIfNeeded();
+  await stabilizeTranscriptLayout(page, list);
+  await activate(toggle);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await startRowFrameProbe(list, row);
+  await activate(header);
+  await activate(header);
+  await append("Disabled detail");
+  await checkFrames("disabled");
+  await activate(latest);
+  await waitForTranscriptEnd(list);
+  const frozen = await list.evaluate((el) => el.scrollTop);
+  await append("Still disabled");
+  await stabilizeTranscriptLayout(page, list);
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(frozen);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
 }

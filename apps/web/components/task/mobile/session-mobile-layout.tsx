@@ -404,7 +404,7 @@ export function MobilePanelArea({
       )}
       {currentMobilePanel === "plan" && <MobilePlanPanel taskId={activeTaskId} />}
       {currentMobilePanel === "changes" && (
-        <div className="flex-1 min-h-0 flex flex-col p-2">
+        <div className="flex-1 min-h-0 flex flex-col">
           <MobileChangesPanel
             selectedDiff={selectedDiff}
             onClearSelected={handleClearSelectedDiff}

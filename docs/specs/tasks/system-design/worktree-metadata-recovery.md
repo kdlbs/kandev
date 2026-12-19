@@ -64,6 +64,13 @@ The resolver honors an explicit session environment and existing shared-workspac
 authorization. It does not assume that the requesting task owns an inherited
 environment. Executor mismatch keeps the existing executor-transition path.
 
+A replacement session may not have a persisted row when admission compares its
+selection snapshot. In that case the snapshot retains the expected requesting
+task and prospective session identity; the environment row still supplies its
+owner task, generation, and inventory. A persisted session must match its stored
+task and environment. The environment owner is never substituted for a child
+task that borrows the environment.
+
 Admission returns immediately for an empty repository inventory or a non-Worktree
 executor. This check precedes host `Lstat`, Git commands, or recovery record access.
 A repository's remote URL does not select a remote executor.

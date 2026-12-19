@@ -27,6 +27,7 @@ import type {
   PrepareStepInfo,
   SessionPrepareState,
 } from "@/lib/state/slices/session-runtime/types";
+import { failedPreparationWithoutAttempt } from "./prepare-progress-status";
 
 const debug = createDebugLogger("chat:prepare-progress");
 
@@ -279,17 +280,20 @@ export function deriveStatus(input: DeriveStatusInput): EffectiveStatus {
 
 function usePrepareStatus(sessionId: string) {
   const prepareState = useAppStore((state) => state.prepareProgress.bySessionId[sessionId] ?? null);
-  const sessionState = useAppStore((state) => state.taskSessions.items[sessionId]?.state);
+  const session = useAppStore((state) => state.taskSessions.items[sessionId] ?? null);
   const agentctlStatus = useAppStore(
     (state) => state.sessionAgentctl.itemsBySessionId[sessionId]?.status,
   );
 
   if (!prepareState) {
+    const failedPreparation = failedPreparationWithoutAttempt(sessionId, session);
+    if (failedPreparation) return failedPreparation;
+
     // No live or hydrated prepare state. If the session has moved past the
     // initial state, preparation must have completed — show a minimal panel
     // so it doesn't vanish on refresh.
     const sessionStarted =
-      sessionState && sessionState !== "CREATED" && sessionState !== "STARTING";
+      session?.state && session.state !== "CREATED" && session.state !== "STARTING";
     if (sessionStarted) {
       return {
         status: "completed" as EffectiveStatus,
@@ -301,7 +305,7 @@ function usePrepareStatus(sessionId: string) {
 
   const status = deriveStatus({
     prepareStatus: prepareState.status,
-    sessionState,
+    sessionState: session?.state,
     agentctlStatus,
     hasFailedStep: prepareState.steps.some(
       (s) => s.status === "failed" && !isAgentMcpAuthWarning(s),

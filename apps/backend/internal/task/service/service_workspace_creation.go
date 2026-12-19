@@ -82,7 +82,7 @@ func (s *Service) prepareWorkspaceSourceBatchForCreation(
 	for _, input := range inputs {
 		switch input.Kind {
 		case WorkspaceSourceFolder:
-			folder, err := prepareFolderWorkspaceSource(input, seenPaths, seenNames)
+			folder, err := s.prepareFolderWorkspaceSource(input, seenPaths, seenNames)
 			if err != nil {
 				return nil, err
 			}

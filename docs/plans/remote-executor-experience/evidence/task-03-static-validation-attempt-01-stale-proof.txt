@@ -1,0 +1,14 @@
+command: python3 scripts/list-docs.py validate
+Validated 505 decisions and 2336 specifications.
+exit_code=0
+
+command: python3 scripts/lint-spec-files.py --all
+All specification files passed.
+exit_code=0
+
+command: git diff --check
+exit_code=0
+
+command: python3 scripts/plan.py validate docs/plans/remote-executor-experience --json
+{"version": 1, "eligible": [], "action": "invalid", "next": null, "orders": [], "errors": ["03-metrics: ['readings: changed proof or missing hash docs/plans/remote-executor-experience/evidence/task-03-static-validation-current.txt']"]}
+exit_code=1

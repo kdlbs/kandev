@@ -6,11 +6,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
+	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 // ErrCredentialLookupUnavailable reports that a required credential, account,
@@ -27,28 +29,36 @@ var errAccountInactive = errors.New("account inactive")
 // Login verifies email+password and mints a browser session. The returned
 // string is the raw session token to place in the cookie.
 func (s *Service) Login(ctx context.Context, email, password, userAgent, ip string) (*usermodels.User, string, error) {
+	user, token, _, _, err := s.LoginWithBrowser(ctx, email, password, userAgent, ip, "")
+	return user, token, err
+}
+
+// LoginWithBrowser records local-password session provenance. In the seeded
+// active mode it also binds the new session to a stable browser owner and
+// advances that owner's generation before the cookie is returned.
+func (s *Service) LoginWithBrowser(ctx context.Context, email, password, userAgent, ip, browserSecret string) (*usermodels.User, string, string, int64, error) {
 	email = normalizeEmail(email)
 	limiterKey := ip + "|" + email
 	if !s.limiter.Allow(limiterKey) {
-		return nil, "", ErrRateLimited
+		return nil, "", "", 0, ErrRateLimited
 	}
 	user, err := s.users.GetUserByEmail(ctx, email)
 	if err != nil {
 		// Equalize timing with the real verification path.
 		_ = VerifyPassword(password, s.dummyHash)
-		return nil, "", ErrInvalidCredentials
+		return nil, "", "", 0, ErrInvalidCredentials
 	}
 	if user.Status != usermodels.StatusActive {
 		_ = VerifyPassword(password, s.dummyHash)
-		return nil, "", ErrInvalidCredentials
+		return nil, "", "", 0, ErrInvalidCredentials
 	}
 	identity, err := s.store.GetLocalIdentity(ctx, user.ID)
 	if err != nil {
 		_ = VerifyPassword(password, s.dummyHash)
-		return nil, "", ErrInvalidCredentials
+		return nil, "", "", 0, ErrInvalidCredentials
 	}
 	if err := VerifyPassword(password, identity.PasswordHash); err != nil {
-		return nil, "", ErrInvalidCredentials
+		return nil, "", "", 0, ErrInvalidCredentials
 	}
 	s.limiter.Reset(limiterKey)
 	// A suspended organization refuses login outright rather than handing out
@@ -57,18 +67,75 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent, ip stri
 	// telling the user their password is wrong would send them to reset it.
 	usable, err := s.orgUsable(ctx, user.OrgID)
 	if err != nil || !usable {
-		return nil, "", ErrOrgUnavailable
+		return nil, "", "", 0, ErrOrgUnavailable
 	}
-	token, err := s.createSession(ctx, user.ID, userAgent, ip)
+	if s.SSOMode() == store.SSOModeActive {
+		token, browserSecret, generation, err := s.createActiveModeLoginSession(ctx, user, identity.PasswordHash, browserSecret, userAgent, ip)
+		if err != nil {
+			return nil, "", "", 0, err
+		}
+		return user, token, browserSecret, generation, nil
+	}
+	token, err := s.createSessionWithProvenance(ctx, user.ID, userAgent, ip, store.CredentialProvenanceLocalPassword)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", 0, err
 	}
-	return user, token, nil
+	return user, token, "", 0, nil
+}
+
+func (s *Service) createActiveModeLoginSession(
+	ctx context.Context, user *usermodels.User, passwordHash, browserSecret, userAgent, ip string,
+) (string, string, int64, error) {
+	if browserSecret == "" {
+		var err error
+		browserSecret, err = randomToken(tokenSecretBytes)
+		if err != nil {
+			return "", "", 0, err
+		}
+	} else if !validSSOBrowserSecret(browserSecret) {
+		return "", "", 0, ErrValidation
+	}
+	token, generation, err := s.createLocalBrowserSession(ctx, user, passwordHash, browserSecret, userAgent, ip)
+	return token, browserSecret, generation, err
 }
 
 // Logout deletes the session backing the current cookie.
 func (s *Service) Logout(ctx context.Context, sessionID, userID string) error {
 	return s.store.DeleteSession(ctx, sessionID, userID)
+}
+
+// LogoutWithBrowser advances the active-mode browser generation and deletes
+// the current session in one serialized transaction. Even when sessionID is
+// empty (for example, an unauthenticated browser logging out while an SSO
+// callback is in flight), a valid browser secret still advances the generation.
+func (s *Service) LogoutWithBrowser(ctx context.Context, sessionID, userID, browserSecret string) error {
+	if s.SSOMode() != store.SSOModeActive || !validSSOBrowserSecret(browserSecret) {
+		if sessionID == "" {
+			return nil
+		}
+		return s.Logout(ctx, sessionID, userID)
+	}
+	browserHash := HashToken(browserSecret)
+	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		if _, err := store.AdvanceSSOBrowserGeneration(ctx, tx, browserHash, "", time.Now().UTC()); err != nil {
+			return err
+		}
+		if sessionID == "" {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM auth_sessions WHERE id = ? AND user_id = ?`), sessionID, userID)
+		return err
+	})
+}
+
+// RevokeLegacySessionToken deletes an unbound generation-0 session matching
+// rawToken so a superseded pre-active cookie cannot resurface after an
+// active-mode login or logout.
+func (s *Service) RevokeLegacySessionToken(ctx context.Context, rawToken string) error {
+	if rawToken == "" {
+		return nil
+	}
+	return s.store.DeleteUnboundSessionByTokenHash(ctx, HashToken(rawToken))
 }
 
 // ChangePassword verifies the current password, stores the new hash, and
@@ -119,6 +186,15 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 		_ = s.store.DeleteSession(ctx, sess.ID, sess.UserID)
 		return authn.Identity{}, false, nil
 	}
+	if s.SSOMode() == store.SSOModeActive {
+		current, err := s.store.IsCurrentSSOBrowserSession(ctx, sess)
+		if err != nil {
+			return authn.Identity{}, false, s.lookupUnavailable("session", "browser_generation", err)
+		}
+		if !current {
+			return authn.Identity{}, false, nil
+		}
+	}
 	user, err := s.activeUser(ctx, sess.UserID)
 	if err != nil {
 		if errors.Is(err, errAccountInactive) || errors.Is(err, sql.ErrNoRows) {
@@ -140,7 +216,15 @@ func (s *Service) ResolveSessionToken(ctx context.Context, token, ip string) (au
 	if !usable {
 		return authn.Identity{}, false, nil
 	}
-	return identityOf(user, sess.ID, ""), true, nil
+	identity := identityOf(user, sess.ID, "")
+	identity.CredentialProvenance = sess.CredentialProvenance
+	if s.SSOMode() == store.SSOModeActive {
+		identity.MappedOrgAdmin, err = s.store.HasMappedOrgAdmin(ctx, user.ID, user.OrgID)
+		if err != nil {
+			return authn.Identity{}, false, s.lookupUnavailable("session", "mapped_org_authority", err)
+		}
+	}
+	return identity, true, nil
 }
 
 // ResolveBearer authenticates an Authorization bearer credential when it is a
@@ -179,7 +263,15 @@ func (s *Service) ResolveBearer(ctx context.Context, token string) (authn.Identi
 	if !usable {
 		return authn.Identity{}, false, nil
 	}
-	return identityOf(user, "", record.ID), true, nil
+	identity := identityOf(user, "", record.ID)
+	identity.CredentialProvenance = "pat"
+	if s.SSOMode() == store.SSOModeActive {
+		identity.MappedOrgAdmin, err = s.store.HasMappedOrgAdmin(ctx, user.ID, user.OrgID)
+		if err != nil {
+			return authn.Identity{}, false, s.lookupUnavailable("pat", "mapped_org_authority", err)
+		}
+	}
+	return identity, true, nil
 }
 
 // lookupUnavailable records one bounded diagnostic for a failed required read
@@ -275,24 +367,65 @@ func (s *Service) activeUser(ctx context.Context, userID string) (*usermodels.Us
 }
 
 func (s *Service) createSession(ctx context.Context, userID, userAgent, ip string) (string, error) {
+	return s.createSessionWithProvenance(ctx, userID, userAgent, ip, store.CredentialProvenanceLocalPassword)
+}
+
+func (s *Service) createSessionWithProvenance(ctx context.Context, userID, userAgent, ip, provenance string) (string, error) {
 	token, hash, err := GenerateSessionToken()
 	if err != nil {
 		return "", err
 	}
 	now := time.Now().UTC()
 	session := &store.Session{
-		UserID:     userID,
-		TokenHash:  hash,
-		CreatedAt:  now,
-		ExpiresAt:  now.Add(s.SessionTTL()),
-		LastSeenAt: now,
-		UserAgent:  truncateUserAgent(userAgent),
-		IP:         ip,
+		UserID:               userID,
+		TokenHash:            hash,
+		CredentialProvenance: provenance,
+		CreatedAt:            now,
+		ExpiresAt:            now.Add(s.SessionTTL()),
+		LastSeenAt:           now,
+		UserAgent:            truncateUserAgent(userAgent),
+		IP:                   ip,
 	}
 	if err := s.store.CreateSession(ctx, session); err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+func (s *Service) createLocalBrowserSession(ctx context.Context, user *usermodels.User, verifiedPasswordHash, browserSecret, userAgent, ip string) (string, int64, error) {
+	token, tokenHash, err := GenerateSessionToken()
+	if err != nil {
+		return "", 0, err
+	}
+	browserHash := HashToken(browserSecret)
+	now := time.Now().UTC()
+	var committedGeneration int64
+	err = s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		lockedUser, err := userstore.LockUserInAuthTransaction(ctx, tx, user.ID)
+		if err != nil || lockedUser.Status != usermodels.StatusActive || lockedUser.OrgID != user.OrgID {
+			return ErrInvalidCredentials
+		}
+		localIdentity, err := store.GetLocalIdentityInTransaction(ctx, tx, user.ID)
+		if err != nil || localIdentity.PasswordHash != verifiedPasswordHash {
+			return ErrInvalidCredentials
+		}
+		generation, err := store.AdvanceSSOBrowserGeneration(ctx, tx, browserHash, "", now)
+		if err != nil {
+			return err
+		}
+		committedGeneration = generation
+		session := &store.Session{
+			UserID: user.ID, TokenHash: tokenHash, SSOBrowserSHA256: browserHash,
+			SSOGeneration: generation, CredentialProvenance: store.CredentialProvenanceLocalPassword,
+			CreatedAt: now, ExpiresAt: now.Add(s.SessionTTL()), LastSeenAt: now,
+			UserAgent: truncateUserAgent(userAgent), IP: ip,
+		}
+		return store.InsertSessionInTransaction(ctx, tx, session)
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	return token, committedGeneration, nil
 }
 
 // ErrIdentityUnavailable reports that a user lookup could not decide: a store

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: platform
 created: 2026-12-15
 owners:
@@ -64,6 +64,11 @@ Platform owns the shared recovery outcome across remote executors. Each provider
 
 - **AC-PLATFORM-REMOTE-CONTINUITY-005.1:** Before launch and in an active task on desktop and phone, users shall see how long files are retained and whether missed messages can be recovered, including limitations and unknowns. Explain recovery in plain language without exposing offline duration or policy controls.
 - **AC-PLATFORM-REMOTE-CONTINUITY-005.2:** After disconnect and reload, users shall see connection progress, last confirmed sync or unknown, independent history integrity and turn outcome, and a safe next action. Notices shall remain readable and operable without clipping on phones and at zoom.
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.3:** Selecting a remote profile shall provide both estimates through an info button next to the selected executor before launch without adding rows under the executor selector or placing copy beside the launch buttons. Switching profiles shall immediately replace or clear both without displacing workflow controls or losing the draft.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.4:** During first preparation, including after reload, users shall see progress without a lost connection warning. When advancing a workflow starts a new session on a prepared environment, show agent startup progress without an unchecked-history warning, Details notice or Resume action for that fresh launch. This holds through tab changes and reload. Setup and agent launch failures shall surface as failures. A real interruption after attachment, including during resume, shall retain its recovery notice and safe controls on desktop and phone.
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.5:** On desktop and phone, users shall be able to inspect sandbox readiness and the active session’s connection, last save, file lifetime and recovery together from the task cloud. Healthy chat shall omit the extra status row. Where the cloud is absent, a compact Connected control above the input shall expose session facts. Interruptions and required recovery actions shall remain visible in chat even when the sandbox is ready.
 
 ### REQ-PLATFORM-REMOTE-CONTINUITY-006: Prove recovery after host shutdown
 

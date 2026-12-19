@@ -9,6 +9,7 @@ import (
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
+	acpclient "github.com/kandev/kandev/internal/agentctl/server/acp"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/sessionmodel"
 	"github.com/kandev/kandev/internal/agentctl/types"
@@ -195,6 +196,7 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer, 
 	}
 	a.mu.Lock()
 	conn := a.acpConn
+	credentialCheck := a.credentialCheck
 	capabilities := a.capabilities
 	priorSessionID := a.sessionID
 	a.pendingCopilotNative = nil
@@ -242,6 +244,13 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer, 
 		AdditionalDirectories: directories,
 		Meta:                  a.promptSuggestionSessionMeta(),
 	})
+	if err == nil {
+		err = acpclient.CheckZCodeCredentials(ctx, conn, credentialCheck, resp.ConfigOptions)
+		if err != nil {
+			// The prior session stays bound. Only the provisional session is disposable.
+			a.closeSupersededSessionLocked(ctx, conn, string(resp.SessionId), priorSessionID)
+		}
+	}
 	if err != nil {
 		authenticationFailure := a.handleFailedSessionCreation(ctx, decisions, filteredServers, err)
 		span.RecordError(err)

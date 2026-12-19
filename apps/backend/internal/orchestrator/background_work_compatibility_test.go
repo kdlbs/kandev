@@ -182,7 +182,8 @@ func TestBuildObservationFromNormalizedUsesProviderIdentityOnly(t *testing.T) {
 		Discovery: "events_only",
 		Output:    "none",
 	}
-	payload := streams.NewShellExec("sleep 30", "", "", 0, true)
+	command := "timeout 60 npm run build"
+	payload := streams.NewShellExec(command, "", "Build release artifacts", 0, true)
 	payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "item-1", true, false)
 	payload.SetBackgroundWorkCapabilities(caps)
 
@@ -190,13 +191,15 @@ func TestBuildObservationFromNormalizedUsesProviderIdentityOnly(t *testing.T) {
 		SessionID: "sess-build",
 		Data: &lifecycle.AgentStreamEventData{
 			ToolCallID: "tool-1",
-			ToolTitle:  "sleep 30",
+			ToolTitle:  "Build release artifacts",
 			Normalized: payload,
 		},
 	}, "turn-1")
 
 	require.NotNil(t, obs)
 	require.Equal(t, "item-1", obs.WorkID)
+	require.Equal(t, "Build release artifacts", obs.Title)
+	require.Equal(t, command, obs.Command)
 	require.Empty(t, obs.RunID, "run identity must come from the provider, never from WorkID")
 	require.Equal(t, "none", obs.Capabilities.Output)
 	require.Equal(t, "turn-1", obs.OriginTurnID)

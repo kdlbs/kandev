@@ -7,12 +7,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
@@ -147,6 +150,19 @@ func (target *ssoUpgradeTarget) seed(t *testing.T, cell ssoUpgradeCell) {
 	})
 	insert("settings", map[string]any{"key": "seed.setting.theme", "value": "dark", "updated_at": ts})
 	insert("settings", map[string]any{"key": "seed.setting.workspace_order", "value": "manual", "updated_at": ts})
+	if cell.Mode.UsageHistory {
+		var priorCursorRows int
+		require.NoError(t, tx.GetContext(context.Background(), &priorCursorRows, `SELECT COUNT(*) FROM usage_history_migration_state`))
+		require.Zero(t, priorCursorRows, "pinned historical usage-history cursor fixture starts empty")
+		for _, cursor := range []struct{ key, highWater string }{
+			{key: "source-adoption"}, {key: "native", highWater: "0"}, {key: "measurements"}, {key: "buckets"},
+		} {
+			insert("usage_history_migration_state", map[string]any{
+				"source_key": cursor.key, "high_water": cursor.highWater, "last_key": "", "complete": 1,
+				"updated_at": ts,
+			})
+		}
+	}
 
 	sharedUnit, childUnit := "seed-unit-shared-global", "seed-unit-child-global"
 	if cell.Mode.MultiTenancy {
@@ -233,6 +249,15 @@ func (target *ssoUpgradeTarget) seed(t *testing.T, cell ssoUpgradeCell) {
 	insert("task_sessions", map[string]any{
 		"id": "seed-session", "task_id": "seed-task", "started_at": ts, "updated_at": ts,
 	})
+	var priorBackgroundWorkRows int
+	require.NoError(t, tx.GetContext(context.Background(), &priorBackgroundWorkRows,
+		`SELECT COUNT(*) FROM task_session_background_work`))
+	require.Zero(t, priorBackgroundWorkRows, "historical background-work fixture starts empty")
+	insert("task_session_background_work", map[string]any{
+		"id": "seed-background-work", "task_id": "seed-task", "session_id": "seed-session",
+		"kind": "shell", "title": "Seed background command", "state": "completed",
+		"output": "seed output", "revision": 1, "created_at": ts, "updated_at": ts,
+	})
 	insert("task_session_turns", map[string]any{
 		"id": "seed-turn", "task_session_id": "seed-session", "task_id": "seed-task",
 		"started_at": ts, "created_at": ts, "updated_at": ts,
@@ -243,12 +268,67 @@ func (target *ssoUpgradeTarget) seed(t *testing.T, cell ssoUpgradeCell) {
 	})
 	require.NoError(t, tx.Commit())
 	committed = true
+	if cell.Mode.UsageHistory {
+		assertSSOUsageHistoryFixture(t, raw)
+	}
 	configPath := filepath.Join(target.home, "config.yaml")
-	configBytes := []byte(fmt.Sprintf("features:\n  auth: %t\n  multi_tenancy: %t\n", cell.Mode.Auth, cell.Mode.MultiTenancy))
+	configBytes := []byte(fmt.Sprintf("features:\n  auth: %t\n  multi_tenancy: %t\n  usage_history: %t\n",
+		cell.Mode.Auth, cell.Mode.MultiTenancy, cell.Mode.UsageHistory))
 	require.NoError(t, os.WriteFile(configPath, configBytes, 0o600))
 	if cell.Mode.LegacyPlugin {
 		target.seedLegacyPlugin(t)
 	}
+}
+
+func assertSSOUsageHistoryFixture(t *testing.T, database *sqlx.DB) {
+	t.Helper()
+	require.NoError(t, validateSSOUsageHistoryFixture(database))
+}
+
+func validateSSOUsageHistoryFixture(database *sqlx.DB) error {
+	var rows []struct {
+		SourceKey string `db:"source_key"`
+		HighWater string `db:"high_water"`
+		LastKey   string `db:"last_key"`
+		Complete  int    `db:"complete"`
+	}
+	if err := database.SelectContext(context.Background(), &rows,
+		`SELECT source_key, high_water, last_key, complete FROM usage_history_migration_state ORDER BY source_key`); err != nil {
+		return fmt.Errorf("read usage-history cursors: %w", err)
+	}
+	expected := []struct {
+		SourceKey string `db:"source_key"`
+		HighWater string `db:"high_water"`
+		LastKey   string `db:"last_key"`
+		Complete  int    `db:"complete"`
+	}{
+		{SourceKey: "buckets", HighWater: "", LastKey: "", Complete: 1},
+		{SourceKey: "measurements", HighWater: "", LastKey: "", Complete: 1},
+		{SourceKey: "native", HighWater: "0", LastKey: "", Complete: 1},
+		{SourceKey: "source-adoption", HighWater: "", LastKey: "", Complete: 1},
+	}
+	if !reflect.DeepEqual(expected, rows) {
+		return fmt.Errorf("usage-history cursor rows changed: got %+v", rows)
+	}
+	for _, key := range []string{"buckets", "measurements", "native", "source-adoption"} {
+		var updatedAt time.Time
+		if err := database.GetContext(context.Background(), &updatedAt,
+			database.Rebind(`SELECT updated_at FROM usage_history_migration_state WHERE source_key = ?`), key); err != nil {
+			return fmt.Errorf("read %s migration cursor timestamp: %w", key, err)
+		}
+		if !updatedAt.Equal(ssoSeedTime()) {
+			return fmt.Errorf("%s migration cursor timestamp = %s, want %s", key, updatedAt, ssoSeedTime())
+		}
+	}
+	var disabledMarker int
+	if err := database.GetContext(context.Background(), &disabledMarker,
+		`SELECT COUNT(*) FROM usage_history_migration_state WHERE source_key = 'usage-history-disabled'`); err != nil {
+		return fmt.Errorf("read disabled usage-history marker: %w", err)
+	}
+	if disabledMarker != 0 {
+		return fmt.Errorf("enabled compatibility fixture has %d disabled-period markers", disabledMarker)
+	}
+	return nil
 }
 
 func (target *ssoUpgradeTarget) seedLegacyPlugin(t *testing.T) {

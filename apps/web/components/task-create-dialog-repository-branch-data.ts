@@ -70,6 +70,9 @@ export function useRepositoryBranchData({
     onBranchChange,
     preferredDefaultBranch,
     preferredDefaultBranchLoading,
+    // Worktree rows use the saved base as their selected branch. Local rows
+    // keep the saved integration base separate from the checkout branch.
+    savedBaseBranch: isLocalExecutor ? undefined : row.baseBranch,
     lastUsedBranch,
     userSettingsLoaded,
   });

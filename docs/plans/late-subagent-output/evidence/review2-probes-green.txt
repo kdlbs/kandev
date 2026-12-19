@@ -1,0 +1,15 @@
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestReviewFallbackChild|TestReviewReverseCollision' -v ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite
+Result: PASS after correction
+
+=== RUN   TestReviewFallbackChild
+    reviewer_test.go:16: type=message_chunk parent="launch" append=false text="late child\n"
+    reviewer_test.go:16: type=message_streaming parent="launch" append=false text="late child\n"
+--- PASS: TestReviewFallbackChild (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.070s
+=== RUN   TestReviewReverseCollision
+    reviewer_test.go:13: step=0 canonical="agent-delivery-segment-cc1857b17f828fc675088d4d7965df27" turns=1 rows=1 receipt=&{SessionID:review BaseRevision:2 Revision:3 Operations:[{Kind:upsert Entity:message ID:agent-delivery-segment-cc1857b17f828fc675088d4d7965df27 SessionID:review TaskID:delivery-fixture-task-review AuthorType:agent PreviousSessionID: Message:0x235408c1e540 Turn:<nil> HadOutput:<nil> ConfigurationCommandResult:<nil>}] Complete:true}
+    reviewer_test.go:13: step=1 canonical="shared" turns=2 rows=2 receipt=&{SessionID:review BaseRevision:3 Revision:5 Operations:[{Kind:upsert Entity:turn ID:agent-delivery-turn-review-stream-2 SessionID:review TaskID:delivery-fixture-task-review AuthorType: PreviousSessionID: Message:<nil> Turn:0x235408e52dc0 HadOutput:<nil> ConfigurationCommandResult:<nil>} {Kind:upsert Entity:message ID:shared SessionID:review TaskID:delivery-fixture-task-review AuthorType:agent PreviousSessionID: Message:0x235408c1e700 Turn:<nil> HadOutput:<nil> ConfigurationCommandResult:<nil>}] Complete:true}
+--- PASS: TestReviewReverseCollision (0.16s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	0.195s

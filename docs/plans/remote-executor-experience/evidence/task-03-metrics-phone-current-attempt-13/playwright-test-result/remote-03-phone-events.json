@@ -1,0 +1,1229 @@
+{
+  "socket": [
+    {
+      "at": "2026-12-18T13:40:35.456Z",
+      "type": "ui-transition",
+      "label": "controlled remote session status configured for 08fa3907-46e4-4524-abf9-e223ef442261/phone-metrics-execution"
+    },
+    {
+      "at": "2026-12-18T13:40:37.572Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261"
+      },
+      "scopedMachineFacts": false
+    },
+    {
+      "at": "2026-12-18T13:40:37.645Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:38.103Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:38.110Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:38.112Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:38.113Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:38.114Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:40:38.116Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:38.147Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:38.148Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:38.152Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:38.159Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:40:38.162Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:40:38.165Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:40:38.166Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:38.167Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:38.168Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:40:38.173Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:38.195Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:40:38.507Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:38.695Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:38.703Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:38.720Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:40:38.739Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:38.741Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:38.819Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:38.820Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:38.918Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:39.001Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:39.006Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:39.070Z",
+      "type": "ui-transition",
+      "label": "remote task selected before first sample"
+    },
+    {
+      "at": "2026-12-18T13:40:39.183Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:39.200Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:40:39.203Z",
+      "type": "ui-transition",
+      "label": "phone touch opened the task environment sheet"
+    },
+    {
+      "at": "2026-12-18T13:40:39.218Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:39.256Z",
+      "type": "snapshot",
+      "label": "phone-remote-selected-session",
+      "timestamp": "2026-12-18T13:40:39.256Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+          "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+          "executionId": "phone-metrics-execution"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:40:39.409Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:40.526Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:40:40.681Z",
+      "type": "ui-transition",
+      "label": "phone sheet shows recovery, resource use, then partial machine facts"
+    },
+    {
+      "at": "2026-12-18T13:40:40.940Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:42.465Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:42.686Z",
+      "type": "socket-action",
+      "action": "system.metrics.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:42.985Z",
+      "type": "ui-transition",
+      "label": "closing the last task metrics surface releases WebSocket interest"
+    },
+    {
+      "at": "2026-12-18T13:40:43.056Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:40:43.115Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:43.529Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:40:43.999Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:44.102Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:44.135Z",
+      "type": "ui-transition",
+      "label": "phone Status drawer opened"
+    },
+    {
+      "at": "2026-12-18T13:40:44.138Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:40:44.147Z",
+      "type": "snapshot",
+      "label": "phone-remote-status-drawer",
+      "timestamp": "2026-12-18T13:40:39.256Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+          "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+          "executionId": "phone-metrics-execution"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:40:44.189Z",
+      "type": "ui-transition",
+      "label": "phone Status drawer shows the selected remote readings"
+    },
+    {
+      "at": "2026-12-18T13:40:44.834Z",
+      "type": "ui-transition",
+      "label": "phone metrics transport dropped"
+    },
+    {
+      "at": "2026-12-18T13:40:44.986Z",
+      "type": "ui-transition",
+      "label": "disconnected phone metrics show placeholders and an explanation"
+    },
+    {
+      "at": "2026-12-18T13:40:45.787Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:45.791Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:45.792Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:45.792Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:45.828Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:45.828Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:45.829Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:45.834Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:40:45.836Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:40:45.837Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:40:45.838Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:45.841Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:40:45.844Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:45.849Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:45.887Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:40:45.973Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:46.027Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:40:46.062Z",
+      "type": "ui-transition",
+      "label": "reconnected phone metrics wait for a fresh sample"
+    },
+    {
+      "at": "2026-12-18T13:40:46.082Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:46.090Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:46.092Z",
+      "type": "scoped-session-response",
+      "label": "controlled remote task session fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      }
+    },
+    {
+      "at": "2026-12-18T13:40:46.949Z",
+      "type": "scoped-environment-response",
+      "label": "authorized task environment fixture",
+      "scopeIdentity": {
+        "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+        "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+        "executionId": "phone-metrics-execution"
+      },
+      "scopedMachineFacts": true
+    },
+    {
+      "at": "2026-12-18T13:40:47.198Z",
+      "type": "snapshot",
+      "label": "phone-fresh-after-reconnect",
+      "timestamp": "2026-12-18T13:40:47.198Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+          "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+          "executionId": "phone-metrics-execution"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:40:47.222Z",
+      "type": "ui-transition",
+      "label": "fresh phone metric sample restores the remote values"
+    },
+    {
+      "at": "2026-12-18T13:40:47.490Z",
+      "type": "snapshot",
+      "label": "phone-collection-disabled",
+      "timestamp": "2026-12-18T13:40:47.490Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "2f920a32-9010-444e-abc6-ee4c2afbc21b",
+          "sessionId": "08fa3907-46e4-4524-abf9-e223ef442261",
+          "executionId": "phone-metrics-execution"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:40:47.563Z",
+      "type": "ui-transition",
+      "label": "phone collection-disabled placeholder is explained"
+    },
+    {
+      "at": "2026-12-18T13:40:48.151Z",
+      "type": "socket-action",
+      "action": "system.metrics.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:48.950Z",
+      "type": "ui-transition",
+      "label": "closing the phone Status drawer releases WebSocket interest"
+    },
+    {
+      "at": "2026-12-18T13:40:48.983Z",
+      "type": "ui-transition",
+      "label": "controlled remote session status configured for 6eb5ba1e-f146-4336-b240-fa8c9467ca37/phone-metrics-execution-legacy"
+    },
+    {
+      "at": "2026-12-18T13:40:50.934Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:50.935Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:50.935Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:50.936Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:50.936Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:40:50.937Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:50.937Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:50.937Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:50.944Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:40:50.944Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:40:50.945Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:40:50.945Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:50.946Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:50.946Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:40:50.947Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:40:51.449Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:51.491Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:40:51.507Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:51.509Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:51.587Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:51.589Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:51.805Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:51.891Z",
+      "type": "snapshot",
+      "label": "phone-legacy-machine-metadata",
+      "timestamp": "2026-12-18T13:40:48.980Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        },
+        {
+          "taskId": "5e04f66c-498b-4c99-a43b-757743f5333f",
+          "sessionId": "6eb5ba1e-f146-4336-b240-fa8c9467ca37",
+          "executionId": "phone-metrics-execution-legacy"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:40:51.991Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:52.004Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:40:52.154Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:52.571Z",
+      "type": "ui-transition",
+      "label": "phone legacy environment keeps resource readings without machine metadata"
+    },
+    {
+      "at": "2026-12-18T13:40:54.891Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:54.892Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:54.892Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:54.893Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:54.893Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:40:54.893Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:54.894Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:54.894Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:54.895Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:54.899Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:40:54.899Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:40:54.900Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:40:54.900Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:54.901Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:54.901Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:40:54.907Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:40:55.311Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:55.333Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:40:55.346Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:55.348Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:55.394Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:55.395Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:55.529Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:55.635Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:40:55.955Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:56.676Z",
+      "type": "socket-action",
+      "action": "system.metrics.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:56.703Z",
+      "type": "ui-transition",
+      "label": "local task selected and phone Status drawer reopened"
+    },
+    {
+      "at": "2026-12-18T13:40:56.704Z",
+      "type": "snapshot",
+      "label": "phone-local-host-restored",
+      "timestamp": "2026-12-18T13:40:56.704Z",
+      "globalMachineFacts": false,
+      "sourceIdentities": [
+        {
+          "executionId": "kandev-backend"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-18T13:40:56.707Z",
+      "type": "dropped-backend-snapshot",
+      "action": "system.metrics.updated"
+    },
+    {
+      "at": "2026-12-18T13:40:56.766Z",
+      "type": "ui-transition",
+      "label": "host values return on the local phone task"
+    },
+    {
+      "at": "2026-12-18T13:40:57.309Z",
+      "type": "socket-action",
+      "action": "system.metrics.unsubscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:59.162Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:59.163Z",
+      "type": "socket-action",
+      "action": "task.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:59.163Z",
+      "type": "socket-action",
+      "action": "user.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:59.164Z",
+      "type": "socket-action",
+      "action": "github.task_pr.sync"
+    },
+    {
+      "at": "2026-12-18T13:40:59.164Z",
+      "type": "socket-action",
+      "action": "session.file_review.get"
+    },
+    {
+      "at": "2026-12-18T13:40:59.164Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:59.165Z",
+      "type": "socket-action",
+      "action": "session.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:59.165Z",
+      "type": "socket-action",
+      "action": "session.conversation.subscribe"
+    },
+    {
+      "at": "2026-12-18T13:40:59.166Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:59.171Z",
+      "type": "socket-action",
+      "action": "message.queue.get"
+    },
+    {
+      "at": "2026-12-18T13:40:59.171Z",
+      "type": "socket-action",
+      "action": "task.preview_feedback.list"
+    },
+    {
+      "at": "2026-12-18T13:40:59.172Z",
+      "type": "socket-action",
+      "action": "task.walkthrough.get"
+    },
+    {
+      "at": "2026-12-18T13:40:59.172Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:59.173Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:40:59.173Z",
+      "type": "socket-action",
+      "action": "session.focus"
+    },
+    {
+      "at": "2026-12-18T13:40:59.179Z",
+      "type": "socket-action",
+      "action": "task.plan.get"
+    },
+    {
+      "at": "2026-12-18T13:40:59.609Z",
+      "type": "socket-action",
+      "action": "message.list"
+    },
+    {
+      "at": "2026-12-18T13:40:59.612Z",
+      "type": "socket-action",
+      "action": "session.launch"
+    },
+    {
+      "at": "2026-12-18T13:40:59.626Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:59.627Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:59.679Z",
+      "type": "socket-action",
+      "action": "session.git.commits"
+    },
+    {
+      "at": "2026-12-18T13:40:59.681Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:59.789Z",
+      "type": "socket-action",
+      "action": "session.cumulative_diff"
+    },
+    {
+      "at": "2026-12-18T13:40:59.833Z",
+      "type": "socket-action",
+      "action": "automation.list"
+    },
+    {
+      "at": "2026-12-18T13:41:00.243Z",
+      "type": "socket-action",
+      "action": "task.session.status"
+    },
+    {
+      "at": "2026-12-18T13:41:00.953Z",
+      "type": "ui-transition",
+      "label": "display setting hides the phone metrics item after reload"
+    }
+  ],
+  "dom": [
+    {
+      "at": "2026-12-18T13:40:39.186Z",
+      "surface": "executor-settings-drawer",
+      "labels": [
+        "CPU -",
+        "Memory -",
+        "Disk -",
+        "Reset environment"
+      ],
+      "text": "Executor settings Current state: ready Close Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use Waiting for a fresh sample from this environment. CPU - Memory - Disk - Reset environment",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:39.263Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU 7%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "Resource use CPU 7% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:40.543Z",
+      "surface": "remote-resource-metrics",
+      "labels": [
+        "CPU 7%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "Resource use CPU 7% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled ARM controller Architecture aarch64 Operating system Controlled Linux ARM 1.0 Visible logical CPUs 4 logical CPUs CPU quota 2.5 CPU equivalents",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:42.158Z",
+      "surface": "executor-settings-drawer",
+      "labels": [
+        "CPU 7%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Executor settings Current state: ready Close Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 7% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Machine specifications Processor Controlled ARM controller Architecture aarch64 Operating syste",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:44.109Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev",
+        "System metrics",
+        "Remote environment metrics",
+        "CPU 7%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev SYSTEM METRICS CPU 7% Memory 58% Disk 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:44.789Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Reconnecting to Kandev",
+        "System metrics",
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "WORKSPACE Status CONNECTION Reconnecting to Kandev SYSTEM METRICS CPU - Memory - Disk - Waiting for the metrics connection to return.",
+      "connectionStatus": "reconnecting"
+    },
+    {
+      "at": "2026-12-18T13:40:44.789Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "SYSTEM METRICS CPU - Memory - Disk - Waiting for the metrics connection to return.",
+      "connectionStatus": "reconnecting"
+    },
+    {
+      "at": "2026-12-18T13:40:45.779Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connecting to Kandev",
+        "System metrics",
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connecting to Kandev SYSTEM METRICS CPU - Memory - Disk - Waiting for the metrics connection to return.",
+      "connectionStatus": "connecting"
+    },
+    {
+      "at": "2026-12-18T13:40:45.868Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev",
+        "System metrics",
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev SYSTEM METRICS CPU - Memory - Disk - Waiting for a fresh sample from this environment.",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:45.868Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "SYSTEM METRICS CPU - Memory - Disk - Waiting for a fresh sample from this environment.",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:47.205Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU 0%",
+        "Memory 58%",
+        "Disk 5%"
+      ],
+      "text": "SYSTEM METRICS CPU 0% Memory 58% Disk 5%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:47.497Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Remote environment metrics",
+        "CPU -",
+        "Memory -",
+        "Disk -"
+      ],
+      "text": "SYSTEM METRICS CPU - Memory - Disk - Remote metrics collection is turned off in Appearance settings.",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:48.151Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:51.994Z",
+      "surface": "executor-settings-drawer",
+      "labels": [
+        "CPU 7%",
+        "Memory 58%",
+        "Disk 5%",
+        "Reset environment"
+      ],
+      "text": "Executor settings Current state: ready Close Sprites sandbox ready No resource details available. Details Connected Last saved Last saved time is unknown Files Files stay until the workspace is removed Messages Messages are saved for recovery Saved messages All saved messages are present Work In progress Resource use CPU 7% Memory 9.1 gibibyte / 15.6 gibibyte · 58% Disk 4.7 gibibyte / 98 gibibyte · 5% Reset environment",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:56.678Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:56.713Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev",
+        "System metrics",
+        "Host metrics",
+        "CPU 42%",
+        "Memory 64%",
+        "Disk 12%"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev SYSTEM METRICS Host CPU 42% Memory 64% Disk 12%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:56.716Z",
+      "surface": "app-status-metrics",
+      "labels": [
+        "Host metrics",
+        "CPU 42%",
+        "Memory 64%",
+        "Disk 12%"
+      ],
+      "text": "SYSTEM METRICS Host CPU 42% Memory 64% Disk 12%",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:40:57.313Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev",
+      "connectionStatus": "connected"
+    },
+    {
+      "at": "2026-12-18T13:41:00.931Z",
+      "surface": "app-status-drawer",
+      "labels": [
+        "Application status items",
+        "Connected to Kandev"
+      ],
+      "text": "WORKSPACE Status CONNECTION Connected to Kandev",
+      "connectionStatus": "connected"
+    }
+  ]
+}

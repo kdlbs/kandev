@@ -61,6 +61,8 @@ function getInputPlaceholder(
   mode: CommandPanelMode,
   inputCommand: CommandItemType | null,
 ) {
+  if (mode === MODE_COMMAND_CHILDREN && inputCommand?.inputPlaceholder)
+    return inputCommand.inputPlaceholder;
   if (mode === "input") return inputCommand?.inputPlaceholder ?? t("common:enterValue");
   if (mode === MODE_SEARCH_TASKS) return t("common:searchForTasks");
   if (mode === MODE_SEARCH_FILES) return t("common:searchForFiles");
@@ -215,7 +217,7 @@ function CommandPanelInputHeader({
         <button
           onClick={goBack}
           aria-label={t("common:back")}
-          className="shrink-0 pl-2 flex min-h-10 [@media(pointer:coarse)]:min-h-11 cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="shrink-0 pl-2 flex min-h-10 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 cursor-pointer items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
           <span>←</span>
           <span>{modeLabel}</span>
@@ -270,7 +272,7 @@ function CommandPanelResultList(props: CommandPanelViewProps) {
     grouped,
   );
   return (
-    <CommandList>
+    <CommandList className="overscroll-contain">
       {confirmationCommand && <CommandPanelConfirmation command={confirmationCommand} />}
       {(mode === MODE_COMMANDS || mode === MODE_COMMAND_CHILDREN) && (
         <CommandsListContent
