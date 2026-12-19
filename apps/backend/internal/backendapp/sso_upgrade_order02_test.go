@@ -35,10 +35,10 @@ func (h *ssoUpgradeHarness) runSSOExpansionUpgradeCell(t *testing.T, cell ssoUpg
 	}
 	h.report.Cells[cell.Name] = cellReport
 	h.recordCheckpoint(t, cellReport, "baseline", h.prior, baseline, baseline.snapshot(t), probes, true, nil)
-	controlSnapshots := h.captureMainlineControls(t, cell, baseline.snapshot(t), 3, cellReport)
+	controlSnapshots, historicalSnapshots := h.captureMainlineControls(t, cell, baseline.snapshot(t), 3, cellReport)
 	h.runSSONormalBoots(t, cell, baseline, controlSnapshots, probes, cellReport)
 	h.runSSOUnsupportedOptIn(t, cell, baseline, controlSnapshots, probes, cellReport)
-	h.runSSOMatchedPriorRestore(t, cell, baseline, probes, cellReport)
+	h.runSSOMatchedPriorRestore(t, cell, baseline, probes, historicalSnapshots, cellReport)
 	h.runSSOSchemaFaults(t, cell, baseline, controlSnapshots, probes, cellReport)
 }
 
@@ -98,18 +98,23 @@ func (h *ssoUpgradeHarness) runSSOUnsupportedOptIn(
 
 func (h *ssoUpgradeHarness) runSSOMatchedPriorRestore(
 	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget,
-	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
+	baselineProbes *ssoCellProbes, historicalSnapshots map[int]*ssoSnapshot, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
 	restored := newSSOUpgradeTarget(t, cell.Engine)
 	h.restoreSnapshot(t, restored, cell, baseline.snapshot(t))
 	h.runPriorAction(t, restored, cell, "snapshot")
 	restored.assertSchemaVersion(t, h.prior.Revision)
+	restoredSnapshot := restored.snapshot(t)
+	require.NoError(t, compareSSOUpgradeSnapshots(historicalSnapshots[1], restoredSnapshot,
+		h.prior.Revision, h.prior.Revision, nil, nil, nil),
+		"matched prior restore differs from the prior snapshot at the same startup count")
 	probeTarget := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, probeTarget, cell, restored.snapshot(t))
+	h.restoreSnapshot(t, probeTarget, cell, restoredSnapshot)
 	probes := h.runPriorAction(t, probeTarget, cell, "probe")
 	require.Equal(t, baselineProbes, probes)
-	h.recordCheckpoint(t, report, "matched-prior-restore", h.prior, restored, restored.snapshot(t), probes, true, nil)
+	h.recordCheckpoint(t, report, "matched-prior-restore", h.prior, restored, restoredSnapshot, probes, true,
+		map[string]string{"comparison": "strict prior snapshot after the same startup count", "matched_startups": "2"})
 }
 
 func (h *ssoUpgradeHarness) runSSOSchemaFaults(

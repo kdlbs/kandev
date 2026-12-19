@@ -97,13 +97,14 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 
 func (h *ssoUpgradeHarness) captureMainlineControls(
 	t *testing.T, cell ssoUpgradeCell, historical *ssoSnapshot, bootCount int, report *ssoUpgradeCellReport,
-) map[int]*ssoSnapshot {
+) (map[int]*ssoSnapshot, map[int]*ssoSnapshot) {
 	t.Helper()
 	historicalTarget := newSSOUpgradeTarget(t, cell.Engine)
 	h.restoreSnapshot(t, historicalTarget, cell, historical)
 	controlTarget := newSSOUpgradeTarget(t, cell.Engine)
 	h.restoreSnapshot(t, controlTarget, cell, historical)
 	controls := make(map[int]*ssoSnapshot, bootCount)
+	historicalSnapshots := make(map[int]*ssoSnapshot, bootCount)
 	for count := 1; count <= bootCount; count++ {
 		h.runPriorAction(t, historicalTarget, cell, "snapshot")
 		historicalAtBoot := historicalTarget.snapshot(t)
@@ -114,6 +115,7 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 			historicalAtBoot, control, h.prior.Revision, h.control.Revision,
 		))
 		controls[count] = control
+		historicalSnapshots[count] = historicalAtBoot
 		checkpoint := "base-control"
 		if count > 1 {
 			checkpoint = fmt.Sprintf("base-control-restart-%d", count-1)
@@ -124,5 +126,5 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 			"matched_startups":   fmt.Sprint(count),
 		})
 	}
-	return controls
+	return controls, historicalSnapshots
 }

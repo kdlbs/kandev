@@ -163,7 +163,7 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	}
 	h.report.Cells[cell.Name] = cellReport
 	h.recordCheckpoint(t, cellReport, "baseline", h.prior, baselineTarget, baselineSnapshot, baselineProbes, true, nil)
-	controlSnapshots := h.captureMainlineControls(t, cell, baselineSnapshot, 3, cellReport)
+	controlSnapshots, historicalSnapshots := h.captureMainlineControls(t, cell, baselineSnapshot, 3, cellReport)
 
 	assertSnapshotMatches := func(label string, target *ssoUpgradeTarget, snapshot, expected *ssoSnapshot,
 		allowedExtra map[string]bool, expectedVersion, version string, missingExpectedTables map[string]bool) {
@@ -250,9 +250,10 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	restoreProbeTarget := newSSOUpgradeTarget(t, cell.Engine)
 	h.restoreSnapshot(t, restoreProbeTarget, cell, restoreSnapshot)
 	restoreProbes := h.runPriorAction(t, restoreProbeTarget, cell, "probe")
-	assertMatches("restore", restoreTarget, restoreSnapshot, baselineSnapshot, restoreProbes, nil,
+	assertMatches("restore", restoreTarget, restoreSnapshot, historicalSnapshots[1], restoreProbes, nil,
 		h.prior.Revision, h.prior.Revision)
-	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true, nil)
+	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true,
+		map[string]string{"comparison": "strict prior snapshot after the same startup count", "matched_startups": "2"})
 
 	// Roll back the real expansion before commit, then retry startup twice. The
 	// fresh copy lacks the latest applicable expansion table, so the retries
