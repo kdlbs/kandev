@@ -37,6 +37,7 @@ vi.mock("@/lib/api/domains/session-api", () => ({
 }));
 
 type TestStore = {
+  features: { needsYouInbox: boolean };
   taskSessions: { items: Record<string, TaskSession> };
   messages: { bySession: Record<string, Message[]> };
   setTaskSession: (session: TaskSession) => void;
@@ -89,6 +90,7 @@ function sourceSession(): TaskSession {
 
 function resetStore() {
   const next: TestStore = {
+    features: { needsYouInbox: false },
     taskSessions: { items: {} },
     messages: { bySession: {} },
     setTaskSession: (session) => {
@@ -136,6 +138,7 @@ describe("useLateClarificationMessage", () => {
       await waitFor(() => expect(admissionMock).toHaveBeenCalledTimes(1));
     });
     const firstClientMessageId = admissionMock.mock.calls[0][0].clientMessageId;
+    expect(firstClientMessageId).toMatch(/^late:pending-remount:[0-9a-f-]{36}$/i);
     first.unmount();
     firstDelivery.reject(new Error("transport unavailable"));
     await expect(firstSend).rejects.toThrow("transport unavailable");
