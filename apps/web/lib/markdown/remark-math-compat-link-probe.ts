@@ -257,12 +257,32 @@ function isYearLikeEndpoint(endpoint: string): boolean {
 }
 
 function stripTeXGroups(value: string): string {
-  let current = value;
-  for (;;) {
-    const next = current.replace(/\{[^{}]*\}/gu, "");
-    if (next === current) return current;
-    current = next;
+  const removalDelta = new Int32Array(value.length + 1);
+  const openBraces: number[] = [];
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index];
+    if (character === "\\") {
+      index++;
+      continue;
+    }
+    if (character === "{") {
+      openBraces.push(index);
+      continue;
+    }
+    if (character === "}" && openBraces.length > 0) {
+      const openIndex = openBraces.pop() ?? index;
+      removalDelta[openIndex]++;
+      removalDelta[index + 1]--;
+    }
   }
+
+  let result = "";
+  let removalDepth = 0;
+  for (let index = 0; index < value.length; index++) {
+    removalDepth += removalDelta[index];
+    if (removalDepth === 0) result += value[index];
+  }
+  return result;
 }
 
 function hasTeXCommand(endpoint: string): boolean {

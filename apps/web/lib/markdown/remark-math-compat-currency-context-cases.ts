@@ -124,6 +124,14 @@ export const currencyContextCases: CurrencyBoundaryCase[] = [
     links: [],
   },
   {
+    name: "a TeX interval with deeply nested subscript braces",
+    source: "Cost: ($100 and $200, and $2 [f](0,x_{a_{b_{c}}}]$).",
+    formulas: ["$2 [f](0,x_{a_{b_{c}}}]$"],
+    strong: [],
+    code: [],
+    links: [],
+  },
+  {
     name: "a TeX fraction with a two-letter numerator",
     source: "Cost: ($100 and $200, and $2 [f](0,ab/2]$).",
     formulas: ["$2 [f](0,ab/2]$"],

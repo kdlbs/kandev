@@ -709,3 +709,23 @@ browser emulation (2) pass with fresh captures inspected. No acceptance
 criterion is replaced. Review approval for identity
 `bafa700c04da4327fa798057d2123e21f9d21cfc4af7a2766c454768a7660991` is stale;
 the corrected candidate requires renewed approval.
+
+## Fifteenth PR delivery review correction
+
+A checked review finding on PR #6010 head
+`8e5daa6650f5be41d902fd4e90a149a76841864e` confirmed that repeatedly applying
+a regular expression to strip balanced TeX groups rescanned the source once
+per nesting depth. Balanced subscripts of depths 8, 16, 32, and 64 took 9,
+17, 33, and 65 replacement rounds, rescanned 94, 310, 1126, and 4294 input
+characters across those rounds, and grew quadratically. Balanced group
+stripping now uses one depth-tracking scan to record matched brace ranges and
+one linear pass to omit them. The same depth cases return the previous
+stripped text with zero replacement calls, and existing group, escape, path,
+and interval controls are unchanged. A deep nested-subscript parser regression
+joins the prior nested and escape cases. Attempt 36 passes 336 focused tests;
+all 247 historical renderer probe inputs pass locally; typecheck,
+full/targeted lint, Prettier, specification and public-document checks,
+desktop Chromium (3), and Pixel 5 browser emulation (2) pass with fresh
+captures inspected. No acceptance criterion is replaced. Review approval for
+identity `96c22398ba3abb42856bc0c3551ddf42c04a9746c523a8ef08d0b6e52947ae39` is stale;
+the corrected candidate requires renewed approval.
