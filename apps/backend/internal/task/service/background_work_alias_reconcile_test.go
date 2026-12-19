@@ -129,6 +129,24 @@ func TestClaudeShellAliasRejectionKeepsProviderIdentity(t *testing.T) {
 		provider, err := repo.GetBackgroundWorkload(ctx, sessionID, shellID)
 		require.NoError(t, err)
 		require.NotNil(t, provider)
+		require.Equal(t, otherCall, provider.SourceCallID,
+			"a rejected rekey must preserve the observed provider source identity")
+		require.Equal(t, string(streams.RunStateEnded), provider.State)
+
+		replayed, changed, err := svc.RecordBackgroundWorkloadObservationWithResult(
+			ctx, bound, taskID, sessionID,
+		)
+		require.NoError(t, err)
+		require.False(t, changed, "a rejected rekey replay must not rewrite the provider row")
+		require.Equal(t, shellID, replayed.WorkID)
+		require.Empty(t, replayed.ReplacedWorkIDs)
+		canonical, err = repo.GetBackgroundWorkload(ctx, sessionID, callID)
+		require.NoError(t, err)
+		require.Nil(t, canonical)
+		provider, err = repo.GetBackgroundWorkload(ctx, sessionID, shellID)
+		require.NoError(t, err)
+		require.NotNil(t, provider)
+		require.Equal(t, otherCall, provider.SourceCallID)
 		require.Equal(t, string(streams.RunStateEnded), provider.State)
 	})
 }

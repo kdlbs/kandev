@@ -316,7 +316,10 @@ func (s *Service) buildBackgroundWorkloadModel(
 				work.Title = existing.Title
 			}
 		}
-		if work.SourceCallID == "" || (obs.LaunchOnly && existing.SourceCallID != "") {
+		if work.SourceCallID == "" ||
+			(existing.SourceCallID != "" &&
+				(obs.LaunchOnly || (obs.SourceVerified && obs.SourceAgentID == claudeShellProviderID &&
+					obs.Kind == streams.WorkloadKindShell))) {
 			work.SourceCallID = existing.SourceCallID
 		}
 		if existing.OriginTurnID != "" {

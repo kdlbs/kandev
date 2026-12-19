@@ -721,6 +721,103 @@ sequential
     },
     "revision": "fixup-r8",
     "digest": "44cbc8ecdb84763007e6b8904ba6ce23cad85f88c557b77ffcae57de8181f3cd"
+  },
+  {
+    "id": "notification",
+    "attempt": 6,
+    "revision": "fixup-r9",
+    "observed": "Fresh merged-tree targeted race and all four v1/v2 desktop/mobile notification recovery E2E specs passed with refreshed v2 captures after resolving the origin/main acpv2/updates.go conflict. Web Vitest (6 files, 89 tests), typecheck, oxlint, i18n and Prettier passed; merged Go lint and hooks passed.",
+    "digest": "007bb9c1ce2e218549eb2a8b6178565527d980d34f8f9ccd5718774b0312f843",
+    "verdict": "pass",
+    "resolution": "Merged origin/main while retaining both projection field sets and revalidated notification settlement with fresh race, browser and static checks; refreshed captures reviewed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-race-merge.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v2-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v2-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v1-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v1-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/i18n-guard.log"
+    ],
+    "review": {
+      "desktop/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-v2-notification-recovery--desktop-live.png",
+        "simplicity": "One settled conversation reuses existing tool cards and composer without extra recovery controls.",
+        "visual": "Desktop capture shows the detached shell notice, follow-up reply, denied tool activity and usable composer without duplicate replies or overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-v2-notification-recovery--desktop-reloaded.png",
+        "simplicity": "Reloaded desktop conversation retains the single settled follow-up and available composer without duplicate rows or controls.",
+        "visual": "Reloaded desktop capture matches the live conversation and tool activity with the composer ready and no layout regression.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/live": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-v2-notification-recovery--phone-live.png",
+        "simplicity": "Phone layout preserves existing single-column message flow, tool row and composer without extra recovery UI.",
+        "visual": "Phone live capture shows the follow-up messages, denied tool row and full-width composer with readable wrapping and no horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reloaded": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-v2-notification-recovery--phone-reloaded.png",
+        "simplicity": "Reloaded phone conversation restores the settled follow-up and composer under existing mobile controls without duplicate state.",
+        "visual": "Phone reloaded capture matches live content with readable wrapping, visible composer and no clipping or overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-race-merge.log": "619620bba201fd6519cd8c0022d7593ac729cd329aa1f71dd73324f48a00a2e4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v2-desktop.log": "df42f0a27caaba476c3ad93f267f219213b19bf938f2b7efe37eda7281f55771",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v2-mobile.log": "4c73d2b8029405405384fb7db72b4409e2e80ff50694f18d4e8d7c43ed57248d",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v1-desktop.log": "c1be2cf0de1e343ebc4a8cee0caa5dcf9d7b10a67cbfe317e6770c6813570f45",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-v1-mobile.log": "2b24a0eb10b1670ac88d534f69c0c2a1cf4dae28bc3af5a23b2cddcf834c0eb9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-lint.log": "aee59d20aed6754e5b649a4d92362896f9245538d2f1530d8e8a4b9095a30b0b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/i18n-guard.log": "a88d801ccc7e2228838c0aa8fc1a7336ba0a634361b441e05c14bc57d9f7d579",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-v2-notification-recovery--desktop-live.png": "ba396e030da2a80f5a730d131f20ea81dc0f60fc8d7c7c6161033ec0b1cb61fa",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-v2-notification-recovery--desktop-reloaded.png": "c537de62e0b18a296e6df74843095475e062c2135b52dba6734cde77092e7851",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-v2-notification-recovery--phone-live.png": "65f17b4e78551d2a11e93badb232d5d675b71b20eb137117830ed30f03a8e0d9",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-v2-notification-recovery--phone-reloaded.png": "82745af9849260460b0f8c79a6d4180c86cf88541adc6ffa64e39cb1fab17e62"
+    }
+  },
+  {
+    "id": "recheck",
+    "attempt": 6,
+    "revision": "fixup-r9",
+    "observed": "Fresh merged-tree race and static checks passed stale replay suppression, duplicate idle suppression, fresh post-marker settlement once, error settlement and pending reconnect ownership; unchanged verbose lifecycle proof remains valid.",
+    "digest": "007bb9c1ce2e218549eb2a8b6178565527d980d34f8f9ccd5718774b0312f843",
+    "verdict": "pass",
+    "resolution": "Revalidated bounded recheck and replay settlement after merging origin/main and the shell alias regression fixes; fresh merged checks pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-race-merge.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-race-merge.log": "619620bba201fd6519cd8c0022d7593ac729cd329aa1f71dd73324f48a00a2e4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5"
+    }
+  },
+  {
+    "id": "takeover",
+    "attempt": 6,
+    "revision": "fixup-r9",
+    "observed": "Fresh merged-tree race and static checks passed pending numbered prompt, successor ownership, active foreground tool, teardown cancellation and replacement execution cases; explicit idle error/stale-success safeguards remain intact.",
+    "digest": "007bb9c1ce2e218549eb2a8b6178565527d980d34f8f9ccd5718774b0312f843",
+    "verdict": "pass",
+    "resolution": "Revalidated takeover fences after merging origin/main and the shell alias regression fixes; fresh merged checks pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-race-merge.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order03-race-merge.log": "619620bba201fd6519cd8c0022d7593ac729cd329aa1f71dd73324f48a00a2e4",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5"
+    }
   }
 ]
 ```

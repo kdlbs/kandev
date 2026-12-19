@@ -618,6 +618,116 @@ Platform continuity 005.13 and 005.14, UI-01 and the existing ACP continuity fix
       "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/order01-desktop.log": "4c9f1f91410757b2b7bae6732a697f92d97b5d2500c73d118e93bb20dd112284",
       "/root/.cache/kdev-control/runs/acp-policy-warning-r7-hooks-20261218/web-lint.log": "4bef30cdfc89fa687fcb49b5e4c26c6c375903005d1ff63fe05b9d4b7265b8b4"
     }
+  },
+  {
+    "id": "pair",
+    "attempt": 6,
+    "revision": "fixup-r9",
+    "observed": "Fresh merged-tree warning Vitest and action suites passed alongside background-work tests (6 files, 89 tests); web typecheck, oxlint, i18n guard and Prettier passed. Fresh merged E2E logs and refreshed captures validate the warning journeys.",
+    "digest": "94e3fa079b5fd47f14144332971e7c0155d5277f512e1fe7e80975a2c2754677",
+    "verdict": "pass",
+    "resolution": "Revalidated warning pairing after merging origin/main and extracting the warning helper for the web lint line limit; behavior and stored-message semantics are unchanged and fresh merged tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-vitest.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/i18n-guard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/prettier.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-desktop.log": "cff2f8a3f95d4a7eaae20b27d2cbf1b8072fc48a36aefc07090a8e4ee6e530b5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-mobile.log": "942de1766c440a2642f2a5e7812a0cc36f83af45e61fb5cbc7418329bbcb33af",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-vitest.log": "a2c56679f39b69779c5a0bfbabc6718b0016a2ea828bddc8e6466475320fae47",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-lint.log": "aee59d20aed6754e5b649a4d92362896f9245538d2f1530d8e8a4b9095a30b0b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/i18n-guard.log": "a88d801ccc7e2228838c0aa8fc1a7336ba0a634361b441e05c14bc57d9f7d579",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-current.png": "6e4fcf04f8f7fe205155870246483fe622ffe582bd335b4af9169130373e68bc",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-history.png": "f85d6ccf97c36aa7a555656a300af9ef744bb65733b166b052c15538dc1235f2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-fallback.png": "edc9659ab7c59f125240155a70a5d48fc256e7e7e165fae1dec96dca60234291",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-current.png": "5099adb75a4e2000d24089d04d0b9d860d4d33d8b2518b463a6bfd14408aea0c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-history.png": "9de68ccbff3f72cf3725bb769f31f64e9535f1d8691cfe1407b6802d7e6435f8",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-fallback.png": "b27d2b1c65600e3c00a93aa59c22148c3657607831918189a04cfdac90218ad5"
+    }
+  },
+  {
+    "id": "warning",
+    "attempt": 6,
+    "revision": "fixup-r9",
+    "observed": "Fresh merged-tree desktop chromium warning suite passed 11 tests and mobile-chrome passed 4 tests with refreshed captures; warning Vitest suite, typecheck, oxlint, i18n and Prettier passed.",
+    "digest": "94e3fa079b5fd47f14144332971e7c0155d5277f512e1fe7e80975a2c2754677",
+    "verdict": "pass",
+    "resolution": "Revalidated warning journeys and refreshed captures after the origin/main merge and lint helper extraction preserved warning behavior.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-desktop.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-mobile.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-vitest.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-lint.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/i18n-guard.log",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/prettier.log"
+    ],
+    "review": {
+      "desktop/current": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-current.png",
+        "simplicity": "One warning card carries the full explanation, safe access link, and existing Dismiss and continue and Dismiss turn error actions without adding controls.",
+        "visual": "Amber warning cue and single bordered card are legible on desktop; the provider access link wraps cleanly, both manual actions are visible, and the composer remains available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-history.png",
+        "simplicity": "Acknowledged history retains one warning explanation with no live controls while preserving stored notice and failure state.",
+        "visual": "Muted historical warning remains readable without competing with active controls, with no overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/fallback": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-fallback.png",
+        "simplicity": "A mismatched URL keeps both original rows and the generic foreground failure with no collapsing or lost actions.",
+        "visual": "Original notice and red generic foreground error are visually distinct; the safe link, timestamps, and controls remain visible with no overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/current": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-current.png",
+        "simplicity": "The warning and its two failure actions adapt to phone without extra controls.",
+        "visual": "Full provider notice and wrapped access link fit the phone width; 44px controls stack vertically and the composer remains available with no horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-history.png",
+        "simplicity": "Acknowledged phone history retains the explanation without live controls.",
+        "visual": "Muted warning text wraps cleanly in the phone layout with no overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/fallback": {
+        "capture": "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-fallback.png",
+        "simplicity": "Mismatch on phone preserves the original notice, generic foreground error, and both failure actions.",
+        "visual": "Original warning and red error remain distinguishable on phone; controls stack at 44px and the link wraps without horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-desktop.log": "cff2f8a3f95d4a7eaae20b27d2cbf1b8072fc48a36aefc07090a8e4ee6e530b5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/order01-mobile.log": "942de1766c440a2642f2a5e7812a0cc36f83af45e61fb5cbc7418329bbcb33af",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-vitest.log": "a2c56679f39b69779c5a0bfbabc6718b0016a2ea828bddc8e6466475320fae47",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/typecheck.log": "7d59651b1a0195894cf38cae74749d3c27d129c8089c491905ccb59df70587a5",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/web-lint.log": "aee59d20aed6754e5b649a4d92362896f9245538d2f1530d8e8a4b9095a30b0b",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/i18n-guard.log": "a88d801ccc7e2228838c0aa8fc1a7336ba0a634361b441e05c14bc57d9f7d579",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-current.png": "6e4fcf04f8f7fe205155870246483fe622ffe582bd335b4af9169130373e68bc",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-history.png": "f85d6ccf97c36aa7a555656a300af9ef744bb65733b166b052c15538dc1235f2",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/acp-prompt-error-continuity--desktop-fallback.png": "edc9659ab7c59f125240155a70a5d48fc256e7e7e165fae1dec96dca60234291",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-current.png": "5099adb75a4e2000d24089d04d0b9d860d4d33d8b2518b463a6bfd14408aea0c",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-history.png": "9de68ccbff3f72cf3725bb769f31f64e9535f1d8691cfe1407b6802d7e6435f8",
+      "/root/.cache/kdev-control/runs/acp-policy-warning-r9-merge-20261219/mobile-acp-prompt-error-continuity--phone-fallback.png": "b27d2b1c65600e3c00a93aa59c22148c3657607831918189a04cfdac90218ad5"
+    }
   }
 ]
 ```

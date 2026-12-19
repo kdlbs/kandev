@@ -41,6 +41,61 @@ function mergeWorkloadCommand(
   return existing.command;
 }
 
+function retireBackgroundWorkloads(
+  backgroundWork: BackgroundWorkState,
+  sessionId: string,
+  replaced: Set<string>,
+) {
+  if (!replaced.size) return;
+  const retired = (backgroundWork.retiredWorkIdsBySessionId[sessionId] ??= {});
+  for (const workId of replaced) {
+    retired[workId] = true;
+  }
+}
+
+function applyWorkloadUpdateToRow(
+  list: WorkloadRunObservation[],
+  incoming: WorkloadRunObservation,
+): boolean {
+  const idx = list.findIndex((w) => w.work_id === incoming.work_id);
+  if (idx < 0) {
+    list.push({
+      ...incoming,
+      capabilities: applyWorkloadActionAvailability(incoming.capabilities, incoming.state),
+    });
+    return true;
+  }
+  const existing = list[idx]!;
+  if (existing.revision > incoming.revision) {
+    return false;
+  }
+  if (isTerminalRunState(existing.state) && !isTerminalRunState(incoming.state)) {
+    return false;
+  }
+  list[idx] = {
+    ...existing,
+    ...incoming,
+    command: mergeWorkloadCommand(existing, incoming),
+    capabilities: mergeWorkloadCapabilities(existing, incoming),
+    output: incoming.output !== undefined ? incoming.output : existing.output,
+  };
+  return true;
+}
+
+function retargetActiveAfterReplacement(
+  backgroundWork: BackgroundWorkState,
+  sessionId: string,
+  replaced: Set<string>,
+  canonicalId: string,
+): boolean {
+  const activeWorkId = backgroundWork.activeWorkIdBySessionId[sessionId];
+  if (activeWorkId === undefined || !replaced.has(activeWorkId)) {
+    return false;
+  }
+  backgroundWork.activeWorkIdBySessionId[sessionId] = canonicalId;
+  return true;
+}
+
 function applyBackgroundWorkloadUpdate(
   backgroundWork: BackgroundWorkState,
   sessionId: string,
@@ -49,39 +104,21 @@ function applyBackgroundWorkloadUpdate(
   const list = backgroundWork.workloadsBySessionId[sessionId] ?? [];
   const previous = [...list];
   const { replaced_work_ids: replacedWorkIds, ...incoming } = workload;
+  if (backgroundWork.retiredWorkIdsBySessionId[sessionId]?.[incoming.work_id]) {
+    return;
+  }
   const replaced = new Set((replacedWorkIds ?? []).filter((workId) => workId !== incoming.work_id));
+  retireBackgroundWorkloads(backgroundWork, sessionId, replaced);
   const next = replaced.size ? list.filter((work) => !replaced.has(work.work_id)) : [...list];
   const removed = next.length !== list.length;
-  let applied = false;
-  const idx = next.findIndex((w) => w.work_id === incoming.work_id);
-  if (idx >= 0) {
-    const existing = next[idx]!;
-    if (
-      existing.revision <= incoming.revision &&
-      !(isTerminalRunState(existing.state) && !isTerminalRunState(incoming.state))
-    ) {
-      next[idx] = {
-        ...existing,
-        ...incoming,
-        command: mergeWorkloadCommand(existing, incoming),
-        capabilities: mergeWorkloadCapabilities(existing, incoming),
-        output: incoming.output !== undefined ? incoming.output : existing.output,
-      };
-      applied = true;
-    }
-  } else {
-    next.push({
-      ...incoming,
-      capabilities: applyWorkloadActionAvailability(incoming.capabilities, incoming.state),
-    });
-    applied = true;
-  }
-  const activeWorkId = backgroundWork.activeWorkIdBySessionId[sessionId];
-  const retargetActive = activeWorkId !== undefined && replaced.has(activeWorkId);
-  if (retargetActive) {
-    backgroundWork.activeWorkIdBySessionId[sessionId] = incoming.work_id;
-  }
-  if (!removed && !applied && !retargetActive) {
+  const applied = applyWorkloadUpdateToRow(next, incoming);
+  const retargeted = retargetActiveAfterReplacement(
+    backgroundWork,
+    sessionId,
+    replaced,
+    incoming.work_id,
+  );
+  if (!removed && !applied && !retargeted) {
     return;
   }
   reconcileOutputWindows(backgroundWork, sessionId, previous, next);
@@ -104,36 +141,44 @@ function buildBackgroundWorkLoadActions(set: ImmerSet) {
       workloads: Parameters<SessionRuntimeSlice["setBackgroundWorkloads"]>[1],
     ) =>
       set((draft) => {
-        const existingList = draft.backgroundWork.workloadsBySessionId[sessionId] ?? [];
+        const retired = draft.backgroundWork.retiredWorkIdsBySessionId[sessionId] ?? {};
+        const existingList = (draft.backgroundWork.workloadsBySessionId[sessionId] ?? []).filter(
+          (work) => !retired[work.work_id],
+        );
         const existingMap = new Map(existingList.map((w) => [w.work_id, w]));
-        const merged = workloads.map((incoming) => {
-          const existing = existingMap.get(incoming.work_id);
-          if (!existing) {
-            return {
-              ...incoming,
-              capabilities: applyWorkloadActionAvailability(incoming.capabilities, incoming.state),
-            };
-          }
-          if (existing.revision > incoming.revision) {
-            return existing;
-          }
-          if (isTerminalRunState(existing.state) && !isTerminalRunState(incoming.state)) {
+        const merged = workloads
+          .filter((work) => !retired[work.work_id])
+          .map((incoming) => {
+            const existing = existingMap.get(incoming.work_id);
+            if (!existing) {
+              return {
+                ...incoming,
+                capabilities: applyWorkloadActionAvailability(
+                  incoming.capabilities,
+                  incoming.state,
+                ),
+              };
+            }
+            if (existing.revision > incoming.revision) {
+              return existing;
+            }
+            if (isTerminalRunState(existing.state) && !isTerminalRunState(incoming.state)) {
+              return {
+                ...incoming,
+                command: mergeWorkloadCommand(existing, incoming),
+                state: existing.state,
+                exit_code: existing.exit_code,
+                finished_at: existing.finished_at,
+                revision: Math.max(incoming.revision, existing.revision),
+                capabilities: mergeWorkloadCapabilities(existing, incoming),
+              };
+            }
             return {
               ...incoming,
               command: mergeWorkloadCommand(existing, incoming),
-              state: existing.state,
-              exit_code: existing.exit_code,
-              finished_at: existing.finished_at,
-              revision: Math.max(incoming.revision, existing.revision),
               capabilities: mergeWorkloadCapabilities(existing, incoming),
             };
-          }
-          return {
-            ...incoming,
-            command: mergeWorkloadCommand(existing, incoming),
-            capabilities: mergeWorkloadCapabilities(existing, incoming),
-          };
-        });
+          });
         reconcileOutputWindows(draft.backgroundWork, sessionId, existingList, merged);
         draft.backgroundWork.workloadsBySessionId[sessionId] = merged;
         draft.backgroundWork.loadingBySessionId[sessionId] = false;
