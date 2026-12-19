@@ -123,7 +123,7 @@ func (e *Engine) prepareOrderedPlan(ctx context.Context, state RouteState, profi
 		return orderedPlan{}, err
 	}
 	chain, continuing := retainedSelectionChain(state, profile.ID, generation)
-	if startsFreshManualWaitingRetry(state, excluded, preferred, reason) {
+	if startsFreshCandidateLessRetry(state, excluded, preferred, reason) {
 		// A new manual cycle keeps prior immutable attempts as history; it does
 		// not claim successful output or release any provider/recovery guard.
 		chain, continuing = retainedSelectionChain(RouteState{}, profile.ID, generation)
@@ -258,11 +258,11 @@ func retainedSelectionChain(state RouteState, profileID string, generation int64
 	return chain, true
 }
 
-// startsFreshManualWaitingRetry reports a person's Retry of a route that is
-// waiting without a candidate, so an exhausted traversal can start over.
-func startsFreshManualWaitingRetry(state RouteState, excluded, preferred, reason string) bool {
+// startsFreshCandidateLessRetry reports a Retry of a route that has no
+// candidate, so an exhausted traversal can start over.
+func startsFreshCandidateLessRetry(state RouteState, excluded, preferred, reason string) bool {
 	return (reason == ReasonManualRetry || reason == ReasonAutoFailedRouteRetry) &&
-		state.Status == routeStatusWaiting &&
+		(state.Status == routeStatusWaiting || state.Status == routeStatusActionRequired) &&
 		state.ExecutionProfileID == "" && excluded == "" && preferred == ""
 }
 

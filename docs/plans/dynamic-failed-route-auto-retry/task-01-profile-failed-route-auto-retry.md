@@ -37,15 +37,17 @@ automatic Retry through the existing route-action transaction.
   recovery timer, restart re-arm, admission, and the chain reset on a completed
   turn.
 - The resolver's `auto_retry` action with the `auto_failed_route_retry` reason,
-  and Retry reselection for a waiting route.
-- Dynamic profile editor toggle and limit, shown while dynamic agent routing
-  is enabled, with `agents` locale copy for every shipped locale.
+  and Retry reselection for a candidate-less waiting or stopped route. A manual
+  claim clears that generation's pending automatic retry and keeps prior
+  attempt history.
+- The backend profile API exposes the settings. The dynamic profile editor
+  toggle and limit, with locale copy, are delivered by PR #5994.
 
 ## Out of scope
 
-FAILED sessions, launch failures, account-block holds, non-capacity and
-unclassified codes, Office routing, utility invocations, a new runtime flag,
-and a pending-retry indicator on the recovery banner.
+FAILED sessions, automatic retry after launch failures, account-block holds,
+non-capacity and unclassified codes, Office routing, utility invocations, a
+new runtime flag, and a pending-retry indicator on the recovery banner.
 
 ## Acceptance
 
@@ -63,8 +65,12 @@ and a pending-retry indicator on the recovery banner.
 6. The settings default to off and 1, round-trip through storage and the
    profile API, keep omitted values, reject a stale version, and reject a limit
    outside 1 to 3.
+7. Manual Retry clears a pending automatic schedule in the same generation
+   claim, keeps the earlier attempt history, and cannot be followed by the old
+   timer. Manual Retry can also reselect a candidate after Stop on a route with
+   no selected candidate.
 
-## Verification
+## Verification for PR #5993
 
 Run from the repository root:
 
@@ -77,23 +83,36 @@ go test -trimpath ./internal/agent/runtime/ -run 'AutoRetry|ScheduleFailedRouteR
 go test -trimpath ./internal/backendapp/ -run ResolverRouteAction -count=1
 go test -trimpath ./internal/agent/settings/controller/ -run 'DynamicProfile(FailedRouteAutoRetry|MidTurnFailover)' -count=1
 go test -trimpath ./internal/task/repository/sqlite/ -run ListRecoveryRouteStates -count=1
-cd ../web
+```
+
+Results recorded 2026-12-18 on the split branches: the backend Go commands and
+web unit checks passed. Scenario mapping: acceptance items 1–5 and 7 are
+covered by orchestrator, dynamic, resolver, and handler tests under
+`AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3`; item 6 is covered by controller
+tests under `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.4`. PR #5994 owns the
+normalization and editor tests for the deferred UI controls.
+
+An earlier race run on 2026-12-19 passed before the final active-turn and
+generation fence. After that fence, the focused manual-retry,
+stale-generation, resolver, handler, and orchestrator completion checks passed.
+The specification and public documentation validators also passed.
+The changed-package Go lint hook exceeded its five-minute package-loading
+limit while other workspaces held the shared compiler lock, so it produced no
+lint result.
+
+PR #5993 validates the profile API and backend retry behavior. PR #5994 owns
+the editor controls, locale copy, and these UI checks:
+
+```bash
+cd apps/web
 node scripts/check-i18n-keys.mjs
 pnpm exec vitest run components/settings/dynamic-agent-profile-editor-state.test.ts components/settings/dynamic-agent-profile-editor-save-concurrency.test.tsx lib/api/domains/agent-profile-normalize.test.ts
 pnpm exec tsrs --noEmit --fast
+pnpm exec playwright test e2e/tests/settings/dynamic-profile-failed-route-auto-retry.spec.ts
 ```
 
-Results recorded 2026-12-18 on the split branches: the backend Go commands and the
-web unit checks pass. Scenario mapping: acceptance items 1, 2, 3, 4, 5 are
-covered by the orchestrator, dynamic, and resolver tests, and their durable
-schedule behavior is specified by `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3`;
-item 6 and the editor controls are covered by the controller, normalize, and
-editor tests under `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.4`.
-
-The Playwright `apps/web/e2e/tests/settings/dynamic-profile-failed-route-auto-retry.spec.ts`
-check runs in the web follow-up PR where the editor controls ship; the backend
-branch validates the profile API and retry behavior. `validateCoverage` returns
-`covered` for the changed paths and this package on both branches.
+`validateCoverage` returns `covered` for the changed paths and this package on
+both branches.
 
 ## Files likely touched
 
@@ -108,12 +127,12 @@ branch validates the profile API and retry behavior. `validateCoverage` returns
 - `apps/backend/internal/task/repository/sqlite/dynamic_route.go`
 - `apps/backend/internal/agent/settings/` dynamic profile model, store, DTO, and
   controller
-- `apps/web/components/settings/dynamic-agent-profile-editor*.ts(x)`
-- `apps/web/lib/api/domains/agent-profile-normalize.ts`
-- `apps/web/src/locales/*/agents.json`
+- `docs/public/agents-and-profiles.md`
 - `docs/specs/agents/requirements/dynamic-agent-routing.md`
 - `docs/specs/agents/requirements/dynamic-agent-routing-rollout-blockers.md`
 - `docs/specs/agents/system-design/dynamic-agent-routing-02.md`
+- `docs/specs/agents/requirements/dynamic-profile-route-recovery.md`
+- `docs/specs/agents/system-design/dynamic-profile-route-recovery.md`
 
 ## Dependencies
 

@@ -1422,6 +1422,14 @@ func (e *Engine) resumePending(
 	if !force && policyState.Deadline != nil && now.Before(*policyState.Deadline) {
 		return RouteDecision{}, ErrRecoveryNotDue
 	}
+	if force && policyState.FailedRouteRetry != nil {
+		chain := *policyState.FailedRouteRetry
+		if chain.Pending != nil && chain.Pending.Generation == state.Generation {
+			chain.Pending = nil
+			policyState.FailedRouteRetry = &chain
+		}
+	}
+	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusRetrying
 	state.UpdatedAt = now
 	if err := e.persistExpectedStatus(ctx, expectedGeneration, observedStatus, state); err != nil {

@@ -51,6 +51,30 @@ func TestResolveRouteActionRetryReselectsWaitingRoute(t *testing.T) {
 	}
 }
 
+func TestResolveRouteActionRetryReselectsStoppedRouteWithoutCandidate(t *testing.T) {
+	resolver, waiting := exhaustAutoRetryRoute(t)
+	ctx := context.Background()
+	stopped, err := resolver.ResolveRouteAction(
+		ctx, "session-auto", "dynamic-profile", "", waiting, "stop",
+	)
+	if err != nil {
+		t.Fatalf("Stop waiting route: %v", err)
+	}
+	if stopped.ExecutionProfileID != "" || stopped.Decision.Status != "action_required" {
+		t.Fatalf("Stop result = %#v, want candidate-less action_required route", stopped)
+	}
+
+	retried, err := resolver.ResolveRouteAction(
+		ctx, "session-auto", "dynamic-profile", "", waiting, "retry",
+	)
+	if err != nil {
+		t.Fatalf("Retry stopped route: %v", err)
+	}
+	if retried.ExecutionProfileID == "" || retried.Generation != waiting+1 {
+		t.Fatalf("Retry result = %#v, want a selected candidate in the next generation", retried)
+	}
+}
+
 func TestResolveRouteActionAutoRetryResumesActionRequiredRoute(t *testing.T) {
 	resolver, generation := newAutoTryNextResolver(t)
 	ctx := context.Background()

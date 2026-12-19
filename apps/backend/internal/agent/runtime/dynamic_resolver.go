@@ -21,8 +21,9 @@ import (
 var ErrDynamicRoutingDisabled = errors.New("dynamic agent routing is disabled")
 
 const (
-	dynamicRouteStatusRetrying = "retrying"
-	dynamicRouteStatusWaiting  = "waiting"
+	dynamicRouteStatusActionRequired = "action_required"
+	dynamicRouteStatusRetrying       = "retrying"
+	dynamicRouteStatusWaiting        = "waiting"
 )
 
 // ProfileExecution is the caller-facing result of resolving a logical
@@ -672,8 +673,8 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 		}
 		return ProfileExecution{}, dynamic.ErrRecoveryPending
 	case state.ExecutionProfileID == "" && (state.Status == dynamicRouteStatusWaiting ||
-		(reason == "" && r.engine.OrderedTiersEnabled())):
-		return r.reselectWaitingRoute(ctx, sessionID, profileID, expectedGeneration, reason)
+		state.Status == dynamicRouteStatusActionRequired):
+		return r.reselectRouteWithoutCandidate(ctx, sessionID, profileID, expectedGeneration, reason)
 	}
 	decision, resumeErr := r.engine.ResumePendingNow(ctx, sessionID, expectedGeneration)
 	if resumeErr == nil {
@@ -688,11 +689,11 @@ func (r *ProfileExecutionResolver) resolveRetryRouteAction(
 	return r.resolveWithReason(ctx, sessionID, profileID, currentExecutionProfileID, expectedGeneration, reason)
 }
 
-// reselectWaitingRoute claims the next generation of a route that is waiting
-// without an eligible candidate, in candidate order and without excluding any
+// reselectRouteWithoutCandidate claims the next generation of a route with no
+// selected candidate, in candidate order and without excluding any
 // candidate. A candidate whose circuit is still open stays ineligible, so the
-// route can come back to waiting.
-func (r *ProfileExecutionResolver) reselectWaitingRoute(
+// route can return to waiting.
+func (r *ProfileExecutionResolver) reselectRouteWithoutCandidate(
 	ctx context.Context,
 	sessionID, profileID string,
 	expectedGeneration int64,
@@ -798,6 +799,13 @@ func (r *ProfileExecutionResolver) resolveCancelRouteAction(
 	decision, err := r.engine.CancelPending(ctx, sessionID, expectedGeneration, reason)
 	if err != nil {
 		return ProfileExecution{}, err
+	}
+	if decision.ExecutionProfileID == "" {
+		return ProfileExecution{
+			LogicalProfileID: profileID, RouteSessionID: sessionID,
+			Generation: decision.Generation, ProfileVersion: decision.ProfileVersion,
+			Decision: decision,
+		}, nil
 	}
 	return r.executionFromDecision(ctx, profileID, sessionID, decision)
 }

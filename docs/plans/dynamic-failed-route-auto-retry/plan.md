@@ -1,6 +1,6 @@
 ---
 created: 2026-10-20
-status: done
+status: integration-required
 requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
 system_design:
@@ -29,12 +29,13 @@ In scope: the two profile settings (model, SQLite columns and migrations on
 and DTO, the resolver read of the driving profile), the durable
 retry chain in the route policy state, the scheduling, restart re-arm, and
 consumption on the shared dynamic recovery timer, the resolver's automatic
-retry action and the Retry reselection of a waiting route, the dynamic profile
-editor controls with locale copy, the requirement, safety-contract, and
-design updates, and their tests.
+retry action and the Retry reselection of a waiting or stopped route with no
+candidate, including clearing a pending automatic schedule on a manual claim
+while preserving attempt history, the requirement and design updates, and
+backend tests. The editor controls and locale copy are delivered by PR #5994.
 
 Excluded: FAILED sessions (an automatic relaunch keeps refusing terminal
-sessions), launch failures (`route_action_launch_failed`), account-block holds,
+sessions), automatic retry after launch failures (`route_action_launch_failed`), account-block holds,
 unclassified and non-capacity codes, Office sessions, utility invocations, a
 new runtime flag (the behavior sits behind `features.dynamicAgentRouting`), and
 a recovery-banner indicator for a pending automatic retry.
@@ -46,8 +47,9 @@ qualifying failure to `scheduleFailedRouteAutoRetry` after the route reaches
 its final state. The engine records one pending retry per generation in
 `PolicyState.FailedRouteRetry` with a status- and snapshot-fenced write, due at
 the later of one minute and the earliest usable candidate circuit expiry. The
-chain's attempts and retried failures are carried to every new generation and
-cleared on a successful turn. `armDynamicRecoveryTimer` is the timer that policy
+chain's attempts and retried failures are carried to every new generation.
+Only a successful turn that owns the current route generation clears the chain.
+`armDynamicRecoveryTimer` is the timer that policy
 waits already use; startup re-arms pending retries from
 `ListRecoveryRouteStates`. The run reuses `applyAutomaticRouteAction`: the
 route-action lock, the settled-turn check, an admission that consumes the
@@ -72,11 +74,14 @@ The work order owns the dynamic profile setting plumbing under
 `apps/backend/internal/task/repository/sqlite/`, the route-action mapping in
 `apps/backend/internal/backendapp/`, the orchestrator scheduler and hooks in
 `apps/backend/internal/orchestrator/`, the resolver action and the engine chain
-under `apps/backend/internal/agent/runtime/`, the dynamic profile editor and
-profile normalization under `apps/web/`, the `agents` locale catalogs, the new
-E2E spec, `docs/specs/agents/requirements/dynamic-agent-routing.md`,
+under `apps/backend/internal/agent/runtime/`, and
+`docs/public/agents-and-profiles.md`. PR #5994 owns the editor controls, profile
+normalization, locale catalogs, and E2E spec. The requirement and design files
+are `docs/specs/agents/requirements/dynamic-agent-routing.md`,
 `docs/specs/agents/requirements/dynamic-agent-routing-rollout-blockers.md`, and
-`docs/specs/agents/system-design/dynamic-agent-routing-02.md`.
+`docs/specs/agents/system-design/dynamic-agent-routing-02.md`, plus
+`docs/specs/agents/requirements/dynamic-profile-route-recovery.md` and
+`docs/specs/agents/system-design/dynamic-profile-route-recovery.md`.
 
 ## Verification
 
@@ -86,10 +91,17 @@ duplicate failure, a stale generation, a superseded execution, an ineligible
 code, restart re-arm and a consumed retry after restart, the setting turned off
 before the retry, chain reset after a completed turn, the mid-turn interaction,
 the engine chain and due-time rules, the resolver actions, the backend request
-mapping, the profile setting read, the profile create/update round trip with
-omitted, stale, and out-of-range updates, the editor draft, and the save
-payload. A Playwright spec covers the toggle and the limit in the profile
-editor.
+mapping, the profile setting read, and the profile create/update round trip
+with omitted, stale, and out-of-range updates. They also cover manual Retry
+clearing its scheduled retry while preserving history and Retry after Stop on
+a route with no candidate. PR #5994 owns the editor controls, locale copy, and
+their UI tests; this plan does not claim that deferred coverage as complete.
+
+An earlier 2026-12-19 race run passed before the final active-turn and
+generation fence. After that fence, the focused manual-retry, stale-generation,
+resolver, handler, and orchestrator completion checks passed, as did the
+specification and public documentation validators. The editor tests remain
+part of the deferred UI work.
 
 ## Risks
 

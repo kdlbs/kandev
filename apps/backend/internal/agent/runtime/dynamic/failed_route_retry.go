@@ -290,12 +290,15 @@ func (e *Engine) persistConsumedFailedRouteRetryLocked(ctx context.Context, stat
 // ClearFailedRouteRetry ends a session's automatic retry chain after a
 // successful turn, so a later failure starts a new chain. A route without a
 // chain is left untouched and costs no write.
-func (e *Engine) ClearFailedRouteRetry(ctx context.Context, sessionID string) error {
+func (e *Engine) ClearFailedRouteRetry(ctx context.Context, sessionID string, expectedGeneration int64) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	state, exists, err := e.loadStateLocked(ctx, sessionID)
 	if err != nil || !exists {
 		return err
+	}
+	if state.Generation != expectedGeneration {
+		return ErrStaleGeneration
 	}
 	policyState := decodePolicyState(state.PolicyStateJSON)
 	if policyState.FailedRouteRetry.empty() {

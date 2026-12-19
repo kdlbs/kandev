@@ -237,11 +237,84 @@ func TestFailedRouteAutoRetry_CompletedTurnResetsChain(t *testing.T) {
 	f.advance(pending.Due)
 	f.fire(generation)
 	f.activate(failedRouteB, generation+1)
-	f.svc.resetFailedRouteAutoRetryChain(f.ctx, f.currentSession())
+	session := f.currentSession()
+	turn := &models.Turn{ID: "completed-turn", TaskSessionID: f.session, RouteGeneration: session.RouteGeneration}
+	f.svc.turnService = &fixedActiveTurnService{active: turn}
+	f.svc.finishAgentCompleted(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, TurnID: turn.ID,
+	}, session, nil)
 	f.openCircuit(failedRouteA, f.now.Add(2*time.Minute))
 	f.failPreResult(rateLimitedUntil(f.now.Add(time.Minute)))
 	if _, scheduled := f.pending(); !scheduled {
 		t.Fatal("after a completed turn the next exhausted failure should schedule a new retry")
+	}
+}
+
+type fixedActiveTurnService struct {
+	TurnService
+	active    *models.Turn
+	completed map[string]*models.Turn
+}
+
+func (s *fixedActiveTurnService) GetActiveTurn(context.Context, string) (*models.Turn, error) {
+	return s.active, nil
+}
+
+func (s *fixedActiveTurnService) GetTurn(_ context.Context, turnID string) (*models.Turn, error) {
+	if s.active != nil && s.active.ID == turnID {
+		return s.active, nil
+	}
+	return s.completed[turnID], nil
+}
+
+func (s *fixedActiveTurnService) CompleteTurn(_ context.Context, turnID string) error {
+	if s.active != nil && s.active.ID == turnID {
+		if s.completed == nil {
+			s.completed = make(map[string]*models.Turn)
+		}
+		s.completed[turnID] = s.active
+		s.active = nil
+	}
+	return nil
+}
+
+func TestSupersededCompletionDoesNotClearFailedRouteRetry(t *testing.T) {
+	f := newFailedRouteFixture(t, "fr-superseded-completion", failedRouteSettings{autoRetry: true, max: 1})
+	generation := f.exhaustWithRateLimit()
+	pending, ok := f.pending()
+	if !ok {
+		t.Fatal("expected an automatic retry schedule")
+	}
+	session := f.currentSession()
+	f.svc.turnService = &fixedActiveTurnService{active: &models.Turn{ID: "new-turn", TaskSessionID: f.session}}
+	f.svc.finishAgentCompleted(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, TurnID: "old-turn",
+	}, session, nil)
+
+	state := f.routeState()
+	got, scheduled := dynamicruntime.FailedRouteRetryPending(*state)
+	if state.Generation != generation || !scheduled || got != pending {
+		t.Fatalf("route state after superseded completion = %#v pending=%#v scheduled=%v, want the retry unchanged", state, got, scheduled)
+	}
+}
+
+func TestCompletionWithoutOwnedTurnDoesNotClearFailedRouteRetry(t *testing.T) {
+	f := newFailedRouteFixture(t, "fr-completion-without-turn", failedRouteSettings{autoRetry: true, max: 1})
+	generation := f.exhaustWithRateLimit()
+	pending, ok := f.pending()
+	if !ok {
+		t.Fatal("expected an automatic retry schedule")
+	}
+	session := f.currentSession()
+	f.svc.turnService = &fixedActiveTurnService{}
+	f.svc.finishAgentCompleted(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, TurnID: "old-turn",
+	}, session, nil)
+
+	state := f.routeState()
+	got, scheduled := dynamicruntime.FailedRouteRetryPending(*state)
+	if state.Generation != generation || !scheduled || got != pending {
+		t.Fatalf("route state after completion without active turn = %#v pending=%#v scheduled=%v, want the retry unchanged", state, got, scheduled)
 	}
 }
 
@@ -429,6 +502,8 @@ func TestFailedRouteAutoRetry_ReadyTurnStartsNewChain(t *testing.T) {
 	f.fire(generation)
 	f.activate(failedRouteB, generation+1)
 	session := f.currentSession()
+	turn := &models.Turn{ID: "ready-turn", TaskSessionID: f.session, RouteGeneration: session.RouteGeneration}
+	f.svc.turnService = &fixedActiveTurnService{active: turn}
 	if err := f.repo.UpdateTaskSessionState(f.ctx, f.session, models.TaskSessionStateRunning, ""); err != nil {
 		t.Fatalf("UpdateTaskSessionState: %v", err)
 	}
@@ -441,4 +516,3 @@ func TestFailedRouteAutoRetry_ReadyTurnStartsNewChain(t *testing.T) {
 		t.Fatal("after a ready turn the next exhausted failure should schedule a new retry")
 	}
 }
-

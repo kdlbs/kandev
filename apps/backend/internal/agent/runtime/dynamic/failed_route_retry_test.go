@@ -125,6 +125,41 @@ func TestClaimFailedRouteRetryConsumesOnceWhenDue(t *testing.T) {
 	}
 }
 
+func TestManualRetryConsumesPendingScheduleAndPreservesHistory(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	generation := f.exhaust(f.now.Add(time.Minute), f.now.Add(time.Minute))
+	pending, _, err := f.schedule(generation, rateLimitedOnA, 2)
+	if err != nil {
+		t.Fatalf("schedule first retry: %v", err)
+	}
+	f.now = pending.Due
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, generation, 2); err != nil {
+		t.Fatalf("claim first retry: %v", err)
+	}
+	retried, err := f.engine.SelectContextWithReason(f.ctx, "session", f.profile, generation, "", "auto_failed_route_retry")
+	if err != nil {
+		t.Fatalf("select first retry: %v", err)
+	}
+	if _, err := f.engine.MarkActionRequired(f.ctx, "session", retried.Generation, "quota_limited"); err != nil {
+		t.Fatalf("mark second failure: %v", err)
+	}
+	secondFailure := FailedRouteFailure{ExecutionProfileID: retried.ExecutionProfileID, Code: routingerr.CodeQuotaLimited}
+	second, _, err := f.schedule(retried.Generation, secondFailure, 2)
+	if err != nil {
+		t.Fatalf("schedule second retry: %v", err)
+	}
+	if _, err := f.engine.ResumePendingNow(f.ctx, "session", retried.Generation); err != nil {
+		t.Fatalf("manual retry: %v", err)
+	}
+	chain, err := f.engine.FailedRouteRetryChainFor(f.ctx, "session")
+	if err != nil || chain.Attempts != 1 || len(chain.Failures) != 1 || chain.Failures[0] != rateLimitedOnA || chain.Pending != nil {
+		t.Fatalf("retry chain = %#v err=%v, want prior history preserved and pending schedule cleared", chain, err)
+	}
+	if _, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", f.profile, second.Generation, 2); !errors.Is(err, ErrFailedRouteRetryDeclined) {
+		t.Fatalf("old timer claim = %v, want declined after manual retry", err)
+	}
+}
+
 func TestFailedRouteRetryChainSurvivesNewGenerationAndCapsAttempts(t *testing.T) {
 	f := newFailedRouteRetryFixture(t)
 	generation := f.exhaust(f.now.Add(time.Minute), f.now.Add(time.Minute))
@@ -178,7 +213,7 @@ func TestClearFailedRouteRetryResetsChain(t *testing.T) {
 	if _, _, err := f.schedule(generation, rateLimitedOnA, 1); err != nil {
 		t.Fatalf("schedule: %v", err)
 	}
-	if err := f.engine.ClearFailedRouteRetry(f.ctx, "session"); err != nil {
+	if err := f.engine.ClearFailedRouteRetry(f.ctx, "session", generation); err != nil {
 		t.Fatalf("ClearFailedRouteRetry: %v", err)
 	}
 	if state, _ := f.engine.State("session"); state.PolicyStateJSON != `{"failure_code":"","failure_class":"","catalogue_version":"","policy_json":"","retry_ordinal":0,"reset_wait_used":false,"pending_outcome":""}` {
@@ -186,6 +221,26 @@ func TestClearFailedRouteRetryResetsChain(t *testing.T) {
 	}
 	if _, scheduled, err := f.schedule(generation, rateLimitedOnA, 1); err != nil || !scheduled {
 		t.Fatalf("schedule after reset: scheduled=%v err=%v", scheduled, err)
+	}
+}
+
+func TestClearFailedRouteRetryRejectsStaleGeneration(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	generation := f.exhaust(f.now.Add(time.Minute), f.now.Add(time.Minute))
+	pending, _, err := f.schedule(generation, rateLimitedOnA, 1)
+	if err != nil {
+		t.Fatalf("schedule: %v", err)
+	}
+	if err := f.engine.ClearFailedRouteRetry(f.ctx, "session", generation+1); !errors.Is(err, ErrStaleGeneration) {
+		t.Fatalf("ClearFailedRouteRetry with stale generation: %v, want stale generation", err)
+	}
+	state, ok := f.engine.State("session")
+	if !ok {
+		t.Fatal("route state is missing")
+	}
+	got, scheduled := FailedRouteRetryPending(state)
+	if !scheduled || got != pending {
+		t.Fatalf("pending retry after stale clear = %#v scheduled=%v, want %#v", got, scheduled, pending)
 	}
 }
 
@@ -324,4 +379,3 @@ func TestScheduleFailedRouteRetryWaitsForPaceTierUsageReset(t *testing.T) {
 		t.Fatalf("ClaimFailedRouteRetry at usage reset: %v", err)
 	}
 }
-

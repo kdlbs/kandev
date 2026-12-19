@@ -54,9 +54,13 @@ func (r *ProfileExecutionResolver) ClaimFailedRouteRetry(
 
 // ClearFailedRouteRetry ends a session's automatic retry chain after a
 // successful turn.
-func (r *ProfileExecutionResolver) ClearFailedRouteRetry(ctx context.Context, sessionID string) error {
+func (r *ProfileExecutionResolver) ClearFailedRouteRetry(
+	ctx context.Context,
+	sessionID string,
+	expectedGeneration int64,
+) error {
 	if r.engine == nil {
 		return nil
 	}
-	return r.engine.ClearFailedRouteRetry(ctx, sessionID)
+	return r.engine.ClearFailedRouteRetry(ctx, sessionID, expectedGeneration)
 }

@@ -287,14 +287,44 @@ func (s *Service) clearFailedRouteRetryDeferral(sessionID string) {
 	delete(s.failedRouteRetryDeferrals, sessionID)
 }
 
+func (s *Service) activeTurnForFailedRouteRetryReset(
+	ctx context.Context,
+	sessionID, expectedTurnID string,
+) *models.Turn {
+	if s.turnService == nil || expectedTurnID == "" {
+		return nil
+	}
+	turn, err := s.turnService.GetActiveTurn(ctx, sessionID)
+	if err != nil {
+		if !isNoActiveTurnError(err) {
+			s.logger.Warn("failed to inspect active turn before resetting automatic retry chain",
+				zap.String("session_id", sessionID), zap.Error(err))
+		}
+		return nil
+	}
+	if turn == nil || turn.ID != expectedTurnID {
+		return nil
+	}
+	return turn
+}
+
 // resetFailedRouteAutoRetryChain ends a session's automatic retry chain after
-// a successful turn, so the next failure may retry again up to the limit.
-func (s *Service) resetFailedRouteAutoRetryChain(ctx context.Context, session *models.TaskSession) {
-	if session == nil || session.RouteGeneration <= 0 || s.profileExecutionResolver == nil {
+// its current route turn succeeds. Both the active turn and durable route
+// generation must still own the chain before it can be cleared.
+func (s *Service) resetFailedRouteAutoRetryChain(
+	ctx context.Context,
+	session *models.TaskSession,
+	turn *models.Turn,
+) {
+	if session == nil || turn == nil || s.profileExecutionResolver == nil ||
+		turn.TaskSessionID != session.ID || turn.RouteGeneration <= 0 ||
+		turn.RouteGeneration != session.RouteGeneration {
 		return
 	}
-	if err := s.profileExecutionResolver.ClearFailedRouteRetry(ctx, session.ID); err != nil &&
-		!errors.Is(err, dynamicruntime.ErrStaleGeneration) {
+	if err := s.profileExecutionResolver.ClearFailedRouteRetry(ctx, session.ID, turn.RouteGeneration); err != nil {
+		if errors.Is(err, dynamicruntime.ErrStaleGeneration) {
+			return
+		}
 		s.logger.Warn("failed to reset automatic failed-route retry chain",
 			zap.String("session_id", session.ID), zap.Error(err))
 		return

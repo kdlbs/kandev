@@ -5,7 +5,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-18
+updated: 2026-12-19
 owners:
   - kandev
 ---
@@ -34,8 +34,9 @@ replays a prompt or a tool call.
   update that omits one keeps the value stored at the expected version; a
   stale version is rejected as a version conflict, so an old editor never
   overwrites a newer value. A limit outside 1 to 3 is a validation error.
-- The dynamic profile editor shows the toggles and the limit under the
-  candidate list and saves them with the rest of the profile draft.
+- The backend exposes the settings through the dynamic profile API. The editor
+  controls are deferred to the UI follow-up while this PR delivers backend
+  support.
 
 ## Behavior
 
@@ -106,8 +107,11 @@ replays a prompt or a tool call.
   and retried failures are carried to every later generation, so the profile
   limit (1 to 3, `failed_route_auto_retry_max`) and the repeated
   same-candidate, same-code stop survive the retry's own claims and a restart;
-  a successful turn clears the chain. A manual Stop clears the durable pending
+  a successful turn clears the chain only when its active turn and route
+  generation still match the session. A manual Stop clears the durable pending
   retry and its timer, and rejects redelivery of that generation's failure.
+  A manual Retry that claims a generation with a pending automatic retry clears
+  that schedule in the same write and preserves the chain's attempt history.
   Before counting an attempt, the run rechecks the configured cap and the
   candidate circuits. A newer circuit deadline defers without consuming the
   attempt. An open recovery block prevents a context-flagged automatic route
@@ -117,7 +121,8 @@ replays a prompt or a tool call.
   failover is also enabled, its automatic Try next runs first; only when that
   handoff ends in `waiting` does the retry schedule. A person's Retry on a
   `waiting` route reselects the same way, instead of reporting a pending
-  recovery.
+  recovery. A manual Retry also starts a fresh candidate traversal when a
+  stopped route has no selected candidate.
 
 ## Scenarios
 
