@@ -17,7 +17,7 @@ legacy_specs: []
 
 ## Overview
 
-[Issue 5570](https://github.com/kdlbs/kandev/issues/5570) supplies the sign-in proposal. [Issue 5929](https://github.com/kdlbs/kandev/issues/5929) adds descendants. Follow the [maintainer split](https://github.com/kdlbs/kandev/issues/5929#issuecomment-7747201927). This first delivery contains documentation only. Orders 01 through 07 correspond to parent items 2 through 8. Each requires separate authorization on a base containing its predecessor. Run serially with one worker. Check contributor overlap before every handoff.
+[Issue 5570](https://github.com/kdlbs/kandev/issues/5570) supplies the sign-in proposal. [Issue 5929](https://github.com/kdlbs/kandev/issues/5929) adds descendants. Follow the [maintainer split](https://github.com/kdlbs/kandev/issues/5929#issuecomment-7747201927). Orders 01 through 07 correspond to parent items 2 through 8. The core track proceeds serially through 03, 04 and 05. Each core order needs separate authorization, review and a base containing its verified predecessor. The approved parallel track permits early standalone OIDC work in the separate adapter repository, after its review, repository authority and a consumable pinned SDK from 01. The Kandev order 06 remains the integrated host and packaged-adapter gate after 05. Order 07 requires accepted integrated 06 and both tracks' compatibility evidence. Keep at most two active tracks and check contributor overlap before each handoff.
 
 ## Scope
 
@@ -31,14 +31,14 @@ No release broker, Pages queue, publisher migration, general updater redesign, f
 
 ## Technical approach
 
-Use the [auth design](../../specs/auth/system-design/team-sso.md) and [ADR](../../decisions/2026-12-15-host-owned-team-sso.md). Extend pluginsdk/proto/kandev/plugin/v1/plugin.proto first so apps/backend/cmd/plugin-fixture can drive all host paths. In activated mode bypass AuthenticateExternal email resolution in apps/backend/internal/auth/service_sso.go and gate SSOProviders in apps/backend/internal/plugins/sso.go. Expand auth storage with binding, attempt, sso_links and role source records. Extend apps/backend/internal/orgunit/store.go with sso_unit_grants before joining refresh to session creation. Reuse ResolveWorkspace, boot state and unit settings. Avoid per-workspace copies. Orders 01–06 cannot switch a live installation. Order 02 adds the legacy-default mode and isolates the v2 path for fixture tests. Order 03 adds independent grant storage, 04 checks the shared eight-hour deadline on every credential and 05 exposes staged settings. Order 06 supplies the adapter without activation.
+Use the [auth design](../../specs/auth/system-design/team-sso.md) and [ADR](../../decisions/2026-12-15-host-owned-team-sso.md). Extend pluginsdk/proto/kandev/plugin/v1/plugin.proto first so apps/backend/cmd/plugin-fixture can drive all host paths. In activated mode bypass AuthenticateExternal email resolution in apps/backend/internal/auth/service_sso.go and gate SSOProviders in apps/backend/internal/plugins/sso.go. Order 02 supplies the auth-owned binding, attempt, link and legacy-mode storage and the isolated v2 fixture path. Order 03 adds the orgunit-owned grant, link snapshot and user-generation tables in one additive schema version. Reuse `ResolveWorkspace`, boot state and unit settings, using current unit placement for effective roles. Order 04 consumes the 03 tables in the existing auth writer transaction. It owns the tenant deletion fence before managed writes, scoped operator cleanup and enforcement of the shared eight-hour deadline across all credentials. Order 05 exposes staged settings. The separate adapter track may prepare its immutable candidate early. Integrated 06 checks the packaged candidate with the host after 05. Only the operator-controlled order 07 procedure can switch modes.
 
 Order 07 alone delivers the proposed offline activation command and migration-only enrollment. Block until every affected active user proves local login, an independent local authority exists and a matched rehearsal including restore passes. Atomically replace v1 admission and invalidate old browser sessions once. Operator notice and approval precede any live switch. Running the orders never authorizes switching a deployment.
 
 | Adapter | Transport and identity | Outcome | Proof |
 |---|---|---|---|
 | Fixture | private v2 RPC, issuer and subject with complete groups | host policy | claims, replace |
-| Official OIDC | code and PKCE to v2 RPC | conditional Okta support | protocol, okta |
+| Official OIDC | code and PKCE to v2 RPC | verified identity and group claims, conditional Okta support | protocol, package-06, protocol-old-host, settings-06 and upgrade-06 (planned order 06), okta (order 07) |
 | Unactivated | existing v1 webhook | retain current login and sessions | upgrade-01 through upgrade-07 |
 | Activated legacy or unsupported | v1 header, missing RPC or partial claims | deny and offer local path | incomplete, restore |
 
@@ -81,6 +81,8 @@ Unavailable [Retry]       Confirm password [Continue]
 
 Keep back navigation visible. Scroll the form, stack member details on phone and show one UI-03 column per route. Drafts never enable login. Show a separate operator action to revoke a live snapshot, expiry on both layouts and a warning before applying changes to an active binding. Require recovery proof before activation, disable duplicate submissions while loading and focus the first error. Labels and spacing are illustrative. Compare keyboard navigation and localized states in policy and connection checks at 1440x900 and 390x844.
 
+UI-OIDC-01 covers the generated OpenID Connect installation form for AC-AUTH-SSO-006.1. The form offers optional Extra scopes, requires an explicit Group source selection, and asks the operator to confirm that the chosen claim covers every group used by the binding. The `settings-06` smoke checks persistence, secret masking and correction after a failed attempt at 1440x900 and 390x844. Saving an unactivated draft preserves existing sign-in behavior. Changing the installation settings of an active binding suspends its SSO sign-in until the operator explicitly approves the new revision. [Order 06](task-06-official-oidc.md)
+
 ## Compatibility release gate
 
 AC-AUTH-SSO-006.5 is a shipping condition for each order, including 07 before activation. Order 01 owns the reusable upgrade fixture. Each order owns a separate run against its candidate. Order 07 also owns AC-AUTH-SSO-006.6 and repeats both stepwise upgrades and a direct upgrade from the supported pre-initiative release. Use only disposable populated copies with synthetic credentials and isolated provider fixtures. Never point tests at a live installation.
@@ -91,6 +93,72 @@ AC-AUTH-SSO-006.5 is a shipping condition for each order, including 07 before ac
 4. Attempt unsupported opt-in. Check normal startup and legacy access continue. In 07 also inject pre-commit failure and post-commit readiness failure, verify actionable diagnostics, safe restart or matched restore and both existing and new sign-in. Test lost confirmation separately from rollback. No automatic v1 fallback after activation.
 
 Retain per-order build and baseline revisions, database versions, mode, sanitized comparison reports, interruption point, restore evidence, access results and test output in Results. Missing matrix cells, unexplained differences or skipped checks block shipping. Any unavoidable incompatibility requires explicit maintainer review before proceeding. Capture the impact, recovery and decision. The proposed explicit activation remains a separate decision.
+
+### Prerequisite for order 03
+
+The parent coordinates a bounded refresh of the three order 01 and seven order 02 receipts before production edits for 03. Freeze the reviewed documentation and source inputs first. `scripts/plan.py` fingerprints the declared files and executable modes, the order and manifest text, and the linked requirements and design bodies. Compare the proposed documents and observed behavior along with the Go trees, test selectors, workflow, fixtures, binaries and runner conditions. A docs-only change still requires a new validation record for the current inputs. Keep each prior attempt, verdict, digest and evidence hash.
+
+The [final #6012 workflow](https://github.com/kdlbs/kandev/actions/runs/50491738426) tested `8a42385ffe1bfcf857184acea1507ae9f4a52c13` with the #5931 and #5950 historical pins and independent control `b5d683e292bd3982a079a3bc94d930c2961cdced`. Its checked report and JSONL members provide the historical evidence below. The earlier attempts using `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f` retain that control. Across the tested head, squash and current main, no declared 01 input or linked document differs. The declared 02 inputs include `apps/backend/internal/backendapp/main.go`, which differs at the squash. The broader tree also changes task service and metrics code. Review the transitive inputs of each executed selector. Matching SSO file contents alone do not prove equivalence for startup or integration checks.
+
+The labels `01/16`, `01/18`, `02/16` and `02/18` identify the four order and PostgreSQL versions and their corresponding artifacts. The two 01 jobs provide the `auth-*` logs. The 01/16 job also provides `backendapp-integration.jsonl` and `usage-history-disabled.jsonl`.
+
+| Receipt | Exact selector or previous artifact | Minimum refresh |
+| --- | --- | --- |
+| 01 `claims` | `TestSSOV2Contract/claims` in `internal/plugins`. The historical workflow lacks this selector. | Run the claims and incomplete subtests together in the focused hosted job if approved exact-input proof is unavailable. |
+| 01 `incomplete` | `TestSSOV2Contract/incomplete` in `internal/plugins`. The historical workflow lacks this selector. | Use the same focused run and check this case's own pass. |
+| 01 `upgrade-01` | `TestSSOUpgradeCompatibility` and ten cells in the 01/16 and 01/18 `upgrade-01.jsonl` and `upgrade-01.json`. | Verify an equivalence record for the changed documents and retained #5931 inputs. Rerun the two historical jobs if the equivalence or checkpoint evidence is incomplete. |
+| 02 `identity` | 01/16 `backendapp-integration.jsonl` has `TestSSOAccountLifecycle` including `{sqlite,postgres}/identity/first-private-workspace`. `auth-*` has `TestSSOV2ProvisioningLinksSubjectAndPreservesStoredEmail`. | Qualify both selectors with the current input diff and lifecycle cases. Rerun the affected selectors if the full scenario is unproved. |
+| 02 `ownership` | `TestSSOBrowserRoutesPreserveAttemptAndCookieOwnership`, `TestSSOBrowserCallbackDeliveryUsesNewestGeneration` and `TestEffectiveRequestOriginRejectsUntrustedOrAmbiguousForwarding`. These selectors are absent from the archived SSO logs. | Require all three in the focused hosted job unless exact equivalent evidence is verified for the affected selector. |
+| 02 `recovery` | `auth-*` has `TestOfflineRecoveryRotatesOnlySelectedLocalAuthority`. `recovery-16.jsonl` and `recovery-18.jsonl` cover `TestOfflineRecoveryPostgresFence`. `recovery-dsn-only-*.jsonl` proves the ordinary invocation remains gated. | Review the cleanup and offline writer inputs. Rerun the affected recovery tests and their deliberate gating control if equivalence is unproved. |
+| 02 `legacy` | `TestSSOV2Contract`, `TestSSOProvidersForBootUsesSeededHostBinding` and `TestProductionSSOModeAcceptsLegacyAndRefusesActive`. The historical login observations cover only part of this receipt. | Run the two affected boot/mode selectors fresh. Require hosted proof for the claims root and any other legacy gap unless exact equivalent evidence is verified. |
+| 02 `operator` | `auth-*` contains `TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthority` and `TestSSOControlMutationRequiresFreshLocalPasswordSession`. | Qualify the exact auth guards and transitive inputs. Add these selectors to the focused job if the evidence cannot establish equivalence. |
+| 02 `intermediate` | `auth-*` has `TestServiceLoadsDurableSSOMode`. `TestSSOProvidersForBootGuards` and `TestSSOProvidersPreservesLegacyPublicDefault` are absent from the archived SSO logs. | Run all three startup/discovery controls fresh on the reviewed prerequisite inputs. Use the two fresh upgrade-02 jobs for populated startup evidence. |
+| 02 `upgrade-02` | `TestSSOUpgradeCompatibility` and ten cells in the 02/16 and 02/18 `upgrade-02.jsonl` and `upgrade-02.json`. | Require new hosted order 02 matrices with PostgreSQL 16 and 18, including the SQLite cells in each job, on the reviewed prerequisite inputs. Keep the #5950 prior pin and verify ten cells and the required checkpoints in each job. |
+
+Order 02 evidence reconciliation owns the prerequisite harness patch. After Analysis and separate authorization, prepare a review ref containing the reviewed docs and the focused job in `.github/workflows/sso-account-lifecycle-validation.yml`, with its `prerequisite-focused` profile in `.github/scripts/sso-test-results.py` and cases in `.github/scripts/sso_test_results_test.py`. The parent reviews the workflow and checker diff, the exact selector and artifact contract, and positive and negative controls before permitting hosted execution. The patch is limited to documentation and CI proof tooling. Order 03 later owns its separate `unit-grants` and upgrade-03 checker and workflow extensions.
+
+The existing `workflow_dispatch` has no matrix selector and runs all four historical jobs. The proposed prerequisite ref adds one focused job alongside those four, preserving exact-head checkout, read-only permissions, the #5931 and #5950 pins and the reviewed `b5d683e2` control. Both fresh order 02 matrix jobs and the affected startup tests are mandatory because `backendapp/main.go` changed. Use the fresh order 01 and recovery artifacts for their mapped receipts. The workflow and checker are declared inputs for both orders, so reconcile their changes before refreshing any receipt. Keep the earlier `4eb25bce` attempts distinct. Record the workflow revision, checkout revision, job and attempt IDs, exact test output, negative controls and artifact hashes.
+
+The focused job runs ten roots in five packages. In `internal/plugins`, `TestSSOV2Contract` covers verified claims and incomplete results. The three browser ownership and origin roots are in `internal/auth/httpapi` and `internal/auth/httpmw`. Two legacy and seeded boot/mode roots are in `internal/backendapp`. The intermediate startup controls are `TestSSOProvidersForBootGuards` in backendapp, `TestSSOProvidersPreservesLegacyPublicDefault` in plugins and `TestServiceLoadsDurableSSOMode` in auth. The final root is the disabled-usage-history startup regression in backendapp. Use the block below on the authorized exact ref after the focused checker and artifact upload are available.
+
+```bash
+set -euo pipefail
+test -d "$SSO_EVIDENCE_DIR"
+test_filter='^(TestSSOV2Contract|TestSSOBrowserRoutesPreserveAttemptAndCookieOwnership'
+test_filter+='|TestSSOBrowserCallbackDeliveryUsesNewestGeneration|TestEffectiveRequestOriginRejectsUntrustedOrAmbiguousForwarding'
+test_filter+='|TestSSOProvidersForBootUsesSeededHostBinding|TestProductionSSOModeAcceptsLegacyAndRefusesActive'
+test_filter+='|TestSSOProvidersForBootGuards|TestSSOProvidersPreservesLegacyPublicDefault'
+test_filter+='|TestServiceLoadsDurableSSOMode|TestUsageHistoryDisabledStartupReopensCompletedCursors)$'
+(cd apps/backend && go test -p=1 -trimpath -tags fts5 -count=1 -json -run "$test_filter" ./internal/plugins ./internal/auth ./internal/auth/httpapi ./internal/auth/httpmw ./internal/backendapp) > "$SSO_EVIDENCE_DIR/prerequisite-focused.jsonl"
+python3 .github/scripts/sso-test-results.py verify prerequisite-focused --jsonl "$SSO_EVIDENCE_DIR/prerequisite-focused.jsonl"
+```
+
+### Focused prerequisite result gate
+
+A passing hosted job requires both a zero Go exit status and a passing JSONL checker verdict. The checker verifies the exact `Package` and `Test` names. It requires a passing package result and exactly one `run` followed by one terminal `pass` for all ten selected roots and the required subtests, including `TestSSOV2Contract/claims` and `TestSSOV2Contract/incomplete`. Pin the expected names from the reviewed checkout before parsing the observed results.
+
+| Test path | Required named children |
+| --- | --- |
+| `TestSSOV2Contract/claims` | `approved_fixture_yields_validated_facts`, `current_approval`, `compatibility_variants`, `start_rejects_stale_redirect_after_RPC`, `in-flight_replacement_fails_closed` and `failed_start_and_finish_leave_no_fallback`. Include the pinned cases beneath these groups in `sso_v2_contract_test.go` and `sso_v2_approval_test.go`. |
+| `TestSSOV2Contract/incomplete` | `valid_boundaries`, `finish_response_matrix`, `start_response_matrix` and `binding_and_pre-dispatch_rejections`. Include the pinned tables in `sso_v2_incomplete_test.go`, including complete empty, absent, partial, paginated and over-limit group results. |
+| `TestEffectiveRequestOriginRejectsUntrustedOrAmbiguousForwarding` | `untrusted_host`, `ambiguous_proto` and `ambiguous_host`. |
+| `TestSSOProvidersForBootGuards` | `no_auth_service`, `auth_disabled_short-circuits_before_the_plugin_lookup`, `auth_enabled_but_no_services`, `auth_enabled_but_no_plugin_service` and `auth_enabled,_plugin_service_present,_no_auth-capable_plugin`. |
+
+Fail the hosted job on malformed JSONL, missing required names, duplicate or incomplete entries, or any skipped or failed result in the selected packages. Include a passing fixture and negative controls for an empty selection and for a missing, duplicate, skipped or failed named case. Retain the JSONL, exact selector list, Go and checker outcomes and negative-control log even on a failed job. Verify the retained artifacts before refreshing a receipt.
+
+Append a numbered receipt only when its required outcome has verified proof on the actual inputs, or has a fresh equivalence report that binds the tested revision and verified artifacts to the approved current inputs. Preserve the tested revision in that report. A current digest on an unchanged older receipt supplies no evidence. Keep the existing blocking phase if hosted proof metadata needs to be recorded. Require `python3 scripts/plan.py validate docs/plans/team-sso --json` and `python3 scripts/plan.py handoff docs/plans/team-sso --phase plan --json` to pass on the recognized prerequisite inputs, with `03-unit-sources` eligible before the parent releases it. Carry the reviewed harness inputs forward to the candidate so its package fingerprints bind the tested code.
+
+Before order 03 handoff, compare the prerequisite snapshot with the exact final candidate again. Recompute the manifest, linked spec and declared-input fingerprints. Recheck any changed shared authorization, bootstrap, fixture, workflow or test input against its owning 01/02 scenarios. Rerun affected selectors and historical profiles in hosted CI, with their original pins and a separately verified order 03 schema delta where applicable. Append results using the final inputs and keep the prior attempts readable. Require the complete Implement handoff on the final candidate along with order 03's own six scenarios.
+
+### Archive-backed core integration in order 06
+
+After separate execution authorization and verified repository and SDK inputs, the standalone adapter track can prove `protocol` and `package-06` alongside core 03 → 04 → 05. It supplies the reviewed validation archive and producer provenance. Once 05 is accepted, integrated 06 proves `protocol-old-host`, `settings-06` and `upgrade-06` with those exact bytes. Core integration owns the `upgrade-06` GitHub Actions workflow, historical controls and checker. Order `06-official-oidc` depends on `05-access-ui` and finishes after both checkpoints pass. Order `07-deployment` depends on accepted integrated 06. [Order 06](task-06-official-oidc.md)
+
+Extend `.github/workflows/sso-account-lifecycle-validation.yml` and its `.github/scripts/sso-test-results.py` checker with an order 06 profile. Use the exact reviewed core checkout and digest-bound archive from the separately authorized adapter run. Record the approved external repository and full plugin commit, producer workflow/run/attempt/job and artifact ID, the published artifact digest where provided, and the SHA-256 of the exact native adapter archive after retrieval. Record the installed manifest/package identity, released SDK pin and stamped compatible and prior host versions. Verify the archive before installation and prove those exact bytes reached the host installation path. Use approved read-only artifact access on a disposable runner. A missing archive or unavailable access blocks the scenario.
+
+Pin the accepted post-05 host and a separately built, unmodified integration base/control at review time. Carry forward the manifest's historical fixture pins and prior probes. Exercise disposable populated SQLite and PostgreSQL on the supported auth/tenancy modes. Compare matched boots with and without the exact archive under legacy-default mode. Cover restart, applicable startup or migration interruption and retry, matched restore, readiness, credentials, actual legacy login, identity/manual-grant/access snapshots and no new provider requirement. Classify only the expected installation metadata and archive differences. Retain the checkout, workflow, archive, historical and control identities, exact test/subtest actions, case checkpoints and artifact hashes in Results.
+
+Require negative cases for missing, altered or wrong-source archives, an unsupported stamped host, a report that omits actual install evidence, and missing, skipped or mismatched comparison cells. The checker must reject unexplained changes to legacy mode, data, credentials or grants, by comparing the outcomes as well as checkpoint names. The verified archive test supplements the independent signed protocol and provider evidence. Order 06 ships its compatibility proof through the existing gates. Production activation and publication remain separately authorized.
 
 ## Tests
 
@@ -106,20 +174,35 @@ Planned file and method targets follow. Extend existing suites before adding cas
 - AC-AUTH-SSO-002.3 / operator → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOAccountLifecycle
 - AC-AUTH-SSO-006.3 / intermediate → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOAccountLifecycle
 - AC-AUTH-SSO-006.5 / upgrade-02 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
-- AC-AUTH-SSO-003.1 / inherit → apps/backend/internal/orgunit/maintainer_test.go#TestSSOGrantSources
-- AC-AUTH-SSO-003.2 / overlap → apps/backend/internal/orgunit/maintainer_test.go#TestSSOGrantSources
-- AC-AUTH-SSO-006.5 / upgrade-03 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
+- AC-AUTH-SSO-003.1 / inherit → apps/backend/internal/backendapp/sso_unit_grants_test.go#TestSSOUnitGrantWorkspaceAccess/{sqlite,postgres}/workspace-entry-points
+- AC-AUTH-SSO-003.2 / overlap → apps/backend/internal/orgunit/sso_grants_test.go#TestSSOGrantSources/{sqlite,postgres}/sources plus the source-loss assertions in TestSSOUnitGrantWorkspaceAccess/{sqlite,postgres}/workspace-entry-points
+- AC-AUTH-SSO-003.2 / validity-03 → apps/backend/internal/orgunit/sso_grants_test.go#TestSSOGrantSources/{sqlite,postgres}/authority
+- AC-AUTH-SSO-003.2 / delete-03 → apps/backend/internal/orgunit/sso_grants_test.go#TestSSOGrantSources/{sqlite,postgres}/unit-delete and apps/backend/internal/backendapp/sso_unit_grants_test.go#TestSSOUnitGrantWorkspaceAccess/{sqlite,postgres}/tenant-delete
+- AC-AUTH-SSO-006.5 / upgrade-03 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility (order 03 in SSO Account Lifecycle Validation, jobs 03 / PostgreSQL 16 and 03 / PostgreSQL 18)
+- AC-AUTH-SSO-006.5 / upgrade-negative-03 → apps/backend/internal/backendapp/sso_upgrade_comparison_test.go#TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03, apps/backend/internal/orgunit/sso_grants_test.go#TestSSOGrantSources/{sqlite,postgres}/migration-replay and .github/scripts/sso_test_results_test.py
 - AC-AUTH-SSO-004.1 / replace → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
 - AC-AUTH-SSO-004.1 / rollback → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
 - AC-AUTH-SSO-004.2 / revoke → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
 - AC-AUTH-SSO-004.3 / deadline → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
 - AC-AUTH-SSO-004.3 / invalidation → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
+- AC-AUTH-SSO-003.2 / tenant-delete-fence-04 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh/{sqlite,postgres}/tenant-delete-fence (pre-writer exclusion, interruption, scoped cleanup and retry)
 - AC-AUTH-SSO-006.5 / upgrade-04 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
 - AC-AUTH-SSO-005.1 / policy → apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection
 - AC-AUTH-SSO-005.2 / connection → apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection
 - AC-AUTH-SSO-006.5 / upgrade-05 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility and apps/web/e2e/tests/auth/team-sso.spec.ts#unactivated upgrade
-- AC-AUTH-SSO-006.1 / protocol → external oidc_test.go#TestOIDCExchange
-- AC-AUTH-SSO-006.5 / upgrade-06 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
+
+### Planned order 06 checks
+
+The adapter work-order draft supplies these planned checks. The core 03 scope uses its own grant and compatibility scenarios.
+
+- AC-AUTH-SSO-006.1 / protocol → external `server/oidc_test.go#TestOIDCExchange`, with the SDK check and `scripts/verify-oidc-results.mjs` asserting the Go JSONL root and all required case paths and their parents in the order 06 protocol result gate. The checker rejects the no-match control. [Order 06](task-06-official-oidc.md)
+- AC-AUTH-SSO-006.1 / package-06 → external `make verify-test-package` and Kandev `cmd/plugin-package-verify`, with the validation artifact ID and read-back archive SHA-256.
+- AC-AUTH-SSO-006.1 / protocol-old-host → post-05 disposable package-install and typed-exchange smoke with the exact archive SHA-256, using stamped pre-v2, unstamped legacy, compatible unactivated and seeded v2 controls.
+- AC-AUTH-SSO-006.1 / settings-06 → post-05 settings smoke at 1440x900 and 390x844 and the protocol fixture's invalid-scope case, covering the controls in the planned UI-OIDC-01 preview. [Order 06](task-06-official-oidc.md)
+- AC-AUTH-SSO-006.5 / upgrade-06 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility (core integration after 05, archive-backed order 06 profile and strict evidence checker)
+
+### Rollout checks
+
 - AC-AUTH-SSO-006.2 / restore → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOActivation
 - AC-AUTH-SSO-006.2 / okta → apps/web/e2e/tests/auth/team-sso-rollout.spec.ts#team rollout
 - AC-AUTH-SSO-006.3 / switch → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOActivation
@@ -130,6 +213,8 @@ Planned file and method targets follow. Extend existing suites before adding cas
 ## E2E tests
 
 Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005.1, AC-AUTH-SSO-005.2 and the unactivated UI check in AC-AUTH-SSO-006.5. Use team-sso-rollout.spec.ts alongside it for AC-AUTH-SSO-006.2, AC-AUTH-SSO-006.4 and AC-AUTH-SSO-006.6. Exercise login, denial, recovery, inheritance and removal at both sizes. Keep real provider proof separate from deterministic CI.
+
+Integrated 06 plans the `settings-06` installation-form smoke on the post-05 host with the exact validated archive. Keep the desktop and phone captures and the persistence, secret masking and invalid-scope recovery result with AC-AUTH-SSO-006.1. [Order 06](task-06-official-oidc.md)
 
 ## Work orders
 
@@ -143,7 +228,25 @@ Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005
 
 ## Verification results
 
-The last complete passing order 01/#5931 and order 02/#5950 matrices used control `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. A later order 01 run executed all ten cells without skips but failed on changed default-off `usage_history_migration_state` rows; deterministic cursor seeding and disabled-startup coverage are now added but await Actions. The corrected order 02 matrix and PostgreSQL 16/18 recovery fences also await Actions. `origin/main` advanced to `89cd8549f041bd978cc6320ce5dc906a6508f480`; the merge preview is conflict-free, and standard PR CI covers the updated merge base while the SSO workflow checks the exact PR head with the approved historical pins and 4eb control. Independent review remains blocked pending updated evidence. Orders 03–07 remain pending.
+Earlier 01/#5931 and 02/#5950 matrices used control `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. A later order 01 attempt ran ten cells without skips and failed on changed default-off `usage_history_migration_state` rows. The order 01 and 02 Results retain those attempts and their original controls.
+
+On checked main `2414ef406edbf9efdad0f32394a96f1385e61e52`, 01 and 02 are merged through #5950 and #6012. [Run 50491738426](https://github.com/kdlbs/kandev/actions/runs/50491738426) attempt 1 on reviewed head `8a42385ffe1bfcf857184acea1507ae9f4a52c13` passed all four historical jobs. A bounded inspection verified the selected report and JSONL member hashes and checked the recorded ten cells per job. The control was `b5d683e292bd3982a079a3bc94d930c2961cdced`. A matching run result is historical evidence for the documented inputs.
+
+On prerequisite ref `ci/sso-prerequisite-94bc3f66` at exact head `ecb209722493497a2ceedbb3146848e0596d0bec` (base `2414ef406edbf9efdad0f32394a96f1385e61e52`, five reviewed docs plus three CI proof-tooling files), [run 50517969146](https://github.com/kdlbs/kandev/actions/runs/50517969146) attempt 1 completed successfully across the focused job and all four historical jobs. Focused artifact `17323020737` passed the exact ten-root/five-package gate with 163 test passes, five package passes, zero skips or failures, 19 checker negative controls and three overlay tests. Order 01 artifacts `17324117046` and `17323822018` passed ten cells each against #5931 prior `a56c3eea74571fd69b15190db39f349849bee6da` and control `b5d683e292bd3982a079a3bc94d930c2961cdced` on SQLite 3.51.1 and PostgreSQL 16.16/18.7. Order 02 artifacts `17324566473` and `17323303301` passed ten cells each against #5950 prior `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713` and the same control, plus the PostgreSQL 16/18 offline recovery fences and DSN-only gates. Published ZIP digests and every retained SHA256SUMS entry were verified. All ten 01/02 receipts were appended on the current input digests and the planning gate now reports `03-unit-sources` eligible with no errors. The pre-reconciliation task-01 Results block is archived verbatim at `~/.cache/kdev-control/runs/team-sso-prereq-ecb2097-20261219/task-01-results-before-prereq.json` (SHA-256 `478d0e71319c14c4c94ec922b3eebec4b654188e0104bab28e08d29d5a102587`); commands were omitted from the compacted prior task-01 entries to stay within the plan loader's 64 KiB Results limit while retaining every attempt, verdict, digest, evidence path and hash. The full omitted command history is preserved durably in the [pre-reconciliation task-01 Results](https://github.com/kdlbs/kandev/blob/2414ef406edbf9efdad0f32394a96f1385e61e52/docs/plans/team-sso/task-01-verified-claims.md#results), verified identical to the archived JSON. Orders 03 through 07 remain pending and order 03 production work is not started.
+
+## Decisions
+
+### 2026-12-19, order 03 Analysis review
+
+The documentation review traced the existing scoped deletion promise in `AC-AUTH-SSO-003.2` to unit and tenant refusals and to the retry path in `tenant-delete-fence-04`. The orgunit store owns the three new tables under one marker. The order 04 writer consumes this contract and owns explicit cleanup and durable exclusion. The shell review also exposed a quoting error and clarified the separate checker additions for order 02 evidence reconciliation and order 03. Hosted checks follow their planned owners and review gates.
+
+### 2026-12-19, order 02 prerequisite evidence
+
+In reviewing Analysis version `53144bff`, the parent accepted the prerequisite approach and required fresh order 02 matrices on PostgreSQL 16 and 18 and affected startup tests because the declared `backendapp/main.go` input changed. This replaces conditional reuse for those checks. Claims/incomplete and missing browser and legacy selectors require hosted proof unless exact equivalent evidence is verified. The historical controls and failed attempts retain their original identities. This is a planning decision. Order 03 remains pending on current proof and separate implementation authorization.
+
+### 2026-12-19, early standalone OIDC work
+
+The coordinating parent recorded the user's two-track approval in its current execution policy. The original host implementation sequence remains the package dependency graph. Standalone adapter preparation and verification in the separate repository can start before host 05. Integrated `06-official-oidc` still depends on `05-access-ui` and gates `07-deployment`. Core integration owns the archive-backed workflow, historical controls and checker defined above. The applicable evidence for `AC-AUTH-SSO-006.1` and `AC-AUTH-SSO-006.5` remains due at integrated 06. Each intermediate order carries its compatibility release gate. Release, catalog, provider support and activation decisions retain their existing prerequisites and authority. The parent reviews the split before either approved scope advances.
 
 ## Risks
 

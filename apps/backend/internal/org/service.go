@@ -26,6 +26,7 @@ var (
 	// organization their own account belongs to.
 	ErrSelfActionForbidden = errors.New("cannot suspend or delete your own organization")
 	ErrNameRequired        = errors.New("organization name is required")
+	ErrManagedReferences   = errors.New("Remove the SSO mappings or managed grants for this unit or organization, then retry.") //nolint:staticcheck // Required cleanup guidance retains sentence punctuation.
 )
 
 // DataMigrator assigns pre-tenancy rows to the default organization. The task
@@ -56,6 +57,12 @@ type AccountMigrator interface {
 // would otherwise be left behind pointing at an organization that is gone.
 type UnitDeleter interface {
 	DeleteOrgUnits(ctx context.Context, orgID string) error
+}
+
+// UnitReferenceChecker reports whether managed unit grants still reference an
+// organization before its cleanup starts.
+type UnitReferenceChecker interface {
+	HasOrgManagedReferences(ctx context.Context, orgID string) (bool, error)
 }
 
 // FirstAdminCreator provisions an organization's first administrator. An
@@ -295,6 +302,15 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	if count <= 1 {
 		return ErrCannotDeleteLast
 	}
+	if checker, ok := s.units.(UnitReferenceChecker); ok {
+		referenced, err := checker.HasOrgManagedReferences(ctx, id)
+		if err != nil {
+			return fmt.Errorf("check organization unit references: %w", err)
+		}
+		if referenced {
+			return ErrManagedReferences
+		}
+	}
 	if err := s.data.DeleteOrgData(ctx, id); err != nil {
 		return fmt.Errorf("delete organization data: %w", err)
 	}
@@ -308,6 +324,9 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	}
 	if s.units != nil {
 		if err := s.units.DeleteOrgUnits(ctx, id); err != nil {
+			if errors.Is(err, ErrManagedReferences) {
+				return ErrManagedReferences
+			}
 			return fmt.Errorf("delete organization units: %w", err)
 		}
 	}

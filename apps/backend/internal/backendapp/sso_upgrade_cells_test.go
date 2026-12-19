@@ -89,16 +89,17 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 	}
 	require.Equal(t, len(expectedNames), len(seen))
 
+	controlRevision := ssoUpgradeSelectedControlRevision()
 	harness := &ssoUpgradeHarness{
 		order:           order,
 		prior:           ssoUpgradeBuild{Name: "prior", Revision: manifest.SourceRevision},
-		control:         ssoUpgradeBuild{Name: "base-control", Revision: ssoUpgradeControlRevision},
+		control:         ssoUpgradeBuild{Name: "base-control", Revision: controlRevision},
 		candidate:       ssoUpgradeBuild{Name: "candidate", Revision: ssoCurrentRevision(t)},
 		fixtureRevision: manifest.FixtureRevision,
 		report: &ssoUpgradeReport{
 			FixtureRevision: manifest.FixtureRevision,
 			PriorRevision:   manifest.SourceRevision,
-			ControlRevision: ssoUpgradeControlRevision,
+			ControlRevision: controlRevision,
 			Cells:           make(map[string]*ssoUpgradeCellReport),
 		},
 	}
@@ -144,6 +145,10 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		h.runSSOExpansionUpgradeCell(t, cell)
 		return
 	}
+	if h.order == "03" {
+		h.runSSOOrder03UpgradeCell(t, cell)
+		return
+	}
 	ctx := t.Context()
 
 	baselineTarget := newSSOUpgradeTarget(t, cell.Engine)
@@ -182,11 +187,15 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 			}
 		}
 		_, hasOrder02Schema := snapshot.Tables["auth_sso_schema_version"]
+		_, hasOrder03Schema := snapshot.Tables["sso_unit_grant_schema_version"]
 		var addedTables map[string]bool
 		var addedColumns map[string]map[string]ssoColumnExpectation
 		if hasOrder02Schema {
 			addedTables = ssoOrder02Tables
 			addedColumns = ssoCandidateAddedColumns
+		}
+		if hasOrder03Schema {
+			addedTables = ssoOrder03AddedTablesWithBase(addedTables)
 		}
 		if err := compareSSOUpgradeSnapshots(adjustedExpected, snapshot, expectedVersion, version,
 			addedTables, addedColumns, allowedExtra); err != nil {
@@ -195,6 +204,12 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		if hasOrder02Schema {
 			assertSSOTablesComplete(t, target)
 			assertSSOSessionSnapshotPreserved(t, snapshot, expected)
+		}
+		if hasOrder03Schema {
+			for name := range ssoOrder03AddedTables {
+				require.NoError(t, validateSSOOrder03AddedTable(name, snapshot.Tables[name], snapshot.Engine))
+			}
+			assertSSOOrder03TablesComplete(t, target)
 		}
 		target.assertSchemaVersion(t, version)
 	}

@@ -605,6 +605,7 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 		control.Tables["tasks"] = appendColumns(tasks, []ssoColumnSchema{{Name: "unexpected", Type: "TEXT", Nullable: true}}, []ssoCellValue{{Kind: "nil"}})
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision), "columns changed")
 	})
+	t.Run("order03", testSSOOrder03Comparator)
 }
 
 func ssoComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {
