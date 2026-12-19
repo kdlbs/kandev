@@ -59,31 +59,55 @@ func (s *Service) retainQueuedMessageForFixedProfile(
 	if userMessageRecorded {
 		markQueuedUserMessageRecorded(queuedMsg)
 	}
-	switch {
-	case queuedMsg.IsReservedDelivery():
-		s.releaseFixedProfileQueuedDelivery(ctx, callerSessionID, queuedMsg, reservation)
-	case reservation != nil && reservation.identity.SessionIncarnationID != "":
+	return s.retainQueuedMessage(ctx, queuedMsg, reservation)
+}
+
+// retainQueuedMessage restores a queued entry at its original FIFO position
+// after a dispatch that cannot run: a retained durable delivery is released
+// in place, an entry removed on reserve is restored for its exact session
+// incarnation. The caller decides whether the failure warrants retention;
+// this helper only settles the entry.
+func (s *Service) retainQueuedMessage(
+	ctx context.Context,
+	queuedMsg *messagequeue.QueuedMessage,
+	reservation *queuedDispatchReservation,
+) bool {
+	if queuedMsg.IsReservedDelivery() {
+		return s.releaseRetainedQueuedDelivery(ctx, queuedMsg, reservation)
+	}
+	if reservation != nil && reservation.identity.SessionIncarnationID != "" {
 		s.restoreQueuedMessageForSession(ctx, reservation.identity, queuedMsg)
-	default:
+	} else {
 		s.restoreQueuedMessage(ctx, queuedMsg)
 	}
 	return true
 }
 
-func (s *Service) releaseFixedProfileQueuedDelivery(ctx context.Context, callerSessionID string, entry *messagequeue.QueuedMessage, reservation *queuedDispatchReservation) {
-	if entry.IsDeliveryAttempted() || reservation == nil || reservation.identity.SessionIncarnationID == "" {
-		return
+func (s *Service) releaseRetainedQueuedDelivery(
+	ctx context.Context,
+	queuedMsg *messagequeue.QueuedMessage,
+	reservation *queuedDispatchReservation,
+) bool {
+	if queuedMsg.IsDeliveryAttempted() || s.messageQueue == nil ||
+		reservation == nil || reservation.identity.SessionIncarnationID == "" {
+		return false
 	}
-	if err := s.messageQueue.ReleaseQueuedDeliveryForSession(ctx, reservation.identity, entry); err != nil {
-		if errors.Is(err, messagequeue.ErrSessionIdentityMismatch) {
-			s.discardLifecycleReservationForReplacedSession(ctx, entry, reservation.identity)
-			return
+	if releaseErr := s.messageQueue.ReleaseQueuedDeliveryForSession(
+		ctx, reservation.identity, queuedMsg,
+	); releaseErr != nil {
+		if errors.Is(releaseErr, messagequeue.ErrSessionIdentityMismatch) {
+			s.discardLifecycleReservationForReplacedSession(ctx, queuedMsg, reservation.identity)
+			return true
 		}
-		s.logger.Warn("could not release unattempted delivery after circuit refusal",
-			zap.String("session_id", callerSessionID), zap.String("queue_id", entry.ID), zap.Error(err))
-		return
+		s.logger.Warn("failed to release retained queued delivery",
+			zap.String("session_id", queuedMsg.SessionID),
+			zap.String("task_id", queuedMsg.TaskID),
+			zap.String("queue_id", queuedMsg.ID),
+			zap.Error(releaseErr))
+		return false
 	}
 	s.publishQueueStatusEventForIdentity(ctx, reservation.identity)
+	return true
 }
 
 // The existing admission sweep rechecks only recorded waits. No per-refusal
