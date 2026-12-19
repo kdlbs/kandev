@@ -18,6 +18,7 @@ import (
 type TaskEnvironmentConflictChecker interface {
 	TaskEnvironmentConflicts(ctx context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error)
 	TaskEnvironmentPending(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error)
+	EnvironmentReloadEligibility(ctx context.Context, sessionID string) agentruntime.EnvironmentReloadEligibility
 }
 
 // TaskEnvironmentReader resolves a session's task, workspace, executor
@@ -212,6 +213,20 @@ type taskEnvironmentPendingResponse struct {
 	Environment bool                        `json:"environment"`
 	Recorded    bool                        `json:"recorded"`
 	Keys        []taskEnvironmentPendingKey `json:"keys"`
+	// Reload is present when the session's current environment was checked.
+	Reload *taskEnvironmentReload `json:"reload,omitempty"`
+}
+
+type taskEnvironmentReload struct {
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+}
+
+func newTaskEnvironmentReload(eligibility agentruntime.EnvironmentReloadEligibility) *taskEnvironmentReload {
+	if eligibility == agentruntime.EnvironmentReloadAvailable {
+		return &taskEnvironmentReload{Available: true}
+	}
+	return &taskEnvironmentReload{Reason: string(eligibility)}
 }
 
 // wsTaskEnvironmentPending reports keys whose definitions changed since the
@@ -273,7 +288,10 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 			Environment: true, Recorded: false, Keys: []taskEnvironmentPendingKey{},
 		})
 	}
-	response := taskEnvironmentPendingResponse{Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes))}
+	response := taskEnvironmentPendingResponse{
+		Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes)),
+		Reload: newTaskEnvironmentReload(h.checker.EnvironmentReloadEligibility(ctx, req.SessionID)),
+	}
 	for _, change := range changes {
 		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change, Cause: change.Cause})
 	}

@@ -106,10 +106,10 @@ func TestSharedMCPResetAndRestartRejectBeforeProcessEffects(t *testing.T) {
 			if operation == "reset" {
 				err = manager.ResetAgentContext(ctx, execution.ID)
 			} else {
-				err = manager.restartAgentProcess(ctx, execution.ID, nil)
+				err = manager.restartAgentProcess(ctx, execution.ID, nil, agentRestartOptions{})
 			}
 			require.ErrorIs(t, err, mcpconfig.ErrMCPSecretResolution)
-			require.NotContains(t, mock.getHTTPActions(), "stop")
+			require.NotContains(t, mock.getHTTPActions(), "agent-stop")
 			require.NotContains(t, mock.getHTTPActions(), "configure")
 			require.NotContains(t, mock.getWSActions(), "agent.session.reset")
 			require.Equal(t, "mock-smart", execution.GetModelState().CurrentModelID)
@@ -118,13 +118,13 @@ func TestSharedMCPResetAndRestartRejectBeforeProcessEffects(t *testing.T) {
 			if operation == "reset" {
 				err = manager.ResetAgentContext(ctx, execution.ID)
 			} else {
-				err = manager.restartAgentProcess(ctx, execution.ID, nil)
+				err = manager.restartAgentProcess(ctx, execution.ID, nil, agentRestartOptions{})
 			}
 			require.NoError(t, err)
 			if operation == "reset" {
 				require.Contains(t, mock.getWSActions(), "agent.session.reset")
 			} else {
-				require.Contains(t, mock.getHTTPActions(), "stop")
+				require.Contains(t, mock.getHTTPActions(), "agent-stop")
 			}
 		})
 	}
@@ -300,7 +300,7 @@ func TestSharedMCPPublicRecoveryRestoresExecutorActor(t *testing.T) {
 			require.ErrorIs(t, err, secrets.ErrSharedSecretNotPermitted)
 			require.NotErrorIs(t, err, secrets.ErrSecretActorRequired)
 			require.Equal(t, 1, *admissions)
-			require.NotContains(t, mock.getHTTPActions(), "stop")
+			require.NotContains(t, mock.getHTTPActions(), "agent-stop")
 			require.NotContains(t, mock.getHTTPActions(), "configure")
 			require.NotContains(t, mock.getWSActions(), "agent.session.reset")
 			policy := secrets.UsePolicyCollaborators
@@ -311,7 +311,7 @@ func TestSharedMCPPublicRecoveryRestoresExecutorActor(t *testing.T) {
 			if operation == "reset" {
 				require.Contains(t, mock.getWSActions(), "agent.session.reset")
 			} else {
-				require.Contains(t, mock.getHTTPActions(), "stop")
+				require.Contains(t, mock.getHTTPActions(), "agent-stop")
 			}
 			uses, err := secretManager.secretStore.(secrets.SharedSecretStore).ListSharedSecretUses(ctx, secretID, execution.WorkspaceID, 10)
 			require.NoError(t, err)

@@ -543,6 +543,7 @@ func (h *TerminalHandler) startUserShellProcess(
 
 	opts := &process.UserShellOptions{
 		Label: label, InitialCommand: initialCommand, InitialCommandOnce: initialCommandOnce, Env: shellEnv,
+		StripEnv: removedKeysNotIn(execution.RemovedEnvironmentKeys(), shellEnv),
 	}
 
 	h.logger.Info("handleUserShellWS: calling StartUserShell",
@@ -676,4 +677,16 @@ func osPIDForInteractiveProcess(runner *process.InteractiveRunner, processID str
 		return 0
 	}
 	return pid
+}
+
+// removedKeysNotIn returns the removed keys env does not set, so a shell drops
+// them from the environment it inherits without losing a value set again.
+func removedKeysNotIn(removed []string, env map[string]string) []string {
+	var keys []string
+	for _, key := range removed {
+		if _, set := env[key]; !set {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }

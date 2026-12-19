@@ -50,6 +50,9 @@ type StartProcessRequest struct {
 	WorkingDir     string            `json:"working_dir"`                // Working directory (defaults to current dir)
 	Env            map[string]string `json:"env,omitempty"`              // Additional environment variables (merged with parent env)
 	BufferMaxBytes int64             `json:"buffer_max_bytes,omitempty"` // Max output buffer size (defaults to runner's default)
+	// UnsetEnv names keys removed from the inherited environment. The instance
+	// manager sets it from removed bindings; it is never read from a request.
+	UnsetEnv []string `json:"-"`
 }
 
 // StopProcessRequest identifies a process to stop.
@@ -304,7 +307,7 @@ func (r *ProcessRunner) Start(ctx context.Context, req StartProcessRequest) (*Pr
 		cmd.Dir = req.WorkingDir
 	}
 	r.stripEnvMu.RLock()
-	stripEnv := append([]string(nil), r.stripEnv...)
+	stripEnv := append(append([]string(nil), r.stripEnv...), req.UnsetEnv...)
 	r.stripEnvMu.RUnlock()
 	cmd.Env = mergeEnvWithStrip(req.Env, stripEnv)
 	// Create new process group for clean shutdown (allows killing entire subprocess tree)

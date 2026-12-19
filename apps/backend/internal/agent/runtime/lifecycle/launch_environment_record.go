@@ -179,28 +179,30 @@ func (m *Manager) secretValueRevisions(ctx context.Context, definitions []runtim
 	return func(definition runtimeenv.Definition) string { return revisions[definition.SecretID] }, nil
 }
 
-// persistLaunchEnvironmentRecord stores a registered launch's record. A
-// failed write is logged; the launch proceeds and the session keeps its
-// previous record.
+// persistLaunchEnvironmentRecord stores a registered execution's record and
+// reports whether the store accepted it. A failed write is logged; the
+// session keeps its previous record.
 func (m *Manager) persistLaunchEnvironmentRecord(
 	ctx context.Context,
 	execution *AgentExecution,
 	record *runtimeenv.LaunchRecord,
-) {
-	if execution == nil || record == nil || execution.SessionID == "" || execution.ID == "" ||
-		execution.TaskEnvironmentID == "" || record.ExecutionID != execution.ID ||
+) bool {
+	if m.launchEnvironmentStore == nil || execution == nil || record == nil || execution.SessionID == "" ||
+		execution.ID == "" || execution.TaskEnvironmentID == "" || record.ExecutionID != execution.ID ||
 		record.EnvironmentID != execution.TaskEnvironmentID {
-		return
+		return false
 	}
 	encoded, err := json.Marshal(record)
 	if err != nil {
 		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "encode")
-		return
+		return false
 	}
-	_, err = m.launchEnvironmentStore.PutSessionLaunchEnvironment(ctx, execution.SessionID, execution.ID, encoded)
+	stored, err := m.launchEnvironmentStore.PutSessionLaunchEnvironment(ctx, execution.SessionID, execution.ID, encoded)
 	if err != nil {
 		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "write")
+		return false
 	}
+	return stored
 }
 
 // persistResumedLaunchEnvironmentRecord carries an unchanged warm-resume

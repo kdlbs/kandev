@@ -92,10 +92,13 @@ type restartMockAgentctlServer struct {
 	supportsManagedRuntimePreparation bool
 	supportsSessionResume             bool
 	supportsSessionLoad               bool
+	supportsUnsetEnv                  bool
+	configuredUnsetEnv                []string
 	preparationDirectives             []agentctltypes.ManagedRuntimePreparationDirective
 	loadedSessionIDs                  []string
 	sessionLoadRequests               []restartSessionLoadRequest
 	timeline                          []string
+	sessionLoadError                  string
 	promptCalls                       int
 	onReset                           func()
 	onSessionNew                      func()
@@ -221,10 +224,14 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 	mux.HandleFunc("/identity", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
 		supportsPreparation := m.supportsManagedRuntimePreparation
+		supportsUnsetEnv := m.supportsUnsetEnv
 		m.mu.Unlock()
 		capabilities := []string{}
 		if supportsPreparation {
 			capabilities = append(capabilities, agentctltypes.ManagedRuntimePrivatePreparationCapability)
+		}
+		if supportsUnsetEnv {
+			capabilities = append(capabilities, agentctltypes.AgentUnsetEnvCapability)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": capabilities})
 	})
@@ -274,6 +281,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 			Command   string            `json:"command"`
 			AgentArgs []string          `json:"agent_args"`
 			Env       map[string]string `json:"env"`
+			UnsetEnv  []string          `json:"unset_env"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, "invalid configure request", http.StatusBadRequest)
@@ -284,6 +292,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 		m.configuredCommand = request.Command
 		m.configuredArgs = append([]string(nil), request.AgentArgs...)
 		m.configuredEnv = cloneStringMap(request.Env)
+		m.configuredUnsetEnv = append([]string(nil), request.UnsetEnv...)
 		m.mu.Unlock()
 		if configureError != "" {
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": configureError})
@@ -417,7 +426,15 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				m.mu.Lock()
 				m.loadedSessionIDs = append(m.loadedSessionIDs, request.SessionID)
 				m.sessionLoadRequests = append(m.sessionLoadRequests, request)
+				sessionLoadError := m.sessionLoadError
 				m.mu.Unlock()
+				if sessionLoadError != "" {
+					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+						"success": false,
+						"error":   sessionLoadError,
+					})
+					break
+				}
 				resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 					"success":               true,
 					"session_id":            request.SessionID,
@@ -843,7 +860,7 @@ func TestManager_RestartAgentProcess_Success(t *testing.T) {
 	}
 
 	httpActions := mock.getHTTPActions()
-	if !slices.Equal(httpActions, []string{"stop", "configure", "start"}) {
+	if !slices.Equal(httpActions, []string{"agent-stop", "configure", "start"}) {
 		t.Fatalf("unexpected HTTP action order: %v", httpActions)
 	}
 
@@ -1268,7 +1285,9 @@ func TestPromptAgentWithDispatchCallbackTracksExecutionActivityUntilCompletion(t
 	maintenance.Release()
 }
 
-func TestManager_RestartAgentProcess_StopErrorIsNonFatal(t *testing.T) {
+// A failed stop can leave the old agent stopping, and agentctl would admit a
+// second start, so the restart ends before configuring a replacement.
+func TestManager_RestartAgentProcess_StopErrorPreventsReplacement(t *testing.T) {
 	mgr := newTestManager(t)
 	mock := newRestartMockAgentctlServer(t, true, false)
 	mock.newModelState = restartDefaultModelState()
@@ -1292,8 +1311,11 @@ func TestManager_RestartAgentProcess_StopErrorIsNonFatal(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	if err := mgr.RestartAgentProcess(ctx, exec.ID); err != nil {
-		t.Fatalf("expected restart to continue after stop failure, got: %v", err)
+	if err := mgr.RestartAgentProcess(ctx, exec.ID); err == nil {
+		t.Fatal("expected restart to fail after stop failure")
+	}
+	if got := mock.getHTTPActions(); !slices.Equal(got, []string{"agent-stop"}) {
+		t.Fatalf("HTTP actions = %#v, want only the failed stop", got)
 	}
 }
 

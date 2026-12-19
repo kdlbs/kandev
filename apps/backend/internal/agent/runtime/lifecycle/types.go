@@ -239,6 +239,7 @@ type AgentExecution struct {
 	// PATH as the agent subprocess without persisting secrets in metadata.
 	runtimeEnv               map[string]string
 	runtimeEnvMu             sync.RWMutex
+	reloadEnv                executionReloadEnvironment
 	promptGeneration         uint64
 	initialPromptReservation uint64
 	initialPromptPending     bool
@@ -2451,6 +2452,10 @@ type MCPResolutionProvider interface {
 
 // WorkspaceInfo contains information about a task's workspace for on-demand execution creation
 type WorkspaceInfo struct {
+	// preferredShellEnv seeds a prepared environment with the preferred shell
+	// its launch applied; executor profile shell variables are then dropped,
+	// as at launch.
+	preferredShellEnv         map[string]string
 	DeliveryIncarnationID     string
 	DeliveryHarnessGeneration uint64
 	DeliveryStreamID          string

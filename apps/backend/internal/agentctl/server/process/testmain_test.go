@@ -61,6 +61,7 @@ func TestMain(m *testing.M) {
 //
 //	sleep <secs>                   — sleep for <secs> seconds
 //	echo <args...>                 — print args joined by spaces, plus newline
+//	env <keys...>                  — print KEY=value, or KEY unset, for each key, then sleep 30s
 //	gh-task                        — print a PR URL only when the task lease is present
 //	cat                            — copy stdin to stdout until EOF
 //	write-both <stdout> <stderr>   — write exact strings to both output streams
@@ -110,6 +111,18 @@ func runFixture(spec string) {
 		time.Sleep(time.Duration(secs) * time.Second)
 	case "echo":
 		fmt.Println(strings.Join(parts[1:], " "))
+	case "env":
+		for _, key := range parts[1:] {
+			if value, ok := os.LookupEnv(key); ok {
+				fmt.Printf("%s=%s\n", key, value)
+			} else {
+				fmt.Printf("%s unset\n", key)
+			}
+		}
+		// Stay alive so the caller reads the output before the runner
+		// forgets the exited process.
+		_ = os.Stdout.Sync()
+		time.Sleep(30 * time.Second)
 	case "gh-task":
 		if os.Getenv(githubauth.CredentialLeaseEnv) != "task-lease" {
 			fmt.Fprintln(os.Stderr, "fixture: task gh did not receive the task lease")

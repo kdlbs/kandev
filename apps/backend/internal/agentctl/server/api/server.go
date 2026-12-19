@@ -637,7 +637,10 @@ type AgentConfigureRequest struct {
 	AgentProviderEnvKeys        []string           `json:"agent_provider_env_keys,omitempty"`
 	AgentProviderEnvKeyPrefixes []string           `json:"agent_provider_env_key_prefixes,omitempty"`
 	ReplaceEnv                  bool               `json:"replace_env,omitempty"`
-	PreferACPV2                 bool               `json:"prefer_acp_v2,omitempty"`
+	// UnsetEnv names keys removed from the accumulated agent environment
+	// before Env is applied, so an unbound key is absent from the next process.
+	UnsetEnv    []string `json:"unset_env,omitempty"`
+	PreferACPV2 bool     `json:"prefer_acp_v2,omitempty"`
 	// ProjectMCPDelivery carries execution-bound project-file delivery
 	// evidence. It is trusted only on an authenticated control request and is
 	// validated against this instance before accepted configuration changes.
@@ -711,7 +714,7 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 		return
 	}
 
-	configureErr := s.procMgr.ConfigureRuntimeWithAuthPolicy(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ReplaceEnv, req.PreferACPV2, req.ProjectMCPDelivery, req.InstallContext, req.OpenCodeRuntime, req.LaunchWrapper, req.AgentAuthMode, req.AgentAuthModeExplicit, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes)
+	configureErr := s.procMgr.ConfigureRuntimeWithAuthPolicy(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ReplaceEnv, req.PreferACPV2, req.ProjectMCPDelivery, req.InstallContext, req.OpenCodeRuntime, req.LaunchWrapper, req.AgentAuthMode, req.AgentAuthModeExplicit, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes, req.UnsetEnv)
 	if configureErr != nil {
 		s.logger.Error("failed to configure agent",
 			append(s.agentConfigureFailureFields(configureErr), zap.Error(configureErr))...)

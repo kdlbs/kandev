@@ -844,6 +844,7 @@ type configureAgentPayload struct {
 	AgentProviderEnvKeys        []string                            `json:"agent_provider_env_keys,omitempty"`
 	AgentProviderEnvKeyPrefixes []string                            `json:"agent_provider_env_key_prefixes,omitempty"`
 	ReplaceEnv                  bool                                `json:"replace_env,omitempty"`
+	UnsetEnv                    []string                            `json:"unset_env,omitempty"`
 	PreferACPV2                 bool                                `json:"prefer_acp_v2,omitempty"`
 	ProjectMCPDelivery          *types.ProjectMCPDelivery           `json:"project_mcp_delivery,omitempty"`
 	InstallContext              *types.ManagedRuntimeInstallContext `json:"install_context,omitempty"`
@@ -852,7 +853,9 @@ type configureAgentPayload struct {
 // ConfigureAgentRuntimeWithAuthPolicy sends the resolved child authentication
 // policy atomically with the command and environment. A helper must advertise
 // AgentAuthPolicyCapability; otherwise the caller must use its replacement
-// path and this call fails closed.
+// path and this call fails closed. unsetEnv names keys the helper removes from
+// the accumulated agent environment; a non-empty list requires
+// AgentUnsetEnvCapability.
 func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
 	ctx context.Context,
 	command string,
@@ -869,9 +872,15 @@ func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
 	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
+	unsetEnv ...string,
 ) error {
 	if authMode != "" {
 		if err := c.RequireCapability(ctx, types.AgentAuthPolicyCapability); err != nil {
+			return err
+		}
+	}
+	if len(unsetEnv) > 0 {
+		if err := c.RequireCapability(ctx, types.AgentUnsetEnvCapability); err != nil {
 			return err
 		}
 	}
@@ -882,12 +891,12 @@ func (c *Client) ConfigureAgentRuntimeWithAuthPolicy(
 	}
 	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
 		false, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
-		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes)
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes, unsetEnv)
 }
 
 func (c *Client) configureAgent(ctx context.Context, command string, agentArgs []string, env map[string]string, continueCommand string, continueArgs []string, replaceEnv, preferACPV2 bool, delivery *types.ProjectMCPDelivery, installContext *types.ManagedRuntimeInstallContext, runtime opencode.Runtime, wrapper ...launchwrapper.Spec) error {
 	return c.configureAgentWithAuthPolicy(ctx, command, agentArgs, env, continueCommand, continueArgs,
-		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil)
+		replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper, "", false, nil, nil, nil)
 }
 
 func (c *Client) configureAgentWithAuthPolicy(
@@ -905,6 +914,7 @@ func (c *Client) configureAgentWithAuthPolicy(
 	authMode string, authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
+	unsetEnv []string,
 ) error {
 	ctx, span := tracing.TraceHTTPRequest(ctx, "POST", "/api/v1/agent/configure", c.executionID)
 	defer span.End()
@@ -927,6 +937,7 @@ func (c *Client) configureAgentWithAuthPolicy(
 		AgentProviderEnvKeys:        providerEnvKeys,
 		AgentProviderEnvKeyPrefixes: providerEnvKeyPrefixes,
 		ReplaceEnv:                  replaceEnv,
+		UnsetEnv:                    unsetEnv,
 		PreferACPV2:                 preferACPV2,
 		ProjectMCPDelivery:          delivery.Clone(),
 		InstallContext:              installContext.Clone(),

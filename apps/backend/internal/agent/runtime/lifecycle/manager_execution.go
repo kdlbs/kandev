@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
+	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/agentctl/types/llmproxy"
 	"github.com/kandev/kandev/internal/agentruntime"
@@ -1378,6 +1379,9 @@ type executionEnvironmentPreparation struct {
 	executorProfileConfig            map[string]string
 	executorProfileResolved          bool
 	llmProxy                         *llmproxy.Intent
+	// launchRecord fingerprints the user-manageable definitions this
+	// preparation resolved, when the request named a task environment.
+	launchRecord *runtimeenv.LaunchRecord
 }
 
 func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string, info *WorkspaceInfo) error {
@@ -1629,12 +1633,16 @@ func (m *Manager) prepareExecutionEnvironment(
 		WorkspaceID:               info.WorkspaceID,
 		ManagedRuntimeOwnerUserID: m.managedRuntimeWorkspaceOwnerUserID(ctx, info),
 		SessionID:                 info.SessionID,
+		TaskEnvironmentID:         info.TaskEnvironmentID,
 		AgentProfileID:            officeAgentProfileID,
 		ExecutionProfileID:        executionProfileID,
 		ExecutorType:              info.ExecutorType,
 		DeliveryHarnessGeneration: info.DeliveryHarnessGeneration,
 		Metadata:                  cloneLaunchMetadata(info.Metadata),
-		Env:                       make(map[string]string),
+		Env:                       cloneStringMap(info.preferredShellEnv),
+	}
+	if managedReq.Env == nil {
+		managedReq.Env = make(map[string]string)
 	}
 	var executorProfile *models.ExecutorProfile
 	if executorProfileID := workspaceExecutorProfileID(info); executorProfileID != "" && m.executorProfileReader != nil {
@@ -1667,7 +1675,7 @@ func (m *Manager) prepareExecutionEnvironment(
 	}
 	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions, definitions...)
 	managedReq.EnvironmentDefinitions = append(managedReq.EnvironmentDefinitions,
-		executorProfileEnvironmentDefinitionsFromProfile(executorProfile)...)
+		executorProfileEnvironmentDefinitionsFromProfile(withoutPreferredShellProfile(executorProfile, info.preferredShellEnv))...)
 	managedReq.ApprovedSecretEnvKeys = approvedSecretEnvironmentKeys(managedReq.EnvironmentDefinitions)
 	managedReq.EnvironmentResolutionRequired = true
 	env, err := m.buildEnvForExecution(ctx, executionID, managedReq, agentConfig, profileInfo)
@@ -1690,6 +1698,7 @@ func (m *Manager) prepareExecutionEnvironment(
 		executorProfileConfig:            managedReq.ExecutorProfileConfig,
 		executorProfileResolved:          managedReq.ExecutorProfileResolved,
 		llmProxy:                         managedReq.LLMProxy,
+		launchRecord:                     managedReq.launchEnvironmentRecord,
 	}, nil
 }
 

@@ -26,6 +26,14 @@ type fakeConflictChecker struct {
 	pendingEnvironmentID, pendingExecutorType string
 	pending                                   []runtimeenv.KeyChange
 	recorded                                  bool
+	reload                                    agentruntime.EnvironmentReloadEligibility
+}
+
+func (f *fakeConflictChecker) EnvironmentReloadEligibility(context.Context, string) agentruntime.EnvironmentReloadEligibility {
+	if f.reload == "" {
+		return agentruntime.EnvironmentReloadAvailable
+	}
+	return f.reload
 }
 
 func (f *fakeConflictChecker) TaskEnvironmentPending(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
@@ -193,7 +201,7 @@ func TestTaskEnvironmentPendingReturnsKeyNamesOnly(t *testing.T) {
 	if err != nil || response.Type != ws.MessageTypeResponse {
 		t.Fatalf("response = %+v, %v", response, err)
 	}
-	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed","cause":"secret_value"},{"key":"OLD_FLAG","change":"removed"}]}` {
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed","cause":"secret_value"},{"key":"OLD_FLAG","change":"removed"}],"reload":{"available":true}}` {
 		t.Fatalf("payload = %s", response.Payload)
 	}
 	if checker.pendingSessionID != "session-1" || checker.taskID != "task-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
@@ -249,10 +257,23 @@ func TestTaskEnvironmentPendingChecksAnInheritedEnvironment(t *testing.T) {
 	if err != nil || response.Type != ws.MessageTypeResponse {
 		t.Fatalf("response = %+v, %v", response, err)
 	}
-	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed"}]}` {
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed"}],"reload":{"available":true}}` {
 		t.Fatalf("payload = %s", response.Payload)
 	}
 	if checker.pendingEnvironmentID != "env-parent" || checker.pendingExecutorType != string(models.ExecutorTypeLocal) {
 		t.Fatalf("pending comparison identity = environment %q, executor %q", checker.pendingEnvironmentID, checker.pendingExecutorType)
+	}
+}
+
+func TestTaskEnvironmentPendingReportsReloadEligibility(t *testing.T) {
+	checker := &fakeConflictChecker{recorded: true, reload: "cannot_restore"}
+	h := NewTaskEnvironmentHandlers(nil, checker, fakeTaskEnvironmentReader{}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[],"reload":{"available":false,"reason":"cannot_restore"}}` {
+		t.Fatalf("payload = %s", response.Payload)
 	}
 }

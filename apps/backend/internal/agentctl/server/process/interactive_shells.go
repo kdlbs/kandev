@@ -19,6 +19,7 @@ type UserShellOptions struct {
 	InitialCommandOnce bool              // Do not replay the command from a cached shell entry
 	Closable           *bool             // Whether the terminal can be closed (nil = auto-determine)
 	Env                map[string]string // Extra env exported into the shell (e.g. executor-profile vars)
+	StripEnv           []string          // Keys removed from the inherited environment
 }
 
 // CreateUserShellResult contains the result of creating a new user shell.
@@ -179,6 +180,7 @@ func (r *InteractiveRunner) StartUserShell(ctx context.Context, scopeID, process
 		Label:                label,
 		InitialCommand:       initialCommand,
 		Env:                  opts.Env,
+		StripEnv:             opts.StripEnv,
 		DisableTurnDetection: true,
 		IsUserShell:          true,
 	}

@@ -179,7 +179,7 @@ Success toast: Environment reloaded. Open terminals keep their old values;
 
 ## Work orders
 
-- [ ] [Task 01: Reload the agent in place with the current environment](task-01-lifecycle-reload.md)
+- [x] [Task 01: Reload the agent in place with the current environment](task-01-lifecycle-reload.md)
 - [ ] [Task 02: Admit one safe reload per session](task-02-admission.md)
 - [ ] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
 

@@ -2,7 +2,7 @@
 id: "01-lifecycle-reload"
 specification_version: 1
 title: "Reload the agent in place with the current environment"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -66,22 +66,31 @@ writes the launch record for the same execution.
     "apps/backend/internal/agent/handlers/task_environment_handlers_test.go",
     "apps/backend/internal/agent/runtime/agentctl/client.go",
     "apps/backend/internal/agent/runtime/agentctl/unset_env_test.go",
+    "apps/backend/internal/agent/runtime/environment_conflicts.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_conflicts.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_resolution.go",
+    "apps/backend/internal/agent/runtime/lifecycle/execution_reload_environment.go",
     "apps/backend/internal/agent/runtime/lifecycle/launch_environment_record.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_environment_reload_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_execution.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/mcp_restart_client_lease_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/mcp_secret_lifecycle_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
+    "apps/backend/internal/agent/runtime/lifecycle/types.go",
     "apps/backend/internal/agentctl/server/api/agent_unset_env_test.go",
     "apps/backend/internal/agentctl/server/api/identity.go",
     "apps/backend/internal/agentctl/server/api/server.go",
     "apps/backend/internal/agentctl/server/process/interactive_shells.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/manager_unset_env_process_test.go",
     "apps/backend/internal/agentctl/server/process/manager_unset_env_test.go",
     "apps/backend/internal/agentctl/server/process/runner.go",
     "apps/backend/internal/agentctl/server/process/runner_user_shell_strip_test.go",
+    "apps/backend/internal/agentctl/server/process/testmain_test.go",
     "apps/backend/internal/agentctl/server/shell/session.go",
     "apps/backend/internal/agentctl/server/shell/session_test.go",
     "apps/backend/internal/agentctl/types/agent_unset_env.go",
@@ -93,10 +102,10 @@ writes the launch record for the same execution.
       "id": "key-replacement",
       "ac": ["AC-EXECUTORS-SESSION-ENV-RELOAD-001.1"],
       "owner": "01-lifecycle-reload",
-      "setup": "Worktree execution launched with A=1, B=1 and a provider-excluded key; host environment also defines B",
-      "action": "Rotate A, remove B's binding, change the excluded key, reload, then spawn a child process and a new shell in agentctl",
-      "expected": "Child and new shell see A=2, no B, and the excluded key unchanged; configure request carries the overlay and unset_env [B]",
-      "check": "go test lifecycle TestReloadRemovesUnselectedKeys and agentctl manager_unset_env_test.go child-process assertion",
+      "setup": "Worktree execution launched with A=1, B=1; host environment also defines B",
+      "action": "Rotate A, remove B's binding, reload, then spawn a child process and a new shell in agentctl",
+      "expected": "Child and new shell see A=2 and no B; configure request carries the overlay and unset_env [B]",
+      "check": "go test lifecycle TestReloadRemovesUnselectedKeys, agentctl TestReloadedEnvironmentReachesANewChildProcess, shell and runner strip tests, and gateway TestRemovedKeysNotInKeepsKeysTheShellSetsAgain",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -118,19 +127,19 @@ writes the launch record for the same execution.
       "ac": ["AC-EXECUTORS-SESSION-ENV-RELOAD-001.6"],
       "owner": "01-lifecycle-reload",
       "setup": "Session with a launch record and a pending secret rotation; a second rotation hooked between revision read and restart",
-      "action": "Reload, then call TaskEnvironmentPending; repeat after re-opening the store",
-      "expected": "Record keeps the execution ID; the first rotation clears, the second stays pending, and the result survives a store re-open",
-      "check": "go test lifecycle TestReloadWritesRecordForSameExecution and TestReloadKeepsRotationDuringReloadPending",
+      "action": "Reload, then compare the stored record with the current definitions",
+      "expected": "Record keeps the execution and environment IDs; the first rotation clears and the second stays pending; a write rejected for a replaced execution reports record_failed",
+      "check": "go test lifecycle TestReloadRemovesUnselectedKeys, TestReloadKeepsRotationDuringReloadPending, and TestReloadRecordFailureIsReported",
       "surfaces": []
     },
     {
       "id": "eligibility",
       "ac": ["AC-EXECUTORS-SESSION-ENV-RELOAD-001.1"],
       "owner": "01-lifecycle-reload",
-      "setup": "Sessions on worktree, local_docker, a passthrough agent, an agent without session/load, and a stopped session",
+      "setup": "Sessions on worktree, local_docker, a passthrough agent, an agent without session/load, and a stopped session; a pending response from a checker reporting each reason",
       "action": "Request task.environment.pending for each",
       "expected": "reload is available only for the worktree session; others carry their reason codes and no secret data",
-      "check": "go test agent/handlers TestTaskEnvironmentPendingReportsReloadEligibility",
+      "check": "go test lifecycle TestEnvironmentReloadEligibility and agent/handlers TestTaskEnvironmentPendingReportsReloadEligibility",
       "surfaces": []
     }
   ]
@@ -146,14 +155,19 @@ result with its revision.
 - AC-001.1 (key-replacement, eligibility): the child-process assertion must read the environment
   of a real spawned process, not the configure request alone.
 - AC-001.3, AC-001.5 (restore-only): assert the fake agentctl saw no `session/new` call.
-- AC-001.6 (record-write): assert the stored record's execution ID and the pending result after a
-  store re-open.
+- AC-001.6 (record-write): assert the stored record's execution ID and the pending result. The
+  conditional write and its durability stay covered by the existing launch-record store tests.
+- Provider-excluded keys never enter a launch record's `Keys`, so reload cannot unset them; the
+  existing `SelectSources` tests cover the exclusion.
+- Run these tests without `-trimpath`: with it, the cached go-sqlite3 cgo build crashes in
+  `sqlite3_open_v2` on this host (lifecycle, handlers, gateway/websocket and transport/acp), on
+  clean `main` as well.
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -count=1 ./internal/agent/runtime/lifecycle -run 'Reload|LaunchEnvironment|TaskEnvironmentPending')
-(cd apps/backend && go test -trimpath -count=1 ./internal/agentctl/... ./internal/agent/runtime/agentctl/... ./internal/agent/handlers/... ./internal/gateway/websocket/...)
-(cd apps/backend && go test -trimpath -race -count=1 ./internal/agent/runtime/lifecycle -run 'Reload')
+(cd apps/backend && go test -count=1 ./internal/agent/runtime/lifecycle -run 'Reload|LaunchEnvironment|TaskEnvironmentPending|Restart')
+(cd apps/backend && go test -count=1 ./internal/agentctl/... ./internal/agent/runtime/agentctl/... ./internal/agent/handlers/... ./internal/gateway/websocket/...)
+(cd apps/backend && go test -race -count=1 ./internal/agent/runtime/lifecycle -run 'Reload')
 GOMAXPROCS=8 GOMEMLIMIT=8GiB bash scripts/lint-go-changed $(git diff --name-only origin/main -- 'apps/backend/*.go')
 git diff --check
 ```
@@ -190,3 +204,82 @@ None.
 - [Design: In-place reload, Key replacement, Applied record, Eligibility](../../specs/executors/system-design/session-environment-reload.md)
 - `feature/reload-running-task-268`: `lifecycle/manager_environment_reload.go` and the agentctl
   unset tests.
+
+## Results
+
+```json
+[
+  {
+    "id": "key-replacement",
+    "attempt": 1,
+    "revision": "7073cff62f+worktree",
+    "digest": "e093fb3ca871963f778817be0d62df70a808efd7b97cbf36455d8e253f18f8e3",
+    "observed": "Reload configured REGION=us and the rotated token with unset_env [OLD_FLAG] while the host defined OLD_FLAG; a real child process started after configure printed QA_ROTATED=v2 and QA_REMOVED_TOKEN unset; shells and user shells strip removed keys unless set again",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-agentctl-process.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-agentctl-api.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-shell.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-handlers.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log": "976d181d0db5350a22a7cd48551d07de416d62e6d81e121b676926020cbc0a38",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-agentctl-process.log": "4220b336970895a048505ef83dbd03a867b7b25212027d4e79848e87d7b3c6cd",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-agentctl-api.log": "057445f9bbbbb51c3cbbff04963dbc26b97b0eaaf315fdd0af211cb34f800118",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-shell.log": "a9e2a4a4fe16430d6d825bd6637fedad10604f7713f9a8b5e307fcd2d0966309",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-handlers.log": "dd9360bb6f607de815cc47dcf34391f713d77f794d859c2d7da5513747e43ecb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "restore-only",
+    "attempt": 1,
+    "revision": "7073cff62f+worktree",
+    "digest": "e093fb3ca871963f778817be0d62df70a808efd7b97cbf36455d8e253f18f8e3",
+    "observed": "A conflicting agentctl without unset support and a missing secret stop nothing and configure nothing; a failing session/load returns restore_failed, keeps the ACP session ID, issues no session/new, and leaves the previous record",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log": "976d181d0db5350a22a7cd48551d07de416d62e6d81e121b676926020cbc0a38",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-race.log": "20c5cdc0886228628df1e730b7ca8d41e0bca341ed2dd164545a30c836996dab"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "record-write",
+    "attempt": 1,
+    "revision": "7073cff62f+worktree",
+    "digest": "e093fb3ca871963f778817be0d62df70a808efd7b97cbf36455d8e253f18f8e3",
+    "observed": "The stored record keeps exec-1 and env-1 with no pending keys after reload; a rotation hooked during the reload stays pending; a write rejected for a replaced execution returns record_failed",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log": "976d181d0db5350a22a7cd48551d07de416d62e6d81e121b676926020cbc0a38",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle.log": "d0915caf3d75f04c58fae2b124db544a413c2e19b891e1ddbccab02b3f6f5c6f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "eligibility",
+    "attempt": 1,
+    "revision": "7073cff62f+worktree",
+    "digest": "e093fb3ca871963f778817be0d62df70a808efd7b97cbf36455d8e253f18f8e3",
+    "observed": "Eligibility is available only for the restorable worktree session and reports not_running, passthrough, unsupported_executor and cannot_restore otherwise; task.environment.pending carries reload {available, reason} with key names only",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-handlers.log",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lifecycle-reload-v.log": "976d181d0db5350a22a7cd48551d07de416d62e6d81e121b676926020cbc0a38",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-handlers.log": "dd9360bb6f607de815cc47dcf34391f713d77f794d859c2d7da5513747e43ecb",
+      "~/.cache/kdev-control/runs/session-environment-reload/task-01/t01-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass"
+  }
+]
+```
