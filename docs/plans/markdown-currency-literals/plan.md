@@ -1002,3 +1002,37 @@ captures inspected. No acceptance criterion is replaced. Review approval for
 identity
 `70fdb2c163bc1d082b632d325bb2d3e5acef9a0eee6ae17ce7102547554da911` is stale;
 the corrected candidate requires renewed approval.
+
+## Twenty-fifth PR delivery review correction
+
+The independent review of PR #6010 head
+`aba0236ef2c2bfcda258a23153fc286f570e3305` found that the report path rule
+checked filename spelling only on the opposite endpoint, turning TeX commands
+and Greek products (`\alpha,ab/2]`, `ab/2,\alpha]`, `αβ,ab/2]`, `ab/2,αβ]`,
+`abcde,ab/2]`, `ab/2,abcde]`) into false links, while its five-letter
+filename threshold missed four-letter report names (`qa1/12,plan]`,
+`qa/12,spec]`).
+
+Report path classification now rejects TeX control sequences and Greek letters
+in either endpoint and checks filename shape on the opposite endpoint with
+optional `-`, `_`, or `.` separators, excluding single-letter variables and
+numerals. Report structure requires an alphanumeric directory segment starting
+with a letter and containing at least two letters plus a numeric ID segment, and
+is confirmed by a versioned directory digit, multi-digit ID, filename
+punctuation, or localized filename letters. One-digit report IDs and short
+filenames stay anchors while alphabet products, Greek variables, TeX commands,
+numerals, and coefficient-bearing quotients remain math. Endpoint symbol count
+no longer decides; the incremental prose-depth cache and zero-round linear
+TeX-group scan are unchanged.
+
+Parser and ReactMarkdown regressions cover TeX commands and Greek pairs in both
+endpoint positions, five-letter products in both positions, `\pi`, single `α`,
+and `abcd` controls, plan/spec/plans/versioned plan links, closed and titled
+controls, and the localized `資料` control. Attempt 46 passes 434 focused tests
+across 7 test files; all 303 historical reviewer probe inputs and 15 latest
+independent probes pass locally; typecheck, full/targeted lint, Prettier,
+specification and public-document checks, desktop Chromium (3), and Pixel 5
+browser emulation (2) pass with fresh captures inspected. No acceptance
+criterion is replaced. Review approval for identity
+`955538f14a1327d14b4a47dda4adf721f60c00e06a2ebd9e6ded9ee089cf6e18` is stale;
+the corrected candidate requires renewed approval.

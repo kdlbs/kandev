@@ -359,16 +359,36 @@ function findIntervalSeparator(body: string): number {
   return -1;
 }
 
+function hasGreekLetter(value: string): boolean {
+  return /[\u0370-\u03ff\u1f00-\u1fff]/u.test(value);
+}
+
+function hasReportFilenameShape(endpoint: string): boolean {
+  const other = stripTeXGroups(endpoint.trim());
+  if (!/\p{L}/u.test(other) || /^\p{L}$/u.test(other)) return false;
+  return /^\p{L}[\p{L}\p{N}]*(?:[-_.][\p{L}\p{N}]+)*$/u.test(other);
+}
+
 function hasReportPathSegment(slashEndpoint: string, otherEndpoint: string): boolean {
-  if (hasTeXCommand(slashEndpoint)) return false;
+  if (
+    hasTeXCommand(slashEndpoint) ||
+    hasTeXCommand(otherEndpoint) ||
+    hasGreekLetter(slashEndpoint) ||
+    hasGreekLetter(otherEndpoint)
+  ) {
+    return false;
+  }
   const segments = stripTeXGroups(slashEndpoint).split("/");
-  const hasDirectory = segments.some((segment) =>
-    /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment),
-  );
-  const hasNumericId = segments.some((segment) => /^\d+$/u.test(segment));
-  if (!hasDirectory || !hasNumericId) return false;
+  const directory = segments.find((segment) => /^(?=.*\p{L}{2})\p{L}[\p{L}\p{N}]*$/u.test(segment));
+  const numericId = segments.find((segment) => /^\d+$/u.test(segment));
+  if (!directory || !numericId || !hasReportFilenameShape(otherEndpoint)) return false;
   const other = stripTeXGroups(otherEndpoint.trim());
-  return /[A-Za-z]{5,}/u.test(other) || (other.match(/[^\x00-\x7f]/gu)?.length ?? 0) >= 2;
+  return (
+    /\d/u.test(directory) ||
+    numericId.length >= 2 ||
+    /[-_]/u.test(other) ||
+    /[^\x00-\x7f]/u.test(other)
+  );
 }
 
 function hasClearPathShape(left: string, right: string): boolean {

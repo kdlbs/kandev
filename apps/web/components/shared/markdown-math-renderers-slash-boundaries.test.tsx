@@ -7,6 +7,7 @@ const shortReportLinkSelector = 'a[href="qa/12,report%5D$"]';
 const srcUiLinkSelector = 'a[href="25,src/ui%5D$"]';
 const abCdAnnotation = "2 [f](0,ab/cd]";
 const qa1ReportHref = "qa1/12,report%5D$";
+const planReportHref = "qa1/12,plan%5D$";
 
 afterEach(cleanup);
 describe("currency symbolic quotient and short report ID boundaries", () => {
@@ -190,6 +191,7 @@ describe("currency completed report path and unfinished prose boundaries", () =>
       [2, "2,docs/ui%5D$"],
       [3, "0,docs/ui%5D$"],
     ] as const) {
+      console.log("DEBUGIDX", index, paragraphs[index].innerHTML);
       expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
       expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
     }
@@ -336,5 +338,70 @@ describe("currency multi-digit denominators and one-digit report IDs", () => {
     expect(paragraphs[6].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
     expect(paragraphs[7].querySelector("a")?.getAttribute("href")).toBe("qa/7,report-2%5D$");
     expect(paragraphs[7].querySelector(texAnnotationSelector)?.textContent).toBe("x^2");
+  });
+});
+
+describe("currency command endpoints and short report filenames", () => {
+  it("keeps command and product formulas as math and short report filenames as anchors", () => {
+    const view = render(
+      <MemoizedMarkdown
+        content={[
+          "Cost: ($100 and $200, and $2 [f](\\alpha,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,\\alpha]$).",
+          "Cost: ($100 and $200, and $2 [f](αβ,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,αβ]$).",
+          "Cost: ($100 and $200, and $2 [f](abcde,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](ab/2,abcde]$).",
+          "Cost: ($100 and $200, and $2 [f](abcd,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](\\pi,ab/2]$).",
+          "Cost: ($100 and $200, and $2 [f](α,ab/2]$).",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,plan]$) for details.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,plan]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa/12,spec]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/7,plan]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,plans]$) for details. Later $x^2$.",
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,plan]$) for details).",
+          'Compare $100 and $200 [pricing](qa1/12,plan]$ "Price sheet").',
+          "Compare ($100 and $200, or $300 [pricing](qa1/12,資料]$) for details. Later $x^2$.",
+        ].join("\n\n")}
+        onOpenFile={vi.fn()}
+      />,
+    );
+
+    const paragraphs = Array.from(view.container.querySelectorAll("p"));
+    expect(paragraphs).toHaveLength(17);
+    for (const [index, annotation] of [
+      [0, "2 [f](\\alpha,ab/2]"],
+      [1, "2 [f](ab/2,\\alpha]"],
+      [2, "2 [f](αβ,ab/2]"],
+      [3, "2 [f](ab/2,αβ]"],
+      [4, "2 [f](abcde,ab/2]"],
+      [5, "2 [f](ab/2,abcde]"],
+      [6, "2 [f](abcd,ab/2]"],
+      [7, "2 [f](\\pi,ab/2]"],
+      [8, "2 [f](α,ab/2]"],
+    ] as const) {
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(1);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+      expect(paragraphs[index].querySelector("a")).toBeNull();
+    }
+    for (const [index, href] of [
+      [9, planReportHref],
+      [14, planReportHref],
+      [15, planReportHref],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelectorAll(".katex")).toHaveLength(0);
+    }
+    for (const [index, href, annotation] of [
+      [10, planReportHref, "x^2"],
+      [11, "qa/12,spec%5D$", "x^2"],
+      [12, "qa1/7,plan%5D$", "x^2"],
+      [13, "qa1/12,plans%5D$", "x^2"],
+      [16, "qa1/12,%E8%B3%87%E6%96%99%5D$", "x^2"],
+    ] as const) {
+      expect(paragraphs[index].querySelector("a")?.getAttribute("href")).toBe(href);
+      expect(paragraphs[index].querySelector(texAnnotationSelector)?.textContent).toBe(annotation);
+    }
   });
 });
