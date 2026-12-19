@@ -545,4 +545,3 @@ func newWorkflowDynamicProfileResolverAndStore(
 	}
 	return agentruntime.NewProfileExecutionResolver(repo, dynamicruntime.NewEngine(engineOptions...), true), repo
 }
-

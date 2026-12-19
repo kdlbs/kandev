@@ -533,4 +533,3 @@ func TestListRecoveryRouteStatesReturnsActionRequiredAndWaitingRows(t *testing.T
 		t.Fatalf("policy state not round-tripped: %#v", states)
 	}
 }
-
