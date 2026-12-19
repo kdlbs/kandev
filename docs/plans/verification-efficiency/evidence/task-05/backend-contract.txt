@@ -1,0 +1,67 @@
+Task 05 backend-contract evidence (2026-12-19)
+
+Static duplicate removal and ordinary-shard evidence:
+- Removed static_checks "Run catalog and SQLite conformance gates" duplicate;
+  SQL guard `go run ./cmd/sqlguard ./internal` retained.
+- Run tests step requires exactly one Storeconformance owner shard, checks the
+  complete original test-results-<shard>.json JSONL for the owning package,
+  four required top-level tests, 45 required SQLite store children, harness
+  SQLite child, and manifest-tag SQLite upgrade child; pgx skips without DSN
+  remain allowed. Missing/skipped/failed/duplicate/malformed evidence fails closed;
+  pipeline statuses are preserved before validation.
+- Real captured evidence:
+  static.jsonl (previous static selection) and shard.jsonl (full storeconformance
+  with -race -covermode=atomic -coverprofile): both 4 required tests pass once,
+  307 SQLite child pass events, 0 missing/skipped SQLite children, 0 changed outcomes,
+  Postgres pgx children skipped intentionally without DSN. Validator exits 0 on both.
+- Contract tests: 29 tests passed, including synthetic valid fixture, missing child,
+  skipped child, duplicate owner/package, duplicate child, fail event, malformed
+  JSON, duplicate shard owner, pipeline exit 7 propagation, exact poisoned -skip,
+  and unrelated new process case running under poisoned GITLAB_HOST/TOKEN.
+- Normal retention stress run (race, 82.15s): TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit passed.
+- Poisoned job excludes only exact ^TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit$
+  via -skip; no positive-list narrowing; normal shard retains package unskipped
+  and final gate requires test_shards and test_ambient_env.
+- Go cache identity/lint cache policy files unchanged: go-cache-identity.test.mjs 9 passed;
+  no cache-policy change/no timing claim.
+
+Post-push CI workflow correction (2026-12-19):
+- Backend Tests run 50512649001 for pushed commit 88801314a0 exposed that GitHub
+  could not parse .github/workflows/backend-tests.yml: the inline
+  PY_STORECONFORMANCE Python body was not indented as a YAML block-scalar line.
+- Indented that embedded body by ten spaces inside the Run tests step; after YAML
+  scalar stripping the shell and Python text is unchanged (`git diff -w` empty).
+- YAML parse and `bash -n` of the parsed Run tests script passed. The contract test
+  now extracts the Run tests `run: |` body with the same ten-space scalar
+  indentation and checks the heredoc closing delimiter.
+- Re-ran .github/scripts/backend-tests-workflow-contract_test.py: 29/29 passed
+  (5.562s). Re-validated both existing native JSONL proofs (shard.jsonl and
+  static.jsonl) against the workflow validator: exit 0 for both.
+- Re-ran node --test .github/scripts/go-cache-identity.test.mjs: 9/9 passed.
+
+Review correction (2026-12-19):
+- Complete inventory: Run tests now requires
+  github.com/kandev/kandev/internal/persistence/storeconformance exactly once in
+  `go list ./...`, computes its deterministic shard from the same allocation
+  logic, and requires owner count 1 on that shard and 0 on the other three; all
+  shards fail if the package is absent or duplicated in inventory.
+- Validator now requires every required SQLite store root plus its fresh,
+  replay, crud and catalog capability descendants (45 stores, 307 real child
+  events), harness sqlite3 engine-behavior, and the previous stable SQLite tag;
+  omitted or skipped descendants fail. Present failures, skips, duplicates,
+  malformed lines and missing owning-package pass still fail.
+- Real static.jsonl and full-shard shard.jsonl both validate exit 0 under the
+  stricter validator. Synthetic omission of TestStoreConformance/sqlite3/task/crud
+  returns exit 1 with "must pass exactly once, found 0".
+- Contract suite now has 30 tests including: absent package rejected on all four
+  shards, missing/skipped task root, missing/skipped task/crud, task/boolean and
+  harness/engine-behavior descendants, absent owning-package events, duplicate
+  inventory, duplicate child, malformed/failing evidence, pipeline exit
+  propagation. Full run after warming temp-module builds and running one suite:
+  30 passed in 35.459s; no timeout values increased.
+- Retention coverage: contract fixture runs the normal command without -skip and
+  observes both retention and unrelated cases; the poisoned command with exact
+  -skip observes only the unrelated case with poisoned GITLAB_HOST/TOKEN.
+  Normal Run tests has no -skip/-run and executes "${shard_packages[@]}". The
+  actual normal retention stress run remains passed in 82.15s.
+- Go cache identity test rerun: 9/9 passed; cache policy unchanged.

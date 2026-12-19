@@ -1,0 +1,15 @@
+Task 03 clarification-response evidence (2026-12-19)
+
+Combined desktop Chromium case `select option (happy path)`:
+- Runs one real task/session seed (single-question clarification) instead of two.
+- Preserves option label/description geometry and empty context assertions.
+- Asserts no initial status, then after submit one visible translated status
+  (aria-label "Submitting…"), count 1, disabled Skip, status preceding Skip.
+- Arms route hold before submit; first POST /clarification/*/respond waits on
+  release promise then route.continue() to the real backend exactly once.
+- Finally always resolves the hold and unroutes even on failed assertions.
+- Full Chromium verification command passed 44/44 (clarification 29 + queue 15)
+  in 6.6m with 0 skips/retries; component suite + mock-turn-gate: 29 tests passed.
+- Deliberately failed intermediate probe (`statusPrecedesSkip` inverted):
+  test failed with assertion error and exited cleanly (no hang/route leak);
+  file restored byte-for-byte (sha256 verified).

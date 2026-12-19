@@ -4,7 +4,9 @@
 BINARY_NAME := kandev
 BUILD_DIR := bin
 GO := go
-GOFLAGS := -v
+# Default verbosity only; caller command-line or environment GOFLAGS wins so
+# Go environment configuration is not replaced by the Makefile value.
+GOFLAGS ?= -v
 LDFLAGS := -s -w
 
 # Debug launches get a distinct browser identity by default. An explicit
