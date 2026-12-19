@@ -133,6 +133,7 @@ function makeUnloadedSettings(): UserSettingsState {
     hiddenWorkflowStepIds: {},
     workflowIdsWithAutoHideEmptySteps: [],
     kanbanSort: "created_desc",
+    repositoryPickerSort: "recent",
     kanbanPriorityFilterTokens: [],
     loaded: false,
   };

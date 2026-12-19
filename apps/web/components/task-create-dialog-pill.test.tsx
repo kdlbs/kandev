@@ -548,3 +548,37 @@ describe("Pill mobile picker", () => {
     expect(onSelect).toHaveBeenCalledWith("develop");
   });
 });
+
+// @covers AC-TASKS-REPO-ORDER-002.4
+it("keeps repository rank while searching and restores the current option on clear", async () => {
+  touchDrawer.enabled = true;
+  const picker = (names: string[]) => (
+    <Pill
+      icon={<span />}
+      value="api"
+      placeholder="Repository"
+      options={names.map((value) => ({ value, label: value, keywords: ["/src/api/" + value] }))}
+      filter="preserve-order"
+      onSelect={vi.fn()}
+      searchPlaceholder="Search repositories"
+      emptyMessage="No repositories"
+    />
+  );
+  const { rerender } = render(picker(["aaa", "team-api", "api", "api-tools", "api-docs"]));
+  fireEvent.click(screen.getByText("api"));
+  const input = await screen.findByPlaceholderText("Search repositories");
+  const labels = () => screen.getAllByRole("option").map((item) => item.textContent);
+  expect(labels()).toEqual(["api", "aaa", "team-api", "api-tools", "api-docs"]);
+  fireEvent.change(input, { target: { value: "api" } });
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-tools", "api-docs", "team-api", "aaa"]),
+  );
+  rerender(picker(["api", "aaa", "team-api", "api-docs", "api-tools"]));
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-docs", "api-tools", "team-api", "aaa"]),
+  );
+  fireEvent.change(input, { target: { value: "" } });
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "aaa", "team-api", "api-docs", "api-tools"]),
+  );
+});

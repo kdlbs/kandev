@@ -934,6 +934,7 @@ type RepositoryCheckoutIntent = models.RepositoryCheckoutIntent
 // Named RepositoryEntityRepository to avoid conflation with the Repository interface itself;
 // mirrors the sqlite/repository_entity.go implementation file.
 type RepositoryEntityRepository interface {
+	ListRepositoryUsage(ctx context.Context, workspaceID, actorID string) ([]models.RepositoryUsage, error)
 	CreateRepository(ctx context.Context, repository *models.Repository) error
 	GetRepository(ctx context.Context, id string) (*models.Repository, error)
 	UpdateRepository(ctx context.Context, repository *models.Repository) error

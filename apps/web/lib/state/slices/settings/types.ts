@@ -430,6 +430,8 @@ export type SleepInhibitionStoreState = {
   error: boolean;
 };
 
+export type RepositoryPickerSort = "recent" | "frequent" | "alphabetical";
+
 export type UserSettingsState = {
   revision: number | null;
   workspaceId: string | null;
@@ -513,6 +515,7 @@ export type UserSettingsState = {
   hiddenWorkflowStepIds: Record<string, string[]>;
   workflowIdsWithAutoHideEmptySteps: string[];
   kanbanSort: KanbanSort;
+  repositoryPickerSort: RepositoryPickerSort;
   kanbanPriorityFilterTokens: TaskPriority[];
   loaded: boolean;
 };

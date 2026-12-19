@@ -617,7 +617,7 @@ func TestConcurrentKanbanSortAndPriorityFilterTokensPatchMerge(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if _, err := svc.UpdateUserSettings(ctx, &UpdateUserSettingsRequest{KanbanSort: ptr(models.KanbanSortPriorityDesc)}); err != nil {
+		if _, err := svc.UpdateUserSettings(ctx, &UpdateUserSettingsRequest{KanbanSort: ptr(models.KanbanSortPriorityDesc), RepositoryPickerSort: ptr("alphabetical")}); err != nil {
 			t.Errorf("kanban_sort patch: %v", err)
 		}
 	}()
@@ -636,6 +636,9 @@ func TestConcurrentKanbanSortAndPriorityFilterTokensPatchMerge(t *testing.T) {
 	wg.Wait()
 
 	row := repo.snapshot()
+	if row.RepositoryPickerSort != "alphabetical" {
+		t.Errorf("concurrent update lost repository order: %q", row.RepositoryPickerSort)
+	}
 	if row.KanbanSort != models.KanbanSortPriorityDesc {
 		t.Fatalf("final KanbanSort = %q, want %q", row.KanbanSort, models.KanbanSortPriorityDesc)
 	}

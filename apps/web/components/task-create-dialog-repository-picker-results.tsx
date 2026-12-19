@@ -1,3 +1,4 @@
+import { remoteRepositorySelectionIdentity } from "./task-create-dialog-remote-repo-identity";
 import { AlreadyAddedMarker } from "@/components/picker-controls";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
@@ -160,7 +161,7 @@ export function RemoteChoiceList({
     <div>
       {repositories.map((repository) => (
         <RemoteChoiceButton
-          key={`${repository.provider}:${repository.id}`}
+          key={remoteRepositorySelectionIdentity(repository)}
           repository={repository}
           onPick={onPick}
         />
@@ -216,7 +217,7 @@ export function UnifiedChoiceList({
           />
         ) : (
           <RemoteChoiceButton
-            key={choice.key}
+            key={remoteRepositorySelectionIdentity(choice.repository)}
             repository={choice.repository}
             onPick={onSelectRemote}
           />
@@ -302,7 +303,7 @@ function SourceError({ error, onRetry }: { error: Error; onRetry: () => void }) 
         type="button"
         variant="outline"
         onClick={onRetry}
-        className="min-h-11 shrink-0 cursor-pointer sm:min-h-8"
+        className="min-h-11 shrink-0 cursor-pointer sm:min-h-8 [@media(pointer:coarse)]:!min-h-11"
       >
         {t("task:retry")}
       </Button>
