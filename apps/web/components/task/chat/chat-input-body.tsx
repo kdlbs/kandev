@@ -37,6 +37,7 @@ import { interruptComposerTurn } from "@/lib/plugins/composer-interrupt";
 
 export type ChatInputEditorAreaProps = {
   inputRef: React.RefObject<import("./tiptap-input").TipTapInputHandle | null>;
+  onComposerMounted?: () => void;
   promptSuggestion?: string | null;
   onPromptSuggestionDismiss?: () => void;
   value: string;
@@ -253,6 +254,7 @@ function ChatInputEditorField({
     >
       <TipTapInput
         ref={inputRef}
+        onComposerMounted={p.onComposerMounted}
         value={value}
         onChange={p.handleChange}
         onSubmit={onSubmit}

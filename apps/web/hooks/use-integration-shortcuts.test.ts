@@ -64,6 +64,20 @@ describe("integration shortcut dispatch", () => {
     expect(mocks.push).toHaveBeenLastCalledWith("/gitlab");
   });
 
+  // @covers AC-TASKS-PALETTE-ACTIONS-002.3
+  it("allows the same integration chord outside task actions", () => {
+    mocks.overrides.PALETTE_TASK_ACTIONS = mocks.overrides["integration:github"];
+    renderHook(() => useIntegrationShortcuts());
+    const button = document.createElement("button");
+    button.dataset.paletteActionsScope = "";
+    document.body.append(button);
+    expect(press({}, button).defaultPrevented).toBe(false);
+    expect(mocks.push).not.toHaveBeenCalled();
+    delete button.dataset.paletteActionsScope;
+    expect(press({}, button).defaultPrevented).toBe(true);
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/github");
+  });
+
   it("accepts the Cmd path and navigates only once for duplicate integration chords", () => {
     mocks.overrides["integration:jira"] = mocks.overrides["integration:github"];
     renderHook(() => useIntegrationShortcuts());

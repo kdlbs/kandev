@@ -284,32 +284,30 @@ export function PillDrawer({
   mobileTitle,
 }: PillSurfaceProps & { mobileTitle: string }) {
   return (
-    <>
-      {triggerButton}
-      <MobilePickerSheet
-        open={open}
-        onOpenChange={setOpen}
-        title={mobileTitle}
-        contentTestId={dropdownTestId}
-      >
-        <PillPickerContent
-          filter={filter}
-          searchPlaceholder={searchPlaceholder}
-          onRefresh={onRefresh}
-          refreshing={refreshing}
-          refreshLabel={refreshLabel}
-          options={options}
-          value={value}
-          onSelect={onSelect}
-          onPointerSelect={onPointerSelect}
-          setOpen={setOpen}
-          emptyMessage={emptyMessage}
-          action={action}
-          actions={actions}
-          popoverHeader={popoverHeader}
-          touchTarget
-        />
-      </MobilePickerSheet>
-    </>
+    <MobilePickerSheet
+      open={open}
+      onOpenChange={setOpen}
+      title={mobileTitle}
+      contentTestId={dropdownTestId}
+      trigger={triggerButton}
+    >
+      <PillPickerContent
+        filter={filter}
+        searchPlaceholder={searchPlaceholder}
+        onRefresh={onRefresh}
+        refreshing={refreshing}
+        refreshLabel={refreshLabel}
+        options={options}
+        value={value}
+        onSelect={onSelect}
+        onPointerSelect={onPointerSelect}
+        setOpen={setOpen}
+        emptyMessage={emptyMessage}
+        action={action}
+        actions={actions}
+        popoverHeader={popoverHeader}
+        touchTarget
+      />
+    </MobilePickerSheet>
   );
 }

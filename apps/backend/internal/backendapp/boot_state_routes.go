@@ -733,6 +733,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"sidebarTaskColorAutomation":        settings.SidebarTaskColorAutomation,
 		"sidebarTaskColors":                 settings.SidebarTaskColors,
 		"taskCreateLastUsed":                mapTaskCreateLastUsed(settings.TaskCreateLastUsed),
+		"quickChatLastUsedByWorkspace":      mapQuickChatLastUsedByWorkspace(settings.QuickChatLastUsedByWorkspace),
 		"defaultUtilityAgentId":             nullString(settings.DefaultUtilityAgentID),
 		"defaultUtilityAgentProfileId":      nullString(settings.DefaultUtilityAgentProfileID),
 		"keyboardShortcuts":                 mapStringAny(settings.KeyboardShortcuts),
@@ -1022,6 +1023,23 @@ func mapTaskCreateLastUsed(value usermodels.TaskCreateLastUsed) map[string]any {
 		"synced": value.RepositoryID != "" || value.Branch != "" || value.AgentProfileID != "" ||
 			value.ExecutorProfileID != "" || len(workflowIDsByWorkspace) > 0 || len(workspaceSourcesByWorkspace) > 0,
 	}
+}
+
+func mapQuickChatLastUsedByWorkspace(values map[string]usermodels.QuickChatLastUsed) map[string]any {
+	mapped := make(map[string]any, len(values))
+	for workspaceID, value := range values {
+		sources := value.WorkspaceSources
+		if sources == nil {
+			sources = []usermodels.TaskCreateLastUsedSource{}
+		}
+		mapped[workspaceID] = map[string]any{
+			"agentProfileId":    nullString(value.AgentProfileID),
+			"executorId":        nullString(value.ExecutorID),
+			"executorProfileId": nullString(value.ExecutorProfileID),
+			"workspaceSources":  sources,
+		}
+	}
+	return mapped
 }
 
 // resolveActiveOfficeWorkspaceID returns the first candidate — general cookie,

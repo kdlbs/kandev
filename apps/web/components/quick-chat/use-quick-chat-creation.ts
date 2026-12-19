@@ -10,20 +10,14 @@ import {
   type QuickChatCreationStatusResponse,
   type QuickChatRepositoryInput,
 } from "@/lib/api/domains/workspace-api";
-import {
-  getChatDraftAttachments,
-  getChatDraftText,
-  setChatDraftAttachments,
-  setChatDraftText,
-} from "@/lib/local-storage";
 import type { QuickChatOpeningPayload } from "@/lib/state/slices/ui/types";
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { isQuickChatStartupPending } from "./quick-chat-startup-state";
 import { toQuickChatDraftAttachments } from "@/lib/state/slices/ui/quick-chat-opening-draft";
+import { createOpeningMessageHandoff, writeOpeningMessageHandoff } from "./opening-message-handoff";
 import {
   isCreationStatusResponse,
   pendingCreationPayload,
-  QUICK_CHAT_RUNTIME_ID,
   type PendingQuickChatCreation,
   type QuickChatDestination,
 } from "./quick-chat-creation";
@@ -50,6 +44,7 @@ export type QuickChatCreationActions = {
     payload: QuickChatOpeningPayload,
     capturedDraft: {
       destination?: QuickChatDestination;
+      workspaceSources?: import("@/lib/types/http-workspace-sources").WorkspaceSourceRequest[];
       message: string;
       attachments: FileAttachment[];
     },
@@ -291,10 +286,14 @@ function handOffAcceptedQuickChat(
   const isPassthrough = args.agentProfiles.find(
     (profile) => profile.id === profileId,
   )?.cli_passthrough;
-  if (pending.runtimeId === QUICK_CHAT_RUNTIME_ID && !pending.messageAttempted && !isPassthrough) {
-    args.setQuickChatInitialPrompt(accepted.session_id!, pendingCreationPayload(pending));
-  } else if (!isPassthrough) {
-    restoreAcceptedDraft(accepted.session_id!, pending);
+  if (!isPassthrough) {
+    persistAcceptedOpeningHandoff(
+      args.userId,
+      args.workspaceId,
+      accepted.session_id!,
+      pendingCreationPayload(pending),
+      pending.messageAttempted,
+    );
   }
   args.openQuickChat(accepted.session_id!, args.workspaceId, profileId, "chat", accepted.task_id);
   args.setupDraft.clearCapturedDraft(
@@ -304,10 +303,17 @@ function handOffAcceptedQuickChat(
   args.setupDraft.clearPendingCreation(pending.creationId);
 }
 
-function restoreAcceptedDraft(sessionId: string, pending: PendingQuickChatCreation) {
-  if (getChatDraftText(sessionId) || getChatDraftAttachments(sessionId).length > 0) return;
-  setChatDraftText(sessionId, pending.message);
-  setChatDraftAttachments(sessionId, toQuickChatDraftAttachments(pending.attachments));
+function persistAcceptedOpeningHandoff(
+  userId: string,
+  workspaceId: string,
+  sessionId: string,
+  payload: QuickChatOpeningPayload,
+  attempted: boolean,
+) {
+  writeOpeningMessageHandoff(
+    { userId, workspaceId, sessionId },
+    createOpeningMessageHandoff(payload, attempted),
+  );
 }
 
 function useRemovePendingCreation({ setupDraft, quickChat }: QuickChatCreationArgs) {
@@ -372,6 +378,7 @@ function useQuickChatCreationSubmission(
         pending.creationId,
         {
           destination: pending.destination,
+          workspaceSources: pending.workspaceSources,
           onFailure: (error) => {
             definiteFailure = handleFailure(pending, error);
           },
@@ -404,6 +411,7 @@ function useQuickChatCreationSubmission(
         agentId,
         repositories,
         capturedDraft.destination,
+        capturedDraft.workspaceSources,
       );
       if (!pending) return false;
       return submit(pending, payload, capturedDraft.attachments);

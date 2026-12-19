@@ -444,6 +444,24 @@ func (s *Service) RecordTaskCreateLastUsed(ctx context.Context, patch models.Tas
 	return nil
 }
 
+// RecordQuickChatLastUsed persists the successful setup for one workspace.
+func (s *Service) RecordQuickChatLastUsed(ctx context.Context, workspaceID string, value models.QuickChatLastUsed) error {
+	if workspaceID == "" {
+		return fmt.Errorf("workspace id is required for Quick Chat last-used settings")
+	}
+	if value.WorkspaceSources == nil {
+		value.WorkspaceSources = []models.TaskCreateLastUsedSource{}
+	}
+	settings, changed, err := s.repo.UpdateQuickChatLastUsedByWorkspace(ctx, s.settingsUserID(ctx), workspaceID, value)
+	if err != nil {
+		return err
+	}
+	if changed {
+		s.publishUserSettingsEvent(ctx, settings)
+	}
+	return nil
+}
+
 // taskCreateLastUsedPatchEmpty reports whether every field of the patch is
 // unset, i.e. nothing to record.
 func taskCreateLastUsedPatchEmpty(patch models.TaskCreateLastUsed) bool {
@@ -1309,6 +1327,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"sidebar_task_color_automation":            settings.SidebarTaskColorAutomation,
 		"sidebar_task_colors":                      models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		"task_create_last_used":                    settings.TaskCreateLastUsed,
+		"quick_chat_last_used_by_workspace":        settings.QuickChatLastUsedByWorkspace,
 		"jira_saved_views":                         settings.JiraSavedViews,
 		"jira_default_view_id":                     settings.JiraDefaultViewID,
 		"jira_task_presets":                        settings.JiraTaskPresets,

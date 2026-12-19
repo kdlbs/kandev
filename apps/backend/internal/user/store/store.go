@@ -25,6 +25,7 @@ type Repository interface {
 	GetUserSettings(ctx context.Context, userID string) (*models.UserSettings, error)
 	UpsertUserSettingsPreservingTaskCreateLastUsed(ctx context.Context, settings *models.UserSettings, patch *models.TaskCreateLastUsed, expectedRevision int64) (*models.UserSettings, error)
 	UpdateTaskCreateLastUsed(ctx context.Context, userID string, patch models.TaskCreateLastUsed) (*models.UserSettings, bool, error)
+	UpdateQuickChatLastUsedByWorkspace(ctx context.Context, userID, workspaceID string, value models.QuickChatLastUsed) (*models.UserSettings, bool, error)
 	Close() error
 }
 

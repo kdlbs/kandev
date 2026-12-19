@@ -135,7 +135,7 @@ func taskSessionSummarySelectCols(driver string) string {
 		"COALESCE(NULLIF(te.workspace_path, ''), ts.workspace_path)",
 		taskSessionAgentWorkspaceSelect,
 		agentProfileName, agentProfileAgentID,
-		"e.type AS executor_type", "e.name AS executor_name",
+		"e.type AS executor_type", "e.name AS executor_name", "ep.name AS executor_profile_name",
 		repositoryPath,
 		"ts.state", "ts.error_message", lastAgentErrorJSON, workflowReplacement, modelID, modelName,
 		selectionHealthColumns(parkingColumn), "ts.started_at", "ts.completed_at", "ts.updated_at", "ts.is_primary", "ts.review_status",
@@ -173,6 +173,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 		agentProfileAgentID sql.NullString
 		executorType        sql.NullString
 		executorName        sql.NullString
+		executorProfileName sql.NullString
 		repositoryPath      sql.NullString
 		state               sql.NullString
 		errorMessage        sql.NullString
@@ -194,7 +195,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 		&agentProfileID, &executionProfileID, &observation.RouteGeneration,
 		&routeState, &routeReason, &executorID, &executorProfileID,
 		&environmentID, &repositoryID, &baseBranch, &baseCommitSHA, &workspacePath, &agentWorkspacePath,
-		&agentProfileName, &agentProfileAgentID, &executorType, &executorName, &repositoryPath,
+		&agentProfileName, &agentProfileAgentID, &executorType, &executorName, &executorProfileName, &repositoryPath,
 		&state, &errorMessage, &lastAgentErrorJSON, &workflowReplacement, &modelID, &modelName,
 		&observation.NeedsRecovery, &parking, &observation.StartedAt, &completedAt, &observation.UpdatedAt, &isPrimary,
 		&reviewStatus, &isPassthrough, &taskEnvironmentID, &name, &lastReadMessageID,
@@ -220,6 +221,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	observation.AgentProfileAgentID = sessionSummaryNullableString(agentProfileAgentID)
 	observation.ExecutorType = sessionSummaryNullableString(executorType)
 	observation.ExecutorName = sessionSummaryNullableString(executorName)
+	observation.ExecutorProfileName = sessionSummaryNullableString(executorProfileName)
 	observation.RepositoryPath = sessionSummaryNullableString(repositoryPath)
 	observation.State = models.TaskSessionState(sessionSummaryNullableString(state))
 	observation.ErrorMessage = sessionSummaryNullableString(errorMessage)

@@ -609,6 +609,10 @@ test.describe("Mobile sidebar task actions", () => {
     await expect(header).toBeVisible();
     await expect(panel.getByText(taskTitle, { exact: true })).toBeVisible();
     await waitForFiniteAnimations(testPage.getByTestId("sidebar-task-action-sheet"));
+    await testPage.screenshot({
+      path: test.info().outputPath("phone-actions.png"),
+      animations: "disabled",
+    });
     await prCapture.screenshot("mobile-task-row-menu-grouping", {
       caption: "Phone task-row actions grouped inside the scrolling menu",
     });

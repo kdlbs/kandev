@@ -798,6 +798,67 @@ describe("user settings websocket task-create last-used", () => {
   });
 });
 
+const REMEMBERED_EXECUTOR_ID = "executor-1";
+
+describe("user settings websocket Quick Chat remembered setup", () => {
+  it("maps the full workspace-scoped setup and preserves empty source snapshots", () => {
+    const store = makeStore();
+
+    registerUsersHandlers(store)["user.settings.updated"]?.(
+      userSettingsMessage({
+        quick_chat_last_used_by_workspace: {
+          "workspace-1": {
+            agent_profile_id: "agent-1",
+            executor_id: REMEMBERED_EXECUTOR_ID,
+            executor_profile_id: "profile-1",
+            workspace_sources: [],
+          },
+        },
+      }),
+    );
+
+    expect(store.getState().userSettings.quickChatLastUsedByWorkspace).toEqual({
+      "workspace-1": {
+        agentProfileId: "agent-1",
+        executorId: REMEMBERED_EXECUTOR_ID,
+        executorProfileId: "profile-1",
+        workspaceSources: [],
+      },
+    });
+  });
+
+  it("preserves remembered setup when a partial update omits it", () => {
+    const store = makeStore();
+    store.setState((state) => ({
+      ...state,
+      userSettings: {
+        ...state.userSettings,
+        quickChatLastUsedByWorkspace: {
+          "workspace-1": {
+            agentProfileId: "agent-1",
+            executorId: REMEMBERED_EXECUTOR_ID,
+            executorProfileId: "profile-1",
+            workspaceSources: [],
+          },
+        },
+      },
+    }));
+
+    registerUsersHandlers(store)["user.settings.updated"]?.(
+      userSettingsMessage({ keyboard_shortcuts: {} }),
+    );
+
+    expect(store.getState().userSettings.quickChatLastUsedByWorkspace).toEqual({
+      "workspace-1": {
+        agentProfileId: "agent-1",
+        executorId: REMEMBERED_EXECUTOR_ID,
+        executorProfileId: "profile-1",
+        workspaceSources: [],
+      },
+    });
+  });
+});
+
 describe("user settings websocket sidebar draft migration", () => {
   it("preserves an archived clause in a live draft", () => {
     const store = makeStore();
