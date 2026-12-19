@@ -1571,6 +1571,7 @@ export class ApiClient {
   }
 
   async saveUserSettings(settings: {
+    repository_picker_sort?: "recent" | "frequent" | "alphabetical";
     escape_cancels_agent?: boolean;
     enable_preview_on_click?: boolean;
     confirm_task_archive?: boolean;

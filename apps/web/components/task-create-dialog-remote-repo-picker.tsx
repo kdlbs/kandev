@@ -1,5 +1,6 @@
 "use client";
 
+import { useTaskRepositoryOrder } from "./task-repository-order-context";
 import { useMemo, useState } from "react";
 import { IconLink } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
@@ -176,6 +177,7 @@ export function RemoteRepoPickerContent({
   onPaste: (value: string) => void;
 }) {
   const { t } = useTranslation();
+  const { order, refresh, sortMenu } = useTaskRepositoryOrder();
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
   const isSubmittable = (value: string) => {
     const url = value.trim();
@@ -187,7 +189,19 @@ export function RemoteRepoPickerContent({
   };
   return (
     <RemoteRepositoryPickerPanel
-      accessible={accessible}
+      searchAction={sortMenu}
+      accessible={
+        order
+          ? {
+              ...accessible,
+              repos: order.sort(accessible.repos, (remote) => ({ label: remote.fullName, remote })),
+              refresh: () => {
+                refresh();
+                accessible.refresh?.();
+              },
+            }
+          : accessible
+      }
       onPick={onPick}
       isRepoSelected={(repo) =>
         selectedRepositoryIdentities.some((identity) =>

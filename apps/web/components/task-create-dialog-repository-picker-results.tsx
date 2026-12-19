@@ -1,3 +1,4 @@
+import { remoteRepositorySelectionIdentity } from "./task-create-dialog-remote-repo-identity";
 import { AlreadyAddedMarker } from "@/components/picker-controls";
 import { Button } from "@kandev/ui/button";
 import { Spinner } from "@kandev/ui/spinner";
@@ -84,7 +85,7 @@ function LocalChoiceButton({
       onClick={() => onSelect(selectedChoice)}
       data-testid="task-repository-local-option"
       className={cn(
-        "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8",
+        "flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs sm:min-h-8 [@media(pointer:coarse)]:!min-h-11",
         disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
       )}
     >
@@ -158,7 +159,7 @@ export function RemoteChoiceList({
     <div>
       {repositories.map((repository) => (
         <RemoteChoiceButton
-          key={`${repository.provider}:${repository.id}`}
+          key={remoteRepositorySelectionIdentity(repository)}
           repository={repository}
           onPick={onPick}
         />
@@ -214,7 +215,7 @@ export function UnifiedChoiceList({
           />
         ) : (
           <RemoteChoiceButton
-            key={choice.key}
+            key={remoteRepositorySelectionIdentity(choice.repository)}
             repository={choice.repository}
             onPick={onSelectRemote}
           />
@@ -245,7 +246,7 @@ function RemoteChoiceButton({
       type="button"
       onClick={() => onPick(repository)}
       data-testid="task-repository-remote-option"
-      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8"
+      className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-muted cursor-pointer sm:min-h-8 [@media(pointer:coarse)]:!min-h-11"
     >
       <RemoteRepositoryProviderIcon provider={repository.provider} />
       <RemoteChoiceDetails repository={repository} />
@@ -299,10 +300,30 @@ function SourceError({ error, onRetry }: { error: Error; onRetry: () => void }) 
         type="button"
         variant="outline"
         onClick={onRetry}
-        className="min-h-11 shrink-0 cursor-pointer sm:min-h-8"
+        className="min-h-11 shrink-0 cursor-pointer sm:min-h-8 [@media(pointer:coarse)]:!min-h-11"
       >
         {t("task:retry")}
       </Button>
     </div>
   );
+}
+
+export function resultOptions(container: HTMLElement | null): HTMLElement[] {
+  return Array.from(container?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []);
+}
+
+/** ArrowUp/ArrowDown rove focus between result options; ArrowUp from the first returns to search. */
+export function moveResultFocus(
+  event: React.KeyboardEvent,
+  container: HTMLElement | null,
+  input: HTMLElement | null,
+) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const options = resultOptions(container);
+  const index = options.indexOf(document.activeElement as HTMLElement);
+  if (index < 0) return;
+  event.preventDefault();
+  if (event.key === "ArrowDown") options[Math.min(index + 1, options.length - 1)]?.focus();
+  else if (index === 0) input?.focus();
+  else options[index - 1]?.focus();
 }

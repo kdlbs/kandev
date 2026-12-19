@@ -877,3 +877,14 @@ it("defaults Markdown Preview on and preserves explicit false across partial upd
   expect(disabled.markdownPreviewByDefault).toBe(false);
   expect(mapUserSettingsData({}, disabled).markdownPreviewByDefault).toBe(false);
 });
+
+// @covers AC-TASKS-REPO-ORDER-002.1
+it("defaults repository order to recent and preserves it across sparse updates", () => {
+  const fresh = createDefaultUserSettings();
+  expect(fresh.repositoryPickerSort).toBe("recent");
+  const saved = mapUserSettingsData({ repository_picker_sort: "alphabetical" }, fresh);
+  expect(mapUserSettingsData({}, saved).repositoryPickerSort).toBe("alphabetical");
+  expect(
+    mapUserSettingsData({ repository_picker_sort: "unknown" }, saved).repositoryPickerSort,
+  ).toBe("recent");
+});

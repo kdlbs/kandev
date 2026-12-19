@@ -121,6 +121,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     hiddenWorkflowStepIds: {},
     workflowIdsWithAutoHideEmptySteps: [],
     kanbanSort: DEFAULT_KANBAN_SORT,
+    repositoryPickerSort: "recent",
     kanbanPriorityFilterTokens: [],
     loaded: false,
   };
@@ -432,6 +433,11 @@ export function buildCoreFields(
     workflowIdsWithAutoHideEmptySteps:
       s.workflow_ids_with_auto_hide_empty_steps ?? current.workflowIdsWithAutoHideEmptySteps,
     kanbanSort: mapDefined(s.kanban_sort, current.kanbanSort, parseKanbanSort),
+    repositoryPickerSort: mapDefined(
+      s.repository_picker_sort,
+      current.repositoryPickerSort,
+      (value) => (value === "alphabetical" || value === "frequent" ? value : "recent"),
+    ),
     kanbanPriorityFilterTokens: mapDefined(
       s.kanban_priority_filter_tokens,
       current.kanbanPriorityFilterTokens,

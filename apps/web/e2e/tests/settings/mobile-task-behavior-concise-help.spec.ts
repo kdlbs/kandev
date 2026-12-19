@@ -1,9 +1,15 @@
+import { checkRepositorySetting } from "../../helpers/repository-order";
 import { expect, test } from "../../fixtures/test-base";
 
 for (const width of [390, 767, 768, 900]) {
   test(`touch help preserves the draft and returns focus at ${width}px`, async ({ testPage }) => {
     await testPage.setViewportSize({ width, height: 844 });
     await testPage.goto("/settings/preferences/task-behavior");
+    const order = testPage.locator("#repository-order");
+    await expect(order).toBeVisible();
+    const orderBox = (await order.boundingBox())!;
+    expect(orderBox.x + orderBox.width).toBeLessThanOrEqual(width);
+    expect(orderBox.height).toBeGreaterThanOrEqual(44);
     const description = (await testPage.locator("#mcp-task-profile-description").boundingBox())!;
     const choices = testPage.locator('label[for^="mcp-task-profile-"]');
     await expect(choices).toHaveCount(2);
@@ -73,4 +79,10 @@ test("long translated descriptions and help stay inside the phone viewport", asy
   ).toBe(true);
   await testPage.keyboard.press("Escape");
   await expect(titleInfo).toBeFocused();
+});
+
+// @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
+test("repository order in settings", async ({ testPage, apiClient }) => {
+  test.setTimeout(90000);
+  await checkRepositorySetting(testPage, apiClient, true);
 });

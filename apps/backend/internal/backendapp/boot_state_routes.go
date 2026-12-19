@@ -757,6 +757,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"quickChatTabOrderByWorkspace":      settings.QuickChatTabOrderByWorkspace,
 		"hiddenWorkflowStepIds":             stringSliceMap(settings.KanbanHiddenStepIDs),
 		"workflowIdsWithAutoHideEmptySteps": stringSlice(settings.WorkflowIDsWithAutoHideEmptySteps),
+		"repositoryPickerSort":              usermodels.NormalizeRepositoryPickerSort(settings.RepositoryPickerSort),
 		"kanbanSort":                        usermodels.NormalizeKanbanSort(settings.KanbanSort),
 		"kanbanPriorityFilterTokens":        stringSlice(settings.KanbanPriorityFilterTokens),
 		"loaded":                            true,

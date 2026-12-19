@@ -1,3 +1,4 @@
+import { checkRepositoryOrder, choosePickerOrder } from "../../helpers/repository-order";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -154,6 +155,19 @@ test.describe("Create task mixed repository selection", () => {
     await expect(dialog.getByTestId("repo-chip").nth(0)).toContainText("E2E Repo");
     await expect(dialog.getByTestId("remote-repo-chip")).toContainText("mixed-alpha");
     await expect(dialog.getByTestId("repo-chip").nth(1)).toContainText("Mixed Local Target");
+    await testPage.getByTestId("repo-chip-trigger").first().dispatchEvent("click");
+    const option = testPage.getByRole("option").filter({ hasText: "Mixed Local Target" }).first();
+    await expect(option).toBeVisible();
+    await testPage.locator("[cmdk-input]:visible").last().fill("mixed");
+    await choosePickerOrder(testPage, false, "Alphabetical");
+    await expect(option).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(option).toBeHidden();
+    await testPage.getByTestId("remote-repo-chip-trigger").click();
+    await testPage.getByTestId("remote-repo-input").fill("mixed");
+    await choosePickerOrder(testPage, false, "Alphabetical");
+    await expect(testPage.getByTestId("remote-repo-option").first()).toBeVisible();
+    await testPage.keyboard.press("Escape");
     await waitForFiniteAnimations(dialog);
     await prCapture.screenshot("desktop-mixed-repository-task", {
       caption: "A desktop task draft can show local and remote repositories in one ordered list.",
@@ -337,4 +351,31 @@ test.describe("Create task mixed repository selection", () => {
     await expectControlHeight(testPage.getByTestId("folder-picker-path-go"), 28);
     await testPage.keyboard.press("Escape");
   });
+});
+
+// @covers AC-TASKS-REPO-ORDER-001.1, AC-TASKS-REPO-ORDER-001.2, AC-TASKS-REPO-ORDER-002.2, AC-TASKS-REPO-ORDER-002.3
+// @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
+test("orders local and remote task repositories across search, filters and refresh", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(90000);
+  await apiClient.mockGitHubReset();
+  const local = await createLocalTarget(
+    apiClient,
+    backend.tmpDir,
+    seedData.workspaceId,
+    "Core Rank",
+    "core-rank",
+  );
+  await createLocalTarget(
+    apiClient,
+    backend.tmpDir,
+    seedData.workspaceId,
+    "Admin Rank",
+    "admin-rank",
+  );
+  await checkRepositoryOrder(testPage, apiClient, seedData, local.id, false);
 });

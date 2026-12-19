@@ -343,6 +343,7 @@ export type UserSettings = {
   kanban_hidden_step_ids?: Record<string, string[]>;
   workflow_ids_with_auto_hide_empty_steps?: string[];
   kanban_sort?: string;
+  repository_picker_sort?: string;
   kanban_priority_filter_tokens?: string[];
   revision?: number;
   updated_at: string;
@@ -452,6 +453,7 @@ export type UserSettingsUpdatePayload = {
   kanban_hidden_step_ids?: Record<string, string[]>;
   workflow_ids_with_auto_hide_empty_steps?: string[];
   kanban_sort?: string;
+  repository_picker_sort?: string;
   kanban_priority_filter_tokens?: string[];
 };
 

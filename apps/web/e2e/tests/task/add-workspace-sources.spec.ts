@@ -1,3 +1,4 @@
+import { expectAttachmentUsage, choosePickerOrder } from "../../helpers/repository-order";
 import { expect, test } from "../../fixtures/test-base";
 import { expectControlHeight } from "../../helpers/control-sizing";
 import type { Locator, Page } from "@playwright/test";
@@ -148,6 +149,14 @@ test.describe("Attach local workspace sources", () => {
         name: "second-local-repository",
       },
     );
+    await apiClient.saveUserSettings({ repository_picker_sort: "frequent" });
+    for (const title of ["Older task", "Another older task"]) {
+      await apiClient.createTask(seedData.workspaceId, title, {
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [secondLocalRepository.id],
+      });
+    }
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       "Attach mixed local sources",
@@ -242,6 +251,16 @@ test.describe("Attach local workspace sources", () => {
     const repositoryPicker = await openWorkspaceSourceRepositoryPicker(testPage, dialog);
     await expect(repositoryPicker.getByTestId("task-repository-source-filter")).toHaveValue("");
     await expect(repositoryPicker.getByTestId("task-repository-picker-results")).toBeVisible();
+    await expect(testPage.getByTestId("task-repository-local-option").first()).toContainText(
+      "local-repository",
+    );
+    await expect(testPage.getByTestId("task-repository-local-option").first()).toBeInViewport({
+      ratio: 0.95,
+      timeout: 3000,
+    });
+    await choosePickerOrder(testPage, false, "Alphabetical", "Most used");
+    await choosePickerOrder(testPage, false, "Most used", "Most used");
+    await apiClient.saveUserSettings({ repository_picker_sort: "recent" });
     await expect(testPage.getByRole("menuitem")).toHaveCount(0);
     await testPage.keyboard.press("Escape");
     await addWorkspaceSourceLocalRepository(testPage, dialog, "second-local-repository");
@@ -254,6 +273,7 @@ test.describe("Attach local workspace sources", () => {
     await expect(testPage.getByTestId("repo-refresh-button")).toBeVisible();
     await testPage.keyboard.press("Escape");
     await submitWorkspaceSources(testPage, submit);
+    await expectAttachmentUsage(apiClient, seedData.workspaceId, secondLocalRepository.id);
     await expect(dialog).not.toBeVisible();
     const secondRepositoryNode = session.files.locator(
       '[data-testid="file-tree-node"][data-path="second-local-repository-main"]',

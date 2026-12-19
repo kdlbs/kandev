@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { defaultFilter } from "cmdk";
 import { IconCheck } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { prioritizeSelectedOption, selectorOptionClassName } from "@/lib/utils/selector-options";
@@ -19,6 +21,7 @@ import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet"
 import type { PillAction, PillOption, PillProps } from "@/components/task-create-dialog-pill";
 
 function PillCommandList({
+  search,
   options,
   value,
   onSelect,
@@ -27,6 +30,7 @@ function PillCommandList({
   emptyMessage,
   touchTarget,
 }: {
+  search: string;
   options: PillOption[];
   value: string;
   onSelect: (value: string) => void;
@@ -37,6 +41,8 @@ function PillCommandList({
 }) {
   const groups = new Map<string, { label?: string; options: PillOption[] }>();
   for (const option of options) {
+    if (search && !defaultFilter(option.value, search, [option.label, ...(option.keywords ?? [])]))
+      continue;
     const key = option.group ?? "";
     const group = groups.get(key) ?? { label: option.groupLabel, options: [] };
     group.options.push(option);
@@ -57,48 +63,46 @@ function PillCommandList({
       <CommandEmpty>{emptyMessage}</CommandEmpty>
       {orderedGroups.map(([key, group]) => (
         <CommandGroup key={key || "ungrouped"} heading={group.label}>
-          {prioritizeSelectedOption(group.options, value, (option) => option.value).map(
-            (option) => {
-              const selected = option.value === value;
-              const item = (
-                <CommandItem
-                  key={option.renderAccessory ? undefined : option.value}
-                  value={option.value}
-                  keywords={[option.label, ...(option.keywords ?? [])]}
-                  disabled={option.disabled}
-                  onPointerDown={(event) => onPointerSelect(event.pointerType)}
-                  onSelect={() => {
-                    onSelect(option.value);
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    selectorOptionClassName(selected),
-                    touchTarget && "min-h-11",
-                    option.renderAccessory && "pr-14",
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    {option.renderLabel ? option.renderLabel() : option.label}
-                  </div>
-                  <IconCheck
-                    className={cn(
-                      "absolute right-2 h-4 w-4",
-                      selected ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                </CommandItem>
-              );
-              if (!option.renderAccessory) return item;
-              return (
-                <div key={option.value} className="relative">
-                  {item}
-                  <div className="absolute inset-y-0 right-7 z-10 flex items-center">
-                    {option.renderAccessory()}
-                  </div>
+          {(search
+            ? group.options
+            : prioritizeSelectedOption(group.options, value, (option) => option.value)
+          ).map((option) => {
+            const selected = option.value === value;
+            const item = (
+              <CommandItem
+                key={option.renderAccessory ? undefined : option.value}
+                value={option.value}
+                keywords={[option.label, ...(option.keywords ?? [])]}
+                disabled={option.disabled}
+                onPointerDown={(event) => onPointerSelect(event.pointerType)}
+                onSelect={() => {
+                  onSelect(option.value);
+                  setOpen(false);
+                }}
+                className={cn(
+                  selectorOptionClassName(selected),
+                  touchTarget && "min-h-11",
+                  option.renderAccessory && "pr-14",
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  {option.renderLabel ? option.renderLabel() : option.label}
                 </div>
-              );
-            },
-          )}
+                <IconCheck
+                  className={cn("absolute right-2 h-4 w-4", selected ? "opacity-100" : "opacity-0")}
+                />
+              </CommandItem>
+            );
+            if (!option.renderAccessory) return item;
+            return (
+              <div key={option.value} className="relative">
+                {item}
+                <div className="absolute inset-y-0 right-7 z-10 flex items-center">
+                  {option.renderAccessory()}
+                </div>
+              </div>
+            );
+          })}
         </CommandGroup>
       ))}
     </CommandList>
@@ -119,6 +123,7 @@ export function PillPickerContent({
   emptyMessage,
   action,
   actions,
+  searchAction,
   popoverHeader,
   touchTarget,
 }: {
@@ -136,19 +141,24 @@ export function PillPickerContent({
   action?: PillAction;
   actions?: PillAction[];
   popoverHeader?: React.ReactNode;
+  searchAction?: React.ReactNode;
   touchTarget: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const ordered = filter === "preserve-order";
   return (
     <>
       {popoverHeader}
-      <Command filter={filter}>
+      <Command filter={ordered ? undefined : filter} shouldFilter={!ordered}>
         <div className="flex min-h-11 items-center gap-1 px-2 pt-1">
           <div className="min-w-0 flex-1">
             <CommandInput
+              onValueChange={ordered ? setQuery : undefined}
               placeholder={searchPlaceholder}
               className={touchTarget ? "h-11 w-full" : "h-9 w-full"}
             />
           </div>
+          {searchAction}
           {onRefresh ? (
             <BranchRefreshButton
               onRefresh={onRefresh}
@@ -179,6 +189,7 @@ export function PillPickerContent({
           ))}
         </div>
         <PillCommandList
+          search={ordered ? query : ""}
           options={options}
           value={value}
           onSelect={onSelect}
@@ -209,6 +220,7 @@ type PillSurfaceProps = {
   action?: PillAction;
   actions?: PillAction[];
   popoverHeader?: React.ReactNode;
+  searchAction?: React.ReactNode;
   dropdownTestId?: string;
 };
 
@@ -229,6 +241,7 @@ export function PillPopover({
   portalContainer,
   action,
   actions,
+  searchAction,
   popoverHeader,
   dropdownTestId,
 }: PillSurfaceProps & { portalContainer: HTMLElement | null }) {
@@ -255,6 +268,7 @@ export function PillPopover({
           emptyMessage={emptyMessage}
           action={action}
           actions={actions}
+          searchAction={searchAction}
           popoverHeader={popoverHeader}
           touchTarget={false}
         />
@@ -279,6 +293,7 @@ export function PillDrawer({
   emptyMessage,
   action,
   actions,
+  searchAction,
   popoverHeader,
   dropdownTestId,
   mobileTitle,
@@ -306,6 +321,7 @@ export function PillDrawer({
           emptyMessage={emptyMessage}
           action={action}
           actions={actions}
+          searchAction={searchAction}
           popoverHeader={popoverHeader}
           touchTarget
         />

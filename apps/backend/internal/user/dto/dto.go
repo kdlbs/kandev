@@ -96,6 +96,7 @@ type UserSettingsDTO struct {
 	QuickChatTabOrderByWorkspace      map[string][]string                     `json:"quick_chat_tab_order_by_workspace"`
 	KanbanHiddenStepIDs               map[string][]string                     `json:"kanban_hidden_step_ids"`
 	WorkflowIDsWithAutoHideEmptySteps []string                                `json:"workflow_ids_with_auto_hide_empty_steps"`
+	RepositoryPickerSort              string                                  `json:"repository_picker_sort"`
 	KanbanSort                        string                                  `json:"kanban_sort"`
 	KanbanPriorityFilterTokens        []string                                `json:"kanban_priority_filter_tokens"`
 	Revision                          int64                                   `json:"revision"`
@@ -242,6 +243,7 @@ type UpdateUserSettingsRequest struct {
 	QuickChatTabOrderByWorkspace      *map[string][]string               `json:"quick_chat_tab_order_by_workspace,omitempty"`
 	KanbanHiddenStepIDs               *map[string][]string               `json:"kanban_hidden_step_ids,omitempty"`
 	WorkflowIDsWithAutoHideEmptySteps *[]string                          `json:"workflow_ids_with_auto_hide_empty_steps,omitempty"`
+	RepositoryPickerSort              *string                            `json:"repository_picker_sort,omitempty"`
 	KanbanSort                        *string                            `json:"kanban_sort,omitempty"`
 	KanbanPriorityFilterTokens        *[]string                          `json:"kanban_priority_filter_tokens,omitempty"`
 }
@@ -453,6 +455,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		QuickChatTabOrderByWorkspace:      settings.QuickChatTabOrderByWorkspace,
 		KanbanHiddenStepIDs:               settings.KanbanHiddenStepIDs,
 		WorkflowIDsWithAutoHideEmptySteps: append([]string{}, settings.WorkflowIDsWithAutoHideEmptySteps...),
+		RepositoryPickerSort:              settings.RepositoryPickerSort,
 		KanbanSort:                        settings.KanbanSort,
 		KanbanPriorityFilterTokens:        append([]string{}, settings.KanbanPriorityFilterTokens...),
 		Revision:                          settings.Revision,

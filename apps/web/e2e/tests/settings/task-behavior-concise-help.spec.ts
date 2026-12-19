@@ -1,3 +1,4 @@
+import { checkRepositorySetting } from "../../helpers/repository-order";
 import { expect, test } from "../../fixtures/test-base";
 
 const PATH = "/settings/preferences/task-behavior";
@@ -17,6 +18,11 @@ for (const width of [1920, 767, 768]) {
   test(`places profile choices below their label at ${width}px`, async ({ testPage }) => {
     await testPage.setViewportSize({ width, height: 1080 });
     await testPage.goto(PATH);
+    const order = testPage.locator("#repository-order");
+    await expect(order).toBeVisible();
+    const orderBox = (await order.boundingBox())!;
+    expect(orderBox.x + orderBox.width).toBeLessThanOrEqual(width);
+    expect(orderBox.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 28);
     const description = await testPage.locator("#mcp-task-profile-description").boundingBox();
     const choices = testPage.locator('label[for^="mcp-task-profile-"]');
     await expect(choices).toHaveCount(2);
@@ -179,4 +185,10 @@ test("Save changes persists drafts from all three tabs", async ({ testPage, apiC
       max_per_session: queueBaseline.settings.max_per_session,
     });
   }
+});
+
+// @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
+test("repository order in settings", async ({ testPage, apiClient }) => {
+  test.setTimeout(90000);
+  await checkRepositorySetting(testPage, apiClient, false);
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { remoteRepositorySelectionIdentity } from "./task-create-dialog-remote-repo-identity";
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
@@ -37,6 +38,7 @@ export type RemoteRepositoryPickerPanelProps = {
   /** Whether the typed value can be submitted with Enter (shows `stagedHint`). */
   isTextSubmittable: (value: string) => boolean;
   onSubmitText: (value: string) => RemoteRepositoryTextSubmitResult;
+  searchAction?: React.ReactNode;
   stagedHint?: React.ReactNode;
   placeholder: string;
   /** Hides submit errors while the connect-provider banner is shown. */
@@ -54,6 +56,7 @@ export function RemoteRepositoryPickerPanel({
   isRepoAllowed,
   isTextSubmittable,
   onSubmitText,
+  searchAction,
   stagedHint,
   placeholder,
   hideSubmitErrorWhenUnavailable = false,
@@ -76,6 +79,7 @@ export function RemoteRepositoryPickerPanel({
   return (
     <div className="flex flex-col" onKeyDown={movePickerFocus}>
       <PickerSearchRow
+        searchAction={searchAction}
         value={value}
         onChange={(next) => {
           setValue(next);
@@ -181,7 +185,7 @@ function PickerList({
       ) : null}
       {repos.map((repo) => (
         <RepoOption
-          key={`${repo.provider}:${repo.id}`}
+          key={remoteRepositorySelectionIdentity(repo)}
           repo={repo}
           alreadyAdded={isRepoSelected(repo)}
           onPick={onPick}

@@ -1,3 +1,5 @@
+import { TaskRepositoryOrderProvider } from "./task-repository-order-context";
+import { getRepositoryUsage } from "@/lib/api/domains/repository-usage-api";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
@@ -493,4 +495,54 @@ describe("RepositoryPicker remote origin selection", () => {
     await waitFor(() => expect(screen.getByText("No usable remote origin.")).toBeTruthy());
     expect(screen.getByTestId(LOCAL_OPTION_TEST_ID)).toHaveProperty("disabled", true);
   });
+});
+
+vi.mock("@/lib/api/domains/repository-usage-api", () => ({ getRepositoryUsage: vi.fn() }));
+
+// @covers AC-TASKS-REPO-ORDER-002.3, AC-TASKS-REPO-ORDER-002.5
+it("keeps keyboard focus on the same match when history moves a remote above it", async () => {
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof getRepositoryUsage>>>();
+  vi.mocked(getRepositoryUsage).mockReturnValueOnce(pending.promise);
+  const remote = {
+    ...workspaceRepository,
+    id: "repo-remote",
+    local_path: "",
+    provider: "github",
+    provider_repo_id: accessible().repos[0].id,
+    provider_host: "github.com",
+  } as Repository;
+  const catalog = [workspaceRepository, remote];
+  const select = vi.fn();
+  render(
+    <TaskRepositoryOrderProvider workspaceId="ws" repositories={catalog}>
+      <RepositoryPicker
+        combinedSources
+        repositories={catalog}
+        discoveredRepositories={[]}
+        accessible={accessible()}
+        onSelectLocal={select}
+        onSelectRemote={vi.fn()}
+        onPasteRemote={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    </TaskRepositoryOrderProvider>,
+  );
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, { target: { value: "app" } });
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  const local = screen.getByTestId(LOCAL_OPTION_TEST_ID);
+  expect(document.activeElement).toBe(local);
+  pending.resolve([
+    { repository_id: remote.id, task_count: 1, last_used_at: "2026-03-01T10:00:00Z" },
+  ]);
+  await waitFor(() =>
+    expect(screen.getByTestId("task-repository-picker-results").querySelector("button")).toBe(
+      screen.getByTestId(REMOTE_OPTION_TEST_ID),
+    ),
+  );
+  expect(document.activeElement).toBe(local);
+  fireEvent.click(document.activeElement!);
+  expect(select).toHaveBeenCalledWith(
+    expect.objectContaining({ repositoryId: workspaceRepository.id }),
+  );
 });
