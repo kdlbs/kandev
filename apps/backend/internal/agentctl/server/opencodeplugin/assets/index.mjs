@@ -936,6 +936,8 @@ var ContextWindowBehavior = class {
   budgetMs;
   context;
   binding;
+  nativeOrderSessionId = "";
+  nativeOrderCreated;
   disposed = false;
   startupBuffering = true;
   buffered = [];
@@ -1001,8 +1003,10 @@ var ContextWindowBehavior = class {
   handleEvent(event) {
     if (this.disposed) return;
     const native = {
+      ...event.id === void 0 ? {} : { id: event.id },
       type: event.type,
-      ...event.data === void 0 ? {} : { data: event.data }
+      ...event.data === void 0 ? {} : { data: event.data },
+      ...event.created === void 0 ? {} : { created: event.created }
     };
     if (!this.binding) {
       if (!this.startupBuffering) return;
@@ -1046,6 +1050,8 @@ var ContextWindowBehavior = class {
     this.startupBuffering = false;
     this.resetBindingState();
     this.seenStepIds.clear();
+    this.nativeOrderSessionId = "";
+    this.nativeOrderCreated = void 0;
     this.binding = void 0;
     this.buffered.length = 0;
     this.context = void 0;
@@ -1083,13 +1089,30 @@ var ContextWindowBehavior = class {
     if (!binding || !data) return;
     const sessionID = stringValue(data.sessionID);
     if (!sessionID || sessionID !== binding.nativeSessionId) return;
+    if (event.type !== "session.step.started" && event.type !== "session.step.ended") return;
+    if (!this.acceptNativeOrder(sessionID, event.created)) return;
     if (event.type === "session.step.started") {
       this.onStepStarted(data);
       return;
     }
-    if (event.type === "session.step.ended") {
-      this.onStepEnded(data);
+    this.onStepEnded(data);
+  }
+  acceptNativeOrder(sessionID, created) {
+    if (this.nativeOrderSessionId !== sessionID) {
+      this.nativeOrderSessionId = sessionID;
+      this.nativeOrderCreated = void 0;
     }
+    if (typeof created !== "number" || !Number.isFinite(created)) {
+      return this.nativeOrderCreated === void 0;
+    }
+    const watermark = this.nativeOrderCreated;
+    if (watermark !== void 0) {
+      if (created < watermark) return false;
+      if (created > watermark) this.nativeOrderCreated = created;
+    } else {
+      this.nativeOrderCreated = created;
+    }
+    return true;
   }
   onStepStarted(data) {
     const stepId = stringValue(data.assistantMessageID);

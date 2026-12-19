@@ -884,3 +884,66 @@ test("synchronous lookup failures also back off before retrying", async () => {
   assert.equal(h.emitted.length, 1);
   assert.equal(h.emitted[0].payload.stepId, "sync-recovered");
 });
+
+test("ordered native identities cannot be replayed after bounded identity eviction", async () => {
+  for (const count of [64, 65, 100]) {
+    for (const crossTurn of [false, true]) {
+      const h = harness();
+      const sendStep = (index, input = 100 + index) => {
+        const created = 1_700_000_000_000 + index * 100;
+        h.send({ id: `event-${index}`, created, ...started(`msg-${index}`) });
+        h.send({ id: `event-${index}-end`, created, ...ended(`msg-${index}`, { input }) });
+      };
+      for (let index = 0; index < count; index += 1) {
+        sendStep(index);
+        await flush();
+        h.clock.advance(100);
+      }
+      h.clock.advance(10_000);
+      await flush();
+      const before = h.emitted.map((item) => item.payload.used);
+      const lastTurn = h.emitted.at(-1).payload.turnId;
+      if (crossTurn) {
+        h.behavior.configure({ version: CONTEXT_WINDOW_VERSION, data: {} });
+        h.behavior.configure({
+          version: CONTEXT_WINDOW_VERSION,
+          data: binding({ turnId: "2" }),
+        });
+      }
+      sendStep(0);
+      await flush();
+      h.clock.advance(10_000);
+      await flush();
+      assert.deepEqual(
+        h.emitted.map((item) => item.payload.used),
+        before,
+        `replayed step must be ignored at count=${count} crossTurn=${crossTurn}`,
+      );
+      assert.equal(h.emitted.at(-1).payload.turnId, lastTurn);
+
+      sendStep(count, 1);
+      await flush();
+      h.clock.advance(10_000);
+      await flush();
+      const latest = h.emitted.at(-1).payload;
+      assert.equal(latest.stepId, `msg-${count}`);
+      assert.equal(latest.used, 128, "a genuine later lower reading must still publish");
+      assert.equal(latest.turnId, crossTurn ? "2" : "1");
+      assert.equal(latest.stepOrdinal, crossTurn ? 1 : count + 1);
+    }
+  }
+});
+
+test("events without native ordering metadata are rejected after ordering is established", async () => {
+  const h = harness();
+  h.send({ id: "ordered-1", created: 1000, ...started("ordered-first") });
+  h.send({ id: "ordered-1-end", created: 1000, ...ended("ordered-first") });
+  await flush();
+  assert.equal(h.emitted.length, 1);
+  h.send(started("ambiguous"));
+  h.send(ended("ambiguous", { input: 500 }));
+  await flush();
+  h.clock.advance(10_000);
+  await flush();
+  assert.equal(h.emitted.length, 1);
+});

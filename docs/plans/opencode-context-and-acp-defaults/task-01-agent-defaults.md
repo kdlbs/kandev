@@ -360,7 +360,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
     "observed": "TestLocalACPSelection, TestLegacyRestart and TestRetainedACPAdmission passed on the final tree. Eligible local launches offered ACP v2, legacy peers kept one fresh v1 retry with the saved ID, ambiguity failed closed, and retained sessions accepted admission once.",
-    "digest": "bbb45eb220acf85e78a93992f7f64bdd54ac4c10dde2e0169f451573b9e7a9c6",
+    "digest": "4292264f198521d575d8ec563c79b37df3162620663dae9d0aaafa20ee1de100",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt"
@@ -374,7 +374,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
     "observed": "Runtime eligibility, launch and lease replacement tests passed for managed and native versions, fallback and adoption. The real packaged run also passed OpenCode 2.2.0 and 2.4.2 shell outcomes plus the scheduled-turn case, preserving ordinary chat and existing shell/scheduled behavior.",
-    "digest": "bbb45eb220acf85e78a93992f7f64bdd54ac4c10dde2e0169f451573b9e7a9c6",
+    "digest": "4292264f198521d575d8ec563c79b37df3162620663dae9d0aaafa20ee1de100",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt",
@@ -384,7 +384,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "sha256": {
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-lifecycle-process.txt": "17c0e28cedcae9abdd058548695126c95ce1401ca567aed543a1d976b688a744",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
-      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "e2f833fea063e167a5fbf6aa0d9c4ecd0555dc40b1c77245f9101870bf2de8ab"
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "5fe9b47d578fdd12e1a47c3d6b7e85420113f6d4e51a7884fdb89b17af36d010"
     }
   },
   {
@@ -392,7 +392,7 @@ Implementation and verification checks passed on the final working tree. Evidenc
     "attempt": 1,
     "revision": "b5d683e292bd3982a079a3bc94d930c2961cdced-dirty",
     "observed": "TestGraduatedAgentDefaults and the features contract test passed, confirming both retired identities are inert while unrelated live restart flags remain. Managed chromium passed 7/7 settings tests and mobile-chrome passed 3/3; desktop and phone captures were inspected and contain no retired ACP v2 or OpenCode plugin cards or restart notices.",
-    "digest": "bbb45eb220acf85e78a93992f7f64bdd54ac4c10dde2e0169f451573b9e7a9c6",
+    "digest": "4292264f198521d575d8ec563c79b37df3162620663dae9d0aaafa20ee1de100",
     "verdict": "pass",
     "evidence": [
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",

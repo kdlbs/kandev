@@ -27,8 +27,10 @@ export interface ContextWindowBehaviorOptions {
 }
 
 interface NativeEvent {
+  readonly id?: unknown;
   readonly type: string;
   readonly data?: unknown;
+  readonly created?: unknown;
 }
 
 interface StepStart {
@@ -90,6 +92,8 @@ export class ContextWindowBehavior implements Behavior {
 
   private context: BehaviorContext | undefined;
   private binding: ContextWindowBinding | undefined;
+  private nativeOrderSessionId = "";
+  private nativeOrderCreated: number | undefined;
   private disposed = false;
   private startupBuffering = true;
   private readonly buffered: NativeEvent[] = [];
@@ -174,8 +178,10 @@ export class ContextWindowBehavior implements Behavior {
   }): void {
     if (this.disposed) return;
     const native: NativeEvent = {
+      ...(event.id === undefined ? {} : { id: event.id }),
       type: event.type,
       ...(event.data === undefined ? {} : { data: event.data }),
+      ...(event.created === undefined ? {} : { created: event.created }),
     };
     if (!this.binding) {
       if (!this.startupBuffering) return;
@@ -232,6 +238,8 @@ export class ContextWindowBehavior implements Behavior {
     this.startupBuffering = false;
     this.resetBindingState();
     this.seenStepIds.clear();
+    this.nativeOrderSessionId = "";
+    this.nativeOrderCreated = undefined;
     this.binding = undefined;
     this.buffered.length = 0;
     this.context = undefined;
@@ -280,13 +288,31 @@ export class ContextWindowBehavior implements Behavior {
     if (!binding || !data) return;
     const sessionID = stringValue(data.sessionID);
     if (!sessionID || sessionID !== binding.nativeSessionId) return;
+    if (event.type !== "session.step.started" && event.type !== "session.step.ended") return;
+    if (!this.acceptNativeOrder(sessionID, event.created)) return;
     if (event.type === "session.step.started") {
       this.onStepStarted(data);
       return;
     }
-    if (event.type === "session.step.ended") {
-      this.onStepEnded(data);
+    this.onStepEnded(data);
+  }
+
+  private acceptNativeOrder(sessionID: string, created: unknown): boolean {
+    if (this.nativeOrderSessionId !== sessionID) {
+      this.nativeOrderSessionId = sessionID;
+      this.nativeOrderCreated = undefined;
     }
+    if (typeof created !== "number" || !Number.isFinite(created)) {
+      return this.nativeOrderCreated === undefined;
+    }
+    const watermark = this.nativeOrderCreated;
+    if (watermark !== undefined) {
+      if (created < watermark) return false;
+      if (created > watermark) this.nativeOrderCreated = created;
+    } else {
+      this.nativeOrderCreated = created;
+    }
+    return true;
   }
 
   private onStepStarted(data: Record<string, unknown>): void {

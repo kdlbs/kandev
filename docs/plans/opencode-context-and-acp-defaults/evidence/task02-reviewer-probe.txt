@@ -1,3 +1,47 @@
+$ cp <burst-review.mjs> apps/packages/opencode-plugin/test/burst-review.mjs
+$ (cd apps/packages/opencode-plugin && node --import tsx test/burst-review.mjs)
+{
+  n: 64,
+  cross: false,
+  before: [ 227, 290 ],
+  after: [ 227, 290 ],
+  lastTurn: '1'
+}
+{
+  n: 64,
+  cross: true,
+  before: [ 227, 290 ],
+  after: [ 227, 290 ],
+  lastTurn: '1'
+}
+{
+  n: 65,
+  cross: false,
+  before: [ 227, 291 ],
+  after: [ 227, 291 ],
+  lastTurn: '1'
+}
+{
+  n: 65,
+  cross: true,
+  before: [ 227, 291 ],
+  after: [ 227, 291 ],
+  lastTurn: '1'
+}
+{
+  n: 100,
+  cross: false,
+  before: [ 227, 326 ],
+  after: [ 227, 326 ],
+  lastTurn: '1'
+}
+{
+  n: 100,
+  cross: true,
+  before: [ 227, 326 ],
+  after: [ 227, 326 ],
+  lastTurn: '1'
+}
 $ cp <reviewer.mjs> apps/packages/opencode-plugin/test/reviewer.mjs
 $ (cd apps/packages/opencode-plugin && node --import tsx test/reviewer.mjs)
 rebind [ [ '1', 'turn1', 137 ] ]
