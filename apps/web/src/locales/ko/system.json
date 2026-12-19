@@ -722,7 +722,7 @@
   "storageScheduleDescription": "자동 유지 관리가 시작될 수 있는 시기를 제어합니다. 예약이 꺼져 있어도 수동 작업은 사용할 수 있습니다.",
   "storageScheduledMaintenance": "예약된 유지 관리",
   "storageScheduledMaintenanceDescription": "활성화된 리소스 규칙을 사용하여 주기적으로 디스크 공간을 회수합니다.",
-  "storageScheduledMaintenanceHelp": "활성화하면 Kandev가 구성된 간격으로 이 정책을 확인합니다. 예약된 정리는 일반적으로 필요한 유휴 시간을 기다립니다. 작업 실행 중 Go 정리를 허용하면 Go 캐시 정리만 활동 및 유휴 검사를 건너뜁니다. 예약을 꺼도 분석이나 지금 실행은 비활성화되지 않습니다.",
+  "storageScheduledMaintenanceHelp": "활성화하면 Kandev가 구성된 간격으로 이 정책을 확인합니다. 예약된 정리는 일반적으로 필요한 유휴 시간을 기다립니다. 작업 실행 중 Go 정리를 허용하면 Go 캐시 정리만 활동 및 유휴 검사를 건너뜁니다. 예약을 꺼도 분석이나 '정리 검토'은 비활성화되지 않습니다.",
   "storageScheduleTitle": "예약",
   "storageSectionUnavailable": "이 스토리지 섹션을 불러오지 못했습니다",
   "storageTaskWorkspaces": "작업 작업 공간",

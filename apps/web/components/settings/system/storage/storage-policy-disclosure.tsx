@@ -7,6 +7,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { StorageCapabilities, StorageMaintenanceSettings } from "@/lib/types/system";
 import { SettingsTarget } from "../../settings-target";
+import { useExpandOnSettingsTarget } from "../../workflow-card-disclosure";
 import { storageSettingsTarget } from "@/lib/settings-discovery/catalog/system";
 import { storageFormatDuration, type StoragePresetId, type StorageRuleId } from "./storage-presets";
 import { formatGigabytes } from "./storage-units";
@@ -34,6 +35,7 @@ function dockerRuleStatus(
   if (build && images) return t("system:storageDockerBuildAndImages");
   if (build) return t("system:storageDockerBuildOnly");
   if (images) return t("system:storageDockerImagesOnly");
+  if (settings.kandev_containers.enabled) return t("system:storageKandevContainers");
   return t(RULE_OFF_KEY);
 }
 
@@ -88,6 +90,10 @@ export function RuleDisclosure({
   onToggle: () => void;
   children: ReactNode;
 }) {
+  const targetId = storageSettingsTarget(id);
+  useExpandOnSettingsTarget(targetId, () => {
+    if (!open) onToggle();
+  });
   const contentId = `storage-rule-${id}-content`;
   const content = (
     <div
@@ -130,7 +136,6 @@ export function RuleDisclosure({
       )}
     </div>
   );
-  const targetId = storageSettingsTarget(id);
   return targetId ? <SettingsTarget targetId={targetId}>{content}</SettingsTarget> : content;
 }
 

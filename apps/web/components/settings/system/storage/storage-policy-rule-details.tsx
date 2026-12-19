@@ -5,7 +5,7 @@ import { IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { StorageMaintenanceSettings } from "@/lib/types/system";
 import { StorageActionButton } from "./storage-action-button";
-import { NumberField, SettingRow } from "./storage-policy-fields";
+import { NumberField, SettingRow, SWITCH_TOUCH_TARGET_CLASS } from "./storage-policy-fields";
 import { storageFieldError, type StorageValidationIssue } from "./storage-presets";
 import { StorageWorkspaceDependencySettings } from "./storage-workspace-dependency-settings";
 
@@ -39,6 +39,7 @@ export function WorkspacesRuleDetails({
             aria-label={t("system:storageCleanOrphanWorkspacesAria")}
             data-testid="storage-orphan-workspaces-enabled"
             data-settings-dirty={settings.workspaces.enabled !== savedSettings.workspaces.enabled}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />
@@ -65,6 +66,7 @@ export function TemporaryRuleDetails({
   savedSettings,
   pending,
   pendingReason,
+  reviewDisabledReason,
   onChange,
   onCleanTemporaryArtifacts,
 }: {
@@ -72,6 +74,7 @@ export function TemporaryRuleDetails({
   savedSettings: StorageMaintenanceSettings;
   pending: boolean;
   pendingReason?: string;
+  reviewDisabledReason?: string;
   onChange: (settings: StorageMaintenanceSettings) => void;
   onCleanTemporaryArtifacts?: () => void;
 }) {
@@ -80,7 +83,7 @@ export function TemporaryRuleDetails({
   const savedEnabled = savedSettings.temporary_artifacts?.enabled ?? false;
   const cleanupDisabledReason = pending
     ? (pendingReason ?? t("system:storageActionPending"))
-    : pendingReason;
+    : (pendingReason ?? reviewDisabledReason);
   return (
     <div className="space-y-1">
       <SettingRow
@@ -105,12 +108,12 @@ export function TemporaryRuleDetails({
               aria-label={t("system:storageCleanStaleTemporaryArtifacts")}
               data-testid="storage-temporary-artifacts-enabled"
               data-settings-dirty={enabled !== savedEnabled}
+              className={SWITCH_TOUCH_TARGET_CLASS}
             />
           </div>
         }
       />
       <div className="space-y-1 pb-3 text-xs text-muted-foreground">
-        <p>{t("system:storageTemporaryArtifactsPolicySummary")}</p>
         <p>{t("system:storageTemporaryArtifactsPolicyQuarantine")}</p>
       </div>
       {onCleanTemporaryArtifacts && (
@@ -132,6 +135,7 @@ export function DependenciesRuleDetails({
   savedSettings,
   pending,
   pendingReason,
+  reviewDisabledReason,
   onChange,
   onCleanDependencies,
 }: {
@@ -139,6 +143,7 @@ export function DependenciesRuleDetails({
   savedSettings: StorageMaintenanceSettings;
   pending: boolean;
   pendingReason?: string;
+  reviewDisabledReason?: string;
   onChange: (settings: StorageMaintenanceSettings) => void;
   onCleanDependencies?: () => void;
 }) {
@@ -148,6 +153,7 @@ export function DependenciesRuleDetails({
       savedSettings={savedSettings}
       pending={pending}
       pendingReason={pendingReason}
+      reviewDisabledReason={reviewDisabledReason}
       onChange={onChange}
       onCleanDependencies={onCleanDependencies}
     />

@@ -14,10 +14,26 @@ import {
 } from "../../helpers/storage-maintenance";
 import type { Page } from "@playwright/test";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { dwell } from "../../helpers/causal-waits";
 import { setStoreRole } from "../../helpers/session-store";
 import { setOfficeAvailability } from "../../helpers/storage-office-availability";
 
 const GIB = 1024 ** 3;
+
+async function expectVerticalHitTarget(page: Page, id: string) {
+  const points = await page.getByTestId(id).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return [rect.y + rect.height / 2 - 20, rect.y + rect.height / 2 + 20].map((y) => ({
+      x: rect.x + rect.width / 2,
+      y,
+      hit: (() => {
+        const target = document.elementFromPoint(rect.x + rect.width / 2, y);
+        return target !== null && element.contains(target);
+      })(),
+    }));
+  });
+  expect(points.every((point) => point.hit)).toBe(true);
+}
 
 async function seedReviewableOverview(page: Page) {
   const jobs = await mockStorageActionJobs(page);
@@ -73,6 +89,9 @@ test("health: shows phone meters, failure and scheduling controls with cleanup r
     expect(box!.y).toBeGreaterThanOrEqual(0);
     expect(box!.y + box!.height).toBeLessThanOrEqual(844);
   }
+  for (const id of ["storage-scheduling-enabled", "storage-scheduling-help"]) {
+    await expectVerticalHitTarget(testPage, id);
+  }
   await expectStorageActionsFit(testPage);
   for (const id of ["storage-analyze", "storage-review-open"]) {
     const box = await testPage.getByTestId(id).boundingBox();
@@ -119,11 +138,19 @@ test("uses a phone bottom drawer for review cleanup with touch-sized actions", a
   });
   await drawer.getByTestId("storage-review-cancel").tap();
   await expect(drawer).toBeHidden();
+  await dwell(200, "negative-assertion", "canceling cleanup review must not post a run");
   expect(jobs.requests.run).toBe(0);
 
   await testPage.getByTestId("storage-review-open").tap();
+  const runRequest = testPage.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/api/v1/system/storage/run",
+  );
   await testPage.getByTestId("storage-review-confirm").tap();
-  await expect(jobs.requests.run).toBe(1);
+  const runResponse = await runRequest;
+  expect(runResponse.status()).toBe(202);
+  expect(jobs.requests.run).toBe(1);
   await expect
     .poll(() => testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
@@ -231,6 +258,7 @@ test("sources: phone collapses aliases, keeps failed source unknown and never po
       "Phone All disk usage keeps independent sources and collapsed temporary aliases readable",
     fullPage: true,
   });
+  await dwell(200, "negative-assertion", "failed sources must not post a cleanup request");
   expect(runRequests).toBe(0);
 });
 
@@ -257,6 +285,7 @@ test("keeps side-by-side actions touchable on a coarse-pointer tablet", async ({
   }
   await dialog.getByTestId("storage-review-cancel").tap();
   await expect(dialog).toBeHidden();
+  await dwell(200, "negative-assertion", "canceling tablet cleanup review must not post a run");
   expect(jobs.requests.run).toBe(0);
   await expectStorageActionsFit(testPage);
 });

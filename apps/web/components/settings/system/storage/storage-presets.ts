@@ -131,32 +131,28 @@ export function validateStorageSettings(
       unit: "bytes",
     });
   }
-  if (settings.docker.build_cache_enabled) {
-    if (
-      !Number.isFinite(settings.docker.build_cache_keep_bytes) ||
-      settings.docker.build_cache_keep_bytes < 1073741824
-    ) {
-      issues.push({
-        fieldId: "storage-docker-build-cache-keep-bytes",
-        sectionId: "docker",
-        min: 1,
-        unit: "bytes",
-      });
-    }
-    addRange(
-      "storage-docker-build-cache-unused-hours",
-      "docker",
-      settings.docker.build_cache_unused_hours,
-      { min: 24, max: 2562047, unit: "hours" },
-    );
-  }
-  if (settings.docker.unused_images_enabled) {
-    addRange("storage-docker-unused-images-hours", "docker", settings.docker.unused_images_hours, {
-      min: 24,
-      max: 2562047,
-      unit: "hours",
+  if (
+    !Number.isFinite(settings.docker.build_cache_keep_bytes) ||
+    settings.docker.build_cache_keep_bytes < 1073741824
+  ) {
+    issues.push({
+      fieldId: "storage-docker-build-cache-keep-bytes",
+      sectionId: "docker",
+      min: 1,
+      unit: "bytes",
     });
   }
+  addRange(
+    "storage-docker-build-cache-unused-hours",
+    "docker",
+    settings.docker.build_cache_unused_hours,
+    { min: 24, max: 2562047, unit: "hours" },
+  );
+  addRange("storage-docker-unused-images-hours", "docker", settings.docker.unused_images_hours, {
+    min: 24,
+    max: 2562047,
+    unit: "hours",
+  });
   return issues;
 }
 

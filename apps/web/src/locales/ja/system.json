@@ -716,7 +716,7 @@
   "storageScheduleDescription": "自動メンテナンスの開始を許可するタイミングを制御します。スケジュールがオフでも手動操作は利用できます。",
   "storageScheduledMaintenance": "スケジュール済みメンテナンス",
   "storageScheduledMaintenanceDescription": "有効なリソースルールを使用して、定期的にディスク領域を回収します。",
-  "storageScheduledMaintenanceHelp": "有効にすると、Kandev は指定間隔でこのポリシーを確認します。スケジュールされたクリーンアップは通常、必要なアイドル時間を待って開始します。タスク実行中の Go クリーンアップを有効にすると、Go キャッシュのクリーンアップだけがアクティビティとアイドルの確認を省略します。スケジュールをオフにしても分析や今すぐ実行は無効になりません。",
+  "storageScheduledMaintenanceHelp": "有効にすると、Kandev は指定間隔でこのポリシーを確認します。スケジュールされたクリーンアップは通常、必要なアイドル時間を待って開始します。タスク実行中の Go クリーンアップを有効にすると、Go キャッシュのクリーンアップだけがアクティビティとアイドルの確認を省略します。スケジュールをオフにしても「分析」や「クリーンアップを確認」は無効になりません。",
   "storageScheduleTitle": "スケジュール",
   "storageSectionUnavailable": "このストレージセクションを読み込めませんでした",
   "storageTaskWorkspaces": "タスク ワークスペース",

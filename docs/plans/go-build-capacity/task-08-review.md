@@ -371,7 +371,7 @@ and localization guides. Preserve existing behavior outside this slice.
     "attempt": 1,
     "revision": "5222000876b3a58b7690e00ae1f4278e978d56a4 (working tree)",
     "digest": "10db43e304c4737e120e14ec08357e524ac8b98fb7ee05c8d3a010d092b79854",
-    "observed": "Integrated journey passes on desktop and phone with isolated Go cache readback: Balanced preset saves and reloads, analysis refreshes ownership, review preselected only Go, one scoped go_cache request removed the seeded artifact (16 GB reported), persisted history row and latest outcome strip agree, phone submit shows succeeded outcome, and failed-job history recovery stays available.",
+    "observed": "Attempt 1 desktop readback passed, but the phone portion used a mocked job and injected history row without isolated cache-file readback (unverified on phone in attempt 1); see attempt 2 for real desktop and phone isolated-cache readback.",
     "evidence": [
       "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/08-verification.txt",
       "/root/.cache/kdev-control/runs/go-build-capacity-review4/captures/08-desktop/storage-maintenance--storage-journey-review.png",
@@ -394,6 +394,141 @@ and localization guides. Preserve existing behavior outside this slice.
       "phone/review": {
         "capture": "/root/.cache/kdev-control/runs/go-build-capacity-review4/captures/08-mobile/mobile-storage-maintenance--mobile-storage-journey-review.png",
         "simplicity": "Phone drawer displays scoped Go selection with touch-sized rows and fixed safe-area footer actions.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844 capture shows selected Go estimate, permanent-deletion notice and reachable Cancel/Clean selected with no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "no-dispatch",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "0e133664a64dc90db476f3c746b00bcfb5a49fb8fb7eb507cd6e7b553fbf44fa",
+    "resolution": "Review corrections verified: stable Clean selected accessible name, dirty review actions disabled, focus suppression on View history and focus recovery; captures refreshed after final UI commit.",
+    "observed": "Focused, browser and auth-gating no-dispatch scenarios pass: dirty policy disables Review cleanup with a clear reason, Reset restores it, empty selection disables Clean selected without dispatch, keyboard/touch cancel hides overlay and returns focus, member controls stay inert, pending/revoked authority blocks confirmation, and no run POST occurs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/auth-gating.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-review-no-dispatch.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-review-no-dispatch.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-review-no-dispatch.png": "3a0245d27412fb1a80076acd5e0c9276ca1d7d91d8f537a68a91382d6139f1e5",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-review-no-dispatch.png": "923e829cf583b0cddaedc77bece1c3fbd5e93fe72d131b592fc6730d6fb9bc84",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/auth-gating.log": "47e237b536c3e441b514934e4aac5dbe86078456124f01783e1161164577c979"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/cancel": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-review-no-dispatch.png",
+        "simplicity": "Review dialog explains unsaved settings and keeps desktop focus/cancel behavior clear while unavailable scopes remain visibly disabled.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows readable scoped options, disabled confirmation and no overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/cancel": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-review-no-dispatch.png",
+        "simplicity": "Phone bottom drawer keeps touch-sized Cancel and disabled Clean selected reachable above safe areas.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844 capture shows empty-selection message, disabled action and safe-area footer without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "scoped",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "0e133664a64dc90db476f3c746b00bcfb5a49fb8fb7eb507cd6e7b553fbf44fa",
+    "resolution": "Review corrections verified: acceptedSelection/invalidation split, skipped-provider partial outcome, force eligibility matches handler, job metadata excluded from provider summary, phone force/cancel/retry helper. Captures refreshed after final UI commit.",
+    "observed": "Focused and browser scoped scenarios pass: busy 409 preserves the immutable selection and force requires a matching busy selection, accepted selection is tracked independently from invalidation, skipped selected providers remain open as partial using job result metadata while job-only run_id/state keys are ignored, fresh confirmation sends exactly selected resources once, and recovery actions stay available.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/docker-storage.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-review-busy.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-review-busy.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-review-busy.png": "28d14b730de990843785d0f1996b25ed6fcc4b1cf0b075a235daa79c1117f113",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-review-busy.png": "4c2ff84228b257a717e1ab410e2deeb04c8f70d04c03c8d7a400a473b0d4e9a5",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/docker-storage.log": "adeb899be8c72b1c2bceecef1cf7fdd57e38e5513f39f10d77f4b5418d929553"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/busy": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-review-busy.png",
+        "simplicity": "Busy callout sits above the fixed footer, keeps the Go checkbox visibly selected and disabled, and offers force only where permitted.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows clear active-work list and Run anyway action without obscuring the review list.",
+        "visual_verdict": "pass"
+      },
+      "phone/busy": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-review-busy.png",
+        "simplicity": "Phone busy drawer preserves the selected disabled Go option and keeps permanent notice and footer actions reachable.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844 capture shows readable busy message, selected checkbox and safe-area actions with no overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "storage-journey",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "0e133664a64dc90db476f3c746b00bcfb5a49fb8fb7eb507cd6e7b553fbf44fa",
+    "resolution": "Review correction verified: phone journey now runs the real cleanup path with isolated cache readback instead of mocked job/history. Captures refreshed after final UI commit.",
+    "observed": "Integrated journey passes on both desktop and phone against the real backend with isolated seeded Go cache readback: Balanced preset saves and reloads, analysis refreshes ownership, review preselected only Go, one scoped go_cache request removed the seeded artifact (16 GB reported), persisted history row and latest outcome strip agree, and phone history row expands to Removed: 16 GB. Docker container cleanup review also passes on the real container path.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/docker-storage.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-journey-review.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-journey-review.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-journey-review.png": "204e24092879610e47094294dfbf9d46b6118016412f9fdc4c22c884eca38210",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-journey-review.png": "45343869723dd319ff2d511e264f0ac0bd55dc9eb98a6bd30eb7a01d58dfc967",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/docker-storage.log": "adeb899be8c72b1c2bceecef1cf7fdd57e38e5513f39f10d77f4b5418d929553"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/review": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-journey-review.png",
+        "simplicity": "Review dialog starts from Go only, shows Estimated reclaim target and permanent-deletion warning before scoped confirmation.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows readable estimate, disabled unavailable scopes and fixed Cancel/Clean selected footer without overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/review": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-journey-review.png",
+        "simplicity": "Phone drawer displays scoped Go selection with touch-sized rows and fixed safe-area footer actions; real cleanup and history readback passed afterward.",
         "simplicity_verdict": "pass",
         "visual": "Light 390x844 capture shows selected Go estimate, permanent-deletion notice and reachable Cancel/Clean selected with no horizontal overflow.",
         "visual_verdict": "pass"

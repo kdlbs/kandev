@@ -148,6 +148,36 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/01-reuse.txt": "5068e95fc79c34c558cd85a2fd80c3b292d27903f8b48c2f67e2123a914fa48a"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "flag-precedence",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "4d382ce78923002f77c712ccbcc99ca8c69fea6ff89776c21cda6942b43de7e8",
+    "resolution": "Review correction re-run: reuse probe now preserves inherited GOFLAGS and encodes the tool wrapper path; lint-flag behavior rechecked unchanged.",
+    "observed": "ChangedGoLintTest.test_effective_flags passes all 12 tests: process GOFLAGS win, go env GOFLAGS uses Go quoted-split parsing, explicit -trimpath=false is preserved, missing -trimpath and -p are appended once, and failing go env probes remain visible.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/01-flag-precedence.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/01-flag-precedence.txt": "30c66d1dae1f6908b89b41af36b2aec33827db7b56887153357b0d6a708a7b4c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "4d382ce78923002f77c712ccbcc99ca8c69fea6ff89776c21cda6942b43de7e8",
+    "resolution": "Review corrections verified: inherited GOFLAGS and wrapper path encoding with a spaced TMPDIR.",
+    "observed": "go-cache-reuse.test.sh passes with a spaced temporary path and inherited GOFLAGS: identical export paths and build IDs before editing, invalidation after editing, and the quoted -toolexec wrapper is invoked with -trimpath as a command flag.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/01-reuse.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/01-reuse.txt": "892a320fb4908d722f5baed9d4a79057cda90a7c779274c6e87e7ec991f1f053"
+    },
+    "verdict": "pass"
   }
 ]
 ```

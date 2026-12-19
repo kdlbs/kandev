@@ -19,6 +19,7 @@ type Props = {
 type Severity = "normal" | "warning" | "critical";
 
 const CHECKING_KEY = "system:storageDiskChecking";
+const UNAVAILABLE_KEY = "system:storageDiskUnavailableShort";
 const MUTED_TEXT = "text-xs text-muted-foreground";
 const TITLE_TEXT = "text-sm font-medium";
 const METER_CONTAINER = "min-w-0 space-y-2 max-md:space-y-1";
@@ -122,7 +123,7 @@ function CapacityStatus({
   if (!available) {
     return (
       <span className={MUTED_TEXT} data-testid={testId}>
-        {t("system:storageDiskUnavailableShort")}
+        {t(UNAVAILABLE_KEY)}
       </span>
     );
   }
@@ -223,7 +224,7 @@ function MeterHeader({
         </span>
       ) : (
         <span className={MUTED_TEXT} data-testid={`${prefix}-unavailable`}>
-          {loading ? t(CHECKING_KEY) : t("system:storageDiskUnavailableShort")}
+          {loading ? t(CHECKING_KEY) : t(UNAVAILABLE_KEY)}
         </span>
       )}
     </div>
@@ -525,19 +526,36 @@ function TemporaryDiskMeter({
   );
 }
 
-function CheckingMeters() {
+function EmptyTemporaryDiskMeter({ loading, error }: { loading: boolean; error?: string | null }) {
   const { t } = useTranslation();
   return (
-    <>
-      <MainDiskMeter disk={null} loading />
-      <div className={METER_CONTAINER} data-testid="storage-temporary-disk-capacity-0">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className={TITLE_TEXT}>{t("system:storageTemporaryDiskTitle")}</span>
-          <span className={MUTED_TEXT}>{t(CHECKING_KEY)}</span>
-        </div>
-        <div className="h-2 rounded-full bg-muted" aria-hidden="true" />
+    <div
+      className={METER_CONTAINER}
+      data-testid="storage-temporary-disk-capacity-0"
+      data-severity={loading ? undefined : "unavailable"}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={TITLE_TEXT}>{t("system:storageTemporaryDiskTitle")}</span>
+        <span
+          className={MUTED_TEXT}
+          data-testid={loading ? undefined : "storage-temporary-disk-unavailable"}
+        >
+          {loading ? t(CHECKING_KEY) : t(UNAVAILABLE_KEY)}
+        </span>
       </div>
-    </>
+      {loading ? (
+        <div className="h-2 rounded-full bg-muted" aria-hidden="true" />
+      ) : (
+        error && (
+          <p
+            className="break-words text-xs text-destructive"
+            data-testid="storage-temporary-disk-error"
+          >
+            {t("system:storageSectionUnavailable")}: {error}
+          </p>
+        )
+      )}
+    </div>
   );
 }
 
@@ -547,7 +565,8 @@ export function StorageDiskCapacityCard({ disk, loading = false, error, onViewTe
     return (
       <Card data-testid="storage-disk-capacity-card">
         <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 max-md:gap-2 max-md:px-3 max-md:py-2 @[44rem]/storage:grid-cols-2">
-          <CheckingMeters />
+          <MainDiskMeter disk={null} loading={loading} error={error} />
+          <EmptyTemporaryDiskMeter loading={loading} error={error} />
         </CardContent>
       </Card>
     );
@@ -571,7 +590,7 @@ export function StorageDiskCapacityCard({ disk, loading = false, error, onViewTe
               <div className="flex items-baseline justify-between gap-2">
                 <span className={TITLE_TEXT}>{t("system:storageTemporaryDiskTitle")}</span>
                 <span className={MUTED_TEXT} data-testid="storage-temporary-disk-unavailable">
-                  {loading ? t(CHECKING_KEY) : t("system:storageDiskUnavailableShort")}
+                  {loading ? t(CHECKING_KEY) : t(UNAVAILABLE_KEY)}
                 </span>
               </div>
               {(disk.temporary_roots_warning || error) && (

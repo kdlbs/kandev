@@ -161,6 +161,7 @@ describe("storage confirmation dialogs under the pseudo-locale", () => {
 
 const REVIEW_CONFIRM_TEST_ID = "storage-review-confirm";
 const REVIEW_BLOCKED_TEST_ID = "storage-review-blocked-reason";
+const RUN_ANYWAY_TEST_ID = "storage-review-run-anyway";
 const GO_OPTION_TEST_ID = "storage-review-option-go_cache";
 const WORKSPACES_OPTION_TEST_ID = "storage-review-option-workspaces";
 
@@ -286,7 +287,8 @@ describe("storage cleanup review details", () => {
   it("renders pending and busy states with separate force authorization", () => {
     const onForceConfirm = vi.fn();
     const { props, rerender } = renderReview({ pending: true });
-    expect(screen.getByTestId(REVIEW_CONFIRM_TEST_ID).textContent).toContain("Cleaning...");
+    expect(screen.getByTestId(REVIEW_CONFIRM_TEST_ID).textContent).toContain("Clean selected");
+    expect(screen.getByRole("status").textContent).toContain("Cleaning...");
     expect((screen.getByTestId(REVIEW_CONFIRM_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_TEST_ID));
     expect(props.onConfirm).not.toHaveBeenCalled();
@@ -307,11 +309,26 @@ describe("storage cleanup review details", () => {
     expect(screen.getByTestId("storage-review-busy").textContent).toContain(
       "A test command is running",
     );
-    fireEvent.click(screen.getByTestId("storage-review-run-anyway"));
+    fireEvent.click(screen.getByTestId(RUN_ANYWAY_TEST_ID));
     expect(onForceConfirm).toHaveBeenCalledTimes(1);
 
     rerender(<StorageCleanupReview {...props} pending={false} busy={busy} isAdmin={false} />);
-    expect(screen.queryByTestId("storage-review-run-anyway")).toBeNull();
+    expect(screen.queryByTestId(RUN_ANYWAY_TEST_ID)).toBeNull();
+
+    rerender(<StorageCleanupReview {...props} pending={false} busy={busy} invalidated />);
+    expect(screen.queryByTestId(RUN_ANYWAY_TEST_ID)).toBeNull();
+    expect(screen.getByTestId("storage-review-blocked-reason").textContent).toContain(
+      "review again",
+    );
+
+    rerender(
+      <StorageCleanupReview
+        {...props}
+        pending={false}
+        busy={{ ...busy, resourceSelection: ["workspaces"] }}
+      />,
+    );
+    expect(screen.queryByTestId(RUN_ANYWAY_TEST_ID)).toBeNull();
   });
 
   it("switches failed and partial outcomes to history and close actions", () => {

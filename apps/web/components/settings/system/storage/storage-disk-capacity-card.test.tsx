@@ -91,6 +91,14 @@ describe("StorageDiskCapacityCard", () => {
     );
     expect(screen.getByTestId("storage-disk-unavailable")).toBeTruthy();
     expect(screen.queryByRole("progressbar")).toBeNull();
+
+    rerender(<StorageDiskCapacityCard disk={null} loading={false} error="disk request failed" />);
+    expect(screen.getByTestId("storage-disk-error").textContent).toContain("disk request failed");
+    expect(screen.getByTestId("storage-temporary-disk-error").textContent).toContain(
+      "disk request failed",
+    );
+    expect(screen.getAllByTestId("storage-temporary-disk-unavailable").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Checking...")).toBeNull();
   });
 });
 

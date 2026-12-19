@@ -285,6 +285,34 @@ describe("StorageMaintenanceSettings overview and health", () => {
     );
   });
 
+  it("shows policy loading and unavailable feedback outside the policy card", () => {
+    const current = controller(overview, {
+      overview: null,
+      loading: { policy: false, overview: false, disk: false, runs: false, quarantine: false },
+      sectionErrors: {
+        policy: "policy request failed",
+        overview: null,
+        disk: null,
+        runs: null,
+        quarantine: null,
+      },
+    });
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    expect(screen.getByTestId("storage-policy-state").textContent).toContain(
+      "policy request failed",
+    );
+    cleanup();
+
+    const loading = controller(overview, {
+      overview: null,
+      loading: { policy: true, overview: true, disk: false, runs: false, quarantine: false },
+    });
+    mocks.useStorageMaintenance.mockReturnValue(loading);
+    render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    expect(screen.getByTestId("storage-policy-spinner")).toBeTruthy();
+  });
+
   it("disables actions and policy for members and keeps them live for auth-disabled mode", () => {
     currentRole = "member";
     const editable = { ...overview, settings: { ...overview.settings, enabled: true } };
@@ -374,10 +402,17 @@ describe("StorageMaintenanceSettings rules and review", () => {
     expect((screen.getByTestId(REVIEW_OPEN_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByTestId(REVIEW_DIALOG_ID)).toBeNull();
     expect(current.runNow).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("storage-rule-go-cache-trigger"));
+    expect(
+      (screen.getByTestId("storage-go-cache-review-cleanup") as HTMLButtonElement).disabled,
+    ).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(screen.queryByTestId("storage-review-dirty-hint")).toBeNull();
     expect((screen.getByTestId(REVIEW_OPEN_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByTestId("storage-go-cache-review-cleanup") as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it("cancels without dispatch and returns focus to the invoker", async () => {
@@ -425,6 +460,58 @@ describe("StorageMaintenanceSettings rules and review", () => {
     );
     fireEvent.click(screen.getByTestId("storage-review-cancel"));
     expect(current.clearBusy).toHaveBeenCalled();
+  });
+
+  it("keeps review open with a partial outcome when a succeeded job skipped the selection", async () => {
+    const current = controller(overview);
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    mocks.useSystemJob.mockReturnValue(undefined);
+    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
+    await waitFor(() => expect(current.runNow).toHaveBeenCalledWith(["go_cache"]));
+    const job = {
+      id: "run-skipped",
+      kind: "storage-cleanup",
+      state: "succeeded",
+      result: {
+        go_cache: {
+          result: { reclaimed_bytes: 0, partial: true, errors: ["entry_limit_reached"] },
+        },
+        skipped_providers: { go_cache: { reason: "activity_busy" } },
+      },
+      started_at: TIMESTAMP,
+    };
+    current.cleanupJob = job as never;
+    mocks.useSystemJob.mockReturnValue(job);
+    rendered.rerender(<StorageMaintenanceSettings />);
+    expect(screen.getByTestId(REVIEW_DIALOG_ID)).toBeTruthy();
+    expect(screen.getByTestId("storage-review-outcome").textContent).toContain("partial");
+  });
+
+  it("closes review when a succeeded job carries job metadata beside providers", async () => {
+    const current = controller(overview);
+    mocks.useStorageMaintenance.mockReturnValue(current);
+    mocks.useSystemJob.mockReturnValue(undefined);
+    const rendered = render(<StorageMaintenanceSettings />, { wrapper: Providers });
+    fireEvent.click(screen.getByTestId(REVIEW_OPEN_TEST_ID));
+    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_ID));
+    await waitFor(() => expect(current.runNow).toHaveBeenCalledWith(["go_cache"]));
+    const job = {
+      id: "run-metadata",
+      kind: "storage-cleanup",
+      state: "succeeded",
+      result: {
+        run_id: "run-metadata",
+        state: "succeeded",
+        go_cache: { result: { reclaimed_bytes: 1024 } },
+      },
+      started_at: TIMESTAMP,
+    };
+    current.cleanupJob = job as never;
+    mocks.useSystemJob.mockReturnValue(job);
+    rendered.rerender(<StorageMaintenanceSettings />);
+    await waitFor(() => expect(screen.queryByTestId(REVIEW_DIALOG_ID)).toBeNull());
   });
 
   it("shows partial and failed outcomes with history and close recovery actions", () => {

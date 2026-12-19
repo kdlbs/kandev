@@ -5,9 +5,12 @@ import { Card, CardContent } from "@kandev/ui/card";
 import { Switch } from "@kandev/ui/switch";
 import { useTranslation } from "react-i18next";
 import type { StorageCapabilities, StorageMaintenanceSettings } from "@/lib/types/system";
-import { NumberField } from "./storage-policy-fields";
+import { SettingsTarget } from "../../settings-target";
+import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
+import { NumberField, SWITCH_TOUCH_TARGET_CLASS } from "./storage-policy-fields";
 import { PolicyRules, type PolicyRulesProps } from "./storage-policy-card-rules";
 import { PresetSelector } from "./storage-policy-disclosure";
+import { StorageSettingHelp } from "./storage-setting-help";
 import {
   applyStoragePreset,
   matchingStoragePreset,
@@ -46,6 +49,8 @@ export interface StoragePolicyCardProps {
   sizes?: StorageRuleSizes;
   validationIssues?: StorageValidationIssue[];
   revealIssue?: { fieldId: string; sectionId: StorageRuleSection; nonce: number } | null;
+  reviewDisabledReason?: string;
+  resetRevision?: number;
 }
 
 export type PolicySectionProps = Pick<
@@ -59,6 +64,7 @@ export type PolicySectionProps = Pick<
   | "validationIssues"
   | "sizes"
   | "onReviewCleanup"
+  | "reviewDisabledReason"
 >;
 
 function PolicySummary({
@@ -148,15 +154,35 @@ function CustomSchedule({
   );
 }
 
-function usePresetSelection(settings: StorageMaintenanceSettings) {
-  const [preset, setPreset] = useState<StoragePresetId>(() => matchingStoragePreset(settings));
+function usePresetSelection(
+  settings: StorageMaintenanceSettings,
+  savedSettings: StorageMaintenanceSettings,
+  resetRevision?: number,
+) {
+  const savedTimingKey = JSON.stringify(storageTiming(savedSettings));
   const timingKey = JSON.stringify(storageTiming(settings));
+  const [preset, setPreset] = useState<StoragePresetId>(() => matchingStoragePreset(savedSettings));
   const previousTiming = useRef(timingKey);
+  const previousSavedTiming = useRef(savedTimingKey);
+  const previousResetRevision = useRef(resetRevision);
   useEffect(() => {
+    if (resetRevision !== previousResetRevision.current) {
+      previousResetRevision.current = resetRevision;
+      previousSavedTiming.current = savedTimingKey;
+      previousTiming.current = timingKey;
+      setPreset(matchingStoragePreset(savedSettings));
+      return;
+    }
+    if (savedTimingKey !== previousSavedTiming.current) {
+      previousSavedTiming.current = savedTimingKey;
+      previousTiming.current = timingKey;
+      setPreset(matchingStoragePreset(savedSettings));
+      return;
+    }
     if (timingKey === previousTiming.current) return;
     previousTiming.current = timingKey;
-    setPreset(matchingStoragePreset(settings));
-  }, [settings, timingKey]);
+    setPreset("custom");
+  }, [resetRevision, savedSettings, savedTimingKey, timingKey]);
   const choosePreset = (choice: StoragePresetId) => {
     const next = applyStoragePreset(settings, choice);
     previousTiming.current = JSON.stringify(storageTiming(next));
@@ -172,17 +198,28 @@ function PolicyCardHeader({
   pending,
   onChange,
   issues,
+  resetRevision,
 }: Pick<
   StoragePolicyCardProps,
-  "settings" | "savedSettings" | "pending" | "onChange" | "validationIssues"
+  "settings" | "savedSettings" | "pending" | "onChange" | "validationIssues" | "resetRevision"
 > & { issues?: StorageValidationIssue[] }) {
   const { t } = useTranslation();
-  const { preset, choosePreset } = usePresetSelection(settings);
+  const { preset, choosePreset } = usePresetSelection(settings, savedSettings, resetRevision);
   return (
-    <>
+    <SettingsTarget
+      targetId={SYSTEM_SETTINGS_TARGETS.storageSchedule}
+      className="min-w-0 space-y-3 max-md:space-y-1.5"
+    >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 max-md:gap-1.5">
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
           <h2 className="text-sm font-semibold">{t("system:storageAutomaticCleanup")}</h2>
+          <StorageSettingHelp
+            label={t("system:storageAutomaticCleanup")}
+            testId="storage-scheduling-help"
+            compact
+          >
+            {t("system:storageScheduledMaintenanceHelp")}
+          </StorageSettingHelp>
           <Switch
             checked={settings.enabled}
             disabled={pending}
@@ -190,6 +227,7 @@ function PolicyCardHeader({
             aria-label={t("system:storageAutomaticCleanup")}
             data-testid="storage-scheduling-enabled"
             data-settings-dirty={settings.enabled !== savedSettings.enabled}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         </span>
         <PresetSelector
@@ -208,7 +246,7 @@ function PolicyCardHeader({
           issues={issues}
         />
       )}
-    </>
+    </SettingsTarget>
   );
 }
 
@@ -250,6 +288,8 @@ export function StoragePolicyCardContent({
   onCleanDependencies,
   onCleanTemporaryArtifacts,
   onReviewCleanup,
+  reviewDisabledReason,
+  resetRevision,
   allDiskUsageExpanded,
   onToggleAllDiskUsage,
 }: StoragePolicyCardContentProps) {
@@ -274,6 +314,7 @@ export function StoragePolicyCardContent({
     onCleanDependencies,
     onCleanTemporaryArtifacts,
     onReviewCleanup,
+    reviewDisabledReason,
     allDiskUsageExpanded,
     onToggleAllDiskUsage,
   };
@@ -290,6 +331,7 @@ export function StoragePolicyCardContent({
           pending={pending}
           onChange={onChange}
           issues={issues}
+          resetRevision={resetRevision}
         />
         <PolicyRules {...rulesProps} />
       </CardContent>

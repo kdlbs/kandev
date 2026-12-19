@@ -30,9 +30,14 @@ time on cache use at most hourly. Treat this as a coarse signal. Preserve
 within-hour discovery order. Never parse Go's internal index as deletion authority.
 
 Bound retained file metadata to the oldest 100,000 candidates using a heap,
-tracking total bytes independently. When this window runs out above target,
-start fresh discovery with the remaining byte goal carried only for the same
-validated session. Discard the goal on invalidation. Retain the protected root,
+tracking total bytes independently. Prefer cold candidates over hot candidates
+when evicting entries from the bounded window while preserving discovery order
+within each group. When this window runs out above target, start fresh discovery
+with the remaining byte goal carried only for the same validated session.
+Discard the goal on invalidation. On resume, validate active frames within the
+bounded traversal and finish retained directory validation through a resumable
+cursor charged to the shared entry budget; validate candidate parents again when
+they are used. Retain the protected root,
 marker and fuzz tree. Keep executable directories intact until empty.
 Check metrics.DiskUsage on the selected volume before using hot entries.
 Use available divided by total, with unknown, zero total and errors taking the
@@ -41,12 +46,14 @@ conservative path. An emergency never waives the configured trigger or consent.
 Above the trigger, compute floor(3 × max_bytes / 4) without integer overflow.
 Walk oldest buckets to that goal, allowing the last indivisible file to cross it.
 Recheck anchored parent, mount, file identity, size and timestamp immediately
-before unlink. On observed churn skip refreshed entries and invalidate stale
-totals before further deletion. Reuse existing invalidation and cancellation
-paths. Only successful unlinks count. Missing or competing writes can prevent
-an exact target. Report measured remaining bytes or unknown, preserve errors,
-and use the existing partial result when protection prevents reaching the goal.
-Never count a protected-only remainder as resumable budget exhaustion.
+before unlink, and recheck cancellation after a critical-capacity probe. On
+observed churn skip refreshed entries and invalidate stale totals before further
+deletion. Reuse existing invalidation and cancellation paths. Only successful
+unlinks count. Missing or competing writes can prevent an exact target. Report
+measured remaining bytes or unknown, preserve errors, and prefer a complete
+final measurement over earlier selection state when deciding whether the target
+was met. Use the existing partial result when protection prevents reaching the
+goal. Never count a protected-only remainder as resumable budget exhaustion.
 Keep the same selection for explicit and scheduled passes.
 
 ### Scheduling
@@ -57,8 +64,11 @@ alongside the original full interval. Allow at most eight follow-ups per
 interval. A full due run supersedes a continuation. Restrict follow-ups to the
 Go provider through Runner with the existing scheduled trigger, activity checks,
 mutation gate, run history and overview invalidation. Exclude quarantine purge
-and unrelated providers even when idle. Require a matching live session token
-under the mutation gate so a manual run cannot accidentally start a new sweep.
+and unrelated providers even when idle. Capture the matching live session token
+and progress while each run still owns its maintenance lease, and require that
+token under the mutation gate so a manual run cannot accidentally start a new
+sweep. Accept non-nil budget-exhaustion errors only when every other result and
+message reports budget exhaustion alone.
 
 Compare cursor or deletion progress across calls. Stop on no progress, real
 errors, policy wake, cancellation or loss of session. Recheck the latest settings

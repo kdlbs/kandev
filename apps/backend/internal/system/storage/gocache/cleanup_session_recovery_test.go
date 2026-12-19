@@ -362,7 +362,7 @@ func TestCleanupRetiresDirectoryRemovalInvalidation(t *testing.T) {
 	if _, err := session.discover(context.Background(), cleanupEntryLimit); err != nil {
 		t.Fatalf("discover: %v", err)
 	}
-	if session.phase != cleanupDelete || len(session.entries) == 0 || session.directories["00/sub"] == nil {
+	if session.phase != cleanupDelete || len(session.entries) == 0 || session.directories[filepath.Join("00", "sub")] == nil {
 		t.Fatalf("session = %#v, want a nested directory ready for pruning", session)
 	}
 	session.entries = nil

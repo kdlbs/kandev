@@ -11,6 +11,9 @@ import { settingsControlClassName } from "@/components/settings/settings-control
 import { StorageSettingHelp } from "./storage-setting-help";
 import { storageSettingsTarget } from "@/lib/settings-discovery/catalog/system";
 
+export const SWITCH_TOUCH_TARGET_CLASS =
+  "max-md:after:!-inset-y-[14px] [@media(pointer:coarse)]:after:!-inset-y-[14px]";
+
 export function PolicySection({
   sectionId,
   title,

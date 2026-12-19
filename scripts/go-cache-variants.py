@@ -74,6 +74,7 @@ class VariantRecord:
     export_identity: str | None
     export_bytes: int | None
     source_digest: str | None
+    dependency_digest: str | None = None
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -172,28 +173,19 @@ def parse_json_stream(text: str) -> list[dict]:
     return records
 
 
-def sanitize(text: str, roots: tuple[str, ...]) -> str:
-    result = text
-    for root in sorted(roots, key=len, reverse=True):
-        if root:
-            result = result.replace(root, "<worktree>")
-    return result
-
-
-def run_go(args: list[str], root: str, env: dict[str, str], roots: tuple[str, ...]) -> str:
+def run_go(args: list[str], root: str, env: dict[str, str]) -> str:
     try:
         completed = subprocess.run(
             ["go", *args], cwd=root, env=env, text=True, capture_output=True, check=False
         )
-    except OSError as error:
-        raise VariantError(f"unable to run go: {error}") from error
+    except OSError:
+        raise VariantError("unable to execute the Go toolchain") from None
     if completed.returncode != 0:
-        detail = sanitize(completed.stderr.strip(), roots) or "go command failed"
-        raise VariantError(detail.splitlines()[0][:240])
+        raise VariantError(f"Go toolchain command failed with exit code {completed.returncode}")
     return completed.stdout
 
 
-def collect_metadata(root: str, tags: str, race: bool, env: dict[str, str], roots: tuple[str, ...]) -> dict:
+def collect_metadata(root: str, tags: str, race: bool, env: dict[str, str]) -> dict:
     metadata: dict = {
         "available": False,
         "toolchain": None,
@@ -203,9 +195,7 @@ def collect_metadata(root: str, tags: str, race: bool, env: dict[str, str], root
         "race": bool(race),
     }
     try:
-        output = run_go(
-            ["env", "-json", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS"], root, env, roots
-        )
+        output = run_go(["env", "-json", "GOVERSION", "GOOS", "GOARCH", "GOFLAGS"], root, env)
         data = json.loads(output)
     except (VariantError, json.JSONDecodeError):
         return metadata
@@ -219,15 +209,37 @@ def collect_metadata(root: str, tags: str, race: bool, env: dict[str, str], root
     return metadata
 
 
+def dependency_digest(
+    record: dict,
+    source_digests: dict[str, str | None],
+    standard_paths: set[str],
+) -> str | None:
+    deps = record.get("Deps")
+    if not isinstance(deps, list):
+        return None
+    parts: list[str] = []
+    for raw in deps:
+        if not isinstance(raw, str) or not raw:
+            return None
+        name = normalize_import(raw)
+        if name in standard_paths:
+            parts.append("std:" + name)
+            continue
+        digest = source_digests.get(name)
+        if not digest:
+            return None
+        parts.append(name + "=" + digest)
+    parts.sort()
+    return hashlib.sha256("\0".join(parts).encode("utf-8", "surrogateescape")).hexdigest()
+
+
 def collect_records(
     root: str,
     package: str,
-    metadata: dict,
     maybe_tags: str,
     race: bool,
     serial: bool,
     env: dict[str, str],
-    roots: tuple[str, ...],
 ) -> tuple[list[VariantRecord], str]:
     args = ["list", "-deps", "-test", "-export", "-json"]
     if maybe_tags.strip():
@@ -237,7 +249,21 @@ def collect_records(
     if serial:
         args.append("-p=1")
     args.append(package)
-    records = parse_json_stream(run_go(args, root, env, roots))
+    records = parse_json_stream(run_go(args, root, env))
+    standard_paths: set[str] = set()
+    source_digests: dict[str, str | None] = {}
+    record_sources: dict[int, str | None] = {}
+    for record in records:
+        import_path = normalize_import(str(record.get("ImportPath", "")))
+        if record.get("Standard") is True:
+            standard_paths.add(import_path)
+            continue
+        digest = source_digest(record)
+        record_sources[id(record)] = digest
+        if import_path in source_digests and source_digests[import_path] != digest:
+            source_digests[import_path] = None
+        else:
+            source_digests[import_path] = digest
     requested = package
     parsed: list[VariantRecord] = []
     for record in records:
@@ -258,7 +284,8 @@ def collect_records(
                 build_id=build_id,
                 export_identity=identity,
                 export_bytes=size,
-                source_digest=source_digest(record),
+                source_digest=record_sources.get(id(record)),
+                dependency_digest=dependency_digest(record, source_digests, standard_paths),
             )
         )
     return parsed, requested
@@ -305,6 +332,12 @@ def classify_pair(
         if left.export_identity == right.export_identity and left.export_bytes == right.export_bytes:
             return "identical"
         return "duplicate_export"
+    if (
+        left.dependency_digest is None
+        or right.dependency_digest is None
+        or left.dependency_digest != right.dependency_digest
+    ):
+        return "unknown"
     return "path_difference"
 
 
@@ -475,19 +508,18 @@ def compare_worktrees(
 ) -> str:
     left_root = os.path.abspath(left)
     right_root = os.path.abspath(right)
-    roots = (left_root, right_root)
     env = dict(os.environ)
     effective_left_tags = left_tags if left_tags is not None else tags
     effective_right_tags = right_tags if right_tags is not None else tags
-    left_meta = collect_metadata(left_root, effective_left_tags, race, env, roots)
-    right_meta = collect_metadata(right_root, effective_right_tags, race, env, roots)
+    left_meta = collect_metadata(left_root, effective_left_tags, race, env)
+    right_meta = collect_metadata(right_root, effective_right_tags, race, env)
     sections = []
     for package in packages:
         left_records, left_requested = collect_records(
-            left_root, package, left_meta, effective_left_tags, race, serial, env, roots
+            left_root, package, effective_left_tags, race, serial, env
         )
         right_records, right_requested = collect_records(
-            right_root, package, right_meta, effective_right_tags, race, serial, env, roots
+            right_root, package, effective_right_tags, race, serial, env
         )
         requested = left_requested or right_requested
         sections.append(

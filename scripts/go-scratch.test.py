@@ -150,6 +150,15 @@ class ScratchTest(unittest.TestCase):
         self.assertEqual(failing.stderr.strip(), "err")
         self.assert_scratch_released()
 
+        inner_literal = self.run_scratch(
+            [sys.executable, "-c", "import sys; print(sys.argv[1])", "--inner-run"]
+        )
+        self.assertEqual(
+            inner_literal.returncode, 0, inner_literal.stdout + inner_literal.stderr
+        )
+        self.assertEqual(inner_literal.stdout.strip(), "--inner-run")
+        self.assert_scratch_released()
+
         passthrough_root = self.temp / "passthrough"
         passthrough_parent = passthrough_root / "parent"
         passthrough_state = passthrough_root / "state"
@@ -193,6 +202,7 @@ class ScratchTest(unittest.TestCase):
 
     def start_abandoned(self, label: str) -> tuple[subprocess.Popen, dict, Path]:
         ready = self.temp / f"{label}.ready"
+        existing_ids = {record["run_id"] for record in self.records()}
         env = dict(self.env)
         env.update(
             {
@@ -210,14 +220,19 @@ class ScratchTest(unittest.TestCase):
         )
         self.processes.append(process)
         deadline = time.monotonic() + 8
+        record = None
         while True:
-            matching = [record for record in self.records() if label not in record.get("run_id", "")]
-            if ready.exists() and len(self.records()) >= 1:
+            new_records = [
+                item for item in self.records() if item.get("run_id") not in existing_ids
+            ]
+            if ready.exists() and len(new_records) == 1:
+                record = new_records[0]
                 break
+            if len(new_records) > 1:
+                self.fail(f"scope command created multiple records for {label}")
             if time.monotonic() >= deadline:
                 self.fail(f"scope command did not start for {label}")
             time.sleep(0.05)
-        record = max(self.records(), key=lambda item: Path(self.state / f"{item['run_id']}.json").stat().st_mtime)
         self.scopes.append(record["scope"])
         deadline = time.monotonic() + 5
         while not read_cgroup_procs(record["cgroup"]):
@@ -297,6 +312,7 @@ class ScratchTest(unittest.TestCase):
             "marker_digest": script["hashlib_marker_digest"](marker),
             "device": root_info.st_dev,
             "inode": root_info.st_ino,
+            "work_inode": work.stat().st_ino,
             "mount_id": real_mount,
             "owner_uid": os.geteuid(),
         }
@@ -332,6 +348,81 @@ class ScratchTest(unittest.TestCase):
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "mounted-data")
         self.assertTrue(root.is_dir())
         self.assertTrue((state / f"{run_id}.json").is_file())
+
+    def test_load_record_rejects_deep_json(self):
+        script = runpy.run_path(str(SCRIPT))
+        nested = "[" * 1500 + "]" * 1500
+        self.assertIsNone(script["load_record_text"](nested))
+
+    def test_replaced_work_directory_is_preserved_and_marker_only_retry_finishes(self):
+        script = runpy.run_path(str(SCRIPT))
+        parent = self.temp / "work-identity-parent"
+        state = self.temp / "work-identity-state"
+        parent.mkdir(mode=0o700)
+        state.mkdir(mode=0o700)
+        run_id = "c" * 32
+        boot_id = "test-boot"
+        marker = script["marker_bytes"](run_id, boot_id)
+        root = parent / script["root_name"](run_id)
+        root.mkdir(mode=0o700)
+        work = root / "work"
+        work.mkdir(mode=0o700)
+        (root / script["MARKER_NAME"]).write_bytes(marker)
+        parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+        root_fd = os.open(
+            root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd
+        )
+        try:
+            root_info = os.fstat(root_fd)
+            real_mount = script["read_mount_id"](root_fd)
+        finally:
+            os.close(root_fd)
+            os.close(parent_fd)
+        record = {
+            "version": script["RECORD_VERSION"],
+            "run_id": run_id,
+            "scope": script["scope_name"](run_id),
+            "cgroup": "/user.slice/" + script["scope_name"](run_id),
+            "boot_id": boot_id,
+            "machine_id": "test-machine",
+            "created_at": int(time.time()),
+            "parent": str(parent),
+            "root_name": root.name,
+            "marker_name": script["MARKER_NAME"],
+            "marker_digest": script["hashlib_marker_digest"](marker),
+            "device": root_info.st_dev,
+            "inode": root_info.st_ino,
+            "work_inode": work.stat().st_ino,
+            "mount_id": real_mount,
+            "owner_uid": os.geteuid(),
+        }
+        old_parent = os.environ.get("KANDEV_GO_SCRATCH_PARENT")
+        os.environ["KANDEV_GO_SCRATCH_PARENT"] = str(parent)
+        state_fd = script["open_dir"](str(state), "state directory")
+        try:
+            script["write_record"](state_fd, record)
+            backup = self.temp / "original-work"
+            work.rename(backup)
+            work.mkdir(mode=0o700)
+            sentinel = work / "replacement.txt"
+            sentinel.write_text("replacement", encoding="utf-8")
+            self.assertFalse(script["remove_owned_record"](record, state_fd))
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "replacement")
+            self.assertTrue(backup.is_dir())
+            self.assertTrue((state / f"{run_id}.json").is_file())
+
+            sentinel.unlink()
+            work.rmdir()
+            # Finish an interrupted removal: work is gone, root and marker still verify.
+            self.assertTrue(script["remove_owned_record"](record, state_fd))
+            self.assertFalse(root.exists())
+            self.assertFalse((state / f"{run_id}.json").exists())
+        finally:
+            os.close(state_fd)
+            if old_parent is None:
+                os.environ.pop("KANDEV_GO_SCRATCH_PARENT", None)
+            else:
+                os.environ["KANDEV_GO_SCRATCH_PARENT"] = old_parent
 
     def test_live_descendant(self):
         self.integration_prerequisites()

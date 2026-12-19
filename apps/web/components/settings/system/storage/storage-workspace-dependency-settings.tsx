@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { StorageMaintenanceSettings } from "@/lib/types/system";
 import { StorageActionButton } from "./storage-action-button";
 import { StorageSettingHelp } from "./storage-setting-help";
-import { SettingRow } from "./storage-policy-fields";
+import { SettingRow, SWITCH_TOUCH_TARGET_CLASS } from "./storage-policy-fields";
 
 // Keep this display snapshot in sync with backend DependencyDirectoryAllowlist.
 // i18n-exempt: dependency directory name on disk.
@@ -28,6 +28,7 @@ type Props = {
   pending: boolean;
   /** Overrides the default pending explanation, e.g. for the admin gate. */
   pendingReason?: string;
+  reviewDisabledReason?: string;
   onChange: (settings: StorageMaintenanceSettings) => void;
   onCleanDependencies?: () => void;
 };
@@ -37,6 +38,7 @@ export function StorageWorkspaceDependencySettings({
   savedSettings,
   pending,
   pendingReason,
+  reviewDisabledReason,
   onChange,
   onCleanDependencies,
 }: Props) {
@@ -49,6 +51,8 @@ export function StorageWorkspaceDependencySettings({
     dependencyActionDisabledReason = pendingReason ?? t("system:storageActionPending");
   } else if (!savedDependenciesEnabled) {
     dependencyActionDisabledReason = t("system:storageEnableWorkspaceDependenciesAndSave");
+  } else if (reviewDisabledReason) {
+    dependencyActionDisabledReason = reviewDisabledReason;
   }
 
   return (
@@ -70,6 +74,7 @@ export function StorageWorkspaceDependencySettings({
             aria-label={t("system:storageWorkspaceDependencies")}
             data-testid="storage-workspace-dependencies-enabled"
             data-settings-dirty={dependencyCleanupDirty}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />

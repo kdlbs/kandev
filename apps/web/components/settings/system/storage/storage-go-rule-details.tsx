@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { StorageCapabilities, StorageMaintenanceSettings } from "@/lib/types/system";
 import { StorageAdoptionField } from "./storage-adoption-field";
 import { StorageActionButton } from "./storage-action-button";
-import { NumberField, SettingRow } from "./storage-policy-fields";
+import { NumberField, SettingRow, SWITCH_TOUCH_TARGET_CLASS } from "./storage-policy-fields";
 import {
   storageFieldError,
   storageGoCacheTargetBytes,
@@ -61,7 +61,8 @@ function GoCacheManagement({
             }
             aria-label={t("system:storageEnableManagedGoCacheAria")}
             data-testid="storage-go-cache-enabled"
-            data-settings-dirty={isDirty(settings, savedSettings, (value) => value.go_cache)}
+            data-settings-dirty={settings.go_cache.enabled !== savedSettings.go_cache.enabled}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />
@@ -206,6 +207,7 @@ export function GoRuleDetails({
   capabilities,
   pending,
   pendingReason,
+  reviewDisabledReason,
   onChange,
   issues,
   onReviewCleanup,
@@ -220,6 +222,7 @@ export function GoRuleDetails({
   capabilities: StorageCapabilities;
   pending: boolean;
   pendingReason?: string;
+  reviewDisabledReason?: string;
   onChange: (settings: StorageMaintenanceSettings) => void;
   issues?: StorageValidationIssue[];
   onReviewCleanup?: (resources: string[]) => void;
@@ -232,7 +235,7 @@ export function GoRuleDetails({
   const { t } = useTranslation();
   const reviewDisabled = pending
     ? (pendingReason ?? t("system:storageActionPending"))
-    : pendingReason;
+    : (pendingReason ?? reviewDisabledReason);
   return (
     <div className="min-w-0 space-y-1">
       <GoCacheManagement

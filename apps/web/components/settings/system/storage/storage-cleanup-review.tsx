@@ -248,23 +248,24 @@ function ReviewFooterActions({
         </Button>
       )}
       {!busy && (
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={submitDisabled}
-          className={ACTION_BUTTON_CLASS}
-          onClick={onConfirm}
-          data-testid="storage-review-confirm"
-        >
-          {pending ? (
-            <>
-              <Spinner className="size-4" aria-hidden="true" />
+        <>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={submitDisabled}
+            className={ACTION_BUTTON_CLASS}
+            onClick={onConfirm}
+            data-testid="storage-review-confirm"
+          >
+            {pending && <Spinner className="size-4" aria-hidden="true" />}
+            {t("system:storageReviewConfirm")}
+          </Button>
+          {pending && (
+            <span role="status" className="sr-only">
               {t("system:storageCleaning")}
-            </>
-          ) : (
-            t("system:storageReviewConfirm")
+            </span>
           )}
-        </Button>
+        </>
       )}
     </div>
   );
@@ -304,7 +305,7 @@ function ReviewFooter({
     >
       {busy && <ReviewBusyBox busy={busy} canForce={canForce} />}
       {outcome && <ReviewOutcomeAlert outcome={outcome} />}
-      {blockedReason && !busy && !outcome && <ReviewBlockedAlert reason={blockedReason} />}
+      {blockedReason && !outcome && <ReviewBlockedAlert reason={blockedReason} />}
       <ReviewNotice selected={selected} />
       <ReviewFooterActions
         outcome={outcome}
@@ -499,7 +500,18 @@ export function StorageCleanupReview({
   const selectedSet = new Set(selected);
   const locked = isReviewLocked({ pending, outcome, busy, isAdmin, invalidated });
   const submitDisabled = locked || policyDirty || selected.length === 0;
-  const canForce = Boolean(busy?.forceAvailable) && isAdmin && !pending && !outcome;
+  const busySelection = busy?.resourceSelection ?? [];
+  const selectedMatchesBusy =
+    selected.length > 0 &&
+    selected.length === busySelection.length &&
+    selected.every((resource) => busySelection.includes(resource));
+  const canForce =
+    Boolean(busy?.forceAvailable) &&
+    isAdmin &&
+    !pending &&
+    !outcome &&
+    !invalidated &&
+    selectedMatchesBusy;
   const blockedReason = reviewBlockedReason(t, {
     isAdmin,
     invalidated,

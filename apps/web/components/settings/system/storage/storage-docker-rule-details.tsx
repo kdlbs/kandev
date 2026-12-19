@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { settingsWithDockerAcknowledgement } from "@/hooks/domains/system/use-storage-maintenance";
 import type { StorageCapabilities, StorageMaintenanceSettings } from "@/lib/types/system";
-import { NumberField, SettingRow } from "./storage-policy-fields";
+import { NumberField, SettingRow, SWITCH_TOUCH_TARGET_CLASS } from "./storage-policy-fields";
 import { storageFieldError, type StorageValidationIssue } from "./storage-presets";
 import { bytesToGigabytes, gigabytesToBytes } from "./storage-units";
 
@@ -40,6 +40,7 @@ function DockerBuildCacheFields({
             aria-label={t("system:storageCleanDockerBuildCacheAria")}
             data-testid="storage-docker-build-cache"
             data-settings-dirty={docker.build_cache_enabled !== savedDocker.build_cache_enabled}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />
@@ -107,6 +108,7 @@ function DockerImagesFields({
             aria-label={t("system:storageCleanUnusedImagesAria")}
             data-testid="storage-docker-unused-images"
             data-settings-dirty={docker.unused_images_enabled !== savedDocker.unused_images_enabled}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />
@@ -160,6 +162,7 @@ function KandevContainerRule({
             data-settings-dirty={
               settings.kandev_containers.enabled !== savedSettings.kandev_containers.enabled
             }
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />
@@ -229,6 +232,7 @@ export function DockerRuleDetails({
             data-settings-dirty={
               docker.dedicated_daemon_acknowledged !== savedDocker.dedicated_daemon_acknowledged
             }
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />

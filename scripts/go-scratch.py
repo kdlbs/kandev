@@ -37,6 +37,8 @@ CGROUP_ROOT = "/sys/fs/cgroup"
 O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 O_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
+SCOPE_QUERY_TIMEOUT = 2.0
+PREREQUISITE_TIMEOUT = 5.0
 
 
 class ScratchError(RuntimeError):
@@ -179,12 +181,16 @@ def have_user_manager() -> tuple[str, str]:
     systemctl = shutil.which("systemctl")
     if not systemd_run or not systemctl:
         raise ScratchError("go-scratch requires systemd-run and systemctl")
-    probe = subprocess.run(
-        [systemctl, "--user", "show", "-p", "Version", "--value"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    try:
+        probe = subprocess.run(
+            [systemctl, "--user", "show", "-p", "Version", "--value"],
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=PREREQUISITE_TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ScratchError("go-scratch requires a reachable systemd user manager") from None
     if probe.returncode != 0 or not probe.stdout.strip():
         raise ScratchError("go-scratch requires a reachable systemd user manager")
     return systemd_run, systemctl
@@ -221,6 +227,15 @@ def run_passthrough(command: list[str]) -> int:
         return 127
 
 
+def write_all(fd: int, payload: bytes) -> None:
+    view = memoryview(payload)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0:
+            raise OSError("short write")
+        view = view[written:]
+
+
 def write_record(state_fd: int, record: dict) -> None:
     run_id = record["run_id"]
     temporary = f".{run_id}.json.tmp"
@@ -234,7 +249,7 @@ def write_record(state_fd: int, record: dict) -> None:
             dir_fd=state_fd,
         )
         try:
-            os.write(fd, payload)
+            write_all(fd, payload)
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -251,7 +266,7 @@ def write_record(state_fd: int, record: dict) -> None:
 def load_record_text(raw: str) -> dict | None:
     try:
         data = json.loads(raw)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         return None
     if not isinstance(data, dict) or data.get("version") != RECORD_VERSION:
         return None
@@ -269,7 +284,7 @@ def load_record_text(raw: str) -> dict | None:
         if not isinstance(data.get("machine_id"), str):
             return None
         return None
-    for field in ("created_at", "device", "inode", "mount_id", "owner_uid"):
+    for field in ("created_at", "device", "inode", "work_inode", "mount_id", "owner_uid"):
         if type(data.get(field)) is not int:
             return None
     if not RUN_ID_PATTERN.fullmatch(data["run_id"]):
@@ -351,20 +366,26 @@ def cgroup_is_empty(cgroup: str) -> bool:
     return True
 
 
-def scope_properties(systemctl: str, scope: str) -> dict[str, str] | None:
-    result = subprocess.run(
-        [
-            systemctl,
-            "--user",
-            "show",
-            "--no-pager",
-            "--property=LoadState,ActiveState,SubState,TasksCurrent,ControlGroup",
-            scope,
-        ],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+def scope_properties(
+    systemctl: str, scope: str, timeout: float | None = SCOPE_QUERY_TIMEOUT
+) -> dict[str, str] | None:
+    try:
+        result = subprocess.run(
+            [
+                systemctl,
+                "--user",
+                "show",
+                "--no-pager",
+                "--property=LoadState,ActiveState,SubState,TasksCurrent,ControlGroup",
+                scope,
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     if result.returncode != 0:
         return None
     properties: dict[str, str] = {}
@@ -375,8 +396,10 @@ def scope_properties(systemctl: str, scope: str) -> dict[str, str] | None:
     return properties or None
 
 
-def scope_terminated(systemctl: str, scope: str, cgroup: str | None) -> bool:
-    properties = scope_properties(systemctl, scope)
+def scope_terminated(
+    systemctl: str, scope: str, cgroup: str | None, timeout: float | None = SCOPE_QUERY_TIMEOUT
+) -> bool:
+    properties = scope_properties(systemctl, scope, timeout)
     if properties is None:
         return False
     load_state = properties.get("LoadState", "")
@@ -398,7 +421,8 @@ def wait_for_scope_termination(
 ) -> bool:
     deadline = time.monotonic() + timeout
     while True:
-        if scope_terminated(systemctl, scope, cgroup):
+        remaining = max(0.05, deadline - time.monotonic())
+        if scope_terminated(systemctl, scope, cgroup, timeout=remaining):
             return True
         if time.monotonic() >= deadline:
             return False
@@ -595,15 +619,21 @@ def validate_owned_root(
         if root_info.st_uid != uid() or root_info.st_mode & 0o077:
             raise ScratchError("scratch root ownership or mode changed")
         names = sorted(os.listdir(root_fd))
-        if names != sorted([MARKER_NAME, "work"]):
+        marker_only = sorted([MARKER_NAME])
+        marker_and_work = sorted([MARKER_NAME, "work"])
+        if names not in (marker_only, marker_and_work):
             raise ScratchError("scratch root contains unexpected entries")
         read_marker(root_fd, expected_marker, record["device"], record["mount_id"])
+        if names == marker_only:
+            return root_fd, None, root_info, None
         work_fd = os.open("work", os.O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, dir_fd=root_fd)
         work_info = verify_mount(
             work_fd, record["device"], record["mount_id"], "scratch work directory"
         )
         if (work_info.st_mode & 0o170000) != 0o040000 or work_info.st_mode & 0o077:
             raise ScratchError("scratch work directory ownership or mode changed")
+        if work_info.st_ino != record.get("work_inode"):
+            raise ScratchError("scratch work directory identity does not match the record")
         inspect_work_tree(work_fd, record["device"], record["mount_id"], 0)
         return root_fd, work_fd, root_info, work_info
     except:
@@ -651,17 +681,18 @@ def remove_owned_record(record: dict, state_fd: int) -> bool:
         )
         if not same_file_identity(root_entry, root_info):
             return False
-        remove_work_tree(work_fd, work_info, record["device"], record["mount_id"], 0)
-        work_entry = os.lstat("work", dir_fd=root_fd)
-        if (
-            not same_file_identity(work_info, work_entry)
-            or work_entry.st_dev != record["device"]
-            or work_entry.st_uid != uid()
-        ):
-            return False
-        os.rmdir("work", dir_fd=root_fd)
-        os.close(work_fd)
-        work_fd = None
+        if work_fd is not None:
+            remove_work_tree(work_fd, work_info, record["device"], record["mount_id"], 0)
+            work_entry = os.lstat("work", dir_fd=root_fd)
+            if (
+                not same_file_identity(work_info, work_entry)
+                or work_entry.st_dev != record["device"]
+                or work_entry.st_uid != uid()
+            ):
+                return False
+            os.rmdir("work", dir_fd=root_fd)
+            os.close(work_fd)
+            work_fd = None
         if os.listdir(root_fd) != [MARKER_NAME]:
             return False
         remove_marker(root_fd, expected_marker, record["device"], record["mount_id"])
@@ -776,11 +807,12 @@ def write_cursor(state_fd: int, key: tuple[int, str]) -> None:
             dir_fd=state_fd,
         )
         try:
-            os.write(fd, f"{key[0]} {key[1]}\n".encode("utf-8"))
+            write_all(fd, f"{key[0]} {key[1]}\n".encode("utf-8"))
             os.fsync(fd)
         finally:
             os.close(fd)
         os.replace(temporary, CURSOR_FILE, src_dir_fd=state_fd, dst_dir_fd=state_fd)
+        os.fsync(state_fd)
     except OSError:
         try:
             os.unlink(temporary, dir_fd=state_fd)
@@ -802,7 +834,11 @@ def janitor_turn(systemctl: str, now: int) -> None:
             dir_fd=state_fd,
         )
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
-        entries = state_entries(state_fd)
+        entries = [
+            item
+            for item in state_entries(state_fd)
+            if item[1] is None or item[0] == f"{item[1]['run_id']}.json"
+        ]
         if not entries:
             return
         cursor = read_cursor(state_fd)
@@ -878,6 +914,7 @@ def run_inner(args: argparse.Namespace) -> int:
     parent_fd = open_dir(scratch_parent, "scratch parent")
     state_fd = open_dir(state_dir, "state directory")
     root_fd = None
+    work_fd = None
     scratch_root = os.path.join(scratch_parent, root_name(run_id))
     try:
         os.mkdir(root_name(run_id), 0o700, dir_fd=parent_fd)
@@ -886,6 +923,10 @@ def run_inner(args: argparse.Namespace) -> int:
         )
         os.fchmod(root_fd, 0o700)
         os.mkdir("work", 0o700, dir_fd=root_fd)
+        work_fd = os.open(
+            "work", os.O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, dir_fd=root_fd
+        )
+        work_info = os.fstat(work_fd)
         marker = marker_bytes(run_id, boot_id)
         marker_fd = os.open(
             MARKER_NAME,
@@ -894,7 +935,7 @@ def run_inner(args: argparse.Namespace) -> int:
             dir_fd=root_fd,
         )
         try:
-            os.write(marker_fd, marker)
+            write_all(marker_fd, marker)
             os.fsync(marker_fd)
         finally:
             os.close(marker_fd)
@@ -917,6 +958,7 @@ def run_inner(args: argparse.Namespace) -> int:
             "marker_digest": hashlib_marker_digest(marker),
             "device": root_info.st_dev,
             "inode": root_info.st_ino,
+            "work_inode": work_info.st_ino,
             "mount_id": mount_id,
             "owner_uid": uid(),
         }
@@ -931,6 +973,8 @@ def run_inner(args: argparse.Namespace) -> int:
         print(f"go-scratch: unable to register scratch: {error}", file=sys.stderr)
         return 1
     finally:
+        if work_fd is not None:
+            os.close(work_fd)
         if root_fd is not None:
             os.close(root_fd)
         os.close(parent_fd)
@@ -986,7 +1030,13 @@ def run_managed(command: list[str]) -> int:
         return 130
     child_status = normalize_status(returncode)
     if wait_for_scope_termination(systemctl, scope, None):
-        release_own_scratch(run_id, state_dir)
+        try:
+            release_own_scratch(run_id, state_dir)
+        except (OSError, ScratchError) as error:
+            print(
+                f"go-scratch: unable to release scratch for {run_id}: {error}",
+                file=sys.stderr,
+            )
     else:
         print(
             f"go-scratch: scratch for {run_id} retained for later recovery",
@@ -1028,7 +1078,7 @@ def build_inner_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
-    if "--inner-run" in arguments:
+    if arguments and arguments[0] == "--inner-run":
         args = build_inner_parser().parse_args(arguments)
         return run_inner(args)
     parser = build_parser()

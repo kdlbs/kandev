@@ -129,6 +129,19 @@ class VariantTest(unittest.TestCase):
         self.assertNotRegex(changed.stdout, r"cause=identical[^\n]*changed")
         self.assert_private_output(changed.stdout)
 
+        self.write_tree(self.right, shared="dependency-change", package="same")
+        dependency_changed = self.run_cli(
+            "--left", str(self.left), "--right", str(self.right), "./p"
+        )
+        self.assertEqual(
+            dependency_changed.returncode, 0,
+            dependency_changed.stdout + dependency_changed.stderr,
+        )
+        self.assertIn("cause=unknown", dependency_changed.stdout)
+        self.assertNotIn("path_difference=", dependency_changed.stdout)
+        self.assertNotIn("cause=path_difference", dependency_changed.stdout)
+        self.assert_private_output(dependency_changed.stdout)
+
         tags = self.run_cli(
             "--left",
             str(self.left),
@@ -157,10 +170,32 @@ class VariantTest(unittest.TestCase):
         self.assertIn("compile", help_result.stdout)
         self.assertLess(cache_size(self.cache), 1 << 30, "fixture cache exceeded 1 GiB budget")
 
+    def test_failures_do_not_expose_paths_or_environment(self):
+        missing = self.run_cli(
+            "--left", str(self.root / "missing"), "--right", str(self.right), "./p"
+        )
+        self.assertEqual(missing.returncode, 2)
+        self.assertRegex(missing.stderr.lower(), r"unable|failed")
+        self.assert_private_output(missing.stdout + missing.stderr)
+
+        env = dict(self.env)
+        env["GOFLAGS"] = "-trimpath -toolexec=private.caller.wrapper secretfixturetag"
+        malformed = subprocess.run(
+            ["python3", str(SCRIPT), "--left", str(self.left), "--right", str(self.right), "./p"],
+            cwd=ROOT,
+            env=env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(malformed.returncode, 2)
+        self.assertIn("failed", malformed.stderr.lower())
+        self.assert_private_output(malformed.stdout + malformed.stderr)
+        self.assertNotIn("private.caller.wrapper", malformed.stderr)
+
     def test_synthetic_causes_and_deduplication(self):
         module = load_variants_module()
 
-        def record(import_path, variant, *, source, build, identity, size=100):
+        def record(import_path, variant, *, source, build, identity, size=100, deps="deps"):
             return module.VariantRecord(
                 import_path=import_path,
                 owner=import_path,
@@ -170,6 +205,7 @@ class VariantTest(unittest.TestCase):
                 export_identity=identity,
                 export_bytes=size,
                 source_digest=source,
+                dependency_digest=deps,
             )
 
         meta = {
@@ -227,6 +263,38 @@ class VariantTest(unittest.TestCase):
             "example.com/variants/p",
         )
         self.assertEqual(path_difference["own_variants"][0]["cause"], "path_difference")
+
+        dependency_difference = module.compare_sides(
+            [
+                record(
+                    "example.com/variants/p", "normal", source="s", build="a",
+                    identity="1:1", deps="deps-a",
+                )
+            ],
+            [
+                record(
+                    "example.com/variants/p", "normal", source="s", build="b",
+                    identity="2:2", deps="deps-b",
+                )
+            ],
+            meta,
+            meta,
+            "example.com/variants/p",
+        )
+        self.assertEqual(dependency_difference["own_variants"][0]["cause"], "unknown")
+        missing_dependencies = module.compare_sides(
+            [record("example.com/variants/p", "normal", source="s", build="a", identity="1:1")],
+            [
+                record(
+                    "example.com/variants/p", "normal", source="s", build="b",
+                    identity="2:2", deps=None,
+                )
+            ],
+            meta,
+            meta,
+            "example.com/variants/p",
+        )
+        self.assertEqual(missing_dependencies["own_variants"][0]["cause"], "unknown")
 
         duplicate = module.compare_sides(
             [record("example.com/variants/p", "normal", source="s", build="a", identity="1:1")],

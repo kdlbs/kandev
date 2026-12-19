@@ -746,7 +746,7 @@
   "storageScheduleDescription": "Contrôle le moment où la maintenance automatique peut démarrer. Les actions manuelles restent disponibles lorsque la planification est désactivée.",
   "storageScheduledMaintenance": "Maintenance planifiée",
   "storageScheduledMaintenanceDescription": "Récupérez périodiquement de l'espace disque selon les règles de ressources activées.",
-  "storageScheduledMaintenanceHelp": "Lorsqu'elle est activée, Kandev évalue cette politique à l'intervalle configuré. Le nettoyage planifié attend normalement la période d'inactivité requise. Si le nettoyage Go pendant l'exécution des tâches est activé, seul le nettoyage du cache Go ignore les vérifications d'activité et d'inactivité. Désactiver la planification ne désactive ni Analyser ni Exécuter maintenant.",
+  "storageScheduledMaintenanceHelp": "Lorsqu'elle est activée, Kandev évalue cette politique à l'intervalle configuré. Le nettoyage planifié attend normalement la période d'inactivité requise. Si le nettoyage Go pendant l'exécution des tâches est activé, seul le nettoyage du cache Go ignore les vérifications d'activité et d'inactivité. Désactiver la planification ne désactive ni Analyser ni Vérifier le nettoyage.",
   "storageScheduleTitle": "Planification",
   "storageSectionUnavailable": "Cette section de stockage n'a pas pu être chargée",
   "storageTaskWorkspaces": "Espaces de travail des tâches",

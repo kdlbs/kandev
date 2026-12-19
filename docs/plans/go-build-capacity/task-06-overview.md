@@ -311,6 +311,96 @@ and localization guides. Preserve existing behavior outside this slice.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "health",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "c6ebf00c6690c1618ee0797d772e1a1f5521f8add482475c18f9205c8f55bcaf",
+    "resolution": "Review corrections verified: disk meter loading/unavailable/error states, schedule target discovery, unmatched timing selects Custom until reset, compact scheduling help with 44px switch/help hit targets. Captures refreshed after final UI commit.",
+    "observed": "Focused desktop/mobile tests assert meters at 85/81% with failed cleanup, focused History, no Host tab when Office off, warnings retained and disk policy loading/error states. At 1440x900 all six collapsed rule summaries remain readable with Configuration Chat clearance. At 390x844 the mobile health fixture keeps scheduling switch, help, all four presets and schedule summary within the first viewport; shared switch/help hit areas reach 44px on phone/coarse pointers and captions show no clipping or horizontal overflow.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-health.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-pseudo-dark.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-health.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-storage-pseudo-dark.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-health.png": "fc47995e706ed62b2f5becc1d61f4b73205f69110da8e0b26bdd131791f53358",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-pseudo-dark.png": "6ba7adf612e34be50360e5c01e55c1fe3bf3b9f025bcac23209b20942c03c456",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-health.png": "7475e229b64b817db7afbf4f28adca1a2532c6e37e61a20a2fdf9ca065b54a86",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-storage-pseudo-dark.png": "9d09656c9a8ca346644eb29dbdcaf3bc4fefda296c2160151a8ffa5149e62a63",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/overview": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-health.png",
+        "simplicity": "Two-meter group, compact actions, scheduling help and six collapsed rules are readable without a redundant Host tab; rule rows reserve right clearance for Configuration Chat.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows all six summaries and chevrons clear of the floating button inside the first viewport; dark and pseudo captures remain contained.",
+        "visual_verdict": "pass"
+      },
+      "phone/overview": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-health.png",
+        "simplicity": "Phone compaction keeps both meters, failure, scheduling switch with compact help and all four preset rows plus schedule summary in one 844px viewport with warnings retained.",
+        "simplicity_verdict": "pass",
+        "visual": "Dark 390x844 capture shows no clipping or horizontal overflow; the scheduling switch and help expose 44px vertical hit targets without pushing the summary below the viewport.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "sources",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "c6ebf00c6690c1618ee0797d772e1a1f5521f8add482475c18f9205c8f55bcaf",
+    "resolution": "Review correction re-run: disk meters distinguish loading, unavailable and error states independently; sources remain contained.",
+    "observed": "Focused and browser sources scenarios pass: aliases collapse to one temporary meter, Docker source failure stays Unavailable while other sources remain interactive, All disk usage expands with partial status and quarantine link, Analyze completes, no cleanup POST is made, and desktop/mobile layouts stay contained.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-sources.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-sources.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-sources.png": "1540dc13109f2332b06d9911cca0d91737328f36dac463b04e2a30111982ca85",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-sources.png": "5e4efe9d1541d504895cddc88b801a6c7284316e8d77d32566b5576e6203d2e9",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/partial": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-actions-layout--storage-sources.png",
+        "simplicity": "All disk usage reuses one expandable analysis card with clear bars and per-source status while actions stay at the top.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows Docker unavailable states, partial badge and readable category rows without overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/partial": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-actions-layout--mobile-sources.png",
+        "simplicity": "Phone keeps one scrollable analysis list with source statuses and bars below labels.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844 capture keeps unavailable states legible and prevents horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

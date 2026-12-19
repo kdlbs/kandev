@@ -728,7 +728,7 @@
   "storageScheduleDescription": "Controls when automatic maintenance is allowed to start. Manual actions remain available when scheduling is off.",
   "storageScheduledMaintenance": "Scheduled maintenance",
   "storageScheduledMaintenanceDescription": "Periodically reclaim disk space using the enabled resource rules.",
-  "storageScheduledMaintenanceHelp": "When enabled, Kandev checks this policy at the configured interval. Scheduled cleanup normally waits for the required idle period. If Go cleanup while tasks run is enabled, only Go cache cleanup skips activity and idle checks. Turning scheduling off does not disable Analyze or Run now.",
+  "storageScheduledMaintenanceHelp": "When enabled, Kandev checks this policy at the configured interval. Scheduled cleanup normally waits for the required idle period. If Go cleanup while tasks run is enabled, only Go cache cleanup skips activity and idle checks. Turning scheduling off does not disable Analyze or Review cleanup.",
   "storageScheduleTitle": "Schedule",
   "storageSectionUnavailable": "This storage section could not be loaded",
   "storageTaskWorkspaces": "Task workspaces",

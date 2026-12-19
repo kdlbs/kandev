@@ -155,6 +155,36 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/02-recover-capacity.txt": "b656c1da657c8b27505c4516b559d09d71027d8bc992a0d61cfaa1d1aaf13042"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "select",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "8b5989c982fc8b6f6e3edf7a0a9560e14529f7870e607cc0032fe1917be0d11e",
+    "resolution": "Review corrections verified: prioritize cold candidates within the bounded window; use final BytesAfter measurement before selection fallback.",
+    "observed": "TestCleanupRetention, capacity boundary, target bytes, cold-over-hot bounded-window selection and final-measurement target regressions pass: old entries disappear across bounded passes, recent entries remain, equality deletes nothing, cold candidates are not displaced by hot entries in one bucket, and a complete BytesAfter decides whether the target was met.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/02-select.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/02-select.txt": "f8c0bb71c425d0445847a16b70062590ad70c538040c0571cc82ea8823c46894"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "churn",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "8b5989c982fc8b6f6e3edf7a0a9560e14529f7870e607cc0032fe1917be0d11e",
+    "resolution": "Review corrections verified: retire selection on path/mount invalidation, recheck cancellation after probe, budget resumable directory validation; heavy-lift pruning cursor disposition documented.",
+    "observed": "Hot protection, capacity revalidation, retained-session replacement, symlink/mount safety and invalidation retirement tests pass. Changed path or mount identity retires the selection, cancellation is rechecked after a successful capacity probe, and resumable validation is budgeted across retained directories. The heavy-lift directory-pruning budget cursor remains a documented follow-up with no correctness failure.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/02-churn.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/02-churn.txt": "bef62b58ffda924889945c189d489f72945beb8e16e9032d5d25a536a82a6afe"
+    },
+    "verdict": "pass"
   }
 ]
 ```

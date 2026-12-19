@@ -139,6 +139,36 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/05-abandon.txt": "1ad79d5a88a46a06ed884f4e9eef6e8ec4cc6e23eb44405ec1ba2b19e505f2e2"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "exit",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "7f15586e3bba30ff799f502ddf866b6978d54346ee0a54c20cd519b5f7e661bd",
+    "resolution": "Review corrections verified: child status preserved on cleanup error, complete metadata writes, recursion handling, first-arg inner-run, bounded systemctl/prerequisite probes.",
+    "observed": "ScratchTest passes all 7 unit and integration tests: GOTMPDIR is private to the child, GOCACHE is unchanged, stdin/stdout/stderr and exit status are preserved when cleanup also fails, --inner-run is accepted only as the first argument, metadata writes are complete, recursion-depth errors are contained, and a live descendant keeps scratch for later recovery.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/05-exit.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/05-exit.txt": "ab42b71c3648d2f294cef0b7bb7b288710187ed27d918e62635dd76092e9a802"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "abandon",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "7f15586e3bba30ff799f502ddf866b6978d54346ee0a54c20cd519b5f7e661bd",
+    "resolution": "Review corrections verified: work_inode identity, retryable marker-only removal, canonical duplicate filtering before window selection; heavy-lift janitor index disposition documented.",
+    "observed": "ScratchTest --integration passes all 7 tests with work-directory inode verification, marker-only interrupted-removal retry, canonical duplicate record filtering before the janitor window, and bounded systemctl/prerequisite checks. Active, ambiguous, unregistered, replaced and redirected roots survive; only proven inactive owned scratch older than 24h is reclaimed. The heavy-lift janitor budget-before-open index remains a documented follow-up.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/05-abandon.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/05-abandon.txt": "f17a23cd497ad81bb3d29fe6735786bdd3de9776b71012e1d781b8e417079133"
+    },
+    "verdict": "pass"
   }
 ]
 ```

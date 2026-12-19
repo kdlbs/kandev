@@ -19,6 +19,14 @@ const SECTION_RULE: Partial<Record<StorageRuleSection, StorageRuleId>> = {
   quarantine: "quarantine",
 };
 
+const DISABLED_FIELD_RECOVERY: Record<string, string> = {
+  "storage-go-cache-max": "storage-go-cache-enabled",
+  "storage-orphan-grace": "storage-orphan-workspaces-enabled",
+  "storage-docker-build-cache-keep-bytes": "storage-docker-dedicated",
+  "storage-docker-build-cache-unused-hours": "storage-docker-dedicated",
+  "storage-docker-unused-images-hours": "storage-docker-dedicated",
+};
+
 function usePolicyCardDialogs(
   settings: { go_cache: { adopted_path: string } },
   savedSettings: { go_cache: { adopted_path: string } },
@@ -67,10 +75,18 @@ function usePolicyRuleState(
       `[data-testid="${revealIssue.fieldId}"]`,
     );
     if (!target) return;
-    if (typeof target.scrollIntoView === "function") {
-      target.scrollIntoView({ block: "nearest" });
+    const disabled =
+      (target as HTMLInputElement).disabled === true ||
+      (typeof target.matches === "function" && target.matches(":disabled"));
+    const recoveryId = disabled ? DISABLED_FIELD_RECOVERY[revealIssue.fieldId] : undefined;
+    const focusTarget =
+      (recoveryId
+        ? containerRef.current?.querySelector<HTMLElement>(`[data-testid="${recoveryId}"]`)
+        : undefined) ?? target;
+    if (typeof focusTarget.scrollIntoView === "function") {
+      focusTarget.scrollIntoView({ block: "nearest" });
     }
-    target.focus();
+    focusTarget.focus();
   }, [revealIssue, openRules, containerRef]);
   const toggleRule = (rule: StorageRuleId) => {
     setOpenRules((current) => {
@@ -97,6 +113,8 @@ export function StoragePolicyCard({
   sizes,
   validationIssues,
   revealIssue,
+  reviewDisabledReason,
+  resetRevision,
   allDiskUsageExpanded,
   onToggleAllDiskUsage,
 }: StoragePolicyCardProps & {
@@ -119,6 +137,8 @@ export function StoragePolicyCard({
         onCleanDependencies={onCleanDependencies}
         onCleanTemporaryArtifacts={onCleanTemporaryArtifacts}
         onReviewCleanup={onReviewCleanup}
+        reviewDisabledReason={reviewDisabledReason}
+        resetRevision={resetRevision}
         sizes={sizes}
         issues={validationIssues}
         openRules={openRules}

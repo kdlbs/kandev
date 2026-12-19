@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -125,8 +126,8 @@ func TestSchedulerGoContinuation(t *testing.T) {
 		fullTimers := make(chan chan time.Time, 4)
 		continuationTimers := make(chan chan time.Time, 32)
 		runner := &fakeGoContinuationRunner{
-			token: "live-session", progress: 1, event: make(chan string, 32),
-			status: make(chan struct{}, 32),
+			token: "live-session", statusToken: "manual-session", progress: 1,
+			event: make(chan string, 32), status: make(chan struct{}, 32),
 		}
 		scheduler := NewScheduler(staticSchedulerSettings{settings: settings}, runner, SchedulerOptions{
 			After: func(delay time.Duration) <-chan time.Time {
@@ -255,6 +256,47 @@ func TestSchedulerGoContinuation(t *testing.T) {
 		}
 	})
 
+	t.Run("stops when a continuation returns a genuine failure", func(t *testing.T) {
+		fullTimers := make(chan chan time.Time, 4)
+		continuationTimers := make(chan chan time.Time, 8)
+		runner := &fakeGoContinuationRunner{
+			token: "live-session", progress: 1, continuationErr: errors.New("go_cache: boom"),
+			event: make(chan string, 8), status: make(chan struct{}, 8),
+		}
+		scheduler := NewScheduler(staticSchedulerSettings{settings: settings}, runner, SchedulerOptions{
+			After: func(delay time.Duration) <-chan time.Time {
+				channel := make(chan time.Time, 1)
+				if delay == schedulerContinuationDelay {
+					continuationTimers <- channel
+				} else {
+					fullTimers <- channel
+				}
+				return channel
+			},
+		})
+		if err := scheduler.Start(context.Background()); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		defer scheduler.Stop()
+		firstFull := <-fullTimers
+		firstFull <- time.Now()
+		waitSchedulerEvent(t, runner.event, "full")
+		<-runner.status
+		<-fullTimers
+		followUp := <-continuationTimers
+		followUp <- time.Now()
+		waitSchedulerEvent(t, runner.event, "continuation")
+		<-runner.status
+		select {
+		case <-continuationTimers:
+			t.Fatal("scheduler armed a continuation after a genuine failure")
+		case <-time.After(50 * time.Millisecond):
+		}
+		if runner.continuationCalls != 1 {
+			t.Fatalf("continuation calls = %d, want 1", runner.continuationCalls)
+		}
+	})
+
 	t.Run("restart waits for a full interval before running", func(t *testing.T) {
 		fullTimers := make(chan chan time.Time, 2)
 		runner := &fakeGoContinuationRunner{
@@ -296,8 +338,10 @@ func waitSchedulerEvent(t *testing.T, events <-chan string, want string) {
 type fakeGoContinuationRunner struct {
 	mu                sync.Mutex
 	token             string
+	statusToken       string
 	progress          uint64
 	stalled           bool
+	continuationErr   error
 	fullCalls         int
 	continuationCalls int
 	unrelatedCalls    int
@@ -321,40 +365,76 @@ func (r *fakeGoContinuationRunner) budgetRun(id string) MaintenanceRun {
 	}
 }
 
+func (r *fakeGoContinuationRunner) captureStateLocked() ContinuationState {
+	if r.token == "" {
+		return ContinuationState{}
+	}
+	return ContinuationState{Token: r.token, Progress: r.progress, Live: true}
+}
+
 func (r *fakeGoContinuationRunner) Run(
-	_ context.Context, _ RunTrigger, _ StorageMaintenanceSettings,
+	ctx context.Context, _ RunTrigger, settings StorageMaintenanceSettings,
 ) (MaintenanceRun, error) {
+	outcome := r.RunScheduledWithState(ctx, settings)
+	return outcome.Run, outcome.Err
+}
+
+func (r *fakeGoContinuationRunner) RunScheduledWithState(
+	_ context.Context, _ StorageMaintenanceSettings,
+) ScheduledRunOutcome {
 	r.mu.Lock()
 	r.fullCalls++
 	r.unrelatedCalls++
 	run := r.budgetRun("full")
+	state := r.captureStateLocked()
 	r.mu.Unlock()
 	r.event <- "full"
-	return run, nil
+	r.status <- struct{}{}
+	return ScheduledRunOutcome{
+		Run: run, Err: errors.New("go_cache: entry_limit_reached"), Continuation: state,
+	}
 }
 
 func (r *fakeGoContinuationRunner) RunGoCacheContinuation(
-	_ context.Context, trigger RunTrigger, _ StorageMaintenanceSettings, token string,
+	ctx context.Context, trigger RunTrigger, settings StorageMaintenanceSettings, token string,
 ) (MaintenanceRun, error) {
+	outcome := r.RunGoCacheContinuationWithState(ctx, trigger, settings, token)
+	return outcome.Run, outcome.Err
+}
+
+func (r *fakeGoContinuationRunner) RunGoCacheContinuationWithState(
+	_ context.Context, trigger RunTrigger, _ StorageMaintenanceSettings, token string,
+) ScheduledRunOutcome {
 	r.mu.Lock()
-	if trigger == RunTriggerScheduled && token == r.token {
-		r.continuationCalls++
-		if !r.stalled {
-			r.progress++
-		}
+	if trigger != RunTriggerScheduled || token != r.token {
+		r.mu.Unlock()
+		return ScheduledRunOutcome{}
+	}
+	r.continuationCalls++
+	if !r.stalled {
+		r.progress++
 	}
 	run := r.budgetRun("continuation")
+	state := r.captureStateLocked()
+	err := r.continuationErr
+	if err == nil {
+		err = errors.New("go_cache: entry_limit_reached")
+	}
 	r.mu.Unlock()
 	r.event <- "continuation"
-	return run, nil
+	r.status <- struct{}{}
+	return ScheduledRunOutcome{Run: run, Err: err, Continuation: state}
 }
 
 func (r *fakeGoContinuationRunner) GoCacheContinuationStatus() (string, uint64, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.status <- struct{}{}
-	if r.token == "" {
+	token := r.token
+	if r.statusToken != "" {
+		token = r.statusToken
+	}
+	if token == "" {
 		return "", 0, false
 	}
-	return r.token, r.progress, true
+	return token, r.progress, true
 }

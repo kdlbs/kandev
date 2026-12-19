@@ -2,8 +2,10 @@
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf -- "$tmp_dir"' EXIT
+tmp_base="$(mktemp -d)"
+trap 'rm -rf -- "$tmp_base"' EXIT
+tmp_dir="$tmp_base/with space"
+mkdir -p "$tmp_dir"
 
 fail() {
   printf 'go-cache-reuse: %s\n' "$1" >&2
@@ -45,8 +47,10 @@ exec "$tool" "$@"
 EOF
 chmod +x "$wrapper"
 export TOOL_WRAPPER_LOG="$wrapper_log"
-# Keep the caller's tool wrapper in GOFLAGS; -trimpath stays a command flag.
-export GOFLAGS="-toolexec=$wrapper"
+# Keep inherited flags and append the probe wrapper as a quoted GOFLAGS token
+# so both GOFLAGS parsing and nested -toolexec parsing preserve spaced paths.
+caller_goflags="${GOFLAGS-}"
+export GOFLAGS="${caller_goflags:+$caller_goflags }'-toolexec=\"$wrapper\"'"
 
 write_fixture() {
   local source_dir="$1"

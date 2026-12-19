@@ -342,7 +342,7 @@ added to the total and is marked as unavailable. Database rows are not applicabl
 drivers. During a first scan, pending or active rows show their measurement progress.
 
 Scheduled cleanup is disabled by default. It normally starts only after the configured resource-idle
-period. **Automatic cleanup** provides **Conservative**, **Balanced**, **Aggressive** and **Custom** presets. Choosing a preset changes only the check interval, idle period, orphan grace period and quarantine retention; it does not enable permissions, dependencies, Docker cleanup, external cache adoption or Go cleanup during active builds. A matching preset is derived from saved timing fields, and manual timing edits select **Custom** until you reset or reload. **Custom** reveals the check interval and idle-period fields. The schedule summary shows the saved schedule, and the draft summary shows the changed periods before you save. Six collapsible cleanup rules show each provider's status and known size, keep disabled rules editable, and reveal inline validation errors by opening the owning rule and focusing the invalid field.
+period. **Automatic cleanup** provides **Conservative**, **Balanced**, **Aggressive** and **Custom** presets. Choosing a preset changes only the check interval, idle period, orphan grace period and quarantine retention; it does not enable permissions, dependencies, Docker cleanup, external cache adoption or Go cleanup during active builds. A matching preset is derived from saved timing fields. Manual timing edits select **Custom** and keep it selected until you reset or reload, even when the edited values match a named preset. **Custom** reveals the check interval and idle-period fields. The schedule summary shows the saved schedule, and the draft summary shows the changed periods before you save. Six collapsible cleanup rules show each provider's status and known size, keep disabled rules editable, and reveal inline validation errors by opening the owning rule and focusing the invalid field or its enabling switch.
 
 Orphaned task workspaces and eligible temporary artifacts move into Kandev's quarantine
 before permanent deletion. Each entry shows its `delete_after` retention deadline: **Delete** and
@@ -370,7 +370,7 @@ corpus, while the cleanup-eligible size and trigger exclude it.
 - Above the trigger, cleanup targets 75 percent of the trigger (`floor(3 * max_bytes / 4)`). The rule shows the trigger, physical usage and target separately.
 - Cleanup permanently deletes eligible build-cache data without a restorable quarantine entry. It
   keeps the cache root and ownership marker, and preserves Go's `fuzz` corpus.
-- Cleanup groups candidates by UTC modification hour and protects recently used entries in the current scan hour. Only critically low disk capacity (less than 10 percent available) may release protected hot entries; it still does not waive the trigger or the opt-in.
+- Cleanup uses UTC modification-hour buckets for deletion order and protects entries modified within the hour before the scan starts. Only critically low disk capacity (less than 10 percent available) may release protected hot entries; it still does not waive the trigger or the opt-in.
 - Before deleting a file, cleanup rechecks its parent, mount, identity, size and timestamp. If observed changes could invalidate the scan, cleanup stops that pass with a partial result instead of deleting stale data. A scan examines at most 100,000 candidates per pass and may report a partial result when it reaches that bound or when protection prevents reaching the target.
 - Deleted build-cache data cannot be restored.
 
@@ -453,7 +453,7 @@ Do not enable those rules on a daemon shared with unrelated workloads.
 
 ![Settings > System > Storage showing Docker cleanup controls, cache retention, unused image cleanup, and quarantine safety.](../screenshots/system-docker-cleanup.png)
 
-The top capacity group reports the filesystem containing Kandev home and the service's effective temporary folder. On Unix, it also reports `/tmp` when it resolves to a separate root, with additional rows for extra volumes. Capacity loads independently of the folder analysis and refreshes every 30 seconds while the Storage page is visible. A warning starts at 80% used; a critical warning starts at 90% used or when no space
+The top capacity group reports the filesystem containing Kandev home and the service's effective temporary folder. On Unix, it also reports `/tmp` when it resolves to a separate root, with additional rows for extra volumes. Capacity loads independently of the folder analysis and refreshes every 30 seconds while the Host tab is visible, or while the untabbed Storage page is visible when Office is disabled. A warning starts at 80% used; a critical warning starts at 90% used or when no space
 is available. Temporary-file operations can fail when this filesystem is full, even if task
 workspaces have free space. When Kandev can identify a shared filesystem, the page shows the
 relationship and does not add its capacity twice. These measurements do not change temporary

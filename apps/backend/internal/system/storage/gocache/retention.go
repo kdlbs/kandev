@@ -31,14 +31,18 @@ type cleanupCandidate struct {
 	entry    cleanupEntry
 	hour     int64
 	sequence uint64
+	hot      bool
 }
 
-// cleanupCandidateHeap is a max-heap by (hour, sequence) so the newest
-// retained candidates are evicted first when the metadata window is full.
+// cleanupCandidateHeap keeps the worst candidate to retain at the root: hot
+// entries are evicted before cold ones, then newer hours and later entries.
 type cleanupCandidateHeap []cleanupCandidate
 
 func (h cleanupCandidateHeap) Len() int { return len(h) }
 func (h cleanupCandidateHeap) Less(left, right int) bool {
+	if h[left].hot != h[right].hot {
+		return h[left].hot
+	}
 	if h[left].hour != h[right].hour {
 		return h[left].hour > h[right].hour
 	}
@@ -83,6 +87,16 @@ func (p *Provider) cleanupDiskUsage(ctx context.Context, path string) (metrics.D
 	return metrics.DiskUsage(ctx, path)
 }
 
+func cleanupCandidatePreferred(candidate, current cleanupCandidate) bool {
+	if candidate.hot != current.hot {
+		return !candidate.hot
+	}
+	if candidate.hour != current.hour {
+		return candidate.hour < current.hour
+	}
+	return candidate.sequence < current.sequence
+}
+
 func (s *cleanupSession) trackCandidate(relative string, info os.FileInfo) {
 	s.candidateCount++
 	s.sequence++
@@ -90,13 +104,13 @@ func (s *cleanupSession) trackCandidate(relative string, info os.FileInfo) {
 		entry:    cleanupEntry{relative: relative, info: info, bytes: info.Size()},
 		hour:     cleanupCandidateHour(info),
 		sequence: s.sequence,
+		hot:      cleanupEntryHot(info, s.scanTime),
 	}
 	if s.candidates.Len() < cleanupCandidateLimit {
 		heap.Push(&s.candidates, candidate)
 		return
 	}
-	newest := s.candidates[0]
-	if candidate.hour < newest.hour || (candidate.hour == newest.hour && candidate.sequence < newest.sequence) {
+	if cleanupCandidatePreferred(candidate, s.candidates[0]) {
 		heap.Pop(&s.candidates)
 		heap.Push(&s.candidates, candidate)
 	}
@@ -225,6 +239,10 @@ func (s *cleanupSession) resetDiscoveryForContinuation(remainingGoal int64) erro
 	s.stack = []*cleanupFrame{{relative: "", info: s.rootHandle.rootInfo, reader: reader}}
 	s.scanTime = scanTime
 	s.directories = make(map[string]os.FileInfo)
+	s.directoryOrder = nil
+	s.directoriesValidated = false
+	s.validationActive = false
+	s.validationCursor = 0
 	s.bytes = 0
 	s.candidates = nil
 	s.candidateCount = 0
@@ -312,6 +330,17 @@ func (s *cleanupSession) protectRemainingHotEntries() {
 }
 
 func cleanupTargetUnmetReason(session *cleanupSession, result *CleanupResult) {
+	if result.BytesAfter != nil {
+		if *result.BytesAfter > session.targetBytes && result.Reason == "" {
+			result.Reason = cleanupReasonTargetUnmet
+			if session.selectionHotProtected && session.selectionUnmet {
+				result.Errors = append(result.Errors, cleanupIssueHotProtected)
+			} else {
+				result.Errors = append(result.Errors, cleanupIssueTargetUnmet)
+			}
+		}
+		return
+	}
 	if session.selectionUnmet {
 		result.Reason = cleanupReasonTargetUnmet
 		if session.selectionHotProtected {
@@ -319,10 +348,5 @@ func cleanupTargetUnmetReason(session *cleanupSession, result *CleanupResult) {
 		} else {
 			result.Errors = append(result.Errors, cleanupIssueTargetUnmet)
 		}
-		return
-	}
-	if result.BytesAfter != nil && *result.BytesAfter > session.targetBytes && result.Reason == "" {
-		result.Reason = cleanupReasonTargetUnmet
-		result.Errors = append(result.Errors, cleanupIssueTargetUnmet)
 	}
 }

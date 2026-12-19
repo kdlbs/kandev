@@ -98,4 +98,25 @@ describe("storage presets", () => {
     );
     expect(validateStorageSettings(baselineSettings)).toEqual([]);
   });
+
+  it("validates disabled Docker fields independently of their enable switches", () => {
+    const issues = validateStorageSettings({
+      ...baselineSettings,
+      docker: {
+        ...baselineSettings.docker,
+        build_cache_enabled: false,
+        unused_images_enabled: false,
+        build_cache_keep_bytes: 0,
+        build_cache_unused_hours: 0,
+        unused_images_hours: 0,
+      },
+    });
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ fieldId: "storage-docker-build-cache-keep-bytes" }),
+        expect.objectContaining({ fieldId: "storage-docker-build-cache-unused-hours" }),
+        expect.objectContaining({ fieldId: "storage-docker-unused-images-hours" }),
+      ]),
+    );
+  });
 });

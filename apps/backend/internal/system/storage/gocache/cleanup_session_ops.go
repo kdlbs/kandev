@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -76,20 +75,37 @@ func (s *cleanupSession) validateRetainedFrames(ctx context.Context) error {
 			return err
 		}
 	}
-	directories := make([]string, 0, len(s.directories))
-	for relative := range s.directories {
-		directories = append(directories, relative)
+	return nil
+}
+
+var errCleanupValidationPending = errors.New("go-cache directory validation needs another pass")
+
+func (s *cleanupSession) validateRetainedDirectories(
+	ctx context.Context,
+	budget *cleanupEntryBudget,
+) error {
+	if budget == nil {
+		return nil
 	}
-	sort.Strings(directories)
-	for _, relative := range directories {
+	for s.validationCursor < len(s.directoryOrder) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if budget.remaining <= 0 {
+			return errCleanupValidationPending
+		}
+		relative := s.directoryOrder[s.validationCursor]
+		s.validationCursor++
+		s.progress++
+		budget.consume(1)
 		frame := &cleanupFrame{relative: relative, info: s.directories[relative]}
 		if err := s.validateRetainedFrame(frame); err != nil {
 			return err
 		}
 	}
+	s.validationActive = false
+	s.validationCursor = 0
+	s.directoriesValidated = true
 	return nil
 }
 
@@ -301,6 +317,9 @@ func (s *cleanupSession) pushDirectory(relative string, expected os.FileInfo) bo
 		s.addIssue("filesystem_boundary_skipped", err)
 		return false
 	}
+	if _, exists := s.directories[relative]; !exists {
+		s.directoryOrder = append(s.directoryOrder, relative)
+	}
 	s.directories[relative] = expected
 	s.stack = append(s.stack, &cleanupFrame{relative: relative, info: expected, reader: reader})
 	return true
@@ -345,6 +364,21 @@ func (s *cleanupSession) markTraversalDone() {
 	}
 }
 
+func (s *cleanupSession) shouldRemoveHotEntry(ctx context.Context) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	critical := s.diskIsCritical(ctx)
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if critical {
+		return true, nil
+	}
+	s.protectRemainingHotEntries()
+	return false, nil
+}
+
 func (s *cleanupSession) deleteCandidates(ctx context.Context, budget *cleanupEntryBudget) (int64, error) {
 	removed := int64(0)
 	processed := 0
@@ -360,14 +394,11 @@ func (s *cleanupSession) deleteCandidates(ctx context.Context, budget *cleanupEn
 		}
 		entry := s.entries[s.nextDelete]
 		if cleanupEntryHot(entry.info, s.scanTime) {
-			if err := ctx.Err(); err != nil {
+			remove, err := s.shouldRemoveHotEntry(ctx)
+			if err != nil {
 				return removed, err
 			}
-			if !s.diskIsCritical(ctx) {
-				if err := ctx.Err(); err != nil {
-					return removed, err
-				}
-				s.protectRemainingHotEntries()
+			if !remove {
 				break
 			}
 		}
@@ -434,9 +465,9 @@ func (s *cleanupSession) verifyRemovalTarget(parent *os.Root, name string, entry
 	if statErr == nil {
 		filesystem, identityErr := s.rootHandle.descriptorIdentity(opened)
 		if identityErr != nil {
-			statErr = identityErr
+			statErr = fmt.Errorf("%w: go-cache entry mount identity unavailable: %v", errCacheScanInvalidated, identityErr)
 		} else if filesystem != s.rootHandle.descriptorFilesystem {
-			statErr = errors.New("go-cache entry crossed a mount boundary before removal")
+			statErr = fmt.Errorf("%w: go-cache entry crossed a mount boundary before removal", errCacheScanInvalidated)
 		}
 	}
 	_ = opened.Close()
@@ -448,7 +479,7 @@ func (s *cleanupSession) verifyRemovalTarget(parent *os.Root, name string, entry
 		if err == nil {
 			err = errors.New("go-cache entry mount changed before removal")
 		}
-		return err
+		return fmt.Errorf("%w: %v", errCacheScanInvalidated, err)
 	}
 	return nil
 }
@@ -538,14 +569,14 @@ func (s *cleanupSession) verifyEntryDirectory(next *os.Root, expected os.FileInf
 		return err
 	}
 	if descriptorIdentity != s.rootHandle.descriptorFilesystem {
-		return errors.New("go-cache parent crosses a mount boundary")
+		return fmt.Errorf("%w: go-cache parent crosses a mount boundary", errCacheScanInvalidated)
 	}
 	pathIdentity, err := s.identity(filepath.Join(s.cachePath, relative))
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: go-cache parent mount unavailable: %v", errCacheScanInvalidated, err)
 	}
 	if pathIdentity != s.filesystem {
-		return errors.New("go-cache parent mount changed")
+		return fmt.Errorf("%w: go-cache parent mount changed", errCacheScanInvalidated)
 	}
 	return nil
 }
@@ -703,7 +734,16 @@ func (p *Provider) CleanupContinuationWithSettings(
 		p.finishCleanupSession(session)
 		return result, false, nil
 	}
-	restartRoot, err := p.reuseCleanupSession(cleanupCtx, session, cachePath, adopted, cacheFilesystemIdentity)
+	budget := &cleanupEntryBudget{remaining: p.cleanupEntryLimit()}
+	restartRoot, err := p.reuseCleanupSession(cleanupCtx, session, cachePath, adopted, cacheFilesystemIdentity, budget)
+	if errors.Is(err, errCleanupValidationPending) {
+		result.BytesBefore = session.bytes
+		result.BytesBeforeComplete = session.discoveryComplete
+		result.Partial = true
+		result.Reason = cleanupReasonInProgress
+		result.Errors = session.errorsForPass(nil, "entry_limit_reached")
+		return result, true, issueError(result.Errors)
+	}
 	if err != nil {
 		return continuationRestartFailure(cleanupCtx, result, err)
 	}
@@ -711,7 +751,6 @@ func (p *Provider) CleanupContinuationWithSettings(
 		restartRoot.close()
 		return result, false, nil
 	}
-	budget := &cleanupEntryBudget{remaining: p.cleanupEntryLimit()}
 	result, handled, passError, discoverErr := p.discoverCleanup(cleanupCtx, session, budget, result)
 	if handled {
 		return result, true, discoverErr

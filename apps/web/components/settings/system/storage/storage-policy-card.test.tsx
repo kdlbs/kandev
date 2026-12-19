@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SettingsTargetProvider } from "../../settings-target-provider";
+import { emitSettingsTargetRequest } from "@/lib/settings-discovery/target";
 import type { StorageMaintenanceSettings } from "@/lib/types/system";
 import { StoragePolicyCard } from "./storage-policy-card-root";
 import type { StorageRuleSection, StorageValidationIssue } from "./storage-presets";
@@ -63,6 +65,8 @@ function renderCard(
     onReviewCleanup?: (resources: string[]) => void;
     validationIssues?: StorageValidationIssue[];
     revealIssue?: { fieldId: string; sectionId: StorageRuleSection; nonce: number } | null;
+    reviewDisabledReason?: string;
+    resetRevision?: number;
   } = {},
 ) {
   const result = render(
@@ -79,6 +83,8 @@ function renderCard(
         onReviewCleanup={extra.onReviewCleanup}
         validationIssues={extra.validationIssues}
         revealIssue={extra.revealIssue}
+        reviewDisabledReason={extra.reviewDisabledReason}
+        resetRevision={extra.resetRevision}
         sizes={{
           goCache: 84 * 1024 ** 3,
           workspaces: 2.4 * 1024 ** 3,
@@ -421,6 +427,111 @@ describe("invalid edits and reveal", () => {
     const input = screen.getByTestId(CHECK_INTERVAL_TEST_ID) as HTMLInputElement;
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByText("Choose 1 to 168 hours.")).toBeTruthy();
+  });
+
+  it("focuses the enabling switch when an invalid field is disabled", () => {
+    renderCard(
+      false,
+      vi.fn(),
+      {
+        ...settings,
+        workspaces: { ...settings.workspaces, enabled: false },
+        orphan_grace_hours: 0,
+      },
+      { ...settings, workspaces: { ...settings.workspaces, enabled: false } },
+      {
+        revealIssue: {
+          fieldId: ORPHAN_GRACE_TEST_ID,
+          sectionId: "workspaces",
+          nonce: 1,
+        },
+      },
+    );
+    expect(document.activeElement).toBe(screen.getByTestId("storage-orphan-workspaces-enabled"));
+  });
+});
+
+describe("preset selection persistence and discovery targets", () => {
+  it("keeps Custom selected across manual timing edits until reset", () => {
+    const balanced = {
+      ...settings,
+      check_interval_hours: 1,
+      idle_for_minutes: 10,
+      orphan_grace_hours: 72,
+      quarantine_retention_hours: 168,
+    };
+    function Harness() {
+      const [draft, setDraft] = useState(balanced);
+      const [resetRevision, setResetRevision] = useState(0);
+      return (
+        <TooltipProvider>
+          <button
+            type="button"
+            data-testid="reset-preset"
+            onClick={() => {
+              setDraft(balanced);
+              setResetRevision((current) => current + 1);
+            }}
+          >
+            reset
+          </button>
+          <StoragePolicyCard
+            settings={draft}
+            savedSettings={balanced}
+            capabilities={capabilities}
+            pending={false}
+            onChange={setDraft}
+            onAdopt={vi.fn()}
+            resetRevision={resetRevision}
+          />
+        </TooltipProvider>
+      );
+    }
+    render(<Harness />);
+    const balancedPreset = screen.getByTestId("storage-preset-balanced");
+    const customPreset = screen.getByTestId(CUSTOM_PRESET_TEST_ID);
+    expect(balancedPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    fireEvent.click(customPreset);
+    expect(customPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    const idle = screen.getByTestId("storage-idle-period") as HTMLInputElement;
+    fireEvent.change(idle, { target: { value: "11" } });
+    expect(customPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    fireEvent.change(idle, { target: { value: "10" } });
+    expect(customPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.getByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("reset-preset"));
+    expect(balancedPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.queryByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeNull();
+  });
+
+  it("registers schedule and rule discovery targets and expands requested rules", () => {
+    const reveal = vi.fn();
+    render(
+      <SettingsTargetProvider revealTarget={reveal}>
+        <TooltipProvider>
+          <StoragePolicyCard
+            settings={settings}
+            savedSettings={settings}
+            capabilities={capabilities}
+            pending={false}
+            onChange={vi.fn()}
+            onAdopt={vi.fn()}
+          />
+        </TooltipProvider>
+      </SettingsTargetProvider>,
+    );
+    expect(
+      document.querySelector('[data-settings-target="setting-system-storage-schedule"]'),
+    ).not.toBeNull();
+    expect(screen.queryByTestId("storage-rule-go-cache-content")).toBeNull();
+    act(() => emitSettingsTargetRequest("setting-system-storage-go-cache"));
+    expect(screen.getByTestId("storage-rule-go-cache-content")).toBeTruthy();
+    act(() => emitSettingsTargetRequest("setting-system-storage-schedule"));
+    expect(reveal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        textContent: expect.stringContaining("Automatic cleanup"),
+      }),
+    );
   });
 });
 

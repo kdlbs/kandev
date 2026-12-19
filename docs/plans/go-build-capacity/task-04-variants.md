@@ -140,6 +140,36 @@ safety and cancellation tests alongside new coverage.
       "/root/.cache/kdev-control/runs/go-build-capacity-review4/evidence/04-sample.txt": "9c49f91f38dd3c3283d47a84f2c986f0db4a49b643bf9edd001fb8dd36d3774c"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "variants",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "5b0c57b149f8456015fd8e86d7cd0c7e46634615b7dcf9153bf642563daabd27",
+    "resolution": "Review corrections verified: dependency-aware path_difference classification and sanitized failure output.",
+    "observed": "VariantTest.test_compare passes all 3 tests: dependency input digests are checked before reporting path_difference, unavailable or differing dependency inputs report unknown, generic allowlisted failures avoid leaking paths or environment values, duplicate exports count once, and output contains import names, counts, sizes and hashed build IDs only.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/04-variants.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/04-variants.txt": "517163d3ab0bafc312d7e2ecd928fa0b785d71a759344dbb02cdc9e4a6a67c4e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "sample",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "5b0c57b149f8456015fd8e86d7cd0c7e46634615b7dcf9153bf642563daabd27",
+    "resolution": "Fresh sample after review corrections; no private paths or flags emitted.",
+    "observed": "Re-sampled current backend against an authorized disposable copy with matched metadata: orchestrator (991 graph variants, 2558885780 bytes), lifecycle (985, 1477235482 bytes) and task service (928, 1618566810 bytes) all report identical causes with hashed build IDs only. Free space stayed above 20 GiB (62539571200 bytes before; 61884456960 bytes after).",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/04-sample.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/04-sample.txt": "0afe7d9776612bc26ebc1ae61c48cc021416b6b620f505efb87815a6cf29b9ea"
+    },
+    "verdict": "pass"
   }
 ]
 ```

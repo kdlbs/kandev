@@ -55,8 +55,9 @@ No migration or write on view. Apply only the columns below to the draft.
 One hour is the backend minimum. Show exact localized days when divisible
 by 24, otherwise hours. Summarize all changed periods before saving, especially
 shorter retention. Custom reveals interval and idle fields. Resource rows
-own grace and retention. Manual timing edits select Custom until reset or
-reload. Show off state without dropping saved rules. Scheduling and manual
+own grace and retention. Manual timing edits select Custom and keep it selected
+until reset or reload, even when edited values match a named preset. Show off
+state without dropping saved rules. Scheduling and manual
 permissions stay separate. Do not silently enable dependencies, Docker,
 temporary cleanup, external adoption or Go cleanup while busy. Preserve
 non-timing fields and existing confirmations. Separate adoption from draft
@@ -86,6 +87,9 @@ docker_build_cache, docker_unused_images, go_cache and temporary_artifacts.
 Account for additional full-run providers such as archived_managed_branches
 and quarantine explicitly where supported. Never silently attach them.
 Preserve the existing confirmations for dependency, temporary and force paths.
+Keep the accepted cleanup job tracked across policy or capability invalidation;
+a succeeded job envelope does not close the review when any selected provider
+was skipped, and instead keeps the partial outcome and recovery actions visible.
 
 Use the current analysis for read-only estimates. Never equate usage with
 reclaimable bytes or sum overlapping categories. For 84 GB eligible and a

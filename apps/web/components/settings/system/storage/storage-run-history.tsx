@@ -15,6 +15,7 @@ import {
   TemporaryArtifactRunResult,
 } from "./storage-run-result-details";
 import {
+  storageGoCacheResultSummary,
   storageRunSummary,
   type StorageRunDisplayStatus,
   type StorageRunSummary,
@@ -62,6 +63,15 @@ function dateLabel(value: string): string {
 
 export function latestCleanupRun(runs: StorageMaintenanceRun[]): StorageMaintenanceRun | null {
   return runs.find((run) => run.trigger !== "analysis") ?? null;
+}
+
+export function latestGoCacheRun(runs: StorageMaintenanceRun[]): StorageMaintenanceRun | null {
+  return (
+    runs.find(
+      (run) =>
+        run.trigger !== "analysis" && storageGoCacheResultSummary(run.result, run.message) !== null,
+    ) ?? null
+  );
 }
 
 function outcomeRemovedText(summary: StorageRunSummary): string | null {
@@ -244,6 +254,7 @@ export function StorageRunHistory({
   const [expandedRuns, setExpandedRuns] = useState<string[]>([]);
   const pendingFocus = useRef<{ runId: string | null } | null>(null);
   const cleanupRuns = useMemo(() => runs.filter((run) => run.trigger !== "analysis"), [runs]);
+  const runIdsKey = cleanupRuns.map((run) => run.id).join("\u0000");
   useEffect(() => {
     if (!focusRequest) return;
     pendingFocus.current = { runId: focusRequest.runId };
@@ -273,7 +284,7 @@ export function StorageRunHistory({
       cardRef.current.focus();
       pendingFocus.current = null;
     }
-  }, [expandedRuns, focusRequest]);
+  }, [expandedRuns, focusRequest, runIdsKey, loading]);
   return (
     <Card className="min-w-0" data-testid="storage-run-history" ref={cardRef} tabIndex={-1}>
       <CardHeader>

@@ -3,6 +3,7 @@ package gocache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,6 +237,115 @@ func TestCleanupRetentionTargetBytes(t *testing.T) {
 			t.Fatalf("retentionTargetBytes(%d) = %d, want %d", maxBytes, got, want)
 		}
 	}
+}
+
+type cleanupTestFileInfo struct {
+	size    int64
+	modTime time.Time
+}
+
+func (i cleanupTestFileInfo) Name() string { return "candidate" }
+func (i cleanupTestFileInfo) Size() int64  { return i.size }
+func (i cleanupTestFileInfo) Mode() os.FileMode {
+	return 0o600
+}
+func (i cleanupTestFileInfo) ModTime() time.Time { return i.modTime }
+func (i cleanupTestFileInfo) IsDir() bool        { return false }
+func (i cleanupTestFileInfo) Sys() any           { return nil }
+
+func TestCleanupCandidateWindowKeepsColdEntryInHotBucket(t *testing.T) {
+	scanTime := time.Date(2026, 12, 18, 12, 30, 0, 0, time.UTC)
+	session := &cleanupSession{scanTime: scanTime}
+	hotModTime := scanTime.Add(-50 * time.Minute)
+	for index := 0; index < cleanupCandidateLimit; index++ {
+		session.trackCandidate(
+			fmt.Sprintf("hot-%d", index),
+			cleanupTestFileInfo{size: 1, modTime: hotModTime},
+		)
+	}
+	session.trackCandidate(
+		"cold",
+		cleanupTestFileInfo{size: 200_000, modTime: scanTime.Add(-80 * time.Minute)},
+	)
+
+	candidates := sortedCleanupCandidates(session.candidates)
+	if len(candidates) != cleanupCandidateLimit {
+		t.Fatalf("retained candidates = %d, want %d", len(candidates), cleanupCandidateLimit)
+	}
+	for _, candidate := range candidates {
+		if candidate.entry.relative == "cold" {
+			return
+		}
+	}
+	t.Fatal("cold candidate sharing the hot bucket was evicted from the bounded window")
+}
+
+func TestCleanupTargetUnmetReasonUsesFinalMeasurement(t *testing.T) {
+	bytesAfter := func(value int64) *int64 { return &value }
+	tests := []struct {
+		name           string
+		session        cleanupSession
+		result         CleanupResult
+		wantReason     string
+		wantIssue      string
+		wantErrorCount int
+	}{
+		{
+			name: "complete measurement at target ignores stale selection flag",
+			session: cleanupSession{
+				targetBytes: 75, selectionUnmet: true, selectionHotProtected: true,
+			},
+			result: CleanupResult{BytesAfter: bytesAfter(70)},
+		},
+		{
+			name: "complete measurement above target reports unmet target",
+			session: cleanupSession{
+				targetBytes: 75,
+			},
+			result:         CleanupResult{BytesAfter: bytesAfter(80)},
+			wantReason:     cleanupReasonTargetUnmet,
+			wantIssue:      cleanupIssueTargetUnmet,
+			wantErrorCount: 1,
+		},
+		{
+			name: "complete measurement above target preserves hot protection",
+			session: cleanupSession{
+				targetBytes: 75, selectionUnmet: true, selectionHotProtected: true,
+			},
+			result:         CleanupResult{BytesAfter: bytesAfter(80)},
+			wantReason:     cleanupReasonTargetUnmet,
+			wantIssue:      cleanupIssueHotProtected,
+			wantErrorCount: 1,
+		},
+		{
+			name: "unavailable measurement falls back to selection state",
+			session: cleanupSession{
+				targetBytes: 75, selectionUnmet: true,
+			},
+			result:         cleanupResultNoMeasurement(),
+			wantReason:     cleanupReasonTargetUnmet,
+			wantIssue:      cleanupIssueTargetUnmet,
+			wantErrorCount: 1,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cleanupTargetUnmetReason(&test.session, &test.result)
+			if test.result.Reason != test.wantReason {
+				t.Fatalf("reason = %q, want %q", test.result.Reason, test.wantReason)
+			}
+			if len(test.result.Errors) != test.wantErrorCount {
+				t.Fatalf("errors = %#v, want %d entries", test.result.Errors, test.wantErrorCount)
+			}
+			if test.wantIssue != "" && test.result.Errors[0] != test.wantIssue {
+				t.Fatalf("errors = %#v, want %q", test.result.Errors, test.wantIssue)
+			}
+		})
+	}
+}
+
+func cleanupResultNoMeasurement() CleanupResult {
+	return CleanupResult{}
 }
 
 func TestCleanupRetentionUnmetTargetPreservesHotEntries(t *testing.T) {

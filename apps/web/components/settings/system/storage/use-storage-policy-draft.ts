@@ -18,6 +18,7 @@ export function serializeSettings(settings: Settings | null): string {
 export function useStoragePolicyDraft(controller: StorageMaintenanceController, isAdmin: boolean) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<Settings | null>(null);
+  const [resetRevision, setResetRevision] = useState(0);
   const [revealIssue, setRevealIssue] = useState<{
     fieldId: string;
     sectionId: StorageRuleSection;
@@ -31,8 +32,9 @@ export function useStoragePolicyDraft(controller: StorageMaintenanceController, 
 
   useEffect(() => {
     if (!savedSettings) return;
+    const previous = previousServerSettings.current;
+    previousServerSettings.current = savedSettings;
     setDraft((current) => {
-      const previous = previousServerSettings.current;
       if (!current || !previous || serializeSettings(current) === serializeSettings(previous)) {
         return savedSettings;
       }
@@ -41,7 +43,6 @@ export function useStoragePolicyDraft(controller: StorageMaintenanceController, 
         go_cache: { ...current.go_cache, adopted_path: savedSettings.go_cache.adopted_path },
       };
     });
-    previousServerSettings.current = savedSettings;
   }, [savedSettings]);
 
   const validationIssues = useMemo(() => (draft ? validateStorageSettings(draft) : []), [draft]);
@@ -80,7 +81,10 @@ export function useStoragePolicyDraft(controller: StorageMaintenanceController, 
       await controller.save(draft, confirmation);
     },
     discard: () => {
-      if (savedSettings) setDraft(savedSettings);
+      if (savedSettings) {
+        setDraft(savedSettings);
+        setResetRevision((current) => current + 1);
+      }
     },
   });
 
@@ -91,6 +95,7 @@ export function useStoragePolicyDraft(controller: StorageMaintenanceController, 
     capabilities,
     validationIssues,
     revealIssue,
+    resetRevision,
     dirty,
   };
 }

@@ -22,6 +22,7 @@ import type { StorageMaintenanceController } from "./storage-maintenance-control
 interface ReviewState {
   open: boolean;
   selected: string[];
+  acceptedSelection: string[];
   snapshotSettings: string;
   snapshotCapabilities: string;
   invoker: HTMLElement | null;
@@ -34,6 +35,7 @@ interface ReviewState {
 const CLOSED_REVIEW: ReviewState = {
   open: false,
   selected: [],
+  acceptedSelection: [],
   snapshotSettings: "",
   snapshotCapabilities: "",
   invoker: null,
@@ -114,6 +116,7 @@ function useReviewPanel({
     setReview({
       open: true,
       selected: initialReviewSelection(resources, reviewOptions),
+      acceptedSelection: [],
       snapshotSettings: JSON.stringify(savedSettings),
       snapshotCapabilities: JSON.stringify(capabilities),
       invoker: invoker ?? activeElementOrNull(),
@@ -124,7 +127,8 @@ function useReviewPanel({
     });
   };
 
-  const closeReview = () => {
+  const closeReview = (options?: { restoreFocus?: boolean }) => {
+    if (options?.restoreFocus === false) reviewInvoker.current = null;
     controller.clearBusy?.();
     submittingRef.current = false;
     setReview(CLOSED_REVIEW);
@@ -145,13 +149,101 @@ function useReviewPanel({
   useEffect(() => {
     if (!review.open || !savedSettings || !capabilities) return;
     if (review.invalidated || !reviewInputsChanged(review, savedSettings, capabilities)) return;
-    submittingRef.current = false;
     setReview((current) =>
-      current.open ? { ...current, invalidated: true, selected: [], pending: false } : current,
+      current.open
+        ? {
+            ...current,
+            invalidated: true,
+            selected: current.pending ? current.selected : [],
+          }
+        : current,
     );
   }, [review, savedSettings, capabilities]);
 
   return { review, setReview, submittingRef, openReview, closeReview };
+}
+
+function skippedSelectedProviders(
+  result: Record<string, unknown> | undefined,
+  selected: string[],
+): boolean {
+  const skipped = result?.skipped_providers;
+  if (!skipped || typeof skipped !== "object" || Array.isArray(skipped)) return false;
+  const skippedNames = Object.keys(skipped as Record<string, unknown>);
+  return selected.some((resource) => skippedNames.includes(resource));
+}
+
+function completedRunResult(cleanupJob: StorageMaintenanceController["cleanupJob"]) {
+  if (!cleanupJob?.result) return null;
+  return storageRunSummary({
+    id: cleanupJob.id,
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: {} as never,
+    result: cleanupJob.result,
+    message: cleanupJob.message ?? "",
+    started_at: cleanupJob.started_at,
+  });
+}
+
+function handlePendingInterruption(
+  controller: StorageMaintenanceController,
+  cleanupJob: StorageMaintenanceController["cleanupJob"],
+  review: ReviewState,
+  setReview: Dispatch<SetStateAction<ReviewState>>,
+  submittingRef: MutableRefObject<boolean>,
+): boolean {
+  if (controller.busy && review.pending) {
+    submittingRef.current = false;
+    setReview((current) => ({ ...current, pending: false, acceptedSelection: [] }));
+    return true;
+  }
+  if (controller.error && review.pending && !cleanupJob) {
+    submittingRef.current = false;
+    setReview((current) => ({
+      ...current,
+      pending: false,
+      acceptedSelection: [],
+      outcome: "failed",
+    }));
+    return true;
+  }
+  return false;
+}
+
+function settleSucceededReview(
+  cleanupJob: NonNullable<StorageMaintenanceController["cleanupJob"]>,
+  review: ReviewState,
+  setReview: Dispatch<SetStateAction<ReviewState>>,
+  submittingRef: MutableRefObject<boolean>,
+) {
+  const accepted = review.acceptedSelection.length > 0 ? review.acceptedSelection : review.selected;
+  const summary = completedRunResult(cleanupJob);
+  const incomplete =
+    summary?.status === "partial" ||
+    summary?.status === "incomplete" ||
+    skippedSelectedProviders(cleanupJob.result, accepted);
+  submittingRef.current = false;
+  setReview((current) => {
+    if (!current.pending) return current;
+    return incomplete
+      ? { ...current, pending: false, outcome: "partial" }
+      : { ...current, pending: false, open: false, acceptedSelection: [] };
+  });
+}
+
+function settleFailedReview(
+  controller: StorageMaintenanceController,
+  cleanupJob: NonNullable<StorageMaintenanceController["cleanupJob"]>,
+  setReview: Dispatch<SetStateAction<ReviewState>>,
+  submittingRef: MutableRefObject<boolean>,
+) {
+  const run = controller.runs.find((candidate) => candidate.id === cleanupJob.id);
+  const status = run ? storageRunSummary(run).status : null;
+  const outcome: StorageReviewOutcome =
+    status === "partial" || status === "incomplete" ? "partial" : "failed";
+  submittingRef.current = false;
+  setReview((current) => (current.pending ? { ...current, pending: false, outcome } : current));
 }
 
 function useReviewOutcomeWatcher(
@@ -163,42 +255,15 @@ function useReviewOutcomeWatcher(
   const cleanupJob = controller.cleanupJob;
   useEffect(() => {
     if (!review.open) return;
-    if (controller.busy && review.pending) {
-      submittingRef.current = false;
-      setReview((current) => ({ ...current, pending: false }));
-      return;
-    }
-    if (controller.error && review.pending && !cleanupJob) {
-      submittingRef.current = false;
-      setReview((current) => ({ ...current, pending: false, outcome: "failed" }));
-      return;
-    }
+    if (handlePendingInterruption(controller, cleanupJob, review, setReview, submittingRef)) return;
     if (!cleanupJob || cleanupJob.id === review.previousJobId) return;
     if (cleanupJob.state === "queued" || cleanupJob.state === "running") return;
     if (cleanupJob.state === "succeeded") {
-      submittingRef.current = false;
-      setReview((current) =>
-        current.pending ? { ...current, pending: false, open: false } : current,
-      );
+      settleSucceededReview(cleanupJob, review, setReview, submittingRef);
       return;
     }
-    const run = controller.runs.find((candidate) => candidate.id === cleanupJob.id);
-    const status = run ? storageRunSummary(run).status : null;
-    const outcome: StorageReviewOutcome =
-      status === "partial" || status === "incomplete" ? "partial" : "failed";
-    submittingRef.current = false;
-    setReview((current) => (current.pending ? { ...current, pending: false, outcome } : current));
-  }, [
-    cleanupJob,
-    controller.busy,
-    controller.error,
-    controller.runs,
-    review.open,
-    review.pending,
-    review.previousJobId,
-    setReview,
-    submittingRef,
-  ]);
+    settleFailedReview(controller, cleanupJob, setReview, submittingRef);
+  }, [cleanupJob, controller, review, setReview, submittingRef]);
 
   useEffect(() => {
     if (!review.open || !cleanupJob || cleanupJob.id === review.previousJobId) return;
@@ -276,6 +341,7 @@ function useReviewSubmit({
     setReview((current) => ({
       ...current,
       selected,
+      acceptedSelection: selected,
       pending: true,
       outcome: null,
       previousJobId: controller.cleanupJob?.id ?? null,
@@ -284,7 +350,12 @@ function useReviewSubmit({
       await controller.runNow(selected);
     } catch {
       submittingRef.current = false;
-      setReview((current) => ({ ...current, pending: false, outcome: "failed" }));
+      setReview((current) => ({
+        ...current,
+        pending: false,
+        acceptedSelection: [],
+        outcome: "failed",
+      }));
     }
   };
 
@@ -297,6 +368,8 @@ function useReviewSubmit({
     submittingRef.current = true;
     setReview((current) => ({
       ...current,
+      selected,
+      acceptedSelection: selected,
       pending: true,
       outcome: null,
       previousJobId: controller.cleanupJob?.id ?? null,
@@ -305,7 +378,12 @@ function useReviewSubmit({
       await controller.runAnyway();
     } catch {
       submittingRef.current = false;
-      setReview((current) => ({ ...current, pending: false, outcome: "failed" }));
+      setReview((current) => ({
+        ...current,
+        pending: false,
+        acceptedSelection: [],
+        outcome: "failed",
+      }));
     }
   };
   return { submitReview, submitForce };

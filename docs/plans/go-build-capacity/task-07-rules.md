@@ -352,6 +352,143 @@ and localization guides. Preserve existing behavior outside this slice.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "preset",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "48d21d3f17c12853b4238a2133503bca3aba69164e821a7f2924fb0f53c1fe96",
+    "resolution": "Review corrections verified: manual timing edits persist Custom until reset/reload via resetRevision; scheduling target restored; captures refreshed after final UI commit.",
+    "observed": "Focused and browser preset flows pass: presets change only four timing fields, Reset returns Custom, Balanced saves with GET readback and reload, manual timing edits keep Custom selected even when edited values match a named preset, reset/reload restores the saved-derived preset, and radio roving focus works by keyboard, pointer and touch.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-preset.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-preset.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-preset.png": "2cb4b56d2255056e631424b9c1fb03e36a5e225b3fb6e9b31bfb09572e8a5641",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-preset.png": "4e5f034f0c654c19a7d4cb304ffe91fe478584224b198f05a6519fc481a20949",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/preset": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-preset.png",
+        "simplicity": "One segmented preset row, schedule summary and draft summary replace scattered timing inputs; save bar belongs to the shared settings shell.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows clear selected Balanced state and save controls without overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/preset": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-preset.png",
+        "simplicity": "Phone uses a two-column preset radio grid with touch-sized controls and the shared bottom save bar; choosing Custom keeps values and reveals fields.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844 capture shows selected Balanced, summaries and reachable Save/Reset with no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "rule",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "48d21d3f17c12853b4238a2133503bca3aba69164e821a7f2924fb0f53c1fe96",
+    "resolution": "Review corrections verified: schedule/rule discovery targets, duplicate temporary summary removed, managed-container summary, Go enabled dirty comparison, switch hit targets, rule help preserved. Captures refreshed after final UI commit.",
+    "observed": "Focused and browser rule tests pass: 60GB trigger, 84GB usage and 45GB goal are distinct, deletion risk stays visible, Advanced reveals adopted path, all six rules expand with existing controls reachable, switches provide 44px phone/coarse hit targets, Go enabled dirty comparison is correct and Go selected manual cleanup opens review.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-rule-expanded-dark.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-rule-pseudo-dark.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--go-cache-expanded.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-rule-expanded-dark.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-rule-pseudo-dark.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-go-cache-expanded.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--go-cache-expanded.png": "3695e3f7776abc62e8dcd1d0074948ea9261a0d5e0bfb1ae7673411c46180615",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-rule-expanded-dark.png": "2fa3a63d7a2d462c758d39b6631ecaec2da56e68b02ccf0f25b6e7764f35397f",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-rule-pseudo-dark.png": "5564c6d690bf5843b379a4ed25a571bdb847df58046ccdc0fe78571fe8f3d7ec",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-go-cache-expanded.png": "18febcabfa83d3e49ca22d7b2267daba76dc7a9bb1f8c2533c34dec85ff12cf5",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-rule-expanded-dark.png": "17da6402c72ab9322ebbd52ccc67221545089d43e62eb34858371972ffa955a5",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-rule-pseudo-dark.png": "4ec9016f26b40a42a9baf3f24615f0da9b854ed2d4a00c19722fbb00676b6c7b",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/expanded": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--go-cache-expanded.png",
+        "simplicity": "Expanded Go row groups manage toggle, trigger, explicit 45GB goal, busy risk, Advanced path and review action in a clear compact disclosure.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900, dark and pseudo captures keep all rows aligned and labels contained without overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/expanded": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-go-cache-expanded.png",
+        "simplicity": "Phone stacks rule controls with full-width inputs, touch-sized switches and 45GB target under the trigger.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844, dark and pseudo captures keep the row header, risk text, Advanced path and Review cleanup readable without overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "invalid",
+    "attempt": 2,
+    "revision": "4bc62fd9d98c807efca7c49d0a7cf2229269d7d2 (working tree)",
+    "digest": "48d21d3f17c12853b4238a2133503bca3aba69164e821a7f2924fb0f53c1fe96",
+    "resolution": "Review corrections verified: disabled-field focus recovery, Docker field validation independent of enable switches, Go dirty comparison; captures refreshed after final UI commit.",
+    "observed": "Focused and browser invalid tests pass: custom interval 0 reveals the owning schedule row, focuses interval with aria-invalid and localized range message, keeps edited idle value, correction saves through settings GET readback, fields enabled by Go management switch remain validated independently, and phone Save stays reachable.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-invalid.png",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-invalid.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-invalid.png": "170fc75a0c7a32457b92da8389a136d1747cb96aabb2a8724de8c29d72bdbdd3",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-invalid.png": "b105c7b192077dfa86c10e4f0487dc9c43afea52e0519bdfad20ac5c17d28f5d",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-i18n.txt": "028dbb6eb238fee7fe3b2c288912ceb81418a3ce11e7ae7aa5cab2d2ae433950",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-typecheck.txt": "245af9e48cdc17b40b8b608fa8e6d173437dd3a659162f10ac1ef65728f82146",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/evidence/web-unit.txt": "9f265b1a27c8b6be3bf37c4369f99fdc7440174dfd38519f21cbd8f0507109de",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-desktop.log": "21eff3bcd51f8222329f86c534018f9c07c992a6b607356427fb524d2f4dbcd1",
+      "/root/.cache/kdev-control/runs/ez7-corrections-1/logs/06-08-mobile.log": "e4f88a0d66afcf2f4a5ddeb1e420c7fabd3f31e0654ee6f5745b9b31783ab49f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/invalid": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/desktop/storage-maintenance--storage-invalid.png",
+        "simplicity": "Inline validation stays in the Custom schedule group with focused field and draft summary, while other rules remain collapsed and reachable.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 1440x900 capture shows red error state, retained value and fixed save bar with no overlap or overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/invalid": {
+        "capture": "/root/.cache/kdev-control/runs/ez7-corrections-1/captures/mobile/mobile-storage-maintenance--mobile-storage-invalid.png",
+        "simplicity": "Phone keeps the error adjacent to the input and leaves the shared bottom Save bar visible while rules continue below.",
+        "simplicity_verdict": "pass",
+        "visual": "Light 390x844 capture shows readable error copy, retained draft and touch-sized Save with no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

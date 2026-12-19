@@ -37,8 +37,9 @@ type Scheduler struct {
 }
 
 type continuationOutcome struct {
-	run MaintenanceRun
-	err error
+	run   MaintenanceRun
+	err   error
+	state ContinuationState
 }
 
 func NewScheduler(settings SchedulerSettings, runner ScheduledRunner, options SchedulerOptions) *Scheduler {
@@ -145,19 +146,25 @@ func (s *Scheduler) run(
 		if !settings.Enabled {
 			return
 		}
-		run, _ := s.runner.Run(ctx, RunTriggerScheduled, settings)
-		fullTimer = s.after(settingsInterval(settings))
 		continuationRunner, ok := s.runner.(GoContinuationRunner)
-		if !ok || !goCacheBudgetExhaustionOnly(run) {
+		var (
+			run   MaintenanceRun
+			state ContinuationState
+		)
+		if ok {
+			outcome := continuationRunner.RunScheduledWithState(ctx, settings)
+			run, state = outcome.Run, outcome.Continuation
+		} else {
+			run, _ = s.runner.Run(ctx, RunTriggerScheduled, settings)
+		}
+		fullTimer = s.after(settingsInterval(settings))
+		if !ok || !goCacheBudgetExhaustionOnly(run) || !state.Live || state.Token == "" || state.Progress == 0 {
 			return
 		}
-		token, progress, live := continuationRunner.GoCacheContinuationStatus()
-		if live && token != "" && progress > 0 {
-			continuationToken = token
-			lastProgress = progress
-			continuationCount = 0
-			continuationTimer = s.after(schedulerContinuationDelay)
-		}
+		continuationToken = state.Token
+		lastProgress = state.Progress
+		continuationCount = 0
+		continuationTimer = s.after(schedulerContinuationDelay)
 	}
 	for {
 		if fullTimer != nil {
@@ -211,10 +218,10 @@ func (s *Scheduler) run(
 			token := continuationToken
 			snapshot := settings
 			go func() {
-				run, runErr := continuationRunner.RunGoCacheContinuation(
+				outcome := continuationRunner.RunGoCacheContinuationWithState(
 					workerCtx, RunTriggerScheduled, snapshot, token,
 				)
-				done <- continuationOutcome{run: run, err: runErr}
+				done <- continuationOutcome{run: outcome.Run, err: outcome.Err, state: outcome.Continuation}
 			}()
 		case outcome := <-doneChannel:
 			if activeCancel != nil {
@@ -222,21 +229,21 @@ func (s *Scheduler) run(
 			}
 			activeCancel = nil
 			activeDone = nil
-			if outcome.err != nil || ctx.Err() != nil || continuationToken == "" {
+			if ctx.Err() != nil || continuationToken == "" {
 				clearContinuation()
 				continue
 			}
-			continuationRunner, ok := s.runner.(GoContinuationRunner)
-			if !ok || !goCacheBudgetExhaustionOnly(outcome.run) {
+			budgetOnlyFailure := outcome.err == nil || budgetOnlyMaintenanceMessage(outcome.err.Error())
+			if !budgetOnlyFailure || !goCacheBudgetExhaustionOnly(outcome.run) {
 				clearContinuation()
 				continue
 			}
-			token, progress, live := continuationRunner.GoCacheContinuationStatus()
-			if !live || token != continuationToken || progress <= lastProgress {
+			state := outcome.state
+			if !state.Live || state.Token != continuationToken || state.Progress <= lastProgress {
 				clearContinuation()
 				continue
 			}
-			lastProgress = progress
+			lastProgress = state.Progress
 			if continuationCount >= schedulerMaxContinuations {
 				continuationToken = ""
 				lastProgress = 0

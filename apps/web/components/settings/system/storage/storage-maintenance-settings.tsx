@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Card, CardContent } from "@kandev/ui/card";
+import { Spinner } from "@kandev/ui/spinner";
 import { useTranslation } from "react-i18next";
 import { useStorageMaintenance } from "@/hooks/domains/system/use-storage-maintenance";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
@@ -13,6 +15,7 @@ import { StorageDiskCapacityCard } from "./storage-disk-capacity-card";
 import { StorageOverviewCard } from "./storage-overview-card";
 import {
   latestCleanupRun,
+  latestGoCacheRun,
   StorageCleanupOutcome,
   StorageRunHistory,
   type StorageHistoryFocusRequest,
@@ -81,6 +84,20 @@ function StorageQuarantineSection({
   );
 }
 
+function StoragePolicyState({ loading, error }: { loading: boolean; error?: string | null }) {
+  const { t } = useTranslation();
+  if (!loading && !error) return null;
+  return (
+    <Card data-testid="storage-policy-state">
+      <CardContent className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+        {loading && <Spinner className="size-4" data-testid="storage-policy-spinner" />}
+        <span>{loading ? t("settings:loading") : t("system:storageSectionUnavailable")}</span>
+        {error && <span className="break-words text-destructive">{error}</span>}
+      </CardContent>
+    </Card>
+  );
+}
+
 function StorageMaintenancePolicySection({
   controller,
   draft,
@@ -91,8 +108,11 @@ function StorageMaintenancePolicySection({
   sizes,
   validationIssues,
   revealIssue,
+  reviewDisabledReason,
+  resetRevision,
   overviewExpanded,
   onToggleOverview,
+  temporaryEntriesRequest,
   reviewState,
   actionDisabledReason,
   setDraft,
@@ -106,13 +126,15 @@ function StorageMaintenancePolicySection({
   sizes?: StorageRuleSizes;
   validationIssues: ReturnType<typeof useStoragePolicyDraft>["validationIssues"];
   revealIssue: ReturnType<typeof useStoragePolicyDraft>["revealIssue"];
+  reviewDisabledReason?: string;
+  resetRevision: number;
   overviewExpanded: boolean;
   onToggleOverview: () => void;
+  temporaryEntriesRequest: number;
   reviewState: ReturnType<typeof useStorageReview>;
   actionDisabledReason?: string;
   setDraft: ReturnType<typeof useStoragePolicyDraft>["setDraft"];
 }) {
-  const latestCleanup = latestCleanupRun(controller.runs ?? []);
   return (
     <>
       {draft && savedSettings && capabilities && (
@@ -122,6 +144,8 @@ function StorageMaintenancePolicySection({
           capabilities={capabilities}
           pending={controlsPending}
           pendingReason={readOnlyReason}
+          reviewDisabledReason={reviewDisabledReason}
+          resetRevision={resetRevision}
           onChange={setDraft}
           onAdopt={controller.adopt}
           onCleanDependencies={() => reviewState.openReview(["workspace_dependencies"])}
@@ -140,8 +164,9 @@ function StorageMaintenancePolicySection({
           settings={savedSettings ?? undefined}
           loading={controller.loading?.overview}
           error={controller.sectionErrors?.overview}
-          disabledReason={actionDisabledReason}
-          latestGoCacheRun={latestCleanup ?? undefined}
+          disabledReason={actionDisabledReason ?? reviewDisabledReason}
+          latestGoCacheRun={latestGoCacheRun(controller.runs ?? []) ?? undefined}
+          focusTemporaryEntries={temporaryEntriesRequest}
           onRunGoCache={() => reviewState.openReview(["go_cache"])}
           onRunTemporaryArtifacts={() => reviewState.openReview(["temporary_artifacts"])}
           onReviewTemporaryArtifacts={() => reviewState.openReview(["temporary_artifacts"])}
@@ -190,7 +215,7 @@ function StorageReviewSection({
       onForceConfirm={() => void reviewState.submitForce()}
       onViewHistory={() => {
         const runId = cleanupJobId ?? latestRunId ?? null;
-        reviewState.closeReview();
+        reviewState.closeReview({ restoreFocus: false });
         onOpenHistory(runId);
       }}
       onClose={reviewState.closeReview}
@@ -230,16 +255,13 @@ function resolveController(
 
 function useOverviewExpansion() {
   const [overviewExpanded, setOverviewExpanded] = useState(false);
+  const [temporaryEntriesRequest, setTemporaryEntriesRequest] = useState(0);
   const toggleOverview = () => setOverviewExpanded((current) => !current);
   const onViewTemporary = () => {
     setOverviewExpanded(true);
-    window.setTimeout(() => {
-      document
-        .querySelector('[data-storage-focus-id="trigger"][data-testid$="system-temporary-trigger"]')
-        ?.scrollIntoView({ block: "nearest" });
-    }, 0);
+    setTemporaryEntriesRequest((current) => current + 1);
   };
-  return { overviewExpanded, toggleOverview, onViewTemporary };
+  return { overviewExpanded, toggleOverview, onViewTemporary, temporaryEntriesRequest };
 }
 
 function useHistoryFocus() {
@@ -266,7 +288,8 @@ export function StorageMaintenanceSettings({
   const readOnlyReason = isAdmin ? undefined : t("system:storageAdminOnly");
   const actionDisabledReason = storageActionDisabledReason(t, controller.pendingAction, isAdmin);
   const draftState = useStoragePolicyDraft(controller, isAdmin);
-  const { overviewExpanded, toggleOverview, onViewTemporary } = useOverviewExpansion();
+  const { overviewExpanded, toggleOverview, onViewTemporary, temporaryEntriesRequest } =
+    useOverviewExpansion();
   const { historyFocus, openHistory } = useHistoryFocus();
   const reviewState = useStorageReview({
     controller,
@@ -282,9 +305,13 @@ export function StorageMaintenanceSettings({
   const latestCleanup = latestCleanupRun(runsState.runs);
   const reviewRunIds = maintenanceReviewRunIds(controller, latestCleanup);
   const sizes = summarySizes(controller);
+  const policyLoading = controller.loading?.policy ?? !draftState.savedSettings;
+  const policyError =
+    controller.sectionErrors?.policy ??
+    (!draftState.savedSettings ? controller.sectionErrors?.overview : null);
   return (
     <div
-      className="@container/storage min-w-0 space-y-3 max-md:space-y-2"
+      className="@container/storage min-w-0 space-y-3 max-md:space-y-1.5"
       data-testid="storage-settings-page"
     >
       <StorageActions
@@ -303,6 +330,7 @@ export function StorageMaintenanceSettings({
         {...runsState}
         onOpenHistory={() => openHistory(latestCleanup?.id ?? null)}
       />
+      <StoragePolicyState loading={policyLoading} error={policyError} />
       <StorageMaintenancePolicySection
         controller={controller}
         draft={draftState.draft}
@@ -313,8 +341,11 @@ export function StorageMaintenanceSettings({
         sizes={sizes}
         validationIssues={draftState.validationIssues}
         revealIssue={draftState.revealIssue}
+        reviewDisabledReason={reviewState.reviewDisabledReason}
+        resetRevision={draftState.resetRevision}
         overviewExpanded={overviewExpanded}
         onToggleOverview={toggleOverview}
+        temporaryEntriesRequest={temporaryEntriesRequest}
         reviewState={reviewState}
         actionDisabledReason={actionDisabledReason}
         setDraft={draftState.setDraft}

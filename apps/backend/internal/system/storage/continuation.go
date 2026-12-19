@@ -20,6 +20,22 @@ type GoCacheContinuationProvider interface {
 	ContinuationStatus() (token string, progress uint64, ok bool)
 }
 
+// ContinuationState captures the retained Go-cache session that existed while
+// the maintenance run still owned the cleanup lease.
+type ContinuationState struct {
+	Token    string
+	Progress uint64
+	Live     bool
+}
+
+// ScheduledRunOutcome pairs a run result with the continuation state observed
+// before its maintenance lease was released.
+type ScheduledRunOutcome struct {
+	Run          MaintenanceRun
+	Err          error
+	Continuation ContinuationState
+}
+
 // GoContinuationRunner is the scheduler-facing surface for bounded Go-only
 // follow-up work. The token binds every follow-up to the scheduled session.
 type GoContinuationRunner interface {
@@ -29,7 +45,16 @@ type GoContinuationRunner interface {
 		settings StorageMaintenanceSettings,
 		token string,
 	) (MaintenanceRun, error)
-	GoCacheContinuationStatus() (token string, progress uint64, ok bool)
+	RunGoCacheContinuationWithState(
+		ctx context.Context,
+		trigger RunTrigger,
+		settings StorageMaintenanceSettings,
+		token string,
+	) ScheduledRunOutcome
+	RunScheduledWithState(
+		ctx context.Context,
+		settings StorageMaintenanceSettings,
+	) ScheduledRunOutcome
 }
 
 func (r *Runner) GoCacheContinuationStatus() (string, uint64, bool) {
@@ -44,47 +69,95 @@ func (r *Runner) GoCacheContinuationStatus() (string, uint64, bool) {
 	return "", 0, false
 }
 
+func (r *Runner) continuationState() ContinuationState {
+	token, progress, live := r.GoCacheContinuationStatus()
+	return ContinuationState{Token: token, Progress: progress, Live: live}
+}
+
 func (r *Runner) RunGoCacheContinuation(
 	ctx context.Context,
 	trigger RunTrigger,
 	settings StorageMaintenanceSettings,
 	token string,
 ) (MaintenanceRun, error) {
+	outcome := r.RunGoCacheContinuationWithState(ctx, trigger, settings, token)
+	return outcome.Run, outcome.Err
+}
+
+func (r *Runner) continuationProviders(
+	trigger RunTrigger,
+	settings StorageMaintenanceSettings,
+	token string,
+) ([]CleanupProvider, bool) {
 	if trigger != RunTriggerScheduled || token == "" || !settings.Enabled || !settings.GoCache.Enabled {
-		return MaintenanceRun{}, nil
+		return nil, false
 	}
 	goProviders, _ := partitionGoCacheProviders(r.providers)
 	if len(goProviders) == 0 {
-		return MaintenanceRun{}, nil
+		return nil, false
 	}
 	if current, _, ok := r.GoCacheContinuationStatus(); !ok || current != token {
-		return MaintenanceRun{}, nil
+		return nil, false
+	}
+	return goProviders, true
+}
+
+func (r *Runner) RunGoCacheContinuationWithState(
+	ctx context.Context,
+	trigger RunTrigger,
+	settings StorageMaintenanceSettings,
+	token string,
+) ScheduledRunOutcome {
+	goProviders, ok := r.continuationProviders(trigger, settings, token)
+	if !ok {
+		return ScheduledRunOutcome{}
 	}
 	run, err := r.createRun(ctx, trigger, settings)
 	if err != nil {
-		return MaintenanceRun{}, err
+		return ScheduledRunOutcome{Err: err}
 	}
 	if r.shouldRunGoCacheWhileBusy(trigger, settings) {
 		return r.runContinuationWhileBusy(ctx, run, settings, goProviders, token)
 	}
+	return r.runContinuationWithLease(ctx, trigger, run, settings, goProviders, token)
+}
+
+func (r *Runner) runContinuationWithLease(
+	ctx context.Context,
+	trigger RunTrigger,
+	run MaintenanceRun,
+	settings StorageMaintenanceSettings,
+	goProviders []CleanupProvider,
+	token string,
+) ScheduledRunOutcome {
 	lease, busy, err := r.acquireMaintenance(ctx, quietPeriodForTrigger(trigger, settings), trigger)
 	if errors.Is(err, activity.ErrBusy) {
 		encoded := marshalRunResult(map[string]any{"busy_resources": busy})
-		return r.transitionRun(ctx, run.ID, RunStateSkippedBusy, encoded, "host resources are busy")
+		finished, transitionErr := r.transitionRun(ctx, run.ID, RunStateSkippedBusy, encoded, "host resources are busy")
+		if transitionErr != nil {
+			return ScheduledRunOutcome{Err: transitionErr}
+		}
+		return ScheduledRunOutcome{Run: finished}
 	}
 	if err != nil {
 		state := RunStateFailed
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			state = RunStateCancelled
 		}
-		return r.transitionRun(ctx, run.ID, state, nil, err.Error())
+		finished, transitionErr := r.transitionRun(ctx, run.ID, state, nil, err.Error())
+		if transitionErr != nil {
+			return ScheduledRunOutcome{Err: transitionErr}
+		}
+		return ScheduledRunOutcome{Run: finished}
 	}
 	defer lease.Release()
 	if _, err := r.transitionRun(ctx, run.ID, RunStateRunning, nil, ""); err != nil {
-		return MaintenanceRun{}, err
+		return ScheduledRunOutcome{Err: err}
 	}
 	result, applied, callErr := r.runGoCacheContinuationProviders(lease.Context(), settings, goProviders, token)
-	return r.finishContinuationRun(ctx, run.ID, lease.Context(), result, applied, callErr)
+	continuation := r.continuationState()
+	finished, finishErr := r.finishContinuationRun(ctx, run.ID, lease.Context(), result, applied, callErr)
+	return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 }
 
 func (r *Runner) runContinuationWhileBusy(
@@ -93,22 +166,29 @@ func (r *Runner) runContinuationWhileBusy(
 	settings StorageMaintenanceSettings,
 	providers []CleanupProvider,
 	token string,
-) (MaintenanceRun, error) {
+) ScheduledRunOutcome {
 	release, busy, err := r.activity.TryAcquireMaintenanceWhileBusy(ctx)
 	if errors.Is(err, activity.ErrBusy) {
 		encoded := marshalRunResult(map[string]any{"busy_resources": activity.BusyResourcesForKinds(busy)})
-		return r.transitionRun(ctx, run.ID, RunStateSkippedBusy, encoded, "another maintenance run is active")
+		finished, transitionErr := r.transitionRun(ctx, run.ID, RunStateSkippedBusy, encoded, "another maintenance run is active")
+		if transitionErr != nil {
+			return ScheduledRunOutcome{Err: transitionErr}
+		}
+		return ScheduledRunOutcome{Run: finished}
 	}
 	if err != nil {
-		return r.finishRun(ctx, run.ID, ctx, nil, err)
+		finished, finishErr := r.finishRun(ctx, run.ID, ctx, nil, err)
+		return ScheduledRunOutcome{Run: finished, Err: finishErr}
 	}
 	if _, err := r.transitionRun(ctx, run.ID, RunStateRunning, nil, ""); err != nil {
 		release()
-		return MaintenanceRun{}, err
+		return ScheduledRunOutcome{Err: err}
 	}
 	result, applied, callErr := r.runGoCacheContinuationProviders(ctx, settings, providers, token)
+	continuation := r.continuationState()
 	release()
-	return r.finishContinuationRun(ctx, run.ID, ctx, result, applied, callErr)
+	finished, finishErr := r.finishContinuationRun(ctx, run.ID, ctx, result, applied, callErr)
+	return ScheduledRunOutcome{Run: finished, Err: finishErr, Continuation: continuation}
 }
 
 func (r *Runner) runGoCacheContinuationProviders(

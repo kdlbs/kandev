@@ -20,6 +20,7 @@ const (
 
 const (
 	cleanupReasonScanInvalidated = "cache_scan_invalidated"
+	cleanupReasonInProgress      = "cleanup_in_progress"
 	issueCacheParentChanged      = "cache_parent_changed"
 )
 
@@ -47,6 +48,10 @@ type cleanupSession struct {
 	filesystem             string
 	stack                  []*cleanupFrame
 	directories            map[string]os.FileInfo
+	directoryOrder         []string
+	directoriesValidated   bool
+	validationActive       bool
+	validationCursor       int
 	entries                []cleanupEntry
 	nextDelete             int
 	bytes                  int64
@@ -141,13 +146,13 @@ func (p *Provider) cleanupContentsWithPreparedRoot(
 	p.cleanupMu.Lock()
 	defer p.cleanupMu.Unlock()
 
+	budget := &cleanupEntryBudget{remaining: entryLimit}
 	session, result, err := p.prepareCleanupSession(
-		ctx, result, cachePath, adopted, maxBytes, identityKey, identity, rootHandle,
+		ctx, result, cachePath, adopted, maxBytes, identityKey, identity, rootHandle, budget,
 	)
 	if err != nil {
 		return result, err
 	}
-	budget := &cleanupEntryBudget{remaining: entryLimit}
 	result, handled, passError, err := p.discoverCleanup(ctx, session, budget, result)
 	if handled {
 		return result, err
@@ -175,6 +180,7 @@ func (p *Provider) prepareCleanupSession(
 	identityKey string,
 	identity filesystemIdentityFunc,
 	rootHandle *cacheRootHandle,
+	budget *cleanupEntryBudget,
 ) (*cleanupSession, CleanupResult, error) {
 	session := p.cleanupState
 	if session != nil && !session.matches(cachePath, adopted, maxBytes, identityKey) {
@@ -184,7 +190,15 @@ func (p *Provider) prepareCleanupSession(
 	}
 	if session != nil {
 		rootHandle.close()
-		restartRoot, err := p.reuseCleanupSession(ctx, session, cachePath, adopted, identity)
+		restartRoot, err := p.reuseCleanupSession(ctx, session, cachePath, adopted, identity, budget)
+		if errors.Is(err, errCleanupValidationPending) {
+			result.BytesBefore = session.bytes
+			result.BytesBeforeComplete = session.discoveryComplete
+			result.Partial = true
+			result.Reason = cleanupReasonInProgress
+			result.Errors = session.errorsForPass(nil, "entry_limit_reached")
+			return nil, result, issueError(result.Errors)
+		}
 		if err != nil {
 			result.Partial = true
 			if ctx.Err() != nil {
@@ -230,10 +244,21 @@ func (p *Provider) reuseCleanupSession(
 	cachePath string,
 	adopted bool,
 	identity filesystemIdentityFunc,
+	budget *cleanupEntryBudget,
 ) (*cacheRootHandle, error) {
 	err := session.verifyRoot()
 	if err == nil {
 		err = session.validateRetainedFrames(ctx)
+	}
+	if err == nil && !session.directoriesValidated {
+		if !session.validationActive {
+			session.validationActive = true
+			session.validationCursor = 0
+		}
+		err = session.validateRetainedDirectories(ctx, budget)
+	}
+	if errors.Is(err, errCleanupValidationPending) {
+		return nil, err
 	}
 	if errors.Is(err, errCacheScanStale) {
 		p.finishCleanupSession(session)
@@ -268,7 +293,7 @@ func (p *Provider) deleteCleanupPass(
 	}
 	if session.nextDelete != len(session.entries) {
 		result.Partial = true
-		result.Reason = "cleanup_in_progress"
+		result.Reason = cleanupReasonInProgress
 		result.Errors = boundedCleanupIssues(append(result.Errors, session.errorsForPass(passError, "entry_limit_reached")...))
 		return result, session.failureForPass(passError, "entry_limit_reached")
 	}
@@ -292,7 +317,7 @@ func (p *Provider) deleteCleanupPass(
 			return result, errors.Join(session.failure(), resetErr)
 		}
 		result.Partial = true
-		result.Reason = "cleanup_in_progress"
+		result.Reason = cleanupReasonInProgress
 		result.Errors = boundedCleanupIssues(append(result.Errors, session.errorsForPass(nil, "entry_limit_reached")...))
 		return result, session.failureForPass(nil, "entry_limit_reached")
 	}

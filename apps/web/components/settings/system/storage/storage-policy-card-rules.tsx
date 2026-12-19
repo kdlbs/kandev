@@ -27,6 +27,7 @@ export interface PolicyRulesProps {
   capabilities: StorageCapabilities;
   pending: boolean;
   pendingReason?: string;
+  reviewDisabledReason?: string;
   onChange: (settings: StorageMaintenanceSettings) => void;
   issues?: StorageValidationIssue[];
   sizes?: {
@@ -71,6 +72,7 @@ function GoCacheRule({
   capabilities,
   pending,
   pendingReason,
+  reviewDisabledReason,
   onChange,
   issues,
   sizes,
@@ -102,6 +104,7 @@ function GoCacheRule({
         capabilities={capabilities}
         pending={pending}
         pendingReason={pendingReason}
+        reviewDisabledReason={reviewDisabledReason}
         onChange={onChange}
         issues={issues}
         onReviewCleanup={onReviewCleanup}
@@ -203,6 +206,7 @@ function DependenciesRule(props: RuleProps) {
     savedSettings,
     pending,
     pendingReason,
+    reviewDisabledReason,
     onChange,
     openRules,
     toggleRule,
@@ -228,6 +232,7 @@ function DependenciesRule(props: RuleProps) {
         savedSettings={savedSettings}
         pending={pending}
         pendingReason={pendingReason}
+        reviewDisabledReason={reviewDisabledReason}
         onChange={onChange}
         onCleanDependencies={onCleanDependencies}
       />
@@ -241,6 +246,7 @@ function TemporaryRule(props: RuleProps) {
     savedSettings,
     pending,
     pendingReason,
+    reviewDisabledReason,
     onChange,
     openRules,
     toggleRule,
@@ -269,6 +275,7 @@ function TemporaryRule(props: RuleProps) {
         savedSettings={savedSettings}
         pending={pending}
         pendingReason={pendingReason}
+        reviewDisabledReason={reviewDisabledReason}
         onChange={onChange}
         onCleanTemporaryArtifacts={onCleanTemporaryArtifacts}
       />

@@ -712,7 +712,7 @@
   "storageScheduleDescription": "控制何时允许启动自动维护。计划关闭时手动操作仍可用。",
   "storageScheduledMaintenance": "计划维护",
   "storageScheduledMaintenanceDescription": "使用已启用的资源规则定期回收磁盘空间。",
-  "storageScheduledMaintenanceHelp": "启用后，Kandev 会按配置间隔检查此策略。计划清理通常会等待所需的空闲时间。若启用了任务运行时清理 Go 缓存，则只有 Go 缓存清理会跳过活动和空闲检查。关闭计划维护不会禁用“分析”或“立即运行”。",
+  "storageScheduledMaintenanceHelp": "启用后，Kandev 会按配置间隔检查此策略。计划清理通常会等待所需的空闲时间。若启用了任务运行时清理 Go 缓存，则只有 Go 缓存清理会跳过活动和空闲检查。关闭计划维护不会禁用“分析”或“检查清理”。",
   "storageScheduleTitle": "计划",
   "storageSectionUnavailable": "无法加载此存储区域",
   "storageTaskWorkspaces": "任务工作区",

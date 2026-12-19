@@ -256,9 +256,9 @@ under apps/web/e2e/tests/system. The work orders contain the exact commands.
 
 All eight orders are implemented and verified on the final inputs.
 
-- Orders 01 through 05: script tests, Go cache reuse, scheduler/runner and backend composition tests, variant comparison plus real serial sample across three packages, and live Linux user-scope scratch integration all pass. `bash scripts/lint-go-changed <changed Go files>` reports `0 issues.`
-- Orders 06 through 08: focused storage tests, `i18n:zh-hant`, `i18n:pseudo`, `i18n:check`, `typecheck`, and the required Chromium and mobile-chrome browser runs pass for desktop and phone. Captures were inspected at 1440 x 900 and 390 x 844, including light, dark, and pseudo-locale states; each scenario has separate simplicity and visual verdicts in its work order Results JSON.
-- Documentation and plan checks: `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, and `node scripts/validate-public-docs.mjs` pass. Private proof and command logs are retained under the local kdev-control run cache and hashed in each work order Results JSON.
+- Orders 01 through 05: script tests, Go cache reuse, scheduler/runner and backend composition tests, variant comparison plus real serial sample across three packages, and live Linux user-scope scratch integration all pass after the review corrections (attempt 2 of each scenario). `bash scripts/lint-go-changed <changed Go files>` reports `0 issues.`
+- Orders 06 through 08: focused storage tests, `i18n:zh-hant`, `i18n:pseudo`, `i18n:check`, `typecheck`, auth member gating, container cleanup review, and the required Chromium and mobile-chrome browser runs pass for desktop and phone. Attempt 2 captures were inspected at 1440 x 900 and 390 x 844, including light, dark, and pseudo-locale states; each scenario has separate simplicity and visual verdicts in its work order Results JSON. The corrected phone storage journey performs real backend cleanup with isolated cache readback on both surfaces.
+- Documentation and plan checks: `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and `python3 scripts/plan.py validate docs/plans/go-build-capacity` pass. Private proof and command logs are retained under `/root/.cache/kdev-control/runs/ez7-corrections-1` and hashed in each work order Results JSON. Heavy-lift directory-pruning budget cursor and janitor budget-before-open follow-ups remain documented dispositions with no correctness failure.
 
 ## Risks
 
