@@ -1,7 +1,7 @@
-import { expectAttachmentUsage, choosePickerOrder } from "../../helpers/repository-order";
+import { test, expectAttachmentUsage, choosePickerOrder } from "../../helpers/repository-order";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { mockFolderAvailability } from "../../helpers/open-task-folder";
-import { expect, test } from "../../fixtures/test-base";
+import { expect } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -37,7 +37,7 @@ async function chooseDirectory(
 
 test("mobile Files drawer attaches sources with fixed controls and persisted workspace", async ({
   testPage,
-  apiClient,
+  orderApi: apiClient,
   seedData,
   backend,
   prCapture,
@@ -247,7 +247,6 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   );
   await choosePickerOrder(testPage, true, "Alphabetical", "Most used");
   await choosePickerOrder(testPage, true, "Most used", "Most used");
-  await apiClient.saveUserSettings({ repository_picker_sort: "recent" });
   const refreshRepositories = picker.getByTestId("task-repository-picker-refresh");
   const createRepository = picker.getByTestId("create-local-repository-button");
   await expect(refreshRepositories).toBeVisible();

@@ -1,8 +1,8 @@
-import { checkRepositoryOrder, choosePickerOrder } from "../../helpers/repository-order";
+import { test, checkRepositoryOrder, choosePickerOrder } from "../../helpers/repository-order";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "../../fixtures/test-base";
+import { expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
@@ -321,7 +321,7 @@ test.describe("Create task mixed repository selection on mobile", () => {
 // @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
 test("orders local and remote task repositories across search, filters and refresh", async ({
   testPage,
-  apiClient,
+  orderApi: apiClient,
   seedData,
   backend,
 }) => {

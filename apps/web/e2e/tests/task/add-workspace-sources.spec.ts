@@ -1,5 +1,5 @@
-import { expectAttachmentUsage, choosePickerOrder } from "../../helpers/repository-order";
-import { expect, test } from "../../fixtures/test-base";
+import { test, expectAttachmentUsage, choosePickerOrder } from "../../helpers/repository-order";
+import { expect } from "../../fixtures/test-base";
 import { expectControlHeight } from "../../helpers/control-sizing";
 import type { Locator, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -134,7 +134,7 @@ test.describe("Attach local workspace sources", () => {
 
   test("adds a local repository and folder successively, scopes Changes to Git, and persists", async ({
     testPage,
-    apiClient,
+    orderApi: apiClient,
     seedData,
     backend,
     prCapture,
@@ -260,7 +260,6 @@ test.describe("Attach local workspace sources", () => {
     });
     await choosePickerOrder(testPage, false, "Alphabetical", "Most used");
     await choosePickerOrder(testPage, false, "Most used", "Most used");
-    await apiClient.saveUserSettings({ repository_picker_sort: "recent" });
     await expect(testPage.getByRole("menuitem")).toHaveCount(0);
     await testPage.keyboard.press("Escape");
     await addWorkspaceSourceLocalRepository(testPage, dialog, "second-local-repository");

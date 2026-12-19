@@ -127,7 +127,7 @@ Paths below are relative to the owning application. The named checks extend exis
 | Acceptance criteria | Test file and case |
 | --- | --- |
 | AC-TASKS-REPO-ORDER-001.1, 001.2 | `internal/task/repository/sqlite/repository_usage_test.go`, `TestRepositoryUsageSavedTasks` |
-| AC-TASKS-REPO-ORDER-001.3 | `internal/task/handlers/repository_handlers_test.go`, `TestRepositoryUsageIdentity` |
+| AC-TASKS-REPO-ORDER-001.3 | `internal/task/handlers/repository_usage_test.go`, `TestRepositoryUsageIdentity` |
 | AC-TASKS-REPO-ORDER-002.1 | `internal/user/handlers/handlers_test.go`, `TestRepositoryPickerSortRoundTrip` and `lib/ssr/user-settings.test.ts`, "defaults repository order to recent and preserves it across sparse updates" |
 | AC-TASKS-REPO-ORDER-002.2, 002.3 | `components/task-create-dialog-repository-order.test.ts`, "ranks mixed matches with stable ties" |
 | AC-TASKS-REPO-ORDER-002.4 | `components/task-create-dialog-repository-picker.test.tsx`, "keeps keyboard focus on the same match when history moves a remote above it" and chip suites in task 02 |
@@ -181,6 +181,16 @@ keyboard selection, touch, refresh, dismissal and preference readback. Repeat ra
 and verify the unchanged history contracts against the revised design.
 
 ## Verification results
+
+### 2026-12-19. Review fixes
+
+The fourth attempts cover search relevance in editable chips, stable clone inspections, timestamp precision,
+provider origins and case-insensitive GitHub names. The keyboard check reads back the task after the focused row moves.
+Settings keeps an unconfirmed draft available for retry. The tests restore the user's original order.
+
+An older server that rewrites the settings JSON can drop fields it does not recognize.
+After such a downgrade and upgrade, the missing order defaults to Most recently used.
+The user can select the previous order again in Settings.
 
 ### 2026-12-19. Integration with the unified picker
 

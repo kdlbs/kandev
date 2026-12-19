@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { repositoryMatchTier } from "./task-create-dialog-repository-picker-ranking";
 import { defaultFilter } from "cmdk";
 import { IconCheck } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
@@ -64,7 +65,10 @@ function PillCommandList({
       {orderedGroups.map(([key, group]) => (
         <CommandGroup key={key || "ungrouped"} heading={group.label}>
           {(search
-            ? group.options
+            ? group.options.sort(
+                (a, b) =>
+                  repositoryMatchTier(a.label, search) - repositoryMatchTier(b.label, search),
+              )
             : prioritizeSelectedOption(group.options, value, (option) => option.value)
           ).map((option) => {
             const selected = option.value === value;

@@ -1,5 +1,5 @@
-import { checkRepositorySetting } from "../../helpers/repository-order";
-import { expect, test } from "../../fixtures/test-base";
+import { test, checkRepositorySetting } from "../../helpers/repository-order";
+import { expect } from "../../fixtures/test-base";
 
 const PATH = "/settings/preferences/task-behavior";
 
@@ -188,7 +188,7 @@ test("Save changes persists drafts from all three tabs", async ({ testPage, apiC
 });
 
 // @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
-test("repository order in settings", async ({ testPage, apiClient }) => {
+test("repository order in settings", async ({ testPage, orderApi: apiClient }) => {
   test.setTimeout(90000);
   await checkRepositorySetting(testPage, apiClient, false);
 });

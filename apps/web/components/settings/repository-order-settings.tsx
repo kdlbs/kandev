@@ -9,7 +9,7 @@ import { isUserSettingsResponseCurrent } from "@/lib/settings/user-settings-revi
 import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
 import { SettingsRow } from "./settings-group";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
-import { useSettingsSaveContributor } from "./settings-save-provider";
+import { SettingsSaveDeferredError, useSettingsSaveContributor } from "./settings-save-provider";
 import type { RepositoryPickerSort } from "@/lib/state/slices/settings/types";
 
 export function RepositoryOrderSettings() {
@@ -37,7 +37,10 @@ export function RepositoryOrderSettings() {
           state.userSettings === settingsAtSubmit,
         )
       ) {
-        return;
+        throw new SettingsSaveDeferredError();
+      }
+      if (response.settings.repository_picker_sort !== submitted) {
+        throw new Error("Repository order was not confirmed");
       }
       setSaved(submitted);
       setUserSettings(mapUserSettingsResponse(response, state.userSettings));

@@ -1,5 +1,5 @@
-import { checkRepositorySetting } from "../../helpers/repository-order";
-import { expect, test } from "../../fixtures/test-base";
+import { test, checkRepositorySetting } from "../../helpers/repository-order";
+import { expect } from "../../fixtures/test-base";
 
 for (const width of [390, 767, 768, 900]) {
   test(`touch help preserves the draft and returns focus at ${width}px`, async ({ testPage }) => {
@@ -82,7 +82,7 @@ test("long translated descriptions and help stay inside the phone viewport", asy
 });
 
 // @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
-test("repository order in settings", async ({ testPage, apiClient }) => {
+test("repository order in settings", async ({ testPage, orderApi: apiClient }) => {
   test.setTimeout(90000);
   await checkRepositorySetting(testPage, apiClient, true);
 });

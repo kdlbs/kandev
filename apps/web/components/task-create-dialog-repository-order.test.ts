@@ -53,7 +53,7 @@ it("resolves exact identities and rejects ambiguous paths, conflicting hosts, sc
     provider: "plugin",
     id: "opaque",
     providerScope: "org",
-    providerHost: "https://site",
+    providerHost: "https://SITE/bitbucket",
     fullName: "p/api",
   };
   const items = [
@@ -61,6 +61,7 @@ it("resolves exact identities and rejects ambiguous paths, conflicting hosts, sc
     { label: "duplicate", localPath: "/api" },
     { label: "host", remote: { ...remote, providerHost: "elsewhere" } },
     { label: "scope", remote: { ...plugin, providerScope: "other" } },
+    { label: "plugin case", remote: { ...plugin, id: "OPAQUE" } },
     { label: "id", remote: { ...remote, id: "other" } },
     { label: "plugin", remote: plugin },
     { label: "saved", repositoryId: "a" },
@@ -78,15 +79,28 @@ it("resolves exact identities and rejects ambiguous paths, conflicting hosts, sc
     "duplicate",
     "host",
     "scope",
+    "plugin case",
     "id",
   ]);
   const legacy = createRepositoryOrder(
     "recent",
     "en",
-    [{ ...catalog[1], provider_repo_id: "" }],
+    [{ ...catalog[1], provider_repo_id: "", provider_owner: "TEAM", provider_name: "API" }],
     history,
   );
   expect(legacy.sort([{ label: "none" }, { label: "team", remote }], (x) => x)[0].label).toBe(
     "team",
   );
+});
+
+it("orders equal counts by the full timestamp in both usage modes", () => {
+  const usage = ["a", "b"].map((repository_id, i) => ({
+    repository_id,
+    task_count: 1,
+    last_used_at: "2026-03-01T10:00:00.123" + i + "Z",
+  }));
+  for (const mode of ["recent", "frequent"] as const) {
+    const order = createRepositoryOrder(mode, "en", [], usage);
+    expect(order.sort(["a", "b"], (id) => ({ label: id, repositoryId: id }))).toEqual(["b", "a"]);
+  }
 });

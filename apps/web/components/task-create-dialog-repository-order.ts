@@ -1,3 +1,4 @@
+import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import type { RepositoryUsage } from "@/lib/api/domains/repository-usage-api";
 import type { RepositoryPickerSort } from "@/lib/state/slices/settings/types";
 import type { Repository } from "@/lib/types/http";
@@ -17,10 +18,16 @@ type Candidate = {
   remote?: Remote;
 };
 
+function providerOrigin(host?: string) {
+  if (!host) return host;
+  const url = host.includes("://") ? host : "https://" + host;
+  return URL.canParse(url) ? new URL(url).origin : host;
+}
+
 function remoteKey(remote: Remote, byName = false) {
-  const host = remote.providerHost;
-  const providerHost = host && !host.includes("://") ? "https://" + host : host;
-  const id = byName ? remote.fullName : remote.id;
+  const providerHost = providerOrigin(remote.providerHost);
+  const key = byName ? remote.fullName : remote.id;
+  const id = byName && remote.provider === "github" ? key.toLowerCase() : key;
   return (
     (byName ? "name:" : "id:") + remoteRepositorySelectionIdentity({ ...remote, providerHost, id })
   );
@@ -68,7 +75,7 @@ export function createRepositoryOrder(
   const history = new Map(
     usage.map((row) => [
       row.repository_id,
-      { count: row.task_count, date: Date.parse(row.last_used_at) },
+      { count: row.task_count, date: parseStrictRfc3339Timestamp(row.last_used_at) },
     ]),
   );
   function resolve({ repositoryId, localPath, remote }: Candidate) {
@@ -81,7 +88,6 @@ export function createRepositoryOrder(
   }
   return {
     sort<T>(items: readonly T[], describe: (item: T) => Candidate): T[] {
-      if (!collator && !history.size) return [...items];
       const entries = items.map((item) => {
         const choice = describe(item);
         const stats = collator ? undefined : history.get(resolve(choice) ?? "");
@@ -90,7 +96,7 @@ export function createRepositoryOrder(
           label: choice.label,
           relevance: choice.relevance ?? 0,
           count: stats?.count ?? 0,
-          date: stats?.date ?? -Infinity,
+          date: stats?.date ?? null,
         };
       });
       // Stable sort preserves the source order for ties and unused repositories.
@@ -98,7 +104,9 @@ export function createRepositoryOrder(
         if (a.relevance !== b.relevance) return a.relevance - b.relevance;
         if (collator) return collator.compare(a.label, b.label);
         if (mode === "frequent" && a.count !== b.count) return b.count - a.count;
-        return a.date === b.date ? 0 : b.date - a.date;
+        if (a.date === b.date) return 0;
+        if (a.date === null) return 1;
+        return b.date === null || a.date > b.date ? -1 : 1;
       });
       return entries.map((entry) => entry.item);
     },

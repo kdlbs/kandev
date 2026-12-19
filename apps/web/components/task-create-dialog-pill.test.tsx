@@ -551,22 +551,28 @@ it("keeps repository rank while searching and restores the current option on cle
       icon={<span />}
       value="api"
       placeholder="Repository"
-      options={names.map((value) => ({ value, label: value }))}
+      options={names.map((value) => ({ value, label: value, keywords: ["/src/api/" + value] }))}
       filter="preserve-order"
       onSelect={vi.fn()}
       searchPlaceholder="Search repositories"
       emptyMessage="No repositories"
     />
   );
-  const { rerender } = render(picker(["team-api", "api", "other"]));
+  const { rerender } = render(picker(["aaa", "team-api", "api", "api-tools", "api-docs"]));
   fireEvent.click(screen.getByText("api"));
   const input = await screen.findByPlaceholderText("Search repositories");
   const labels = () => screen.getAllByRole("option").map((item) => item.textContent);
-  expect(labels()).toEqual(["api", "team-api", "other"]);
+  expect(labels()).toEqual(["api", "aaa", "team-api", "api-tools", "api-docs"]);
   fireEvent.change(input, { target: { value: "api" } });
-  await waitFor(() => expect(labels()).toEqual(["team-api", "api"]));
-  rerender(picker(["api", "team-api", "other"]));
-  await waitFor(() => expect(labels()).toEqual(["api", "team-api"]));
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-tools", "api-docs", "team-api", "aaa"]),
+  );
+  rerender(picker(["api", "aaa", "team-api", "api-docs", "api-tools"]));
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-docs", "api-tools", "team-api", "aaa"]),
+  );
   fireEvent.change(input, { target: { value: "" } });
-  await waitFor(() => expect(labels()).toEqual(["api", "team-api", "other"]));
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "aaa", "team-api", "api-docs", "api-tools"]),
+  );
 });

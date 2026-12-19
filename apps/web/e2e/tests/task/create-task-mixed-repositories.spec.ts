@@ -1,8 +1,8 @@
-import { checkRepositoryOrder, choosePickerOrder } from "../../helpers/repository-order";
+import { test, checkRepositoryOrder, choosePickerOrder } from "../../helpers/repository-order";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "../../fixtures/test-base";
+import { expect } from "../../fixtures/test-base";
 import { expectControlHeight } from "../../helpers/control-sizing";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -357,7 +357,7 @@ test.describe("Create task mixed repository selection", () => {
 // @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
 test("orders local and remote task repositories across search, filters and refresh", async ({
   testPage,
-  apiClient,
+  orderApi: apiClient,
   seedData,
   backend,
 }) => {
@@ -378,4 +378,16 @@ test("orders local and remote task repositories across search, filters and refre
     "admin-rank",
   );
   await checkRepositoryOrder(testPage, apiClient, seedData, local.id, false);
+  const dialog = testPage.getByTestId("create-task-dialog");
+  await expect(dialog.getByTestId("repo-chip").filter({ hasText: "Core Rank" })).toBeVisible();
+  await dialog.getByTestId("task-title-input").fill("Keep the focused repository");
+  await dialog.getByTestId("task-description-input").fill("Check the saved repository");
+  const created = testPage.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
+  );
+  await dialog.getByTestId("submit-start-agent").click();
+  const { id } = await (await created).json();
+  const saved = await getTaskRepositories(apiClient, id);
+  expect(saved.map((row) => row.repository_id)).toEqual([seedData.repositoryId, local.id]);
 });

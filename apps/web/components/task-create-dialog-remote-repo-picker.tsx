@@ -189,12 +189,12 @@ export function RemoteRepoPickerContent({
   };
   return (
     <RemoteRepositoryPickerPanel
+      repositoryOrder={order}
       searchAction={sortMenu}
       accessible={
         order
           ? {
               ...accessible,
-              repos: order.sort(accessible.repos, (remote) => ({ label: remote.fullName, remote })),
               refresh: () => {
                 refresh();
                 accessible.refresh?.();

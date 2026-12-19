@@ -132,7 +132,7 @@ Use the repository's PostgreSQL fixture when configured. Report any missing cove
 From the repository root run
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite ./internal/task/handlers ./internal/user/handlers ./internal/user/service ./internal/user/store -run 'RepositoryUsage|RepositoryPickerSort' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite ./internal/task/handlers ./internal/user/handlers ./internal/user/service ./internal/user/store -run 'RepositoryUsage|RepositoryPickerSort|ConcurrentKanbanSortAndPriorityFilterTokensPatchMerge' -count=1)
 (cd apps/backend && go run ./cmd/settings-catalog --check)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 (cd apps/backend && go test -trimpath -race ./internal/persistence/storeconformance -count=1)
@@ -316,6 +316,69 @@ The initial tests exposed a missing route and a missing default. SQLite passed t
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/proof/postgres.txt": "e2cc0c58dc010943b83051ca5c37412a6bee9c95a75e58646897159e572395ef",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/proof/cas.txt": "702cc01fc64b586f7605b086996ff363471212fb312d17280d6756c76f060398",
       "~/.cache/kdev-control/runs/repository-order-595ede29/pr/proof/history-final.txt": "09e7761df138883283c8313dc86fb67897f8e202529099414d155607b3408a6b"
+    }
+  },
+  {
+    "id": "saved-history",
+    "attempt": 4,
+    "resolution": "Rechecked the review fixes and expanded verification on 2026-12-19.",
+    "revision": "4efd60e670 with review fixes",
+    "digest": "71f6899bfc2ba1bd8b3d44503a0551f672c95dc6ac41bbe9f30855f489e751a9",
+    "observed": "SQLite counted current task associations once across aliases and branches. Rollback and title changes preserved dates. Detach and deletion removed the expected contributions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b"
+    }
+  },
+  {
+    "id": "isolation",
+    "attempt": 4,
+    "resolution": "Rechecked the review fixes and expanded verification on 2026-12-19.",
+    "revision": "4efd60e670 with review fixes",
+    "digest": "71f6899bfc2ba1bd8b3d44503a0551f672c95dc6ac41bbe9f30855f489e751a9",
+    "observed": "The handler returned one distinct row for each of two members and the synthetic caller. Private workspace reads returned 404 and unauthenticated reads returned 401.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b"
+    }
+  },
+  {
+    "id": "preference",
+    "attempt": 4,
+    "resolution": "Rechecked the review fixes and expanded verification on 2026-12-19.",
+    "revision": "4efd60e670 with review fixes",
+    "digest": "71f6899bfc2ba1bd8b3d44503a0551f672c95dc6ac41bbe9f30855f489e751a9",
+    "observed": "The three options round-tripped. Invalid updates failed and the concurrent filter change survived.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history.txt": "a795dd447024294b235f96327fa691d86f7459783702071d74c3522bf819d97f",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/postgres.txt": "a0845dccee80a55707646c595a403829be85c77a58344c3cf00a1e85a1d5be3d",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/cas.txt": "bba5564c7d8e6b2bd2118b09520014944d1d20fcfa85c33020c7ea410b550ce1",
+      "~/.cache/kdev-control/runs/repository-order-595ede29/pr/fix1/history-final.txt": "1bb9c18660edb94441ecc37f753f14e2c9e99ca1ab0346976e86d523b1ecea2b"
     }
   }
 ]

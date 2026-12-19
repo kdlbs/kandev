@@ -175,6 +175,14 @@ function remoteRelevance(repository: RemoteRepository, query: string): number {
     : -1;
 }
 
+/** Already-filtered chip matches can also come from a path, URL or keyword. */
+export function repositoryMatchTier(name: string, query: string): number {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return 0;
+  const tier = nameRelevance(name, needle);
+  return tier < 0 ? 4 : tier;
+}
+
 function nameRelevance(name: string, needle: string): number {
   const normalized = name.toLowerCase();
   const shortName = normalized.slice(normalized.lastIndexOf("/") + 1);
