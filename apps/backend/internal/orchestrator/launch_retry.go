@@ -141,6 +141,11 @@ func (s *Service) handleRecordedLaunchFailure(
 	if !ok || lastError.Stamp() != failureStamp || !session.IsPrimary {
 		return
 	}
+	if s.retireStartingConfigCapture(ctx, sessionID, false) {
+		if refreshed, refreshErr := s.repo.GetTaskSession(ctx, sessionID); refreshErr == nil && refreshed != nil {
+			session = refreshed
+		}
+	}
 	s.scheduleTransientLaunchRetryForFailure(ctx, taskID, sessionID, launchErr, transientLaunchIdentity(session))
 }
 

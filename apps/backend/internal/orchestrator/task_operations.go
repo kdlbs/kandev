@@ -1576,6 +1576,9 @@ func (s *Service) recordSessionLaunchFailure(ctx context.Context, taskID, sessio
 	if !changed {
 		return false, false, nil
 	}
+	if latest, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && latest != nil {
+		failedSession = latest
+	}
 	updated, err := s.updateTaskStateForEarlyLaunchFailure(ctx, taskID, sessionID)
 	if err != nil {
 		s.logger.Warn("failed to update task state to FAILED after early launch error",
@@ -4395,7 +4398,11 @@ func (s *Service) prepareResumeSessionAdmission(
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
 	}
-	s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session)
+	if s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session) {
+		if latest, reloadErr := s.repo.GetTaskSession(ctx, sessionID); reloadErr == nil && latest != nil {
+			candidate.session = latest
+		}
+	}
 	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
 }
 

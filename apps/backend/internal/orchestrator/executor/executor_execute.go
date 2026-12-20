@@ -1858,7 +1858,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 		metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == agentProfileID && !hasAtomicInitialRuntimeSeed {
 			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
-			metadata[models.MetaKeyInitialSessionRuntimeConfig] = initialRuntimeConfig
+			metadata[models.SessionMetaKeyStartingConfigSeed] = initialRuntimeConfig
 			appliedInitialRuntimeConfig = true
 		}
 	}
@@ -2733,7 +2733,7 @@ func (e *Executor) refreshRetriedSessionOrder(
 	}
 	if len(sessions) > 0 {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
-		delete(session.Metadata, models.MetaKeyInitialSessionRuntimeConfig)
+		delete(session.Metadata, models.SessionMetaKeyStartingConfigSeed)
 		if appliedInitialRuntimeConfig {
 			delete(session.Metadata, models.SessionMetaKeyRuntimeConfigOverrides)
 		}

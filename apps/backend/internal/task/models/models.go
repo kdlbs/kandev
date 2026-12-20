@@ -891,6 +891,10 @@ const SessionMetaKeyStartingConfigCapturePending = "starting_config_capture_pend
 // the pending first-launch capture.
 const SessionMetaKeyStartingConfigCaptureStepID = "starting_config_capture_step_id"
 
+// SessionMetaKeyStartingConfigSeed stores the first session's new-task seed
+// for pre-rule capture without retaining the launch-only task metadata key.
+const SessionMetaKeyStartingConfigSeed = "starting_config_seed"
+
 // SessionMetaKeyOriginalEffectiveConfig stores the write-once effective model
 // and selectable ACP option values after profile settings settle. It is the
 // restore source for workflow rules and is intentionally separate from the
@@ -1571,6 +1575,12 @@ func LoadUserSessionSettings(metadata map[string]interface{}) (SessionRuntimeCon
 	settings, ok := loadSessionRuntimeConfig(metadata, SessionMetaKeyUserSessionSettings)
 	settings.Mode = ""
 	return settings, ok && !settings.IsZero()
+}
+
+// LoadStartingConfigSeed decodes the settled new-task seed stored on the
+// first session for pre-rule capture.
+func LoadStartingConfigSeed(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	return loadSessionRuntimeConfig(metadata, SessionMetaKeyStartingConfigSeed)
 }
 
 func loadSessionRuntimeConfig(metadata map[string]interface{}, key string) (SessionRuntimeConfig, bool) {

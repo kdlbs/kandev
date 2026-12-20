@@ -1392,7 +1392,7 @@ func (r *Repository) applyInitialRuntimeSeedTx(ctx context.Context, tx *sqlx.Tx,
 		session.Metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == session.AgentProfileID {
 			session.Metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
-			session.Metadata[models.MetaKeyInitialSessionRuntimeConfig] = initialRuntimeConfig
+			session.Metadata[models.SessionMetaKeyStartingConfigSeed] = initialRuntimeConfig
 		}
 	} else if models.IsOriginalTaskSession(session.Metadata) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
@@ -1535,7 +1535,10 @@ func (r *Repository) createTaskSession(ctx context.Context, exec taskSessionExec
 	if session.Metadata == nil {
 		session.Metadata = make(map[string]interface{})
 	}
-	if !session.IsPassthrough {
+	terminal := session.State == models.TaskSessionStateCompleted ||
+		session.State == models.TaskSessionStateFailed ||
+		session.State == models.TaskSessionStateCancelled
+	if !session.IsPassthrough && !terminal {
 		if _, exists := session.Metadata[models.SessionMetaKeyStartingConfigCapturePending]; !exists {
 			session.Metadata[models.SessionMetaKeyStartingConfigCapturePending] = true
 		}
@@ -4340,16 +4343,19 @@ func (r *Repository) RemoveSessionMetadataKey(ctx context.Context, sessionID, ke
 			UPDATE task_sessions
 			SET metadata = (CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END - ?)::text,
 				updated_at = ?
-			WHERE id = ?`
-		args = []interface{}{key, now, sessionID}
+			WHERE id = ?
+				AND jsonb_exists(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END, ?)`
+		args = []interface{}{key, now, sessionID, key}
 	} else {
 		path := "$." + key
+		base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END"
 		query = `
 			UPDATE task_sessions
-			SET metadata = json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?),
+			SET metadata = json_remove(` + base + `, ?),
 				updated_at = ?
-			WHERE id = ?`
-		args = []interface{}{path, now, sessionID}
+			WHERE id = ?
+				AND json_type(` + base + `, ?) IS NOT NULL`
+		args = []interface{}{path, now, sessionID, path}
 	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {

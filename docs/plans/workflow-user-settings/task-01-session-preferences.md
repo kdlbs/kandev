@@ -58,6 +58,7 @@ No profile routing, provider protocol, permission or schema changes.
     "apps/backend/internal/backendapp/adapters.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
     "apps/backend/internal/orchestrator/executor/executor_execute.go",
+    "apps/backend/internal/orchestrator/launch_retry.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/workflow_move_preview.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
@@ -173,7 +174,7 @@ See the linked design and the existing tests in the scenario inputs.
 
 ## Results
 
-Implemented per-session starting capture, sparse manual preferences, shared runtime and preview restoration, route-guarded workflow override writes, and model-switch option reapplication. Restore original returns to the immutable starting snapshot; Restore user settings overlays the latest manual model and options on starting fallback values; legacy sessions without a snapshot warn once and skip both restores. Live workflow setters persist only provider-confirmed target values, ignore display-only convergence catalogs, and leave stale pending-capture warnings visible after first launch. Real overlapping chat and workflow writes serialize in both commit orders, capture lookup failures leave the marker intact, rejected resume candidates keep it, and owned resume admission retires it. Starting snapshots never overlay the raw requested seed or pair a profile model with provider-default options. TDD red evidence for the model-switch bug is in `/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log`; the focused orchestrator, task service, repository, model, lifecycle, backendapp, and handler suites pass as recorded below.
+Implemented per-session starting capture, sparse manual preferences, shared runtime and preview restoration, route-guarded workflow override writes, and model-switch option reapplication. Restore original returns to the immutable starting snapshot; Restore user settings overlays the latest manual model and options on starting fallback values; legacy sessions without a snapshot warn once and skip both restores. Live workflow setters persist only provider-confirmed target values, ignore display-only convergence catalogs, and leave stale pending-capture warnings visible after first launch. Real overlapping chat and workflow writes serialize in both commit orders, capture lookup failures leave the marker intact, rejected resume candidates keep it, and owned resume admission retires it. Starting snapshots never overlay the raw requested seed or pair a profile model with provider-default options. TDD red evidence for the model-switch bug is in `/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log`; the focused orchestrator, task service, repository, model, lifecycle, backendapp, and handler suites pass as recorded below. New-head CI exposed session-key leakage of the launch-only seed and capture-retirement revision churn; the follow-up fix preserves cleanup-failure snapshots and transient retry identities and passes the full affected Go packages.
 
 ```json
 [
@@ -424,6 +425,51 @@ Implemented per-session starting capture, sparse manual preferences, shared runt
       "/root/.cache/kdev-control/runs/5945-workflow-user-settings/renewal-3/go-orchestrator-restore-preview.log": "c66f76b22a06b28965e1faae65f1fde5189568f48635e57e4ed1e340b6240c7a",
       "/root/.cache/kdev-control/runs/5945-workflow-user-settings/renewal-3/go-task-session-settings.log": "ce88b0faca9b63da0c8469fddf08def942ed6e478ae0b1a49ca7f1f1430a168a",
       "/root/.cache/kdev-control/runs/5945-workflow-user-settings/renewal-3/go-workflow-service-controller.log": "7fb768c85e02a862b26585946992cc7d80f86aafdfbdd231241307266ec76b4f"
+    }
+  },
+  {
+    "id": "ownership",
+    "attempt": 5,
+    "revision": "8837d9afa7589fa789e6504adb13bf6cf1359545 + working tree",
+    "digest": "0e9e068b5ec9e04791c2e2ffe805d53ced1f677ba01a283c72288eaebd7c4f86",
+    "resolution": "Fixed CI regressions from head 8837d9a: store the first-session new-task seed separately from the launch-only task key, do not mark terminal sessions for first-launch capture, make absent-key metadata removal a no-op, refresh admission/failure snapshots after retirement, and rerun full affected Go packages plus docs validation.",
+    "observed": "Barrier-interleaved guarded workflow and chat writes pass in both commit orders: effective overrides keep the chat model and workflow effort, manual preferences record only the chat model, starting snapshots retain the settled new-task seed without leaking the launch-only task key, stale route writes fail, and stale captures leave the pending marker. Full affected Go packages pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log": "c75c0dce6b8a2d5f6609a22b09ce2238634a7d85de6b4a05cfaa0a098a9799bf"
+    }
+  },
+  {
+    "id": "reuse",
+    "attempt": 5,
+    "revision": "8837d9afa7589fa789e6504adb13bf6cf1359545 + working tree",
+    "digest": "0e9e068b5ec9e04791c2e2ffe805d53ced1f677ba01a283c72288eaebd7c4f86",
+    "resolution": "Fixed CI regressions from head 8837d9a: store the first-session new-task seed separately from the launch-only task key, do not mark terminal sessions for first-launch capture, make absent-key metadata removal a no-op, refresh admission/failure snapshots after retirement, and rerun full affected Go packages plus docs validation.",
+    "observed": "A/B reuse leaves the original session metadata unchanged; stopped, restarted, and live paths restore Luna/high for Restore original and Mini or latest manual choices for Restore user settings; model switches reapply target options; display-only catalogs do not reject supported options; only confirmed target fields persist; cleanup-failure metadata, transient retry identities, and terminal-session capture markers remain intact. Full affected Go packages pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log": "c75c0dce6b8a2d5f6609a22b09ce2238634a7d85de6b4a05cfaa0a098a9799bf"
+    }
+  },
+  {
+    "id": "fallback",
+    "attempt": 5,
+    "revision": "8837d9afa7589fa789e6504adb13bf6cf1359545 + working tree",
+    "digest": "0e9e068b5ec9e04791c2e2ffe805d53ced1f677ba01a283c72288eaebd7c4f86",
+    "resolution": "Fixed CI regressions from head 8837d9a: store the first-session new-task seed separately from the launch-only task key, do not mark terminal sessions for first-launch capture, make absent-key metadata removal a no-op, refresh admission/failure snapshots after retirement, and rerun full affected Go packages plus docs validation.",
+    "observed": "Fresh and equal restore cases stay silent; stale pending markers warn once and skip writes; legacy sessions without a snapshot warn once; unsupported options warn once while valid fields apply; task lookup errors, stale events, and rejected resumes preserve markers while capture, duplicate or superseded steps, owned admission, and failure paths retire them without revision churn; full affected Go packages pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log": "c75c0dce6b8a2d5f6609a22b09ce2238634a7d85de6b4a05cfaa0a098a9799bf"
     }
   }
 ]

@@ -106,11 +106,16 @@ func (s *Service) handleUnsettledStartingConfigCapture(
 // retireStartingConfigCaptureBeforeResume drops a pending first-launch marker
 // for a session that already left CREATED. Starting an idle CREATED session is
 // still its initial launch and must keep the marker for capture.
-func (s *Service) retireStartingConfigCaptureBeforeResume(ctx context.Context, session *models.TaskSession) {
+func (s *Service) retireStartingConfigCaptureBeforeResume(ctx context.Context, session *models.TaskSession) bool {
 	if session == nil || session.State == "" || session.State == models.TaskSessionStateCreated {
-		return
+		return false
+	}
+	if !models.SessionStartingConfigCapturePending(session.Metadata) &&
+		strings.TrimSpace(models.StringFromAny(session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID])) == "" {
+		return false
 	}
 	s.retireStartingConfigCapture(ctx, session.ID, false)
+	return true
 }
 
 func staleStartingConfigEvent(
@@ -170,29 +175,36 @@ func originalCandidateModel(options []streams.ConfigOption) string {
 	return ""
 }
 
-func (s *Service) retireStartingConfigCapture(ctx context.Context, sessionID string, removeSeed bool) {
+func (s *Service) retireStartingConfigCapture(ctx context.Context, sessionID string, removeSeed bool) bool {
 	if s.repo == nil || sessionID == "" {
-		return
+		return false
 	}
 	keys := []string{
 		models.SessionMetaKeyStartingConfigCapturePending,
 		models.SessionMetaKeyStartingConfigCaptureStepID,
 	}
 	if removeSeed {
-		keys = append(keys, models.MetaKeyInitialSessionRuntimeConfig)
+		keys = append(keys, models.SessionMetaKeyStartingConfigSeed)
 	}
 	remover, ok := s.repo.(sessionMetadataKeyRemover)
+	removed := false
 	for _, key := range keys {
 		if ok {
-			if _, err := remover.RemoveSessionMetadataKey(ctx, sessionID, key); err != nil {
+			changed, err := remover.RemoveSessionMetadataKey(ctx, sessionID, key)
+			if err != nil {
 				s.logger.Warn("failed to retire starting session configuration metadata",
 					zap.String("session_id", sessionID), zap.String("key", key), zap.Error(err))
+			} else if changed {
+				removed = true
 			}
 			continue
 		}
 		if err := s.repo.SetSessionMetadataKey(ctx, sessionID, key, nil); err != nil {
 			s.logger.Warn("failed to retire starting session configuration metadata",
 				zap.String("session_id", sessionID), zap.String("key", key), zap.Error(err))
+		} else {
+			removed = true
 		}
 	}
+	return removed
 }

@@ -155,4 +155,11 @@ func TestGetWorkspaceInfoForSessionIncludesPendingStartingSeed(t *testing.T) {
 	if !models.SessionStartingConfigCapturePending(loaded.Metadata) {
 		t.Fatalf("new ACP session lacks pending capture marker: %#v", loaded.Metadata)
 	}
+	if _, leaked := loaded.Metadata[models.MetaKeyInitialSessionRuntimeConfig]; leaked {
+		t.Fatalf("launch-only task seed leaked into session metadata: %#v", loaded.Metadata)
+	}
+	storedSeed, ok := models.LoadStartingConfigSeed(loaded.Metadata)
+	if !ok || storedSeed.Model != seed.Model || storedSeed.ConfigOptions["reasoning_effort"] != "high" {
+		t.Fatalf("stored starting seed = %+v, %v", storedSeed, ok)
+	}
 }

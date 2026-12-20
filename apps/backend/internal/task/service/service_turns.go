@@ -1092,7 +1092,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 		}
 		runtimeConfigOptionsSet = runtimeConfig.ConfigOptions != nil
 		if models.SessionStartingConfigCapturePending(session.Metadata) {
-			if seed, ok := models.LoadInitialSessionRuntimeConfig(session.Metadata); ok {
+			if seed, ok := models.LoadStartingConfigSeed(session.Metadata); ok {
 				startingModel = seed.Model
 				startingConfigOptions = maps.Clone(seed.ConfigOptions)
 				startingConfigOptionsSet = seed.ConfigOptions != nil
