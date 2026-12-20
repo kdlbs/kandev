@@ -243,7 +243,11 @@ func lockTaskDirectoryWorktrees(ctx context.Context, worktrees []*Worktree) (fun
 	paths := make(map[string]struct{})
 	for _, wt := range worktrees {
 		if wt != nil && wt.Path != "" {
-			paths[filepath.Clean(wt.Path)] = struct{}{}
+			key, err := worktreeTargetLockKey(wt.Path)
+			if err != nil {
+				return nil, err
+			}
+			paths[key] = struct{}{}
 		}
 	}
 	ordered := make([]string, 0, len(paths))
@@ -257,8 +261,8 @@ func lockTaskDirectoryWorktrees(ctx context.Context, worktrees []*Worktree) (fun
 			releases[i]()
 		}
 	}
-	for _, path := range ordered {
-		unlock, err := acquireWorktreeTargetPath(ctx, path)
+	for _, key := range ordered {
+		unlock, err := acquireWorktreeTargetKey(ctx, key)
 		if err != nil {
 			release()
 			return nil, err
