@@ -219,3 +219,60 @@ func TestSlotEvidenceDistinguishesTargetFromRevision(t *testing.T) {
 		t.Fatalf("workspace move = %+v, %v, want definition change", changes, ok)
 	}
 }
+
+func TestFingerprintIndexedGitSelectionTracksOnlyIncludedCompleteEntries(t *testing.T) {
+	slot := Definition{Key: "GIT_CONFIG_VALUE_0", WorkspaceSecretSlotID: "slot-0", Origin: OriginExecutorProfile}
+	excluded := []Definition{
+		{Key: "GIT_CONFIG_COUNT", Literal: "0", Origin: OriginExecutorProfile},
+		{Key: "GIT_CONFIG_KEY_0", Literal: "http.version", Origin: OriginExecutorProfile},
+		slot,
+	}
+	digests := Fingerprint(excluded, nil, fingerprintSalt)
+	if _, ok := digests["GIT_CONFIG_KEY_0"]; ok {
+		t.Fatal("entry beyond GIT_CONFIG_COUNT must not be fingerprinted")
+	}
+	if _, ok := digests["GIT_CONFIG_VALUE_0"]; ok {
+		t.Fatal("slot beyond GIT_CONFIG_COUNT must not be fingerprinted")
+	}
+	if slots := EffectiveSlotDefinitions(excluded, nil); len(slots) != 0 {
+		t.Fatalf("unused indexed slot evidence = %+v, want none", slots)
+	}
+
+	included := []Definition{
+		{Key: "GIT_CONFIG_COUNT", Literal: "1", Origin: OriginExecutorProfile},
+		{Key: "GIT_CONFIG_KEY_0", Literal: "http.version", Origin: OriginExecutorProfile},
+		slot,
+	}
+	if slots := EffectiveSlotDefinitions(included, nil); len(slots) != 1 || slots[0].WorkspaceSecretSlotID != "slot-0" {
+		t.Fatalf("included indexed slot evidence = %+v", slots)
+	}
+	key := SlotResolutionKey{Key: "GIT_CONFIG_VALUE_0", SlotID: "slot-0"}
+	evidence := SlotResolutions{key: {WorkspaceID: "ws", TargetID: "target-a", Revision: "rev-1"}}
+	withSlot, ok := FingerprintWithSlots(included, nil, evidence, fingerprintSalt, true)
+	if !ok {
+		t.Fatal("included complete indexed slot must be fingerprintable")
+	}
+	if _, exists := withSlot["GIT_CONFIG_VALUE_0"]; !exists {
+		t.Fatal("included indexed slot key missing from fingerprint")
+	}
+
+	incomplete := []Definition{
+		{Key: "GIT_CONFIG_COUNT", Literal: "1", Origin: OriginExecutorProfile},
+		slot,
+	}
+	if slots := EffectiveSlotDefinitions(incomplete, nil); len(slots) != 0 {
+		t.Fatalf("incomplete indexed entry evidence = %+v, want none", slots)
+	}
+	if _, ok := FingerprintWithSlots(incomplete, nil, nil, fingerprintSalt, false); !ok {
+		t.Fatal("incomplete indexed slot must not require evidence")
+	}
+
+	secretCount := []Definition{
+		{Key: "GIT_CONFIG_COUNT", WorkspaceSecretSlotID: "count-slot", Origin: OriginExecutorProfile},
+		{Key: "GIT_CONFIG_KEY_0", Literal: "http.version", Origin: OriginExecutorProfile},
+		slot,
+	}
+	if slots := EffectiveSlotDefinitions(secretCount, nil); len(slots) != 2 {
+		t.Fatalf("unknown secret count must retain eligible slots, got %+v", slots)
+	}
+}

@@ -342,31 +342,39 @@ func (s *Service) RevealOrgSecret(ctx context.Context, id string) (string, error
 
 // DeleteOrgSecret removes central value and eligibility while retaining delivered uses.
 func (s *Service) DeleteOrgSecret(ctx context.Context, id string, force bool) error {
+	_, err := s.deleteOrgSecret(ctx, id, force)
+	return err
+}
+
+func (s *Service) deleteOrgSecret(ctx context.Context, id string, force bool) (string, error) {
 	identity, err := s.orgManager(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	ctx = authn.WithIdentity(ctx, identity)
 	store, err := s.orgStore()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err = store.GetOrg(ctx, id, identity.OrgID); err != nil {
-		return err
+		return "", err
 	}
 	if !force {
 		refs, e := s.listReferences(ctx, id)
 		if e != nil {
-			return e
+			return "", e
 		}
 		if len(refs) > 0 {
-			return &InUseError{References: refs}
+			return "", &InUseError{References: refs}
 		}
 	}
-	return store.DeleteOrg(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
+	if err = store.DeleteOrg(ctx, id, identity.OrgID, func(checkCtx context.Context, _ *Secret) error {
 		_, e := s.orgManagerContext(checkCtx, identity.OrgID)
 		return e
-	})
+	}); err != nil {
+		return "", err
+	}
+	return identity.OrgID, nil
 }
 
 // ListOrgSecrets returns management metadata or eligible workspace-picker metadata.

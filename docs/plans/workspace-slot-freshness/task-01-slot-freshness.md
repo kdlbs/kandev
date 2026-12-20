@@ -47,8 +47,11 @@ Live invalidation and browser recovery belong to Task 02. Preserve launch policy
     "apps/backend/internal/agent/runtime/environment/environment.go",
     "apps/backend/internal/agent/runtime/environment/fingerprint.go",
     "apps/backend/internal/agent/runtime/environment/fingerprint_test.go",
+    "apps/backend/internal/agent/runtime/environment/effective_indexed.go",
+    "apps/backend/internal/agent/runtime/environment/effective_indexed_test.go",
     "apps/backend/internal/agent/runtime/environment/selection.go",
     "apps/backend/internal/agent/runtime/environment/provider_policy.go",
+    "apps/backend/internal/agent/runtime/environment/preflight.go",
     "apps/backend/internal/agent/runtime/lifecycle/environment_resolution.go",
     "apps/backend/internal/agent/runtime/lifecycle/launch_environment_slots.go",
     "apps/backend/internal/agent/runtime/lifecycle/workspace_profile_slots.go",
@@ -59,7 +62,9 @@ Live invalidation and browser recovery belong to Task 02. Preserve launch policy
     "apps/backend/internal/agent/runtime/lifecycle/launch_environment_revision_order_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/launch_environment_provider_policy_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/slot_freshness_test_helpers_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/workspace_slot_freshness_regressions_test.go",
     "apps/backend/internal/secrets/shared_service.go",
     "apps/backend/internal/secrets/shared_store.go",
     "apps/backend/internal/secrets/org_service.go",
@@ -107,7 +112,7 @@ Live invalidation and browser recovery belong to Task 02. Preserve launch policy
       "setup": "Seed equal-valued A and B, a second workspace sharing a profile, direct keys and filtered or losing definitions.",
       "action": "Repoint, rotate, restore identical text, re-save unchanged, edit unrelated and shadowed inputs and switch provider modes.",
       "expected": "Only effective keys change. No excluded lookup. Proxy and executor exclusions, managed precedence, conflicts and direct changes retain their behavior. Other workspace stays current.",
-      "check": "TestTaskEnvironmentPendingSlotSelection in launch_environment_record_test.go and existing provider policy tests. Assert lookup counts and exact sorted diff.",
+      "check": "TestTaskEnvironmentPendingSlotSelection in launch_environment_record_test.go and existing provider policy tests. Assert lookup counts and exact sorted diff. TestFingerprintIndexedGitSelectionTracksOnlyIncludedCompleteEntries, TestTaskEnvironmentPendingIgnoresUnusedIndexedGitSlot and TestTaskEnvironmentPendingTracksIncludedIndexedGitSlot pin count, completeness, unused indexed Git selection and pruned validation/resolution/capture.",
       "surfaces": []
     },
     {
@@ -121,7 +126,7 @@ Live invalidation and browser recovery belong to Task 02. Preserve launch policy
       "setup": "Persist a mixed baseline with a stable key and one slot. Recreate the manager.",
       "action": "Unbind, deny access, delete target, remove definition separately, simulate missing revision, wrong actor or tenant, missing recorded launch authority, version 3 and superseded execution. Warm resume then provision afresh. Compare as a different admitted viewer with both eligible, replace session attribution with an eligible viewer, revoke viewer and recorded launcher eligibility independently, and exercise read-only conflict previews. Repeat with missing automation grant or creator, exact run mismatch, removed run and a newer superseding run; remove task automation metadata after launch and add metadata after a non-automation launch. Inject synthetic target identifiers into log observation and usage-store failure errors.",
       "expected": "Unknown for any unverifiable proof, removed for deleted definition. No unauthorized revision read. Preview admission never mutates session attribution. Recorded launch actor and exact launch run/task drive authorization, never mutable session actor or newest task run. Warm resume preserves differences and authority. Only a matching registered launch restores current. Both eligible permits comparison across accounts. Either denial or missing automation authority yields unknown before revision access. Operational logs and recording errors never expose the target identifier while restricted exposure rows and failure blocks release remain intact.",
-      "check": "TestTaskEnvironmentPendingSlotTrust in launch_environment_record_test.go. Read back the stored row and check execution fences and redaction.",
+      "check": "TestTaskEnvironmentPendingSlotTrust in launch_environment_record_test.go. Read back the stored row and check execution fences and redaction. TestTaskEnvironmentPendingReadmitsSessionProfileSelection pins concurrent profile selection re-admission, TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline pins warm-resume registration carry, and VerifyExecutionPrincipal tests retain exact run and grant checks after complexity extraction.",
       "surfaces": []
     }
   ]
@@ -161,9 +166,9 @@ sequential
 
 ## Results
 
-Implemented workspace slot freshness for effective profile credentials. LaunchRecord version 4 requires matching key sets, valid SHA-256 digests, execution and environment identity, and a valid provider policy. At capture it binds the authenticated launch account and the launch request's exact automation run, independent of mutable session attribution or later task metadata. Winning slot groups include the actual workspace, slot ID, target ID, and delivery revision from the authorized release snapshot in a length-delimited tagged HMAC input, while direct references keep pre-resolution revisions. Slot evidence remains transient, is discarded after hashing, and capture failures never change launch admission or exposure accounting. Pending comparison selects effective slots after provider policy and source selection, requires an admitted viewer and the recorded launch principal, verifies the exact launch automation run/task/creator and current grant through the automation service, reads only scoped nonce revisions after authorization, revalidates binding and authority, and returns unknown for unbound, denied, missing, duplicate-inconsistent, legacy, incomplete, mismatched run, removed run, or superseded state. Conflict and pending previews use read-only executor admission so they never rewrite session attribution. Shared slot delivery logs and recording errors redact the target identifier while preserving restricted exposure rows and fail-closed release. Serialized records and diagnostics contain no raw targets, values, slots, or workspaces.
+Implemented workspace slot freshness for effective profile credentials. LaunchRecord version 4 requires matching key sets, valid SHA-256 digests, execution and environment identity, and a valid provider policy. At capture it binds the authenticated launch account and the launch request's exact automation run, independent of mutable session attribution or later task metadata. Winning slot groups include the actual workspace, slot ID, target ID, and delivery revision from the authorized release snapshot in a length-delimited tagged HMAC input, while direct references keep pre-resolution revisions. Slot evidence remains transient, is discarded after hashing, and capture failures never change launch admission or exposure accounting. Pending comparison selects effective slots after provider policy and source selection, including indexed Git entries limited to complete key/value pairs inside each block's selected count, requires an admitted viewer and the recorded launch principal, re-admits session-derived executor/profile selections when a later session read differs from the initial admission, verifies the exact launch automation run/task/creator and current grant through the automation service, reads only scoped nonce revisions after authorization, revalidates binding and authority, and returns unknown for unbound, denied, missing, duplicate-inconsistent, legacy, incomplete, mismatched run, removed run, or superseded state. Warm resume carries the unchanged baseline to the newly registered execution after verifying the previous execution and environment match; it never recaptures or overwrites the baseline. VerifyExecutionPrincipal retains its exact run and grant checks through helper extraction that bounds cyclomatic complexity. Conflict and pending previews use read-only executor admission so they never rewrite session attribution. Shared slot delivery logs and recording errors redact the target identifier while preserving restricted exposure rows and fail-closed release. Serialized records and diagnostics contain no raw targets, values, slots, or workspaces.
 
-Focused verification passed. `task01-required.log`, `task01-verbose.log` and `task01-automation.log` record the required Go commands passing `TestLaunchRecordSlotSnapshot`, `TestLaunchRecordPostReadChangeMatrix`, `TestTaskEnvironmentPendingSlotSelection`, `TestTaskEnvironmentPendingSlotTrust`, `TestTaskEnvironmentPendingAdmissionIsReadOnly`, `TestTaskEnvironmentConflictsRunsExecutorAdmission`, `TestTaskEnvironmentPendingOrgSlotTrust`, `TestVerifyExecutionPrincipalBindsExactRunAndCurrentGrant`, `TestVerifyExecutionPrincipalRemovedRunFailsClosed`, `TestExecutorOwnershipReadOnlyAdmissionPreservesSessionActor`, `TestSharedSlotDeliveryLogsRedactTargetAndKeepExposureRecord`, `TestSharedUseRecordingFailureIsRedactedAndBlocksRelease`, fingerprint/effective-slot tests, and secret snapshot revision tests. `gofmt -l` reported no unformatted changed Go files and `git diff --check` passed.
+Focused verification passed. `task01-required.log`, `task01-verbose.log` and `task01-automation.log` record the required Go commands passing `TestLaunchRecordSlotSnapshot`, `TestLaunchRecordPostReadChangeMatrix`, `TestTaskEnvironmentPendingSlotSelection`, `TestTaskEnvironmentPendingSlotTrust`, `TestTaskEnvironmentPendingAdmissionIsReadOnly`, `TestTaskEnvironmentPendingReadmitsSessionProfileSelection`, `TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline`, `TestTaskEnvironmentPendingIgnoresUnusedIndexedGitSlot`, `TestTaskEnvironmentPendingTracksIncludedIndexedGitSlot`, `TestTaskEnvironmentConflictsRunsExecutorAdmission`, `TestTaskEnvironmentPendingOrgSlotTrust`, `TestVerifyExecutionPrincipalBindsExactRunAndCurrentGrant`, `TestVerifyExecutionPrincipalRemovedRunFailsClosed`, `TestExecutorOwnershipReadOnlyAdmissionPreservesSessionActor`, `TestSharedSlotDeliveryLogsRedactTargetAndKeepExposureRecord`, `TestSharedUseRecordingFailureIsRedactedAndBlocksRelease`, `TestResolveSkipsUnusedIndexedSecretsAndTracksIncludedPairs`, `TestFingerprintIndexedGitSelectionTracksOnlyIncludedCompleteEntries`, fingerprint/effective-slot tests, and secret snapshot revision tests. `gofmt -l` reported no unformatted changed Go files and `git diff --check` passed.
 
 ```json
 [
@@ -176,32 +181,32 @@ Focused verification passed. `task01-required.log`, `task01-verbose.log` and `ta
     ],
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "c253b607e77b2f14e85136c940b997ed9ed23f8640ab7f3c9e783faf14550bc4",
+    "digest": "d28b190ae1ea85837ea3824e9b0a6bda02d930eca91ed03876f4c51ba18d5fd3",
     "verdict": "pass",
     "sha256": {
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log": "5f3982061b6a6cdf967c1876a08d3cef0afec281e4284439232db5cbd3024feb",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log": "1be5734de5fcd01c00a4a6eba8fef3044fd522fc4a39a731c41c7f3b4ab56d30"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log": "30c3d1d0a765ded6a972c6ab9304f225e3ae4a788178926fd35faa7edff3cf86",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log": "b54d465a5289b8703233a4e859e4d99ff514542d618333a2e60009b6f22c0c4b"
     }
   },
   {
     "id": "selection",
-    "observed": "TestTaskEnvironmentPendingSlotSelection passed with exact lookup counts and sorted diffs: equal-valued repoint produced definition, fresh launch restored current, same-target identical-text write produced secret_value, direct rotation remained independent, unrelated secrets were not looked up, and re-saving unchanged bindings produced no change. Pending comparison used the recorded launch principal while provider policy and suppressed-input tests passed in the same required command.",
+    "observed": "TestTaskEnvironmentPendingSlotSelection passed with exact lookup counts and sorted diffs: equal-valued repoint produced definition, fresh launch restored current, same-target identical-text write produced secret_value, direct rotation remained independent, unrelated secrets were not looked up, and re-saving unchanged bindings produced no change. Pending comparison used the recorded launch principal while provider policy and suppressed-input tests passed in the same required command. TestResolveSkipsUnusedIndexedSecretsAndTracksIncludedPairs, TestFingerprintIndexedGitSelectionTracksOnlyIncludedCompleteEntries, TestTaskEnvironmentPendingIgnoresUnusedIndexedGitSlot and TestTaskEnvironmentPendingTracksIncludedIndexedGitSlot confirmed validation, resolution, capture and pending comparison select only complete indexed Git pairs inside the selected count: out-of-count pairs contribute no lookup, evidence or fingerprint, while included complete pairs still report same-target rotation and unknown unbinding.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log"
     ],
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "c253b607e77b2f14e85136c940b997ed9ed23f8640ab7f3c9e783faf14550bc4",
+    "digest": "d28b190ae1ea85837ea3824e9b0a6bda02d930eca91ed03876f4c51ba18d5fd3",
     "verdict": "pass",
     "sha256": {
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log": "5f3982061b6a6cdf967c1876a08d3cef0afec281e4284439232db5cbd3024feb",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log": "1be5734de5fcd01c00a4a6eba8fef3044fd522fc4a39a731c41c7f3b4ab56d30"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log": "30c3d1d0a765ded6a972c6ab9304f225e3ae4a788178926fd35faa7edff3cf86",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log": "b54d465a5289b8703233a4e859e4d99ff514542d618333a2e60009b6f22c0c4b"
     }
   },
   {
     "id": "trust",
-    "observed": "TestTaskEnvironmentPendingSlotTrust and TestTaskEnvironmentPendingOrgSlotTrust passed across manager recreation, rotation, revoked viewer and recorded launcher eligibility, eligible-viewer session attribution replacement, missing or legacy launch authority, unbound or missing target, removed definition, missing revision, legacy v3, superseded execution, automation principal verification success/failure, task metadata removal and after-launch additions, warm resume attribution changes, and fresh baseline replacement. Read counts confirmed zero scoped revision reads without authority and one authorized scoped revision read on comparison. TestTaskEnvironmentPendingAdmissionIsReadOnly, TestTaskEnvironmentConflictsRunsExecutorAdmission and TestExecutorOwnershipReadOnlyAdmissionPreservesSessionActor confirmed preview admission requests read-only context and preserves session attribution. TestVerifyExecutionPrincipalBindsExactRunAndCurrentGrant and TestVerifyExecutionPrincipalRemovedRunFailsClosed confirmed exact launch run/task/creator binding, current grant revocation, newer superseded run isolation and removed-run unknown behavior. TestSharedSlotDeliveryLogsRedactTargetAndKeepExposureRecord and TestSharedUseRecordingFailureIsRedactedAndBlocksRelease confirmed observer logs, usage-store recording errors and missing-target resolution errors omit the target identifier while restricted exposure accounting and fail-closed release remain intact.",
+    "observed": "TestTaskEnvironmentPendingSlotTrust and TestTaskEnvironmentPendingOrgSlotTrust passed across manager recreation, rotation, revoked viewer and recorded launcher eligibility, eligible-viewer session attribution replacement, missing or legacy launch authority, unbound or missing target, removed definition, missing revision, legacy v3, superseded execution, automation principal verification success/failure, task metadata removal and after-launch additions, warm resume registration and attribution changes, and fresh baseline replacement. TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline and the warm-resume pending assertions confirmed the unchanged baseline transfers only to the newly registered execution after matching previous execution and environment, and rejects mismatched carried records. TestTaskEnvironmentPendingReadmitsSessionProfileSelection confirmed a session profile reassignment between admission and the later session read re-admits the replacement profile read-only and fails closed without profile or revision access when denied. Read counts confirmed zero scoped revision reads without authority and one authorized scoped revision read on comparison. TestTaskEnvironmentPendingAdmissionIsReadOnly, TestTaskEnvironmentConflictsRunsExecutorAdmission and TestExecutorOwnershipReadOnlyAdmissionPreservesSessionActor confirmed preview admission requests read-only context and preserves session attribution. TestVerifyExecutionPrincipalBindsExactRunAndCurrentGrant and TestVerifyExecutionPrincipalRemovedRunFailsClosed confirmed exact launch run/task/creator binding, current grant revocation, newer superseded run isolation and removed-run unknown behavior after complexity-bounded helper extraction. TestSharedSlotDeliveryLogsRedactTargetAndKeepExposureRecord and TestSharedUseRecordingFailureIsRedactedAndBlocksRelease confirmed observer logs, usage-store recording errors and missing-target resolution errors omit the target identifier while restricted exposure accounting and fail-closed release remain intact.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log",
@@ -209,12 +214,12 @@ Focused verification passed. `task01-required.log`, `task01-verbose.log` and `ta
     ],
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "c253b607e77b2f14e85136c940b997ed9ed23f8640ab7f3c9e783faf14550bc4",
+    "digest": "d28b190ae1ea85837ea3824e9b0a6bda02d930eca91ed03876f4c51ba18d5fd3",
     "verdict": "pass",
     "sha256": {
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-automation.log": "37751ad982743040859cf44071f8f0e8658d4809e735b20b5810467bd0bedd88",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log": "5f3982061b6a6cdf967c1876a08d3cef0afec281e4284439232db5cbd3024feb",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log": "1be5734de5fcd01c00a4a6eba8fef3044fd522fc4a39a731c41c7f3b4ab56d30"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-automation.log": "31abafad38250b9f564421c87ea65cfc22ee838a12540308793d0cc1bee62e84",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-required.log": "30c3d1d0a765ded6a972c6ab9304f225e3ae4a788178926fd35faa7edff3cf86",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task01-verbose.log": "b54d465a5289b8703233a4e859e4d99ff514542d618333a2e60009b6f22c0c4b"
     }
   }
 ]

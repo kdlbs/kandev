@@ -661,13 +661,20 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	f.session.ExecutorActorUserID = "launcher"
 	grantValid = true
 
-	// A warm resume preserves the recorded authority and difference; only a
-	// fresh provisioning replaces the baseline. Attribution changes after warm
-	// resume still use the original launch principal.
+	// A warm resume preserves the recorded authority and difference for the
+	// newly registered execution; only a fresh provisioning replaces the
+	// baseline. Attribution changes after warm resume still use the original
+	// launch principal.
 	f.rotateShared(sharedID, "shared-v3")
-	baseline := string(f.records.records["session-1"])
+	var baseline runtimeenv.LaunchRecord
+	require.NoError(t, json.Unmarshal(f.records.records["session-1"], &baseline))
 	f.launchWarmResume("execution-5")
-	require.Equal(t, baseline, string(f.records.records["session-1"]))
+	var resumed runtimeenv.LaunchRecord
+	require.NoError(t, json.Unmarshal(f.records.records["session-1"], &resumed))
+	require.Equal(t, "execution-5", resumed.ExecutionID)
+	carried := baseline
+	carried.ExecutionID = "execution-5"
+	require.Equal(t, carried, resumed)
 	f.session.ExecutorActorUserID = "viewer"
 	f.store.resetReadCounts()
 	changes, recorded, err = f.pending(f.contextFor("viewer"))
@@ -756,18 +763,23 @@ func (f *slotTestFixture) pendingExpectRecorded(ctx context.Context) error {
 
 func (f *slotTestFixture) launchWarmResume(executionID string) {
 	f.t.Helper()
+	previousExecutionID := f.records.currentExecutionIDs["session-1"]
+	f.setCurrentExecution(executionID)
 	definitions := executorProfileEnvironmentDefinitionsFromProfile(f.profile)
 	req := &LaunchRequest{
 		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
-		WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: "execution-old",
+		WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: previousExecutionID,
 		EnvironmentDefinitions: definitions,
 	}
-	_, err := f.manager.resolveStrictEnvironment(f.contextFor("launcher"), executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+	ctx := f.contextFor("launcher")
+	_, err := f.manager.resolveStrictEnvironment(ctx, executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
 	require.NoError(f.t, err)
 	require.Nil(f.t, req.launchEnvironmentRecord)
-	f.manager.persistLaunchEnvironmentRecord(f.contextFor("launcher"), &AgentExecution{
+	execution := &AgentExecution{
 		ID: executionID, SessionID: "session-1", TaskEnvironmentID: req.TaskEnvironmentID,
-	}, req.launchEnvironmentRecord)
+	}
+	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
+	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, previousExecutionID)
 }
 
 func (f *slotTestFixture) identitiesLockSetOrgID(t *testing.T, userID, orgID string) {

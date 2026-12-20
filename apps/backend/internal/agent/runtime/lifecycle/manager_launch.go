@@ -2928,6 +2928,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	m.persistLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord)
+	if reqWithWorktree.launchEnvironmentRecord == nil && reqWithWorktree.PreviousExecutionID != "" {
+		m.persistResumedLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.PreviousExecutionID)
+	}
 	if reqWithWorktree.LLMProxy != nil {
 		if err := m.provisionLLMProxy(ctx, execution, reqWithWorktree.LLMProxy); err != nil {
 			if failure := bootstrapFailureFor(execution, err); failure != nil {

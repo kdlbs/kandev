@@ -27,7 +27,7 @@ Make committed slot changes and rotations refresh active sessions. Verify the co
 ## In scope
 
 - Publish one workspace-only event after a successful slot batch through the existing task Service.eventBus wired by NewService in task/service/service.go. Preserve acknowledgements on publish failure.
-- Resolve Org routing internally before constructing ChangeEvent. Deduplicate referencing workspaces within the tenant and publish once per workspace. Detach request cancellation after commit before lookup while preserving context identity, and never widen on genuine routing failures. Preserve Shared workspace and personal owner boundaries and actor refresh for direct Global consumers.
+- Resolve Org routing internally before constructing ChangeEvent. Deduplicate referencing workspaces within the tenant and publish once per workspace. Detach request cancellation after commit before lookup while preserving context identity, and never widen on genuine routing failures. Obtain the Org tenant for deletion invalidation from the authorized deletion result instead of a separate visibility lookup whose failure could be discarded. Preserve Shared workspace and personal owner boundaries and actor refresh for direct Global consumers.
 - Remove secret_id from events and from failure logs in backendapp/secret_change_events.go secretChangePublisher. Remove the empty secret_id guard in routeSecretChanged. Require an authorized audience and exercise workspace-only routing, personal priority and malformed events.
 - In apps/web/lib/types/backend.ts remove the required secret_id field. In task-environment-refresh.ts forSecret accept {} for owner-routed Global or single-user notifications and matching workspace IDs. Ignore invalid or unrelated scopes. Test coalescing, late responses and reconnect with the panel closed. In E2E, closing and opening a new browser page is page-load recovery of a missed rotation, not a live socket reconnect; keep live reconnect and request-generation coverage in task-environment-freshness.test.ts and subscription coverage in environment-live-refresh.test.ts.
 
@@ -68,6 +68,8 @@ Preserve current layout and localized copy. These labels illustrate state only. 
     "apps/backend/internal/secrets/change_events.go",
     "apps/backend/internal/secrets/change_events_test.go",
     "apps/backend/internal/secrets/handlers.go",
+    "apps/backend/internal/secrets/org_delete_routing_test.go",
+    "apps/backend/internal/secrets/org_service.go",
     "apps/backend/internal/secrets/service.go",
     "apps/backend/internal/task/service/profile_secret_bindings_test.go",
     "apps/backend/internal/task/repository/sqlite/profile_secret_bindings.go",
@@ -106,7 +108,7 @@ Preserve current layout and localized copy. These labels illustrate state only. 
       "setup": "Connect owner, workspace peer, unrelated workspace and foreign tenant. Seed distinctive synthetic target and value markers.",
       "action": "Commit and reject slot batches, unbind, rotate Shared and Org as another manager, cancel the request after commit during Org workspace routing, and change a personal secret. Force publish failure. Use two referencing workspaces and duplicate references in one. Exercise missing audiences under auth and single-user fallback.",
       "expected": "A workspace-only payload reaches exactly the permitted workspace clients without secret_id. One signal per committed batch and per distinct referencing Org workspace on rotation. Post-commit cancellation still publishes the manager and every referencing workspace, while genuine routing failures keep only the actor and widen no audience. No rejected-write signal, cross-tenant delivery or personal broadcast under auth. No synthetic markers in bus, wire or failure logs. Owner-only Global events refresh with {}.",
-      "check": "TestSlotBindingInvalidation in profile_secret_bindings_test.go, TestSecretRotationInvalidation, TestSharedRotationInvalidation and TestOrgChangeRoutingDetachesPostCommitCancellation in change_events_test.go, TestSecretChangePublisher* in backendapp/secret_change_events_test.go, TestWorkspaceProfileSlotRoutingResolvesDistinctSameTenantWorkspaces in backendapp/workspace_profile_slot_references_test.go, and TestSecretChangedRoutesByScope in secret_notifications_test.go. Assert exact payloads, recipient sets, duplicate suppression, canceled post-commit routing and sanitized publisher failures.",
+      "check": "TestSlotBindingInvalidation in profile_secret_bindings_test.go, TestSecretRotationInvalidation, TestSharedRotationInvalidation, TestOrgChangeRoutingDetachesPostCommitCancellation and TestDeleteOrgSecretRoutesTenantWhenVisibilityLookupFails in change_events_test.go/org_delete_routing_test.go, TestSecretChangePublisher* in backendapp/secret_change_events_test.go, TestWorkspaceProfileSlotRoutingResolvesDistinctSameTenantWorkspaces in backendapp/workspace_profile_slot_references_test.go, and TestSecretChangedRoutesByScope in secret_notifications_test.go. Assert exact payloads, recipient sets, duplicate suppression, canceled post-commit routing, deletion tenant routing and sanitized publisher failures.",
       "surfaces": []
     },
     {
@@ -144,7 +146,7 @@ Preserve current layout and localized copy. These labels illustrate state only. 
 First reproduce the dropped workspace-only event in TestSecretChangedRoutesByScope and the post-commit cancellation routing gap in TestOrgChangeRoutingDetachesPostCommitCancellation. The highest risk is an Org rotation reaching only its editor. Capture per-workspace recipient counts, canceled post-commit routing and sanitized failure assertions, then inspect chat before opening the panel. Keep private desktop and phone captures and redacted browser results. Verify page-reopen recovery of a missed rotation, retained unit reconnect/generation behavior, stale replies and a subsequent successful launch.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/secrets ./internal/task/service ./internal/gateway/websocket ./internal/backendapp -run 'SlotBindingInvalidation|SecretRotationInvalidation|SharedRotationInvalidation|SecretChanged|SecretWritesPublish|ChangeRouting|SecretChangePublisher|WorkspaceProfileSlotRouting|ProfileSecretBinding|FailedSecretWrite' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/secrets ./internal/task/service ./internal/gateway/websocket ./internal/backendapp -run 'SlotBindingInvalidation|SecretRotationInvalidation|SharedRotationInvalidation|DeleteOrgSecretRoutesTenant|SecretChanged|SecretWritesPublish|ChangeRouting|SecretChangePublisher|WorkspaceProfileSlotRouting|ProfileSecretBinding|FailedSecretWrite' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/task/environment components/task/task-page-session-ownership.test.tsx lib/ws/task-environment.test.ts)
 (cd apps/web && pnpm run typecheck)
@@ -175,15 +177,15 @@ sequential
 
 ## Results
 
-Implemented redacted secret invalidation and live recovery. A committed nonempty `PatchWorkspaceProfileSecretBindings` batch, including unbind, publishes one workspace-only `secret.changed` event through the task service event bus; rejected writes publish nothing and publish failures preserve the acknowledgement while logging only operation and safe category. Shared rotations publish once to the owning workspace. Org rotations detach cancellation after commit before routing lookup while preserving context identity, resolve distinct same-tenant workspaces that actively reference the secret through profile slot bindings, deduplicate and sort them internally, publish one workspace-only event per workspace, keep the actor notification, and never widen on genuine routing failure or post-commit cancellation. `ChangeEvent`, the bus publisher, and the WebSocket wire no longer carry `secret_id`; the gateway validates audience, prioritizes personal routing, drops malformed or unauthenticated events, keeps single-user fallback, and strips internal routing fields so the wire payload is `{}` or `{"workspace_id":"..."}`. The frontend refresh listener accepts only `{}` or a matching workspace and ignores malformed or foreign payloads.
+Implemented redacted secret invalidation and live recovery. A committed nonempty `PatchWorkspaceProfileSecretBindings` batch, including unbind, publishes one workspace-only `secret.changed` event through the task service event bus; rejected writes publish nothing and publish failures preserve the acknowledgement while logging only operation and safe category. Shared rotations publish once to the owning workspace. Org rotations detach cancellation after commit before routing lookup while preserving context identity, resolve distinct same-tenant workspaces that actively reference the secret through profile slot bindings, deduplicate and sort them internally, publish one workspace-only event per workspace, keep the actor notification, and never widen on genuine routing failure or post-commit cancellation. Org deletion publishes using the tenant returned by the authorized deletion result instead of discarding a separate visibility lookup failure before routing. `ChangeEvent`, the bus publisher, and the WebSocket wire no longer carry `secret_id`; the gateway validates audience, prioritizes personal routing, drops malformed or unauthenticated events, keeps single-user fallback, and strips internal routing fields so the wire payload is `{}` or `{"workspace_id":"..."}`. The frontend refresh listener accepts only `{}` or a matching workspace and ignores malformed or foreign payloads.
 
-Verification passed. `task02-required.log` and `task02-routing-verbose.log` record `TestSlotBindingInvalidation`, `TestSecretRotationInvalidation`, `TestSecretWritesPublishOneChangeWithoutSecretData`, `TestSharedRotationInvalidation`, `TestOrgChangeRoutingDetachesPostCommitCancellation`, `TestSecretChangePublisherPublishesOnlyRedactedAudience`, `TestSecretChangePublisherLogsOnlySafeFailureCategory`, `TestWorkspaceProfileSlotRoutingResolvesDistinctSameTenantWorkspaces`, `TestSecretChangedRoutesByScope`, `TestSecretChangedDropsMalformedPayload`, `TestSecretChangedPayloadHoldsOnlyRedactedWorkspace`, and related workspace slot routing tests with `backendapp` tests executed rather than skipped. The focused Vitest suite passed 15 files and 100 tests, including retained request-generation/reconnect coverage in task-environment-freshness.test.ts and subscription coalescing in environment-live-refresh.test.ts; typecheck, Prettier check, `gofmt -l`, and `git diff --check` passed. Desktop Chromium and mobile-chrome host E2E runs `workspace slot freshness follows definition, rotation, unbind and fresh launch` each passed with the captured 10 surfaces reviewed below; the run closes its page and opens a new page to verify persisted page-load recovery of the missed rotation, not a live socket reconnect, and also asserts redacted WebSocket frames, accessible roles/labels, mobile width overflow, and body text without secret values or IDs.
+Verification passed. `task02-required.log` and `task02-routing-verbose.log` record `TestSlotBindingInvalidation`, `TestSecretRotationInvalidation`, `TestSecretWritesPublishOneChangeWithoutSecretData`, `TestSharedRotationInvalidation`, `TestOrgChangeRoutingDetachesPostCommitCancellation`, `TestDeleteOrgSecretRoutesTenantWhenVisibilityLookupFails`, `TestSecretChangePublisherPublishesOnlyRedactedAudience`, `TestSecretChangePublisherLogsOnlySafeFailureCategory`, `TestWorkspaceProfileSlotRoutingResolvesDistinctSameTenantWorkspaces`, `TestSecretChangedRoutesByScope`, `TestSecretChangedDropsMalformedPayload`, `TestSecretChangedPayloadHoldsOnlyRedactedWorkspace`, and related workspace slot routing tests with `backendapp` tests executed rather than skipped. The focused Vitest suite passed 15 files and 100 tests, including retained request-generation/reconnect coverage in task-environment-freshness.test.ts and subscription coalescing in environment-live-refresh.test.ts; typecheck, Prettier check, `gofmt -l`, and `git diff --check` passed. Desktop Chromium and mobile-chrome host E2E runs `workspace slot freshness follows definition, rotation, unbind and fresh launch` each passed with the captured 10 surfaces reviewed below; the run closes its page and opens a new page to verify persisted page-load recovery of the missed rotation, not a live socket reconnect, and also asserts redacted WebSocket frames, accessible roles/labels, mobile width overflow, and body text without secret values or IDs.
 
 ```json
 [
   {
     "id": "routing",
-    "observed": "Routing tests passed: committed slot batches and unbind publish exactly one workspace-only event, rejected batches publish none, publish failures keep acknowledgements and log only safe fields, Shared rotation sends one event, Org rotation detaches post-commit cancellation while preserving context identity, deduplicates and sorts same-tenant referencing workspaces with a separate actor event, genuine routing failures and canceled post-commit routing failures do not widen audiences, gateway routing covers workspace-only, personal priority, auth drops, single-user fallback and malformed payloads, wire payloads contain only workspace_id or {}, and frontend forSecret accepts only {} or matching workspace_id. TestSecretChangePublisherPublishesOnlyRedactedAudience, TestSecretChangePublisherLogsOnlySafeFailureCategory and TestWorkspaceProfileSlotRoutingResolvesDistinctSameTenantWorkspaces executed in backendapp rather than being skipped.",
+    "observed": "Routing tests passed: committed slot batches and unbind publish exactly one workspace-only event, rejected batches publish none, publish failures keep acknowledgements and log only safe fields, Shared rotation sends one event, Org rotation detaches post-commit cancellation while preserving context identity, deduplicates and sorts same-tenant referencing workspaces with a separate actor event, genuine routing failures and canceled post-commit routing failures do not widen audiences, Org deletion routes using the authorized deletion tenant even when a separate visibility lookup fails, gateway routing covers workspace-only, personal priority, auth drops, single-user fallback and malformed payloads, wire payloads contain only workspace_id or {}, and frontend forSecret accepts only {} or matching workspace_id. TestSecretChangePublisherPublishesOnlyRedactedAudience, TestSecretChangePublisherLogsOnlySafeFailureCategory and TestWorkspaceProfileSlotRoutingResolvesDistinctSameTenantWorkspaces executed in backendapp rather than being skipped.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log",
@@ -193,14 +195,14 @@ Verification passed. `task02-required.log` and `task02-routing-verbose.log` reco
     ],
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "077d0557e5425fb22c57a860be99ba5d90e3153dc556c71f0650ecf3e8fbd3ea",
+    "digest": "bf5fa6aa075795f04063d648c3c11ceea46d19d241e19bc994c834fdbd509c80",
     "verdict": "pass",
     "sha256": {
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log": "03c7b26883d33973abd36a7047b6c6e671c968afe61372168495938cac0fdac2",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log": "807b00c2dd1e3fd842f4aff7dfe9098b9f717a345fc8378154fc02a51d723473",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log": "894d88511b195ea31c85627436dfc488d4e131109dd286183685e342462e106a",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log": "0036af31f02986bdd257717490f5cc7cd7d40804829eca4dcbd58e0258a94b6a",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-typecheck.log": "dc3908fbdd5aa102c4e64d7268a019e0ef88dde49157ab7551d345212c9c23e9",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "cefa372b1a0deddee922f979f2a01e9ccfee274c7415d676c3a6640867edb9e4"
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "b29f4da29eef66d1c065dbeba276b527cf19b66f0dcd70a51af6e342a921529e"
     }
   },
   {
@@ -287,24 +289,24 @@ Verification passed. `task02-required.log` and `task02-routing-verbose.log` reco
     },
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "077d0557e5425fb22c57a860be99ba5d90e3153dc556c71f0650ecf3e8fbd3ea",
+    "digest": "bf5fa6aa075795f04063d648c3c11ceea46d19d241e19bc994c834fdbd509c80",
     "verdict": "pass",
     "sha256": {
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/environment-journeys.ndjson": "1b4bc75f12ee835c9d417e1d74024a50a2aa794f8c0bee6186ee97cbdf3cf955",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/environment-journeys.ndjson": "1978fa6650060485f83a5c448c81620e37287aeca7f55c04ecc6ed5484a62f57",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log": "12297fff31c489eb30564d5bee48a03ebc7589f48d2911bac9f5ec0fb770589d",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log": "2540202297bd64f532bcc3d7e924c2e6027949a7c7c0d55f7175fb3cc44cf0b4",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "cefa372b1a0deddee922f979f2a01e9ccfee274c7415d676c3a6640867edb9e4",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-current.png": "f91f65ceb424dccfaaaa35c15c9fd804f90653137bc88e52ec1ffbd3bf3023a1",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-definition.png": "dededf33c0d3a6a3e1179479fdb7d6db97da56f1dd3c92fd777dc869f3e505db",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-rotation.png": "acfa44beb4b3d16ac59c49c234cf0bcfb6f488769d70d380a50449c41bc16eee",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-unknown.png": "9318756c64e621178df0916f8f11589679f3da394dafdb846b069f95a05eb408",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-warning.png": "7655654b7d6f7f9a362b3ab86e32f4fcaded1f83ae5def7e997d394df1b855fa",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log": "0c51c1b8819d8cb15fe536914603aa987c64c1895bf72ebed9bb52bbf2856a2d",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log": "d9da435fec271d3c799fd63dcffc4dfc05e8bd61ac44c991bd5323e905a15944",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "b29f4da29eef66d1c065dbeba276b527cf19b66f0dcd70a51af6e342a921529e",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-current.png": "2a9811e8126acfcdf2ee8a169fcae42c707d978b9a5e13b731db7f49f7da0e2a",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-definition.png": "45adb5d2af1801477abdc9ff4694dfc3df248e67a85ed644da968bc3593f9c00",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-rotation.png": "4fe87e1d0c8de0b5b8eaacf37a6944174c45e40d7ff84c77740925254bf27751",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-unknown.png": "8b0dfb9b6c36d7c993efbf3e29be260fff94fbcb625bcb3586d6a4b7b417ab84",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-warning.png": "5aa01625f96e248ff056009ecad6a4fe7d1accb443800216d7406002a29f8960",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-current.png": "c5f9608c2b06a33d9ab781bfdcda438bc2805fcffa1b8bad94f48e39f411d481",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-definition.png": "70b7447f85ed9ae4f02b63e6a7378594a631deb3741a48a34dc98110270002f5",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-rotation.png": "d8592ab7052b1aa1c1d794295f47b06a6e748ee82a1b162901c1e78b66cb8045",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-unknown.png": "127b2cee292b3361bc7c827a67ffdc13cd08e0c66204111569bb16d358dd2113",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-warning.png": "c45c31dad715bd6c605061e464ce4663004f140fdc933ff968791ae4ebd82457"
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-warning.png": "7c2227d0d2a660ae1844d6657c4dc4f2f24a450bf2010e42f8b8058fd5abcc63"
     }
   }
 ]

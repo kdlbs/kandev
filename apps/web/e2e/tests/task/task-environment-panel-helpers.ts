@@ -94,6 +94,7 @@ export type EnvironmentSurfaceKey =
   | "desktop/unknown"
   | "phone/unknown"
   | "desktop/current"
+  | "phone/current"
   | "phone/no-environment"
   | "desktop/reconnected"
   | "phone/reconnected";

@@ -234,7 +234,7 @@ func DiffLaunchRecordWithSlots(
 // source selection rules. Excluded, overridden and unused slot definitions are
 // absent so they cannot contribute or invalidate comparison evidence.
 func EffectiveSlotDefinitions(definitions []Definition, policy *ProviderPolicy) []Definition {
-	filtered := SelectSources(definitions, policy).Definitions
+	filtered := EffectiveIndexedDefinitions(SelectSources(definitions, policy).Definitions)
 	ordered := userManageableDefinitions(filtered)
 	buckets := bucketDefinitions(ordered)
 	result := make([]Definition, 0)
@@ -307,6 +307,7 @@ func fingerprintDefinitions(
 	salt []byte,
 	includeRevisions bool,
 ) (map[string]string, bool) {
+	definitions = EffectiveIndexedDefinitions(definitions)
 	buckets := bucketDefinitions(userManageableDefinitions(definitions))
 	result := make(map[string]string, len(buckets))
 	for key, defs := range buckets {

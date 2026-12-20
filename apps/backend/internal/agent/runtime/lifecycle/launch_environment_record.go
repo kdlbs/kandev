@@ -60,6 +60,7 @@ func (m *Manager) beginLaunchEnvironmentCapture(
 	if profileInfo != nil {
 		appendProfileDefinitions(&definitions, profileInfo.EnvVars, runtimeenv.OriginAgentProfile)
 	}
+	definitions = runtimeenv.EffectiveIndexedDefinitions(definitions)
 	revision, err := m.secretValueRevisions(ctx, definitions)
 	if err != nil {
 		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
@@ -200,6 +201,33 @@ func (m *Manager) persistLaunchEnvironmentRecord(
 	if err != nil {
 		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "write")
 	}
+}
+
+// persistResumedLaunchEnvironmentRecord carries an unchanged warm-resume
+// baseline to the execution that won registration without recapturing it.
+// A record from another execution or environment is never transferred.
+func (m *Manager) persistResumedLaunchEnvironmentRecord(
+	ctx context.Context,
+	execution *AgentExecution,
+	previousExecutionID string,
+) {
+	if execution == nil || execution.SessionID == "" || execution.ID == "" ||
+		execution.TaskEnvironmentID == "" || previousExecutionID == "" ||
+		m.launchEnvironmentStore == nil {
+		return
+	}
+	record, err := m.readLaunchEnvironmentRecord(ctx, execution.SessionID)
+	if err != nil {
+		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "read")
+		return
+	}
+	if record == nil || record.ExecutionID != previousExecutionID ||
+		record.EnvironmentID != execution.TaskEnvironmentID {
+		return
+	}
+	carried := *record
+	carried.ExecutionID = execution.ID
+	m.persistLaunchEnvironmentRecord(ctx, execution, &carried)
 }
 
 func (m *Manager) logLaunchEnvironmentRecordFailure(sessionID, operation string) {
