@@ -66,10 +66,17 @@ export async function waitForSessionSettledBaseline(
  */
 export function waitForSessionSettled(ws: WsWatcher, sessionId: string) {
   return ws.waitForEvent("session.state_changed", {
-    where: (payload) =>
-      payload.session_id === sessionId &&
-      ACTIVE_SESSION_STATES.has(payload.old_state ?? "") &&
-      SETTLED_SESSION_STATES.has(payload.new_state ?? ""),
+    where: (payload) => {
+      const oldState = payload.old_state;
+      const newState = payload.new_state;
+      return (
+        payload.session_id === sessionId &&
+        typeof oldState === "string" &&
+        ACTIVE_SESSION_STATES.has(oldState) &&
+        typeof newState === "string" &&
+        SETTLED_SESSION_STATES.has(newState)
+      );
+    },
   });
 }
 
@@ -133,8 +140,9 @@ export async function selectAgentIfNeeded(
   const selector = dialog.getByTestId("agent-profile-selector");
   await expect(selector).toBeVisible({ timeout: 10_000 });
   const selectedProfile = await selector.innerText();
+  const normalizedPreferredAgentName = preferredAgentName?.toLowerCase();
   const shouldSelect = preferredAgentName
-    ? !selectedProfile.includes(preferredAgentName)
+    ? !selectedProfile.toLowerCase().includes(normalizedPreferredAgentName ?? "")
     : selectedProfile.includes("Select agent");
   if (shouldSelect) {
     // Keep the picker open while its options render. Retrying the click can
@@ -149,7 +157,9 @@ export async function selectAgentIfNeeded(
     await expect(option).toBeVisible({ timeout: 10_000 });
     await option.click();
     if (preferredAgentName) {
-      await expect(selector).toContainText(preferredAgentName, { timeout: 10_000 });
+      await expect
+        .poll(async () => (await selector.innerText()).toLowerCase(), { timeout: 10_000 })
+        .toContain(preferredAgentName.toLowerCase());
     } else {
       await expect(selector).not.toContainText("Select agent", { timeout: 10_000 });
     }
@@ -157,6 +167,115 @@ export async function selectAgentIfNeeded(
       timeout: 5_000,
     });
   }
+}
+
+export async function addQuickChatRepository(
+  dialog: Locator,
+  page: Page,
+  repositoryId: string,
+  mobile: boolean,
+): Promise<void> {
+  const trigger = dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.click();
+
+  const sourceSurface = page.getByTestId(
+    mobile ? "mobile-repository-sheet-content" : "workspace-source-menu",
+  );
+  await expect(sourceSurface).toBeVisible();
+  if (
+    mobile &&
+    (await sourceSurface
+      .getByTestId("mobile-repository-management")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await sourceSurface.getByTestId("mobile-repository-add").tap();
+  }
+  const option = sourceSurface.locator(
+    `[data-testid="task-repository-local-option"][data-repository-id="${repositoryId}"]`,
+  );
+  await expect(option).toBeVisible();
+  if (mobile) await option.tap();
+  else await option.click();
+  await expect(sourceSurface).toBeHidden();
+}
+
+export async function addQuickChatFolder(
+  dialog: Locator,
+  page: Page,
+  folderPath: string,
+  mobile: boolean,
+): Promise<void> {
+  const trigger = dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.click();
+
+  const sourceSurface = page.getByTestId(
+    mobile ? "mobile-repository-sheet-content" : "workspace-source-menu",
+  );
+  await expect(sourceSurface).toBeVisible();
+  if (
+    mobile &&
+    (await sourceSurface
+      .getByTestId("mobile-repository-management")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await sourceSurface.getByTestId("mobile-repository-add").tap();
+  }
+  const folderTab = sourceSurface.getByTestId("workspace-source-menu-folder");
+  if (mobile) await folderTab.tap();
+  else await folderTab.click();
+
+  const input = sourceSurface.getByTestId("folder-picker-path-input");
+  await expect(input).toBeVisible();
+  await input.fill(folderPath);
+  const go = sourceSurface.getByTestId("folder-picker-path-go");
+  if (mobile) await go.tap();
+  else await go.click();
+  const choose = sourceSurface.getByTestId("folder-picker-choose");
+  await expect(choose).toBeEnabled({ timeout: 15_000 });
+  if (mobile) await choose.tap();
+  else await choose.click();
+  await expect(sourceSurface).toBeHidden();
+}
+
+export async function addQuickChatRemoteRepository(
+  dialog: Locator,
+  page: Page,
+  remoteUrl: string,
+  mobile: boolean,
+): Promise<void> {
+  const trigger = dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.click();
+
+  const sourceSurface = page.getByTestId(
+    mobile ? "mobile-repository-sheet-content" : "workspace-source-menu",
+  );
+  await expect(sourceSurface).toBeVisible();
+  if (
+    mobile &&
+    (await sourceSurface
+      .getByTestId("mobile-repository-management")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await sourceSurface.getByTestId("mobile-repository-add").tap();
+  }
+  const repositoryTab = sourceSurface.getByTestId("workspace-source-menu-repository");
+  if (mobile) await repositoryTab.tap();
+  else await repositoryTab.click();
+  const input = sourceSurface
+    .getByTestId("task-repository-picker")
+    .getByTestId("task-repository-picker-input");
+  await input.fill(remoteUrl);
+  await input.press("Enter");
+  await expect(sourceSurface).toBeHidden();
 }
 
 export async function waitForQuickChatComposerReady(dialog: Locator): Promise<Locator> {
@@ -246,7 +365,13 @@ export async function sendQuickChatMessage(dialog: Locator, page: Page, text: st
     await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 1_000 });
     await editor.click({ timeout: 1_000 });
     await editor.fill(text, { timeout: 1_000 });
-    await expect(editor).toHaveText(text, { timeout: 1_000 });
+    await expect
+      .poll(
+        () =>
+          editor.evaluate((element) => (element as HTMLElement).innerText.replace(/\n{2,}/g, "\n")),
+        { timeout: 1_000 },
+      )
+      .toBe(text);
   }).toPass({ timeout: 30_000, intervals: [250, 500, 1_000] });
   await dialog.getByTestId("submit-message-button").click();
   await expect(editor).toHaveText("", { timeout: 15_000 });

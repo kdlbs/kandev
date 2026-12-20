@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import type { UpgradeBackend } from "../fixtures/upgrade-backend";
 import type { UpgradeSeed } from "./upgrade-seed";
-import { moveUpgradeTask, sendUpgradeFollowup, waitForUpgradeTurn } from "./upgrade-api";
+import {
+  moveUpgradeTask,
+  sendUpgradeFollowup,
+  stopActiveUpgradeTurn,
+  waitForUpgradeTurn,
+} from "./upgrade-api";
 import { waitForUpgradeArchive } from "./upgrade-database";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
 import { SessionPage } from "../pages/session-page";
@@ -74,16 +79,7 @@ export async function exerciseUpgradeLifecycle(backend: UpgradeBackend, seed: Up
   );
   if (!fresh.session_id) throw new Error("candidate new task has no session");
   await waitForUpgradeTurn(api, fresh.id, fresh.session_id);
-  await api.addUserMessage(fresh.id, fresh.session_id, "/sleep 300");
-  await expect
-    .poll(
-      async () =>
-        (await api.listTaskSessions(fresh.id)).sessions.find((s) => s.id === fresh.session_id)
-          ?.state,
-      { timeout: 30_000 },
-    )
-    .toBe("RUNNING");
-  await api.stopSession({ session_id: fresh.session_id });
+  await stopActiveUpgradeTurn(api, fresh.id, fresh.session_id);
   await expect
     .poll(
       async () =>

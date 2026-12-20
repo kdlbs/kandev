@@ -186,6 +186,11 @@ workspace deletion, or idle expiration cleans them through the existing quick-ch
 
 ## Out of scope
 
+[Quick Chat setup and environment](quick-chat-setup-environment.md) replaces
+`AC-TASKS-QUICK-CHAT-REPOSITORY-CONTEXT-002.4` and the folder and executor
+exclusions below once implemented.
+
+
 - Remote repository URL entry or arbitrary local folders.
 - Including uncommitted working-directory changes.
 - Selecting the same repository more than once in a single quick chat.

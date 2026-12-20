@@ -87,21 +87,21 @@ test.describe("durable agent text segments", () => {
         .toEqual(expected);
 
       const rows = await readOutputRows();
-      for (const row of rows) {
-        await expect(testPage.locator(`#msg-${row.id}`)).toBeVisible();
-      }
-      const rowOrder = await testPage.evaluate(
-        (ids) => {
-          const elements = ids.map((id) => document.getElementById(`msg-${id}`));
-          if (elements.some((element) => element === null)) return null;
-          const [before, tool, after] = elements as HTMLElement[];
-          return (
-            Boolean(before.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-            Boolean(tool.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING)
-          );
-        },
-        rows.map((message) => message.id),
+      const selectors = rows.map((row) =>
+        row.type === "tool_call" ? `[data-activity-members~="${row.id}"]` : `#msg-${row.id}`,
       );
+      for (const selector of selectors) {
+        await expect(testPage.locator(selector)).toBeVisible();
+      }
+      const rowOrder = await testPage.evaluate((targets) => {
+        const elements = targets.map((target) => document.querySelector(target));
+        if (elements.some((element) => element === null)) return null;
+        const [before, tool, after] = elements as HTMLElement[];
+        return (
+          Boolean(before.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          Boolean(tool.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING)
+        );
+      }, selectors);
       expect(rowOrder).toBe(true);
     };
 

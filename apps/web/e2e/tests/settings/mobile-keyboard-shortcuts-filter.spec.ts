@@ -4,6 +4,13 @@ import { exerciseShortcutFilter } from "./shortcut-filter-helpers";
 // @covers AC-UI-SHORTCUT-SETTINGS-FILTER-001.1, .2, .3, .4, .5
 test("filters shortcut settings with reachable phone controls", async ({ testPage, prCapture }) => {
   const { search, clear, github } = await exerciseShortcutFilter(testPage);
+  await search.fill("Task actions");
+  await expect(testPage.getByTestId("shortcut-recorder-PALETTE_TASK_ACTIONS")).toBeVisible();
+  await testPage.screenshot({
+    path: test.info().outputPath("phone-settings.png"),
+    animations: "disabled",
+  });
+  await search.fill("GITHUB");
   for (const control of [search, clear]) {
     const box = await control.boundingBox();
     expect(box).not.toBeNull();

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -66,6 +67,36 @@ func TestInboxEvidenceProviderReviewDecision(t *testing.T) {
 			status := convertBatchedPRResult(&raw, "acme", "widget", 1)
 			if status.PR.ReviewDecisionObserved != tc.policy || status.PR.AutoMergeObserved != tc.auto {
 				t.Fatalf("observed policy/auto = %v/%v", status.PR.ReviewDecisionObserved, status.PR.AutoMergeObserved)
+			}
+		})
+	}
+}
+
+func TestHydrateTaskPRInboxEvidenceProjectsCurrentReviewDecision(t *testing.T) {
+	required, approved := true, false
+	for _, test := range []struct {
+		name     string
+		decision string
+		stale    bool
+		want     *bool
+	}{
+		{name: "required", decision: "REVIEW_REQUIRED", want: &required},
+		{name: "approved", decision: "APPROVED", want: &approved},
+		{name: "stale", decision: "REVIEW_REQUIRED", stale: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			row := &TaskPR{
+				HeadSHA: "head-a",
+				InboxEvidenceJSON: fmt.Sprintf(
+					`{"review_policy":{"head_sha":"head-a","observed_at":"2026-12-17T10:00:00Z","stale":%t,"review_decision":%q}}`,
+					test.stale, test.decision,
+				),
+			}
+			if err := hydrateTaskPRInboxEvidence(row); err != nil {
+				t.Fatalf("hydrate evidence: %v", err)
+			}
+			if !boolPtrEqual(row.ReviewDecisionRequired, test.want) {
+				t.Fatalf("review decision requirement = %v, want %v", row.ReviewDecisionRequired, test.want)
 			}
 		})
 	}

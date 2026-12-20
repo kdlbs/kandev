@@ -783,7 +783,7 @@ func normalizeRuntimeStopError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, lifecycle.ErrExecutionNotFound) {
+	if !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) && errors.Is(err, lifecycle.ErrExecutionNotFound) {
 		return errors.Join(runtimeapi.ErrNotFound, err)
 	}
 	return err
@@ -1843,19 +1843,29 @@ func (a *messageCreatorAdapter) InvalidateModelCache(sessionID string) {
 	a.sessionModelMu.Unlock()
 }
 
-// CreateAgentMessage creates a message with author_type="agent"
-func (a *messageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error {
+func (a *messageCreatorAdapter) agentMessageMetadata(ctx context.Context, agentSessionID, parentToolCallID string) map[string]interface{} {
 	var metadata map[string]interface{}
 	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
 		metadata = map[string]interface{}{"model": model}
 	}
+	if parentToolCallID != "" {
+		if metadata == nil {
+			metadata = map[string]interface{}{}
+		}
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
+	return metadata
+}
+
+// CreateAgentMessage creates a message with author_type="agent"
+func (a *messageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	_, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
-		Metadata:      metadata,
+		Metadata:      a.agentMessageMetadata(ctx, agentSessionID, parentToolCallID),
 	})
 	return err
 }
@@ -2332,18 +2342,14 @@ func (a *messageCreatorAdapter) PublishClarificationBundleUpdates(
 
 // CreateAgentMessageStreaming creates a new agent message with a pre-generated ID.
 // This is used for real-time streaming where content arrives incrementally.
-func (a *messageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
-	var metadata map[string]interface{}
-	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
-		metadata = map[string]interface{}{"model": model}
-	}
+func (a *messageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
-		Metadata:      metadata,
+		Metadata:      a.agentMessageMetadata(ctx, agentSessionID, parentToolCallID),
 	})
 	return err
 }
@@ -2362,12 +2368,15 @@ func (a *messageCreatorAdapter) PublishMessageEvent(ctx context.Context, eventTy
 
 // CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID.
 // This is used for real-time streaming of agent thinking/reasoning content.
-func (a *messageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *messageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	metadata := map[string]interface{}{
 		"thinking": content,
 	}
 	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
 		metadata["model"] = model
+	}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
 	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,

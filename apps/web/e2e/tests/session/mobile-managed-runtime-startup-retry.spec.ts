@@ -30,6 +30,7 @@ test("shows startup retry progress on phone and finishes in the same conversatio
       startupMode: "silent-exit",
       launchId,
       hostSubprocess: true,
+      mockAgentACPV2: true,
       retryReleaseFile,
     });
     profileId = prepared.profile.id;
@@ -104,6 +105,7 @@ test("keeps the exhausted startup recovery card touch-safe on phone", async ({
       startupMode: "repeat-failure",
       launchId,
       hostSubprocess: true,
+      mockAgentACPV2: true,
     });
     profileId = prepared.profile.id;
     hostFixturePath = prepared.hostFixturePath ?? "";

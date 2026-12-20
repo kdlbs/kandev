@@ -77,7 +77,7 @@ describe("useStorageMaintenance terminal refresh", () => {
     mocks.fetchOverview.mockRejectedValueOnce(new Error("refresh unavailable"));
 
     await act(async () => {
-      await result.current.runNow();
+      await result.current.runNow(["go_cache"]);
     });
 
     await waitFor(() => expect(String(result.current.error)).toContain("refresh unavailable"));
@@ -101,7 +101,7 @@ describe("useStorageMaintenance terminal refresh", () => {
 
       mocks.fetchOverview.mockRejectedValue(new Error("refresh unavailable"));
       await act(async () => {
-        await result.current.runNow();
+        await result.current.runNow(["go_cache"]);
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(mocks.fetchOverview).toHaveBeenCalledTimes(2);

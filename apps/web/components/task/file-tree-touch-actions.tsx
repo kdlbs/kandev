@@ -13,6 +13,35 @@ import { useCopyRepositoryPath } from "@/hooks/use-copy-repository-path";
 import type { FileTreeNode } from "@/lib/types/backend";
 import { useFileDeleteAction } from "./file-context-menu";
 
+function stopRowInteraction(event: React.SyntheticEvent) {
+  event.stopPropagation();
+}
+
+function useFileTreeTouchMenuTrigger(setMenuOpen: React.Dispatch<React.SetStateAction<boolean>>) {
+  const pointerActivationRef = React.useRef(false);
+  const resetPointerActivation = React.useCallback(() => {
+    pointerActivationRef.current = false;
+  }, []);
+  const handlePointerDown = React.useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    stopRowInteraction(event);
+    if (event.pointerType !== "touch" || event.button !== 0 || event.ctrlKey) return;
+    pointerActivationRef.current = true;
+    event.preventDefault();
+  }, []);
+  const handlePointerCancel = resetPointerActivation;
+  const handleClick = React.useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      stopRowInteraction(event);
+      if (!pointerActivationRef.current) return;
+      pointerActivationRef.current = false;
+      window.setTimeout(() => setMenuOpen((open) => !open), 0);
+    },
+    [setMenuOpen],
+  );
+
+  return { handlePointerCancel, handlePointerDown, handleClick, resetPointerActivation };
+}
+
 export function FileTreeNodeTouchActions({
   node,
   showTouchActions,
@@ -30,13 +59,21 @@ export function FileTreeNodeTouchActions({
   const copyPath = useCopyRepositoryPath();
   const deleteAction = useFileDeleteAction();
   const deletePendingRef = React.useRef(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const triggerHandlers = useFileTreeTouchMenuTrigger(setMenuOpen);
   const isBulk = selectedCount > 1;
-  if (!showTouchActions || (isBulk && !onAddToChatContext && !deleteAction)) return null;
+  const actionsUnavailable = !showTouchActions || (isBulk && !onAddToChatContext && !deleteAction);
 
-  const stopRowInteraction = (event: React.SyntheticEvent) => event.stopPropagation();
+  React.useLayoutEffect(() => {
+    if (!actionsUnavailable) return;
+    setMenuOpen(false);
+    triggerHandlers.resetPointerActivation();
+  }, [actionsUnavailable, triggerHandlers.resetPointerActivation]);
+
+  if (actionsUnavailable) return null;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger asChild>
         <button
           ref={deleteAction?.triggerRef}
@@ -44,10 +81,11 @@ export function FileTreeNodeTouchActions({
           data-testid="file-tree-node-actions"
           data-path={node.path}
           aria-label={t("chat:fileTreeActions")}
-          className="absolute top-1/2 right-0 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-          onPointerDown={stopRowInteraction}
+          className="absolute top-1/2 right-2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+          onPointerDown={triggerHandlers.handlePointerDown}
+          onPointerCancel={triggerHandlers.handlePointerCancel}
           onMouseDown={stopRowInteraction}
-          onClick={stopRowInteraction}
+          onClick={triggerHandlers.handleClick}
           onKeyDown={stopRowInteraction}
         >
           <IconDotsVertical className="h-4 w-4" />

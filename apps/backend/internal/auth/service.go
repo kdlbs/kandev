@@ -12,10 +12,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
@@ -56,7 +59,8 @@ const (
 	// a ported host so multiple instances on one host keep isolated sessions,
 	// plain on a default-port host. An explicit auth.cookieName config value
 	// replaces the base name entirely (verbatim, never suffixed).
-	baseSessionCookieName = "kandev_session"
+	baseSessionCookieName    = "kandev_session"
+	baseSSOBrowserCookieName = "kandev_sso_browser"
 )
 
 // Sentinel errors surfaced to HTTP handlers.
@@ -104,6 +108,7 @@ type Service struct {
 	log       *logger.Logger
 	limiter   *loginLimiter
 	mode      atomic.Value // Mode
+	ssoMode   atomic.Value // store.SSOMode
 
 	// setupMu serializes the setup wizard so two concurrent first-visitors
 	// cannot both mutate the shared default-user profile before the identity
@@ -120,6 +125,11 @@ type Service struct {
 	// adminCreated places the first admin and grants the operator tier before
 	// setup creates the identity that switches authentication into enabled mode.
 	adminCreated func(ctx context.Context, userID string) error
+
+	// ssoTenantGuard locks and validates the bound organization inside the
+	// account credential transaction when multi-tenancy is enabled.
+	ssoTenantGuard func(context.Context, *sqlx.Tx, string) (bool, error)
+	ssoAdapter     SSOV2Adapter
 
 	// externalWorkspaceAccess validates external agent token issuance and
 	// computes account-list status without coupling Auth to Tasks.
@@ -155,8 +165,20 @@ func (s *Service) SetAdminCreatedHook(hook func(ctx context.Context, userID stri
 	s.adminCreated = hook
 }
 
+// SetSSOTenantGuard installs the same-transaction tenant check used by seeded
+// SSO account admission.
+func (s *Service) SetSSOTenantGuard(guard func(context.Context, *sqlx.Tx, string) (bool, error)) {
+	s.ssoTenantGuard = guard
+}
+
+func (s *Service) SetSSOV2Adapter(adapter SSOV2Adapter) { s.ssoAdapter = adapter }
+
 // NewService constructs the service and computes the initial mode.
 func NewService(ctx context.Context, deps Deps) (*Service, error) {
+	ssoMode, err := deps.Store.GetSSOMode(ctx)
+	if err != nil {
+		return nil, err
+	}
 	dummy, err := HashPassword("kandev-timing-equalizer")
 	if err != nil {
 		return nil, err
@@ -170,10 +192,19 @@ func NewService(ctx context.Context, deps Deps) (*Service, error) {
 		limiter:   newLoginLimiter(loginRateWindow, loginRateAttempts),
 		dummyHash: dummy,
 	}
+	s.ssoMode.Store(ssoMode)
 	if err := s.refreshMode(ctx); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// SSOMode returns the durable, startup-loaded SSO login selection.
+func (s *Service) SSOMode() store.SSOMode {
+	if mode, ok := s.ssoMode.Load().(store.SSOMode); ok {
+		return mode
+	}
+	return ""
 }
 
 // Mode returns the cached effective auth mode.
@@ -207,6 +238,33 @@ func (s *Service) CookieNameForRequest(r *http.Request) string {
 		return name
 	}
 	return httpcookie.ScopedName(r, baseSessionCookieName)
+}
+
+// SSOBrowserCookieNameForRequest scopes the SSO browser owner to the same
+// request port as the session cookie.
+func (s *Service) SSOBrowserCookieNameForRequest(r *http.Request) string {
+	return httpcookie.ScopedName(r, baseSSOBrowserCookieName)
+}
+
+// SessionCookieNameForBrowser selects a generation-specific cookie after SSO
+// mode is active. Older unbound sessions retain the established name.
+func (s *Service) SessionCookieNameForBrowser(ctx context.Context, r *http.Request, browserSecret string) (string, error) {
+	base := s.CookieNameForRequest(r)
+	if s.SSOMode() != store.SSOModeActive || browserSecret == "" {
+		return base, nil
+	}
+	if !validSSOBrowserSecret(browserSecret) {
+		return "", ErrValidation
+	}
+	generation, err := s.store.CurrentSSOBrowserGeneration(ctx, HashToken(browserSecret))
+	if err != nil {
+		return "", err
+	}
+	return s.SessionCookieNameForGeneration(r, generation), nil
+}
+
+func (s *Service) SessionCookieNameForGeneration(r *http.Request, generation int64) string {
+	return s.CookieNameForRequest(r) + "_g" + strconv.FormatInt(generation, 10)
 }
 
 // SessionTTL returns the sliding session lifetime.

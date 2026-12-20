@@ -35,7 +35,14 @@ func ReduceToolPayload(messageType string, metadata []byte, removedAt time.Time)
 		result.Reason = payloadMalformed
 		return result, nil
 	}
-	if _, exists := root[payloadRetentionKey]; exists {
+	if marker, exists := root[payloadRetentionKey]; exists {
+		repaired, changed, err := repairPartialRemoval(root, marker, messageType, metadata)
+		if err != nil {
+			return result, err
+		}
+		if changed {
+			return repaired, nil
+		}
 		result.Reason = "already_removed"
 		return result, nil
 	}
@@ -84,6 +91,96 @@ func ReduceToolPayload(messageType string, metadata []byte, removedAt time.Time)
 		return result, err
 	}
 	return encodePayloadRemoval(root, paths, metadata, removedAt, storedBytes, storedOutput)
+}
+
+func repairPartialRemoval(
+	root rawPayloadObject, markerRaw json.RawMessage, messageType string, metadata []byte,
+) (PayloadReduction, bool, error) {
+	marker, ok := parseRetentionMarker(markerRaw)
+	if !ok {
+		return PayloadReduction{}, false, nil
+	}
+	kind, norm, body, ok := retainedPayloadBody(root, messageType)
+	if !ok {
+		return PayloadReduction{}, false, nil
+	}
+	paths, ok, err := removePayloadFields(kind, body)
+	if err != nil || !ok || len(paths) == 0 {
+		return PayloadReduction{}, false, err
+	}
+	if err := updateReducedPayload(root, norm, body, kind); err != nil {
+		return PayloadReduction{}, false, err
+	}
+	if err := appendRemovedFields(marker, paths); err != nil {
+		return PayloadReduction{}, false, err
+	}
+	encodedMarker, err := json.Marshal(marker)
+	if err != nil {
+		return PayloadReduction{}, false, err
+	}
+	root[payloadRetentionKey] = encodedMarker
+	encoded, err := json.Marshal(root)
+	if err != nil {
+		return PayloadReduction{}, false, err
+	}
+	return PayloadReduction{
+		Metadata:     encoded,
+		RemovedBytes: max(0, int64(len(metadata)-len(encoded))),
+	}, true, nil
+}
+
+func parseRetentionMarker(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	var marker map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &marker); err != nil || marker == nil {
+		return nil, false
+	}
+	var version int
+	if err := json.Unmarshal(marker["version"], &version); err != nil || version != 1 {
+		return nil, false
+	}
+	return marker, true
+}
+
+func retainedPayloadBody(
+	root rawPayloadObject, messageType string,
+) (string, rawPayloadObject, rawPayloadObject, bool) {
+	norm, ok := payloadObject(root["normalized"])
+	if !ok {
+		return "", nil, nil, false
+	}
+	var kind string
+	_ = json.Unmarshal(norm["kind"], &kind)
+	if !supportedPayload(kind, messageType, norm) {
+		return "", nil, nil, false
+	}
+	body, ok := payloadObject(norm[kind])
+	if !ok || (kind == "generic" && !reducibleGeneric(body, root["result"])) {
+		return "", nil, nil, false
+	}
+	return kind, norm, body, true
+}
+
+func appendRemovedFields(marker map[string]json.RawMessage, paths []string) error {
+	var removedFields []string
+	if raw, exists := marker["removed_fields"]; exists {
+		_ = json.Unmarshal(raw, &removedFields)
+	}
+	seen := make(map[string]bool, len(removedFields))
+	for _, path := range removedFields {
+		seen[path] = true
+	}
+	for _, path := range paths {
+		if !seen[path] {
+			removedFields = append(removedFields, path)
+			seen[path] = true
+		}
+	}
+	encodedFields, err := json.Marshal(removedFields)
+	if err != nil {
+		return err
+	}
+	marker["removed_fields"] = encodedFields
+	return nil
 }
 
 func supportedPayload(kind, messageType string, norm rawPayloadObject) bool {
@@ -138,6 +235,9 @@ func encodePayloadRemoval(root rawPayloadObject, paths []string, metadata []byte
 	delta = int64(len(metadata)-len(encoded)) + storedBytes
 	if delta <= 0 && !storedOutput {
 		return PayloadReduction{Metadata: metadata, Reason: "no_payload"}, nil
+	}
+	if !PreservesAccountingEvidence(metadata, encoded) {
+		return PayloadReduction{Metadata: metadata, Reason: PayloadReasonProtectedUsage}, nil
 	}
 	return PayloadReduction{Metadata: encoded, RemovedBytes: max(0, delta)}, nil
 }
@@ -244,6 +344,11 @@ func removeMutationPayloads(body rawPayloadObject, prefix string) ([]string, boo
 			return nil, false, nil
 		}
 		paths = append(paths, removed...)
+		countPaths, ok := removeMutationTotals(mutation, prefix+"mutations.*.")
+		if !ok {
+			return nil, false, nil
+		}
+		paths = append(paths, countPaths...)
 	}
 	encoded, err := json.Marshal(mutations)
 	if err != nil {
@@ -251,6 +356,23 @@ func removeMutationPayloads(body rawPayloadObject, prefix string) ([]string, boo
 	}
 	body["mutations"] = encoded
 	return paths, true, nil
+}
+
+func removeMutationTotals(mutation rawPayloadObject, prefix string) ([]string, bool) {
+	var paths []string
+	for _, key := range []string{"line_count", "additions", "deletions"} {
+		raw, exists := mutation[key]
+		if !exists {
+			continue
+		}
+		var number float64
+		if json.Unmarshal(raw, &number) != nil {
+			return nil, false
+		}
+		delete(mutation, key)
+		paths = append(paths, prefix+key)
+	}
+	return paths, true
 }
 
 func removeOutputPayloads(kind string, body rawPayloadObject, prefix string) ([]string, bool, error) {

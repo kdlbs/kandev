@@ -1,0 +1,13 @@
+Command: (cd apps/web && E2E_PORT_OFFSET=27 pnpm e2e:run --host --project mobile-chrome tests/chat/mobile-subagent.spec.ts --grep 'late subagent')
+Result: PASS — 1 passed (12.3s)
+
+✓ built in 19.36s
+[36m[e2e][0m building and packaging e2e fixture plugin
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-fNxhZM/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [mobile-chrome] › e2e/tests/chat/mobile-subagent.spec.ts:180:7 › Mobile subagent card › stays ready after late subagent child activity (9.3s)
+
+  1 passed (12.3s)

@@ -40,6 +40,7 @@ test("near-limit search reaches its terminal and admits one distinct next instru
   await expect(session.chat.getByText("SEARCH_DELIVERY_COMPLETE", { exact: false })).toBeVisible({
     timeout: 90_000,
   });
+  await session.activeChat().getByTestId("activity-toggle").click();
   const searchRow = session.chat.getByText(/Found \d+ files?/).first();
   await expect(searchRow).toBeVisible();
   await searchRow.click();
@@ -72,6 +73,7 @@ test("larger search results keep the existing truncation representation", async 
   await expect(session.chat.getByText("SEARCH_OVERFLOW_COMPLETE", { exact: false })).toBeVisible({
     timeout: 90_000,
   });
+  await session.activeChat().getByTestId("activity-toggle").click();
   const toolRow = session.chat.getByText(/Found \d+ files?/).first();
   await expect(toolRow).toBeVisible();
   await toolRow.click();

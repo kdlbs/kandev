@@ -53,7 +53,7 @@ func TestSpritesReconnectSetupEnvironmentDoesNotEmitSkippedSetupSteps(t *testing
 	r := newTestSpritesExecutor(nil)
 	var reported []PrepareStep
 
-	err := r.stepSetupEnvironment(context.Background(), nil, &ExecutorCreateRequest{}, true, func(_ spritesStepKey, step PrepareStep) {
+	err := r.stepSetupEnvironment(context.Background(), nil, &ExecutorCreateRequest{}, true, spriteBackendV1, "", "", func(_ spritesStepKey, step PrepareStep) {
 		reported = append(reported, step)
 	})
 

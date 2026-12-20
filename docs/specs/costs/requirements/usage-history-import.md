@@ -46,13 +46,13 @@ The costs system owns this contract because it owns which sessions may contribut
 
 #### Acceptance criteria
 
-- **AC-COSTS-USAGE-IMPORT-002.1:** When a user starts an import, the all-time step shall run one lifetime source report for the workspace before any daily source report runs.
+- **AC-COSTS-USAGE-IMPORT-002.1:** When a user starts an import, the all-time step shall publish lifetime results before applying daily results from the same authorized source snapshot.
 - **AC-COSTS-USAGE-IMPORT-002.2:** When the all-time step completes, imported sessions shall contribute to all-time totals and stay outside dated charts until daily usage exists.
-- **AC-COSTS-USAGE-IMPORT-002.3:** During the daily step, one run shall request each active day at most once, however many sessions share that day.
+- **AC-COSTS-USAGE-IMPORT-002.3:** During the daily step, one uninterrupted run shall apply each active day once across matching sessions without rescanning the history for each date.
 - **AC-COSTS-USAGE-IMPORT-002.4:** When both steps have saved usage for a session, its accepted usage shall contribute once to totals, and a partial daily result shall not reduce a fuller lifetime total.
 - **AC-COSTS-USAGE-IMPORT-002.5:** When a completed import runs again over unchanged transcripts, retained totals shall not change and no observation revision shall increase.
 - **AC-COSTS-USAGE-IMPORT-002.6:** When a source report contains rows for sessions outside the workspace's eligible sessions, those rows shall not be saved for that workspace.
-- **AC-COSTS-USAGE-IMPORT-002.7:** When a source report finishes, the next report in the same import shall wait at least as long as the previous report took, with a minimum of 5 seconds and a maximum of 60 seconds.
+- **AC-COSTS-USAGE-IMPORT-002.7:** A cold import shall have a bounded, cancellable source read independent of the interactive timeout. The user shall still be able to check progress and collect new usage during a backfill.
 - **AC-COSTS-USAGE-IMPORT-002.8:** When statistics collection is disabled, starting an import shall be refused with guidance to enable it, and a running import shall stop with a resumable disabled status.
 
 ### REQ-COSTS-USAGE-IMPORT-003: Import progress
@@ -68,6 +68,8 @@ The costs system owns this contract because it owns which sessions may contribut
 - **AC-COSTS-USAGE-IMPORT-003.5:** Desktop and phone layouts shall expose the same status, counts, and actions. The progress bar shall expose its current and maximum values to assistive technology.
 - **AC-COSTS-USAGE-IMPORT-003.6:** When an import is queued, the card shall say it is waiting for another import and shall not reveal which workspace is ahead of it.
 - **AC-COSTS-USAGE-IMPORT-003.7:** When sessions cannot be imported, the completed status shall keep them as labelled counts and shall not describe the import as covering all history.
+- **AC-COSTS-USAGE-IMPORT-003.8:** After an unchanged repeat import, verified unchanged sessions shall be identified as already current or included in a clearly labelled successful count. Only proven source ineligibility shall be labelled unsafe. Missing transcripts, read failures and changed permissions shall remain distinct.
+- **AC-COSTS-USAGE-IMPORT-003.9:** Before starting, the user shall see which authorized workspace is selected and how to enable disabled collection. The card shall show available workspace names, localized dates and useful recovery actions on phone and desktop. A conflict shall never appear as an unexplained HTTP code.
 
 ### REQ-COSTS-USAGE-IMPORT-004: Interruption and concurrency
 
@@ -78,7 +80,7 @@ The costs system owns this contract because it owns which sessions may contribut
 - **AC-COSTS-USAGE-IMPORT-004.1:** When the plugin restarts with an import running, queued, or preparing, and collection is enabled, the import shall resume from its last saved position without user action.
 - **AC-COSTS-USAGE-IMPORT-004.2:** Only an explicit user cancellation shall produce the cancelled status. A plugin or Host shutdown shall not.
 - **AC-COSTS-USAGE-IMPORT-004.3:** When a user starts an import while another workspace's import is active, the new import shall be queued in start order and the active import shall continue.
-- **AC-COSTS-USAGE-IMPORT-004.4:** When a source report fails three times in a row for one day, the import shall stop with a failed status, keep its position, and offer Resume, which continues from that day.
+- **AC-COSTS-USAGE-IMPORT-004.4:** When the source read or the same daily step fails three times in a row, the import shall stop with a failed status, keep its position, and offer Resume, which continues from the failed step.
 - **AC-COSTS-USAGE-IMPORT-004.5:** When the import worker stops for any reason other than process exit, the persisted status shall not stay running or preparing.
 - **AC-COSTS-USAGE-IMPORT-004.6:** When access to the workspace is lost or the workspace is erased, the import checkpoint shall be discarded, and its progress shall not be shown.
 
@@ -99,6 +101,20 @@ The costs system owns this contract because it owns which sessions may contribut
 - **AC-COSTS-USAGE-IMPORT-005.9:** With Usage history off, only an authenticated viewer of the current session shall receive live cost for a transcript attributable to that session. A forked or transferred session, or a transcript with known cross-scope use or erasure, shall show the existing safe-attribution state.
 - **AC-COSTS-USAGE-IMPORT-005.10:** With Usage history off, live cost shall leave saved usage intact. Saved usage, background collection, and historical import shall remain unavailable, including when a previously enabled collector or interrupted import exists.
 
+### REQ-COSTS-USAGE-IMPORT-006: Collection without backfill
+
+**Intent:** Users can start saving current usage without reading months of unrelated history.
+
+#### Acceptance criteria
+
+- **AC-COSTS-USAGE-IMPORT-006.1:** With both prerequisites enabled, collection shall include new and already active eligible sessions without requiring an import. Previously closed sessions shall stay outside automatic collection. An open session may contribute its lifetime total, with daily coverage starting on its first collected source day.
+- **AC-COSTS-USAGE-IMPORT-006.2:** At the default five-minute interval, automatic collection shall read usage only for new or changed eligible sources. Idle and waiting sessions shall resume on activity. Completion shall trigger a prompt final read and a delayed retry for late usage.
+- **AC-COSTS-USAGE-IMPORT-006.3:** Disabling collection shall stop scheduled reads and writes. Enabling it again or upgrading shall preserve accepted totals and prior coverage without silently importing closed sessions from a gap.
+- **AC-COSTS-USAGE-IMPORT-006.4:** An explicit import shall obtain lifetime and daily aggregates in one source pass over the selected eligible history. A later import shall fill missing coverage without duplicating live usage or replacing newer totals with stale results.
+- **AC-COSTS-USAGE-IMPORT-006.5:** Every 24 hours collection shall check the most recent seven source dates within authorized coverage. Every seven days it shall also check previously imported history. With no import, no historical sweep shall run. Unchanged checks shall avoid transcript parsing and observation revisions.
+- **AC-COSTS-USAGE-IMPORT-006.6:** Reconciliation shall recover missed changes after restart and retry missing or unreadable sources without treating them as zero usage. It shall respect erasure and revoked access. Only an explicit user action may request a full rebuild.
+- **AC-COSTS-USAGE-IMPORT-006.7:** Desktop and phone settings shall distinguish the collection start, imported coverage and last successful synchronization and reconciliation. Users shall be able to import later and reconcile existing coverage on demand without extending it. Missing or partial coverage shall remain visible.
+
 ## Out of scope
 
 - Reading transcripts from remote SSH or container executors.
@@ -108,6 +124,8 @@ The costs system owns this contract because it owns which sessions may contribut
 - Assigning historical usage to a user without execution or turn evidence.
 
 ## Implementation Plans
+
+- [Imported usage reporting and incremental collection](../../../plans/usage-import-reporting/plan.md)
 
 - [Usage History Import package](../../../plans/usage-history-import/plan.md)
 - [Live Session Cost with Usage History off](../../../plans/session-cost-live-without-history/plan.md)

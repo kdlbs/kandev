@@ -136,6 +136,7 @@ func (a *Adapter) commitAttachment(
 ) wire.SessionID {
 	var previous wire.SessionID
 	a.detachOpenCodePluginScheduledSession()
+	a.detachOpenCodePluginContextSession()
 	a.project(func(batch *eventBatch) {
 		previous = a.session
 		a.session = session
@@ -143,6 +144,8 @@ func (a *Adapter) commitAttachment(
 			attach.state.mergeBackgroundWork(a.state.backgroundWork)
 		}
 		a.state = attach.state
+		a.state.unsolicitedRunning = false
+		a.state.unsolicitedActivity = false
 		a.attach = nil
 		status := streams.SessionStatusNew
 		var policy streams.SessionSettingsPolicy
@@ -151,13 +154,21 @@ func (a *Adapter) commitAttachment(
 			policy = streams.SessionSettingsPolicyFromContext(ctx)
 		}
 		batch.add(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: string(session), SessionStatus: status})
+		a.configGeneration++
 		a.projectSettings(options, policy, map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceSessionSetup}, batch)
 		a.projectCommands(commands, batch)
 		for _, update := range attach.live {
-			a.projectUpdate(update, batch)
+			// Frames staged after replay_complete are live post-marker updates,
+			// not replayed history. A fresh running-to-idle cycle may settle;
+			// stale idle frames still fail the fresh-cycle/activity guards.
+			a.projectUpdate(update, batch, true, true)
+		}
+		if !a.state.unsolicitedRunning {
+			a.state.unsolicitedActivity = false
 		}
 	})
 	a.bindOpenCodePluginScheduledSession(string(session))
+	a.bindOpenCodePluginContextSession(string(session))
 	return previous
 }
 

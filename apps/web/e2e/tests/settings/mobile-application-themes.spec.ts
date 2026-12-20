@@ -1,6 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
-import { importAndSelectTheme } from "./theme-flow";
+import { paletteThemeJourney, importAndSelectTheme } from "./theme-flow";
 
 test("phone imports and saves a theme without horizontal overflow", async ({
   testPage,
@@ -31,4 +31,9 @@ test("phone imports and saves a theme without horizontal overflow", async ({
       .rawRequest("DELETE", `/api/plugins/${reference.slice(6).split("/")[0]}`)
       .catch(() => undefined);
   }
+});
+
+test("changes a theme by touch", async ({ testPage }) => {
+  test.setTimeout(120_000);
+  await paletteThemeJourney(testPage, true);
 });

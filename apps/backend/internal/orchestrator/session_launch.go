@@ -495,6 +495,14 @@ func (s *Service) LaunchSession(ctx context.Context, req *LaunchSessionRequest) 
 		return nil, err
 	}
 	ctx = preparedCtx
+	if req.SessionID != "" {
+		admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, req.SessionID)
+		if admitErr != nil {
+			return nil, admitErr
+		}
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if req.QuickChatInitialStart {
 		releaseLifecycleLock, handleStartFailure, err := s.beginQuickChatStartFailureOwnership(ctx, req)
 		if err != nil {
@@ -1697,6 +1705,9 @@ func (s *Service) ensureWorkspaceExecutionForRestore(ctx context.Context, taskID
 	err := s.agentManager.EnsureWorkspaceExecutionForSession(ctx, taskID, sessionID)
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, executor.ErrTaskCleanupActive) {
+		return executor.ErrTaskArchived
 	}
 	var projectionErr *agentruntime.WorkspaceRecoveryProjectionError
 	if errors.As(err, &projectionErr) {

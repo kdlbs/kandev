@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-10-22
-updated: 2026-10-22
+updated: 2026-12-17
 owners:
   - kandev
 ---
@@ -93,13 +93,43 @@ stuck on a broken or unavailable palette.
   pickers, safe-area-clear actions, and localized labels/status. Responsive
   fallbacks shall not overwrite the saved desktop choice.
 
+### REQ-UI-APP-THEMES-003: Theme selection from the command palette
+
+Users can change the application theme without leaving their current task.
+
+#### Acceptance criteria
+
+- **AC-UI-APP-THEMES-003.1:** The command palette shall offer a localized
+  Change theme command alongside the existing quick mode switch. Its searchable
+  list shall include System, Light, Dark and all eligible installed variants
+  from Appearance. Users shall be able to distinguish duplicate names and
+  identify the saved choice independently of focus, color and light/dark mode.
+- **AC-UI-APP-THEMES-003.2:** Selecting a choice shall close the palette,
+  apply the exact theme and save it on this device without opening Settings.
+  Appearance and the reloaded application shall reflect that choice. This
+  includes the first use of an installed variant and a return to System.
+- **AC-UI-APP-THEMES-003.3:** Keyboard and touch users shall be able to filter
+  the list by theme or package, return to their prior query and dismiss the
+  palette. Browsing shall leave the current and saved themes unchanged.
+  Phone and coarse-pointer choices shall have at least 44px targets. Long
+  lists shall scroll inside the palette with the last choice reachable.
+- **AC-UI-APP-THEMES-003.4:** If a choice becomes unavailable or fails to
+  load or save, Kandev shall explain the failure and preserve the prior choice.
+  Users shall be able to retry or choose a built-in theme. A late result
+  shall never replace a newer choice or another user's theme.
+- **AC-UI-APP-THEMES-003.5:** If Appearance has an unsaved theme preview,
+  Change theme shall preserve it and explain how to save or discard it first.
+  Changing themes shall neither save nor discard unrelated settings edits.
+
 ## Out of scope
 
 A built-in Monokai rollout, a visual theme editor, separate editor/diff overrides,
 fonts/layout/icon themes, account preference synchronization, external IDEs,
 OS-native chrome, recoloring authored content/images, and a new plugin host theme
 API. Intentional fixed-dark terminals retain their existing behavior.
+The palette does not install themes or preview them on focus.
 
 ## Implementation plan
 
 - [Extensible theme support](../../../plans/application-themes/plan.md)
+- [Command palette theme selection](../../../plans/palette-themes/plan.md)

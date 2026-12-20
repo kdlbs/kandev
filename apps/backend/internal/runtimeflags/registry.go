@@ -37,8 +37,6 @@ type runtimeFlagIdentity struct {
 }
 
 const (
-	keyACPV2                                      = "features.acpV2"
-	envACPV2                                      = "KANDEV_FEATURES_ACP_V2"
 	keyCodexAppServer                             = "features.codexAppServer"
 	envCodexAppServer                             = "KANDEV_FEATURES_CODEX_APP_SERVER"
 	retiredAppStatusBarKey                        = "features.appStatusBar"
@@ -66,6 +64,8 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: "features.dynamicProfileTiers", envVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS"},
 	{key: "features.officeAgentErrorSessionVerdict", envVar: "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT"},
 	{key: "features.agentBackgroundWork", envVar: "KANDEV_FEATURES_AGENT_BACKGROUND_WORK"},
+	{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2"},
+	{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN"},
 }
 
 var registrations = []runtimeFlagRegistration{
@@ -254,22 +254,6 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:             keyACPV2,
-			EnvVar:          envACPV2,
-			Kind:            KindFeature,
-			Label:           "ACP v2 preview",
-			Description:     "Use ACP v2 for supported local agents.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "After disabling the preview, reconnect running ACP v2 sessions to send new prompts.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.ACPV2 },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.ACPV2 = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
 			Key:             keyCodexAppServer,
 			EnvVar:          envCodexAppServer,
 			Kind:            KindFeature,
@@ -299,22 +283,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:             "features.opencodePlugin",
-			EnvVar:          "KANDEV_FEATURES_OPENCODE_PLUGIN",
-			Kind:            KindFeature,
-			Label:           "OpenCode integration plugin",
-			Description:     "Supplies the Kandev integration plugin to eligible OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Ineligible versions and failed startups keep ordinary ACP behavior.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.OpenCodePlugin },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.OpenCodePlugin = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

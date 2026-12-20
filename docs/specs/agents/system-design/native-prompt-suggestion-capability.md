@@ -249,6 +249,13 @@ An explicit false is a disable instruction, not a generation request. It avoids
 stale warm-session enablement and handles provider defaults within the known contract.
 Unknown providers receive no unsupported configuration.
 
+The [goal handshake](goal-visibility.md#current-bridge-negotiation) can
+independently turn on Claude's default prediction request. For the official
+Claude bridge with this negotiated Air contract, explicitly send
+`claudeCode.options.promptSuggestions: false` when effective enablement is
+false, even when the ordinary unsupported row would omit configuration.
+This disable-only exception grants no suggestion support, raw filter or UI.
+
 Apply the same builder to `session/new` and the existing load request.
 `restoreSessionState` forwards it unchanged to advertised resume, or to load
 after the existing method-not-found fallback. The live `ResumeSession` used for

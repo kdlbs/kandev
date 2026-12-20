@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/registry.test.mjs test/core.test.mjs test/shell-outcomes.test.mjs test/scheduled-turns.test.mjs test/outbox.test.mjs",
+    "test": "node --import tsx --test test/registry.test.mjs test/core.test.mjs test/shell-outcomes.test.mjs test/scheduled-turns.test.mjs test/context-window.test.mjs test/outbox.test.mjs",
     "check:artifact": "node scripts/build.mjs --check",
     "test:conformance": "node scripts/build.mjs && node --test --test-force-exit test/conformance.test.mjs"
   },

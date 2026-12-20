@@ -41,6 +41,7 @@ func (h *RepositoryHandlers) registerHTTP(router *gin.Engine) {
 	api := router.Group("/api/v1")
 	api.POST("/workspaces/:id/repository-checkout-capabilities", h.httpRepositoryCheckoutCapabilities)
 	api.GET("/workspaces/:id/repositories", h.httpListRepositories)
+	api.GET("/workspaces/:id/repositories/usage", h.httpRepositoryUsage)
 	api.POST("/workspaces/:id/repositories", h.httpCreateRepository)
 	api.POST("/workspaces/:id/repositories/remote", h.httpRegisterRemoteRepository)
 	api.POST("/workspaces/:id/repositories/remote-selection/inspect", h.httpInspectRemoteRepositorySelection)
@@ -842,6 +843,9 @@ type httpUpdateRepositoryRequest struct {
 	DevScript              *string                                 `json:"dev_script"`
 	CopyFiles              *string                                 `json:"copy_files"`
 	SecretBindings         *[]service.RepositorySecretBindingInput `json:"secret_bindings,omitempty"`
+	// ExpectedUpdatedAt rejects the update with 409 when the repository
+	// changed after the caller read it.
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
 }
 
 func (h *RepositoryHandlers) httpUpdateRepository(c *gin.Context) {
@@ -873,6 +877,7 @@ func (h *RepositoryHandlers) httpUpdateRepository(c *gin.Context) {
 		DevScript:              body.DevScript,
 		CopyFiles:              body.CopyFiles,
 		SecretBindings:         body.SecretBindings,
+		ExpectedUpdatedAt:      body.ExpectedUpdatedAt,
 	})
 	if err != nil {
 		h.writeRepositoryMutationError(c, err)

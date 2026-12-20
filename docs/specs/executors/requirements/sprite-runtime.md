@@ -1,0 +1,37 @@
+---
+status: draft
+system: executors
+created: 2026-12-17
+owners:
+  - kandev
+---
+
+# Sprite runtime compatibility
+
+## Overview
+
+Executors owns the provider connection, helper installation and environment inherited by remote commands. [Remote continuity](../../platform/requirements/remote-executor-continuity.md) governs when work can resume.
+
+## Requirements
+
+### REQ-EXECUTORS-SPRITE-RUNTIME-001: Launch and connect across generations
+
+**Intent:** A user can run a task on the generation chosen by the provider and reopen an older task without migrating its disk.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.1:** A newly allocated Sprite 2 shall accept the complete managed helper, credentials and selected files with their intended modes. Interrupted or corrupt transfers shall leave no partial executable or readable secrets. A failed transfer shall not start an agent.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.2:** Kandev shall deliver a prompt, stream its response, reconnect and complete a distinct follow-up through a private connection on a real Sprite 2. A retained Sprite 1 shall reconnect on its original backend without replacement. Both shall preserve modified and untracked files.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.3:** A token that can list a Sprite but cannot execute on it, or a required policy that cannot be applied, shall produce actionable failure without disclosing credentials, weakening the policy or treating the VM as deleted.
+
+### REQ-EXECUTORS-SPRITE-RUNTIME-002: Bound Go build resource use
+
+**Intent:** Maintainers can choose conservative defaults for Go builds without relying on agent instructions or shell startup files.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-SPRITE-RUNTIME-002.1:** A Sprite profile configured for Kandev Go builds shall pass the selected defaults to setup, initial agents, sibling sessions and resumed agents, including Go processes launched through package scripts and Make without login shells. Explicit overrides shall win. Unselected profiles and other executors shall keep their environments.
+
+## Out of scope
+
+Changing the organization's backend selection, moving disks, adding swap, requiring larger VMs or promising a hard process memory cap.

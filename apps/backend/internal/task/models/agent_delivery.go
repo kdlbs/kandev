@@ -46,6 +46,7 @@ type AgentDeliveryRetentionBatchResult struct {
 	PayloadBytesRead         int64
 	PayloadBytesPruned       int64
 	PromptPayloadBytesPruned int64
+	ProtectedAccountingSkips int
 }
 
 // AgentDeliveryRetirementBatchOptions bounds one transaction that purges a
@@ -183,6 +184,9 @@ type AgentDeliveryCursor struct {
 type CanonicalAgentDeliveryProjectionResult struct {
 	CanonicalMessageID string
 	Appended           bool
+	// Unresolved reports that ownership could not be proven, so the event was
+	// preserved without writing a transcript row or notifying clients.
+	Unresolved bool
 	// AlreadyProjected reports that the inbox row was projected before this
 	// call. The canonical message identity is still returned so a caller can
 	// acknowledge the cursor without notifying the UI again.

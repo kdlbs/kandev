@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/themes"
 )
@@ -17,9 +16,9 @@ func (c *Controller) registerThemeRoutes(api *gin.RouterGroup) {
 	api.GET("/themes", func(ctx *gin.Context) { ctx.JSON(http.StatusOK, c.svc.ThemeInventory()) })
 	api.GET("/themes/schema/v1", func(ctx *gin.Context) { ctx.Data(http.StatusOK, "application/schema+json", themes.Schema) })
 	api.GET("/themes/:packageId/:key", c.themeContent)
-	api.POST("/themes/prepare", authn.RequireAdmin(), c.prepareTheme)
-	api.POST("/themes/commit", authn.RequireAdmin(), c.commitTheme)
-	api.DELETE("/themes/:packageId", authn.RequireAdmin(), c.removeTheme)
+	api.POST("/themes/prepare", c.svc.requireNativeAdmin(), c.prepareTheme)
+	api.POST("/themes/commit", c.svc.requireNativeAdmin(), c.commitTheme)
+	api.DELETE("/themes/:packageId", c.svc.requireNativeAdmin(), c.removeTheme)
 }
 
 func (c *Controller) removeTheme(ctx *gin.Context) {

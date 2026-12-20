@@ -34,6 +34,16 @@ describe("taskPRInfoFromSummary workflow approval", () => {
 });
 
 describe("taskPRInfoFromSummary CI state", () => {
+  it("maps sibling conflict disclosure independently from the winner conflict", () => {
+    const summary = JSON.parse(
+      '{"pull_request":{"number":5953,"state":"open","has_merge_conflicts":false,"has_any_merge_conflicts":true}}',
+    ) as TaskStatusSummary;
+
+    const info = taskPRInfoFromSummary(summary);
+    expect(info?.hasMergeConflicts).toBeUndefined();
+    expect(info?.hasAnyMergeConflicts).toBe(true);
+  });
+
   it("maps activity on the same compact failure and clears it on a replacement", () => {
     const mixed = JSON.parse(
       '{"pull_request":{"number":42,"ci_state":"failed","ci_has_active_checks":true,"corner_has_progress":true,"corner_has_failure":true}}',

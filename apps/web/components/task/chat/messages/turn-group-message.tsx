@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useCallback, memo, useMemo } from "react";
+import { memo, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight, IconTerminal } from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { cn, transformPathsInText } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
@@ -10,7 +10,15 @@ import type { TurnGroup } from "@/hooks/use-processed-messages";
 import { hasProjectedShellOutput, type ToolCallMetadata } from "@/components/task/chat/types";
 import { MessageRenderer } from "@/components/task/chat/message-renderer";
 import { isSubagentEffectivelyActive } from "@/components/task/chat/messages/tool-subagent-message";
-import { isContextCompactionEffectivelyActive } from "@/components/task/chat/messages/context-compaction-message";
+import { describeActivity, isBackgroundTool } from "@/hooks/chat-activity";
+import { useActivityLabel } from "./activity-label";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+import {
+  ActivityGroup,
+  ActivityEntryId,
+  CompactHistory,
+  useActivityDisclosure,
+} from "./activity-disclosure";
 
 type TurnGroupMessageProps = {
   group: TurnGroup;
@@ -28,71 +36,12 @@ type TurnGroupMessageProps = {
   onScrollToMessage?: (messageId: string) => void;
 };
 
-function getActiveGroupDescription(messages: Message[]): string {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    const metadata = msg.metadata as ToolCallMetadata | undefined;
-    if (metadata?.title) return metadata.title;
-    if (msg.content && msg.content.length > 0) {
-      return msg.content.slice(0, 60) + (msg.content.length > 60 ? "..." : "");
-    }
-  }
-  return "Working...";
-}
-
-function hasPendingPermission(
-  messages: Message[],
-  permissionsByToolCallId: Map<string, Message>,
-): boolean {
-  for (const msg of messages) {
-    if (msg.type !== "tool_call") continue;
-    const toolCallId = (msg.metadata as { tool_call_id?: string } | undefined)?.tool_call_id;
-    if (!toolCallId) continue;
-    const permissionMsg = permissionsByToolCallId.get(toolCallId);
-    if (!permissionMsg) continue;
-    const permStatus = (permissionMsg.metadata as { status?: string } | undefined)?.status;
-    if (permStatus !== "approved" && permStatus !== "rejected") return true;
-  }
-  return false;
-}
-
-// Tool message types that have status tracking
-const TOOL_MESSAGE_TYPES = new Set([
-  "tool_call",
-  "tool_edit",
-  "tool_read",
-  "tool_execute",
-  "tool_search",
-]);
-
-/**
- * Check if any tool or subagent in the group is still running.
- * A tool/subagent is considered running if it's not in a terminal state.
- */
-function isMessageRunning(msg: Message, isContainingTurnActive: boolean): boolean {
-  const metadata = msg.metadata as ToolCallMetadata | undefined;
-  const normalized = metadata?.normalized;
-  if (normalized?.kind === "subagent_task") {
-    return isSubagentEffectivelyActive(metadata, isContainingTurnActive);
-  }
-  if (normalized?.kind === "context_compaction") {
-    return isContextCompactionEffectivelyActive(
-      normalized.context_compaction,
-      isContainingTurnActive,
-    );
-  }
-  if (!msg.type || !TOOL_MESSAGE_TYPES.has(msg.type)) return false;
-  const status = metadata?.status;
-  return status !== "complete" && status !== "error" && status !== "cancelled";
-}
-
-function hasRunningTool(messages: Message[], isContainingTurnActive: boolean): boolean {
-  return messages.some((msg) => isMessageRunning(msg, isContainingTurnActive));
-}
-
 type TurnGroupHeaderProps = {
   isExpanded: boolean;
   count: number;
+  showAction: boolean;
+  background: boolean;
+  outcome: string;
   description: string;
   isGroupRunning: boolean;
   onToggle: () => void;
@@ -101,6 +50,9 @@ type TurnGroupHeaderProps = {
 function TurnGroupHeader({
   isExpanded,
   count,
+  showAction,
+  background,
+  outcome,
   description,
   isGroupRunning,
   onToggle,
@@ -108,10 +60,11 @@ function TurnGroupHeader({
   return (
     <button
       type="button"
+      data-testid="activity-toggle"
       aria-expanded={isExpanded}
       onClick={onToggle}
       className={cn(
-        "flex items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded",
+        "flex items-center gap-2 w-full min-w-0 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left px-2 py-1.5 -mx-2 rounded",
         "hover:bg-muted/30 transition-colors cursor-pointer",
       )}
     >
@@ -120,13 +73,25 @@ function TurnGroupHeader({
       ) : (
         <IconChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 flex-shrink-0" />
       )}
-      <span className="bg-muted text-muted-foreground text-xs px-1.5 rounded min-w-[20px] text-center font-mono">
-        {count}
-      </span>
-      <span className="font-mono text-xs truncate text-muted-foreground inline-flex items-center gap-1.5">
+      {background && <IconTerminal aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+      {!background && showAction && (
+        <span
+          aria-hidden
+          className="bg-muted text-muted-foreground text-xs px-1.5 rounded min-w-[20px] text-center font-mono"
+        >
+          {count}
+        </span>
+      )}
+      <span
+        className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+        title={description}
+      >
         {description}
-        {isGroupRunning && <GridSpinner className="text-muted-foreground shrink-0" />}
       </span>
+      {isGroupRunning && <GridSpinner className="text-muted-foreground shrink-0" />}
+      {outcome && (
+        <span className="text-xs shrink-0 text-amber-600 dark:text-amber-400">{outcome}</span>
+      )}
     </button>
   );
 }
@@ -245,10 +210,13 @@ export function compactTurnGroupMessages(messages: Message[]): TurnGroupContentE
   return entries;
 }
 
-type MessageRenderProps = Omit<TurnGroupContentProps, "group">;
+type MessageRenderProps = Omit<TurnGroupContentProps, "group"> & {
+  compact: boolean;
+  single: boolean;
+};
 
 function renderMessageEntry(message: Message, props: MessageRenderProps) {
-  return (
+  const content = (
     <MessageRenderer
       key={message.id}
       comment={message}
@@ -264,6 +232,47 @@ function renderMessageEntry(message: Message, props: MessageRenderProps) {
       onScrollToMessage={props.onScrollToMessage}
     />
   );
+  return props.compact && message.type === "tool_execute" ? (
+    <CommandEntry key={message.id} message={message} content={content} single={props.single} />
+  ) : (
+    <div key={message.id} data-activity-entry={message.id}>
+      <ActivityEntryId.Provider value={message.id}>{content}</ActivityEntryId.Provider>
+    </div>
+  );
+}
+
+function CommandEntry({
+  message,
+  content,
+  single,
+}: {
+  message: Message;
+  content: React.ReactNode;
+  single: boolean;
+}) {
+  const [expanded, toggle] = useActivityDisclosure("command", message.id, undefined, single);
+  const { t } = useTranslation();
+  const payload = (message.metadata as ToolCallMetadata | undefined)?.normalized?.shell_exec;
+  const title = payload?.description || payload?.command || message.content || t("task:command");
+  const Chevron = expanded ? IconChevronDown : IconChevronRight;
+  return (
+    <div data-activity-entry={message.id}>
+      {!single && (
+        <button
+          type="button"
+          className="flex items-center w-full min-w-0 gap-2 rounded cursor-pointer hover:bg-muted/30 text-muted-foreground text-xs font-mono h-7 max-md:h-11 [@media(pointer:coarse)]:h-11"
+          aria-expanded={expanded}
+          onClick={toggle}
+          data-testid="activity-command"
+        >
+          <Chevron className="size-3.5 shrink-0" />
+          <IconTerminal className="size-4 shrink-0" />
+          <span className="truncate">{title.split("\n")[0]}</span>
+        </button>
+      )}
+      {(single || expanded) && content}
+    </div>
+  );
 }
 
 function RepeatedToolSummary({
@@ -274,16 +283,16 @@ function RepeatedToolSummary({
   renderProps: MessageRenderProps;
 }) {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, toggle] = useActivityDisclosure("repeat", entry.messages[0].id);
   const count = entry.messages.length;
   return (
     <div data-testid="repeated-tool-summary" className="text-xs text-muted-foreground">
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setExpanded((prev) => !prev)}
+        onClick={toggle}
         className={cn(
-          "flex w-full items-center gap-2 rounded px-2 py-1 -mx-2 text-left cursor-pointer",
+          "flex w-full max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 items-center gap-2 rounded px-2 py-1 -mx-2 text-left cursor-pointer",
           "hover:bg-muted/40 transition-colors",
         )}
       >
@@ -319,7 +328,10 @@ export function TurnGroupContent({
   streamingMessageId,
   onScrollToMessage,
 }: TurnGroupContentProps) {
+  const compact = useContext(CompactHistory);
   const renderProps: MessageRenderProps = {
+    compact,
+    single: group.messages.length === 1,
     sessionId,
     permissionsByToolCallId,
     childrenByParentToolCallId,
@@ -330,7 +342,7 @@ export function TurnGroupContent({
     streamingMessageId,
     onScrollToMessage,
   };
-  const compacted = useMemo(() => compactTurnGroupMessages(group.messages), [group.messages]);
+  const compacted = compactTurnGroupMessages(group.messages);
   return (
     <div className="ml-2 pl-4 border-l-2 border-border/30 mt-1 space-y-2">
       {compacted.map((entry) =>
@@ -357,53 +369,65 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
   streamingMessageId,
   onScrollToMessage,
 }: TurnGroupMessageProps) {
-  const { t } = useTranslation("chat");
-  const isGroupRunning = hasRunningTool(group.messages, isTurnActive);
-  const hasPending = hasPendingPermission(group.messages, permissionsByToolCallId);
-
-  const [manualExpandState, setManualExpandState] = useState<boolean | null>(null);
-
-  // Auto behavior: expand if running, has pending, or is the last group while turn is active
-  const autoExpanded = isGroupRunning || hasPending || (isTurnActive && isLastGroup);
-  const isExpanded = manualExpandState ?? autoExpanded;
-
-  const handleToggle = useCallback(() => {
-    setManualExpandState((prev) => !(prev ?? autoExpanded));
-  }, [autoExpanded]);
-
-  // The count badge beside this label renders `messages.length`, so the label
-  // has to agree with that same number. Subagents are hoisted out of turn
-  // groups (`isSubagentMessage` in use-processed-messages), so a group is tool
-  // calls and nothing else.
-  const rawDescription = isGroupRunning
-    ? getActiveGroupDescription(group.messages)
-    : t("chat:turnGroupToolCalls", { count: group.messages.length });
-  const description = transformPathsInText(rawDescription, worktreePath);
-  const count = group.messages.length;
-
+  const { t } = useTranslation();
+  const { count, latest, running, failed, cancelled } = describeActivity(group.messages);
+  const [isExpanded, handleToggle] = useActivityDisclosure("group", group.id, group.messages);
+  const background = !!latest && isBackgroundTool(latest);
+  const activeSubagent = hasActiveSubagent(latest, isTurnActive);
+  const isGroupRunning = isTurnActive && (running || !!activeSubagent);
+  const action = useActivityLabel(latest);
+  const showAction = isGroupRunning || background || (isLastGroup && isTurnActive);
+  let description = showAction ? action : t("chat:turnGroupToolCalls", { count });
+  if (activeSubagent) description = t("task:working");
+  if (!showAction) description += durationSuffix(group.messages, t("task:durationUnitSeconds"));
+  let outcome = "";
+  if (cancelled) outcome = t("task:statusCancelled");
+  if (failed) outcome = t("task:backgroundStateFailed");
   return (
     <div className="w-full">
       <TurnGroupHeader
         isExpanded={isExpanded}
         count={count}
-        description={description}
+        showAction={showAction}
+        background={background}
+        outcome={outcome}
+        description={transformPathsInText(description, worktreePath)}
         isGroupRunning={isGroupRunning}
         onToggle={handleToggle}
       />
       {isExpanded && (
-        <TurnGroupContent
-          group={group}
-          sessionId={sessionId}
-          permissionsByToolCallId={permissionsByToolCallId}
-          childrenByParentToolCallId={childrenByParentToolCallId}
-          taskId={taskId}
-          worktreePath={worktreePath}
-          onOpenFile={onOpenFile}
-          isTurnActive={isTurnActive}
-          streamingMessageId={streamingMessageId}
-          onScrollToMessage={onScrollToMessage}
-        />
+        <ActivityGroup.Provider value={group.messages}>
+          <CompactHistory.Provider value={true}>
+            <TurnGroupContent
+              group={group}
+              sessionId={sessionId}
+              permissionsByToolCallId={permissionsByToolCallId}
+              childrenByParentToolCallId={childrenByParentToolCallId}
+              taskId={taskId}
+              worktreePath={worktreePath}
+              onOpenFile={onOpenFile}
+              isTurnActive={isTurnActive}
+              streamingMessageId={streamingMessageId}
+              onScrollToMessage={onScrollToMessage}
+            />
+          </CompactHistory.Provider>
+        </ActivityGroup.Provider>
       )}
     </div>
   );
 });
+
+function hasActiveSubagent(latest: Message | undefined, isTurnActive: boolean) {
+  const meta = latest?.metadata as ToolCallMetadata | undefined;
+  return (
+    meta?.normalized?.kind === "subagent_task" && isSubagentEffectivelyActive(meta, isTurnActive)
+  );
+}
+
+function durationSuffix(messages: Message[], unit: string) {
+  const first = parseTurnTimestamp(messages[0]?.created_at);
+  const last = parseTurnTimestamp(messages.at(-1)?.updated_at);
+  if (first === null || last === null) return "";
+  const seconds = Math.round(Number(last - first) / 1_000_000_000);
+  return seconds > 0 ? " · " + seconds + unit : "";
+}

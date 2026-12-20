@@ -1,15 +1,26 @@
 "use client";
 
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useTaskRepositoryOrder } from "./task-repository-order-context";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconFolderPlus, IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
+import {
+  isPlainEnter,
+  movePickerFocus,
+  RepositoryPickerResultsViewport,
+} from "@/components/picker-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import type { TaskRepoRow } from "./task-create-dialog-types";
 import type { Branch, LocalRepository, Repository } from "@/lib/types/http";
+import { useOptionalAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
+import {
+  ensureRepositoryRecentUseLoaded,
+  type RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 import {
   useRepositoryCloneSource,
   type RepositoryCloneSourceState,
@@ -24,7 +35,6 @@ import {
   looksLikeSupportedRemoteURL,
 } from "@/components/workspace-source-picker/remote-url";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
-import { normalizeRepoPath } from "@/components/task-create-dialog-repo-chip-utils";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import {
@@ -37,9 +47,14 @@ import {
 import {
   LocalChoiceList,
   RemoteChoiceList,
+  UnifiedChoiceList,
   SourceErrors,
   type RepositoryPickerLocalChoice,
 } from "@/components/task-create-dialog-repository-picker-results";
+import {
+  rankRepositoryPickerChoices,
+  type RepositoryPickerChoice,
+} from "./task-create-dialog-repository-picker-ranking";
 
 export type LocalRepositoryChoice = {
   repositoryId?: string;
@@ -50,6 +65,12 @@ export type LocalRepositoryChoice = {
   remoteBranches?: Branch[];
 };
 
+function repositoryPickerClassName(fillHeight?: boolean) {
+  return cn("flex min-h-0 min-w-0 flex-col", fillHeight && "flex-1");
+}
+
+const EMPTY_REPOSITORY_RECENT_USE: RepositoryRecentUseState = { records: {}, loaded: false };
+
 export type RepositoryPickerProps = {
   repositories: Repository[];
   discoveredRepositories: LocalRepository[];
@@ -57,6 +78,8 @@ export type RepositoryPickerProps = {
   accessible: UseRemoteRepositoriesResult;
   workspaceId?: string | null;
   remoteOriginMode?: boolean;
+  /** Fills a flex-constrained sheet so only the results viewport scrolls. */
+  fillHeight?: boolean;
   /** Workspace or task scope used to remember the last eligible source tab. */
   scopeKey?: string;
   combinedSources?: boolean;
@@ -72,20 +95,73 @@ export type RepositoryPickerProps = {
  * Source picker shared by desktop popovers and the phone repository drawer.
  * Task creation combines eligible sources. Standalone pickers retain scoped tabs.
  */
-function useLocalChoices(
+function useRepositoryChoices(
   {
+    accessible,
     repositories,
     discoveredRepositories,
     selectedLocalRows,
+    onRefresh: refreshSources,
     workspaceId,
     remoteOriginMode,
   }: RepositoryPickerProps,
   query: string,
   activeSource: RepositorySource,
+  providerIds: RemoteRepositoryProvider[],
 ) {
-  const localChoices = useMemo(
-    () => filterLocalChoices(repositories, discoveredRepositories, query, selectedLocalRows),
-    [discoveredRepositories, query, repositories, selectedLocalRows],
+  const { order, refresh, sortMenu } = useTaskRepositoryOrder();
+  const onRefresh = () => {
+    refresh();
+    refreshSources();
+  };
+  const { search } = accessible;
+
+  useEffect(() => {
+    search(query);
+  }, [query, search]);
+
+  const store = useOptionalAppStoreApi();
+  const recentUse = useOptionalAppStore(
+    (state) => state.repositoryRecentUse,
+    EMPTY_REPOSITORY_RECENT_USE,
+  );
+  useEffect(() => {
+    if (store && workspaceId) void ensureRepositoryRecentUseLoaded(store);
+  }, [store, workspaceId]);
+  const rankedChoices = useMemo(
+    () =>
+      rankRepositoryPickerChoices({
+        order,
+        repositories,
+        discoveredRepositories,
+        remoteRepositories: accessible.repos,
+        activeSource,
+        readyProviderIds: providerIds,
+        query,
+        userRecentRepositoryIds: workspaceId
+          ? recentUse.records[workspaceId]?.repositoryIds
+          : undefined,
+        selectedLocalRows,
+      }),
+    [
+      accessible.repos,
+      activeSource,
+      discoveredRepositories,
+      providerIds,
+      order,
+      query,
+      recentUse.records,
+      repositories,
+      selectedLocalRows,
+      workspaceId,
+    ],
+  );
+  const localChoices = rankedChoices.filter(
+    (choice): choice is Extract<RepositoryPickerChoice, { kind: "local" }> =>
+      choice.kind === "local",
+  );
+  const remoteChoices = rankedChoices.flatMap((choice) =>
+    choice.kind === "remote" ? [choice.repository] : [],
   );
   const cloneSourceCandidates = useMemo(
     () =>
@@ -101,7 +177,28 @@ function useLocalChoices(
     cloneSourceCandidates,
     Boolean(remoteOriginMode && (!activeSource || activeSource === "local")),
   );
-  return { localChoices, cloneSources };
+  return { localChoices, remoteChoices, rankedChoices, cloneSources, sortMenu, onRefresh };
+}
+
+function usePickerResultFocus(
+  inputRef: React.RefObject<HTMLInputElement | null>,
+  resultsRef: React.RefObject<HTMLDivElement | null>,
+) {
+  const focused = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const row = focused.current;
+    if (row && document.activeElement === document.body) {
+      (row.isConnected ? row : inputRef.current)?.focus();
+    }
+  });
+  return {
+    onFocus(event: React.FocusEvent<HTMLDivElement>) {
+      focused.current = resultsRef.current?.contains(event.target) ? event.target : null;
+    },
+    onBlur(event: React.FocusEvent<HTMLDivElement>) {
+      if (event.relatedTarget) focused.current = null;
+    },
+  };
 }
 
 export function RepositoryPicker(props: RepositoryPickerProps) {
@@ -113,7 +210,6 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
     onSelectLocal,
     onSelectRemote,
     onPasteRemote,
-    onRefresh,
     refreshing = false,
     onCreateRepository,
   } = props;
@@ -121,6 +217,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const { onFocus, onBlur } = usePickerResultFocus(inputRef, resultsRef);
   const providerIds = useReadyProviderIds(accessible);
   const { activeSource, unavailableProvider, selectSource } = useRepositoryPickerSource(
     providerIds,
@@ -128,22 +225,26 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
     combinedSources,
   );
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
-  const { search } = accessible;
-
-  useEffect(() => {
-    search(query);
-  }, [query, search]);
-
-  const { localChoices, cloneSources } = useLocalChoices(props, query, activeSource);
-  const remoteChoices = useRemoteChoices(accessible.repos, activeSource, query, providerIds);
+  const { localChoices, remoteChoices, rankedChoices, cloneSources, sortMenu, onRefresh } =
+    useRepositoryChoices(props, query, activeSource, providerIds);
   const activeError =
     activeSource === "local"
       ? undefined
       : accessible.sourceErrors?.find((entry) => entry.provider === activeSource)?.error;
   const isRefreshing = refreshing || accessible.loading;
   const commitURL = () => commitRemoteURL(query, matchesURL, onPasteRemote, () => setQuery(""));
+  const sourceFilter = combinedSources ? (
+    <SourceFilter source={activeSource} providers={providerIds} onSelect={selectSource} />
+  ) : undefined;
+  const refreshRepositories = () => refreshRepositoryPicker(cloneSources.refresh, onRefresh);
   return (
-    <div className="flex min-w-0 flex-col" data-testid="task-repository-picker">
+    <div
+      className={repositoryPickerClassName(props.fillHeight)}
+      data-testid="task-repository-picker"
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onKeyDown={movePickerFocus}
+    >
       {unavailableProvider ? <RepositorySourceUnavailableNotice onRefresh={onRefresh} /> : null}
       {!combinedSources && (
         <RepositorySourceTabs
@@ -153,18 +254,14 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         />
       )}
       <RepositoryPickerSearch
-        sourceFilter={
-          combinedSources ? (
-            <SourceFilter source={activeSource} providers={providerIds} onSelect={selectSource} />
-          ) : undefined
-        }
+        sortMenu={sortMenu}
+        sourceFilter={sourceFilter}
         activeSource={activeSource}
         query={query}
         inputRef={inputRef}
         matchesURL={matchesURL}
         isRefreshing={isRefreshing}
         onQueryChange={setQuery}
-        onFocusResults={() => resultOptions(resultsRef.current)[0]?.focus()}
         onCommitURL={commitURL}
         onRefresh={onRefresh}
         onCreateRepository={onCreateRepository}
@@ -178,21 +275,20 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
       )}
       <RepositoryPickerResults
         resultsRef={resultsRef}
-        inputRef={inputRef}
         activeSource={activeSource}
+        combinedSources={combinedSources}
         mobile={mobile}
+        fillHeight={Boolean(props.fillHeight)}
+        rankedChoices={rankedChoices}
         localChoices={localChoices}
         cloneSourceStates={cloneSources.states}
         remoteOriginMode={remoteOriginMode}
         remoteChoices={remoteChoices}
-        loading={accessible.loading}
+        loading={activeSource !== "local" && accessible.loading}
         error={activeError}
         onSelectLocal={onSelectLocal}
         onSelectRemote={onSelectRemote}
-        onRefresh={() => {
-          cloneSources.refresh();
-          onRefresh();
-        }}
+        onRefresh={refreshRepositories}
       />
       {combinedSources && onCreateRepository && (
         <CreateRepositoryAction onClick={onCreateRepository} />
@@ -216,27 +312,22 @@ function CreateRepositoryAction({ onClick }: { onClick: () => void }) {
   );
 }
 
-function useRemoteChoices(
-  repos: RemoteRepository[],
-  activeSource: RepositorySource,
-  query: string,
-  providerIds: RemoteRepositoryProvider[],
-): RemoteRepository[] {
-  return useMemo(
-    () =>
-      repos.filter(
-        (repository) =>
-          activeSource !== "local" &&
-          (activeSource
-            ? repository.provider === activeSource
-            : providerIds.includes(repository.provider)) &&
-          matchesRepositoryQuery(repository, query),
-      ),
-    [repos, activeSource, query, providerIds],
-  );
-}
+type RepositoryPickerSearchProps = {
+  activeSource: RepositorySource;
+  sortMenu: React.ReactNode;
+  sourceFilter?: React.ReactNode;
+  query: string;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  matchesURL: (url: string) => boolean;
+  isRefreshing: boolean;
+  onQueryChange: (value: string) => void;
+  onCommitURL: () => boolean;
+  onRefresh: () => void;
+  onCreateRepository?: () => void;
+};
 
 function RepositoryPickerSearch({
+  sortMenu,
   sourceFilter,
   activeSource,
   query,
@@ -244,23 +335,10 @@ function RepositoryPickerSearch({
   matchesURL,
   isRefreshing,
   onQueryChange,
-  onFocusResults,
   onCommitURL,
   onRefresh,
   onCreateRepository,
-}: {
-  activeSource: RepositorySource;
-  sourceFilter?: React.ReactNode;
-  query: string;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  matchesURL: (url: string) => boolean;
-  isRefreshing: boolean;
-  onQueryChange: (value: string) => void;
-  onFocusResults: () => void;
-  onCommitURL: () => boolean;
-  onRefresh: () => void;
-  onCreateRepository?: () => void;
-}) {
+}: RepositoryPickerSearchProps) {
   const { t } = useTranslation();
   const supportsURL = isSupportedRemoteURL(query.trim(), matchesURL);
   return (
@@ -279,10 +357,7 @@ function RepositoryPickerSearch({
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === "ArrowDown") {
-              event.preventDefault();
-              onFocusResults();
-            } else if (isPlainEnter(event) && (onCommitURL() || looksLikeURL(query.trim()))) {
+            if (isPlainEnter(event) && (onCommitURL() || looksLikeURL(query.trim()))) {
               event.preventDefault();
             }
           }}
@@ -293,12 +368,14 @@ function RepositoryPickerSearch({
           }
           aria-label={t("task:repositoryPickerSearch")}
           data-testid="task-repository-picker-input"
+          data-picker-input=""
           className={controlSizingClassName(
             "standard",
             "min-w-0 flex-1 text-ellipsis rounded-md border border-border/60 bg-muted/30 px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35",
           )}
         />
         {sourceFilter}
+        {sortMenu}
         <Button
           type="button"
           variant="ghost"
@@ -337,11 +414,18 @@ function RepositoryPickerSearch({
   );
 }
 
+function repositoryPickerResultsClassName(mobile: boolean, fillHeight: boolean) {
+  if (!mobile) return "shrink min-h-[140px] max-h-[min(360px,calc(100vh-16rem))]";
+  return fillHeight ? "flex-1 max-h-[45dvh] py-0" : "shrink max-h-[45dvh]";
+}
+
 function RepositoryPickerResults({
   resultsRef,
-  inputRef,
   activeSource,
+  combinedSources,
   mobile,
+  fillHeight,
+  rankedChoices,
   localChoices,
   cloneSourceStates,
   remoteOriginMode,
@@ -353,9 +437,11 @@ function RepositoryPickerResults({
   onRefresh,
 }: {
   resultsRef: React.RefObject<HTMLDivElement | null>;
-  inputRef: React.RefObject<HTMLInputElement | null>;
   activeSource: RepositorySource;
+  combinedSources: boolean;
   mobile: boolean;
+  fillHeight: boolean;
+  rankedChoices: RepositoryPickerChoice[];
   localChoices: RepositoryPickerLocalChoice[];
   cloneSourceStates: Record<string, RepositoryCloneSourceState>;
   remoteOriginMode?: boolean;
@@ -367,69 +453,46 @@ function RepositoryPickerResults({
   onRefresh: () => void;
 }) {
   return (
-    <div
-      ref={resultsRef}
-      onKeyDown={(event) => moveResultFocus(event, resultsRef.current, inputRef.current)}
-      className={cn(
-        "p-1",
-        mobile
-          ? "max-h-[45dvh] overflow-y-auto"
-          : "min-h-[140px] max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
-      )}
-      data-testid="task-repository-picker-results"
+    <RepositoryPickerResultsViewport
+      viewportRef={resultsRef}
+      className={repositoryPickerResultsClassName(mobile, fillHeight)}
+      testId="task-repository-picker-results"
     >
-      {(activeSource === "local" || (!activeSource && localChoices.length > 0)) && (
-        <LocalChoiceList
-          choices={localChoices}
+      {combinedSources ? (
+        <UnifiedChoiceList
+          choices={rankedChoices}
           cloneSourceStates={cloneSourceStates}
           remoteOriginMode={remoteOriginMode}
-          onSelect={onSelectLocal}
-        />
-      )}
-      {activeSource !== "local" &&
-      (activeSource || remoteChoices.length || !localChoices.length || loading) ? (
-        <RemoteChoiceList
-          repositories={remoteChoices}
           loading={loading}
           error={error}
-          onPick={onSelectRemote}
+          onSelectLocal={onSelectLocal}
+          onSelectRemote={onSelectRemote}
           onRetry={onRefresh}
         />
-      ) : null}
-    </div>
+      ) : (
+        <>
+          {(activeSource === "local" || (!activeSource && localChoices.length > 0)) && (
+            <LocalChoiceList
+              choices={localChoices}
+              cloneSourceStates={cloneSourceStates}
+              remoteOriginMode={remoteOriginMode}
+              onSelect={onSelectLocal}
+            />
+          )}
+          {activeSource !== "local" &&
+          (activeSource || remoteChoices.length || !localChoices.length || loading) ? (
+            <RemoteChoiceList
+              repositories={remoteChoices}
+              loading={loading}
+              error={error}
+              onPick={onSelectRemote}
+              onRetry={onRefresh}
+            />
+          ) : null}
+        </>
+      )}
+    </RepositoryPickerResultsViewport>
   );
-}
-
-function isPlainEnter(event: React.KeyboardEvent): boolean {
-  return (
-    event.key === "Enter" &&
-    !event.repeat &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey &&
-    !event.nativeEvent.isComposing
-  );
-}
-
-function resultOptions(container: HTMLElement | null): HTMLElement[] {
-  return Array.from(container?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []);
-}
-
-/** ArrowUp/ArrowDown rove focus between result options; ArrowUp from the first returns to search. */
-function moveResultFocus(
-  event: React.KeyboardEvent,
-  container: HTMLElement | null,
-  input: HTMLElement | null,
-) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const options = resultOptions(container);
-  const index = options.indexOf(document.activeElement as HTMLElement);
-  if (index < 0) return;
-  event.preventDefault();
-  if (event.key === "ArrowDown") options[Math.min(index + 1, options.length - 1)]?.focus();
-  else if (index === 0) input?.focus();
-  else options[index - 1]?.focus();
 }
 
 export type AddRepositoryPickerProps = RepositoryPickerProps & {
@@ -528,54 +591,6 @@ function useReadyProviderIds(accessible: UseRemoteRepositoriesResult): RemoteRep
   }, [accessible.availableProviders, accessible.providerCatalog]);
 }
 
-function filterLocalChoices(
-  repositories: Repository[],
-  discoveredRepositories: LocalRepository[],
-  query: string,
-  selectedRows: TaskRepoRow[] = [],
-): RepositoryPickerLocalChoice[] {
-  const needle = query.trim().toLowerCase();
-  const registered = repositories.filter((repository) => repository.local_path?.trim());
-  const workspacePaths = new Set(
-    registered.map((repository) => normalizeRepoPath(repository.local_path)),
-  );
-  const workspace = registered.map((repository) => ({
-    key: `workspace:${repository.id}`,
-    label: repository.name,
-    path: repository.local_path,
-    choice: { repositoryId: repository.id, defaultBranch: repository.default_branch },
-  }));
-  const discovered = discoveredRepositories
-    .filter((repository) => !workspacePaths.has(normalizeRepoPath(repository.path)))
-    .map((repository) => ({
-      key: `path:${repository.path}`,
-      label: repository.name || repository.path,
-      path: repository.path,
-      choice: { localPath: repository.path, defaultBranch: repository.default_branch },
-    }));
-  const selectedIds = new Set(selectedRows.map((row) => row.repositoryId));
-  const selectedPaths = new Set(
-    selectedRows.flatMap((row) => (row.localPath ? [normalizeRepoPath(row.localPath)] : [])),
-  );
-  const choices: RepositoryPickerLocalChoice[] = [...workspace, ...discovered];
-  return choices
-    .filter((option) => !needle || `${option.label} ${option.path}`.toLowerCase().includes(needle))
-    .map((option) => ({
-      ...option,
-      alreadyAdded:
-        (option.choice.repositoryId !== undefined && selectedIds.has(option.choice.repositoryId)) ||
-        selectedPaths.has(normalizeRepoPath(option.path)),
-    }));
-}
-
-function matchesRepositoryQuery(repository: RemoteRepository, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  return [repository.fullName, repository.url, repository.providerHost]
-    .filter(Boolean)
-    .some((value) => value!.toLowerCase().includes(needle));
-}
-
 function isSupportedRemoteURL(value: string, matchesURL: (url: string) => boolean): boolean {
   return Boolean(value && (parseGitHubAnyUrl(value) || matchesURL(value)));
 }
@@ -591,4 +606,9 @@ function commitRemoteURL(
   onPasteRemote(trimmed);
   clearQuery();
   return true;
+}
+
+function refreshRepositoryPicker(cloneRefresh: () => void, onRefresh: () => void) {
+  cloneRefresh();
+  onRefresh();
 }

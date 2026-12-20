@@ -142,8 +142,9 @@ func (c *displayCost) addString(value string) {
 
 func mutationDisplayCost(mutation FileMutation, limit int) displayCost {
 	cost := newDisplayCost(limit)
-	cost.add(64)
+	cost.add(96)
 	cost.addString(string(mutation.Type))
+	cost.addString(mutation.FilePath)
 	cost.addString(mutation.Content)
 	cost.addString(mutation.OldContent)
 	cost.addString(mutation.NewContent)
@@ -226,6 +227,10 @@ func PrepareToolEventWithLimit(event AgentEvent, limit int64) AgentEvent {
 		budget.charge(toolPreviewBytes*6 + 128)
 	}
 	event, omitted := prepareToolDisplay(event, &budget)
+	if event.NormalizedPayload != nil && event.NormalizedPayload.Kind() == ToolKindModifyFile &&
+		event.NormalizedPayload.ModifyFile() != nil && failedToolStatus(event.ToolStatus) {
+		ClearModifyFileTotals(event.NormalizedPayload.ModifyFile())
+	}
 	contents, reduced := prepareToolContents(originalContents, &budget, omitted)
 	event.ToolCallContents = contents
 	if reduced && genericContentOnly(event) {
@@ -332,23 +337,64 @@ func prepareModifyFile(source *ModifyFilePayload, budget *displayBudget) (*Modif
 		return nil, false
 	}
 	clone := *source
-	budget.identity(source.FilePath)
-	budget.charge(32)
 	clone.Mutations = nil
+	parentPath, parentCut := budget.identity(source.FilePath)
+	clone.FilePath = parentPath
+	if parentCut {
+		clone.FilePath = ""
+	}
+	clone.Error, _ = budget.text(source.Error)
+	budget.charge(32)
+	omitted := parentCut
 	for index, mutation := range source.Mutations {
 		if index >= toolDisplayMutations {
-			return &clone, true
+			omitted = true
+			break
 		}
-		cost := mutationDisplayCost(mutation, budget.remaining)
+		mutationCost := mutationDisplayCost(mutation, budget.remaining)
 		// A partial file body or diff would misrepresent executable content, so
-		// an oversized body-bearing entry is omitted as a whole.
-		if cost.exceeded {
-			return &clone, true
+		// an oversized body-bearing entry is omitted as a whole while sibling
+		// targets remain actionable.
+		if mutationCost.exceeded {
+			omitted = true
+			continue
 		}
-		budget.charge(cost.total)
-		clone.Mutations = append(clone.Mutations, mutation)
+		if mutation.FilePath != "" {
+			path, cut := budget.identity(mutation.FilePath)
+			if cut {
+				omitted = true
+				continue
+			}
+			mutation.FilePath = path
+		} else if parentCut {
+			omitted = true
+			continue
+		}
+		budget.charge(mutationCost.total)
+		clone.Mutations = append(clone.Mutations, cloneDisplayMutation(mutation))
 	}
-	return &clone, len(clone.Mutations) != len(source.Mutations)
+	if len(clone.Mutations) != len(source.Mutations) {
+		omitted = true
+	}
+	clone.Omitted = source.Omitted || omitted
+	return &clone, omitted
+}
+
+func cloneDisplayMutation(mutation FileMutation) FileMutation {
+	clone := mutation
+	clone.Additions = cloneIntPointer(mutation.Additions)
+	clone.Deletions = cloneIntPointer(mutation.Deletions)
+	clone.LineCount = cloneIntPointer(mutation.LineCount)
+	return clone
+}
+
+func failedToolStatus(status string) bool {
+	switch status {
+	case "error", "failed", "errored", "cancelled", "interrupted":
+		return true
+	default:
+		return false
+	}
 }
 
 func prepareShellExec(source *ShellExecPayload, budget *displayBudget) *ShellExecPayload {
@@ -717,6 +763,7 @@ func tightenModifyFilePayload(payload *ModifyFilePayload) *ModifyFilePayload {
 	}
 	clone := *payload
 	clone.Mutations = nil
+	clone.Omitted = true
 	return &clone
 }
 

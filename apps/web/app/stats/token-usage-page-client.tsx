@@ -300,12 +300,12 @@ function TokenUsagePageView({
           data-testid="token-usage-topbar-actions"
         >
           <StatsNavigation />
-          <StatsRangeToggle range={range} onChange={onRangeChange} />
+          <StatsRangeToggle range={range} onChange={onRangeChange} className="hidden md:flex" />
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="h-11 cursor-pointer px-2 text-xs md:h-7"
+            className="hidden h-11 cursor-pointer px-2 text-xs md:inline-flex md:h-7"
             onClick={onCopy}
             disabled={!copyText}
           >
@@ -319,6 +319,24 @@ function TokenUsagePageView({
         data-testid="token-usage-scroll-body"
       >
         <div className="mx-auto min-w-0 max-w-7xl space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6">
+          <div className="space-y-2 md:hidden" data-testid="token-usage-mobile-actions">
+            <div data-testid="token-usage-mobile-range">
+              <StatsRangeToggle range={range} onChange={onRangeChange} className="w-full" />
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-11 cursor-pointer px-2 text-xs"
+                onClick={onCopy}
+                disabled={!copyText}
+                data-testid="token-usage-mobile-copy-button"
+              >
+                {copied ? t("stats:copied") : t("stats:copyStats")}
+              </Button>
+            </div>
+          </div>
           <TokenUsagePageState
             workspaceId={workspaceId}
             initialError={initialError}
@@ -392,7 +410,7 @@ function TokenUsagePageState({
       </TokenUsageSavedValues>
     );
   }
-  if (!state.data.has_range_data && !state.data.undated_coverage) {
+  if (!state.data.has_range_data && !state.data.undated_coverage && state.data.total_rows === 0) {
     return (
       <TokenUsageSavedValues state={state} onRetry={onRetry}>
         <TokenUsageEmpty hasHistory onAllTime={() => onRangeChange("all")} />

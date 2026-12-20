@@ -147,6 +147,29 @@ describe("background workload snapshot and live update ordering", () => {
     expect(result.current.workloads[0]?.output).toBe("authoritative\n");
     expect(result.current.workloads[0]?.revision).toBe(2);
   });
+
+  it.each([true, false])(
+    "does not restore a retired provider from a delayed snapshot (initially known %s)",
+    async (known) => {
+      if (known) store.getState().setBackgroundWorkloads(SESSION_ID, [work]);
+      const finishRead = deferRead();
+      const { result } = renderHook(() => useBackgroundWork(SESSION_ID));
+      const canonical = {
+        ...work,
+        work_id: "launch",
+        revision: 3,
+        state: "ended" as const,
+        replaced_work_ids: [work.work_id],
+      };
+      act(() => store.getState().updateBackgroundWorkload(SESSION_ID, canonical));
+      expect(result.current.runningWorkloads).toEqual([]);
+
+      await act(async () => finishRead([work]));
+
+      expect(result.current.runningWorkloads).toEqual([]);
+      expect(result.current.workloads.map((row) => row.work_id)).toEqual(["launch"]);
+    },
+  );
 });
 
 describe("background workload read ownership", () => {

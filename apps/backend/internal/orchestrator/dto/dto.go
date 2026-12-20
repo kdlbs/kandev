@@ -75,6 +75,12 @@ type TaskSessionStatusResponse struct {
 	WorktreePath   *string `json:"worktree_path,omitempty"`
 	WorktreeBranch *string `json:"worktree_branch,omitempty"`
 
+	// Shutdown evidence for the original target. Pending reports an active
+	// stop or deletion owner for this session; Confirmed is true only when
+	// no live registry or persisted execution remains.
+	ShutdownPending   bool `json:"shutdown_pending,omitempty"`
+	ShutdownConfirmed bool `json:"shutdown_confirmed,omitempty"`
+
 	// Error info
 	Error string `json:"error,omitempty"`
 }

@@ -221,6 +221,7 @@ export function aggregateTokenRows(
     grouped.set(key, {
       ...existing,
       ...merged,
+      amounts_decimal: merged.amounts_decimal,
       key,
       label: existing.label,
       secondary: mergeDimension(existing.secondary, display.secondary),
@@ -272,6 +273,7 @@ export function aggregateTokenTrendRows(
     grouped.set(key, {
       ...existing,
       ...merged,
+      amounts_decimal: merged.amounts_decimal,
       key,
       label: period,
       secondary: "",
@@ -382,13 +384,43 @@ export function formatRate(
   value: TokenUsageMetricValue,
   currency: string,
   unavailable: string,
+  t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   if (value === null || !Number.isFinite(value) || !/^[A-Z]{3}$/.test(currency)) return unavailable;
-  return formatCurrencyAmount(value, currency);
+  if (value > 0 && value < 0.0001) {
+    return t("stats:rateBelowPrecision", { amount: formatCurrencyAmount(0.0001, currency, true) });
+  }
+  if (value < 0 && value > -0.0001) {
+    return t("stats:rateAboveNegativePrecision", {
+      amount: formatCurrencyAmount(0.0001, currency, true),
+    });
+  }
+  return formatCurrencyAmount(value, currency, true);
 }
 
-function formatCurrencyAmount(amount: number, currency: string): string {
+export function formatRateForCopy(
+  value: TokenUsageMetricValue,
+  currency: string,
+  unavailable: string,
+): string {
+  if (value === null || !Number.isFinite(value) || !/^[A-Z]{3}$/.test(currency)) return unavailable;
+  return formatCurrencyAmount(value, currency, false);
+}
+
+function formatCurrencyAmount(amount: number, currency: string, display: boolean): string {
   try {
+    if (display) {
+      const minimumFractionDigits = new Intl.NumberFormat(intlLocale(), {
+        style: "currency",
+        currency,
+      }).resolvedOptions().minimumFractionDigits;
+      return formatNumber(amount, {
+        style: "currency",
+        currency,
+        minimumFractionDigits,
+        maximumFractionDigits: 4,
+      });
+    }
     return formatNumber(amount, {
       style: "currency",
       currency,
@@ -425,6 +457,15 @@ export function costBasisLabel(value: string, t: (key: string) => string): strin
     default:
       return t("stats:costBasisUnknown");
   }
+}
+
+export function costBasisAndCoverageLabel(
+  metrics: Pick<TokenUsageMetrics, "cost_basis" | "cost_coverage">,
+  t: (key: string) => string,
+): string {
+  const costBasis = costBasisLabel(metrics.cost_basis, t);
+  if (metrics.cost_coverage !== "partial") return costBasis;
+  return `${costBasis} · ${t(coverageLabelKey(metrics.cost_coverage))}`;
 }
 
 export function formatLastUpdated(value: string | null | undefined, unavailable: string): string {

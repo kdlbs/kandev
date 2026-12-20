@@ -127,12 +127,14 @@ export function useTaskMoveOptions({
 }
 
 export function TaskMoveOptionsSurface({
+  focusReturnRef,
   step,
   isMoving,
   onClose,
   onSubmit,
   autoFocusInstructions,
 }: {
+  focusReturnRef?: React.RefObject<HTMLElement | null>;
   autoFocusInstructions?: boolean;
   step: TaskMoveStep | null;
   isMoving: boolean;
@@ -142,6 +144,7 @@ export function TaskMoveOptionsSurface({
   const usesTouchDrawer = useTouchDrawer();
   if (!step) return null;
   const optionsProps = {
+    focusReturnRef,
     open: true,
     onOpenChange: (open: boolean) => {
       if (!open) onClose();

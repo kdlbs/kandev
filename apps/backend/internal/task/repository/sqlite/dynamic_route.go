@@ -490,6 +490,47 @@ func (r *Repository) ListPendingRouteStates(ctx context.Context) ([]dynamicrunti
 	return states, nil
 }
 
+// ListRecoveryRouteStates returns the routes a person resolves with Retry
+// (action_required) or that wait with no eligible candidate (waiting): the
+// states an opted-in automatic failed-route retry applies to after restart.
+func (r *Repository) ListRecoveryRouteStates(ctx context.Context) ([]dynamicruntime.RouteState, error) {
+	return r.listRouteStatesInStatus(ctx, "action_required", "waiting")
+}
+
+func (r *Repository) listRouteStatesInStatus(ctx context.Context, statuses ...string) ([]dynamicruntime.RouteState, error) {
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(statuses)), ", ")
+	args := make([]any, 0, len(statuses))
+	for _, status := range statuses {
+		args = append(args, status)
+	}
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT COALESCE(route_id, session_id), logical_profile_id, execution_profile_id,
+			route_generation, profile_version, state, continuation_json, policy_state_json, updated_at
+		FROM dynamic_route_states
+		WHERE session_id IS NOT NULL AND state IN (`+placeholders+`) ORDER BY updated_at ASC
+	`), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	states := make([]dynamicruntime.RouteState, 0)
+	for rows.Next() {
+		var state dynamicruntime.RouteState
+		if err := rows.Scan(
+			&state.SessionID, &state.LogicalProfileID, &state.ExecutionProfileID,
+			&state.Generation, &state.ProfileVersion, &state.Status,
+			&state.ContinuationJSON, &state.PolicyStateJSON, &state.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		states = append(states, state)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return states, nil
+}
+
 // ListStartingRouteStates returns every route whose durable status is still
 // "starting". Startup reconciliation is the only caller: a healthy route also
 // passes through "starting" en route to "active", so listing this status is

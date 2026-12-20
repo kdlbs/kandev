@@ -1,0 +1,78 @@
+---
+status: draft
+system: system-page
+created: 2026-12-17
+owners:
+  - kandev
+---
+
+# Database cleanup requirements
+
+## Overview
+
+System page owns the maintenance journey from storage inspection to disk recovery. As an administrator I want to remove old details while retaining the complete usage history for future reporting. [Costs](../../costs/requirements/usage-history.md) owns measurement semantics and read permissions.
+
+On adoption this replaces the separate operator controls in [tool retention](tool-payload-retention.md) and [archived retention](archived-data-retention.md). Their eligibility and preservation rules continue under the selected scope.
+
+## Terminology
+
+Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pages remain allocated until reclaimed. A preview is an estimate for a specific selection and time.
+
+## Requirements
+
+### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-001: Permanent usage preservation
+
+**Intent:** Protect historical accounting even when collection is paused.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.1:** Cleanup shall preserve every recorded event, original session and turn attribution, provider, model, time, token breakdown, reported totals, cost, currency or unit, pricing inputs and completeness. Authorized all-time totals and daily, workspace, session and model breakdowns shall match the same source set exactly, without loss or double counting.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.2:** The service shall skip protected or ambiguous data, preserve conversation text, attachments, task and session identities, summaries and accounting sources, and explain aggregate skip reasons without exposing content. Preserve sole or uncertain accounting evidence even inside removable output and unprojected delivery records.
+
+### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-002: Storage and cleanup estimates
+
+**Intent:** Locate the largest eligible categories without double counting.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-002.1:** Analysis shall leave source data untouched, count each eligible item once and distinguish allocated size, reusable pages, logical removal, external storage and unknown disk savings. Only eligible category totals may contribute to the selected estimate. When the user selects finished or archived work, the same scope shall govern tools and historical diffs, including tasks without tool messages. Wider inactive scope requires explicit selection.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-002.2:** The service shall bound work, report partial coverage separately from zero, reject unauthorized access and forbid applying incomplete or unsupported results.
+
+### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-003: One-time cleanup and disk reclamation
+
+**Intent:** Run a single reviewed cleanup independently of recurrence.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.1:** One confirmation shall authorize at most one matching run. A failed or unverified requested backup, changed scope or stale preview shall block mutation. The run shall leave recurrence unchanged. No run may admit a newly eligible item or substitute for a reviewed item. Backup capacity shall include all associated Git archives. Reset and restore shall fence outstanding workers and invalidate old approvals before accepting new work.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.2:** The service shall preserve committed progress, stop new batches, recheck free space and report cleanup and shrink independently with measured file sizes. Retrying shrink alone shall never repeat deletion.
+
+### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-004: Schedule continuity
+
+**Intent:** Keep existing installations safe through migration.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.1:** Each prior approval shall retain its original scope and cadence until replaced. No duplicate or broader cleanup shall run. New schedules shall default off and changing a one-time draft shall leave them untouched. After adoption previous controls shall remain readable and refuse changes with a conflict directing administrators to the new settings.
+
+### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-005: Storage and analysis workspace
+
+**Intent:** Give an administrator a single place to understand and preview cleanup.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.1:** The page shall show usable data progressively with source timestamps, preserve draft choices and distinguish unavailable data from zero. It shall show growth since comparable samples, separate recovery copies and expose backup management without automatically deleting copies. Members shall retain read access to sanitized status. Details shall label logical-only measurements, retain existing database information and maintenance actions according to permissions, and support a local size warning across reloads. Users shall be able to choose task scope and custom ages separately.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.2:** The page shall show one current result, clearly identify partial progress, reject late responses, disable review until fresh and explain empty, stale and error states with the next action. Both former settings links shall reach the new page.
+
+### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-006: Review, execution and recovery
+
+**Intent:** Make irreversible choices and actual outcomes visible.
+
+#### Acceptance criteria
+
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.1:** The interface shall disclose scope, permanent losses, protected usage, space needs and backup choice before confirmation. It shall reconnect to the running job, show phase-specific cancellation and report actual database and net disk changes separately.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-006.2:** The page shall retain completed work and expose only safe retries, retire consumed estimates, require separate authorization for schedule changes and prevent unauthorized actions. Desktop and phone shall expose equivalent controls without clipping or obscured focus. The replacement shall preserve legacy navigation, backup access, maintenance confirmations and keyboard tab order across layouts.
+
+## Out of scope
+
+Building the statistics page, reconstructing never-recorded data, changing explicit workspace or organization erasure, automated backup deletion, deleting conversations or replacing the existing cost calculation.

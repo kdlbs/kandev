@@ -88,7 +88,7 @@ frontend bundle** that the SPA loads at boot to register real routes, nav
 items, slot components, and WebSocket handlers, sharing kandev's own React
 instance and app store.
 
-Plugins are distributed as a signed-or-unsigned tarball and installed by URL,
+Plugins are distributed as tarballs and installed by URL,
 manual upload, or filesystem sideload/sync, there is no manifest-paste
 registration step and no credentials to issue. Plugins are part of the base
 product and are not a runtime feature toggle. See [Plugins](plugins.md) for the operator-facing

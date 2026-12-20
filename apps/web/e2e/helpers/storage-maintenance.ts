@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Page, Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type {
   StorageMaintenanceRun,
   StorageMaintenanceSettings,
@@ -50,6 +50,8 @@ export function seedManagedGoCache(tmpDir: string): { artifact: string } {
   fs.writeFileSync(path.join(cachePath, ".go-build.kandev-owned"), "kandev-managed-go-cache\n");
   fs.closeSync(fs.openSync(artifact, "w"));
   fs.truncateSync(artifact, ABOVE_DEFAULT_LIMIT_BYTES);
+  const stale = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  fs.utimesSync(artifact, stale, stale);
   return { artifact };
 }
 
@@ -69,10 +71,16 @@ export function seedSystemTemporaryFile(
 
 export async function mockStorageDiskCapacity(
   page: Page,
-  options: { temporaryUsedPercent?: number; temporaryAvailableBytes?: number } = {},
+  options: {
+    mainUsedPercent?: number;
+    temporaryUsedPercent?: number;
+    temporaryAvailableBytes?: number;
+  } = {},
 ): Promise<void> {
+  const mainUsedPercent = options.mainUsedPercent ?? 60;
   const temporaryUsedPercent = options.temporaryUsedPercent ?? 95;
   const temporaryTotalBytes = 100 * 1024 ** 3;
+  const mainAvailableBytes = Math.round((temporaryTotalBytes * (100 - mainUsedPercent)) / 100);
   const temporaryAvailableBytes =
     options.temporaryAvailableBytes ??
     Math.round((temporaryTotalBytes * (100 - temporaryUsedPercent)) / 100);
@@ -83,9 +91,9 @@ export async function mockStorageDiskCapacity(
       body: JSON.stringify({
         path: "/isolated/home",
         total_bytes: temporaryTotalBytes,
-        used_bytes: temporaryTotalBytes * 0.6,
-        available_bytes: temporaryTotalBytes * 0.4,
-        used_percent: 60,
+        used_bytes: temporaryTotalBytes - mainAvailableBytes,
+        available_bytes: mainAvailableBytes,
+        used_percent: mainUsedPercent,
         available: true,
         observed_at: "2026-09-28T10:00:00.000Z",
         temporary_roots: [
@@ -862,4 +870,135 @@ export async function mockProgressiveStorageOverview(page: Page): Promise<{
     });
   });
   return { complete: () => (completed = true) };
+}
+
+export async function openAllDiskUsage(page: Page): Promise<void> {
+  const toggle = page.getByTestId("storage-all-disk-usage");
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  await expect(page.getByTestId("storage-overview-card")).toBeVisible();
+}
+
+export async function openStorageRule(page: Page, rule: string): Promise<void> {
+  const trigger = page.getByTestId(`storage-rule-${rule}-trigger`);
+  await trigger.scrollIntoViewIfNeeded();
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+    await trigger.click();
+  }
+  await expect(page.getByTestId(`storage-rule-${rule}-content`)).toBeVisible();
+}
+
+export async function openStorageReview(
+  page: Page,
+  invoker = "storage-review-open",
+): Promise<void> {
+  const trigger = page.getByTestId(invoker);
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const dialog = page.getByTestId("storage-review-dialog");
+  const drawer = page.getByTestId("storage-review-drawer");
+  await expect(dialog.or(drawer)).toBeVisible();
+}
+
+export async function reviewOverlay(page: Page) {
+  const dialog = page.getByTestId("storage-review-dialog");
+  return (await dialog.count()) > 0 ? dialog : page.getByTestId("storage-review-drawer");
+}
+
+export async function confirmStorageReview(page: Page): Promise<void> {
+  const overlay = await reviewOverlay(page);
+  await overlay.getByTestId("storage-review-confirm").click();
+}
+
+async function activateReviewControl(locator: Locator, activation: "click" | "tap"): Promise<void> {
+  if (activation === "tap") await locator.tap();
+  else await locator.click();
+}
+
+async function selectReviewResources(
+  overlay: Locator,
+  resources: string[],
+  activation: "click" | "tap",
+): Promise<void> {
+  for (const id of resources) {
+    const option = overlay.getByTestId(`storage-review-option-${id}`);
+    await expect(option).toBeVisible();
+    await expect(option).toBeEnabled();
+    if (!(await option.isChecked())) await activateReviewControl(option, activation);
+    await expect(option).toBeChecked();
+  }
+  const checkboxes = overlay.locator('[data-testid^="storage-review-option-"]');
+  for (let index = 0; index < (await checkboxes.count()); index += 1) {
+    const option = checkboxes.nth(index);
+    const testId = (await option.getAttribute("data-testid")) ?? "";
+    const id = testId.replace("storage-review-option-", "");
+    if (resources.includes(id)) continue;
+    if ((await option.isChecked()) && (await option.isEnabled())) {
+      await activateReviewControl(option, activation);
+      await expect(option).not.toBeChecked();
+    }
+  }
+}
+
+/** Selects exact resources in the review and handles a force-available busy response. */
+export async function submitStorageReviewFor(
+  page: Page,
+  resources: string[],
+  activation: "click" | "tap" = "click",
+): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    if (!(await (await reviewOverlay(page)).isVisible().catch(() => false))) {
+      await openStorageReview(page);
+    }
+    const overlay = await reviewOverlay(page);
+    await selectReviewResources(overlay, resources, activation);
+    const confirm = overlay.getByTestId("storage-review-confirm");
+    await expect(confirm).toBeEnabled();
+    const responsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/v1/system/storage/run",
+    );
+    await activateReviewControl(confirm, activation);
+    const response = await responsePromise;
+    if (response.status() === 202) {
+      await expect(overlay).toBeHidden({ timeout: 60_000 });
+      return;
+    }
+    expect(response.status()).toBe(409);
+    await expect(overlay.getByTestId("storage-review-busy")).toBeVisible();
+    const runAnyway = overlay.getByTestId("storage-review-run-anyway");
+    if (await runAnyway.isVisible().catch(() => false)) {
+      const forceResponsePromise = page.waitForResponse(
+        (next) =>
+          next.request().method() === "POST" &&
+          new URL(next.url()).pathname === "/api/v1/system/storage/run",
+      );
+      await activateReviewControl(runAnyway, activation);
+      const forceResponse = await forceResponsePromise;
+      if (forceResponse.status() === 202) {
+        await expect(overlay).toBeHidden({ timeout: 60_000 });
+        return;
+      }
+      expect(forceResponse.status()).toBe(409);
+    }
+    await activateReviewControl(overlay.getByTestId("storage-review-cancel"), activation);
+    await expect(overlay).toBeHidden();
+    await expect
+      .poll(
+        async () => {
+          const active = await page.request.get(
+            new URL("/api/v1/system/storage/runs?limit=50", page.url()).toString(),
+          );
+          const { runs } = (await active.json()) as { runs: Array<{ state: string }> };
+          return runs.some((run) => run.state === "queued" || run.state === "running");
+        },
+        { timeout: 60_000, message: "Wait for active storage cleanup before retrying" },
+      )
+      .toBe(false);
+  }
+  throw new Error("Storage review remained busy and was not accepted within 120 seconds");
 }

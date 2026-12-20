@@ -2,12 +2,13 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 
 	"github.com/kandev/kandev/internal/prompts/models"
-
 	"github.com/kandev/kandev/internal/testutil"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPostgresRepository_ListPromptsForReferenceExpansion(t *testing.T) {
@@ -58,6 +59,39 @@ func TestPostgresRepository_SyncedPromptOwnership(t *testing.T) {
 	if deleted, err := repo.DeleteSyncedPrompt(ctx, created.ID); err != nil || deleted {
 		t.Fatalf("delete released prompt = %v, %v", deleted, err)
 	}
+}
+
+func TestPostgresRepository_DeletePromptIfUnchanged(t *testing.T) {
+	database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	repo, err := newSQLiteRepositoryWithDB(database, database)
+	require.NoError(t, err)
+	ctx := t.Context()
+
+	builtin, err := repo.GetPromptByName(ctx, "code-review")
+	require.NoError(t, err)
+	require.True(t, builtin.Builtin)
+	deleted, err := repo.DeletePromptIfUnchanged(ctx, builtin)
+	require.NoError(t, err)
+	require.False(t, deleted)
+
+	imported := &models.Prompt{Name: "from-import", Content: "original"}
+	require.NoError(t, repo.CreatePrompt(ctx, imported))
+	edited := *imported
+	edited.Content = "changed"
+	require.NoError(t, repo.UpdatePrompt(ctx, &edited))
+
+	deleted, err = repo.DeletePromptIfUnchanged(ctx, imported)
+	require.NoError(t, err)
+	require.False(t, deleted)
+	saved, err := repo.GetPromptByID(ctx, imported.ID)
+	require.NoError(t, err)
+	require.Equal(t, "changed", saved.Content)
+
+	deleted, err = repo.DeletePromptIfUnchanged(ctx, saved)
+	require.NoError(t, err)
+	require.True(t, deleted)
+	_, err = repo.GetPromptByID(ctx, imported.ID)
+	require.ErrorIs(t, err, sql.ErrNoRows)
 }
 
 func TestPostgresRepository_PromptCountLimitHoldsUnderConcurrentCreates(t *testing.T) {

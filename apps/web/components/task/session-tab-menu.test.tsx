@@ -215,6 +215,51 @@ describe("SessionContextMenuItems", () => {
   });
 });
 
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.5
+describe("Session shutdown menu refresh", () => {
+  it("offers read-only Refresh while checking and keeps lifecycle actions disabled", () => {
+    const handleRefreshShutdown = vi.fn();
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <button type="button">Session</button>
+        </ContextMenuTrigger>
+        <SessionContextMenuItems
+          sessionState="WAITING_FOR_INPUT"
+          isPrimary={false}
+          canShare={false}
+          taskId={null}
+          sessionId="s1"
+          actions={{
+            handleSetPrimary: vi.fn(),
+            handleStop: vi.fn(),
+            handleResume: vi.fn(),
+            handleRestart: vi.fn(),
+            isPending: true,
+            canRefreshShutdown: true,
+            handleRefreshShutdown,
+          }}
+          onDelete={vi.fn()}
+          onShare={vi.fn()}
+          onHandoffProfile={vi.fn()}
+          onStartRename={vi.fn()}
+        />
+      </ContextMenu>,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Session" }), {
+      clientX: 100,
+      clientY: 100,
+    });
+    for (const name of ["Stop", "Restart session", "Delete"]) {
+      expect(screen.getByRole("menuitem", { name }).getAttribute("data-disabled")).not.toBeNull();
+    }
+    const refresh = screen.getByRole("menuitem", { name: "Refresh" });
+    expect(refresh.getAttribute("data-disabled")).toBeNull();
+    fireEvent.click(refresh);
+    expect(handleRefreshShutdown).toHaveBeenCalledOnce();
+  });
+});
+
 function SessionDeletePopoverHarness({ onConfirm }: { onConfirm: () => void }) {
   const [open, setOpen] = useState(true);
   const anchorRef = useRef<HTMLButtonElement>(null);

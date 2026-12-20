@@ -958,6 +958,9 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	// healthy session), and only fires for a route genuinely stranded
 	// mid-launch.
 	generation := session.RouteGeneration
+	// Registered before the action_required guard so it runs after it and
+	// sees the route's final recovery state.
+	defer s.scheduleFailedRouteAutoRetryAfterFailure(ctx, session.ID, session.ExecutionProfileID, classified)
 	handled := false
 	defer func() {
 		if !handled {
@@ -1768,6 +1771,12 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 	origin launchOrigin,
 	binding *models.CeilingWorkflowEntryBinding,
 ) (outcome dynamicRelaunchOutcome, launchErr error) {
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, data.SessionID); admitErr != nil {
+		return dynamicRelaunchFailed, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if binding != nil {
 		if err := s.validateClaimedCeilingBinding(ctx, data.TaskID, binding); err != nil {
 			if errors.Is(err, ErrCeilingLaunchSuperseded) {

@@ -67,6 +67,20 @@ export function useSettingsTargetRegistration(targetId?: string) {
   );
 }
 
+export function useSettingsTargetAlias(targetId?: string) {
+  const registry = useContext(SettingsTargetContext);
+  const unregisterRef = useRef<(() => void) | null>(null);
+
+  return useCallback(
+    (element: HTMLElement | null) => {
+      unregisterRef.current?.();
+      unregisterRef.current =
+        element && targetId && registry ? registry.registerAlias(targetId, element) : null;
+    },
+    [registry, targetId],
+  );
+}
+
 /**
  * Registers a fragment target that activates a domain surface instead of
  * scrolling to an element. The pending request is resolved when the action

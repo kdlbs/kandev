@@ -5,6 +5,7 @@ export type TaskBehaviorTab = (typeof TASK_BEHAVIOR_TABS)[number];
 export const TASK_BEHAVIOR_TARGET_TABS: Readonly<Record<string, TaskBehaviorTab>> = {
   [targets.creationAutoFocus]: "tasks",
   [targets.agentGeneratedTitles]: "tasks",
+  [targets.repositoryOrder]: "tasks",
   [targets.agentTaskProfile]: "tasks",
   [targets.preventAutoStartOnOpen]: "tasks",
   [targets.archiveConfirmation]: "tasks",
@@ -20,6 +21,7 @@ export const TASK_BEHAVIOR_TARGET_TABS: Readonly<Record<string, TaskBehaviorTab>
 };
 const CONTRIBUTOR_TABS: Readonly<Record<string, TaskBehaviorTab>> = {
   "general-creation-auto-focus": "tasks",
+  "general-repository-order": "tasks",
   "general-agent-generated-task-titles": "tasks",
   "general-mcp-task-agent-profile-default": "tasks",
   "general-prevent-auto-start-on-open": "tasks",

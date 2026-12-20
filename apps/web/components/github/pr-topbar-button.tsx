@@ -34,11 +34,11 @@ import {
   hasPRMergeConflict,
   getPRStatusAccessibleLabels,
   isPRReadyToMerge,
+  selectWinningTaskPR,
 } from "@/components/github/pr-task-icon";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRTopbarEntryStatus, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
 import {
-  aggregatePRCIState,
   getPRCIState,
   conflictHasFailure,
   getTaskPRCornerProgress,
@@ -90,6 +90,8 @@ function focusAfterCollapse(triggerRef?: TriggerRef) {
 
 function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorClassName: string }) {
   const { t } = useTranslation();
+  const winner = selectWinningTaskPR(prs);
+  const winnerPRs = winner ? [winner] : [];
   return (
     <ChangeRequestTopbarContent
       label={`${prs.length} ${t("github:prs")}`}
@@ -98,10 +100,10 @@ function PRMultiButtonContent({ prs, colorClassName }: { prs: TaskPR[]; colorCla
         <PRStatusGlyph
           size="topbar"
           colorClassName={colorClassName}
-          hasMergeConflicts={hasAnyPRMergeConflict(prs)}
-          ciState={aggregatePRCIState(prs).state}
-          cornerHasProgress={getTaskPRCornerProgress(prs)}
-          cornerHasFailure={conflictHasFailure(prs)}
+          hasMergeConflicts={winner ? hasPRMergeConflict(winner) : false}
+          ciState={winner ? getPRCIState(winner) : "none"}
+          cornerHasProgress={getTaskPRCornerProgress(winnerPRs)}
+          cornerHasFailure={conflictHasFailure(winnerPRs)}
         />
       }
       dropdown={<IconChevronDown className="h-3 w-3 text-muted-foreground" />}

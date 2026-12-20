@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
-import { mockStorageAnalysisBarsOverview } from "../../helpers/storage-maintenance";
+import {
+  mockStorageAnalysisBarsOverview,
+  openAllDiskUsage,
+} from "../../helpers/storage-maintenance";
 
 async function assertNoHorizontalOverflow(page: Page) {
   await expect
@@ -15,6 +18,7 @@ test.describe("Mobile storage analysis bars", () => {
   }) => {
     await mockStorageAnalysisBarsOverview(testPage);
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     const workspaceTrigger = testPage.getByTestId("storage-resource-workspaces-trigger");
     const systemTrigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
@@ -24,7 +28,7 @@ test.describe("Mobile storage analysis bars", () => {
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
 
-    const workspaceLabel = testPage.getByText("Task workspaces", { exact: true });
+    const workspaceLabel = testPage.getByTestId("storage-resource-workspaces-title");
     const workspaceBar = testPage.getByTestId("storage-resource-workspaces-bar");
     const labelBox = await workspaceLabel.boundingBox();
     const barBox = await workspaceBar.boundingBox();
@@ -49,6 +53,7 @@ test.describe("Mobile storage analysis bars", () => {
       await testPage.setViewportSize({ width, height: 900 });
       await mockStorageAnalysisBarsOverview(testPage);
       await testPage.goto("/settings/system/storage");
+      await openAllDiskUsage(testPage);
 
       const trigger = testPage.getByTestId("storage-resource-workspaces-trigger");
       const bar = testPage.getByTestId("storage-resource-workspaces-bar");

@@ -20,6 +20,8 @@ const RETIRED_KEYS = [
   "features.agentBackgroundWork",
   "features.dynamicProfileTiers",
   "features.officeAgentErrorSessionVerdict",
+  "features.acpV2",
+  "features.opencodePlugin",
 ] as const;
 
 const COORDINATOR_KEYS = [
@@ -109,12 +111,18 @@ test("candidate flags disable and re-enable through API, UI and restart", async 
       expect(flags.flags.some((flag) => flag.key === key)).toBe(true);
     }
     const settings = await openToggles(testPage);
-    await settings.getByTestId("feature-toggle-features.opencodePlugin").scrollIntoViewIfNeeded();
-    await prCapture.screenshot("desktop-provider-toggles", {
-      caption: "Desktop settings retain the independent OpenCode plugin control",
+    await settings.getByTestId("feature-toggle-features.canvases").scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-feature-toggles", {
+      caption: "Desktop settings omit the retired ACP v2 and OpenCode plugin controls",
     });
     for (const key of [...RETIRED_KEYS, ...COORDINATOR_KEYS]) {
       await expect(settings.getByTestId(`feature-toggle-${key}`)).toHaveCount(0);
+    }
+    for (const key of ["features.acpV2", "features.opencodePlugin"]) {
+      const staleWrite = await apiClient.rawRequest("PATCH", `/api/v1/runtime-flags/${key}`, {
+        override: true,
+      });
+      expect(staleWrite.ok).toBe(false);
     }
 
     for (const candidate of CANDIDATES) {
