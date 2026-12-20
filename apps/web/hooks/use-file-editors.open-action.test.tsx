@@ -339,3 +339,52 @@ it("restores a discovery preview when a non-source file cannot be read", async (
     mocks.sessionId = "sess-1";
   }
 });
+
+it.each(["success", "failure", "reopen"])(
+  "preserves newer edits after an earlier visit's read ends in %s",
+  async (outcome) => {
+    const { pluginRegistry } = await import("@/lib/plugins/registry");
+    const path = "visits.csv";
+    const session = "restore-visits-" + outcome;
+    const first = Promise.withResolvers<FileContentResponse>();
+    pluginRegistry.setDeclaredFileViewers("visits", [
+      { id: "visits", title: "CSV viewer", extensions: ["csv"] },
+    ]);
+    pluginRegistry.forPlugin("visits").registerFileViewer({ id: "visits", Component: () => null });
+    pluginRegistry.markPluginReady("visits", 1);
+    mocks.resetDockState();
+    mocks.sessionId = session;
+    mocks.savedTabs = [{ path, name: path }];
+    mocks.requestFileContent
+      .mockReset()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(fileResponse(path, "second"));
+    const view = renderHook(() => useFileEditors());
+    try {
+      if (outcome !== "reopen") {
+        mocks.sessionId = "other";
+        mocks.savedTabs = [];
+        view.rerender();
+        mocks.sessionId = session;
+        mocks.savedTabs = [{ path, name: path }];
+        view.rerender();
+        await waitFor(() =>
+          expect(mocks.getDockState().openFiles.get(path)?.content).toBe("second"),
+        );
+      }
+      const files = mocks.getDockState().openFiles;
+      const edited = { ...fileState(path, "edited"), isDirty: true };
+      files.set(path, edited);
+      await act(async () => {
+        if (outcome !== "success") first.reject(Error("read limit"));
+        else first.resolve(fileResponse(path, "first"));
+      });
+      expect(files.get(path)).toBe(edited);
+    } finally {
+      view.unmount();
+      pluginRegistry.unregisterPlugin("visits");
+      mocks.savedTabs = [];
+      mocks.sessionId = "sess-1";
+    }
+  },
+);

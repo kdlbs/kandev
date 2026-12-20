@@ -1,6 +1,7 @@
 ---
 id: "02-build-csv-viewer"
 title: "Build and verify the CSV viewer package"
+specification_version: 1
 status: done
 wave: 2
 depends_on:
@@ -85,6 +86,54 @@ See the [status preview](plan.md#ui-02-preview-status). Replace the table with
 the status message. Keep the host text action. Keep the header setting when
 it can reveal a header-only record as data.
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/tablet-file-admission.test.tsx",
+    "apps/web/lib/plugins/host.ts",
+    "apps/web/lib/plugins/file-viewer-selection.ts",
+    "apps/web/lib/plugins/file-viewer-selection.test.ts",
+    "apps/web/components/task/file-browser-actions.ts",
+    "apps/web/components/task/file-browser-actions.test.ts",
+    "apps/web/components/task/task-center-panel-restoration.ts",
+    "apps/web/components/task/task-center-panel-restoration.test.ts",
+    "apps/web/hooks/file-editor-state.ts",
+    "apps/web/hooks/use-file-editors.ts",
+    "apps/web/hooks/use-file-editors.open-action.test.tsx",
+    "apps/web/hooks/use-task-center-file-open.ts",
+    "apps/web/e2e/tests/plugins/file-viewer-flow.ts",
+    "apps/backend/cmd/plugin-fixture/fixture-package/manifest.yaml",
+    "docs/public/plugins.md"
+  ],
+  "scenarios": [
+    {
+      "owner": "02-build-csv-viewer",
+      "id": "package",
+      "ac": [
+        "AC-PLUGINS-CSV-VIEWER-001.1",
+        "AC-PLUGINS-CSV-VIEWER-001.2",
+        "AC-PLUGINS-CSV-VIEWER-001.3",
+        "AC-PLUGINS-CSV-VIEWER-001.4",
+        "AC-PLUGINS-CSV-VIEWER-001.5",
+        "AC-PLUGINS-CSV-VIEWER-001.6"
+      ],
+      "surfaces": [
+        "desktop/last",
+        "phone/last"
+      ],
+      "cadence": "integrated",
+      "setup": "Install the CSV archive on the development host in both Chromium projects.",
+      "action": "Open text, select the viewer, navigate quoted records and jump to the last page of a large file. Cancel external access and disable the plugin.",
+      "expected": "Keep text edits, literal values and page boundaries. Show input errors, contain horizontal scrolling and stop pending work on disposal.",
+      "check": "Run the plugin unit tests, package verification and browser smoke tests. Inspect both last pages."
+    }
+  ]
+}
+```
+
 ## Verification
 
 Start with failing tests for quoted multiline records, literal values, ragged
@@ -130,7 +179,7 @@ The worker must load from the installed bundle under the host's content
 security policy. Check this in the archive smoke test. The published npm SDK
 declares the hook. Large-file verification requires the host fallback patch.
 
-## Results
+## Initial verification
 
 The Linux x86-64 archive passed inventory and checksum validation. The six
 plugin tests passed. They include a direct jump to the last page of a 64 MiB
@@ -153,3 +202,44 @@ On December 18, the plugin pinned the now-published frontend SDK to 0.4.0,
 matching the Go SDK. `make verify-package` validated all five binaries and
 the UI assets. Kandev 0.109.0 still needs the host fallback for CSV files above
 10 MiB.
+
+## Results
+
+```json
+[
+  {
+    "id": "package",
+    "attempt": 1,
+    "revision": "b59314c23997e4f3a07c7f46ce9ffb3084d19f4e",
+    "digest": "cdc2075870146c540e15a6b792d5d395690c4030d398ebc4595951c0bef9c3f4",
+    "observed": "Seven plugin tests passed. The archive passed checksum checks on all five targets. Desktop and phone opened the large CSV and reached page 440. Consent cancellation and viewer disposal stopped work. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/plugin.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/smoke2.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/plugin.txt": "ebdc14a23331f66809b1610c4e08a0e8ddd1afa6dbbef177a2015464ddfbbeea",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/smoke2.txt": "277787d891e6b5646de961c668180a6ec29dd5f3c8e5920b762694522e826bf7",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/desktop-last.png": "597189ecec6dc69c7a3a200be765170c151e2e62fdf0aed1f6d72bb5df8a474d",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/phone-last.png": "60d257e1e0656790423be345edab1aec0a152acc3206ec8eae6951b04ce7d13c"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/desktop-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      },
+      "phone/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/phone-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      }
+    }
+  }
+]
+```

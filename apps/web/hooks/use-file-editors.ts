@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canPreviewAfterTextReadFailure,
+  canRestoreFilePreview,
 } from "@/lib/plugins/file-viewer-selection";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -45,7 +45,7 @@ export {
 
 // Module-level guard: ensures restoration only runs once across all hook instances
 let _restoredSessionId: string | null = null;
-let _restorationInProgress = false;
+let _restoringVisit: symbol | null = null;
 
 export function useOpenFileAtLine(
   onOpenFile: ((path: string) => void) | undefined,
@@ -149,17 +149,31 @@ type RestoreTabsParams = {
   ) => void;
 };
 
+function ownsRestoration(params: RestoreTabsParams): boolean {
+  return (
+    !!params.visit &&
+    _restoringVisit === params.visit &&
+    params.activeEditorVisitRef.current === params.visit &&
+    isRestoreWriteCurrent(_restoredSessionId, params.activeSessionId, params.activeSessionIdRef)
+  );
+}
+
 async function loadRestoredTab(
   savedTab: RestoreTabsParams["savedTabs"][number],
   params: RestoreTabsParams,
   client: NonNullable<ReturnType<typeof getWebSocketClient>>,
-): Promise<boolean> {
-  const { activeSessionId, activeSessionIdRef, setFileState } = params;
+  placeholders: ReadonlyMap<string, FileEditorState>,
+): Promise<void> {
+  const { activeSessionId, setFileState } = params;
+  const itemId = buildRepoScopedItemId(savedTab.path, savedTab.repo);
+  const placeholder = placeholders.get(itemId);
+  const current = () =>
+    ownsRestoration(params) && !!placeholder && getOpenFiles().get(itemId) === placeholder;
+  if (!current()) return;
   try {
-    const itemId = buildRepoScopedItemId(savedTab.path, savedTab.repo);
     if (shouldOpenFilePreview(savedTab.path)) {
       setFileState(itemId, previewFileState(savedTab.path, savedTab.repo));
-      return true;
+      return;
     }
     const response = await requestFileContent(
       client,
@@ -168,8 +182,7 @@ async function loadRestoredTab(
       savedTab.repo,
     );
     const hash = await calculateHash(response.content);
-    if (!isRestoreWriteCurrent(_restoredSessionId, activeSessionId, activeSessionIdRef))
-      return false;
+    if (!current()) return;
     setFileState(itemId, {
       path: savedTab.path,
       repo: savedTab.repo,
@@ -186,33 +199,21 @@ async function loadRestoredTab(
           : undefined,
     });
   } catch {
-    if (!isRestoreWriteCurrent(_restoredSessionId, activeSessionId, activeSessionIdRef))
-      return false;
-    if (canPreviewAfterTextReadFailure(savedTab.path)) {
-      setFileState(
-        buildRepoScopedItemId(savedTab.path, savedTab.repo),
-        previewFileState(savedTab.path, savedTab.repo),
-      );
+    if (!current()) return;
+    if ((await canRestoreFilePreview(savedTab.path)) && current()) {
+      setFileState(itemId, previewFileState(savedTab.path, savedTab.repo));
     }
-    // Other files retain the existing loader retry behavior.
   }
-  return true;
 }
 
 function finishRestoredTabs(
   params: RestoreTabsParams,
   dockApi: ReturnType<typeof useDockviewStore.getState>["api"],
 ) {
-  const { activeSessionId, activeSessionIdRef, activeEditorVisitRef, visit, savedActiveTab } =
-    params;
-  _restorationInProgress = false;
-  if (
-    !visit ||
-    activeEditorVisitRef.current !== visit ||
-    !isRestoreWriteCurrent(_restoredSessionId, activeSessionId, activeSessionIdRef) ||
-    useDockviewStore.getState().api !== dockApi
-  )
-    return;
+  const { activeSessionId, savedActiveTab } = params;
+  if (!ownsRestoration(params)) return;
+  _restoringVisit = null;
+  if (useDockviewStore.getState().api !== dockApi) return;
   const targetPanel = dockApi?.getPanel(savedActiveTab);
   if (targetPanel) targetPanel.api.setActive();
   const current = useDockviewStore.getState();
@@ -222,42 +223,36 @@ function finishRestoredTabs(
 }
 
 async function loadAndRestoreTabs(params: RestoreTabsParams, retryCount = 0): Promise<void> {
-  const {
-    activeSessionId,
-    activeSessionIdRef,
-    savedTabs,
-    store,
-    setFileState,
-    addFileEditorPanel,
-  } = params;
+  const { activeSessionId, savedTabs, store, setFileState, addFileEditorPanel } = params;
   while (savedTabs.some((tab) => isRenameReserved(store, activeSessionId, tab.path, tab.repo))) {
+    if (!ownsRestoration(params)) return;
     await waitForRenameRelease(store, activeSessionId, savedTabs);
   }
-  if (!isRestoreWriteCurrent(_restoredSessionId, activeSessionId, activeSessionIdRef)) {
-    if (_restoredSessionId === activeSessionId) _restorationInProgress = false;
-    return;
-  }
+  if (!ownsRestoration(params)) return;
   const client = getWebSocketClient();
   if (!client) {
     if (retryCount < 5) {
       setTimeout(() => loadAndRestoreTabs(params, retryCount + 1), 200);
       return;
     }
-    _restorationInProgress = false;
+    _restoringVisit = null;
     return;
   }
   // Create all panels immediately so tabs are visible right away.
   // Content is fetched afterwards; if it fails, `useFileLoader` in
   // FileEditorPanel retries when the executor becomes available.
   const dockApi = useDockviewStore.getState().api;
+  const placeholders = new Map<string, FileEditorState>();
   for (const savedTab of savedTabs) {
     const itemId = buildRepoScopedItemId(savedTab.path, savedTab.repo);
-    if (isFileEditorPanelAlreadyRestored(dockApi, savedTab.path, savedTab.repo)) continue;
-    addFileEditorPanel(savedTab.path, savedTab.name, {
-      quiet: true,
-      pin: savedTab.pinned,
-      repo: savedTab.repo,
-    });
+    if (!isFileEditorPanelAlreadyRestored(dockApi, savedTab.path, savedTab.repo)) {
+      addFileEditorPanel(savedTab.path, savedTab.name, {
+        quiet: true,
+        pin: savedTab.pinned,
+        repo: savedTab.repo,
+      });
+    }
+    if (getOpenFiles().has(itemId)) continue;
     // Seed a placeholder file state synchronously, carrying the restored
     // `renderedPreview` flag. This makes `openFiles.has(path)` true the moment
     // FileEditorPanel mounts, which suppresses its own `useFileLoader` fetch.
@@ -276,15 +271,16 @@ async function loadAndRestoreTabs(params: RestoreTabsParams, retryCount = 0): Pr
       renderedPreview:
         getFilePreviewKind(savedTab.path) === "markdown" ? savedTab.renderedPreview : undefined,
     });
+    const placeholder = getOpenFiles().get(itemId);
+    if (placeholder) placeholders.set(itemId, placeholder);
   }
   for (let offset = 0; offset < savedTabs.length; offset += 4) {
-    const current = await Promise.all(
-      savedTabs.slice(offset, offset + 4).map((tab) => loadRestoredTab(tab, params, client)),
+    if (!ownsRestoration(params)) return;
+    await Promise.all(
+      savedTabs
+        .slice(offset, offset + 4)
+        .map((tab) => loadRestoredTab(tab, params, client, placeholders)),
     );
-    if (current.includes(false)) {
-      if (_restoredSessionId === activeSessionId) _restorationInProgress = false;
-      return;
-    }
   }
   finishRestoredTabs(params, dockApi);
 }
@@ -320,12 +316,12 @@ function useFileEditorEffects({
     _restoredSessionId = activeSessionId;
     // Set the flag BEFORE clearing so the openFiles subscription doesn't
     // overwrite saved tabs with an empty list during the clear.
-    _restorationInProgress = true;
+    _restoringVisit = activeEditorVisitRef.current;
     clearFileStates();
     const savedTabs = getOpenFileTabs(activeSessionId);
     const savedActiveTab = getActiveTabForSession(activeSessionId, "chat");
     if (savedTabs.length === 0) {
-      _restorationInProgress = false;
+      _restoringVisit = null;
       return;
     }
     void loadAndRestoreTabs({
@@ -346,7 +342,7 @@ function useFileEditorEffects({
     const unsub = useDockviewStore.subscribe((state, prevState) => {
       if (state.openFiles === prevState.openFiles || isFileRenameRetargeting()) return;
       const sessionId = activeSessionIdRef.current;
-      if (!sessionId || _restorationInProgress || state.isRestoringLayout) return;
+      if (!sessionId || _restoringVisit || state.isRestoringLayout) return;
       saveOpenFileTabs(sessionId, buildPersistedTabs(state.api, state.openFiles));
     });
     return unsub;
@@ -355,7 +351,7 @@ function useFileEditorEffects({
   useEffect(() => {
     if (!api || !activeSessionId) return;
     const disposable = api.onDidActivePanelChange((event) => {
-      if (_restorationInProgress || isFileRenameRetargeting()) return;
+      if (_restoringVisit || isFileRenameRetargeting()) return;
       if (event) setActiveTabForSession(activeSessionId, event.id);
     });
     return () => disposable.dispose();
@@ -478,6 +474,10 @@ export function useFileEditors(detailActive = true) {
     activeEditorVisitRef.current = visit;
     setSavingFiles(new Map());
     return () => {
+      if (_restoringVisit === visit) {
+        _restoringVisit = null;
+        _restoredSessionId = null;
+      }
       activeEditorVisitRef.current = null;
     };
   }, [activeSessionId]);

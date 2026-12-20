@@ -1,6 +1,7 @@
 ---
 id: "01-open-large-source-files"
 title: "Open large source files in an eligible viewer"
+specification_version: 1
 status: done
 wave: 1
 depends_on: []
@@ -68,12 +69,53 @@ prompt appears in that surface before the CSV table.
 | Existing host preview loads the file           |
 ```
 
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/tablet-file-admission.test.tsx",
+    "apps/web/lib/plugins/host.ts",
+    "apps/web/lib/plugins/file-viewer-selection.ts",
+    "apps/web/lib/plugins/file-viewer-selection.test.ts",
+    "apps/web/components/task/file-browser-actions.ts",
+    "apps/web/components/task/file-browser-actions.test.ts",
+    "apps/web/components/task/task-center-panel-restoration.ts",
+    "apps/web/components/task/task-center-panel-restoration.test.ts",
+    "apps/web/hooks/file-editor-state.ts",
+    "apps/web/hooks/use-file-editors.ts",
+    "apps/web/hooks/use-file-editors.open-action.test.tsx",
+    "apps/web/hooks/use-task-center-file-open.ts",
+    "apps/web/e2e/tests/plugins/file-viewer-flow.ts",
+    "apps/backend/cmd/plugin-fixture/fixture-package/manifest.yaml",
+    "docs/public/plugins.md"
+  ],
+  "scenarios": [
+    {
+      "owner": "01-open-large-source-files",
+      "id": "restore",
+      "ac": [
+        "AC-PLUGINS-CSV-VIEWER-001.1",
+        "AC-PLUGINS-CSV-VIEWER-001.5",
+        "AC-PLUGINS-CSV-VIEWER-001.6"
+      ],
+      "surfaces": [],
+      "setup": "Start with a saved CSV and a delayed viewer. Keep an older read pending during a session switch.",
+      "action": "Fail the text read before plugin startup completes. Return to the first session and edit the new buffer. Finish the older read.",
+      "expected": "Restore the matching preview. Preserve newer edits after either success or failure. Do not start a preview for a cancelled open.",
+      "check": "Run the focused web tests and the desktop and phone file viewer tests."
+    }
+  ]
+}
+```
+
 ## Verification
 
-Run the focused tests from `apps/` and the documentation check from repo root.
+Run both checks from the repository root.
 
 ```sh
-pnpm --filter @kandev/web test lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx
+(cd apps && pnpm --filter @kandev/web test lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx components/task/tablet-file-admission.test.tsx)
 node scripts/validate-public-docs.mjs
 ```
 
@@ -87,8 +129,37 @@ that both use the fallback and can jump to a later page.
 The host fallback must preserve the identity of the selected session and
 repository. A failed text read does not grant permission to read preview bytes.
 
-## Results
+## Initial verification
 
 The CSV fallback regression failed before the host change. The four targeted
 suites passed after the change, with 28 passing tests. The public documentation
 validator passed.
+
+## Results
+
+```json
+[
+  {
+    "id": "restore",
+    "attempt": 1,
+    "revision": "b59314c23997e4f3a07c7f46ce9ffb3084d19f4e",
+    "digest": "47a36c172cc94ebd2ba25be609ef70f4191a5a4943a06dbd1f78defeddbae449",
+    "observed": "The delayed viewer and three obsolete read cases failed before the fix. All 113 web tests passed after it. The restored preview waits for its viewer. Old reads preserve new edits, including a reopened file in the same session. Renaming a file cancels the pending open without an error message.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/red.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/web2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/lint2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/legacy2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/docs.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/red.txt": "e51415dfb138eb71101f49be99f92a9e1a10eabb840b3bcda0a975fafdf9e9db",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/web2.txt": "a248ec1fbed516d37220704d0c4c9ee0284fe8f9ca241df3cc33734675390c49",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/lint2.txt": "382f3e6cee770e8dd99f2681ec7a89dacc2933d5ae61b6d84ccba915cfa457a2",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/legacy2.txt": "7c72cb0631cd3d1cfd343203c02a4562b02dec149bcd26aedd0a4e9f8f5f38b3",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/docs.txt": "4a51a570c5af548da1718480f230f5eb034b0e80b1eaacf90fae754477a745e8"
+    },
+    "verdict": "pass"
+  }
+]
+```

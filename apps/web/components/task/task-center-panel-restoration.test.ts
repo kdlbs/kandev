@@ -159,6 +159,46 @@ describe("task center file restoration", () => {
     });
   });
 
+  it("waits for a matching viewer during startup after a CSV text read fails", async () => {
+    const { loadPlugins, unloadPlugin } = await import("@/lib/plugins/host");
+    const gate = Promise.withResolvers<void>();
+    const id = "delayed-csv";
+    const fileViewers = [{ id, title: "CSV viewer", extensions: ["csv"] }];
+    const loading = loadPlugins(
+      [{ id, name: id, bundleUrl: "/delayed-csv.js", fileViewers }],
+      () => ({}) as import("@/lib/plugins/types").PluginHostApi,
+      async () => {
+        await gate.promise;
+        const win = window as unknown as {
+          registerKandevPlugin: (
+            id: string,
+            plugin: import("@/lib/plugins/types").KandevPlugin,
+          ) => void;
+        };
+        win.registerKandevPlugin(id, {
+          initialize(registry) {
+            registry.registerFileViewer({ id, Component: () => null });
+          },
+        });
+      },
+    );
+    try {
+      mockRequestFileContent.mockRejectedValueOnce(Error("read limit"));
+      const restoring = loadSavedFileTabs(SESSION_ID, [{ path: "large.csv", name: "large.csv" }]);
+      await Promise.resolve();
+      expect(mockRequestFileContent).toHaveBeenCalledTimes(1);
+      gate.resolve();
+      await loading;
+      expect(await restoring).toEqual([
+        expect.objectContaining({ path: "large.csv", previewOnly: true }),
+      ]);
+    } finally {
+      gate.resolve();
+      await loading;
+      unloadPlugin(id);
+    }
+  });
+
   it("restores a large CSV through its installed viewer when the text read fails", async () => {
     const { pluginRegistry } = await import("@/lib/plugins/registry");
     pluginRegistry.setDeclaredFileViewers("csv", [

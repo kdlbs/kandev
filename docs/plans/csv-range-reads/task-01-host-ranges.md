@@ -70,6 +70,8 @@ Task 02 verifies both layouts.
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/task/tablet-file-admission.test.tsx",
+    "apps/web/lib/plugins/host.ts",
     "apps/backend/internal/plugins/manifest/manifest.go",
     "apps/backend/internal/plugins/manifest/file_viewers.go",
     "apps/backend/internal/plugins/manifest/file_viewers_test.go",
@@ -297,6 +299,61 @@ Use the links above, existing file preview tests and the whole-file fixture.
       "~/.cache/kdev-control/runs/csv-range-26ef52d0/ri18n.txt": "401bc9059ba6c0423d31986ffd903c62f44c1adcf9d5bf5dcad4b6a356a5b05c"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "access",
+    "attempt": 2,
+    "revision": "b59314c23997e4f3a07c7f46ce9ffb3084d19f4e",
+    "digest": "9e806f041881eb7d208c23f841514d7298a7923e628b11e89c966ef634ed4322",
+    "observed": "The backend tests and race checks passed after the base update. Approval, revocation, replay and expiry checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/backend.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/backend.txt": "f83bff66ff2f3544b7406406c298c7522af5b13d64c2c0cdd30a82e1dddbf789"
+    },
+    "verdict": "pass",
+    "resolution": "Updated main and repeated verification with delayed viewer startup and stale restoration guards."
+  },
+  {
+    "id": "framing",
+    "attempt": 2,
+    "revision": "b59314c23997e4f3a07c7f46ce9ffb3084d19f4e",
+    "digest": "9e806f041881eb7d208c23f841514d7298a7923e628b11e89c966ef634ed4322",
+    "observed": "The range tests passed for nonadjacent reads, invalid offsets, incomplete responses and executor replacement. The browser client tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/backend.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/web2.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/backend.txt": "f83bff66ff2f3544b7406406c298c7522af5b13d64c2c0cdd30a82e1dddbf789",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/web2.txt": "a248ec1fbed516d37220704d0c4c9ee0284fe8f9ca241df3cc33734675390c49"
+    },
+    "verdict": "pass",
+    "resolution": "Updated main and repeated verification with delayed viewer startup and stale restoration guards."
+  },
+  {
+    "id": "mount",
+    "attempt": 2,
+    "revision": "b59314c23997e4f3a07c7f46ce9ffb3084d19f4e",
+    "digest": "9e806f041881eb7d208c23f841514d7298a7923e628b11e89c966ef634ed4322",
+    "observed": "All 113 web tests passed. Matching viewers can finish startup before tab restoration. Old reads cannot overwrite a later visit or a replacement buffer. The SDK package tests, type checks, lint and documentation checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/red.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/web2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/sdk.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/lint2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/docs.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/red.txt": "e51415dfb138eb71101f49be99f92a9e1a10eabb840b3bcda0a975fafdf9e9db",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/web2.txt": "a248ec1fbed516d37220704d0c4c9ee0284fe8f9ca241df3cc33734675390c49",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/sdk.txt": "6e0f35245d49c89dd3ca7bc4c3b15ba2f9c1907b043a65acec674c562dba48eb",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/lint2.txt": "382f3e6cee770e8dd99f2681ec7a89dacc2933d5ae61b6d84ccba915cfa457a2",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/docs.txt": "4a51a570c5af548da1718480f230f5eb034b0e80b1eaacf90fae754477a745e8"
+    },
+    "verdict": "pass",
+    "resolution": "Updated main and repeated verification with delayed viewer startup and stale restoration guards."
   }
 ]
 ```
