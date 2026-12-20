@@ -162,13 +162,21 @@ async function loadRestoredTab(
   savedTab: RestoreTabsParams["savedTabs"][number],
   params: RestoreTabsParams,
   client: NonNullable<ReturnType<typeof getWebSocketClient>>,
-  placeholders: ReadonlyMap<string, FileEditorState>,
+  placeholders: ReadonlyMap<string, symbol>,
 ): Promise<void> {
   const { activeSessionId, setFileState } = params;
   const itemId = buildRepoScopedItemId(savedTab.path, savedTab.repo);
-  const placeholder = placeholders.get(itemId);
-  const current = () =>
-    ownsRestoration(params) && !!placeholder && getOpenFiles().get(itemId) === placeholder;
+  const instance = placeholders.get(itemId);
+  const current = () => {
+    const file = getOpenFiles().get(itemId);
+    return (
+      ownsRestoration(params) &&
+      !!instance &&
+      file?.instanceId === instance &&
+      !file.isDirty &&
+      file.originalHash === ""
+    );
+  };
   if (!current()) return;
   try {
     if (shouldOpenFilePreview(savedTab.path)) {
@@ -242,7 +250,7 @@ async function loadAndRestoreTabs(params: RestoreTabsParams, retryCount = 0): Pr
   // Content is fetched afterwards; if it fails, `useFileLoader` in
   // FileEditorPanel retries when the executor becomes available.
   const dockApi = useDockviewStore.getState().api;
-  const placeholders = new Map<string, FileEditorState>();
+  const placeholders = new Map<string, symbol>();
   for (const savedTab of savedTabs) {
     const itemId = buildRepoScopedItemId(savedTab.path, savedTab.repo);
     if (!isFileEditorPanelAlreadyRestored(dockApi, savedTab.path, savedTab.repo)) {
@@ -271,7 +279,7 @@ async function loadAndRestoreTabs(params: RestoreTabsParams, retryCount = 0): Pr
       renderedPreview:
         getFilePreviewKind(savedTab.path) === "markdown" ? savedTab.renderedPreview : undefined,
     });
-    const placeholder = getOpenFiles().get(itemId);
+    const placeholder = getOpenFiles().get(itemId)?.instanceId;
     if (placeholder) placeholders.set(itemId, placeholder);
   }
   for (let offset = 0; offset < savedTabs.length; offset += 4) {

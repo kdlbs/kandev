@@ -92,6 +92,7 @@ it can reveal a header-only record as data.
 {
   "version": 1,
   "inputs": [
+    "apps/web/hooks/use-file-rename-promotion.test.tsx",
     "apps/web/components/task/tablet-file-admission.test.tsx",
     "apps/web/lib/plugins/host.ts",
     "apps/web/lib/plugins/file-viewer-selection.ts",
@@ -234,6 +235,41 @@ the UI assets. Kandev 0.109.0 still needs the host fallback for CSV files above
       },
       "phone/last": {
         "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/phone-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      }
+    }
+  },
+  {
+    "id": "package",
+    "attempt": 2,
+    "revision": "891ea85295710dd0baa68b8e58bb420762d4c131",
+    "digest": "3a6984d7077d3949f50317f3f7e85b0a8812c7e2bf8b1f6c0d75a53ee8e3473a",
+    "observed": "Seven plugin tests passed. The archive passed checksum checks on all five targets. Desktop and phone opened the large CSV and reached page 440. Consent cancellation and viewer disposal stopped work. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/plugin.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/smoke3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/plugin.txt": "ebdc14a23331f66809b1610c4e08a0e8ddd1afa6dbbef177a2015464ddfbbeea",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/smoke3.txt": "ab92689a2e69fde12bba7eaf827b372160a08297fa3e0998a9656d25e73638bf",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/desktop-last.png": "597189ecec6dc69c7a3a200be765170c151e2e62fdf0aed1f6d72bb5df8a474d",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/phone-last.png": "60d257e1e0656790423be345edab1aec0a152acc3206ec8eae6951b04ce7d13c"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the editor instance and clean placeholder before publishing a read. Repeated the affected host and installed viewer tests.",
+    "review": {
+      "desktop/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/desktop-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      },
+      "phone/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/phone-last.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "Shows exact totals beside the page input and disables Next.",

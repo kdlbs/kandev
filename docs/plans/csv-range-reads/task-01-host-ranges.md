@@ -70,6 +70,8 @@ Task 02 verifies both layouts.
 {
   "version": 1,
   "inputs": [
+    "apps/web/hooks/use-file-rename-promotion.test.tsx",
+    "apps/backend/internal/system/database/stats_test.go",
     "apps/web/components/task/tablet-file-admission.test.tsx",
     "apps/web/lib/plugins/host.ts",
     "apps/backend/internal/plugins/manifest/manifest.go",
@@ -204,7 +206,7 @@ set -eu
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps && pnpm --filter @kdlbs/plugin-sdk typecheck && pnpm --filter @kdlbs/plugin-sdk test)
 npm exec --yes --package="npm@$(node -p "require('./scripts/pluginsdk/pack-config.json').npm")" -- node --test scripts/pluginsdk/pack-candidate.test.mjs
-(cd apps && pnpm --filter @kandev/web test src/boot-payload.test.ts lib/plugins/active-plugin.test.ts lib/plugins/registry-file-viewers.test.ts lib/plugins/file-preview-client.test.ts hooks/use-plugin-file-preview.test.tsx components/task/plugin-file-preview.test.tsx lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx)
+(cd apps && pnpm --filter @kandev/web test hooks/use-file-rename-promotion.test.tsx lib/plugins/host.test.ts components/task/tablet-file-admission.test.tsx src/boot-payload.test.ts lib/plugins/active-plugin.test.ts lib/plugins/registry-file-viewers.test.ts lib/plugins/file-preview-client.test.ts hooks/use-plugin-file-preview.test.tsx components/task/plugin-file-preview.test.tsx lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx)
 (cd apps && pnpm --filter @kandev/web typecheck)
 node --test scripts/validate-public-docs.test.mjs scripts/generic-plugin-host-boundary.test.mjs
 node scripts/validate-public-docs.mjs
@@ -215,6 +217,19 @@ git diff --check
 Inspect the search results for any blanket 64 MiB claim. Record the first
 failure and passing checks. Include new test files in the manifest and
 commands. The host fixture and real package run together in Task 02.
+
+### CI regression checks
+
+The database test must install its health probe before starting the background
+scan. Use the same probe when changing health during the test. The shell
+storage check exercises the original retirement assertions with race detection
+and coverage.
+
+```sh
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=50 -run '^TestStatsDoesNotTagOldMetadataWithNewGeneration$' ./internal/system/database)
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/system/database)
+(cd apps/backend && go test -trimpath -tags fts5 -race -covermode=atomic -count=3 -run '^TestShellSnapshotDurableStorage$' ./internal/agentctl/server/adapter/transport/acp)
+```
 
 ## Files likely touched
 
@@ -354,6 +369,69 @@ Use the links above, existing file preview tests and the whole-file fixture.
     },
     "verdict": "pass",
     "resolution": "Updated main and repeated verification with delayed viewer startup and stale restoration guards."
+  },
+  {
+    "id": "access",
+    "attempt": 3,
+    "revision": "891ea85295710dd0baa68b8e58bb420762d4c131",
+    "digest": "49ba13066b2e712f8c28a9f6d5b8c224f7b739ca072209eeee26fbccd40a1c05",
+    "observed": "The backend tests and race checks passed after the base update. Approval, revocation, replay and expiry checks passed. The database test race reproduced before the change. Fifty runs and the full database package passed after it. The unchanged shell snapshot test passed three times with race detection and coverage.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/backend.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/stats-pre.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/regressions.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/golint.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/backend.txt": "f83bff66ff2f3544b7406406c298c7522af5b13d64c2c0cdd30a82e1dddbf789",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/stats-pre.txt": "f5e94a5ac04c5f1d134d652ced57cb70ac552042368d95a97c856c8c34f542fc",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/regressions.txt": "34879c8b53c729d4f4767289e11f93fb5f62f8489dd0adde6a679173ca643482",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/golint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the editor instance and clean placeholder before publishing a read. Repeated the affected host and installed viewer tests."
+  },
+  {
+    "id": "framing",
+    "attempt": 3,
+    "revision": "891ea85295710dd0baa68b8e58bb420762d4c131",
+    "digest": "49ba13066b2e712f8c28a9f6d5b8c224f7b739ca072209eeee26fbccd40a1c05",
+    "observed": "The range tests passed for nonadjacent reads, invalid offsets, incomplete responses and executor replacement. The browser client tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/backend.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/web3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/backend.txt": "f83bff66ff2f3544b7406406c298c7522af5b13d64c2c0cdd30a82e1dddbf789",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/web3.txt": "70ad71a9190dad897bb5adf4925a5b715be76f1ca04da63668a47dd5f4d36cb8"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the editor instance and clean placeholder before publishing a read. Repeated the affected host and installed viewer tests."
+  },
+  {
+    "id": "mount",
+    "attempt": 3,
+    "revision": "891ea85295710dd0baa68b8e58bb420762d4c131",
+    "digest": "49ba13066b2e712f8c28a9f6d5b8c224f7b739ca072209eeee26fbccd40a1c05",
+    "observed": "All 121 web tests passed. Matching viewers can finish startup before tab restoration. Old reads cannot overwrite a later visit or a replacement buffer. The SDK package tests, type checks, lint and documentation checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/web3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/sdk.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/lint3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/docs.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red.txt": "729b9145ddaf23b1f26405b2b788fc73dc99df8145149f1150b8fc42634c7b96",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red2.txt": "3afcc821ef185de66766e07be6fa746f1eaa778a17249fa040998bdc7cebacf9",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/web3.txt": "70ad71a9190dad897bb5adf4925a5b715be76f1ca04da63668a47dd5f4d36cb8",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/sdk.txt": "6e0f35245d49c89dd3ca7bc4c3b15ba2f9c1907b043a65acec674c562dba48eb",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/lint3.txt": "382f3e6cee770e8dd99f2681ec7a89dacc2933d5ae61b6d84ccba915cfa457a2",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/docs.txt": "4a51a570c5af548da1718480f230f5eb034b0e80b1eaacf90fae754477a745e8"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the editor instance and clean placeholder before publishing a read. Repeated the affected host and installed viewer tests."
   }
 ]
 ```

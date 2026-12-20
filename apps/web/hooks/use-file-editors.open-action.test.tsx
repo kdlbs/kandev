@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
   const promotePreviewToPinned = vi.fn();
 
   type MockFileState = {
+    instanceId?: symbol;
     path: string;
     repo?: string;
     name: string;
@@ -48,7 +49,7 @@ const mocks = vi.hoisted(() => {
       openFiles: new Map(),
       isRestoringLayout: false,
       setFileState: vi.fn((key: string, state: MockFileState) => {
-        dockState.openFiles.set(key, state);
+        dockState.openFiles.set(key, { ...state, instanceId: Symbol() });
       }),
       updateFileState: vi.fn((key: string, updates: Partial<MockFileState>) => {
         const current = dockState.openFiles.get(key);

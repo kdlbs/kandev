@@ -75,6 +75,7 @@ prompt appears in that surface before the CSV table.
 {
   "version": 1,
   "inputs": [
+    "apps/web/hooks/use-file-rename-promotion.test.tsx",
     "apps/web/components/task/tablet-file-admission.test.tsx",
     "apps/web/lib/plugins/host.ts",
     "apps/web/lib/plugins/file-viewer-selection.ts",
@@ -115,7 +116,7 @@ prompt appears in that surface before the CSV table.
 Run both checks from the repository root.
 
 ```sh
-(cd apps && pnpm --filter @kandev/web test lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx components/task/tablet-file-admission.test.tsx)
+(cd apps && pnpm --filter @kandev/web test hooks/use-file-rename-promotion.test.tsx lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx components/task/tablet-file-admission.test.tsx)
 node scripts/validate-public-docs.mjs
 ```
 
@@ -160,6 +161,31 @@ validator passed.
       "~/.cache/kdev-control/runs/csv-range-26ef52d0/finish/docs.txt": "4a51a570c5af548da1718480f230f5eb034b0e80b1eaacf90fae754477a745e8"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "restore",
+    "attempt": 2,
+    "revision": "891ea85295710dd0baa68b8e58bb420762d4c131",
+    "digest": "b34b06429f89a2a777b70bf12518d42b6a29939578ef095f163c6e8d8ccac1c1",
+    "observed": "The rename test expected an obsolete read to write after unmount. It now checks that the original placeholder remains unchanged. A current read survives a metadata update to the same editor. All 121 web tests passed after it. The restored preview waits for its viewer. Old reads preserve new edits, including a reopened file in the same session. Renaming a file cancels the pending open without an error message.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red2.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/web3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/lint3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/legacy3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/docs.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red.txt": "729b9145ddaf23b1f26405b2b788fc73dc99df8145149f1150b8fc42634c7b96",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/rename-red2.txt": "3afcc821ef185de66766e07be6fa746f1eaa778a17249fa040998bdc7cebacf9",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/web3.txt": "70ad71a9190dad897bb5adf4925a5b715be76f1ca04da63668a47dd5f4d36cb8",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/lint3.txt": "382f3e6cee770e8dd99f2681ec7a89dacc2933d5ae61b6d84ccba915cfa457a2",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/legacy3.txt": "9a0fc6224878eb23ff887d413621a94024a249c67be887199c611d58f796da6d",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/docs.txt": "4a51a570c5af548da1718480f230f5eb034b0e80b1eaacf90fae754477a745e8"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the editor instance and clean placeholder before publishing a read. Repeated the affected host and installed viewer tests."
   }
 ]
 ```
