@@ -453,3 +453,33 @@ func setHandlerExecutionInitialized(t *testing.T, execution *lifecycle.AgentExec
 	}
 	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().SetBool(true)
 }
+
+func TestSetSessionConfigOptionPersistsModelCategoryAlias(t *testing.T) {
+	log := processConfigurationTestLogger(t)
+	session := &models.TaskSession{
+		ID: "session-config-model-alias", TaskID: "task-1", State: models.TaskSessionStateIdle,
+		ExecutionProfileID: "route-alias", RouteGeneration: 1,
+	}
+	repo := &mockRepository{sessions: map[string]*models.TaskSession{session.ID: session}}
+	svc := processConfigurationService(repo, repo, log)
+	handler := &ProcessHandlers{service: svc, lifecycleMgr: newLifecycleManager(t, log), logger: log}
+	router := newProcessStopRouter(t, svc, handler.lifecycleMgr, log)
+	request := httptest.NewRequest(http.MethodPost,
+		"/api/v1/task-sessions/session-config-model-alias/set-config-option",
+		strings.NewReader(`{"config_id":"primary_model","value":"model-smart","config_category":"model"}`))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", recorder.Code, recorder.Body.String())
+	}
+	prefs, ok := models.LoadUserSessionSettings(session.Metadata)
+	if !ok || prefs.Model != "model-smart" || len(prefs.ConfigOptions) != 0 {
+		t.Fatalf("preferences = %+v, %v; want model-smart only", prefs, ok)
+	}
+	overrides, ok := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
+	if !ok || overrides.Model != "model-smart" || len(overrides.ConfigOptions) != 0 {
+		t.Fatalf("overrides = %+v, %v; want model-smart only", overrides, ok)
+	}
+}

@@ -247,6 +247,7 @@ function setIf(body: Record<string, unknown>, key: string, value: unknown) {
 
 type WorkflowStepCreateOpts = {
   is_start_step?: boolean;
+  allow_manual_move?: boolean;
   agent_profile_id?: string;
   session_target?: WorkflowSessionTarget | null;
   disable_unclassified_fallback?: boolean;
@@ -275,6 +276,7 @@ function buildWorkflowStepCreateBody(
 function setWorkflowStepCreateFields(body: Record<string, unknown>, opts?: WorkflowStepCreateOpts) {
   if (!opts) return;
   if (opts?.is_start_step !== undefined) body.is_start_step = opts.is_start_step;
+  if (opts?.allow_manual_move !== undefined) body.allow_manual_move = opts.allow_manual_move;
   setIf(body, "agent_profile_id", opts?.agent_profile_id);
   if (opts?.session_target !== undefined) body.session_target = opts.session_target;
   if (opts?.disable_unclassified_fallback !== undefined) {

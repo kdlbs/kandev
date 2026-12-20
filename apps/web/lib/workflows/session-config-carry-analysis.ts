@@ -117,7 +117,9 @@ function applyRule(
 ): { state: CarryState; changedSource?: ChangedSource } {
   const rule = configureRules(step).find((candidate) => candidate.agent_name === agentName);
   if (!rule || rule.operation === "keep") return { state: incoming, changedSource };
-  if (rule.operation === "restore_original") return { state: "original" };
+  if (rule.operation === "restore_original" || rule.operation === "restore_user_settings") {
+    return { state: "original" };
+  }
   return { state: "changed", changedSource: { step, rule } };
 }
 
@@ -180,5 +182,10 @@ function configureRules(step: WorkflowStep): ConfigureSessionRule[] {
 }
 
 function isOperation(value: unknown): value is ConfigureSessionOperation {
-  return value === "set" || value === "keep" || value === "restore_original";
+  return (
+    value === "set" ||
+    value === "keep" ||
+    value === "restore_original" ||
+    value === "restore_user_settings"
+  );
 }
