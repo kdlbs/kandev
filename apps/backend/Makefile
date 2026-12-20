@@ -251,7 +251,15 @@ build-e2e-delivery-fixture:
 .PHONY: build-e2e-send-now-fixture
 build-e2e-send-now-fixture:
 	@$(call MKDIR,$(BUILD_DIR))
+ifeq ($(OS)$(MSYSTEM),Windows_NT)
+	# The expanded source list exceeds cmd.exe's command length limit.
 	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) ./internal/orchestrator
+else
+	# Compile only the browser fixture with the platform-selected production files.
+	@files=$$($(GO) list -tags fts5 -f '{{range .GoFiles}}internal/orchestrator/{{println .}}{{end}}{{range .CgoFiles}}internal/orchestrator/{{println .}}{{end}}' ./internal/orchestrator) && \
+		$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) \
+		$$files internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go
+endif
 
 ## Build the lean development binary set. Unlike `build`, this does not build
 ## every cross-platform remote helper; dev needs the host helper and, for a
