@@ -661,14 +661,16 @@ func TestTaskEnvironmentPendingSlotTrust(t *testing.T) {
 	f.session.ExecutorActorUserID = "launcher"
 	grantValid = true
 
-	// A warm resume preserves the recorded authority and difference for the
-	// newly registered execution; only a fresh provisioning replaces the
+	// A proven retained-process warm resume preserves the recorded authority
+	// and difference for the newly registered execution while resolution still
+	// computes the current target; only a fresh provisioning replaces the
 	// baseline. Attribution changes after warm resume still use the original
 	// launch principal.
 	f.rotateShared(sharedID, "shared-v3")
 	var baseline runtimeenv.LaunchRecord
 	require.NoError(t, json.Unmarshal(f.records.records["session-1"], &baseline))
-	f.launchWarmResume("execution-5")
+	resumedEnv := f.launchWarmResume("execution-5")
+	require.Equal(t, "shared-v3", resumedEnv["SLOT_SHARED"])
 	var resumed runtimeenv.LaunchRecord
 	require.NoError(t, json.Unmarshal(f.records.records["session-1"], &resumed))
 	require.Equal(t, "execution-5", resumed.ExecutionID)
@@ -761,7 +763,11 @@ func (f *slotTestFixture) pendingExpectRecorded(ctx context.Context) error {
 	return nil
 }
 
-func (f *slotTestFixture) launchWarmResume(executionID string) {
+func (f *slotTestFixture) resumedExecution(executionID string, retainedProcess bool) *AgentExecution {
+	return resumedExecutionForTest(f.task.WorkspaceID, executionID, "environment-1", retainedProcess)
+}
+
+func (f *slotTestFixture) launchWarmResume(executionID string) map[string]string {
 	f.t.Helper()
 	previousExecutionID := f.records.currentExecutionIDs["session-1"]
 	f.setCurrentExecution(executionID)
@@ -772,14 +778,13 @@ func (f *slotTestFixture) launchWarmResume(executionID string) {
 		EnvironmentDefinitions: definitions,
 	}
 	ctx := f.contextFor("launcher")
-	_, err := f.manager.resolveStrictEnvironment(ctx, executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+	env, err := f.manager.resolveStrictEnvironment(ctx, executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
 	require.NoError(f.t, err)
 	require.Nil(f.t, req.launchEnvironmentRecord)
-	execution := &AgentExecution{
-		ID: executionID, SessionID: "session-1", TaskEnvironmentID: req.TaskEnvironmentID,
-	}
+	execution := f.resumedExecution(executionID, true)
 	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
 	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, previousExecutionID)
+	return env
 }
 
 func (f *slotTestFixture) identitiesLockSetOrgID(t *testing.T, userID, orgID string) {

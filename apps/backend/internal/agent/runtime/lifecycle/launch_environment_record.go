@@ -205,7 +205,9 @@ func (m *Manager) persistLaunchEnvironmentRecord(
 
 // persistResumedLaunchEnvironmentRecord carries an unchanged warm-resume
 // baseline to the execution that won registration without recapturing it.
-// A record from another execution or environment is never transferred.
+// Only a positively retained process keeps its old environment; a replacement
+// process with a previous execution ID must not inherit the old baseline. A
+// record from another execution or environment is never transferred.
 func (m *Manager) persistResumedLaunchEnvironmentRecord(
 	ctx context.Context,
 	execution *AgentExecution,
@@ -213,7 +215,8 @@ func (m *Manager) persistResumedLaunchEnvironmentRecord(
 ) {
 	if execution == nil || execution.SessionID == "" || execution.ID == "" ||
 		execution.TaskEnvironmentID == "" || previousExecutionID == "" ||
-		m.launchEnvironmentStore == nil {
+		m.launchEnvironmentStore == nil ||
+		execution.startupDispositionSnapshot() != AgentStartupReattachedExisting {
 		return
 	}
 	record, err := m.readLaunchEnvironmentRecord(ctx, execution.SessionID)

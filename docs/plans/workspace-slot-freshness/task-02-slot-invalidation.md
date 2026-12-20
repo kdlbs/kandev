@@ -195,11 +195,11 @@ Verification passed. `task02-required.log` and `task02-routing-verbose.log` reco
     ],
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "bf5fa6aa075795f04063d648c3c11ceea46d19d241e19bc994c834fdbd509c80",
+    "digest": "7a630d39c322620ecaa328a3994c222ff5c6d00b6f5d64d0e7b769e898a8cac0",
     "verdict": "pass",
     "sha256": {
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log": "894d88511b195ea31c85627436dfc488d4e131109dd286183685e342462e106a",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log": "0036af31f02986bdd257717490f5cc7cd7d40804829eca4dcbd58e0258a94b6a",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-required.log": "5c4d936a07d2fb7a1f0fc4853a6e38f9ce6010f8fd614b37232e858940aa832d",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/task02-routing-verbose.log": "4d36eb627687dc88bb51ca88f08572056a6933ca2433d1b91d33ad43e78eff2c",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-typecheck.log": "dc3908fbdd5aa102c4e64d7268a019e0ef88dde49157ab7551d345212c9c23e9",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "b29f4da29eef66d1c065dbeba276b527cf19b66f0dcd70a51af6e342a921529e"
@@ -289,24 +289,24 @@ Verification passed. `task02-required.log` and `task02-routing-verbose.log` reco
     },
     "attempt": 1,
     "revision": "1e7ccc199f + working tree",
-    "digest": "bf5fa6aa075795f04063d648c3c11ceea46d19d241e19bc994c834fdbd509c80",
+    "digest": "7a630d39c322620ecaa328a3994c222ff5c6d00b6f5d64d0e7b769e898a8cac0",
     "verdict": "pass",
     "sha256": {
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/environment-journeys.ndjson": "1b4bc75f12ee835c9d417e1d74024a50a2aa794f8c0bee6186ee97cbdf3cf955",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/environment-journeys.ndjson": "1978fa6650060485f83a5c448c81620e37287aeca7f55c04ecc6ed5484a62f57",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log": "0c51c1b8819d8cb15fe536914603aa987c64c1895bf72ebed9bb52bbf2856a2d",
-      "/root/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log": "d9da435fec271d3c799fd63dcffc4dfc05e8bd61ac44c991bd5323e905a15944",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/chromium.log": "7ae5c4cdf86e9a2b7e7a6fcbc58b70b98193735edb1ad278756903d48425f1b5",
+      "/root/.cache/kdev-control/runs/workspace-slot-freshness/mobile.log": "127f7a649b1fc478b6de7a9ddcec6c9b3fc7030e62ad7a49666a62a7633d38b8",
       "/root/.cache/kdev-control/runs/workspace-slot-freshness/web-vitest.log": "b29f4da29eef66d1c065dbeba276b527cf19b66f0dcd70a51af6e342a921529e",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-current.png": "2a9811e8126acfcdf2ee8a169fcae42c707d978b9a5e13b731db7f49f7da0e2a",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-definition.png": "45adb5d2af1801477abdc9ff4694dfc3df248e67a85ed644da968bc3593f9c00",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-rotation.png": "4fe87e1d0c8de0b5b8eaacf37a6944174c45e40d7ff84c77740925254bf27751",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-unknown.png": "8b0dfb9b6c36d7c993efbf3e29be260fff94fbcb625bcb3586d6a4b7b417ab84",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-warning.png": "5aa01625f96e248ff056009ecad6a4fe7d1accb443800216d7406002a29f8960",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-current.png": "9e27c77f386589058a75e722197d05dd68d7aa3bd7bb0a6be7cccfec48de6133",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-definition.png": "7759a97d87a6d0225c54abd3fcf094ab4316d75c19e4a2155080317296c5bb25",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-rotation.png": "ee2f73965fdfaa042ad6e939826c28c58d97c6eae0315e84af6875e5173d61ff",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-unknown.png": "ea8311e44c62a7df998fac5cac1b9c9afd3616037f1daaec9de7c7824d5deff0",
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-chromium/desktop-warning.png": "d73d5dd97fa749c411083ca8eb895fda1e429e58266b4de55b38282188912a36",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-current.png": "c5f9608c2b06a33d9ab781bfdcda438bc2805fcffa1b8bad94f48e39f411d481",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-definition.png": "70b7447f85ed9ae4f02b63e6a7378594a631deb3741a48a34dc98110270002f5",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-rotation.png": "d8592ab7052b1aa1c1d794295f47b06a6e748ee82a1b162901c1e78b66cb8045",
       "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-unknown.png": "127b2cee292b3361bc7c827a67ffdc13cd08e0c66204111569bb16d358dd2113",
-      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-warning.png": "7c2227d0d2a660ae1844d6657c4dc4f2f24a450bf2010e42f8b8058fd5abcc63"
+      "~/.cache/kdev-control/runs/workspace-slot-freshness/captures-mobile/phone-warning.png": "e2fa669b5a2653d04ad7feebed341144ab3000560d6de33c0772dd4ef47d810b"
     }
   }
 ]

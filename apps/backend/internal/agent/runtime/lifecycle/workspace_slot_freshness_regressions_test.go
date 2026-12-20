@@ -12,6 +12,17 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+func resumedExecutionForTest(workspaceID, executionID, environmentID string, retainedProcess bool) *AgentExecution {
+	instance := &ExecutorInstance{
+		InstanceID: executionID, TaskID: "task-1", SessionID: "session-1",
+		Metadata: map[string]interface{}{MetadataKeyReuseExistingProcess: retainedProcess},
+	}
+	return instance.ToAgentExecution(&ExecutorCreateRequest{
+		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: environmentID,
+		WorkspaceID: workspaceID,
+	})
+}
+
 func TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline(t *testing.T) {
 	record, err := runtimeenv.NewLaunchRecord([]runtimeenv.Definition{
 		{Key: "TOKEN", Literal: "value", Origin: runtimeenv.OriginExecutorProfile},
@@ -28,21 +39,91 @@ func TestPersistResumedLaunchEnvironmentRecordCarriesOnlyMatchingBaseline(t *tes
 		currentExecutionIDs: map[string]string{"session-1": "execution-new"},
 	}
 	m := &Manager{launchEnvironmentStore: store}
-	execution := &AgentExecution{ID: "execution-new", SessionID: "session-1", TaskEnvironmentID: "environment-1"}
 
-	m.persistResumedLaunchEnvironmentRecord(context.Background(), execution, "execution-other")
+	replacement := resumedExecutionForTest("ws-1", "execution-new", "environment-1", false)
+	m.persistResumedLaunchEnvironmentRecord(context.Background(), replacement, "execution-old")
 	require.Equal(t, encoded, store.records["session-1"])
 
-	otherEnvironment := &AgentExecution{ID: "execution-new", SessionID: "session-1", TaskEnvironmentID: "environment-2"}
+	retained := resumedExecutionForTest("ws-1", "execution-new", "environment-1", true)
+	m.persistResumedLaunchEnvironmentRecord(context.Background(), retained, "execution-other")
+	require.Equal(t, encoded, store.records["session-1"])
+
+	otherEnvironment := resumedExecutionForTest("ws-1", "execution-new", "environment-2", true)
 	m.persistResumedLaunchEnvironmentRecord(context.Background(), otherEnvironment, "execution-old")
 	require.Equal(t, encoded, store.records["session-1"])
 
-	m.persistResumedLaunchEnvironmentRecord(context.Background(), execution, "execution-old")
+	m.persistResumedLaunchEnvironmentRecord(context.Background(), retained, "execution-old")
 	var resumed runtimeenv.LaunchRecord
 	require.NoError(t, json.Unmarshal(store.records["session-1"], &resumed))
 	want := record
 	want.ExecutionID = "execution-new"
 	require.Equal(t, want, resumed)
+}
+
+func TestTaskEnvironmentPendingReplacementResumeDoesNotCertifyOldBaseline(t *testing.T) {
+	f := newSlotTestFixture(t)
+	first := f.createShared("first", "synthetic-one")
+	second := f.createShared("second", "synthetic-two")
+	f.bindSlot(f.profile, "REVIEW_KEY", "review", "ws-1", first)
+	_, env := f.launch("execution-1")
+	require.Equal(t, "synthetic-one", env["REVIEW_KEY"])
+
+	f.setBinding("ws-1", "review", second)
+	f.setCurrentExecution("execution-2")
+	ctx := f.contextFor("launcher")
+	req := &LaunchRequest{
+		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
+		WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: "execution-1",
+		EnvironmentDefinitions: executorProfileEnvironmentDefinitionsFromProfile(f.profile),
+	}
+	resolved, err := f.manager.resolveStrictEnvironment(ctx, "execution-2", req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+	require.NoError(t, err)
+	require.Equal(t, "synthetic-two", resolved["REVIEW_KEY"])
+	execution := f.resumedExecution("execution-2", false)
+	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
+	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, req.PreviousExecutionID)
+
+	f.setBinding("ws-1", "review", first)
+	changes, recorded, err := f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.False(t, recorded)
+	require.Empty(t, changes)
+}
+
+func TestTaskEnvironmentPendingRetainedProcessResumeKeepsOldBaseline(t *testing.T) {
+	f := newSlotTestFixture(t)
+	first := f.createShared("first", "synthetic-one")
+	second := f.createShared("second", "synthetic-two")
+	f.bindSlot(f.profile, "REVIEW_KEY", "review", "ws-1", first)
+	f.launch("execution-1")
+
+	f.setBinding("ws-1", "review", second)
+	f.setCurrentExecution("execution-2")
+	ctx := f.contextFor("launcher")
+	req := &LaunchRequest{
+		TaskID: "task-1", SessionID: "session-1", TaskEnvironmentID: "environment-1",
+		WorkspaceID: f.task.WorkspaceID, PreviousExecutionID: "execution-1",
+		EnvironmentDefinitions: executorProfileEnvironmentDefinitionsFromProfile(f.profile),
+	}
+	resolved, err := f.manager.resolveStrictEnvironment(ctx, "execution-2", req, &testAgent{id: "test-agent", enabled: true}, f.agent)
+	require.NoError(t, err)
+	require.Equal(t, "synthetic-two", resolved["REVIEW_KEY"])
+	execution := f.resumedExecution("execution-2", true)
+	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
+	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, req.PreviousExecutionID)
+
+	changes, recorded, err := f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Equal(t, []runtimeenv.KeyChange{{
+		Key: "REVIEW_KEY", Change: runtimeenv.KeyChanged, Cause: runtimeenv.CauseDefinition,
+	}}, changes)
+
+	f.setBinding("ws-1", "review", first)
+	changes, recorded, err = f.pending(f.contextFor("viewer"))
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.Empty(t, changes)
 }
 
 func TestTaskEnvironmentPendingIgnoresUnusedIndexedGitSlot(t *testing.T) {
