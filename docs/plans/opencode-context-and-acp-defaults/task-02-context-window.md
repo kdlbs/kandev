@@ -83,10 +83,14 @@ reading until the next eligible update. No new control or text is required.
   "inputs": [
     ".changelog/pr-6036.json",
     "apps/backend/cmd/mock-agent/acp_preview.go",
+    "apps/backend/cmd/mock-agent/acp_preview_compat.go",
+    "apps/backend/cmd/mock-agent/acp_preview_compat_test.go",
     "apps/backend/cmd/mock-agent/acp_preview_script.go",
     "apps/backend/cmd/mock-agent/acp_preview_script_test.go",
     "apps/backend/cmd/mock-agent/context_window_script.go",
     "apps/backend/cmd/mock-agent/context_window_script_test.go",
+    "apps/backend/cmd/mock-agent/main.go",
+    "apps/backend/cmd/mock-agent/mcp_client.go",
     "apps/backend/cmd/mock-agent/script.go",
     "apps/backend/internal/agent/runtime/lifecycle/acp_preview.go",
     "apps/backend/internal/agent/runtime/lifecycle/acp_preview_test.go",
@@ -115,6 +119,8 @@ reading until the next eligible update. No new control or text is required.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_context.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_context_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_context.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_context_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go",
@@ -129,6 +135,7 @@ reading until the next eligible update. No new control or text is required.
     "apps/backend/internal/agentctl/server/opencodeplugin/context_window.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/context_window_test.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/host.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/host_test.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/limits.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/protocol.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/registry.go",
@@ -137,6 +144,7 @@ reading until the next eligible update. No new control or text is required.
     "apps/backend/internal/agentctl/server/process/acp_preview.go",
     "apps/backend/internal/agentctl/server/process/acp_preview_test.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/opencode_context_binding_test.go",
     "apps/backend/internal/agentctl/server/process/opencode_plugin_context.go",
     "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go",
     "apps/backend/internal/agentctl/server/process/opencode_plugin_delivery_test.go",
@@ -740,6 +748,198 @@ Implementation and verification checks passed on the final working tree. Evidenc
       "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png": "42774a63147d06fb18e49016f965e0c837a36f6bb06272177c7c9802f57436e2",
       "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--shortened.png": "e0c39caedd46ab8f49004bb7db579085906125b3aea4be7f1f7671e9c336d3d2",
       "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--usage.png": "10265a5afb94ea8b70dd7784f03ed97b3f7bd8e43e2d8717efbdeedf8a8c9a8a",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt": "6cff96a10dc3880d028d92558ad274a20b4261c95231df13e5dee68d27968afc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-mobile-context.txt": "6d78200300413b922c144bc9b4cab31b6d95e3122b29ad91e0a67fd9094fc7e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt": "3e213267c6b8c4f775ae9611440ee0ed2eb6922d7c4d71a93ea5345513a46bfc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt": "bc13e677aa303da3948749915db9c24fc9ba42cce7a59579178c309293057db0",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "408cb6589fa7abaaf89f17d9e1544bea734d6bf763ce9c894af8f943993d46a3",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "5fe9b47d578fdd12e1a47c3d6b7e85420113f6d4e51a7884fdb89b17af36d010"
+    }
+  },
+  {
+    "id": "native-step",
+    "attempt": 3,
+    "revision": "5ac20550c10e671ab4c717caffa0936001d8abc4",
+    "observed": "Fresh real-CLI E2E passed on the final tree: OpenCode 2.5.1 emitted plugin context used=120 size=200000 before tool step 2, refreshed to used=250 after 9.9987s while the turn remained open, then native ACP used=380 before complete. OpenCode 2.4.2 stayed on ordinary chat with no plugin context events; packaged 2.2.0/2.4.2 shell outcomes and the scheduled turn passed. Focused process, opencodeplugin, adapter and mock-agent tests plus changed-Go lint passed; plugin 79/79 tests and artifact verification passed.",
+    "digest": "2fb849df59942afbd5a38d052d06cd06dc45100f1ca144c0a1dc928995881a3e",
+    "verdict": "pass",
+    "resolution": "Recorded fresh attempt after the Greptile delayed-config fix (wait for the plugin-requested config revision before enabling prompt context binding) and ACP v2 preview compatibility/compaction changes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt": "f157c0a7ad719bc265d5950646f4479db9de2d5e18b68a47c8d3e380c821faf1",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt": "8df915228e5396e5afff74c8d7b1296699a9c0950194079227e42b2c424c41e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/real-e2e.txt": "aaba6349c4c2eccd4da81af478752a4811935425db542aaa7a79357a569248e2"
+    }
+  },
+  {
+    "id": "burst-budget",
+    "attempt": 3,
+    "revision": "5ac20550c10e671ab4c717caffa0936001d8abc4",
+    "observed": "Plugin typecheck and all 79 tests passed with build and artifact check verified (sha256 0cbd8defc9177e05da737f01a322b311926c55b20a2230d8f037ca7e9772e929, 78416 bytes), covering the 100-step burst, duplicate suppression, outbox backpressure, cancellation, native takeover and bounded lookup recovery. TestOpenCodeContextBudget also passed on the final tree with counting persistence and publication doubles; prior unchanged reviewer-probe evidence remains valid.",
+    "digest": "2fb849df59942afbd5a38d052d06cd06dc45100f1ca144c0a1dc928995881a3e",
+    "verdict": "pass",
+    "resolution": "Re-ran the plugin typecheck, test, build and artifact checks on the final tree; plugin and orchestrator behavior sources are unchanged, so prior fake-clock budget and reviewer-probe evidence remains valid.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/orchestrator-budget.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt": "f157c0a7ad719bc265d5950646f4479db9de2d5e18b68a47c8d3e380c821faf1",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/orchestrator-budget.txt": "efc3309367dae70fe048c4fb3257140bae7d254704eb0800ca6b04ea5fa99c16",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt": "8df915228e5396e5afff74c8d7b1296699a9c0950194079227e42b2c424c41e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt": "dadb38555cf78761ee52cdf4386bec88e09da04eafba146d5099a4aa929e919a"
+    }
+  },
+  {
+    "id": "ordering",
+    "attempt": 3,
+    "revision": "5ac20550c10e671ab4c717caffa0936001d8abc4",
+    "observed": "Focused Go suite passed on the final tree including TestOpenCodePluginWaitConfigAppliedRequiresNextPluginRequest and TestOpenCodeContextBindingWaitsForPluginConfigApplication, proving context binding does not return until the plugin requests its next configuration revision. Existing ordering, stale-generation and native-precedence tests passed; changed-Go lint reported 0 issues. Fresh desktop and mobile context Playwright runs passed with the ordered ACP v2 fixture.",
+    "digest": "2fb849df59942afbd5a38d052d06cd06dc45100f1ca144c0a1dc928995881a3e",
+    "verdict": "pass",
+    "resolution": "Address the Greptile delayed-config finding with explicit plugin-requested revision tracking and manager wait after enabling context binding; added host and process regression tests and reran ordered context journeys on desktop and phone.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-desktop-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-mobile-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-postgres-context-window.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-desktop-context.txt": "eed64c41b0b63bf69e335fe6c470adeadeb9110f6f3e36729ee98ce98850e3d6",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-mobile-context.txt": "0120b431dafa157c24bc2b3a0a71bc8a63b736fedac584909a64a3c4a5d44864",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt": "f157c0a7ad719bc265d5950646f4479db9de2d5e18b68a47c8d3e380c821faf1",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt": "8df915228e5396e5afff74c8d7b1296699a9c0950194079227e42b2c424c41e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-postgres-context-window.txt": "2be37f74481242678c0b1898533917685857d346a6e06c119e0113883565734f",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-repository-watcher.txt": "2d86edab6de7fc6a334abd351b476f0c52a6a9bedf28c2286d9669c8f2f259cc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-reviewer-probe.txt": "dadb38555cf78761ee52cdf4386bec88e09da04eafba146d5099a4aa929e919a"
+    }
+  },
+  {
+    "id": "running-ring",
+    "attempt": 3,
+    "revision": "5ac20550c10e671ab4c717caffa0936001d8abc4",
+    "observed": "Fresh desktop chromium and mobile-chrome context-window-source runs passed 4/4 each on the final binary: first usage appeared before completion, burst values kept the ring steady, details showed 120.0K of 1.0M tokens, native ACP precedence recovered immediately and reload retained the reading. The ordered fixture opted into ACP v2 preview to exercise delegated script, usage and context projection. Web typecheck/lint, changed-Go lint and git diff check passed.",
+    "digest": "2fb849df59942afbd5a38d052d06cd06dc45100f1ca144c0a1dc928995881a3e",
+    "verdict": "pass",
+    "resolution": "Refreshed managed desktop and mobile context-window journeys on the final binary with the ordered fixture opted into ACP v2 preview; rendered UI sources are unchanged, so retained captures and visual review remain valid.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-desktop-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-mobile-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/web-typecheck-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/git-diff-check.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-mobile-context.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-mock-agent-fixture.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task02-go-adapters-process.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt"
+    ],
+    "review": {
+      "desktop/empty": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop running chat before the first context sample shows no ring and keeps the existing composer layout.",
+        "visual": "Desktop running chat before the first context sample shows no ring and keeps the existing composer layout."
+      },
+      "desktop/running": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop running composer keeps the ring compact and anchored without shifting controls.",
+        "visual": "Desktop running composer keeps the ring compact and anchored without shifting controls."
+      },
+      "desktop/details": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) in the anchored popover without overflow.",
+        "visual": "Desktop context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) in the anchored popover without overflow."
+      },
+      "desktop/recovered": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Desktop recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with native precedence retained.",
+        "visual": "Desktop recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with native precedence retained."
+      },
+      "phone/empty": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone running chat before the first sample keeps the empty state and reachable composer controls.",
+        "visual": "Phone running chat before the first sample keeps the empty state and reachable composer controls."
+      },
+      "phone/running": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone running composer shows the compact ring without overflowing the fixed composer.",
+        "visual": "Phone running composer shows the compact ring without overflowing the fixed composer."
+      },
+      "phone/details": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) inside the viewport.",
+        "visual": "Phone context details show 12% (120.0K of 1.0M tokens, Source ACP, Compactions 0) inside the viewport."
+      },
+      "phone/recovered": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Phone recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with touch access preserved.",
+        "visual": "Phone recovered reading shows 18% (180.0K of 1.0M tokens, Source ACP, Compactions 0) with touch access preserved."
+      }
+    },
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png": "9681814207515fded31589f98438f2426ba9220ad67476142a7a792ebc8fda6d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png": "921be19407d07a14ea0e352bbbc26b804ab7b5567b8785fea484475fd379c018",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png": "e7c4330437aebaab5b7f3c38028c174bdf49daad4211b938dae80cacb2996210",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png": "1a31fd2793d3976e053165debc5295032da1eac826da11dd5607bb6fcfc7c33c",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-desktop-context.txt": "eed64c41b0b63bf69e335fe6c470adeadeb9110f6f3e36729ee98ce98850e3d6",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-mobile-context.txt": "0120b431dafa157c24bc2b3a0a71bc8a63b736fedac584909a64a3c4a5d44864",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt": "f157c0a7ad719bc265d5950646f4479db9de2d5e18b68a47c8d3e380c821faf1",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt": "8df915228e5396e5afff74c8d7b1296699a9c0950194079227e42b2c424c41e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/real-e2e.txt": "aaba6349c4c2eccd4da81af478752a4811935425db542aaa7a79357a569248e2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/web-typecheck-lint.txt": "204e8a9894abcf9179cd32eca3dd7351d2b817c7f61057084dfd09448191e750",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png": "62f9ae9a2b672950abb0552717702eb3648928eb54bbba3521df6f3ec1f951ec",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png": "6b441f78899befd2cfe6c96fc6f13386aecdb24850410b35cdea89842339fa26",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png": "50c2ce3f92024df8fe25bea008e75963811b4d6ece469b35bf866c74df1ae017",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png": "42774a63147d06fb18e49016f965e0c837a36f6bb06272177c7c9802f57436e2",
       "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
       "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-e2e-desktop-context.txt": "6cff96a10dc3880d028d92558ad274a20b4261c95231df13e5dee68d27968afc",

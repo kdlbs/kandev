@@ -1,0 +1,18 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project chromium tests/chat/prompt-suggestions.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+
+Running 6 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-Ux969f/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/chat/prompt-suggestions.spec.ts:16:5 › native suggestion shows as ghost text, fills with Tab, sends with the submit key, and dismisses with Escape (14.6s)
+  ✓  2 [chromium] › e2e/tests/chat/prompt-suggestions.spec.ts:68:5 › the send button sends the visible suggestion from an empty draft (10.1s)
+  ✓  3 [chromium] › e2e/tests/chat/prompt-suggestions.spec.ts:90:5 › a suggestion from an older turn stays hidden after a turn without one, including after a reload (14.4s)
+  ✓  4 [chromium] › e2e/tests/chat/prompt-suggestions.spec.ts:129:5 › no suggestion while the preference is off (11.6s)
+  ✓  5 [chromium] › e2e/tests/chat/prompt-suggestions.spec.ts:145:5 › Quick Chat: Escape dismisses the suggestion and keeps the dialog open (11.7s)
+  ✓  6 [chromium] › e2e/tests/chat/prompt-suggestions.spec.ts:180:7 › agent without native suggestions › keeps the normal composer and generates no replacement suggestion (14.5s)
+
+  6 passed (1.5m)
