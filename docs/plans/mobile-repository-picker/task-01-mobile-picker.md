@@ -764,6 +764,259 @@ sequential
       "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/phone-final/mobile-quick-chat-opening-composer--source-picker-focus-return-phone.png": "1f93e06b6446795e54b577c11f6c1b5aab3291e09275aed9cb14bfe125f721d1",
       "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/phone-final/mobile-task-create-recovery--task-create-recovery-phone.png": "8fc92ff4cf529c509afafdf2fab3bba9a51a28897e0640641582649265d34c1d"
     }
+  },
+  {
+    "id": "summary",
+    "attempt": 3,
+    "resolution": "Retested with the Quick Chat toolbar changes from main.",
+    "revision": "325dd3b0544177a922ef15131d1630517da77621",
+    "digest": "83ec53a0e8523e0ddfe204419d5b9a0eb36bae652790d0d541056dc678bf7556",
+    "observed": "All 40 cases passed. The edited base branch returned after removing the leading folder. A pasted URL did not appear in the summary.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/unit2.txt",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/i18n.txt",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/docs.txt",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/checks.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/unit2.txt": "5c7a787ec866722830229c50881dea9bac4a3e2671018462014a54f94c7fc414",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/i18n.txt": "b78db69346bd3b65603463a5f17f4017dc72f573d4b554c3eeff4944f654c543",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/docs.txt": "a8764c9edc18d6dd3e2350aa60c3743cc0118ebb008ffbe69a15e3b7c7a2c21b",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/checks.txt": "ee93a2cc2f0b2501c6d5bee5f7f70b13b5b5f818215aa714e4be2b349fd243d5"
+    }
+  },
+  {
+    "id": "entry",
+    "attempt": 3,
+    "resolution": "Retested with the Quick Chat toolbar changes from main.",
+    "revision": "325dd3b0544177a922ef15131d1630517da77621",
+    "digest": "83ec53a0e8523e0ddfe204419d5b9a0eb36bae652790d0d541056dc678bf7556",
+    "observed": "Tapping the name opened management. Add and Back kept the draft. Removing the last row exposed scratch, and the empty action opened the tabs.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/selected": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-selected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The first name and branch share one button above the draft.",
+        "visual_verdict": "pass",
+        "visual": "The leading edge aligns with the form. The muted branch and chevron stay legible."
+      },
+      "phone/manage": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-manage.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One group contains the selection and the action to add another source.",
+        "visual_verdict": "pass",
+        "visual": "A thin divider and aligned plus distinguish Add from removal."
+      },
+      "phone/add": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-no-matches.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Back remains available when the search has no matches.",
+        "visual_verdict": "pass",
+        "visual": "The empty result sits below the controls and above local creation."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The empty action names both available source types.",
+        "visual_verdict": "pass",
+        "visual": "The full label fits in one line and the scratch hint stays at the bottom."
+      },
+      "phone/empty-add": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-empty-add.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Empty drafts open on the three tabs with Done.",
+        "visual_verdict": "pass",
+        "visual": "The header stays apart from results and the bottom action."
+      },
+      "phone/add-repositories": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-workspace-contents--picker-add-repositories.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Search uses a full row. The filter remains next to sort and refresh.",
+        "visual_verdict": "pass",
+        "visual": "The segmented tabs align with the search field. There is no divider under the tabs."
+      },
+      "phone/add-folders": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-workspace-contents--picker-add-folders.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A path and the directory list share the same sheet.",
+        "visual_verdict": "pass",
+        "visual": "The smaller path hint matches search and the folder action remains reachable."
+      },
+      "phone/add-sets": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-sets--picker-add-sets.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single tap applies a set and saves both base branches.",
+        "visual_verdict": "pass",
+        "visual": "The search hint and segmented tabs keep the same alignment as the other views."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt": "e0f1be1ad6713c6cd3eca44dde0458eb44ac8fc5c8daf9a769f6979a95fb5651",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-selected.png": "9fbb696046af9230d57f7cbd9b37d92ba9fc3557e3ef17a82452d689702f5782",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-manage.png": "cd1fc0b287dd71a54496db2697df62b2234552e30a2febaed881041a7418e18e",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-no-matches.png": "6981e6d9ef5b5b895b824fdf29e253183880488c89cc7cf911dbad1882044902",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-empty.png": "7e37a6ec6da11119b547a37a82681fdd85a52520fd99373322ffb36e7d932971",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-empty-add.png": "4ddb3fdef6ef1f4e955cd83e1a2459e40a08943709673606a3fc212be001b4c0",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-workspace-contents--picker-add-repositories.png": "c5acbc817437ee51a71ecd831dc19c3e48f863704631c997c185939926451475",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-workspace-contents--picker-add-folders.png": "79abe011219512dd94c691fc57c7322e1e11451e6a9a2be38a517b6d34c201ef",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-sets--picker-add-sets.png": "caa98d7d38f3ace17c01e75ade11316cf40a6c3d8f635720b6a20e15308a8740"
+    }
+  },
+  {
+    "id": "mixed",
+    "attempt": 3,
+    "resolution": "Retested with the Quick Chat toolbar changes from main.",
+    "revision": "325dd3b0544177a922ef15131d1630517da77621",
+    "digest": "83ec53a0e8523e0ddfe204419d5b9a0eb36bae652790d0d541056dc678bf7556",
+    "observed": "The mixed task retained order and branch data on readback. The folder stayed in position 1. The editable subtask used one sheet.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/multiple": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-mixed-repositories--mobile-mixed-repository-task.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Local and remote selections share one ordered list.",
+        "visual_verdict": "pass",
+        "visual": "The remote name truncates before the settings and remove controls."
+      },
+      "phone/folder": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-workspace-contents--picker-folder.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The folder has a remove action and no branch.",
+        "visual_verdict": "pass",
+        "visual": "Folder and repository names align above Add."
+      },
+      "phone/subtask": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-subtask-mixed-repositories--mobile-new-subtask-repository-picker-unclipped.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "An editable subtask can return from search with Back.",
+        "visual_verdict": "pass",
+        "visual": "The remote result and provider selector fit inside the sheet."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt": "e0f1be1ad6713c6cd3eca44dde0458eb44ac8fc5c8daf9a769f6979a95fb5651",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-mixed-repositories--mobile-mixed-repository-task.png": "0e14248a26663e79098101b7012000518ac1712c787e753e93eba7e993e0994d",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-workspace-contents--picker-folder.png": "791b14a76227339bf5e01fc4bed94f6e3549d45130e075335b5d3c56e9ba64d4",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-subtask-mixed-repositories--mobile-new-subtask-repository-picker-unclipped.png": "b8c0f52515d8a4ae0dd9520e1b21a01d528e1583b5054e128945695166bc69ea"
+    }
+  },
+  {
+    "id": "fit",
+    "attempt": 3,
+    "resolution": "Retested with the Quick Chat toolbar changes from main.",
+    "revision": "325dd3b0544177a922ef15131d1630517da77621",
+    "digest": "83ec53a0e8523e0ddfe204419d5b9a0eb36bae652790d0d541056dc678bf7556",
+    "observed": "The trailing edge of Add worked after scrolling. Back and Done accepted Enter and focus returned. French labels fit at 125% after reflow.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-translated.png"
+    ],
+    "verdict": "pass",
+    "review": {
+      "phone/landscape": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-landscape.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Scrolling brings the final action into reach without dismissing the picker.",
+        "visual_verdict": "pass",
+        "visual": "The title and Done remain above the last folders and Add at 568 × 320."
+      },
+      "phone/resized": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-resized.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Back stays available after resizing to 568 × 450.",
+        "visual_verdict": "pass",
+        "visual": "Search, tabs and first result fit above the bottom action."
+      },
+      "phone/narrow": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-narrow.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The first folder and extra count summarize eight sources.",
+        "visual_verdict": "pass",
+        "visual": "At 320px the name shortens before the count and chevron."
+      },
+      "phone/long": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-long.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each folder keeps its remove control.",
+        "visual_verdict": "pass",
+        "visual": "The rows use one column. The last action spans the group."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt": "e0f1be1ad6713c6cd3eca44dde0458eb44ac8fc5c8daf9a769f6979a95fb5651",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-translated.png": "424cfadddc2ae03c825616f94bb6130374f3c87e3973383b4dd41697e2913f1b",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-landscape.png": "97fe7390404d15b5be28c82ea6ca22818f24276e89b77b01ec4158fd33f3f18d",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-resized.png": "999b558a106805083de97af205c9b381c7af502b77be22a451e2b5cf3528e9e7",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-narrow.png": "be99497db33456d24e439458db48504115fe9e952ecec162a34dedce29dff9d7",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-create-task-repository-selection--picker-long.png": "9b4795496e6e1470b261d3148e5954b5aadf8074043519bffe185af29ff92e6f"
+    }
+  },
+  {
+    "id": "compatibility",
+    "attempt": 3,
+    "resolution": "Retested with the Quick Chat toolbar changes from main.",
+    "revision": "325dd3b0544177a922ef15131d1630517da77621",
+    "digest": "83ec53a0e8523e0ddfe204419d5b9a0eb36bae652790d0d541056dc678bf7556",
+    "observed": "A fine pointer crossed 767 and 768px without losing text. Desktop controls stayed compact. Quick Chat, contention and recovery passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final-checks.txt"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/selected": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final/create-task-mixed-repositories--picker-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The inline desktop chips still offer the short Add button.",
+        "visual_verdict": "pass",
+        "visual": "The name, branch and action stay in one row."
+      },
+      "desktop/empty": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final/create-task-mixed-repositories--new-task-source-label-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The empty desktop action still opens a popover.",
+        "visual_verdict": "pass",
+        "visual": "The full desktop label fits its 28px control at 768px."
+      },
+      "phone/fine-pointer": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final/create-task-mixed-repositories--picker-fine.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The compact button appears at 767px with the draft retained.",
+        "visual_verdict": "pass",
+        "visual": "The button has a 36px face inside its 44px target."
+      },
+      "phone/chat": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-quick-chat-opening-composer--source-picker-focus-return-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Quick Chat keeps its source action in the toolbar.",
+        "visual_verdict": "pass",
+        "visual": "The toolbar remains within the composer."
+      },
+      "phone/recovery": {
+        "capture": "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-task-create-recovery--task-create-recovery-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The recovery controls remain accessible after a lost response.",
+        "visual_verdict": "pass",
+        "visual": "The recovery text and actions remain distinct."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final-checks.txt": "e0f1be1ad6713c6cd3eca44dde0458eb44ac8fc5c8daf9a769f6979a95fb5651",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final-checks.txt": "425283029daa5c5b4c47dc040ad8f9581be28ab212424a7971587630fa2d7a7f",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final/create-task-mixed-repositories--picker-desktop.png": "43ac5cf8b9376c0be80ab762c71afa892b73fe12fe02abf1c43cc2ea2a662cc8",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final/create-task-mixed-repositories--new-task-source-label-desktop.png": "4441a85b25ecbd46447ed09088d4c739f432456c28d189c6215d601b57e941f1",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/desktop-final/create-task-mixed-repositories--picker-fine.png": "6bea1f757d508abc6ac9ea6fb2bc63f0f47dbf6177bf63a6c2e4e43a6aa7da7d",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-quick-chat-opening-composer--source-picker-focus-return-phone.png": "87cce201ce80bbbde799243694347543b892131c925b12cb031dfa712d151e50",
+      "~/.cache/kdev-control/runs/mobile-picker-f7e2/spacious/integrated/phone-final/mobile-task-create-recovery--task-create-recovery-phone.png": "c3f2650f983be9f6a318147a26df17699f66710ec8736d829e57a7579ad41e04"
+    }
   }
 ]
 ```

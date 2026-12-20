@@ -133,6 +133,10 @@ Implementation checks on 2026-12-20 used the working tree on `c3b72fdf3729d2e56e
 - The test instance used the current web build and the same isolated database. Fresh Chromium sessions checked its direct Tailscale address with touch emulation in dark mode. The test service stayed running for the user.
 - The final 8 GB systemd runs passed 16 mobile and 3 desktop browser tests, 40 component tests, locale validation, type checks and scoped lint. The source label now uses simple conditions after a lint warning. All 63 public documentation tests and both specification checks passed.
 
+### Integration with Quick Chat
+
+The latest Quick Chat changes kept the toolbar source icon and added a desktop dismissal check. The integrated version preserves both. All 16 phone tests, 3 desktop tests and 40 component tests passed after integration. The isolated test service was stopped after user testing.
+
 ## Risks
 
 A count can hide an incorrect branch or include an empty placeholder. Compare the summary with the open sheet and saved task. Shared row styles could affect Quick Chat or desktop. Scope the group to inline management.
