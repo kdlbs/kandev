@@ -59,10 +59,12 @@ test.describe("Database cleanup on phones", () => {
           .toBe(true);
         await page.goto(`/t/${old.taskId}?sessionId=${old.sessionId}`);
         await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").tap();
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await page.reload();
         await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").tap();
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
       } finally {
         await resetRetention(page);

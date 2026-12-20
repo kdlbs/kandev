@@ -911,10 +911,12 @@ test.describe("Transcript auto-scroll toggle", () => {
       seedData,
       "Nested tool output follow",
     );
+    await chat.getByTestId("activity-toggle").click();
     await chat.getByRole("button", { name: "Show command output" }).click();
     const output = chat.getByTestId("tool-execute-output").locator("pre");
     await expect(output).toHaveCount(1);
     await expect(output).toBeVisible();
+    await chat.getByTestId("jump-to-latest-button").click();
     await expect
       .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
       .toBeGreaterThan(40);

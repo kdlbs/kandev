@@ -137,12 +137,14 @@ test.describe("Database cleanup one-time flow", () => {
 
         await page.goto(`/t/${old.taskId}?sessionId=${old.sessionId}`);
         await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").click();
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await expect(page.getByLabel("Command succeeded", { exact: true })).toBeVisible();
         await expect(page.getByText(PAYLOAD_TEXT.trim(), { exact: true })).toHaveCount(0);
         await page.reload();
         await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").click();
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await expect(page.getByTestId("tool-execute-command")).toHaveText(TOOL_COMMAND);
       } finally {

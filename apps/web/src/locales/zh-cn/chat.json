@@ -237,5 +237,11 @@
   "unknownError": "未知错误",
   "unpinQueuedMessages": "取消固定消息队列",
   "useWorkspaceDefault": "使用工作区默认值…",
-  "useWorkspaceDefaultOption": "使用工作区默认值"
+  "useWorkspaceDefaultOption": "使用工作区默认值",
+  "activityCommand": "正在运行命令",
+  "activityRead": "正在读取文件",
+  "activityEdit": "正在编辑文件",
+  "activityPlan": "正在更新任务计划",
+  "activityBackground": "后台命令",
+  "activityLaunched": "已在后台启动"
 }

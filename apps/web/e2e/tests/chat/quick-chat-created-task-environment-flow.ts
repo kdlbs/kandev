@@ -69,6 +69,12 @@ export function registerQuickChatCreatedTaskEnvironmentScenario(mobile: boolean)
     ].join("\n");
     await sendQuickChatMessage(dialog, testPage, script);
 
+    await expect(dialog.getByText("Created the child task.", { exact: true })).toBeVisible({
+      timeout: 45_000,
+    });
+    const activity = dialog.getByTestId("activity-toggle").last();
+    if (mobile) await activity.tap();
+    else await activity.click();
     await expect(dialog.getByText("Kandev: Create Task", { exact: true })).toBeVisible({
       timeout: 45_000,
     });
