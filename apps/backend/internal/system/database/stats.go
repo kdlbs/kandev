@@ -102,6 +102,7 @@ type Service struct {
 	metadataMu         sync.RWMutex
 	metadata           *databaseMetadataSnapshot
 	metadataGeneration uint64
+	healthMu           sync.RWMutex
 	healthy            func() bool
 
 	// PersistenceUnavailable marks required stores unhealthy before a
@@ -154,7 +155,9 @@ func NewService(pool *db.Pool, databasePath string, dirs ResetDirs, j *jobs.Trac
 // SetPersistenceHealthProbe prevents background scans and metadata reads while
 // the shared persistence health tracker reports an unhealthy database.
 func (s *Service) SetPersistenceHealthProbe(healthy func() bool) {
+	s.healthMu.Lock()
 	s.healthy = healthy
+	s.healthMu.Unlock()
 }
 
 // RetryLogicalStats bypasses automatic scan backoff for an explicit request.
@@ -211,7 +214,7 @@ func (s *Service) StatsContext(ctx context.Context) (Stats, error) {
 		return Stats{}, err
 	}
 	var logical logicalStatsRead
-	if s.healthy != nil && !s.healthy() {
+	if !s.persistenceHealthy() {
 		logical = s.logicalStats.ReadStale()
 	} else {
 		logical = s.logicalStats.Read()
