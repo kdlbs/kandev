@@ -151,18 +151,25 @@ func (h *ssoUpgradeHarness) runSSOOrder03PostCommitRetries(
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport,
 ) {
 	t.Helper()
-	target := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
-	raw := target.rawDB(t)
-	committed, err := orgunit.NewStore(db.NewPool(raw, raw))
-	require.NoError(t, err)
-	require.NotNil(t, committed)
-	target.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03AddedTables, nil)
-	target.assertSchemaVersion(t, h.prior.Revision)
-	h.recordCheckpoint(t, report, "interrupt-after-commit-before-version-ack", h.candidate, target,
-		target.snapshot(t), nil, true,
-		map[string]string{"sso_unit_grant_schema_version": "1", "outer_version": h.prior.Revision})
 	for index, name := range []string{"post-commit-retry-1", "post-commit-retry-2"} {
+		target := newSSOUpgradeTarget(t, cell.Engine)
+		h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
+		raw := target.rawDB(t)
+		committed, err := orgunit.NewStore(db.NewPool(raw, raw))
+		require.NoError(t, err)
+		require.NotNil(t, committed)
+		target.assertSSOOrder03Expansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder03AddedTables, nil)
+		target.assertSchemaVersion(t, h.prior.Revision)
+		if index == 0 {
+			h.recordCheckpoint(t, report, "interrupt-after-commit-before-version-ack", h.candidate, target,
+				target.snapshot(t), nil, true,
+				map[string]string{"sso_unit_grant_schema_version": "1", "outer_version": h.prior.Revision})
+		}
+		for range index {
+			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
+			require.NoError(t, err)
+			require.NoError(t, runtime.close())
+		}
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
 		h.assertSSOOrder03Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
