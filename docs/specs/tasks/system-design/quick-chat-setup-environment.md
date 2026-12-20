@@ -36,8 +36,8 @@ Decision: [ADR 2026-12-16](../../../decisions/2026-12-16-quick-chat-task-sources
 | --- | --- |
 | REQ-TASKS-QUICK-CHAT-SETUP-001 | Opening message delivery |
 | REQ-TASKS-QUICK-CHAT-SETUP-002 | Remembered setup |
-| REQ-TASKS-QUICK-CHAT-SETUP-003 | Environment selection; Environment label; Composer layout |
-| REQ-TASKS-QUICK-CHAT-SETUP-004 | Workspace sources; Composer layout |
+| REQ-TASKS-QUICK-CHAT-SETUP-003 | Environment selection, Environment label, Composer layout, Toolbar triggers, Automatic setup environment |
+| REQ-TASKS-QUICK-CHAT-SETUP-004 | Workspace sources, Composer layout, Toolbar triggers, Automatic setup environment |
 | REQ-TASKS-QUICK-CHAT-SETUP-005 | Chat-created task environment |
 
 ## Opening message delivery
@@ -293,6 +293,90 @@ remains below the composer except helper text and errors.
   and opens the existing touch drawer. Send keeps its size.
 - **Configuration chats.** The same position holds the configuration agent
   picker.
+
+### Toolbar triggers
+
+Draft design for `AC-TASKS-QUICK-CHAT-SETUP-003.8`,
+`AC-TASKS-QUICK-CHAT-SETUP-003.9`, `AC-TASKS-QUICK-CHAT-SETUP-004.6`,
+and `AC-TASKS-QUICK-CHAT-SETUP-004.7`.
+
+- `DesktopMixedRepositoryChips` requests an icon-only trigger from
+  `DesktopWorkspaceSourceMenu` for Quick Chat's toolbar placement. Use
+  `IconPlus` with the localized `task:addRepositoryFolder` accessible name
+  and desktop tooltip. Compose the tooltip and popover around the same
+  button and keep the existing portal target and picker. Keyboard dismissal
+  and selection restore trigger focus; outside pointer dismissal preserves
+  focus at the clicked control. The shared menu defaults to its labeled
+  trigger for inline New Task use. `MobileMixedRepositoryChips` already
+  displays a plus and owns add versus manage routing and its focus return.
+- `useQuickChatEnvironment` derives chooser visibility from the loaded
+  executor catalog. Count profiles returned for the signed-in user whose
+  executor type matches the backend's remote-runtime classification. Reuse
+  the matching frontend classification from `remote-session-metrics.ts`
+  through a shared executor helper. Do not count provider registrations or
+  executor entries without a visible profile. Use the catalog before
+  filtering choices for the current agent, workspace sources, or executor
+  availability so those checks can still explain disabled options.
+- `QuickChatToolbarAttachmentActions` renders the chooser for ordinary
+  Quick Chat when visibility is confirmed. `QuickChatEnvironmentAction`
+  uses `IconDeviceDesktopCode` for its trigger. Reuse
+  `chat:quickChatEnvironment` for the name and the current option label or
+  existing placeholder for the accessible description and desktop tooltip.
+  Derive this information from the effective choice so it reflects
+  automatic changes and restoration. Keep the existing searchable popover and
+  `MobilePickerSheet`, selected checkmark, and disabled reasons. Opening
+  and closing these surfaces use the existing choice handlers and focus
+  boundaries; keyboard dismissal and selection restore trigger focus, while
+  outside pointer dismissal preserves focus at the clicked control.
+- Use the shared icon control sizing for the two triggers. On phone use a
+  36px visual face within a touch target of at least 44px. The shipped
+  Quick Chat setup and its `MobilePickerSheet` are the phone exemplars.
+  Keep the existing setup scroll owner, full-height dialog, inset picker
+  sheets, and safe-area handling. The picker sheet owns its options scroll.
+  Let the Quick Chat agent control shrink and truncate inside the toolbar
+  if available width requires it. Keep the icon actions and Send fixed
+  at their touch target sizes.
+- Keep the Configuration Chat source action disabled under its existing
+  contract.
+
+### Automatic setup environment
+
+Draft design for `AC-TASKS-QUICK-CHAT-SETUP-003.10` and
+`AC-TASKS-QUICK-CHAT-SETUP-004.8`.
+
+Derive the effective destination from the current draft and normalized
+repository count in `useQuickChatEnvironment` and
+`resolveQuickChatEnvironmentPreference`. Apply these rules in order:
+
+1. Retain the current draft's explicit executor and profile and validate
+   them against the current sources and agent.
+2. With any repository, resolve a Worktree profile. A remembered Worktree
+   profile is eligible. A workspace default or remembered choice of a
+   different executor type does not take precedence.
+3. With no repositories and the chooser hidden, resolve a Local profile
+   for scratch and folder-only drafts.
+4. With no repositories and the chooser shown, use the existing eligible
+   remembered and workspace defaults, then the Local fallback.
+
+Within an automatic host type, prefer a compatible remembered profile, then
+the unique system-named profile (Local or Worktree), then the sole eligible
+profile. Use the existing policy and compatibility checks. If no candidate
+is suitable or the candidates remain ambiguous, block submission and choose
+the existing missing-profile, unavailable, or ambiguous-profile guidance as
+applicable. Ask for a profile in the chooser only when it is available.
+
+Resolve the destination before deriving source helper text and submission
+readiness. Use the current source count for both the last-repository removal
+and first-repository addition instead of an effect that changes the draft's
+executor after rendering. For an implicit destination, offer the first
+repository using Worktree source eligibility even if the repository-free
+default is remote. Keep Local's live-folder behavior for folder-only drafts
+and the existing Worktree source notice and branch explanation where they
+apply.
+
+The browser sends the resolved executor and profile pair on creation.
+Existing API request compatibility, server validation, and recorded bindings
+for pending creations, retries, and sessions use their existing contracts.
 
 ## Chat-created task environment
 

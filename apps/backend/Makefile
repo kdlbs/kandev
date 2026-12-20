@@ -4,7 +4,9 @@
 BINARY_NAME := kandev
 BUILD_DIR := bin
 GO := go
-GOFLAGS := -v
+# Default verbosity only; caller command-line or environment GOFLAGS wins so
+# Go environment configuration is not replaced by the Makefile value.
+GOFLAGS ?= -v
 LDFLAGS := -s -w
 
 # Debug launches get a distinct browser identity by default. An explicit
@@ -251,14 +253,15 @@ build-e2e-delivery-fixture:
 .PHONY: build-e2e-send-now-fixture
 build-e2e-send-now-fixture:
 	@$(call MKDIR,$(BUILD_DIR))
-ifeq ($(OS)$(MSYSTEM),Windows_NT)
-	# The expanded source list exceeds cmd.exe's command length limit.
+ifeq ($(OS),Windows_NT)
+	# Native Windows command lines cannot reliably hold the expanded file list.
 	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) ./internal/orchestrator
 else
-	# Compile only the browser fixture with the platform-selected production files.
-	@files=$$($(GO) list -tags fts5 -f '{{range .GoFiles}}internal/orchestrator/{{println .}}{{end}}{{range .CgoFiles}}internal/orchestrator/{{println .}}{{end}}' ./internal/orchestrator) && \
-		$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) \
-		$$files internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go
+	# Compile the production package and the fixture with its leak guard.
+	# The ordinary backend suite still builds and runs every orchestrator test.
+	files=$$($(GO) list -tags fts5 -f '{{range .GoFiles}}./internal/orchestrator/{{.}} {{end}}{{range .CgoFiles}}./internal/orchestrator/{{.}} {{end}}' ./internal/orchestrator) && \
+	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-send-now-fixture$(EXE) $$files \
+		./internal/orchestrator/goleak_test.go ./internal/orchestrator/e2e_send_now_not_delivered_fixture_test.go
 endif
 
 ## Build the lean development binary set. Unlike `build`, this does not build

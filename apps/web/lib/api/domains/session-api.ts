@@ -305,6 +305,7 @@ export async function setSessionConfigOption(
   configId: string,
   value: string,
   expectedModelId?: string,
+  configCategory?: string,
 ) {
   return fetchJson<SetSessionConfigurationResponse>(
     `/api/v1/task-sessions/${sessionId}/set-config-option`,
@@ -315,6 +316,7 @@ export async function setSessionConfigOption(
           config_id: configId,
           value,
           ...(expectedModelId ? { expected_model_id: expectedModelId } : {}),
+          ...(configCategory ? { config_category: configCategory } : {}),
         }),
       },
     },

@@ -2298,6 +2298,12 @@ type WorkspaceInfo struct {
 	RuntimeModel            string
 	RuntimeConfigOptions    map[string]string
 	RuntimeConfigOptionsSet bool
+	// StartingModel/StartingConfigOptions carry the settled new-task seed for
+	// the first launch of a session. They join the profile layer so original
+	// configuration capture includes them and excludes workflow overrides.
+	StartingModel            string
+	StartingConfigOptions    map[string]string
+	StartingConfigOptionsSet bool
 
 	// Executor-aware fields for correct runtime selection and remote reconnection
 	ExecutorType     string                 // Executor type (e.g., "local_pc", "sprites")
