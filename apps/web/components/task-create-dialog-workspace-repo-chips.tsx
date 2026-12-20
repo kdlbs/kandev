@@ -561,6 +561,7 @@ function RepoChipContent({
   return (
     <span
       className="inline-flex items-center rounded-md border border-input bg-input/20 dark:bg-input/30 pr-0.5"
+      data-slot="source-row"
       data-testid="repo-chip"
       data-repository-id={row.repositoryId || row.localPath || ""}
       data-repo-row-key={row.key}

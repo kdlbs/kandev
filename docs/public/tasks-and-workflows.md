@@ -386,7 +386,9 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
 1. **Set a title.** If the title field appears, enter up to 60 characters. With **Agent-generated task titles** enabled, Kandev uses the prompt's first six words as a provisional title. See [advanced task creation](#let-the-agent-name-new-tasks).
 2. **Choose a workspace and workflow.** Kandev can infer them from the current view. A regular task must belong to a workflow. Use the arrow between the workflow and step names to see where each start action places the task. Open the workflow selector to compare the ordered steps in each available workflow. If a preview fails, select **Retry** on that row. Your workflow selection and task draft stay unchanged.
-3. **Add workspace contents.** Select **+ Add Repository/Folder** to add the first source. Use **+ Add** for each additional source. Mix local repositories, remote repositories, and folders in the order you need.
+3. **Add workspace contents.** Mix local repositories, remote repositories, and folders in the order you need.
+   - On a phone, tap **Add repository or folder** above the prompt. If you already selected a source, tap its name to edit the selection or add another source. A count such as **+2** means you selected two more items.
+   - On desktop, select **+ Add Repository/Folder** for the first source. Use **+ Add** for each additional source.
    - **Repositories** opens first. Search local checkouts and remote repositories together. Use **All sources** to narrow the list to **Local** or a connected provider such as GitHub, GitLab, or a repository plugin. You can also create a repository on `main` with an empty initial commit. Choose a base branch or a [branch policy](#branch-policies) for each repository.
    - **Folders** lets you browse or enter a host folder path. The agent uses the existing folder without Git branch controls.
    - **Sets** lets you search saved sets by name and append missing members while keeping current selections and branches.

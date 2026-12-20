@@ -65,7 +65,7 @@ export async function expectStandardCreateReady(dialog: Locator, mobilePage?: Pa
   await expect(dialog.getByTestId("executor-profile-selector")).toBeVisible();
   if (mobilePage) {
     const manager = dialog.getByTestId("mobile-repository-manager");
-    await expect(manager).toContainText("Repositories (1)");
+    await expect(manager).toContainText("E2E Repo");
     await manager.tap();
     const sheet = mobilePage.getByTestId("mobile-repository-sheet-content");
     await expect(sheet.getByTestId("repo-chip-trigger").first()).toContainText("E2E Repo");

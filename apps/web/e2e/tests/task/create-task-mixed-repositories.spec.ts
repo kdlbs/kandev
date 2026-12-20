@@ -3,7 +3,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect } from "../../fixtures/test-base";
-import { expectControlHeight } from "../../helpers/control-sizing";
+import { expectControlHeight, expectPhoneAction } from "../../helpers/control-sizing";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
@@ -315,12 +315,25 @@ test.describe("Create task mixed repository selection", () => {
     ).not.toContain(pathOnlyLocal.id);
   });
 
-  test("removing the last row leaves an explicit empty draft", async ({ testPage }) => {
+  // @covers AC-TASKS-MIXED-REPOSITORIES-004.2, AC-TASKS-MIXED-REPOSITORIES-004.4, AC-TASKS-MIXED-REPOSITORIES-004.10
+  test("removing the last row leaves an explicit empty draft", async ({ testPage, prCapture }) => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await kanban.createTaskButton.first().click();
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
+    const prompt = dialog.getByTestId("task-description-input");
+    await prompt.fill("Retain on resize");
+    await expect(dialog.getByTestId("repo-chip").first()).toBeVisible();
+    await prCapture.screenshot("picker-desktop");
+    await testPage.setViewportSize({ width: 767, height: 850 });
+    const manager = dialog.getByTestId("mobile-repository-manager");
+    await expect(manager).toBeVisible();
+    await expectPhoneAction(manager);
+    await prCapture.screenshot("picker-fine");
+    await testPage.setViewportSize({ width: 768, height: 850 });
+    await expect(dialog.getByTestId("add-repository")).toHaveText("Add");
+    await expect(prompt).toContainText("Retain on resize");
     const remoteRemove = dialog.getByTestId("remote-chip-remove");
     while ((await remoteRemove.count()) > 0) {
       await remoteRemove.first().click();
@@ -335,6 +348,8 @@ test.describe("Create task mixed repository selection", () => {
     const add = dialog.getByTestId("add-repository");
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add Repository/Folder");
+    await expectControlHeight(add, 28);
+    await prCapture.screenshot("picker-desktop-empty");
     await add.click();
     const sourceOptions = testPage.getByTestId("workspace-source-menu-options");
     await expect(sourceOptions).toBeVisible();
