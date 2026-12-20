@@ -438,6 +438,9 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     session,
   });
   if (legacy === "readiness" || unproven) await session.fillMessage("/slow 1s");
+  // The active task view keeps renewing the durable owner and holds the journal
+  // lock needed by the interruption fixture. Leave it before stopping the owner.
+  await page.goto("/");
   await api.stopSession({ session_id: active.id, force: true });
   await expect
     .poll(
@@ -464,6 +467,8 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     useExistingRecovery,
   });
   const { seeded, recoveryBlockId, absentIds, originalMessages } = recoveryFixture;
+  await page.goto(`/t/${task.id}`);
+  await session.waitForLoad();
   await page.reload();
   await session.waitForLoad();
   if (legacy === "readiness") {

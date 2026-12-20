@@ -597,6 +597,10 @@ type AgentEvent struct {
 	// ContextEfficiency is the percentage utilization (0-100).
 	ContextEfficiency float64 `json:"context_efficiency,omitempty"`
 
+	// ContextWindowPlugin marks a context reading observed by the OpenCode
+	// integration plugin rather than a native ACP usage report.
+	ContextWindowPlugin bool `json:"context_window_plugin,omitempty"`
+
 	// --- Available commands fields (for "available_commands" type) ---
 
 	// AvailableCommands contains the slash commands available from the agent.

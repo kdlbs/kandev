@@ -357,6 +357,14 @@ type ChatInputAreaProps = {
   /** Hide the plan mode toggle button (for ephemeral/quick chat sessions) */
   hidePlanMode?: boolean;
   placeholderOverride?: string;
+  /** Disable submission while a Quick Chat opening message is unresolved. */
+  submitDisabled?: boolean;
+  submitDisabledReason?: string;
+  /** Show the editor beside recovery controls while editing a stopped session draft. */
+  showComposerForStoppedSession?: boolean;
+  onComposerMounted?: () => void;
+  /** Queue admission IDs represented in the transcript instead of the queue panel. */
+  excludedQueueIds?: string[];
   surfaceClassName?: string;
   /** Always-on affordance: scrolls the transcript to the top of the last
    * user prompt. Omitted callers (e.g. quick chat) render no button. */
@@ -506,6 +514,7 @@ function ChatInputAreaContents({
         <QueueAffordance
           sessionId={resolvedSessionId}
           detailActive={panelState.detailActive}
+          excludedQueueIds={props.excludedQueueIds}
           autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
@@ -538,6 +547,10 @@ function ChatInputAreaContents({
             key={clarificationKey}
             keyboardDocked={keyboardDocked}
             {...composerProps}
+            submitDisabled={props.submitDisabled}
+            submitDisabledReason={props.submitDisabledReason}
+            showComposerForStoppedSession={props.showComposerForStoppedSession}
+            onComposerMounted={props.onComposerMounted}
           />
         </QueueAffordance>
         {!keyboardDocked && <ComposerCollapseButton />}

@@ -74,6 +74,10 @@ changing source checkouts or moving an accepted conversation to another executor
 
 ## Exclusions
 
+[Quick Chat setup and environment](quick-chat-setup-environment.md) replaces
+the destination presentation in criteria .6 through .8.
+
+
 Repository-free Quick Chat changes, configuration sessions, generalized remote
 executor support, schema changes, credentials
 provisioning, cluster deployment, and changes to shared-dev policy or settings.

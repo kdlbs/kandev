@@ -982,8 +982,20 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	}
 }
 
-// PublishContextWindow publishes a context window update event to the event bus.
+// PublishContextWindow publishes a native context window update event.
 func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, false)
+}
+
+// PublishPluginContextWindow publishes a plugin observation through the same
+// context projection while marking it as ineligible for compaction inference.
+func (p *EventPublisher) PublishPluginContextWindow(execution *AgentExecution, size, used, remaining int64, efficiency float64) {
+	p.publishContextWindow(execution, size, used, remaining, efficiency, true)
+}
+
+func (p *EventPublisher) publishContextWindow(
+	execution *AgentExecution, size, used, remaining int64, efficiency float64, pluginObservation bool,
+) {
 	if p.eventBus == nil {
 		return
 	}
@@ -1000,6 +1012,7 @@ func (p *EventPublisher) PublishContextWindow(execution *AgentExecution, size, u
 		ContextEfficiency:           efficiency,
 		CompactionInferenceDisabled: compactionInferenceDisabledForProvider(execution.AgentID),
 		CopilotNativeSessionEvents:  execution.CopilotNativeSessionEvents,
+		PluginObservation:           pluginObservation,
 		Timestamp:                   time.Now().UTC().Format(time.RFC3339Nano),
 	}
 

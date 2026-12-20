@@ -377,6 +377,17 @@ test.describe("Command Panel", () => {
     await expect(resultOptions.nth(0).getByTestId("task-state-archived")).toHaveCount(0);
     await expect(resultOptions.nth(0).getByText("Archived", { exact: true })).toHaveCount(0);
 
+    await archivedOption.click({ button: "right" });
+    const actions = testPage.getByTestId("palette-task-actions");
+    await expect(actions.getByText("Delete", { exact: true })).toBeVisible();
+    await testPage.screenshot({
+      path: test.info().outputPath("archived.png"),
+      animations: "disabled",
+    });
+    for (const name of ["Rename", "Archive", "Move to", "Pin"]) {
+      await expect(actions.getByText(name, { exact: true })).toHaveCount(0);
+    }
+    await testPage.keyboard.press("Escape");
     await archivedOption.click();
     await expect(testPage).toHaveURL(new RegExp(`/t/${archivedInProgress.id}$`));
   });
@@ -556,6 +567,9 @@ test.describe("Command Panel", () => {
     const dialog = commandDialog(testPage);
     await expect(dialog).toBeVisible({ timeout: 5_000 });
 
+    await dialog.getByRole("combobox").fill("general settings");
+    await expect(dialog.getByRole("option").first()).toContainText("Go to Settings");
+    await expect(testPage.getByTestId("palette-task-actions-trigger")).toHaveCount(0);
     // Close by pressing Cmd+K again
     await openCommandPanel(testPage);
     await expect(dialog).not.toBeVisible({ timeout: 3_000 });

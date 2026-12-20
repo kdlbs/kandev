@@ -1237,6 +1237,8 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// A completed turn also ends the chain of automatic mid-turn failovers, so
 	// a later, unrelated provider limit is not mistaken for a repeat.
 	s.resetMidTurnFailoverChain(data.SessionID)
+	readyTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, turnAtEventFire)
+	s.resetFailedRouteAutoRetryChain(ctx, session, readyTurn)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
@@ -3287,6 +3289,7 @@ func (s *Service) finishAgentCompleted(
 	}
 	s.recordTurnStatusNotice(ctx, data)
 	closingTurnID := s.completedEventClosingTurn(ctx, data)
+	completedTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, closingTurnID)
 	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForCompletion(data, closingTurnID))
 	if data.TurnID != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, data.TurnID)
@@ -3319,6 +3322,7 @@ func (s *Service) finishAgentCompleted(
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	}
+	s.resetFailedRouteAutoRetryChain(ctx, session, completedTurn)
 
 	if s.sessionHasPendingClarification(ctx, data.SessionID) {
 		s.logger.Info("deferring on_turn_complete on agent.completed while clarification is pending",
@@ -5193,6 +5197,7 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 			return true
 		}
 		s.preserveWorkflowStartPromptAfterFailure(ctx, taskID, sessionID, agentExecutionID)
+		s.releaseCeilingEntryDispatchCommit(taskID, ceilingEntryDispatchCommitFromContext(ctx))
 	}
 	if isManagedRuntimeStartupFailureCode(failureData.FailureCode) && !authFailure {
 		s.logger.Info("managed runtime startup failure is recoverable",

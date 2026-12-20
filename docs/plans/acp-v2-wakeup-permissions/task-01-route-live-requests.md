@@ -197,7 +197,7 @@ provider publication or change to background child authorization.
       ],
       "setup": "Hold a permission and form on a live agentctl session. Record IDs and permission deadline.",
       "action": "Disconnect the backend stream and reattach to that same agentctl and ACP session with preview switched off. Answer both. Separately replace the ACP connection and try the old replies.",
-      "expected": "Each surviving action remains answerable once under its original identity and deadline, and the original permission deadline still expires after reattach without being reset. New prompts remain gated by rollback policy. Old responses cannot affect a replacement.",
+      "expected": "Each surviving action remains answerable once under its original identity and deadline, and the original permission deadline still expires after reattach without being reset. Follow-up prompts defer while the surviving request is active. Old responses cannot affect a replacement.",
       "check": "TestWakeReconnect exercises pending reconciliation, handler call counts, deadline expiry after stream recovery and process replacement.",
       "cadence": "early",
       "risk": "high",
@@ -321,13 +321,21 @@ and `handlePermissionCancelledEvent` in `event_handlers_streaming.go`.
 
 ## Results
 
-All seven scenarios passed on the final working tree. The required race,
+All seven scenarios passed before the base update. The required race,
 package, changed-Go lint, browser, documentation, and diff checks passed; both
 viewports were inspected for simplicity and visual quality on the retained
 captures, and mock traces are retained with the desktop and phone runs.
 Superseded attempts retain summaries and evidence paths; obsolete SHA maps and
 superseded review capture maps are omitted to keep this Results block within
 the plan parser limit.
+
+The merge with `main` retained OpenCode context sampling for dispatched
+prompts and ACP v2 wake-up request deferral. Both browser fixtures opt in to
+mock ACP v2 and use manual approval. The mock routes wake-up commands to the
+ACP v2 fixture. The focused backend checks passed,
+including `TestOpenCodeACPv2ContextBindingStartsAtDispatch` and
+`TestWakeReconnect`. The latter now checks deferral on the reattached
+connection under normal prompt admission rules.
 
 ```json
 [

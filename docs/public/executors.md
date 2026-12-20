@@ -16,13 +16,11 @@ An executor determines where Kandev creates a task environment and runs `agentct
 
 ## Quick Chat executor selection
 
-After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
+**Run on** in Quick Chat offers the executor profiles available to **New Task** for the selected agent and sources, under the same access, policy, and compatibility rules. Unavailable profiles remain listed with the reason they cannot be selected. On a phone, the chooser opens as a bottom sheet.
 
-API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
+Adding a repository selects an isolated Worktree by default. Choose **Local** explicitly in the current setup when the agent should edit the selected checkout. If the restored setup or workspace default uses Local, adding a repository switches it to Worktree and shows a notice; a Local choice made in the current setup stays selected. Folders remain live sources in the selected environment. Remote repositories use the selected executor's normal preparation and credential rules; a clone, credential, or executor failure does not silently switch to another environment. See the relevant executor section below for its setup requirements.
 
-Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
-
-Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+A new Quick Chat restores the last successfully started agent, executor/profile, and ordered sources for the current user and workspace. Without a saved setup, workspace defaults take precedence over the existing fallback. Retry and resume preserve each conversation's recorded executor/profile binding; changing defaults does not migrate existing chats. Configuration chats keep their existing profile behavior and do not use the remembered ordinary setup.
 
 ## Stable remote helpers
 
@@ -912,7 +910,9 @@ A pool can supply its own private workspace claim template. A claim that request
 
 ## Sprites.dev
 
-> **Credentials and network:** Sprites sandboxes receive highly sensitive data. Credential upload is best effort, and network policy is installed only after credential upload, prepare, controller startup, and agent-instance creation; bootstrap traffic may happen first, so the policy is not a security boundary.
+Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox and uses the matching private connection. If your organizations use different versions, create a profile for each organization with its own token. Switching the local CLI organization leaves saved profiles unchanged.
+
+> **Protect your credentials.** Use a trusted sandbox. Kandev applies configured network rules before uploading credentials on a fresh launch. If the rules are invalid or the provider rejects them, fix the rules or token permissions before retrying.
 
 <details>
 <summary>Sprites.dev details</summary>
@@ -924,11 +924,31 @@ A pool can supply its own private workspace claim template. A claim that request
 3. Select that secret for the required `SPRITES_API_TOKEN` profile environment variable.
 4. Review remote credential methods, Git identity, prepare/cleanup scripts, and network policy.
 
-Sprites profiles do not copy the host-active `gh` CLI token. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. Credential upload is best-effort: provisioning can continue while later agent authentication fails. Use a scoped provider token and least-privilege repository credentials.
+Sprites profiles do not copy the host-active `gh` CLI token. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. A credential file transfer error can stop launch. Check setup warnings if the agent later fails to authenticate. Use a scoped provider token and least-privilege repository credentials.
 
-Network rules are stored in `sprites_network_policy_rules` as JSON entries with `domain`, `action` (`allow` or `deny`), and optional `include`. Kandev applies them only on fresh sandbox creation, and currently does so after credential upload, prepare, controller startup, and agent-instance creation. Bootstrap traffic can therefore occur before the profile policy is installed. A parse/provider failure is reported as skipped and does not abort launch. Provider semantics remain authoritative; do not treat this late, best-effort step as a security boundary, and test the resulting policy.
+### Go build environment
 
-Fresh launch creates a sandbox named `kandev-<execution-prefix>`, uploads the Linux/amd64 `agentctl`, uploads credentials, runs prepare, starts the controller, and opens a local proxy to its control port. The current Sprites path does not probe sandbox architecture; it assumes x86-64. A failed fresh launch destroys the new sandbox. An explicit resume reconnects to the recorded sandbox; if it no longer exists or has expired, Kandev warns and provisions a fresh one on the recorded branch.
+For a Go-heavy repository, you can opt one Sprites profile into conservative Go runtime settings by adding these environment entries in **Settings > Executors > Sprites.dev**:
+
+| Variable | Example value |
+|---|---|
+| `GOMEMLIMIT` | `4GiB` |
+| `GOMAXPROCS` | `2` |
+| `GOGC` | `50` |
+
+These are examples to measure against your build. Kandev passes selected profile values to setup, the agent process, and its managed controller. Commands they start, including Go builds run through repository scripts or `make`, inherit the environment unless a tool replaces it. Unconfigured profiles receive no Go defaults, and the settings do not change other executors. Editing a profile does not change the environment of processes that are already running.
+
+`GOMEMLIMIT` is a soft target for Go runtime-managed memory in each process; it is not a memory cap for the whole Sprite and can be exceeded. Use provider resource limits when you need a VM-level bound.
+
+### Launch and recovery
+
+Network rules are stored in `sprites_network_policy_rules` as JSON entries with `domain`, `action` (`allow` or `deny`), and optional `include`. Kandev applies them only on fresh sandbox creation, before uploading credentials or running preparation. A malformed policy or provider failure aborts launch rather than continuing without the configured policy. Provider semantics remain authoritative; verify the resulting policy with the provider.
+
+Fresh launch creates a sandbox named `kandev-<execution-prefix>`, uploads the Linux/amd64 `agentctl`, uploads credentials, runs prepare, starts the controller, and opens a local proxy to its control port. The current Sprites path does not probe sandbox architecture; it assumes x86-64. A failed fresh launch destroys the new sandbox. Choose **Resume** to reconnect to the recorded sandbox. Kandev can restart a missing managed controller when it verifies the saved workspace and confirms the previous agent is inactive. A custom controller requires manual recovery. Keep Python 3 and `flock` available for the recovery checks.
+
+If **Resume** reports that the controller cannot reclaim an idle instance, the installed `agentctl` may predate the ownership check. Kandev leaves the workspace and other sessions in place. Ask the Sprite administrator to verify that all sessions are idle, preserve the workspace and session journals, and upgrade the controller on that same Sprite to the version shipped with Kandev. Retry **Resume** after the upgrade. **Reset Environment** can destroy the sandbox.
+
+If the sandbox is missing, a session that requires its original workspace stops with an error. When fresh provisioning is allowed, Kandev warns and creates a sandbox on the recorded branch. Uncommitted files from a deleted sandbox cannot be restored.
 
 Backend shutdown closes the local proxy and leaves the remote agent working.
 Automatic startup recovery reconnects only to the recorded sandbox and agent.
@@ -1221,7 +1241,7 @@ Before deleting any environment, push or otherwise preserve uncommitted work. Pr
 - **Kubernetes test fails at streaming:** check `pods/exec` and `pods/portforward` `get/create`, API proxy WebSocket/SPDY upgrades, probe-Pod scheduling, and image support for `sh`/`sleep`.
 - **Kubernetes session cannot resume or clean up:** restore cluster credentials and context that can reach the recorded namespace, then compare the recorded Pod/PVC UID and complete ownership labels. Do not delete a same-name object.
 - **Kubernetes workspace fails:** inspect StorageClass, quota, claim binding/access mode, volume permissions, runtime user, and Pod `fsGroup`; an `emptyDir` workspace cannot survive a missing Pod.
-- **Sprite cannot resume:** check provider token, quota, sandbox existence, expiration, and network policy; a missing sandbox triggers fresh provisioning.
+- **Sprite cannot resume**. Check that the profile token belongs to the original organization and permits private command execution. Check sandbox retention, quota and network rules. See [Sprites.dev](#spritesdev) for recovery limits.
 - **SSH handshake fails:** test ssh-agent/key access, host fingerprint, bastion trust, SFTP, TCP forwarding, and remote OS/architecture.
 - **SSH agent is missing:** run the reported `command -v` check through the configured login shell and install the agent on that host.
 - **SSH cleanup is unresolved after the session directory disappeared:** inspect the recorded controller on the original host. Linux launches that recorded launch proof are reconciled automatically. Legacy controllers, unsupported pidfd kernels, permission failures, and controllers still alive after SIGTERM stay unresolved and keep the cleanup inventory. Do not kill by bare PID; confirm the controller's command, workdir, and launch generation first, then retry the same cleanup.

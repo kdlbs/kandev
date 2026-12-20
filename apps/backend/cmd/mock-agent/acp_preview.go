@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,7 +19,33 @@ import (
 	"github.com/google/uuid"
 )
 
-const previewHistoryDirectory = ".kandev/mock-acp-v2"
+const previewHistoryDirectory = "kandev-mock-acp-v2"
+
+func previewHistoryPath(session wire.SessionID) string {
+	return filepath.Join(os.TempDir(), previewHistoryDirectory, string(session)+".json")
+}
+
+// mockACPV2OptInEnv keeps ordinary E2E fixtures on the legacy mock-agent
+// transport. Specs that exercise automatic ACP v2 negotiation set this in the
+// launched agent environment; a fixture without it answers as a legacy peer so
+// the host exercises its one-time fresh v1 fallback.
+const mockACPV2OptInEnv = "E2E_MOCK_AGENT_ACP_V2"
+
+func mockACPV2Enabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(mockACPV2OptInEnv))) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
+func legacyACPInitializeResponse() acp.InitializeResponse {
+	return acp.InitializeResponse{
+		ProtocolVersion: acp.ProtocolVersionNumber,
+		AgentInfo:       &acp.Implementation{Name: "mock-agent", Version: "1.0.0"},
+	}
+}
 
 func inspectMockACPVersion(input io.Reader) (uint16, io.Reader) {
 	buffered := bufio.NewReader(input)
@@ -39,21 +66,36 @@ func inspectMockACPVersion(input io.Reader) (uint16, io.Reader) {
 type previewHistoryEntry struct{ ID, Text string }
 
 type previewFixture struct {
-	conn    *acp.Connection
-	ready   chan struct{}
-	mu      sync.Mutex
-	ioMu    sync.Mutex
-	session wire.SessionID
-	path    string
-	history []previewHistoryEntry
-	busy    bool
+	conn            *acp.Connection
+	inner           *mockAgent
+	innerConn       *previewV2Conn
+	ready           chan struct{}
+	mu              sync.Mutex
+	ioMu            sync.Mutex
+	lifecycleCtx    context.Context
+	lifecycleCancel context.CancelFunc
+	session         wire.SessionID
+	path            string
+	history         []previewHistoryEntry
+	busy            bool
+	activeInner     bool
 }
 
-func runACPPreviewFixture(stdin io.Reader, stdout io.Writer) {
-	peer := &previewFixture{ready: make(chan struct{})}
+func runACPPreviewFixture(stdin io.Reader, stdout io.Writer, model string) {
+	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
+	peer := &previewFixture{
+		ready: make(chan struct{}), lifecycleCtx: lifecycleCtx, lifecycleCancel: lifecycleCancel,
+	}
+	peer.innerConn = &previewV2Conn{p: peer}
+	peer.inner = newPreviewMockAgent(model, peer.innerConn)
 	peer.conn = acp.NewConnection(peer.handle, stdout, stdin)
 	close(peer.ready)
+	go func() {
+		<-peer.conn.Done()
+		lifecycleCancel()
+	}()
 	<-peer.conn.Done()
+	lifecycleCancel()
 }
 
 func (p *previewFixture) handle(ctx context.Context, method string, raw json.RawMessage) (any, *acp.RequestError) {
@@ -62,21 +104,15 @@ func (p *previewFixture) handle(ctx context.Context, method string, raw json.Raw
 	defer p.mu.Unlock()
 	switch method {
 	case "initialize":
-		traceACP("initialize_v2", "", nil)
-		return wire.InitializeResponse{
-			ProtocolVersion: 2, Info: wire.Implementation{Name: "mock-agent", Version: "2.0.0"},
-			Capabilities: &wire.AgentCapabilities{Session: &wire.SessionCapabilities{
-				MCP: &wire.MCPCapabilities{HTTP: &wire.Capability{}},
-			}},
-		}, nil
+		return p.initialize(ctx, raw)
 	case "session/new":
-		return p.newSession(raw)
+		return p.newSession(ctx, raw)
 	case "session/resume":
 		return p.resume(ctx, raw)
 	case "session/prompt":
 		return p.prompt(ctx, raw)
 	case "session/set_config_option":
-		return p.setConfigOption(raw)
+		return p.setConfigOption(ctx, raw)
 	case "session/cancel":
 		var note wire.CancelSessionNotification
 		if json.Unmarshal(raw, &note) != nil || note.SessionID != p.session {
@@ -86,44 +122,164 @@ func (p *previewFixture) handle(ctx context.Context, method string, raw json.Raw
 		if !p.busy {
 			return nil, nil
 		}
+		if p.activeInner {
+			_ = p.inner.Cancel(ctx, acp.CancelNotification{SessionId: acp.SessionId(p.session)})
+			return nil, nil
+		}
 		p.busy = false
 		return nil, p.state(ctx, wire.StateIdle, wire.StopReasonCancelled)
 	case "session/close":
+		var req wire.CloseSessionRequest
+		if json.Unmarshal(raw, &req) == nil && req.SessionID != "" {
+			_, _ = p.inner.CloseSession(ctx, acp.CloseSessionRequest{SessionId: acp.SessionId(req.SessionID)})
+		}
 		return wire.CloseSessionResponse{}, nil
 	default:
 		return nil, acp.NewMethodNotFound(method)
 	}
 }
 
-func (p *previewFixture) setConfigOption(raw json.RawMessage) (wire.SetSessionConfigOptionResponse, *acp.RequestError) {
+func (p *previewFixture) initialize(ctx context.Context, raw json.RawMessage) (any, *acp.RequestError) {
+	if !mockACPV2Enabled() {
+		return legacyACPInitializeResponse(), nil
+	}
+	var req wire.InitializeRequest
+	_ = json.Unmarshal(raw, &req)
+	traceACP("initialize", "", nil)
+	if err := awaitPreviewInitializeFixture(ctx); err != nil {
+		return wire.InitializeResponse{}, err
+	}
+	return previewInitializeResponse(req.Capabilities)
+}
+
+func awaitPreviewInitializeFixture(ctx context.Context) *acp.RequestError {
+	if marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE"); marker != "" {
+		if err := waitForScriptFile(ctx, marker); err != nil {
+			return acp.NewInternalError(err.Error())
+		}
+	} else if delay := parseInitializeDelay(); delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return acp.NewRequestCancelled(ctx.Err().Error())
+		case <-timer.C:
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_FAIL_INITIALIZE")), "true") {
+		return acp.NewInternalError("mock ACP initialization failed by E2E fixture")
+	}
+	return nil
+}
+
+func previewInitializeDetails(caps *wire.ClientCapabilities) (wire.Implementation, map[string]any, map[string]any) {
+	info := wire.Implementation{Name: "mock-agent", Version: "2.0.0"}
+	var meta map[string]any
+	bridgeInfo := mockClaudeBridgeAgentInfo()
+	if bridgeInfo != nil {
+		info = wire.Implementation{Name: bridgeInfo.Name, Version: bridgeInfo.Version}
+	}
+	copilotFixture := copilotNativeFixtureEnabled() || copilotSkillBudgetFixtureEnabled()
+	if copilotFixture {
+		info = wire.Implementation{Name: "GitHub Copilot CLI", Version: "1.0.123"}
+	} else {
+		meta = mockClaudeCodeMeta()
+	}
+	var goalMeta map[string]any
+	if !copilotFixture && bridgeInfo == nil && previewRequestsAirGoals(caps) {
+		info = wire.Implementation{Name: "mock-agent", Version: "1.0.0"}
+		goalMeta = airGoalMeta(map[string]any{"version": 1, "controlMethod": "_session/goal", "actions": []string{"set", "clear"}})
+	}
+	return info, meta, goalMeta
+}
+
+func previewInitializeResponse(caps *wire.ClientCapabilities) (any, *acp.RequestError) {
+	info, meta, goalMeta := previewInitializeDetails(caps)
+	capabilities := &wire.AgentCapabilities{Session: &wire.SessionCapabilities{
+		Prompt: &wire.PromptCapabilities{Image: &wire.Capability{}},
+		MCP:    &wire.MCPCapabilities{HTTP: &wire.Capability{}},
+	}}
+	if meta != nil {
+		encoded, err := json.Marshal(meta)
+		if err != nil {
+			return wire.InitializeResponse{}, acp.NewInternalError(err.Error())
+		}
+		capabilities.Meta = encoded
+	}
+	response := wire.InitializeResponse{ProtocolVersion: 2, Info: info, Capabilities: capabilities}
+	if goalMeta != nil {
+		encoded, err := json.Marshal(goalMeta)
+		if err != nil {
+			return wire.InitializeResponse{}, acp.NewInternalError(err.Error())
+		}
+		response.Meta = encoded
+	}
+	return response, nil
+}
+
+func previewRequestsAirGoals(caps *wire.ClientCapabilities) bool {
+	if caps == nil || len(caps.Meta) == 0 {
+		return false
+	}
+	var meta map[string]any
+	if json.Unmarshal(caps.Meta, &meta) != nil {
+		return false
+	}
+	return requestsAirGoals(meta)
+}
+
+func (p *previewFixture) setConfigOption(
+	ctx context.Context, raw json.RawMessage,
+) (wire.SetSessionConfigOptionResponse, *acp.RequestError) {
 	var req wire.SetSessionConfigOptionRequest
 	if json.Unmarshal(raw, &req) != nil || req.SessionID != p.session {
 		return wire.SetSessionConfigOptionResponse{}, acp.NewInvalidParams(nil)
 	}
-	options := previewFixtureConfig()
-	for _, option := range options {
-		if req.ConfigID == option.ConfigID && req.Value == wire.SelectConfigValue(option.Select.CurrentValue) {
-			return wire.SetSessionConfigOptionResponse{ConfigOptions: options}, nil
-		}
+	selected, ok := req.Value.(wire.SelectConfigValue)
+	if !ok {
+		return wire.SetSessionConfigOptionResponse{}, acp.NewInvalidParams(nil)
 	}
-	return wire.SetSessionConfigOptionResponse{}, acp.NewInvalidParams(nil)
+	response, err := p.inner.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{
+		ValueId: &acp.SetSessionConfigOptionValueId{
+			SessionId: acp.SessionId(req.SessionID),
+			ConfigId:  acp.SessionConfigId(req.ConfigID),
+			Value:     acp.SessionConfigValueId(selected),
+		},
+	})
+	if err != nil {
+		return wire.SetSessionConfigOptionResponse{}, acp.NewInvalidParams(nil)
+	}
+	options, err := convertPreviewConfigOptions(response.ConfigOptions)
+	if err != nil {
+		return wire.SetSessionConfigOptionResponse{}, acp.NewInternalError(nil)
+	}
+	return wire.SetSessionConfigOptionResponse{ConfigOptions: options}, nil
 }
 
-func (p *previewFixture) newSession(raw json.RawMessage) (wire.NewSessionResponse, *acp.RequestError) {
+func (p *previewFixture) newSession(ctx context.Context, raw json.RawMessage) (wire.NewSessionResponse, *acp.RequestError) {
 	var req wire.NewSessionRequest
 	if json.Unmarshal(raw, &req) != nil || !filepath.IsAbs(req.Cwd) {
 		return wire.NewSessionResponse{}, acp.NewInvalidParams(nil)
 	}
 	p.session, p.history = wire.SessionID(uuid.NewString()), nil
-	p.path = filepath.Join(req.Cwd, previewHistoryDirectory, string(p.session)+".json")
+	p.busy, p.activeInner = false, false
+	p.path = previewHistoryPath(p.session)
 	if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
 		return wire.NewSessionResponse{}, acp.NewInternalError(nil)
 	}
 	if err := p.saveHistory(); err != nil {
 		return wire.NewSessionResponse{}, err
 	}
-	traceACP("session_new_v2", string(p.session), nil)
-	return wire.NewSessionResponse{SessionID: p.session, ConfigOptions: previewFixtureConfig()}, nil
+	options, err := p.registerInnerSession(p.session, req.MCPServers)
+	if err != nil {
+		return wire.NewSessionResponse{}, acp.NewInternalError(nil)
+	}
+	traceACP("session_new", string(p.session), nil)
+	if noticeErr := p.inner.emitSessionNoticeFixture(ctx, acp.SessionId(p.session)); noticeErr != nil {
+		return wire.NewSessionResponse{}, acp.NewInternalError(nil)
+	}
+	go p.inner.emitAvailableCommandsAfterDelay(acp.SessionId(p.session))
+	return wire.NewSessionResponse{SessionID: p.session, ConfigOptions: options}, nil
 }
 
 func (p *previewFixture) resume(ctx context.Context, raw json.RawMessage) (wire.ResumeSessionResponse, *acp.RequestError) {
@@ -132,13 +288,40 @@ func (p *previewFixture) resume(ctx context.Context, raw json.RawMessage) (wire.
 		req.ReplayFrom == nil || req.ReplayFrom.Type != "start" {
 		return wire.ResumeSessionResponse{}, acp.NewInvalidParams(nil)
 	}
-	path := filepath.Join(req.Cwd, previewHistoryDirectory, string(req.SessionID)+".json")
+	path := previewHistoryPath(req.SessionID)
 	content, err := os.ReadFile(path)
 	if err != nil || json.Unmarshal(content, &p.history) != nil {
 		return wire.ResumeSessionResponse{}, acp.NewInvalidParams(nil)
 	}
 	p.session, p.path = req.SessionID, path
-	traceACP("session_resume_v2", string(p.session), nil)
+	p.busy, p.activeInner = false, false
+	traceACP("session_load", string(p.session), nil)
+	traceACP("resume", string(p.session), nil)
+	if err := mockContinuationRestoreFailure(acp.SessionId(p.session)); err != nil {
+		return wire.ResumeSessionResponse{}, acp.NewInternalError(err.Error())
+	}
+	if parseFailOnResumeFlag() {
+		_, _ = fmt.Fprintf(logOutput, "mock-agent[%d]: refusing resume for session %s (--fail-on-resume), exiting 1\n", os.Getpid(), p.session)
+		os.Exit(1)
+	}
+	if delay := parseResumeDelayFlag(); delay > 0 {
+		_, _ = fmt.Fprintf(logOutput, "mock-agent[%d]: delaying resume for session %s by %s\n", os.Getpid(), p.session, delay)
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			return wire.ResumeSessionResponse{}, acp.NewRequestCancelled(ctx.Err().Error())
+		}
+	}
+	options, err := p.registerInnerSession(p.session, req.MCPServers)
+	if err != nil {
+		return wire.ResumeSessionResponse{}, acp.NewInternalError(nil)
+	}
+	p.inner.mu.Lock()
+	p.inner.startupModelWarningResumed[acp.SessionId(p.session)] = true
+	delete(p.inner.commandsEmitted, acp.SessionId(p.session))
+	p.inner.mu.Unlock()
 	for _, entry := range p.history {
 		if err := p.answer(ctx, entry); err != nil {
 			return wire.ResumeSessionResponse{}, err
@@ -147,7 +330,16 @@ func (p *previewFixture) resume(ctx context.Context, raw json.RawMessage) (wire.
 	if err := p.update(ctx, wire.ReplayComplete{}); err != nil {
 		return wire.ResumeSessionResponse{}, err
 	}
-	return wire.ResumeSessionResponse{ConfigOptions: previewFixtureConfig()}, nil
+	if mockMCPStartupReportEnabled() {
+		if err := p.inner.emitMCPStartupReport(ctx, acp.SessionId(p.session)); err != nil {
+			return wire.ResumeSessionResponse{}, acp.NewInternalError(err.Error())
+		}
+	}
+	go p.inner.emitAvailableCommandsAfterDelay(acp.SessionId(p.session))
+	if err := p.inner.emitCopilotInterruptionReplay(ctx, acp.SessionId(p.session)); err != nil {
+		return wire.ResumeSessionResponse{}, acp.NewInternalError(err.Error())
+	}
+	return wire.ResumeSessionResponse{ConfigOptions: options}, nil
 }
 
 func previewPromptText(blocks []wire.ContentBlock) string {
@@ -166,6 +358,24 @@ func (p *previewFixture) prompt(ctx context.Context, raw json.RawMessage) (wire.
 		return wire.PromptResponse{}, acp.NewInvalidParams(nil)
 	}
 	promptText := previewPromptText(req.Prompt)
+	if lines := previewScriptLines(promptText); len(lines) > 0 {
+		return p.promptDelegated(ctx, p.session, req)
+	}
+	if strings.Contains(promptText, "/e2e:acp-v2-") ||
+		strings.Contains(promptText, "/claude-notification-recovery") ||
+		strings.Contains(promptText, "/claude-wake-") ||
+		strings.Contains(promptText, "/e2e:codex-policy-warning") ||
+		strings.Contains(promptText, "/e2e:claude-shell-identity") {
+		return p.promptPinnedV2(ctx, promptText)
+	}
+	return p.promptDelegated(ctx, p.session, req)
+}
+
+// promptPinnedV2 handles prompts whose exact ACP v2 wire behavior is asserted by
+// the ACP v2 preview and notification recovery fixtures.
+func (p *previewFixture) promptPinnedV2(
+	ctx context.Context, promptText string,
+) (wire.PromptResponse, *acp.RequestError) {
 	traceACP("prompt", string(p.session), map[string]string{"prompt": promptText})
 	if strings.Contains(promptText, "/claude-notification-recovery") {
 		return p.promptClaudeNotificationRecovery(ctx)
@@ -180,9 +390,6 @@ func (p *previewFixture) prompt(ctx context.Context, raw json.RawMessage) (wire.
 		return p.promptShellIdentity(ctx)
 	}
 	entry := previewHistoryEntry{ID: uuid.NewString(), Text: "ACP v2 completed response"}
-	if strings.Contains(promptText, "/e2e:simple-message") {
-		entry.Text = "This is a simple mock response for e2e testing."
-	}
 	if strings.Contains(promptText, "/e2e:acp-v2-hold") {
 		p.busy = true
 		entry.Text = "ACP v2 response before cancellation"
@@ -458,29 +665,23 @@ func (p *previewFixture) answer(ctx context.Context, entry previewHistoryEntry) 
 }
 
 func (p *previewFixture) state(ctx context.Context, state wire.SessionState, reason wire.StopReason) *acp.RequestError {
-	update := wire.StateUpdate{State: state}
+	return p.sendStateWithError(ctx, p.session, state, reason, nil)
+}
+
+func (p *previewFixture) sendStateWithError(
+	ctx context.Context,
+	session wire.SessionID,
+	state wire.SessionState,
+	reason wire.StopReason,
+	stateErr *wire.StateError,
+) *acp.RequestError {
+	update := wire.StateUpdate{State: state, Error: stateErr}
 	if reason != "" {
 		update.StopReason = acp.OptionalValue(reason)
 	}
-	return p.update(ctx, update)
+	return p.sendUpdate(ctx, session, update)
 }
 
 func (p *previewFixture) update(ctx context.Context, update wire.SessionUpdateValue) *acp.RequestError {
 	return p.sendUpdate(ctx, p.session, update)
-}
-
-func previewFixtureConfig() []wire.SessionConfigOption {
-	return []wire.SessionConfigOption{
-		previewFixtureOption(modelConfigID, "Model", modelFast, "Mock Fast"),
-		previewFixtureOption("mode", "Mode", mockDefaultMode, "Default"),
-	}
-}
-
-func previewFixtureOption(category, name, value, label string) wire.SessionConfigOption {
-	return wire.SessionConfigOption{
-		Type: "select", ConfigID: wire.ConfigID(category), Name: name, Category: &category,
-		Select: &wire.SessionConfigSelect{CurrentValue: value, Options: wire.ConfigSelectOptions{
-			Choices: []wire.ConfigSelectOption{{Value: value, Name: label}},
-		}},
-	}
 }

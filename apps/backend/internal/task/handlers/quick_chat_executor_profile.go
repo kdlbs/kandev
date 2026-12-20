@@ -194,15 +194,12 @@ func (h *TaskHandlers) persistQuickChatWorktreeBinding(ctx context.Context, task
 // Explicit profile IDs must belong to the requested cluster and be visible to the caller.
 func (h *TaskHandlers) bindQuickChatProfile(ctx context.Context, params *quickChatParams, executorID, profileID string) error {
 	unavailable := &quickChatExecutorSelectionError{code: quickChatExecutorUnavailableCode}
-	if executorID == "" || len(params.repos) == 0 {
+	if executorID == "" || profileID == "" {
 		return unavailable
 	}
-	executor, err := h.service.GetExecutor(ctx, executorID)
+	_, err := h.service.GetExecutor(ctx, executorID)
 	if err != nil {
 		return quickChatExecutorResolutionError(err)
-	}
-	if executor.Type != models.ExecutorTypeKubernetes {
-		return unavailable
 	}
 	profiles, err := h.service.ListExecutorProfiles(ctx, executorID)
 	if err != nil {

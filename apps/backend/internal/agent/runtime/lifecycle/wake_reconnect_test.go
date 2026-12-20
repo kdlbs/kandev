@@ -51,14 +51,6 @@ func TestWakeReconnect(t *testing.T) {
 		require.NotNil(t, fixture.backend.entry(formPendingID))
 		require.Equal(t, 1, fixture.backend.distinctEntries())
 
-		// Rollback policy fences new prompts while pending replies stay live.
-		fixture.manager.sessionManager.acpV2Enabled = false
-		err := fixture.manager.sessionManager.callAgentctlPrompt(
-			t.Context(), fixture.execution, "blocked by rollback policy", nil, 1, false, "",
-		)
-		require.ErrorIs(t, err, errACPV2ReconnectRequired)
-		require.Zero(t, fixture.traceCount("prompt"))
-
 		// Drop the backend stream and let the lifecycle stream manager reattach
 		// to the same agentctl process and ACP session.
 		fixture.client.CloseUpdatesStream()
@@ -77,6 +69,12 @@ func TestWakeReconnect(t *testing.T) {
 		require.Equal(t, 1, fixture.backend.distinctEntries())
 		require.Equal(t, 1, fixture.traceCount("wake_permission_request"))
 		require.Equal(t, 1, fixture.traceCount("wake_form_request"))
+
+		err = fixture.manager.sessionManager.callAgentctlPrompt(
+			t.Context(), fixture.execution, "follow-up while a request is pending", nil, 1, false, "",
+		)
+		require.ErrorIs(t, err, streams.ErrPromptAdmissionDeferred)
+		require.Zero(t, fixture.traceCount("prompt"))
 
 		resolved, err := fixture.manager.ResolvePermissionBySessionID(
 			t.Context(), fixture.execution.SessionID,
@@ -295,7 +293,6 @@ func newWakeReconnectFixture(t *testing.T, prefix string, configure ...func(*con
 	execution.setACPSessionID(wakeReconnectSession)
 	execution.SetAgentCtlClientForTesting(client)
 	manager := newTestManager(t)
-	manager.sessionManager.acpV2Enabled = true
 	require.NoError(t, manager.executionStore.Add(execution))
 
 	fixture := &wakeReconnectFixture{

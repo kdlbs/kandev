@@ -153,7 +153,7 @@ func TestCleanupLiveExecutionRetriesThroughControlAfterDataPlaneCloses(t *testin
 			controlState := struct {
 				sync.Mutex
 				exists        bool
-				posts         int
+				reclaims      int
 				loseFirstPost bool
 			}{exists: true, loseFirstPost: mode == "lost reclaim response"}
 			controlServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -175,20 +175,29 @@ func TestCleanupLiveExecutionRetriesThroughControlAfterDataPlaneCloses(t *testin
 					})
 					return
 				}
-				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/instances/standalone-exec/reclaim" {
-					controlState.posts++
-					controlState.exists = false
-					if controlState.loseFirstPost && controlState.posts == 1 {
-						conn, _, hijackErr := w.(http.Hijacker).Hijack()
-						if hijackErr == nil {
-							_ = conn.Close()
-						}
-						return
-					}
-					w.WriteHeader(http.StatusOK)
+				if r.Method != http.MethodPost || r.URL.Path != "/api/v1/instances/standalone-exec/reclaim-owner" {
+					http.NotFound(w, r)
 					return
 				}
-				http.NotFound(w, r)
+				var owner map[string]string
+				if json.NewDecoder(r.Body).Decode(&owner) != nil || owner["session_id"] != "terminal-session" || owner["task_id"] != "terminal-task" {
+					http.Error(w, "incorrect owner", http.StatusConflict)
+					return
+				}
+				if !controlState.exists {
+					http.NotFound(w, r)
+					return
+				}
+				controlState.reclaims++
+				controlState.exists = false
+				if controlState.loseFirstPost && controlState.reclaims == 1 {
+					conn, _, hijackErr := w.(http.Hijacker).Hijack()
+					if hijackErr == nil {
+						_ = conn.Close()
+					}
+					return
+				}
+				w.WriteHeader(http.StatusOK)
 			}))
 			t.Cleanup(controlServer.Close)
 			controlHost, controlPortText, err := net.SplitHostPort(controlServer.Listener.Addr().String())
@@ -252,13 +261,9 @@ func TestCleanupLiveExecutionRetriesThroughControlAfterDataPlaneCloses(t *testin
 			require.Equal(t, models.ExecutorRunningStatusStopped, persisted.Status)
 			require.Equal(t, "resume-token", persisted.ResumeToken)
 			controlState.Lock()
-			posts := controlState.posts
+			reclaims := controlState.reclaims
 			controlState.Unlock()
-			if mode == "lost reclaim response" {
-				require.Equal(t, 1, posts, "retry should confirm the absent owner without another reclaim POST")
-			} else {
-				require.Equal(t, 1, posts)
-			}
+			require.Equal(t, 1, reclaims, "retry must only reclaim the original owner once")
 		})
 	}
 }

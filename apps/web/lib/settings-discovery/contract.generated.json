@@ -5258,6 +5258,21 @@
           "settings_href": "/settings/preferences"
         },
         {
+          "key": "user_settings.repository_picker_sort",
+          "field_path": "repository_picker_sort",
+          "label": "repository order",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "string",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "change_timing": "future_views",
+          "settings_href": "/settings/preferences"
+        },
+        {
           "key": "user_settings.kanban_sort",
           "field_path": "kanban_sort",
           "label": "kanban board sort",
@@ -6162,6 +6177,7 @@
       "quick_chat_tab_order_by_workspace",
       "release_notes_last_seen_version",
       "repository_ids",
+      "repository_picker_sort",
       "resolve_session_hostnames",
       "review_auto_mark_on_scroll",
       "saved_layouts",

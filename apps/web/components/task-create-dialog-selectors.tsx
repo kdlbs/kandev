@@ -420,6 +420,7 @@ type TaskFormInputsProps = {
   toolbarLeadingActions?: React.ReactNode;
   toolbarAttachmentActions?: React.ReactNode;
   contextLeadingContent?: React.ReactNode;
+  hideEmptyContextRow?: boolean;
   onPendingAttachmentUploadsChange?: (pending: boolean) => void;
   onKeyDown: (e: React.KeyboardEvent) => void;
   descriptionValueRef: React.RefObject<TaskFormInputsHandle | null>;
@@ -684,6 +685,7 @@ function useDescriptionInput({
 type FormInputsToolbarProps = {
   onAttach: () => void;
   disabled?: boolean;
+  quickChatComposer?: boolean;
   onEnhancePrompt?: () => void;
   isEnhancingPrompt?: boolean;
   isUtilityConfigured?: boolean;
@@ -701,6 +703,7 @@ type FormInputsToolbarProps = {
 function FormInputsToolbar({
   onAttach,
   disabled,
+  quickChatComposer,
   onEnhancePrompt,
   isEnhancingPrompt,
   isUtilityConfigured,
@@ -715,7 +718,10 @@ function FormInputsToolbar({
   toolbarAttachmentActions,
 }: FormInputsToolbarProps) {
   return (
-    <div className="flex items-center p-1">
+    <div
+      className="flex min-w-0 items-center p-1"
+      data-testid={quickChatComposer ? "quick-chat-composer-toolbar" : undefined}
+    >
       {toolbarLeadingActions}
       <AttachButton onClick={onAttach} disabled={disabled} />
       {toolbarAttachmentActions}
@@ -748,7 +754,7 @@ function FormInputsToolbar({
           onImport={linearImport.onImport}
         />
       )}
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1">
         {pluginActions}
         {toolbarActions}
       </div>
@@ -1015,6 +1021,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   attachmentController,
   quickChatComposer,
   contextLeadingContent,
+  hideEmptyContextRow,
   composerSubmitDisabled,
   toolbarActions,
   toolbarLeadingActions,
@@ -1171,6 +1178,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           leadingContent={contextLeadingContent}
           rowClassName={quickChatComposer ? "gap-2 px-3 py-2" : undefined}
           scrollable={!quickChatComposer}
+          hideEmptyRow={hideEmptyContextRow}
         />
         {validationError && (
           <p
@@ -1202,6 +1210,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
         <FormInputsToolbar
           onAttach={handleAttachClick}
           disabled={disabled}
+          quickChatComposer={quickChatComposer}
           onEnhancePrompt={onEnhancePrompt}
           isEnhancingPrompt={isEnhancingPrompt}
           isUtilityConfigured={isUtilityConfigured}

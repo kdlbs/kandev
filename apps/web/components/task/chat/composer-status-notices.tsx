@@ -16,6 +16,7 @@ import { ComposerAgentStartHint } from "./composer-agent-start-hint";
 import { DynamicRouteRecovery } from "./dynamic-route-recovery";
 import { SessionDeliveryStorageNotice } from "./session-delivery-storage-notice";
 import { RemoteContinuitySummary } from "./remote-continuity-summary";
+import { SessionMemoryPressureNotice } from "./session-memory-pressure-notice";
 import type { ChatPanelState } from "./use-chat-panel-state";
 
 function TaskEnvironmentChatNotice({ sessionId }: { sessionId: string | null }) {
@@ -97,6 +98,7 @@ export function ComposerStatusNotices({
           {t("task:sessionActionRestart")}
         </p>
       )}
+      <SessionMemoryPressureNotice sessionId={panelState.session?.id ?? null} />
       <RemoteContinuitySummary session={panelState.session} />
       <SessionDeliveryStorageNotice
         taskId={panelState.taskId ?? panelState.session?.task_id}

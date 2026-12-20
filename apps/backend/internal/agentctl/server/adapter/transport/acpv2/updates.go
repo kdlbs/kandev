@@ -12,6 +12,7 @@ import (
 type projection struct {
 	messages            map[messageKey][]wire.ContentBlock
 	tools               map[string]wire.ToolCallUpdate
+	toolPayloads        map[string]*streams.NormalizedPayload
 	toolFileOrders      map[string][]string
 	toolInputConflicts  map[string]bool
 	toolFileEvidence    map[string]*streams.ModifyFilePayload
@@ -19,6 +20,7 @@ type projection struct {
 	children            map[wire.SessionID]childReference
 	subagents           map[wire.SessionID]subagentProjection
 	backgroundWork      map[backgroundWorkKey]backgroundWorkRecord
+	compactions         map[string]*streams.NormalizedPayload
 	unsolicitedRunning  bool
 	unsolicitedActivity bool
 }
@@ -305,6 +307,10 @@ func (a *Adapter) projectEntity(
 			projected = a.projectMessage(state, key, content, false, &event, batch)
 		}
 	case *wire.ToolCallUpdate:
+		if a.projectMCPStartupWarning(session, update, &event) {
+			projected = true
+			break
+		}
 		projected = a.projectTool(state, session, *update, nil, &event, live)
 	case *wire.ToolCallContentChunk:
 		projected = a.projectTool(state, session, wire.ToolCallUpdate{ToolCallID: update.ToolCallID}, &update.Content, &event, live)
@@ -314,12 +320,18 @@ func (a *Adapter) projectEntity(
 		projected = state.projectTerminal(session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
 	case *wire.SubagentUpdate:
 		projected = state.projectSubagent(session, update, &event, live)
+	case *wire.CompactionUpdate:
+		projected = a.projectCompaction(state, session, update, &event)
+	case *wire.CompactionSummaryChunk:
+		projected = a.projectCompactionSummary(state, session, update, &event)
+	case *wire.Notice:
+		projected = a.projectNotice(update, &event)
 	}
-	if projected {
+	if projected && live {
 		batch.add(event)
 		a.projectBackgroundEntityUpdate(state, session, notification, batch)
 	}
-	return projected
+	return projected && live
 }
 
 func makeMessageKey(session wire.SessionID, id wire.MessageID, kind wire.SessionUpdateType) messageKey {
@@ -409,6 +421,9 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 func (a *Adapter) projectUsage(update *wire.UsageUpdate, batch *eventBatch) {
 	if update.Size == 0 {
 		return
+	}
+	if a.turn != nil {
+		a.markNativeContextWindow(string(a.session), a.turn.generation)
 	}
 	used := min(update.Used, update.Size)
 	batch.add(streams.AgentEvent{
