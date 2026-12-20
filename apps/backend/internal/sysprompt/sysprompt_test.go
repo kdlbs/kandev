@@ -45,6 +45,8 @@ func TestConfigContext_ContainsAllTools(t *testing.T) {
 		"update_mcp_config_kandev",
 		"list_shared_prompts_kandev",
 		"get_shared_prompt_kandev",
+		"export_shared_prompts_kandev",
+		"import_shared_prompts_kandev",
 		"search_settings_kandev",
 		"describe_setting_kandev",
 		"list_settings_resources_kandev",

@@ -714,6 +714,9 @@ func (s *Service) handleContextWindowUpdated(ctx context.Context, data watcher.C
 		"source":                        source,
 		"compaction_inference_disabled": data.CompactionInferenceDisabled,
 	}
+	if data.PluginObservation {
+		contextWindowData["plugin_observation"] = true
+	}
 
 	// Persist synchronously using json_set to atomically set one key without
 	// clobbering other metadata keys (plan_mode, prepare_result). The watcher

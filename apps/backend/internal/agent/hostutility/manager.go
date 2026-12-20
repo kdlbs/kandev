@@ -247,15 +247,29 @@ func (m *Manager) Start(ctx context.Context) error {
 		return fmt.Errorf("acquire local agent runtime for host utilities: %w", err)
 	}
 
-	// Create a process-scoped parent dir so concurrent kandev processes do not
-	// share state, and so Stop only removes dirs owned by this process.
-	parent, err := os.MkdirTemp("", fmt.Sprintf("kandev-host-utility-%d-*", os.Getpid()))
-	if err != nil {
-		return fmt.Errorf("create host utility tmp dir: %w", err)
-	}
 	m.mu.RLock()
 	artifactRegistry := m.tempArtifacts
 	m.mu.RUnlock()
+	var tempRoot string
+	var err error
+	if artifactRegistry != nil {
+		if err := artifactRegistry.ValidateRoot(); err != nil {
+			return fmt.Errorf("resolve host utility tmp root: %w", err)
+		}
+		tempRoot = artifactRegistry.TempRoot()
+	} else {
+		tempRoot, err = storage.ResolveDefaultTempRoot()
+		if err != nil {
+			return fmt.Errorf("resolve host utility tmp root: %w", err)
+		}
+	}
+
+	// Create a process-scoped parent dir so concurrent kandev processes do not
+	// share state, and so Stop only removes dirs owned by this process.
+	parent, err := os.MkdirTemp(tempRoot, fmt.Sprintf("kandev-host-utility-%d-*", os.Getpid()))
+	if err != nil {
+		return fmt.Errorf("create host utility tmp dir: %w", err)
+	}
 	var tempLease *tempartifacts.Lease
 	if artifactRegistry != nil {
 		tempLease, err = artifactRegistry.RegisterExisting(

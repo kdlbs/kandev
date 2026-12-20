@@ -29,6 +29,7 @@ export type {
 } from "./http-agent-projects";
 
 export type { TaskStatusSummary } from "./task-status-summary";
+export type { RepositoryRecentUseApiRecord } from "./http-repository-recent-use";
 export type * from "./http-mcp";
 
 export type { ExecutorProvider, ExecutorProviderCapabilities, ExecutorType } from "./executor";
@@ -358,6 +359,12 @@ export type Repository = {
   provider_name: string;
   /** Canonical credential-free clone URL for provider-backed repositories. */
   remote_url?: string;
+  /** Latest task use within this workspace, when one has been recorded. */
+  last_used_at?: string;
+  /** Backend-owned checkout excluded from local picker choices. */
+  managed_clone?: boolean;
+  /** Backend-owned task worktree excluded from local picker choices. */
+  task_worktree?: boolean;
   default_branch: string;
   scripts?: RepositoryScript[];
   worktree_branch_prefix: string;
@@ -742,6 +749,7 @@ export type OfflineCancellationSupport = "supported" | "unsupported" | "unknown"
 export type RecoveryConnection =
   | "connected"
   | "disconnected"
+  | "preparing"
   | "reconnecting"
   | "catching_up"
   | "stopped"
@@ -770,6 +778,7 @@ export type RecoverySummary = {
   session_id: string;
   generation: number;
   revision: number;
+  launch_attempt_id?: string;
   workspace_lifetime: WorkspaceLifetime;
   output_recovery: OutputRecovery;
   offline_budget_minutes?: number | null;
@@ -856,6 +865,8 @@ export type TaskSession = ActiveSubagentCountFields & {
    */
   execution_runtime?: string | null;
   executor_id?: string;
+  executor_name?: string;
+  executor_profile_name?: string;
   /** Executor profile selected for this session; empty for legacy sessions. */
   executor_profile_id?: string;
   environment_id?: string;

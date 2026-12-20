@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getChatInputHeight, setChatInputHeight } from "@/lib/local-storage";
 
 const MIN_HEIGHT = 110;
@@ -29,10 +29,27 @@ function compensateChatScroll(delta: number) {
   if (el) el.scrollTop += delta;
 }
 
+function useRestoreInputHeightOnSessionChange(
+  sessionId: string | undefined,
+  setHeight: (height: number) => void,
+) {
+  const previousSessionRef = useRef(sessionId);
+  useEffect(() => {
+    if (sessionId === previousSessionRef.current) return;
+    previousSessionRef.current = sessionId;
+    /* eslint-disable react-hooks/set-state-in-effect -- syncing from localStorage on session switch */
+    const saved = sessionId ? getChatInputHeight(sessionId) : null;
+    setHeight(saved ? clampHeight(saved) : DEFAULT_HEIGHT);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [sessionId, setHeight]);
+}
+
 export function useResizableInput(
   sessionId: string | undefined,
   getContentElement?: () => HTMLElement | null,
+  options: { preserveTranscriptPosition?: boolean; autoExpandEnabled?: boolean } = {},
 ) {
+  const { preserveTranscriptPosition = false, autoExpandEnabled = true } = options;
   const [height, setHeight] = useState(() => {
     if (typeof window === "undefined" || !sessionId) return DEFAULT_HEIGHT;
     const saved = getChatInputHeight(sessionId);
@@ -42,16 +59,14 @@ export function useResizableInput(
   const isDragging = useRef(false);
   const startY = useRef(0);
   const startHeight = useRef(0);
-  // Restore height when session changes
-  const prevSessionRef = useRef(sessionId);
-  useEffect(() => {
-    if (sessionId === prevSessionRef.current) return;
-    prevSessionRef.current = sessionId;
-    /* eslint-disable react-hooks/set-state-in-effect -- syncing from localStorage on session switch */
-    const saved = sessionId ? getChatInputHeight(sessionId) : null;
-    setHeight(saved ? clampHeight(saved) : DEFAULT_HEIGHT);
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [sessionId]);
+  const preserveTranscriptPositionRef = useRef(preserveTranscriptPosition);
+  const autoExpandEnabledRef = useRef(autoExpandEnabled);
+  const previousAutoExpandEnabledRef = useRef(autoExpandEnabled);
+  useLayoutEffect(() => {
+    preserveTranscriptPositionRef.current = preserveTranscriptPosition;
+    autoExpandEnabledRef.current = autoExpandEnabled;
+  }, [preserveTranscriptPosition, autoExpandEnabled]);
+  useRestoreInputHeightOnSessionChange(sessionId, setHeight);
 
   // Persist height after drag ends
   const persistHeight = useCallback(
@@ -110,17 +125,25 @@ export function useResizableInput(
   const autoExpand = useCallback(() => {
     const container = containerRef.current;
     const content = getContentElement?.();
-    if (!container || !content || isDragging.current) return;
+    if (!container || !content || isDragging.current || !autoExpandEnabledRef.current) return;
     const raw = measureContentHeight(container, content);
     // Never shrink below DEFAULT_HEIGHT during auto-expand;
     // MIN_HEIGHT is only for manual drag-resize.
     const needed = Math.max(raw, DEFAULT_HEIGHT);
     if (needed !== height) {
-      compensateChatScroll(needed - height);
+      if (!preserveTranscriptPositionRef.current) compensateChatScroll(needed - height);
       setHeight(needed);
       persistHeight(needed);
     }
   }, [height, persistHeight, getContentElement]);
+
+  useEffect(() => {
+    const wasEnabled = previousAutoExpandEnabledRef.current;
+    previousAutoExpandEnabledRef.current = autoExpandEnabled;
+    if (wasEnabled || !autoExpandEnabled) return;
+    const frame = requestAnimationFrame(autoExpand);
+    return () => cancelAnimationFrame(frame);
+  }, [autoExpandEnabled, autoExpand]);
 
   return {
     height,

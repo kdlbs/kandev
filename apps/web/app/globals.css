@@ -2190,8 +2190,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     "NerdFontBundledGlyphs", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
 }
 
-/* Shiki code block styling */
-.shiki-code-block pre.shiki {
+/* Keep line wrapping and height stable while syntax highlighting loads. */
+.shiki-code-block pre.shiki,
+pre.shiki-placeholder {
   margin: 0;
   padding: 8px 12px;
   white-space: pre-wrap;
@@ -2201,7 +2202,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   background-color: var(--background) !important;
 }
 
-.shiki-code-block pre.shiki code {
+.shiki-code-block pre.shiki code,
+pre.shiki-placeholder code {
+  display: block;
   font-family: var(--font-geist-mono, ui-monospace, monospace);
 }
 

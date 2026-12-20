@@ -1,6 +1,7 @@
+import { test, expectAttachmentUsage, choosePickerOrder } from "../../helpers/repository-order";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { mockFolderAvailability } from "../../helpers/open-task-folder";
-import { expect, test } from "../../fixtures/test-base";
+import { expect } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -8,7 +9,10 @@ import path from "node:path";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
-import { openWorkspaceSourceRepositoryPicker } from "../../helpers/workspace-source-picker";
+import {
+  assertRepositoryPickerSurfaceUnclipped,
+  openWorkspaceSourceRepositoryPicker,
+} from "../../helpers/workspace-source-picker";
 import { SessionPage } from "../../pages/session-page";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 
@@ -33,7 +37,7 @@ async function chooseDirectory(
 
 test("mobile Files drawer attaches sources with fixed controls and persisted workspace", async ({
   testPage,
-  apiClient,
+  orderApi: apiClient,
   seedData,
   backend,
   prCapture,
@@ -65,9 +69,18 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
     cwd: repositoryPath,
     env: gitEnv,
   });
-  await apiClient.createRepository(seedData.workspaceId, repositoryPath, "main", {
+  const extraRepo = await apiClient.createRepository(seedData.workspaceId, repositoryPath, "main", {
     name: "mobile-local-repository",
   });
+  await apiClient.saveUserSettings({ repository_picker_sort: "frequent" });
+  for (const title of ["Older task", "Another older task"]) {
+    await apiClient.createTask(seedData.workspaceId, title, {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [extraRepo.id],
+    });
+  }
+
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
     "Mobile attach local sources",
@@ -221,7 +234,19 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   expect(addFolderBox?.height).toBeGreaterThanOrEqual(44);
   await expect(submit).toBeDisabled();
   const picker = await openWorkspaceSourceRepositoryPicker(testPage, drawer, { mobile: true });
-  await expect(picker.getByTestId("task-repository-source-local")).toBeVisible();
+  await prCapture.screenshot("mobile-add-workspace-repository-picker-unclipped", {
+    caption: "The repository picker fits inside the Add Workspace Sources phone flow.",
+  });
+  await assertRepositoryPickerSurfaceUnclipped(testPage, picker);
+  const sourceFilter = picker.getByTestId("task-repository-source-filter");
+  await expect(sourceFilter).toBeVisible();
+  await expect(sourceFilter).toHaveValue("");
+  await expect(picker.getByTestId("task-repository-source-local")).toHaveCount(1);
+  await expect(testPage.getByTestId("task-repository-local-option").first()).toContainText(
+    "local-repository",
+  );
+  await choosePickerOrder(testPage, true, "Alphabetical", "Most used");
+  await choosePickerOrder(testPage, true, "Most used", "Most used");
   const refreshRepositories = picker.getByTestId("task-repository-picker-refresh");
   const createRepository = picker.getByTestId("create-local-repository-button");
   await expect(refreshRepositories).toBeVisible();
@@ -282,6 +307,7 @@ test("mobile Files drawer attaches sources with fixed controls and persisted wor
   );
   await submit.tap();
   expect((await attachmentResponse).ok()).toBe(true);
+  await expectAttachmentUsage(apiClient, seedData.workspaceId, extraRepo.id);
   await expect(drawer).not.toBeVisible();
   await expect(entryPoint).toBeEnabled();
   await expect(entryPoint).toBeFocused();

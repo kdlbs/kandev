@@ -1,7 +1,7 @@
 {
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
-  "post_upgrade_required_columns": {"agent_profiles": ["provider_api_key_workspace_slot_id"], "dynamic_agent_profiles": ["midturn_failover_enabled", "tiers_activation"], "workspace_profile_secret_bindings": ["workspace_id", "slot_id", "profile_kind", "profile_id", "secret_id", "revision", "created_at", "updated_at"], "secrets": ["org_id", "access_policy", "team_managed"], "shared_secret_uses": ["owner_kind", "org_id"], "org_secret_workspaces": ["secret_id", "workspace_id"], "github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"], "mcp_server_definitions": ["team_managed"], "jira_configs": ["team_managed"], "linear_configs": ["team_managed"], "gitlab_configs": ["team_managed"], "sentry_configs": ["team_managed"], "github_workspace_connections": ["team_managed"], "github_auth_flows": ["team_managed"], "task_session_notices": ["session_id", "notice_key", "agent_type", "condition", "severity", "title", "description", "first_at", "revision"], "agent_delivery_inbox": ["session_notice_key"], "task_sessions": ["copilot_managed_plugins_warning_at"], "harness_session_generations": ["history_continuation_snapshot_id"], "session_continuation_snapshots": ["authorized_blocks_json"], "workflow_sync_configs": ["last_blocked_workflows"]},
+  "post_upgrade_required_columns": {"agent_profiles": ["provider_api_key_workspace_slot_id"], "dynamic_agent_profiles": ["midturn_failover_enabled", "tiers_activation", "failed_route_auto_retry_enabled", "failed_route_auto_retry_max"], "workspace_profile_secret_bindings": ["workspace_id", "slot_id", "profile_kind", "profile_id", "secret_id", "revision", "created_at", "updated_at"], "secrets": ["org_id", "access_policy", "team_managed"], "shared_secret_uses": ["owner_kind", "org_id"], "org_secret_workspaces": ["secret_id", "workspace_id"], "github_task_prs": ["inbox_evidence"], "task_environments": ["worktree_preparation_root"], "llm_proxy_secret_handles": ["id", "workspace_id", "name", "route_id", "auth_kind", "created_by_user_id", "encrypted_value", "nonce", "created_at", "updated_at"], "mcp_server_definitions": ["team_managed"], "jira_configs": ["team_managed"], "linear_configs": ["team_managed"], "gitlab_configs": ["team_managed"], "sentry_configs": ["team_managed"], "github_workspace_connections": ["team_managed"], "github_auth_flows": ["team_managed"], "task_session_background_work": ["command", "source_provenance"], "task_session_notices": ["session_id", "notice_key", "agent_type", "condition", "severity", "title", "description", "first_at", "revision"], "agent_delivery_inbox": ["session_notice_key"], "task_sessions": ["copilot_managed_plugins_warning_at"], "harness_session_generations": ["history_continuation_snapshot_id"], "session_continuation_snapshots": ["authorized_blocks_json"], "workflow_sync_configs": ["last_blocked_workflows"], "auth_sessions": ["sso_browser_sha256", "sso_generation", "credential_provenance"]},
   "fixtures": [
     {
       "engine": "sqlite3",
@@ -536,8 +536,18 @@
       "usage_collection_bindings",
       "usage_collection_grants",
       "usage_collection_snapshots",
+      "usage_collection_snapshot_grants",
+      "usage_collection_snapshot_pins",
       "usage_observation_items",
       "usage_observation_sets",
+      "usage_ownership_namespaces",
+      "usage_ownership_scope_state",
+      "usage_ownership_outputs",
+      "usage_ownership_generations",
+      "usage_ownership_manifest_pages",
+      "usage_ownership_manifests",
+      "usage_ownership_chunks",
+      "usage_ownership_claims",
       "usage_projection_scopes",
       "usage_projection_log",
       "usage_projection_partitions",
@@ -557,7 +567,7 @@
       "usage_lifetime_summaries",
       "usage_projection_history"
     ],
-    "auth": ["auth_external_agent_grants"],
+    "auth": ["auth_external_agent_grants", "auth_sso_schema_version", "auth_sso_mode", "auth_mutation_guard", "auth_sso_bindings", "auth_sso_binding_revisions", "auth_sso_browser_generations", "auth_sso_attempts", "auth_sso_links", "auth_sso_audit_events"],
     "task": [
       "task_session_notices",
       "task_session_launch_environments",
@@ -589,6 +599,7 @@
       "turn_repository_changes",
       "workspace_collaboration_grants"
     ],
+    "user": ["user_repository_recent_use"],
     "secrets": ["shared_secret_uses", "llm_proxy_secret_handles", "org_secret_workspaces"]
   }
 }

@@ -105,7 +105,9 @@ test.describe("Docker executor — attach workspace sources", () => {
       await expect(dialog.getByTestId("source-mode-local")).toHaveCount(0);
       await expect(dialog.getByRole("button", { name: "Add folder" })).toHaveCount(0);
       await openWorkspaceSourceRepositoryPicker(testPage, dialog);
-      await expect(testPage.getByTestId("task-repository-source-local")).toBeVisible();
+      await expect(testPage.getByTestId("task-repository-source-filter")).toBeVisible();
+      await expect(testPage.getByTestId("task-repository-source-filter")).toHaveValue("");
+      await expect(testPage.getByTestId("task-repository-source-local")).toHaveCount(1);
       await expect(testPage.getByRole("menuitem")).toHaveCount(0);
       await testPage.keyboard.press("Escape");
       await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -129,10 +131,9 @@ test.describe("Docker executor — attach workspace sources", () => {
       // Attaching the repository creates an untracked change and can activate
       // the Changes tab after the earlier Files selection. Wait for that status
       // update before selecting Files so a late activation cannot hide its tree.
-      const sourceChange = session.changes.getByRole("button", {
-        name: "fixture-docker-second-source-main",
-        exact: true,
-      });
+      const sourceChange = session.changes.locator(
+        '[data-changes-file="fixture-docker-second-source-main/"]',
+      );
       await expect(sourceChange).toBeVisible({ timeout: 60_000 });
       await expect(
         testPage.locator(".dv-tab.dv-active-tab").filter({ hasText: /^Changes(?: \(\d+\))?$/ }),

@@ -201,6 +201,11 @@ type Manager struct {
 	openCodePluginRetirer        openCodePluginClaimRetirer
 	openCodePluginScheduledRaw   string
 	openCodePluginScheduledReady bool
+	openCodePluginContextRaw     string
+	openCodePluginContextReady   bool
+	contextWindowOrderMu         sync.Mutex
+	contextWindowOrderKey        string
+	contextWindowOrderStep       uint64
 	openCodePluginBaseCaptured   bool
 	openCodePluginBasePresent    bool
 	openCodePluginBaseValue      string
@@ -3759,6 +3764,13 @@ func (m *Manager) createAdapter() error {
 	if setter, ok := adpt.(adapter.MCPAttachmentEventPersisterSetter); ok {
 		setter.SetMCPAttachmentEventPersister(m.persistDeliveryEvent)
 	}
+	if setter, ok := adpt.(adapter.OpenCodePluginContextObserverSetter); ok {
+		setter.SetOpenCodePluginContextObserver(func() {
+			if m.GetAdapter() == adpt {
+				m.syncOpenCodePluginClaims(adpt)
+			}
+		})
+	}
 
 	// Set stderr provider if the adapter implements the optional StderrProviderSetter interface
 	if setter, ok := adpt.(adapter.StderrProviderSetter); ok {
@@ -4078,6 +4090,9 @@ func (m *Manager) SendErrorEventWithProviderError(
 	providerError *streams.ProviderError,
 	storage ...*streams.DeliveryStorageDiagnostic,
 ) {
+	if adpt := m.GetAdapter(); adpt != nil {
+		m.syncOpenCodePluginClaims(adpt)
+	}
 	event := adapter.AgentEvent{
 		Type:             adapter.EventTypeError,
 		Error:            errorMessage,

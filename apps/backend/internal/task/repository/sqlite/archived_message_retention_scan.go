@@ -19,18 +19,22 @@ var ErrArchivedTaskEligibilityBudget = errors.New("archived task eligibility bud
 // when its state is terminal and it satisfies the tool payload inactivity
 // contract at the cutoff.
 func HistoryTaskEligible(ctx context.Context, q sqlx.QueryerContext, driverName, taskID string, cutoff time.Time) (bool, error) {
+	return historyTaskEligibleWithin(ctx, q, driverName, taskID, cutoff, payloadTaskEligibilityBudget)
+}
+
+func historyTaskEligibleWithin(ctx context.Context, q sqlx.QueryerContext, driverName, taskID string, cutoff time.Time, payloadBudget time.Duration) (bool, error) {
 	archived, err := ArchivedTaskEligible(ctx, q, driverName, taskID, cutoff)
 	if err != nil {
 		return false, err
 	}
 	if archived {
-		return budgetedEligibility(ctx, q, payloadTaskActivitySQL, cutoff.UTC().Format(time.RFC3339Nano), taskID)
+		return budgetedEligibilityWithin(ctx, q, payloadTaskActivitySQL, payloadBudget, cutoff.UTC().Format(time.RFC3339Nano), taskID)
 	}
 	terminal, err := terminalTaskState(ctx, q, taskID)
 	if err != nil || !terminal {
 		return false, err
 	}
-	return PayloadTaskEligible(ctx, q, taskID, cutoff)
+	return payloadTaskEligibleWithin(ctx, q, taskID, cutoff, payloadBudget)
 }
 
 // ArchivedTaskEligible reports whether a task is still archived at or before the
@@ -47,8 +51,12 @@ func terminalTaskState(ctx context.Context, q sqlx.QueryerContext, taskID string
 }
 
 func budgetedEligibility(ctx context.Context, q sqlx.QueryerContext, query string, args ...any) (bool, error) {
+	return budgetedEligibilityWithin(ctx, q, query, archivedRetentionBudget, args...)
+}
+
+func budgetedEligibilityWithin(ctx context.Context, q sqlx.QueryerContext, query string, budget time.Duration, args ...any) (bool, error) {
 	var eligible bool
-	stmt, cancel := archivedRetentionStatement(ctx)
+	stmt, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	err := sqlx.GetContext(stmt, q, &eligible, query, args...)
 	if errors.Is(err, context.DeadlineExceeded) {

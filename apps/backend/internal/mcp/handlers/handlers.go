@@ -311,6 +311,10 @@ type AgentProfileVerifier interface {
 	AgentProfileExists(ctx context.Context, profileID string) (bool, error)
 }
 
+type AgentProfileNameResolver interface {
+	AgentProfileName(ctx context.Context, profileID string) (string, error)
+}
+
 // Handlers provides MCP WebSocket handlers.
 type Handlers struct {
 	automationCreator      AutomationCreator
@@ -336,6 +340,7 @@ type Handlers struct {
 	promptResolver         PromptReferenceResolver
 	promptReader           PromptReader
 	promptWriter           PromptWriter
+	promptTransfer         PromptTransfer
 	promptAuthEnabled      func() bool
 	userSettingsProvider   UserSettingsProvider
 	agentProfileVerifier   AgentProfileVerifier
@@ -714,6 +719,10 @@ func (h *Handlers) registerConfigModeHandlers(d *guardedMCPDispatcher) {
 	if h.promptWriter != nil {
 		d.RegisterFunc(ws.ActionMCPCreateSharedPrompt, h.handleCreateSharedPrompt)
 		d.RegisterFunc(ws.ActionMCPUpdateSharedPrompt, h.handleUpdateSharedPrompt)
+	}
+	if h.promptTransfer != nil {
+		d.RegisterFunc(ws.ActionMCPExportSharedPrompts, h.handleExportSharedPrompts)
+		d.RegisterFunc(ws.ActionMCPImportSharedPrompts, h.handleImportSharedPrompts)
 	}
 	if h.workflowSvc != nil {
 		h.registerWorkflowHandlers(d)
@@ -1232,11 +1241,16 @@ func (h *Handlers) handleCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 	// Report the deferred start so the caller does not have to infer whether the
 	// task launched or is waiting on its dependencies.
 	response.StartWhenUnblocked = startWhenUnblocked
+	var launch *mcpCreateTaskLaunch
+	if startAgent {
+		launch = h.mcpCreateTaskLaunch(ctx, launchConfig, startWhenUnblocked && len(req.BlockedBy) > 0 || task.QueuedForStepID != "")
+	}
 	return ws.NewResponse(msg.ID, msg.Action, mcpCreateTaskResult{
 		TaskDTO:          response,
 		Deduplicated:     false,
 		CreationComplete: true,
 		ParentResolution: admission.parentResolution.forOutcome(true),
+		Launch:           launch,
 	})
 }
 
@@ -1249,6 +1263,53 @@ type mcpCreateTaskResult struct {
 	Deduplicated     bool                           `json:"deduplicated"`
 	CreationComplete bool                           `json:"creation_complete"`
 	ParentResolution *mcpCreateTaskParentResolution `json:"parent_resolution,omitempty"`
+	Launch           *mcpCreateTaskLaunch           `json:"launch,omitempty"`
+}
+
+type mcpCreateTaskLaunch struct {
+	AgentProfileID      string `json:"agent_profile_id"`
+	AgentProfileName    string `json:"agent_profile_name,omitempty"`
+	ExecutorID          string `json:"executor_id,omitempty"`
+	ExecutorName        string `json:"executor_name,omitempty"`
+	ExecutorProfileID   string `json:"executor_profile_id,omitempty"`
+	ExecutorProfileName string `json:"executor_profile_name,omitempty"`
+	Inherited           bool   `json:"inherited"`
+	Deferred            bool   `json:"deferred"`
+}
+
+func (h *Handlers) mcpCreateTaskLaunch(
+	ctx context.Context,
+	config mcpAutoStartConfig,
+	deferred bool,
+) *mcpCreateTaskLaunch {
+	launch := &mcpCreateTaskLaunch{
+		AgentProfileID:    config.AgentProfileID,
+		ExecutorID:        config.ExecutorID,
+		ExecutorProfileID: config.ExecutorProfileID,
+		Inherited:         config.ExecutorInherited,
+		Deferred:          deferred,
+	}
+	if resolver, ok := h.agentProfileVerifier.(AgentProfileNameResolver); ok && launch.AgentProfileID != "" {
+		launch.AgentProfileName, _ = resolver.AgentProfileName(ctx, launch.AgentProfileID)
+	}
+	if h.taskSvc == nil {
+		return launch
+	}
+	executorID := launch.ExecutorID
+	if launch.ExecutorProfileID != "" {
+		if profile, err := h.taskSvc.GetExecutorProfile(ctx, launch.ExecutorProfileID); err == nil && profile != nil {
+			launch.ExecutorProfileName = profile.Name
+			if executorID == "" {
+				executorID = profile.ExecutorID
+			}
+		}
+	}
+	if executorID != "" {
+		if executor, err := h.taskSvc.GetExecutor(ctx, executorID); err == nil && executor != nil {
+			launch.ExecutorName = executor.Name
+		}
+	}
+	return launch
 }
 
 func classifyCreateTaskError(err error) string {
@@ -1670,6 +1731,7 @@ type mcpAutoStartConfig struct {
 	AgentProfileID       string
 	ExecutorID           string
 	ExecutorProfileID    string
+	ExecutorInherited    bool
 	InitialRuntimeConfig *models.SessionRuntimeConfig
 	InitialCreatePrompt  bool
 }
@@ -1807,7 +1869,7 @@ func (h *Handlers) resolveMCPAutoStartConfigWithSource(
 		profileForInheritance = &ignoredInheritedProfile
 	}
 
-	executorID, executorProfileID, err := h.resolveMCPInheritedExecutors(
+	executorID, executorProfileID, executorInherited, err := h.resolveMCPInheritedExecutors(
 		ctx, task, profileForInheritance, executorProfileID, sourceTaskID,
 	)
 	if err != nil {
@@ -1841,6 +1903,7 @@ func (h *Handlers) resolveMCPAutoStartConfigWithSource(
 		AgentProfileID:    agentProfileID,
 		ExecutorID:        executorID,
 		ExecutorProfileID: executorProfileID,
+		ExecutorInherited: executorInherited,
 	}
 	if useCreatorRuntime {
 		if runtimeConfig, ok := models.LoadEffectiveSessionRuntimeConfig(creatorSession); ok {
@@ -1855,21 +1918,26 @@ func (h *Handlers) resolveMCPInheritedExecutors(
 	task *models.Task,
 	agentProfileID *string,
 	executorProfileID, sourceTaskID string,
-) (string, string, error) {
+) (string, string, bool, error) {
+	explicitExecutorProfile := executorProfileID != ""
 	executorID, err := h.inheritFromTask(ctx, task.ParentID, agentProfileID, &executorProfileID)
 	if err != nil {
-		return "", "", fmt.Errorf("inherit from parent task %s: %w", task.ParentID, err)
+		return "", "", false, fmt.Errorf("inherit from parent task %s: %w", task.ParentID, err)
 	}
+	inherited := !explicitExecutorProfile && (executorID != "" || executorProfileID != "")
 	if task.ParentID == "" && sourceTaskID != "" {
 		sourceExecutorID, sourceErr := h.inheritFromTask(ctx, sourceTaskID, agentProfileID, &executorProfileID)
 		if sourceErr != nil {
-			return "", "", fmt.Errorf("inherit from source task %s: %w", sourceTaskID, sourceErr)
+			return "", "", false, fmt.Errorf("inherit from source task %s: %w", sourceTaskID, sourceErr)
 		}
 		if executorID == "" {
 			executorID = sourceExecutorID
 		}
+		if !explicitExecutorProfile && (sourceExecutorID != "" || executorProfileID != "") {
+			inherited = true
+		}
 	}
-	return executorID, executorProfileID, nil
+	return executorID, executorProfileID, inherited, nil
 }
 
 func (h *Handlers) resolveMCPFinalAgentProfile(

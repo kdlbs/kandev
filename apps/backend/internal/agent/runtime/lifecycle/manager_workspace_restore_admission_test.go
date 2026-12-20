@@ -79,7 +79,7 @@ func TestWorkspaceRestoreAdmissionRejectsInvalidOwners(t *testing.T) {
 		{
 			name:       "cleanup active",
 			reader:     &fakeExecutorProfileReader{cleanupActive: true},
-			want:       errTaskCleanupActive,
+			want:       ErrTaskCleanupActive,
 			wantCreate: 0,
 		},
 		{

@@ -1,3 +1,4 @@
+import { checkPlanHandoff } from "./plan-implementation-helpers";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Filename starts with "mobile-" so this runs under the mobile-chrome project.
 import { type Page } from "@playwright/test";
@@ -115,6 +116,7 @@ test.describe("mobile: Plan toolbar implement", () => {
 
     await expect(toolbarButton).toBeVisible();
     await expect(toolbarButton).toBeDisabled();
+    await testPage.screenshot({ path: test.info().outputPath("direct.png") });
 
     // After a reload the store is empty, so remounting the panel does refetch:
     // `task.plan.get` carries the stamp that keeps the button disabled.
@@ -243,3 +245,14 @@ test("phone composer starts implementation in the current session from the Plan 
   expect((await apiClient.listTaskSessions(taskId)).sessions).toHaveLength(1);
   expect((await apiClient.getTaskPlan(taskId))?.implementation_started_session_id).toBe(sessionId);
 });
+
+// @covers AC-TASKS-PLAN-IMPLEMENTATION-001.1 AC-TASKS-PLAN-IMPLEMENTATION-001.3
+for (const surface of ["panel", "chat"] as const) {
+  test(
+    "moves from Plan to Implementation via " + surface,
+    async ({ testPage, apiClient, seedData }) => {
+      test.setTimeout(120000);
+      await checkPlanHandoff(testPage, apiClient, seedData, surface, true);
+    },
+  );
+}

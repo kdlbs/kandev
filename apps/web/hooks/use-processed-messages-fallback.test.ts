@@ -162,6 +162,28 @@ describe("combined initial task brief transcript", () => {
   });
 });
 
+describe("workflow replacement task description fallback", () => {
+  it("withholds the task description before a workflow prompt", () => {
+    const agentMessages = [makeMessage("agent-1", "agent", "boot")];
+    const { result, rerender } = renderHook(
+      ({ eligible }: { eligible: boolean }) =>
+        useProcessedMessages(agentMessages, "t1", "s1", TASK_DESCRIPTION, {
+          historyInitialized: true,
+          hasOlderMessages: false,
+          taskDescriptionEligible: eligible,
+        }),
+      { initialProps: { eligible: false } },
+    );
+
+    expect(result.current.allMessages.map((message) => message.id)).toEqual(["agent-1"]);
+    rerender({ eligible: true });
+    expect(result.current.allMessages.map((message) => message.id)).toEqual([
+      "task-description",
+      "agent-1",
+    ]);
+  });
+});
+
 afterEach(() => {
   vi.useRealTimers();
 });

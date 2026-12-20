@@ -1,0 +1,19 @@
+
+> @kandev/web@0.1.0 pretest /root/.kandev/tasks/task-idf055970a-c14e_f1pijuvy/kdlbs-kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] version pluginsdk/v0.9.0 not in CHANGELOG.md — fell back to 0.109.0
+[changelog] parsed 131 version entries
+
+> @kandev/web@0.1.0 test /root/.kandev/tasks/task-idf055970a-c14e_f1pijuvy/kdlbs-kandev/apps/web
+> vitest run components/task/chat/messages/tool-edit-message.test.tsx components/task/chat/messages/tool-read-message.test.tsx components/task/chat/messages/tool-search-message.test.tsx
+
+
+ RUN  v4.1.11 /root/.kandev/tasks/task-idf055970a-c14e_f1pijuvy/kdlbs-kandev/apps/web
+
+
+ Test Files  3 passed (3)
+      Tests  33 passed (33)
+   Start at  19:43:18
+   Duration  3.49s (transform 1.64s, setup 634ms, import 3.21s, tests 171ms, environment 577ms)
+

@@ -4,6 +4,8 @@ Follow [spec-driven development](../../spec-driven-development/SKILL.md)
 with [spec](../../spec/SKILL.md) and [plan](../../plan/SKILL.md). Capture
 requirements, system design, the package manifest and work orders together.
 
+Check [local and CI coverage](ci.md) before assigning expensive verification.
+
 For each acceptance criterion, identify the owning scenario, setup, user
 action, observable outcome, exact check and required evidence. Name the
 most consequential likely failure and a way to expose it. Include affected
@@ -26,3 +28,8 @@ Replace the placeholder. Require exit zero and `action=ready`. Resolve
 errors and rerun before the handoff. Present paths, assumptions, risks and required UI
 previews to the user. Stop at the design checkpoint until a later explicit
 implementation request.
+
+This plan gate checks package readiness; it does not certify implementation.
+Read `next --json` diagnostics without rewriting dependencies. If a start edge
+blocks independent work, ask the original planner to reconsider it through an
+authorized existing channel.

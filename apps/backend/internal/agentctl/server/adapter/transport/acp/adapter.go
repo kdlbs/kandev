@@ -304,10 +304,14 @@ type Adapter struct {
 	// openCodePluginClaims retains immutable launch bindings after the active
 	// tool-call map drops the foreground launch at prompt end.
 	openCodePluginClaims map[string]opencodeplugin.Claim
+	// contextWindowOwnership fences plugin context measurements to the bound
+	// native session generation and active foreground turn.
+	contextWindowOwnership *shared.ContextWindowOwnership
 
 	// Tool call tracking for result normalization
 	// Maps toolCallId -> NormalizedPayload so we can update with results
 	activeToolCalls                map[string]*streams.NormalizedPayload
+	toolCallNames                  map[string]string
 	antigravityPermissionToolNames map[permissionToolNameKey]permissionToolName
 	contextCompactions             map[string]*streams.NormalizedPayload
 	// cursorTaskMetaBySession stores Cursor's non-standard `cursor/task`
@@ -646,12 +650,16 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 }
 
 type asyncTurnFinalizer struct {
-	messageID   string
-	activeTools map[string]struct{}
-	launches    map[string]asyncLaunchRetirement
-	timer       *time.Timer
-	seq         uint64
-	promptEpoch uint64
+	messageID        string
+	activeTools      map[string]struct{}
+	launches         map[string]asyncLaunchRetirement
+	timer            *time.Timer
+	seq              uint64
+	promptEpoch      uint64
+	nativeSessionID  string
+	nativeGeneration uint64
+	nativeBound      bool
+	recheckUsed      bool
 }
 
 // asyncLaunchRetirement captures the exact native ownership of an unverified
@@ -686,9 +694,11 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		notifBytes:                        semaphore.NewWeighted(acpNotifQueueBytes),
 		notifBudgetBytes:                  acpNotifQueueBytes,
 		activeToolCalls:                   make(map[string]*streams.NormalizedPayload),
+		toolCallNames:                     make(map[string]string),
 		antigravityPermissionToolNames:    make(map[permissionToolNameKey]permissionToolName),
 		contextCompactions:                make(map[string]*streams.NormalizedPayload),
 		openCodePluginClaims:              make(map[string]opencodeplugin.Claim),
+		contextWindowOwnership:            shared.NewContextWindowOwnership(),
 		cursorTaskMetaBySession:           make(map[string]map[string]cursorTaskMeta),
 		cursorShellWatches:                make(map[string]cursorShellWatch),
 		toolCallParents:                   make(map[string]string),
@@ -1058,6 +1068,7 @@ func (a *Adapter) sendUpdate(event AgentEvent) {
 }
 
 func (a *Adapter) sendUpdateWithQuotaNotice(event AgentEvent, turn *promptTurnState) {
+	a.endContextWindowTurnOnTerminal(event)
 	a.updateEmitMu.Lock()
 	defer a.updateEmitMu.Unlock()
 	if turn != nil && a.holdQuotaNoticeLocked(turn, event) {
@@ -1161,6 +1172,7 @@ func (a *Adapter) Close() error {
 	claudeReaders := a.cancelClaudeMonitorReadersLocked("")
 	a.mu.Unlock()
 	a.invalidateScheduledTurnOwnership()
+	a.revokeContextWindowOwnership()
 	for _, reader := range claudeReaders {
 		_ = reader.Close()
 	}

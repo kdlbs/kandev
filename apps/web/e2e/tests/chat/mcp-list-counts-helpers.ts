@@ -131,14 +131,22 @@ export async function expectListCountSummaries(
   ids: ListCountsMessageIds,
 ) {
   const chat = session.activeChat();
-  const statusRow = chat.locator(`#msg-${ids.status}`);
+  await chat
+    .locator(`[data-activity-members~="${ids.status}"]`)
+    .getByTestId("activity-toggle")
+    .click();
+  const statusRow = chat.locator(`[data-activity-entry="${ids.status}"]`);
   await expect(statusRow).toHaveCount(1);
   await expect(statusRow).toContainText("Kandev: List Workflows");
   await expect(statusRow).toContainText("Completed");
   await expect(statusRow.locator(`[title="${WORKSPACE_ID}"]`)).toBeVisible();
   await expect(statusRow).not.toContainText("0 workflows");
 
-  const itemsRow = chat.locator(`#msg-${ids.items}`);
+  await chat
+    .locator(`[data-activity-members~="${ids.items}"]`)
+    .getByTestId("activity-toggle")
+    .click();
+  const itemsRow = chat.locator(`[data-activity-entry="${ids.items}"]`);
   await expect(itemsRow).toHaveCount(1);
   await expect(itemsRow).toContainText("2 workflows");
   await expect(itemsRow.locator(`[title="${WORKSPACE_ID}"]`)).toBeVisible();

@@ -46,14 +46,26 @@ func (a *Adapter) WaitOpenCodePluginScheduledTurn(ctx context.Context) error {
 // owner and generation. Shell outcomes remain unsupported on ACP v2 and fail
 // closed until an adapter-owned claim contract exists.
 func (a *Adapter) ValidateOpenCodePluginAdmission(admission opencodeplugin.Admission) bool {
-	if a == nil || a.scheduledOwnership == nil {
+	if a == nil {
+		return false
+	}
+	if admission.BehaviorID == opencodeplugin.BehaviorContextWindow {
+		return a.contextWindowOwnership.ValidateAdmission(admission)
+	}
+	if a.scheduledOwnership == nil {
 		return false
 	}
 	return a.scheduledOwnership.Validate(admission)
 }
 
 func (a *Adapter) BeginOpenCodePluginAdmission(admission opencodeplugin.Admission) (func(), bool) {
-	if a == nil || a.scheduledOwnership == nil {
+	if a == nil {
+		return nil, false
+	}
+	if admission.BehaviorID == opencodeplugin.BehaviorContextWindow {
+		return a.contextWindowOwnership.BeginAdmission(admission)
+	}
+	if a.scheduledOwnership == nil {
 		return nil, false
 	}
 	return a.scheduledOwnership.BeginAdmission(admission)

@@ -1,4 +1,6 @@
+import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
 import type {
+  TaskSession,
   OfflineCancellationSupport,
   OutputRecovery,
   RecoveryConnection,
@@ -34,6 +36,7 @@ const CANCELLATION_SUPPORTS: ReadonlySet<string> = new Set<OfflineCancellationSu
 const RECOVERY_CONNECTIONS: ReadonlySet<string> = new Set<RecoveryConnection>([
   "connected",
   "disconnected",
+  "preparing",
   "reconnecting",
   "catching_up",
   "stopped",
@@ -73,6 +76,30 @@ function readNonEmptyString(value: unknown): string | null {
 
 function readPositiveInteger(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : null;
+}
+
+export function isCompactConnectedSummary(summary: RecoverySummary | null): boolean {
+  return Boolean(
+    summary &&
+    summary.connection === "connected" &&
+    summary.history_integrity === "verified" &&
+    summary.output_recovery === "journaled" &&
+    !summary.send_blocked &&
+    !summary.workspace_lost,
+  );
+}
+
+export function hasRecoveryWarning(summary: RecoverySummary | null): boolean {
+  return Boolean(
+    summary &&
+    (summary.workspace_lost ||
+      summary.send_blocked ||
+      summary.output_recovery === "unavailable" ||
+      summary.output_recovery === "limited" ||
+      summary.history_integrity === "incomplete" ||
+      summary.history_integrity === "unverified" ||
+      summary.connection === "disconnected"),
+  );
 }
 
 function readBudgetMinutes(value: unknown): number | undefined {
@@ -156,6 +183,9 @@ export function normalizeRecoverySummary(value: unknown): RecoverySummary | null
     session_id: identity.sessionId,
     generation: identity.generation,
     revision: identity.revision,
+    ...(readNonEmptyString(record.launch_attempt_id)
+      ? { launch_attempt_id: readNonEmptyString(record.launch_attempt_id) as string }
+      : {}),
     workspace_lifetime: states.workspaceLifetime,
     output_recovery: states.outputRecovery,
     offline_budget_minutes: readBudgetMinutes(record.offline_budget_minutes),
@@ -218,4 +248,23 @@ export function mergeRecoverySummary(
   if (!existing) return next;
   if (!shouldAcceptRecoverySummary(existing, next)) return existing;
   return next;
+}
+
+export function summaryForSession(session: TaskSession): RecoverySummary | null {
+  const raw = session.recovery_summary;
+  if (!raw) return null;
+  const normalized = normalizeRecoverySummary(raw);
+  if (!normalized) return null;
+  if (normalized.session_id !== session.id || normalized.task_id !== session.task_id) return null;
+  return normalized;
+}
+
+export function hasRemoteRecovery(session: TaskSession | undefined) {
+  if (!session) return false;
+  if (session.execution_runtime) return isRemoteExecutionRuntime(session.execution_runtime);
+  const summary = summaryForSession(session);
+  if (!summary) return false;
+  const attempt = readNonEmptyString(session.metadata?.agent_start_attempt_id);
+  if (attempt) return summary.launch_attempt_id === attempt;
+  return !summary.launch_attempt_id || (session.state !== "CREATED" && session.state !== "FAILED");
 }

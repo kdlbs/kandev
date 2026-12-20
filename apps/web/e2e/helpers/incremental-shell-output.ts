@@ -62,6 +62,9 @@ export async function exerciseIncrementalShellOutput({
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const openOutput = async () => {
+      const activity = session.activeChat().getByTestId("activity-toggle");
+      if (touch) await activity.tap();
+      else await activity.click();
       const disclosure = session.activeChat().getByRole("button", { name: "Show command output" });
       await expect(disclosure).toHaveCount(1);
       await expect(disclosure).toBeVisible();
@@ -130,7 +133,7 @@ function compactEventCount(tmpDir: string, toolId: string): number {
   const script = [
     "import sqlite3,sys",
     "db=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True)",
-    "print(db.execute(\"SELECT COUNT(*) FROM agent_delivery_inbox WHERE event_type='shell_output_update' AND json_extract(payload,'$.tool_call_id')=?\",(sys.argv[2],)).fetchone()[0])",
+    "print(db.execute(\"SELECT COUNT(*) FROM agent_delivery_inbox WHERE event_type='shell_output_update' AND (json_extract(payload,'$.tool_call_id')=? OR json_extract(payload,'$.tool_call_id') LIKE '%:' || ?)\",(sys.argv[2],sys.argv[2])).fetchone()[0])",
   ].join("\n");
   return Number(
     execFileSync("python3", ["-c", script, path.join(tmpDir, "kandev.db"), toolId], {

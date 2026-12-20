@@ -279,6 +279,21 @@ out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?
 grep -q 'clean at this head' <<<"$out" || fail "clean state should say so" "$out"
 pass "clean terminal state exits 0"
 
+# Two matching green snapshots can precede a newly registered reviewer.
+d="$(make_tmp_dir)"; setup_fake "$d"
+snapshot "$d" 1 20 0 0
+snapshot "$d" 2 20 0 0
+snapshot "$d" 3 20 0 0 true aaaaaaaaaaaa '{"approval_required_runs":[{"name":"Late reviewer","run_id":42}]}'
+out="$(run_await "$d" 12 --after-ready --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
+[[ "$rc" -eq 3 && "$(cat "$d/counter")" == 3 ]] || fail "late approval hold must block post-ready delivery" "$out"
+pass "post-ready registration window catches a late approval hold"
+
+d="$(make_tmp_dir)"; setup_fake "$d"
+snapshot "$d" 1 20 0 0
+out="$(run_await "$d" 12 --after-ready --deadline-min 0 --format json --quiet 2>/dev/null)" && rc=0 || rc=$?
+[[ "$rc" -eq 2 && ! -f "$d/sleeps" ]] || fail "registration must respect the deadline" "$out"
+pass "post-ready registration cannot outlive the deadline"
+
 # --- an incomplete snapshot is not terminal --------------------------------
 d="$(make_tmp_dir)"; setup_fake "$d"
 snapshot "$d" 1 20 0 0 false

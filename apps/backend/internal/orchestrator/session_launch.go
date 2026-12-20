@@ -1709,6 +1709,9 @@ func (s *Service) ensureWorkspaceExecutionForRestore(ctx context.Context, taskID
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, executor.ErrTaskCleanupActive) {
+		return executor.ErrTaskArchived
+	}
 	var projectionErr *agentruntime.WorkspaceRecoveryProjectionError
 	if errors.As(err, &projectionErr) {
 		if projectionErr.PersistFailed {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,10 +26,22 @@ import (
 type spritesAPIServer struct {
 	mu           sync.Mutex
 	created      []string
+	fileWrites   []spritesFileWrite
+	execCommands [][]string
+	operations   []string
+	fileStatus   int
+	fileError    string
+	execHandler  http.Handler
 	getStatus    int
 	getBody      string
 	createStatus int
 	server       *httptest.Server
+}
+
+type spritesFileWrite struct {
+	path    string
+	mode    string
+	content []byte
 }
 
 func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
@@ -36,11 +49,10 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 	s := &spritesAPIServer{
 		getStatus:    http.StatusOK,
 		createStatus: http.StatusCreated,
-		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running"}`,
+		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running","backend":"sprites_1"}`,
 	}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/sprites":
 			var body struct {
@@ -48,15 +60,45 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			s.created = append(s.created, body.Name)
-			w.WriteHeader(s.createStatus)
+			status := s.createStatus
+			s.mu.Unlock()
+			w.WriteHeader(status)
 			_, _ = w.Write([]byte(`{"name":"` + body.Name + `"}`))
+		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/fs/write"):
+			content, _ := io.ReadAll(r.Body)
+			s.fileWrites = append(s.fileWrites, spritesFileWrite{
+				path: r.URL.Query().Get("path"), mode: r.URL.Query().Get("mode"), content: content,
+			})
+			s.operations = append(s.operations, "write")
+			status, message := s.fileStatus, s.fileError
+			s.mu.Unlock()
+			if status == 0 {
+				status = http.StatusNotFound
+			}
+			w.WriteHeader(status)
+			if message != "" {
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+			}
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/exec"):
+			handler := s.execHandler
+			s.execCommands = append(s.execCommands, append([]string(nil), r.URL.Query()["cmd"]...))
+			s.operations = append(s.operations, "exec")
+			s.mu.Unlock()
+			if handler == nil {
+				http.NotFound(w, r)
+				return
+			}
+			handler.ServeHTTP(w, r)
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/sprites/"):
-			w.WriteHeader(s.getStatus)
-			if s.getStatus == http.StatusOK {
-				_, _ = w.Write([]byte(s.getBody))
+			status, body := s.getStatus, s.getBody
+			s.mu.Unlock()
+			w.WriteHeader(status)
+			if status == http.StatusOK {
+				_, _ = w.Write([]byte(body))
 			}
 		default:
-			w.WriteHeader(http.StatusNotFound)
+			s.mu.Unlock()
+			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(s.server.Close)
@@ -344,7 +386,7 @@ func TestSpritesBuildInstanceResult(t *testing.T) {
 
 	instance := exec.buildInstanceResult(&ExecutorCreateRequest{
 		InstanceID: "instance-1", TaskID: "task-1", SessionID: "session-1",
-	}, "kandev-abc", sprite, 51234, &agentctl.CreateInstanceResponse{ID: "instance-1", Port: 8765, ScopedMCPRoutes: true}, true)
+	}, "kandev-abc", spriteBackendV1, sprite, 51234, &agentctl.CreateInstanceResponse{ID: "instance-1", Port: 8765, ScopedMCPRoutes: true}, true)
 
 	if instance.InstanceID != "instance-1" || instance.TaskID != "task-1" || instance.SessionID != "session-1" {
 		t.Fatalf("identity = %+v", instance)
@@ -360,6 +402,9 @@ func TestSpritesBuildInstanceResult(t *testing.T) {
 	}
 	if instance.Metadata[MetadataKeySpriteName] != "kandev-abc" {
 		t.Fatalf("sprite name metadata = %v", instance.Metadata[MetadataKeySpriteName])
+	}
+	if instance.Metadata[MetadataKeySpriteBackend] != string(spriteBackendV1) {
+		t.Fatalf("sprite backend metadata = %v", instance.Metadata[MetadataKeySpriteBackend])
 	}
 	if instance.Metadata[MetadataKeySpriteState] != "running" {
 		t.Fatalf("sprite state metadata = %v, want it trimmed", instance.Metadata[MetadataKeySpriteState])
@@ -665,7 +710,7 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("no rules configured is a no-op", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{}}); err != nil {
 			t.Fatalf("applyNetworkPolicy: %v", err)
 		}
@@ -673,7 +718,7 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("an empty rule list is a no-op", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{
 				"sprites_network_policy_rules": `[]`,
 			}}); err != nil {
@@ -683,11 +728,11 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("malformed rules are rejected", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{
 				"sprites_network_policy_rules": `{not json`,
 			}})
-		if err == nil || !strings.Contains(err.Error(), "failed to parse network policy rules") {
+		if err == nil || !strings.Contains(err.Error(), "sprite network policy rules are invalid") {
 			t.Fatalf("error = %v", err)
 		}
 	})

@@ -15,12 +15,17 @@ var ErrUserSettingsRevisionConflict = errors.New("user settings revision conflic
 // write that matched no row because another client changed the context.
 var ErrAgentProfileRecentUseRevisionConflict = errors.New("agent profile recent-use revision conflict")
 
+// ErrRepositoryRecentUseRevisionConflict reports a conditional recent-use
+// write whose expected revision is stale.
+var ErrRepositoryRecentUseRevisionConflict = errors.New("repository recent-use revision conflict")
+
 type Repository interface {
 	GetUser(ctx context.Context, id string) (*models.User, error)
 	GetDefaultUser(ctx context.Context) (*models.User, error)
 	GetUserSettings(ctx context.Context, userID string) (*models.UserSettings, error)
 	UpsertUserSettingsPreservingTaskCreateLastUsed(ctx context.Context, settings *models.UserSettings, patch *models.TaskCreateLastUsed, expectedRevision int64) (*models.UserSettings, error)
 	UpdateTaskCreateLastUsed(ctx context.Context, userID string, patch models.TaskCreateLastUsed) (*models.UserSettings, bool, error)
+	UpdateQuickChatLastUsedByWorkspace(ctx context.Context, userID, workspaceID string, value models.QuickChatLastUsed) (*models.UserSettings, bool, error)
 	Close() error
 }
 
@@ -31,6 +36,15 @@ type AgentProfileRecentUseRepository interface {
 	GetAgentProfileRecentUse(ctx context.Context, userID string, context models.AgentProfileRecentUseContext) (*models.AgentProfileRecentUse, error)
 	ListAgentProfileRecentUse(ctx context.Context, userID string) ([]*models.AgentProfileRecentUse, error)
 	UpsertAgentProfileRecentUse(ctx context.Context, record *models.AgentProfileRecentUse, expectedRevision int64) (*models.AgentProfileRecentUse, error)
+}
+
+// RepositoryRecentUseRepository is the persistence boundary for per-user,
+// per-workspace repository histories.
+type RepositoryRecentUseRepository interface {
+	GetRepositoryRecentUse(ctx context.Context, userID, workspaceID string) (*models.RepositoryRecentUse, error)
+	ListRepositoryRecentUse(ctx context.Context, userID string) ([]*models.RepositoryRecentUse, error)
+	UpsertRepositoryRecentUse(ctx context.Context, record *models.RepositoryRecentUse, expectedRevision int64) (*models.RepositoryRecentUse, error)
+	DeleteRepositoryRecentUseByWorkspace(ctx context.Context, workspaceID string) error
 }
 
 // AccountRepository is the account-management surface consumed by

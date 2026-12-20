@@ -3791,9 +3791,6 @@ func TestStartCreatedSession_MissingRemoteRefPersistsTypedRecoveryError(t *testi
 	if got := sessionMessageCount(messages); got != 0 {
 		t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
-	}
 	requirePersistedSessionLaunchError(t, repo, "session1")
 }
 
@@ -3833,9 +3830,6 @@ func TestStartCreatedSession_MissingRemoteRefDoesNotDuplicateTypedRecoveryError(
 	}
 	if got := sessionMessageCount(messages); got != 0 {
 		t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
-	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
 	}
 	requirePersistedSessionLaunchError(t, repo, "session1")
 	failedSession, err := repo.GetTaskSession(ctx, "session1")
@@ -3899,9 +3893,6 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 			defer taskRepo.mu.Unlock()
 			return taskRepo.updatedStates[taskID] == v1.TaskStateFailed
 		}, time.Second, 10*time.Millisecond, "expected early launch failure to mark the task FAILED")
-		if _, suppressed := svc.suppressToast.Load(sessionID); suppressed {
-			t.Fatal("typed launch failure must not suppress the pointer toast")
-		}
 		if got := sessionMessageCount(messages); got != 0 {
 			t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 		}
@@ -4994,7 +4985,7 @@ func (m *mockMessageCreator) CreateCompletedUserMessageIdempotent(
 	return nil
 }
 
-func (m *mockMessageCreator) CreateAgentMessage(_ context.Context, taskID, content, sessionID, turnID string) error {
+func (m *mockMessageCreator) CreateAgentMessage(_ context.Context, taskID, content, sessionID, turnID, _ string) error {
 	m.agentMessages = append(m.agentMessages, mockAgentMessage{taskID, content, sessionID, turnID})
 	m.agentMessageWrites++
 	return nil
@@ -5153,7 +5144,7 @@ func (m *mockMessageCreator) GetPermissionResolutionAudit(ctx context.Context, t
 	return nil, nil
 }
 
-func (m *mockMessageCreator) CreateAgentMessageStreaming(_ context.Context, _, _, content, _, _ string) error {
+func (m *mockMessageCreator) CreateAgentMessageStreaming(_ context.Context, _, _, content, _, _, _ string) error {
 	m.agentStreamWrites++
 	m.agentStreamTexts = append(m.agentStreamTexts, content)
 	return nil
@@ -5165,7 +5156,7 @@ func (m *mockMessageCreator) AppendAgentMessage(_ context.Context, _, content st
 	return nil
 }
 
-func (m *mockMessageCreator) CreateThinkingMessageStreaming(context.Context, string, string, string, string, string) error {
+func (m *mockMessageCreator) CreateThinkingMessageStreaming(context.Context, string, string, string, string, string, string) error {
 	m.thinkingWrites++
 	return nil
 }

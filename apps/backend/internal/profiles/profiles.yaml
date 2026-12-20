@@ -129,18 +129,6 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  KANDEV_FEATURES_ACP_V2:
-    prod: "false"
-    dev:  "false"
-    e2e:  "false"
-
-  # Kandev integration plugin for supported OpenCode v2 task launches. Off in
-  # every shipped profile until packaged conformance and operator docs exist.
-  KANDEV_FEATURES_OPENCODE_PLUGIN:
-    prod: "false"
-    dev:  "false"
-    e2e:  "false"
-
   # High-risk Claude-only background prompt handoff experiment. Off in every
   # profile so it is exercised only by contributors who deliberately opt in.
   KANDEV_FEATURES_CLAUDE_BACKGROUND_PROMPT_HANDOFF:
