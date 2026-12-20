@@ -1,14 +1,14 @@
 Phone Chromium managed E2E (final production build, --no-build)
 2026-12-20
-Reviewed head: 802f9883660a730bf37a1f68823a097a5d88f281 + review correction
+Reviewed head: a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction
 Command:
 `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome tests/chat/mobile-quick-chat-opening-composer.spec.ts tests/chat/mobile-quick-chat-repository.spec.ts tests/chat/mobile-quick-chat-sources.spec.ts tests/chat/mobile-quick-chat-auth-recovery.spec.ts tests/chat/mobile-quick-chat-created-task-environment.spec.ts tests/chat/mobile-quick-chat-plugin-executor.spec.ts -- --grep 'opens the phone picker|chooses executor profiles|selects an agent and repository branch|folder source|repository set|adds a remote repository|restarts an auth-failed Quick Chat|shows the inherited environment|asks for a plugin profile'`
 
-Result: exit 0, 10 passed (1.8m).
+Result: exit 0, 10 passed (1.9m).
 
-Recheck after the review correction:
+Recheck after the renewal correction:
 - Host-only and configured-remote phone toolbars keep all controls on one row with at least 44px targets at 320, 360, and 390 CSS pixels.
 - The phone source sheet add/manage routing and focus return, the Environment bottom sheet selection/checkmark/disabled reason and focus return, repository Worktree default, folder-only Local switch, repository set/remote sources, auth recovery, created-task inheritance, and plugin profile choice all pass.
-- The mobile plugin executor test now attempts fixture plugin cleanup after any installation attempt, preserving cleanup when readiness or discovery fails.
+- The mobile plugin executor test attempts fixture plugin cleanup after any installation attempt, preserving cleanup when readiness or discovery fails.
 
 Selected sanitized captures remain stored under `evidence/phone/` and match the unchanged phone visuals.

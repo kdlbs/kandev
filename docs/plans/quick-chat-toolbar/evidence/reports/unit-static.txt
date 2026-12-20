@@ -1,10 +1,10 @@
 Quick Chat toolbar implementation verification
 2026-12-20
-Reviewed head: 802f9883660a730bf37a1f68823a097a5d88f281 + review correction
+Reviewed head: a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction
 Implementation merge base: 2d1665f57b314f7d823fa61dd72cca0fa5683833.
 
 Focused checks (final inputs):
-- `(cd apps && pnpm --filter @kandev/web test components/quick-chat components/task-create-dialog-workspace-contents.test.tsx lib/remote-session-metrics.test.ts lib/popover-focus-return.test.ts)` -> 44 files, 317 tests passed.
+- `(cd apps && pnpm --filter @kandev/web test components/quick-chat components/task-create-dialog-workspace-contents.test.tsx lib/remote-session-metrics.test.ts lib/popover-focus-return.test.ts)` -> 44 files, 318 tests passed.
 - `(cd apps && pnpm --filter @kandev/web run lint)` -> passed with no warnings.
 - `(cd apps && pnpm --filter @kandev/web run typecheck)` -> passed.
 - `(cd apps && pnpm --filter @kandev/web run i18n:check)` -> passed (11634 keys referenced; fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete).

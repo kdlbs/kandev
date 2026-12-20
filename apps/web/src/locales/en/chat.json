@@ -153,7 +153,7 @@
   "quickChatCreationIncomplete": "This conversation is saved, but setup is still in progress.",
   "quickChatCreationUnknown": "The server has not confirmed this conversation yet. Your draft is saved.",
   "quickChatDialogIntro": "Start a quick conversation with an agent without creating a formal task.",
-  "quickChatExecutorProfileAmbiguous": "Quick Chat needs one eligible host profile. In Settings > Executors, keep one matching profile or make its executor the workspace default.",
+  "quickChatExecutorProfileAmbiguous": "Quick Chat needs one eligible host profile. In Settings > Executors, keep one matching profile; or in Workspace settings, choose a default executor with exactly one eligible profile.",
   "quickChatExecutorProfileMissing": "Add a profile for this executor in Settings > Executors.",
   "quickChatExecutorUnavailable": "The required executor is unavailable. In Settings > Executors, check its profiles and confirm the executor is active.",
   "quickChatIntro": "Chat with an agent about an idea, question, or codebase.",

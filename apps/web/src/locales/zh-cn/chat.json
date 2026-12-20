@@ -153,7 +153,7 @@
   "quickChatCreationIncomplete": "此对话已保存，但设置仍在进行中。",
   "quickChatCreationUnknown": "服务器尚未确认此对话。草稿已保存。",
   "quickChatDialogIntro": "与智能体开始快速对话，无需创建正式任务。",
-  "quickChatExecutorProfileAmbiguous": "快速聊天需要一个可用的主机配置。请在“设置 > 执行器”中只保留一个匹配配置，或将其执行器设为工作区默认值。",
+  "quickChatExecutorProfileAmbiguous": "快速聊天需要一个可用的主机配置。请在“设置 > 执行器”中只保留一个匹配配置；或在工作区设置中选择一个恰好包含一个可用配置的默认执行器。",
   "quickChatExecutorProfileMissing": "在设置 > 执行器中为此执行器添加一个配置。",
   "quickChatExecutorUnavailable": "所需的执行器不可用。请在“设置 > 执行器”中检查其配置并确认执行器已启用。",
   "quickChatIntro": "就想法、问题或代码库与智能体聊天。",

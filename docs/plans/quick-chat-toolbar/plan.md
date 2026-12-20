@@ -145,22 +145,24 @@ while Escape and selection restore focus to the trigger.
 
 Implementation verified on 2026-12-20 against reviewed head
 `5dfac252c73c83a21500fc79bc4884a33b964c50` plus the focus-return correction,
-then `802f9883660a730bf37a1f68823a097a5d88f281` plus the automated-review
-correction, with implementation merge base
+then `a713963e3dbba5eb58eca6c5ea461479b463a1ef` plus the renewal correction,
+with implementation merge base
 `2d1665f57b314f7d823fa61dd72cca0fa5683833`. The outside-pointer focus
 regression was reproduced before the fix for the Quick Chat source picker,
 desktop Environment picker, and shared New Task source picker; after the fix
 each prompt retains focus and accepts Space then Z, while Escape and selection
 still return focus. The review correction excludes inactive executors from
 automatic host selection, clarifies hidden-chooser recovery guidance across
-locales, documents the outside-pointer exception and Local-choice conditions,
-adds 320px hit-target checks, and restores plugin cleanup attempts on
-installation failure. Focused Vitest passed 44 files and 317 tests; web lint,
-typecheck, i18n, public docs, specification inventory, specification lint and
-whitespace checks passed. Managed E2E passed 14 desktop Chromium scenarios and
-10 mobile Chrome scenarios, including the 320/360/390px phone toolbar geometry
-and the 320px fine-pointer case. Scenario results, hashes, correction proof
-and captures are in the work order Results and `evidence/`.
+locales including same-executor ambiguity with qualified Workspace settings
+and Settings > Executors actions, documents the outside-pointer exception and
+Local-choice conditions, adds 320px hit-target checks, and restores plugin
+cleanup attempts on installation failure. Focused Vitest passed 44 files and
+318 tests; web lint, typecheck, i18n, public docs, specification inventory,
+specification lint and whitespace checks passed. Managed E2E passed 14 desktop
+Chromium scenarios and 10 mobile Chrome scenarios, including the
+320/360/390px phone toolbar geometry and the 320px fine-pointer case. Scenario
+results, hashes, correction proof and captures are in the work order Results
+and `evidence/`.
 
 ## Risks
 

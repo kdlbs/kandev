@@ -8,6 +8,7 @@ const WORKTREE_EXECUTOR_ID = "worktree-exec";
 const LOCAL_PROFILE_ID = "local-1";
 const WORKTREE_PROFILE_ID = "worktree-1";
 const DOCKER_PROFILE_ID = "docker-1";
+const AMBIGUOUS_FAILURE = "ambiguous-profile";
 const profiles = [
   {
     id: LOCAL_PROFILE_ID,
@@ -161,7 +162,7 @@ it("leaves a multi-profile workspace default unresolved for manual choice when t
     profile: undefined,
     source: "default",
     requiresProfile: true,
-    failure: "ambiguous-profile",
+    failure: AMBIGUOUS_FAILURE,
   });
 });
 
@@ -180,7 +181,7 @@ it("prefers the unique system-named host profile then the sole eligible profile"
   ).toMatchObject({
     profile: undefined,
     requiresProfile: true,
-    failure: "ambiguous-profile",
+    failure: AMBIGUOUS_FAILURE,
   });
 
   expect(
@@ -249,7 +250,27 @@ it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 reports missing, unavailable, and a
   ).toMatchObject({
     profile: undefined,
     requiresProfile: true,
-    failure: "ambiguous-profile",
+    failure: AMBIGUOUS_FAILURE,
+  });
+});
+
+it("keeps same-executor multi-profile ambiguity unresolved when the chooser is hidden", () => {
+  expect(
+    resolveQuickChatEnvironmentPreference({
+      profiles: [
+        profiles[0],
+        { ...profiles[1], id: "worktree-a", name: "Alder Day" },
+        { ...profiles[1], id: "worktree-b", name: "Alder Night" },
+      ],
+      workspaceDefaultExecutorId: WORKTREE_EXECUTOR_ID,
+      hasRepositories: true,
+      chooserVisible: false,
+      isUsable: () => true,
+    }),
+  ).toMatchObject({
+    profile: undefined,
+    requiresProfile: true,
+    failure: AMBIGUOUS_FAILURE,
   });
 });
 

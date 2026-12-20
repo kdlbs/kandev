@@ -153,7 +153,7 @@
   "quickChatCreationIncomplete": "Esta conversa está guardada, mas a configuração ainda está em curso.",
   "quickChatCreationUnknown": "O servidor ainda não confirmou esta conversa. O seu rascunho está guardado.",
   "quickChatDialogIntro": "Inicie uma conversa rápida com um agente sem criar uma tarefa formal.",
-  "quickChatExecutorProfileAmbiguous": "O Quick Chat precisa de um perfil de anfitrião elegível. Em Definições > Executores, mantenha um único perfil correspondente ou defina o respetivo executor como predefinição da área de trabalho.",
+  "quickChatExecutorProfileAmbiguous": "O Quick Chat precisa de um perfil de anfitrião elegível. Em Definições > Executores, mantenha um único perfil correspondente; ou em Definições da área de trabalho, escolha um executor predefinido com exatamente um perfil elegível.",
   "quickChatExecutorProfileMissing": "Adicione um perfil para este executor em Definições > Executores.",
   "quickChatExecutorUnavailable": "O executor necessário não está disponível. Em Definições > Executores, verifique os perfis e confirme que o executor está ativo.",
   "quickChatIntro": "Converse com um agente sobre uma ideia, uma dúvida ou uma base de código.",

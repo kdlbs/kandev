@@ -153,7 +153,7 @@
   "quickChatCreationIncomplete": "此對話已儲存，但設定仍在進行中。",
   "quickChatCreationUnknown": "伺服器尚未確認此對話。草稿已儲存。",
   "quickChatDialogIntro": "與代理程式開始快速對話，無需建立正式任務。",
-  "quickChatExecutorProfileAmbiguous": "快速聊天需要一個可用的主機設定檔。請在「設定 > 執行器」中只保留一個相符設定檔，或將其執行器設為工作區預設值。",
+  "quickChatExecutorProfileAmbiguous": "快速聊天需要一個可用的主機設定檔。請在「設定 > 執行器」中只保留一個相符設定檔；或在工作區設定中選擇一個恰好包含一個可用設定檔的預設執行器。",
   "quickChatExecutorProfileMissing": "在設定 > 執行器中為此執行器新增一個設定。",
   "quickChatExecutorUnavailable": "所需的執行器無法使用。請在「設定 > 執行器」中檢查其設定檔並確認執行器已啟用。",
   "quickChatIntro": "就想法、問題或程式碼庫與代理程式聊天。",

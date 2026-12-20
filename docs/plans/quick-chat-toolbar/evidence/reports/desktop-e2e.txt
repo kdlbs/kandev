@@ -1,16 +1,17 @@
 Desktop Chromium managed E2E (final production build)
 2026-12-20
-Reviewed head: 802f9883660a730bf37a1f68823a097a5d88f281 + review correction
+Reviewed head: a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction
 Command:
-`scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium tests/chat/quick-chat-opening-composer.spec.ts tests/chat/quick-chat.spec.ts tests/chat/quick-chat-sources.spec.ts tests/chat/quick-chat-auth-recovery.spec.ts tests/chat/quick-chat-created-task-environment.spec.ts tests/chat/quick-chat-plugin-executor.spec.ts tests/task/create-task-mixed-repositories.spec.ts -- --grep 'starts the opening prompt|chooses executor profiles|requires a profile when|explains quick chat and starts|removing the last row|folder source|repository set|adds a remote repository|restarts an auth-failed Quick Chat|shows the inherited environment|binds an explicitly selected plugin profile'`
+`scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium tests/chat/quick-chat-opening-composer.spec.ts tests/chat/quick-chat.spec.ts tests/chat/quick-chat-sources.spec.ts tests/chat/quick-chat-auth-recovery.spec.ts tests/chat/quick-chat-created-task-environment.spec.ts tests/chat/quick-chat-plugin-executor.spec.ts tests/task/create-task-mixed-repositories.spec.ts -- --grep 'starts the opening prompt|chooses executor profiles|requires a profile when|explains quick chat and starts|removing the last row|folder source|repository set|adds a remote repository|restarts an auth-failed Quick Chat|shows the inherited environment|binds an explicitly selected plugin profile'`
 
-Result: exit 0, 14 passed (1.3m).
+Result: exit 0, 14 passed (1.4m).
 
-Review-correction checks:
+Renewal-correction checks:
+- Host-only ambiguity guidance now states the correct recovery actions: keep one matching profile in Settings > Executors, or choose a default executor with exactly one eligible profile in Workspace settings. Component and model tests cover two eligible profiles on the same default Worktree executor remaining blocked with the updated guidance.
 - The 320px fine-pointer toolbar verifies real hit targets with document.elementFromPoint() at the centers of the source trigger, Attach, Configuration, agent selector, and enabled Send; the source trigger then opens at 320px with no horizontal overflow and Escape returns focus.
 - Quick Chat source picker, Quick Chat Environment picker, and shared New Task source picker preserve prompt focus and Space then Z after outside pointer dismissal while Escape and selection restore trigger focus.
-- Hidden-selector recovery guidance now directs users to Settings > Executors and inactive executor profiles are excluded from automatic host selection; focused component coverage proves active alternatives are chosen and all-inactive catalogs remain blocked.
-- Plugin executor cleanup now attempts uninstall after any installation attempt even if readiness or discovery fails; both plugin executor cases pass.
+- Hidden-selector recovery guidance continues to explain recovery without showing the Environment trigger; inactive executor profiles are excluded from automatic host selection and active alternatives are chosen.
+- Plugin executor cleanup attempts uninstall after any installation attempt even if readiness or discovery fails; both plugin executor cases pass.
 - Preserved scenarios: narrow fine-pointer geometry, desktop source-trigger tooltip/focus return, environment tooltip/chooser/disabled reason, repository Worktree payload, Worktree set isolation session binding, folder-only Local binding, auth recovery, created-task environment inheritance, and plugin profile binding.
 
 Selected sanitized captures remain stored under `evidence/desktop/` and match the unchanged desktop visuals.

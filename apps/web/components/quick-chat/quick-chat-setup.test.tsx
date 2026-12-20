@@ -31,7 +31,7 @@ const PROFILE_REQUIRED_TEST_ID = "quick-chat-environment-profile-required";
 const UNAVAILABLE_GUIDANCE =
   "The required executor is unavailable. In Settings > Executors, check its profiles and confirm the executor is active.";
 const AMBIGUOUS_GUIDANCE =
-  "Quick Chat needs one eligible host profile. In Settings > Executors, keep one matching profile or make its executor the workspace default.";
+  "Quick Chat needs one eligible host profile. In Settings > Executors, keep one matching profile; or in Workspace settings, choose a default executor with exactly one eligible profile.";
 
 beforeEach(() => {
   resetQuickChatSetupState();
@@ -517,6 +517,7 @@ it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with unavailable guidan
 
 it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with ambiguity guidance when Worktree profiles are ambiguous", () => {
   setRepositorySources();
+  quickChatSetupMockState.workspaceDefaultExecutorId = WORKTREE_EXECUTOR_ID;
   quickChatSetupMockState.executors = quickChatSetupMockState.executors.map((executor) =>
     executor.id === WORKTREE_EXECUTOR_ID
       ? {

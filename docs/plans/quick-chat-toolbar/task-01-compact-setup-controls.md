@@ -281,9 +281,9 @@ keyboard activation and focus return with the real picker primitives.
   {
     "id": "desktop-source-trigger",
     "attempt": 1,
-    "revision": "802f9883660a730bf37a1f68823a097a5d88f281 + review correction (2026-12-20)",
-    "digest": "27453d49b96ba9a5f9416a8946f176193b379467169320e368d28412aaba1ae0",
-    "observed": "Desktop Chromium passed the opening-composer scenario: the 28px plus exposes Add Repository/Folder on hover and keyboard focus, opens the shared source picker, remains plus-only after repository selection, restores focus on Escape and selection, and keeps prompt focus after outside pointer dismissal so Space then Z lands in the prompt with the picker closed. At 320px fine pointer, all five controls pass elementFromPoint() hit checks and the source trigger opens without horizontal overflow and returns focus on Escape. Focused Vitest: 44 files, 317 tests passed.",
+    "revision": "a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction (2026-12-20)",
+    "digest": "f16858a400721cf1bd765da41afef050662da057fd96329a0acb3ee9ca04cb50",
+    "observed": "Desktop Chromium passed the opening-composer scenario: the 28px plus exposes Add Repository/Folder on hover and keyboard focus, opens the shared source picker, remains plus-only after repository selection, restores focus on Escape and selection, and keeps prompt focus after outside pointer dismissal so Space then Z lands in the prompt with the picker closed. At 320px fine pointer, all five controls pass elementFromPoint() hit checks and the source trigger opens without horizontal overflow and returns focus on Escape. Focused Vitest: 44 files, 318 tests passed.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/source-trigger--closed.png",
       "docs/plans/quick-chat-toolbar/evidence/desktop/source-trigger--popover.png",
@@ -297,10 +297,10 @@ keyboard activation and focus return with the real picker primitives.
       "docs/plans/quick-chat-toolbar/evidence/desktop/source-trigger--closed.png": "77ad53544dda873b856f288cf9af0ab423c9c12340e774692a52d978c82a11a0",
       "docs/plans/quick-chat-toolbar/evidence/desktop/source-trigger--popover.png": "cbd94d6e8cf2fe73a4699a614b899914244f772d2f5811472e74760312c123be",
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--toolbar.png": "4769ffd255ff5fdc30480f8f8fa212574b705003c77287ea20b8b7778fc4c4c4",
-      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "313f52d432d0d6b908b7b54b520cd771920c4fb8af24e9adf4240c419dd5a938",
-      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "abe3a9c4ff82f2304265b45367bb0dc41aec1dd875360966de76e0676adf39d5",
+      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "7e270569a821a17005b90b43fa0bbf32a0d9341440419baf83d4fed07cb76428",
+      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "e769f695252854130fa579947349da5b520c30ba7f7e47cf75bd7d857c683f24",
       "docs/plans/quick-chat-toolbar/evidence/reports/focus-regression.txt": "3f0de64536a332de7179b18ee0c32ace425eda506cfc2e28e6662053ccac6066",
-      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "a34f94be96c77483473dc3b3f5ad70416e97c824e384ee210c39338dd076770a"
+      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "80b2182d2f3225c441902e2fc41e6d5351b7aa38b3709ae9e06c152d74fb1797"
     },
     "verdict": "pass",
     "review": {
@@ -323,8 +323,8 @@ keyboard activation and focus return with the real picker primitives.
   {
     "id": "desktop-environment-trigger",
     "attempt": 1,
-    "revision": "802f9883660a730bf37a1f68823a097a5d88f281 + review correction (2026-12-20)",
-    "digest": "27453d49b96ba9a5f9416a8946f176193b379467169320e368d28412aaba1ae0",
+    "revision": "a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction (2026-12-20)",
+    "digest": "f16858a400721cf1bd765da41afef050662da057fd96329a0acb3ee9ca04cb50",
     "observed": "Desktop Chromium passed the shared environment scenario: the code monitor exposes Environment and Worktree on hover and keyboard focus, opens the searchable chooser with K8s checked and SSH disabled with its reason, restores focus on Escape and selection, keeps prompt focus and accepts Space then Z after outside pointer dismissal, and submits the explicit Docker executor/profile pair while preserving the rejected draft.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/environment--toolbar.png",
@@ -341,10 +341,10 @@ keyboard activation and focus return with the real picker primitives.
       "docs/plans/quick-chat-toolbar/evidence/desktop/environment--tooltip.png": "339ee2c37885a0d4a383fb9f3554b094db729702c9fa00961b9a062cf322b7e2",
       "docs/plans/quick-chat-toolbar/evidence/desktop/environment--popover.png": "619cabf2e5da4aa932d2835fe48f9ac7d2e480387270a9b3af32f66214a18e78",
       "docs/plans/quick-chat-toolbar/evidence/desktop/environment--selected.png": "f010e4b7abd2eb3eefd9d3a7014ea4301777b1ab73d93fbd320edca764cf4f9d",
-      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "313f52d432d0d6b908b7b54b520cd771920c4fb8af24e9adf4240c419dd5a938",
-      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "abe3a9c4ff82f2304265b45367bb0dc41aec1dd875360966de76e0676adf39d5",
+      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "7e270569a821a17005b90b43fa0bbf32a0d9341440419baf83d4fed07cb76428",
+      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "e769f695252854130fa579947349da5b520c30ba7f7e47cf75bd7d857c683f24",
       "docs/plans/quick-chat-toolbar/evidence/reports/focus-regression.txt": "3f0de64536a332de7179b18ee0c32ace425eda506cfc2e28e6662053ccac6066",
-      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "a34f94be96c77483473dc3b3f5ad70416e97c824e384ee210c39338dd076770a"
+      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "80b2182d2f3225c441902e2fc41e6d5351b7aa38b3709ae9e06c152d74fb1797"
     },
     "verdict": "pass",
     "review": {
@@ -367,8 +367,8 @@ keyboard activation and focus return with the real picker primitives.
   {
     "id": "phone-compact-toolbar",
     "attempt": 1,
-    "revision": "802f9883660a730bf37a1f68823a097a5d88f281 + review correction (2026-12-20)",
-    "digest": "27453d49b96ba9a5f9416a8946f176193b379467169320e368d28412aaba1ae0",
+    "revision": "a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction (2026-12-20)",
+    "digest": "f16858a400721cf1bd765da41afef050662da057fd96329a0acb3ee9ca04cb50",
     "observed": "Mobile Chrome rechecked the opening-composer and environment flows after the focus-return correction: host-only and configured-remote toolbars keep all controls on one row at 320, 360 and 390px with targets at least 44px; the 320px fine-pointer case also fits; source add/manage sheets and the Environment bottom sheet open, show focus/selected/disabled states, and restore focus. 10 mobile scenarios passed.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/phone/host-toolbar.png",
@@ -393,10 +393,10 @@ keyboard activation and focus return with the real picker primitives.
       "docs/plans/quick-chat-toolbar/evidence/phone/host-only--folder-local.png": "b9211b174b6d018a104e4573dfc4691b25e283d35c2f6e62215769a6f118127a",
       "docs/plans/quick-chat-toolbar/evidence/phone/source-sheet--focus-return.png": "9bb860a4266a7cfac1485f2b29a442a337665c3bbe3a7bffc266fcd395eceb77",
       "docs/plans/quick-chat-toolbar/evidence/desktop/narrow-fine-pointer-toolbar.png": "26f99c561d6465d27a0fe11007c3e41238d998e35c6ffbbaf189740344a46c29",
-      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "313f52d432d0d6b908b7b54b520cd771920c4fb8af24e9adf4240c419dd5a938",
-      "docs/plans/quick-chat-toolbar/evidence/reports/phone-e2e.txt": "3d1a77e23be761df773523cd244d6a1ddf206082ede9bd6e25207bbdf7a640b2",
-      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "abe3a9c4ff82f2304265b45367bb0dc41aec1dd875360966de76e0676adf39d5",
-      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "a34f94be96c77483473dc3b3f5ad70416e97c824e384ee210c39338dd076770a"
+      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "7e270569a821a17005b90b43fa0bbf32a0d9341440419baf83d4fed07cb76428",
+      "docs/plans/quick-chat-toolbar/evidence/reports/phone-e2e.txt": "6eed81bf830bf3869c94db3d64602ae75dd0c50288d3c7f8fdb1705ce4c0d264",
+      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "e769f695252854130fa579947349da5b520c30ba7f7e47cf75bd7d857c683f24",
+      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "80b2182d2f3225c441902e2fc41e6d5351b7aa38b3709ae9e06c152d74fb1797"
     },
     "verdict": "pass",
     "review": {
@@ -440,9 +440,9 @@ keyboard activation and focus return with the real picker primitives.
   {
     "id": "host-only-environment",
     "attempt": 1,
-    "revision": "802f9883660a730bf37a1f68823a097a5d88f281 + review correction (2026-12-20)",
-    "digest": "27453d49b96ba9a5f9416a8946f176193b379467169320e368d28412aaba1ae0",
-    "observed": "Focused Vitest covers catalog loading, visible remote-profile filtering, Local Docker counting, active-executor filtering for automatic host selection, and missing/unavailable/ambiguous host recovery with Settings > Executors guidance. Desktop Chromium confirms the host-only toolbar omits Environment, folder-only switching binds Local with the pending payload, and a missing Worktree profile keeps the draft editable with recovery guidance and Send disabled.",
+    "revision": "a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction (2026-12-20)",
+    "digest": "f16858a400721cf1bd765da41afef050662da057fd96329a0acb3ee9ca04cb50",
+    "observed": "Focused Vitest covers catalog loading, visible remote-profile filtering, Local Docker counting, active-executor filtering for automatic host selection, same-executor multi-profile ambiguity, and missing/unavailable/ambiguous host recovery with qualified Settings > Executors and Workspace settings guidance. Desktop Chromium confirms the host-only toolbar omits Environment, folder-only switching binds Local with the pending payload, and a missing Worktree profile keeps the draft editable with recovery guidance and Send disabled.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--toolbar.png",
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--unavailable.png",
@@ -455,9 +455,9 @@ keyboard activation and focus return with the real picker primitives.
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--toolbar.png": "4769ffd255ff5fdc30480f8f8fa212574b705003c77287ea20b8b7778fc4c4c4",
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--unavailable.png": "2ca069ec502e81bceae6ce567f292e31429138e9cf5d26dbe44b5f5302d96d31",
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--folder-local.png": "0aa80ac4b934cff2a2fd26004579363df6627b9d936e58bc839da96fb7f9f908",
-      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "313f52d432d0d6b908b7b54b520cd771920c4fb8af24e9adf4240c419dd5a938",
-      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "abe3a9c4ff82f2304265b45367bb0dc41aec1dd875360966de76e0676adf39d5",
-      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "a34f94be96c77483473dc3b3f5ad70416e97c824e384ee210c39338dd076770a"
+      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "7e270569a821a17005b90b43fa0bbf32a0d9341440419baf83d4fed07cb76428",
+      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "e769f695252854130fa579947349da5b520c30ba7f7e47cf75bd7d857c683f24",
+      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "80b2182d2f3225c441902e2fc41e6d5351b7aa38b3709ae9e06c152d74fb1797"
     },
     "verdict": "pass",
     "review": {
@@ -480,8 +480,8 @@ keyboard activation and focus return with the real picker primitives.
   {
     "id": "repository-default-worktree",
     "attempt": 1,
-    "revision": "802f9883660a730bf37a1f68823a097a5d88f281 + review correction (2026-12-20)",
-    "digest": "27453d49b96ba9a5f9416a8946f176193b379467169320e368d28412aaba1ae0",
+    "revision": "a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction (2026-12-20)",
+    "digest": "f16858a400721cf1bd765da41afef050662da057fd96329a0acb3ee9ca04cb50",
     "observed": "Focused Vitest covers remembered/default precedence, Worktree binding, inactive-executor exclusion with active alternative selection, explicit Local preservation and failure guidance. Chromium desktop and phone flows confirm repository drafts bind Worktree, removal of the last repository recomputes Local, folder-only switching shows the notice, and the isolated repository-set session records the expected Worktree profile.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/repository-default--worktree.png",
@@ -500,10 +500,10 @@ keyboard activation and focus return with the real picker primitives.
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--folder-local.png": "0aa80ac4b934cff2a2fd26004579363df6627b9d936e58bc839da96fb7f9f908",
       "docs/plans/quick-chat-toolbar/evidence/phone/repository-default--worktree.png": "b14c8b436bbfb7a79e74dabf2fd5e88cde28adc4582ddcd6cd512883f40bbefb",
       "docs/plans/quick-chat-toolbar/evidence/phone/host-only--folder-local.png": "b9211b174b6d018a104e4573dfc4691b25e283d35c2f6e62215769a6f118127a",
-      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "313f52d432d0d6b908b7b54b520cd771920c4fb8af24e9adf4240c419dd5a938",
-      "docs/plans/quick-chat-toolbar/evidence/reports/phone-e2e.txt": "3d1a77e23be761df773523cd244d6a1ddf206082ede9bd6e25207bbdf7a640b2",
-      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "abe3a9c4ff82f2304265b45367bb0dc41aec1dd875360966de76e0676adf39d5",
-      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "a34f94be96c77483473dc3b3f5ad70416e97c824e384ee210c39338dd076770a"
+      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "7e270569a821a17005b90b43fa0bbf32a0d9341440419baf83d4fed07cb76428",
+      "docs/plans/quick-chat-toolbar/evidence/reports/phone-e2e.txt": "6eed81bf830bf3869c94db3d64602ae75dd0c50288d3c7f8fdb1705ce4c0d264",
+      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "e769f695252854130fa579947349da5b520c30ba7f7e47cf75bd7d857c683f24",
+      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "80b2182d2f3225c441902e2fc41e6d5351b7aa38b3709ae9e06c152d74fb1797"
     },
     "verdict": "pass",
     "review": {
@@ -526,8 +526,8 @@ keyboard activation and focus return with the real picker primitives.
   {
     "id": "new-task-source-label",
     "attempt": 1,
-    "revision": "802f9883660a730bf37a1f68823a097a5d88f281 + review correction (2026-12-20)",
-    "digest": "27453d49b96ba9a5f9416a8946f176193b379467169320e368d28412aaba1ae0",
+    "revision": "a713963e3dbba5eb58eca6c5ea461479b463a1ef + renewal correction (2026-12-20)",
+    "digest": "f16858a400721cf1bd765da41afef050662da057fd96329a0acb3ee9ca04cb50",
     "observed": "Desktop Chromium passed the New Task empty-draft scenario: after removing the last repository row, the inline Add Repository/Folder action still displays its text label and opens the shared source picker; Escape restores focus to the action, and clicking the prompt to dismiss the picker keeps prompt focus and accepts Space then Z without reopening the picker.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/new-task-source-label.png",
@@ -538,10 +538,10 @@ keyboard activation and focus return with the real picker primitives.
     ],
     "sha256": {
       "docs/plans/quick-chat-toolbar/evidence/desktop/new-task-source-label.png": "e489c48d1b2585f8e1cc3c139b4cffe1467f0517d7c9fd06f5b96f37d50321eb",
-      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "313f52d432d0d6b908b7b54b520cd771920c4fb8af24e9adf4240c419dd5a938",
-      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "abe3a9c4ff82f2304265b45367bb0dc41aec1dd875360966de76e0676adf39d5",
+      "docs/plans/quick-chat-toolbar/evidence/reports/desktop-e2e.txt": "7e270569a821a17005b90b43fa0bbf32a0d9341440419baf83d4fed07cb76428",
+      "docs/plans/quick-chat-toolbar/evidence/reports/unit-static.txt": "e769f695252854130fa579947349da5b520c30ba7f7e47cf75bd7d857c683f24",
       "docs/plans/quick-chat-toolbar/evidence/reports/focus-regression.txt": "3f0de64536a332de7179b18ee0c32ace425eda506cfc2e28e6662053ccac6066",
-      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "a34f94be96c77483473dc3b3f5ad70416e97c824e384ee210c39338dd076770a"
+      "docs/plans/quick-chat-toolbar/evidence/reports/review-corrections.txt": "80b2182d2f3225c441902e2fc41e6d5351b7aa38b3709ae9e06c152d74fb1797"
     },
     "verdict": "pass",
     "review": {

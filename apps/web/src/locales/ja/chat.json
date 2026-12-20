@@ -153,7 +153,7 @@
   "quickChatCreationIncomplete": "会話は保存されましたが、準備はまだ進行中です。",
   "quickChatCreationUnknown": "サーバーはまだ会話を確認していません。下書きは保存されています。",
   "quickChatDialogIntro": "正式なタスクを作成せずに、エージェントと手軽に会話を始められます。",
-  "quickChatExecutorProfileAmbiguous": "Quick Chat には利用可能なホストプロファイルが 1 つ必要です。設定 > エグゼキューターで、一致するプロファイルを 1 つだけ残すか、そのエグゼキューターをワークスペースのデフォルトにしてください。",
+  "quickChatExecutorProfileAmbiguous": "Quick Chat には利用可能なホストプロファイルが 1 つ必要です。設定 > エグゼキューターで一致するプロファイルを 1 つだけ残すか、ワークスペース設定で利用可能なプロファイルが 1 つだけのデフォルトエグゼキューターを選択してください。",
   "quickChatExecutorProfileMissing": "このエグゼキューターのプロファイルを設定 > エグゼキューターで追加してください。",
   "quickChatExecutorUnavailable": "必要なエグゼキューターを利用できません。設定 > エグゼキューターでプロファイルを確認し、エグゼキューターが有効になっていることを確認してください。",
   "quickChatIntro": "アイデア、質問、コードベースについてエージェントとチャットできます。",
