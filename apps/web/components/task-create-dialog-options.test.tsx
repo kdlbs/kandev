@@ -2,9 +2,13 @@ import { cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { AvailableAgent } from "@/lib/types/http-agents";
-import type { Executor } from "@/lib/types/http";
+import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { computeExecutorHint, useAgentProfileOptions } from "./task-create-dialog-options";
+import {
+  computeExecutorHint,
+  useAgentProfileOptions,
+  useExecutorProfileOptions,
+} from "./task-create-dialog-options";
 import { createAppStore } from "@/lib/state/store";
 import type { Agent } from "@/lib/types/http";
 import { AGENT_PROFILE_RECENT_USE_CONTEXTS } from "@/lib/types/http-agent-profile-recent-use";
@@ -188,6 +192,49 @@ describe("computeExecutorHint", () => {
     expect(computeExecutorHint(executors, "loc", 0, 1, 1)).toBe(
       "The agent will run directly in the selected folder.",
     );
+  });
+});
+
+describe("useExecutorProfileOptions", () => {
+  const profile = {
+    id: "profile-sprites",
+    executor_id: "executor-sprites",
+    executor_type: "sprites",
+    name: "Journaled Sprites",
+    prepare_script: "",
+    cleanup_script: "",
+    created_at: "",
+    updated_at: "",
+    recovery_estimate: {
+      workspace_lifetime: "resource",
+      output_recovery: "journaled",
+      offline_cancellation: "supported",
+    },
+  } as ExecutorProfile;
+
+  it("keeps recovery facts inline for shared consumers by default", () => {
+    const { result } = renderHook(() => useExecutorProfileOptions([profile]));
+    const option = result.current[0];
+    expect(option).toBeDefined();
+    expect(option?.renderOptionAction).toBeUndefined();
+    const rendered = render(<>{option?.renderLabel()}</>);
+    expect(rendered.container.textContent).toContain("Files stay until the workspace is removed");
+    expect(rendered.container.textContent).toContain("Missed messages can be restored");
+  });
+
+  it("moves task-create recovery facts into a row disclosure action", () => {
+    const { result } = renderHook(() =>
+      useExecutorProfileOptions([profile], { showRecoveryEstimateAction: true }),
+    );
+    const option = result.current[0];
+    expect(option).toBeDefined();
+    expect(option?.renderOptionAction).toBeTypeOf("function");
+    const rendered = render(<>{option?.renderLabel()}</>);
+    expect(rendered.container.textContent).not.toContain(
+      "Files stay until the workspace is removed",
+    );
+    expect(rendered.container.textContent).not.toContain("Missed messages can be restored");
+    expect(rendered.container.textContent).toContain("Journaled Sprites");
   });
 });
 

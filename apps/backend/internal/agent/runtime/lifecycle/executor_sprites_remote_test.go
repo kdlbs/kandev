@@ -24,18 +24,20 @@ import (
 // plain-HTTP endpoints the executor uses are served; the WebSocket exec channel
 // is deliberately out of scope (see the package test notes).
 type spritesAPIServer struct {
-	mu           sync.Mutex
-	created      []string
-	fileWrites   []spritesFileWrite
-	execCommands [][]string
-	operations   []string
-	fileStatus   int
-	fileError    string
-	execHandler  http.Handler
-	getStatus    int
-	getBody      string
-	createStatus int
-	server       *httptest.Server
+	mu              sync.Mutex
+	created         []string
+	fileWrites      []spritesFileWrite
+	fileStatuses    []int
+	fileDisconnects int
+	execCommands    [][]string
+	operations      []string
+	fileStatus      int
+	fileError       string
+	execHandler     http.Handler
+	getStatus       int
+	getBody         string
+	createStatus    int
+	server          *httptest.Server
 }
 
 type spritesFileWrite struct {
@@ -71,7 +73,25 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 			})
 			s.operations = append(s.operations, "write")
 			status, message := s.fileStatus, s.fileError
+			disconnect := len(s.fileWrites) <= s.fileDisconnects
+			if writeIndex := len(s.fileWrites) - 1; writeIndex < len(s.fileStatuses) {
+				status = s.fileStatuses[writeIndex]
+			}
 			s.mu.Unlock()
+			if disconnect {
+				hijacker, ok := w.(http.Hijacker)
+				if !ok {
+					t.Errorf("Sprite test server does not support connection reset")
+					return
+				}
+				connection, _, err := hijacker.Hijack()
+				if err != nil {
+					t.Errorf("hijack Sprite test connection: %v", err)
+					return
+				}
+				_ = connection.Close()
+				return
+			}
 			if status == 0 {
 				status = http.StatusNotFound
 			}

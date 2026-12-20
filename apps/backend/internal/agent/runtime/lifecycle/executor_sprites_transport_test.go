@@ -30,8 +30,9 @@ type spritesControlCommand struct {
 }
 
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.1
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
 func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
-	commands := make(chan spritesControlCommand, 1)
+	commands := make(chan spritesControlCommand, 2)
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/v1/sprites/fixture/exec" || req.Header.Get("Sprites-Api-Version") != "2026-12-01" {
@@ -39,7 +40,11 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 			http.Error(w, "unsupported legacy Sprite route", http.StatusConflict)
 			return
 		}
-		requests.Add(1)
+		attempt := requests.Add(1)
+		if attempt == 1 {
+			http.Error(w, "temporary transport reset", http.StatusServiceUnavailable)
+			return
+		}
 		connection, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
 		if err != nil {
 			return
@@ -71,20 +76,28 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 
 	client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
 	sprite := client.Sprite("fixture")
-	data := bytes.Repeat([]byte("x"), 17*1024*1024)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	data := bytes.Repeat([]byte("x"), 54_390_946)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
 	if err := executor.writeFileWithRetry(ctx, "fixture-token", sprite, spriteBackendV2,
 		"/usr/local/bin", "/usr/local/bin/agentctl", data, 0o755); err != nil {
 		t.Fatalf("17 MiB Sprite file transfer failed: %v", err)
 	}
+	gate := []byte(spriteTransferGate + "\n")
+	select {
+	case cleanup := <-commands:
+		if !bytes.Equal(cleanup.stdin, gate) || !strings.Contains(strings.Join(cleanup.args, " "), "rm -f") {
+			t.Fatalf("failed upload cleanup command was not verified: %#v", cleanup)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for cleanup after the transient reset")
+	}
 	select {
 	case command := <-commands:
 		if command.path != "/v1/sprites/fixture/exec" {
 			t.Fatalf("transfer used path %q", command.path)
 		}
-		gate := []byte(spriteTransferGate + "\n")
 		if !bytes.HasPrefix(command.stdin, gate) {
 			t.Fatalf("command input does not start with the private transfer gate")
 		}
@@ -101,8 +114,8 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for the streamed Sprite command")
 	}
-	if got := requests.Load(); got != 1 {
-		t.Fatalf("Sprite 2 exec requests = %d, want one supported transport", got)
+	if got := requests.Load(); got != 3 {
+		t.Fatalf("Sprite 2 exec requests = %d, want one reset, verified cleanup and one retry", got)
 	}
 }
 

@@ -254,6 +254,35 @@ func TestGenericLaunchFailureAlwaysOffersRetryLaunch(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
+func TestSpriteSetupFailure(t *testing.T) {
+	exec := &Executor{}
+	launchErr := &lifecycle.BootstrapFailure{
+		Operation: models.AgentErrorCauseOperationStart,
+		Code:      models.AgentErrorCauseCodeTransportUnavailable,
+		Detail:    "Could not install agentctl on Sprites: Sprite transfer timed out.",
+		Cause:     errors.New("provider diagnostic sentinel must not persist"),
+	}
+
+	errorValue := exec.buildLastAgentError(context.Background(), "task-1", "", launchErr)
+	if len(errorValue.Causes) != 1 {
+		t.Fatalf("bootstrap causes = %#v, want one safe cause", errorValue.Causes)
+	}
+	cause := errorValue.Causes[0]
+	if cause.Operation != models.AgentErrorCauseOperationStart ||
+		cause.Code != models.AgentErrorCauseCodeTransportUnavailable ||
+		cause.Detail != launchErr.Detail {
+		t.Fatalf("bootstrap cause = %#v, want safe start transfer cause", cause)
+	}
+	if !strings.Contains(errorValue.Details, launchErr.Detail) {
+		t.Fatalf("launch details = %q, want safe installation reason", errorValue.Details)
+	}
+	if strings.Contains(errorValue.Details, "provider diagnostic sentinel") ||
+		strings.Contains(cause.Detail, "provider diagnostic sentinel") {
+		t.Fatalf("launch error exposed provider detail: %#v", errorValue)
+	}
+}
+
 func TestBuildLastAgentErrorSanitizesRepositoryPreparationDetails(t *testing.T) {
 	exec := &Executor{}
 	launchErr := &lifecycle.RepositoryPreparationError{

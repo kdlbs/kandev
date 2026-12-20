@@ -3609,6 +3609,7 @@
   "recoveryEstimateOutputJournaled": "可以恢复遗漏的消息",
   "recoveryEstimateOutputLimited": "连接中断后，部分消息可能丢失",
   "recoveryEstimateInfoLabel": "查看恢复预估",
+  "recoveryEstimateInfoLabelForProfile": "查看 {{profileName}} 的恢复预估",
   "recoveryEstimateInfoTitle": "恢复预估",
   "recoveryEstimateOutputUnavailable": "暂时无法保存消息",
   "recoveryConnectionConnected": "已连接",

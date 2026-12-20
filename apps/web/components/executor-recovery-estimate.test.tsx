@@ -33,6 +33,19 @@ vi.mock("@kandev/ui/drawer", async () => {
       drawerState.onOpenChange = onOpenChange;
       return <>{children}</>;
     },
+    DrawerNested: ({
+      children,
+      open,
+      onOpenChange,
+    }: {
+      children: React.ReactNode;
+      open: boolean;
+      onOpenChange: (open: boolean) => void;
+    }) => {
+      drawerState.open = open;
+      drawerState.onOpenChange = onOpenChange;
+      return <>{children}</>;
+    },
     DrawerTrigger: ({ children }: { children: React.ReactElement }) =>
       React.cloneElement(children, {
         onClick: () => drawerState.onOpenChange?.(!drawerState.open),
@@ -89,6 +102,18 @@ describe("ExecutorRecoveryEstimateInfo", () => {
     expect((await screen.findByRole("tooltip")).textContent).toContain(JOURNALED_OUTPUT_COPY);
     fireEvent.keyDown(trigger, { key: "Escape" });
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("includes the profile name in the row disclosure label", () => {
+    render(
+      <TooltipProvider>
+        <ExecutorRecoveryEstimateInfo estimate={JOURNALED} profileName="Journaled Sprites" />
+      </TooltipProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "View recovery estimates for Journaled Sprites" }),
+    ).toBeTruthy();
   });
 
   it("opens the estimate pair in a touch sheet", () => {

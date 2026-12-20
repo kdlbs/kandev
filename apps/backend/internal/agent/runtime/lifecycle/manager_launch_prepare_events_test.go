@@ -57,6 +57,37 @@ func TestPreparationAttemptKeepsEnvironmentOutcome(t *testing.T) {
 	}
 }
 
+func TestLaunchApplyPrepareResultPublishesSafeCorrelatedSpriteFailure(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-sprite-failure")
+	startedAt := time.Now().UTC()
+	err := mgr.launchApplyPrepareResult(
+		&LaunchRequest{TaskID: "task-sprite", SessionID: "session-sprite", ExecutorType: "sprites"},
+		&EnvPrepareResult{
+			Success: false, PreparationID: "preparation-sprite", PreparationStartedAt: startedAt,
+			ErrorMessage: "provider diagnostic sentinel",
+			Error:        &spriteCommandExitError{status: 36},
+			Steps: []PrepareStep{{
+				Name: "Uploading agent controller", Status: PrepareStepFailed,
+				Error: "provider diagnostic sentinel", Output: "provider diagnostic sentinel",
+			}},
+		},
+		new(string), new(string), new(string), new(string),
+	)
+
+	require.Error(t, err)
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.Equal(t, "preparation-sprite", completed[0].PreparationID)
+	require.Equal(t, startedAt.Format(time.RFC3339Nano), completed[0].PreparationStartedAt)
+	require.Contains(t, completed[0].ErrorMessage, "Could not install agentctl on Sprites")
+	require.NotContains(t, completed[0].ErrorMessage, "provider diagnostic sentinel")
+	require.Equal(t, "Could not install agentctl on Sprites: Sprite command exited with status 36.", completed[0].Steps[0].Error)
+	require.Empty(t, completed[0].Steps[0].Output)
+	encoded, marshalErr := json.Marshal(completed[0])
+	require.NoError(t, marshalErr)
+	require.NotContains(t, string(encoded), "provider diagnostic sentinel")
+}
+
 func TestExecutionPrepareCompletionFatalErrorUpdatesResultAndEvent(t *testing.T) {
 	mgr, eventBus := newPrepareEventsTestManager(t, "profile-mcp-materialization-error")
 	recorder := mgr.newPreparationAttemptRecorder("task-mcp", "session-mcp")

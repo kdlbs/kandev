@@ -3,10 +3,12 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -118,6 +120,38 @@ func TestLaunchApplyPrepareResult_UsesDisplayMessageAndPreservesCause(t *testing
 	require.Error(t, err)
 	require.Equal(t, "environment preparation failed: safe display message", err.Error())
 	require.ErrorIs(t, err, cause)
+}
+
+func TestLaunchApplyPrepareResultProjectsSafeSpriteControllerFailure(t *testing.T) {
+	mgr := newErrorChainTestManager(t)
+	cleanupManagerStopCh(t, mgr)
+
+	providerDetail := errors.New("provider diagnostic sentinel")
+	underlying := fmt.Errorf("%w: %w", &spriteCommandExitError{status: 36}, providerDetail)
+	var workspacePath, mainRepoGitDir, worktreeID, worktreeBranch string
+	err := mgr.launchApplyPrepareResult(
+		&LaunchRequest{TaskID: "task-sprite", SessionID: "session-sprite", ExecutorType: "sprites"},
+		&EnvPrepareResult{
+			Success: false,
+			Steps: []PrepareStep{{
+				Name: "Uploading agent controller", Status: PrepareStepFailed,
+				Error: "provider diagnostic sentinel",
+			}},
+			ErrorMessage: "provider diagnostic sentinel",
+			Error:        underlying,
+		},
+		&workspacePath, &mainRepoGitDir, &worktreeID, &worktreeBranch,
+	)
+
+	require.Error(t, err)
+	var failure *BootstrapFailure
+	require.ErrorAs(t, err, &failure)
+	require.Equal(t, models.AgentErrorCauseOperationStart, failure.Operation)
+	require.Equal(t, "Could not install agentctl on Sprites: Sprite command exited with status 36.", failure.SafeDetail())
+	require.NotContains(t, err.Error(), "provider diagnostic sentinel")
+	require.NotContains(t, failure.SafeDetail(), "provider diagnostic sentinel")
+	require.NotNil(t, failure.ExitCode)
+	require.Equal(t, 36, *failure.ExitCode)
 }
 
 func TestRunEnvironmentPreparerWithProgress_PropagatesTypedErrorChain(t *testing.T) {

@@ -453,6 +453,15 @@ func projectRecoveryConnection(
 	if pending || recovery.Phase == models.AgentDeliveryRecoveryReconnecting {
 		return taskdto.RecoveryConnectionReconnecting
 	}
+	if session != nil && session.State == models.TaskSessionStateCreated && running == nil &&
+		activePreparationMarker(session) {
+		if !runningLookupKnown || !cursorLookupKnown {
+			return taskdto.RecoveryConnectionUnknown
+		}
+		if isFreshRemotePreparation(session, running, recovery, cursor, cursorMatches, hasRecovery) {
+			return taskdto.RecoveryConnectionPreparing
+		}
+	}
 	if session != nil && session.State == models.TaskSessionStateStarting &&
 		recoveryMetadataString(session.Metadata, models.SessionMetaKeyAgentStartAttemptID) != "" {
 		if !runningLookupKnown || !cursorLookupKnown {
@@ -496,6 +505,20 @@ func isFreshRemoteLaunch(
 		recoveryMetadataString(session.Metadata, models.SessionMetaKeyAgentStartAttemptID) == "" {
 		return false
 	}
+	return isFreshRemotePreparation(session, running, recovery, cursor, cursorMatches, hasRecovery)
+}
+
+func isFreshRemotePreparation(
+	session *models.TaskSession,
+	running *models.ExecutorRunning,
+	recovery models.AgentDeliveryRecovery,
+	cursor *models.AgentDeliveryCursor,
+	cursorMatches bool,
+	hasRecovery bool,
+) bool {
+	if session == nil {
+		return false
+	}
 	if hasRecovery || recovery.Revision > 0 || recovery.StreamID != "" || recovery.HistoryGap != nil ||
 		cursor != nil || cursorMatches || sessionHistoryGapRecords(session) ||
 		session.ErrorMessage != "" || running != nil && running.ErrorMessage != "" {
@@ -505,6 +528,33 @@ func isFreshRemoteLaunch(
 		return false
 	}
 	return true
+}
+
+func activePreparationMarker(session *models.TaskSession) bool {
+	if session == nil || session.Metadata == nil {
+		return false
+	}
+	marker := preparationMarkerFromValue(session.Metadata["prepare_attempt"])
+	if marker.PreparationID == "" || marker.PreparationStartedAt == "" {
+		return false
+	}
+	if _, err := time.Parse(time.RFC3339Nano, marker.PreparationStartedAt); err != nil {
+		return false
+	}
+	rawResult, hasResult := session.Metadata["prepare_result"]
+	if !hasResult || rawResult == nil {
+		return true
+	}
+	completed := preparationMarkerFromValue(rawResult)
+	if completed.PreparationID == "" || completed.PreparationStartedAt == "" {
+		return false
+	}
+	return marker != completed && !preparationAttemptIsOlder(
+		marker.PreparationStartedAt,
+		marker.PreparationID,
+		completed.PreparationStartedAt,
+		completed.PreparationID,
+	)
 }
 
 func runningStatusActive(status string) bool {

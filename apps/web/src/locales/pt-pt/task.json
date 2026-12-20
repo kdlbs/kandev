@@ -3609,6 +3609,7 @@
   "recoveryEstimateOutputJournaled": "As mensagens em falta podem ser restauradas",
   "recoveryEstimateOutputLimited": "Algumas mensagens podem perder-se se a ligação cair",
   "recoveryEstimateInfoLabel": "Ver estimativas de recuperação",
+  "recoveryEstimateInfoLabelForProfile": "Ver estimativas de recuperação de {{profileName}}",
   "recoveryEstimateInfoTitle": "Estimativas de recuperação",
   "recoveryEstimateOutputUnavailable": "Não é possível guardar mensagens neste momento",
   "recoveryConnectionConnected": "Ligado",

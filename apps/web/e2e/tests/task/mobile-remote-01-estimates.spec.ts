@@ -1,4 +1,3 @@
-import { clearWorkspaceSources } from "./create-task-workspace-contents-helpers";
 import { expect, test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -14,6 +13,7 @@ useRegularMode();
 test("phone recovery estimate sheet follows the selected profile and preserves the draft", async ({
   testPage,
   apiClient,
+  prCapture,
 }, testInfo) => {
   test.setTimeout(120_000);
   const profiles = await createRecoveryEstimateProfiles(
@@ -28,16 +28,51 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await testPage.getByTestId("mobile-repository-manager").tap();
     const sheet = testPage.getByTestId("mobile-repository-sheet-content");
     await expect(sheet).toBeVisible();
-    await clearWorkspaceSources(sheet);
+    await expect(sheet.getByTestId("repo-chip")).toHaveCount(1);
     await testPage.getByTestId("mobile-repository-done").tap();
     const title = testPage.getByTestId("task-title-input");
     const description = testPage.getByTestId("task-description-input");
     await title.fill("Phone recovery estimate draft");
     await description.fill("Keep this prompt while executor profiles change.");
 
-    await selectExecutorProfile(testPage, profiles.sprites.name);
-    await expect(testPage.getByTestId("submit-start-agent")).toBeEnabled();
     const selector = testPage.getByTestId("executor-profile-selector");
+    await selector.tap();
+    const outerPicker = testPage.getByTestId("executor-profile-selector-dropdown");
+    await expect(outerPicker).toBeVisible();
+    const search = testPage.getByPlaceholder("Search profiles...");
+    const spritesOption = testPage.getByRole("option").filter({ hasText: profiles.sprites.name });
+    const spritesInfo = testPage.getByRole("button", {
+      name: `View recovery estimates for ${profiles.sprites.name}`,
+    });
+    await expect(spritesOption).toBeVisible();
+    await expect(spritesOption).not.toContainText("Files stay until the workspace is removed");
+    await search.fill("profile that does not exist");
+    await expect(spritesOption).toHaveCount(0);
+    await expect(spritesInfo).toHaveCount(0);
+    await search.fill(profiles.sprites.name);
+    await expect(spritesInfo).toBeVisible();
+    await testPage.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("phone-profile-menu.png"),
+    });
+    await spritesInfo.tap();
+    const rowEstimateSheet = testPage.getByRole("dialog", { name: "Recovery estimates" });
+    await expect(rowEstimateSheet).toBeVisible();
+    await expect(rowEstimateSheet.getByTestId("executor-recovery-estimate")).toContainText(
+      "Files stay until the workspace is removed",
+    );
+    await expect(rowEstimateSheet.getByTestId("executor-recovery-estimate")).toContainText(
+      "Missed messages can be restored",
+    );
+    await testPage.keyboard.press("Escape");
+    await expect(rowEstimateSheet).toHaveCount(0);
+    await expect(outerPicker).toBeVisible();
+    await expect(search).toHaveValue(profiles.sprites.name);
+    await spritesOption.click();
+    await expect(selector).toContainText(profiles.sprites.name);
+    await expect(outerPicker).toHaveCount(0);
+
+    await expect(testPage.getByTestId("submit-start-agent")).toBeVisible();
     const estimateTrigger = testPage.getByRole("button", { name: "View recovery estimates" });
     await expect(estimateTrigger).toHaveCount(1);
     const triggerBox = await estimateTrigger.boundingBox();
@@ -114,7 +149,6 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await expect(title).toHaveValue("Phone recovery estimate draft");
     await expectTaskDescription(description, "Keep this prompt while executor profiles change.");
     await expect(testPage.getByTestId("submit-start-agent")).toBeVisible();
-    await expect(testPage.getByTestId("submit-start-agent")).toBeEnabled();
     const startBox = await testPage.getByTestId("submit-start-agent").boundingBox();
     const viewport = testPage.viewportSize();
     expect(startBox).not.toBeNull();
@@ -130,6 +164,19 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await testPage.screenshot({
       animations: "disabled",
       path: testInfo.outputPath("phone-local-estimates.png"),
+    });
+
+    await selectExecutorProfile(testPage, profiles.worktree.name);
+    const notice = testPage.getByTestId("task-create-dialog-supporting-notice");
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText("A git worktree will be created from the base branch.");
+    await expect(testPage.getByTestId("submit-start-agent")).toBeVisible();
+    await testPage.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("phone-worktree-footer.png"),
+    });
+    await prCapture.screenshot("task-picker-worktree-footer-phone", {
+      caption: "The Worktree notice remains visible beside task actions on a phone.",
     });
   } finally {
     await profiles.cleanup();

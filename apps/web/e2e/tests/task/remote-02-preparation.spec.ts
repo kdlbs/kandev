@@ -1,6 +1,7 @@
 import { test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { remoteContinuityStartupScenario } from "../../helpers/remote-continuity";
+import { remoteContinuityInitialPreparationScenario } from "./remote-02-preparation-active-scenario";
 import {
   firstStartContinuityScenario,
   workflowAgentStartContinuityScenario,
@@ -9,6 +10,24 @@ import { remoteContinuityInterruptionScenario } from "../../helpers/remote-conti
 
 useRegularMode();
 test.use({ viewport: { width: 1440, height: 900 } });
+
+test("an initial remote upload stays in preparation across a reload", async ({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await remoteContinuityInitialPreparationScenario({
+    page: testPage,
+    apiClient,
+    backend,
+    seedData,
+    testInfo,
+    prCapture,
+  });
+});
 
 test("a new remote agent launch ignores stale recovery until attachment", async ({
   testPage,

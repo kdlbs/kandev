@@ -3609,6 +3609,7 @@
   "recoveryEstimateOutputJournaled": "見逃したメッセージを復元できます",
   "recoveryEstimateOutputLimited": "接続が切れると一部のメッセージが失われる可能性があります",
   "recoveryEstimateInfoLabel": "復旧の見込みを表示",
+  "recoveryEstimateInfoLabelForProfile": "{{profileName}} の復旧の見込みを表示",
   "recoveryEstimateInfoTitle": "復旧の見込み",
   "recoveryEstimateOutputUnavailable": "現在メッセージを保存できません",
   "recoveryConnectionConnected": "接続済み",

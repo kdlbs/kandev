@@ -120,6 +120,33 @@ function remoteSession(
 }
 
 describe("remote continuity recovery status", () => {
+  it("hides recovery controls during an active initial preparation", () => {
+    const preparing = {
+      ...remoteSession("none"),
+      state: "CREATED",
+      metadata: {
+        prepare_attempt: {
+          preparation_id: "preparation-1",
+          preparation_started_at: "2026-12-20T18:00:00Z",
+        },
+      },
+      recovery_summary: {
+        ...remoteSession("none").recovery_summary!,
+        connection: "preparing",
+        history_integrity: "unknown",
+        turn_disposition: "running",
+        safe_action: "none",
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={preparing} />);
+
+    expect(screen.queryByTestId("remote-continuity-summary")).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-warning")).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-details")).toBeNull();
+    expect(screen.queryByTestId("remote-continuity-resume")).toBeNull();
+  });
+
   it("keeps recovery ownership stable through startup progress and retires it when healthy", () => {
     const failed = remoteSession("resume");
     const rendered = render(<RemoteContinuitySummary session={failed} />);

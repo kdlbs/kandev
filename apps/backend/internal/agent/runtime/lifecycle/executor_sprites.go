@@ -96,7 +96,8 @@ const (
 	// spriteStepTimeout caps cheap one-shot API calls (create sprite, reconnect,
 	// network policy). These are pure JSON round-trips; if they exceed 2 minutes
 	// the API is unhealthy and retrying longer won't help.
-	spriteStepTimeout = 120 * time.Second
+	spriteStepTimeout       = 120 * time.Second
+	spriteAPIRequestTimeout = 30 * time.Second
 	// spriteUploadTimeout caps file uploads from the user's machine to the
 	// sprite (agentctl ~21 MB, credential files, skill files). Sized for slow
 	// home connections — a 21 MB push needs ~1.4 Mbit/s to fit in 2 min, which
@@ -159,13 +160,21 @@ func (r *SpritesExecutor) Name() executor.Name {
 }
 
 func (r *SpritesExecutor) newSpritesClient(token string) *sprites.Client {
+	return r.newSpritesClientWithHTTPTimeout(token, spriteAPIRequestTimeout)
+}
+
+func (r *SpritesExecutor) newSpritesUploadClient(token string) *sprites.Client {
+	return r.newSpritesClientWithHTTPTimeout(token, 0)
+}
+
+func (r *SpritesExecutor) newSpritesClientWithHTTPTimeout(token string, timeout time.Duration) *sprites.Client {
 	baseURL := strings.TrimSpace(r.spriteAPIBaseURL)
 	if baseURL == "" {
 		baseURL = defaultSpritesAPIBaseURL
 	}
 	// Use dedicated WebSockets. A pooled control connection can reset the
 	// agentctl probe even when the private Sprite proxy is reachable.
-	client := &http.Client{Transport: http.DefaultTransport, Timeout: 30 * time.Second}
+	client := &http.Client{Transport: http.DefaultTransport, Timeout: timeout}
 	return sprites.New(token, sprites.WithBaseURL(baseURL), sprites.WithHTTPClient(client), sprites.WithDisableControl())
 }
 

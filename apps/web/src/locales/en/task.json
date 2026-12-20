@@ -3609,6 +3609,7 @@
   "recoveryEstimateOutputJournaled": "Missed messages can be restored",
   "recoveryEstimateOutputLimited": "Some messages may be lost if the connection drops",
   "recoveryEstimateInfoLabel": "View recovery estimates",
+  "recoveryEstimateInfoLabelForProfile": "View recovery estimates for {{profileName}}",
   "recoveryEstimateInfoTitle": "Recovery estimates",
   "recoveryEstimateOutputUnavailable": "Messages can't be saved right now",
   "recoveryConnectionConnected": "Connected",
