@@ -22,9 +22,10 @@ and [launch admission design](../../specs/tasks/system-design/additional-session
 ## Approach and risks
 
 1. Keep validation read-only. For an implicitly placed secondary in the
-   primary checkout, validate the registered Git checkout if the entry is
-   absent. If present, require the entry to resolve to that exact checkout.
-2. Lock shared entries in normalized path order through rollback. Reuse a
+   primary checkout, run Git against the registered checkout. Inspect the
+   shared entry under its lock, never through a provisional Git path.
+2. Lock potential case aliases together in sorted order through rollback.
+   Check each spelling on disk so distinct entries stay distinct. Reuse a
    matching link, but never roll it back. Capture a new link's identity in
    staging and publish without replacing an existing entry.
 3. On resume or cold start, distinguish a stale managed link from a user's
@@ -37,8 +38,9 @@ and [launch admission design](../../specs/tasks/system-design/additional-session
 
 ## Verification results
 
-The focused macOS run passed 76 top-level tests across lifecycle, executor
-and worktree, including competing link batches and replacements. The locks
+The focused macOS run passed 79 top-level tests across lifecycle, executor
+and worktree, including case aliases on a case-insensitive volume, replacement
+links and rollback during Git validation. The locks
 coordinate in-process writers only; the last identity check and unlink are
 not atomic against external writers. Resume used simulated agentctl with the
 old checkout still on disk. This run did not exercise a dangling managed link,

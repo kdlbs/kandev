@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -322,6 +324,36 @@ func TestLocalMultiRepositoryPreservesTrackedLink(t *testing.T) {
 			assert.Empty(t, runGitForPreparerTest(t, primary, "status", "--porcelain"))
 		})
 	}
+}
+
+func TestLocalMultiRepositoryRollbackDuringAdmission(test *testing.T) {
+	if runtime.GOOS == "windows" {
+		test.Skip("requires a POSIX Git wrapper")
+	}
+	isolateGitEnv(test)
+	primary, secondary := initSiblingGitRepos(test)
+	entry, err := worktree.CreateOwnedDirectoryLink(primary, "secondary", secondary)
+	require.NoError(test, err)
+	realGit, err := exec.LookPath("git")
+	require.NoError(test, err)
+	bin := test.TempDir()
+	script := `#!/bin/sh
+if [ "$(pwd -P)" = "$SECONDARY_REPO" ] && [ "$2" = --show-toplevel ]; then
+  rm "$PROVISIONAL_LINK" || exit 1
+fi
+exec "$REAL_GIT" "$@"
+`
+	require.NoError(test, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700))
+	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	test.Setenv("REAL_GIT", realGit)
+	test.Setenv("SECONDARY_REPO", secondary)
+	test.Setenv("PROVISIONAL_LINK", entry)
+	req := localMultiRepoLaunch(primary, secondary)
+	require.NoError(test, validateLaunchWorkspaceAdmission(test.Context(), req, primary))
+	_, err = os.Lstat(entry)
+	require.ErrorIs(test, err, os.ErrNotExist)
+	require.NoError(test, newTestManager(test).reconcileWorkspaceSourcesForLaunch(test.Context(), req, primary))
+	require.True(test, sameDirectory(entry, secondary))
 }
 
 func TestLocalMultiRepositoryExistingEntry(t *testing.T) {

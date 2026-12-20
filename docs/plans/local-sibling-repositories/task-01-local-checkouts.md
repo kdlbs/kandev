@@ -58,6 +58,8 @@ No changes to explicit placement, Worktree selection, inventory or the UI.
     "apps/backend/internal/worktree/directory_link_publish_other.go",
     "apps/backend/internal/worktree/directory_link_windows.go",
     "apps/backend/internal/worktree/directory_link_test.go",
+    "apps/backend/internal/worktree/target_path_lock.go",
+    "apps/backend/internal/worktree/manager_cleanup_taskdir.go",
     "apps/backend/internal/worktree/workspace_exclusion_test.go"
   ],
   "scenarios": [
@@ -68,7 +70,7 @@ No changes to explicit placement, Worktree selection, inventory or the UI.
       "setup": "Two sibling Git checkouts, then a tracked conflicting link or an unavailable source.",
       "action": "Validate and reconcile Local entries without explicit placement.",
       "expected": "Read the secondary through its link or reject without changing existing entries or leaving partial links.",
-      "check": "TestLocalMultiRepository cases check file content, Git status and link absence. TestDirectoryLinkBatch cases interleave competing writers, publication and rollback and check the surviving entry.",
+      "check": "TestLocalMultiRepository cases check file content, Git status and rollback during Git validation. TestDirectoryLinkBatch cases interleave competing writers, case variants, publication and rollback and check the surviving entry.",
       "surfaces": []
     },
     {
@@ -142,6 +144,29 @@ go test -trimpath -count=1 -v -run 'TestLocalMultiRepository|TestValidateLaunchW
     "proof_kind": "simulated",
     "evidence": ["~/.cache/kdev-control/runs/pr-6040-local-siblings/go-link-batches.log"],
     "sha256": {"~/.cache/kdev-control/runs/pr-6040-local-siblings/go-link-batches.log": "9c768d1222a1ca1dacb5dc7be3c17a669beeb85b73df0f3008d8c38434d7ab17"},
+    "verdict": "pass"
+  },
+  {
+    "id": "siblings",
+    "attempt": 3,
+    "revision": "1d7ca653935e198d452ca800b6d3b4b6aaff894c plus the local alias and admission correction",
+    "digest": "3b36c2b15b30bc8f9cb15df8a9d3f99ef280614735328495c4afde3d9be0723f",
+    "resolution": "Coordinated case variants through one lock and ran Git against the registered source before checking the shared entry.",
+    "observed": "The alias waited for rollback. Removing a provisional link during Git validation allowed admission and recreation. Conflicting entries stayed intact.",
+    "evidence": ["~/.cache/kdev-control/runs/pr-6040-local-siblings/go-alias-admission.log"],
+    "sha256": {"~/.cache/kdev-control/runs/pr-6040-local-siblings/go-alias-admission.log": "bb38e58e18c30d1a245048a8c8492bc048158f86f4a13a9522b240403dbc1c57"},
+    "verdict": "pass"
+  },
+  {
+    "id": "managed-reuse",
+    "attempt": 3,
+    "revision": "1d7ca653935e198d452ca800b6d3b4b6aaff894c plus the local alias and admission correction",
+    "digest": "3b36c2b15b30bc8f9cb15df8a9d3f99ef280614735328495c4afde3d9be0723f",
+    "resolution": "Repeated resume and both cold paths after changing admission and shared-entry coordination.",
+    "observed": "Managed resume and cold starts retained the root and resolved the registered secondary. Invalid ownership still prevented repair.",
+    "proof_kind": "simulated",
+    "evidence": ["~/.cache/kdev-control/runs/pr-6040-local-siblings/go-alias-admission.log"],
+    "sha256": {"~/.cache/kdev-control/runs/pr-6040-local-siblings/go-alias-admission.log": "bb38e58e18c30d1a245048a8c8492bc048158f86f4a13a9522b240403dbc1c57"},
     "verdict": "pass"
   }
 ]

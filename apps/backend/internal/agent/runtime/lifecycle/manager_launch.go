@@ -3175,16 +3175,15 @@ func localSecondaryRepository(executorType, workspacePath string, repositories [
 }
 
 func validateLocalSecondaryCheckout(ctx context.Context, candidate string, repository WorkspaceRepositorySpec) error {
-	if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) && repository.RepositoryPath != "" {
-		return validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath)
-	} else if err != nil {
-		return localWorkspaceInspectionFailure("inspect workspace entry", err)
-	}
-	if err := validateLocalRepositoryWorkspace(ctx, candidate, repository.RepositoryPath); err != nil {
+	if err := validateLocalRepositoryWorkspace(ctx, repository.RepositoryPath, repository.RepositoryPath); err != nil {
 		return err
 	}
-	if !sameDirectory(candidate, repository.RepositoryPath) {
+	_, err := worktree.DirectoryLinkRequired(ctx, candidate, repository.RepositoryPath)
+	if errors.Is(err, worktree.ErrWorkspacePathOccupied) {
 		return permanentLocalWorkspaceReuseRefusal("the workspace entry does not point to the selected checkout")
+	}
+	if err != nil {
+		return localWorkspaceInspectionFailure("inspect workspace entry", err)
 	}
 	return nil
 }

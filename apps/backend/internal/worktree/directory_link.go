@@ -46,56 +46,108 @@ type DirectoryLink struct {
 	Root, Name, Target string
 }
 
-func CreateDirectoryLinks(links []DirectoryLink) (failure error) {
-	byPath := make(map[string]DirectoryLink, len(links))
+func groupDirectoryLinks(links []DirectoryLink) (map[string][]DirectoryLink, error) {
+	groups := make(map[string][]DirectoryLink, len(links))
 	for _, link := range links {
 		if !isOwnedDirectoryLinkPath(link.Root, link.Name) {
-			return fmt.Errorf("invalid owned link path")
+			return nil, fmt.Errorf("invalid owned link path")
 		}
 		path, err := ownedDirectoryLinkPath(link.Root, link.Name)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		key, err := normalizedWorktreeTargetPath(path)
+		key, err := worktreeTargetLockKey(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if _, exists := byPath[key]; exists {
-			return fmt.Errorf("duplicate directory link: %s", link.Name)
-		}
-		byPath[key] = link
+		groups[key] = append(groups[key], link)
 	}
-	for _, key := range slices.Sorted(maps.Keys(byPath)) {
-		link := byPath[key]
-		release, err := acquireWorktreeTargetPath(context.Background(), key)
+	return groups, nil
+}
+
+func CreateDirectoryLinks(links []DirectoryLink) (failure error) {
+	groups, err := groupDirectoryLinks(links)
+	if err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(groups)) {
+		release, err := acquireWorktreeTargetKey(context.Background(), key)
 		if err != nil {
 			return fmt.Errorf("acquire owned link lock: %w", err)
 		}
 		defer release()
-		path := filepath.Join(link.Root, link.Name)
-		created, err := link.createOrReuseLocked(path)
-		if err != nil {
-			return fmt.Errorf("create directory link %q: %w", link.Name, err)
-		}
-		if created == nil {
-			continue
-		}
-		defer func() {
-			if failure != nil {
-				failure = errors.Join(failure, removeDirectoryLinkLocked(path, created))
+		for index, link := range groups[key] {
+			path := filepath.Join(link.Root, link.Name)
+			created, err := link.createOrReuseLocked(path, groups[key][:index])
+			if err != nil {
+				return fmt.Errorf("create directory link %q: %w", link.Name, err)
 			}
-		}()
+			if created == nil {
+				continue
+			}
+			defer func() {
+				if failure != nil {
+					failure = errors.Join(failure, removeDirectoryLinkLocked(path, created))
+				}
+			}()
+		}
 	}
 	return nil
 }
 
-func (link DirectoryLink) createOrReuseLocked(path string) (os.FileInfo, error) {
+func rejectDuplicateDirectoryLink(entry os.FileInfo, prior []DirectoryLink) error {
+	for _, previous := range prior {
+		other, err := os.Lstat(filepath.Join(previous.Root, previous.Name))
+		if err != nil {
+			return err
+		}
+		if os.SameFile(entry, other) {
+			return fmt.Errorf("duplicate directory link: %s", entry.Name())
+		}
+	}
+	return nil
+}
+
+func DirectoryLinkRequired(ctx context.Context, path, target string) (bool, error) {
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return true, nil
+	}
+	release, err := acquireWorktreeTargetPath(ctx, path)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	entry, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	isLink := isPlatformDirectoryLink(entry, path)
+	if !isLink && !entry.IsDir() {
+		return false, ErrWorkspacePathOccupied
+	}
+	matches, err := linkTargetsRoot(target, path)
+	if err != nil {
+		return false, err
+	}
+	if !matches {
+		return false, ErrWorkspacePathOccupied
+	}
+	return isLink, nil
+}
+
+func (link DirectoryLink) createOrReuseLocked(path string, prior []DirectoryLink) (os.FileInfo, error) {
 	target, err := canonicalDirectoryLinkTarget(link.Target)
 	if err != nil {
 		return nil, err
 	}
 	info, err := os.Lstat(path)
 	if err == nil {
+		if err := rejectDuplicateDirectoryLink(info, prior); err != nil {
+			return nil, err
+		}
 		if !isPlatformDirectoryLink(info, path) {
 			return nil, fmt.Errorf("owned link entry already exists: %s", link.Name)
 		}

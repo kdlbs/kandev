@@ -275,20 +275,18 @@ func reconcileWorkspaceRepositoryLinks(
 }
 
 func repositoryLinkNeedsReconciliation(path string, link worktree.DirectoryLink, managed bool, log *logger.Logger) (bool, error) {
-	if _, err := os.Lstat(path); os.IsNotExist(err) {
-		return true, nil
-	} else if err != nil {
-		return false, fmt.Errorf("inspect workspace repository entry %q: %w", link.Name, err)
+	if !managed && path != link.Root {
+		needed, err := worktree.DirectoryLinkRequired(context.Background(), path, link.Target)
+		if err != nil {
+			return false, fmt.Errorf("inspect workspace repository entry %q: %w", link.Name, err)
+		}
+		return needed, nil
 	}
-	sharedLink := !managed && path != link.Root && worktree.IsDirectoryLink(path)
 	if sameDirectory(path, link.Target) {
 		warnSelfReferentialEntry(link.Root, link.Name, log)
-		return sharedLink, nil
+		return false, nil
 	}
-	if managed {
-		return true, nil
-	}
-	return false, fmt.Errorf("workspace repository entry %q already exists", link.Name)
+	return true, nil
 }
 
 func workspaceRepositoryLinkTarget(workspacePath, workspaceLayout string, repository WorkspaceRepositorySpec, index int) (string, string, string, error) {
