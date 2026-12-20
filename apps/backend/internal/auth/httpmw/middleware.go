@@ -13,7 +13,9 @@
 package httpmw
 
 import (
+	"context"
 	"crypto/sha256"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -26,6 +28,7 @@ import (
 
 	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/logger"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
@@ -289,7 +292,16 @@ func SyntheticIdentity() authn.Identity {
 func ResolveRequest(c *gin.Context, svc *auth.Service) (authn.Identity, bool, error) {
 	ctx := c.Request.Context()
 	var lookupErr error
-	if cookie, err := c.Cookie(svc.CookieNameForRequest(c.Request)); err == nil && cookie != "" {
+	cookieName := svc.CookieNameForRequest(c.Request)
+	if svc.SSOMode() == store.SSOModeActive {
+		generationName, nameErr := activeModeSessionCookieName(c, svc, ctx)
+		if nameErr != nil {
+			lookupErr = nameErr
+		} else if generationName != "" {
+			cookieName = generationName
+		}
+	}
+	if cookie, err := c.Cookie(cookieName); err == nil && cookie != "" {
 		identity, ok, err := svc.ResolveSessionToken(ctx, cookie, c.ClientIP())
 		if ok {
 			return identity, true, nil
@@ -308,6 +320,27 @@ func ResolveRequest(c *gin.Context, svc *auth.Service) (authn.Identity, bool, er
 		}
 	}
 	return authn.Identity{}, false, lookupErr
+}
+
+func activeModeSessionCookieName(c *gin.Context, svc *auth.Service, ctx context.Context) (string, error) {
+	browserSecret, err := c.Cookie(svc.SSOBrowserCookieNameForRequest(c.Request))
+	if err != nil || browserSecret == "" {
+		return "", nil
+	}
+	generationName, err := svc.SessionCookieNameForBrowser(ctx, c.Request, browserSecret)
+	if errors.Is(err, auth.ErrValidation) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if strings.HasSuffix(generationName, "_g0") {
+		cookie, cookieErr := c.Cookie(generationName)
+		if cookieErr != nil || cookie == "" {
+			return "", nil
+		}
+	}
+	return generationName, nil
 }
 
 // BearerToken extracts an Authorization bearer credential.
@@ -371,6 +404,8 @@ func isPublicPath(method, path string) bool {
 	switch {
 	case strings.HasPrefix(path, "/api/v1/automations/webhook-bindings/"):
 		return method == http.MethodPost && strings.Count(strings.TrimPrefix(path, "/api/v1/automations/webhook-bindings/"), "/") == 0
+	case isPublicSSORoute(path):
+		return method == http.MethodGet
 	case strings.HasPrefix(path, "/api/v1/automations/webhook/"):
 		// X-Webhook-Secret, constant-time compared by the handler.
 		return true
@@ -394,6 +429,12 @@ func isPublicPath(method, path string) bool {
 		return true
 	}
 	return false
+}
+
+func isPublicSSORoute(path string) bool {
+	parts := strings.Split(path, "/")
+	return len(parts) == 6 && parts[0] == "" && parts[1] == "api" && parts[2] == "v1" &&
+		parts[3] == "sso" && parts[4] != "" && (parts[5] == "start" || parts[5] == "callback")
 }
 
 // isDeferredPath lets requests through for a downstream authenticator or for

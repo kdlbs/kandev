@@ -210,12 +210,24 @@ test.describe("Mobile resource metrics display", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 
-  test("renders simplified metrics in the Status drawer", async ({ testPage }) => {
+  test("renders simplified metrics in the Status drawer", async ({ testPage, prCapture }) => {
     await testPage.goto("/settings");
     await testPage.getByTestId("settings-index").getByRole("link", { name: "Appearance" }).click();
 
-    const showMetrics = testPage.getByRole("switch", { name: "Show host metrics in status bar" });
+    const showMetrics = testPage.getByRole("switch", {
+      name: "Show resource metrics in status bar",
+    });
     const simplified = testPage.getByRole("switch", { name: "Simplified metrics" });
+    await expect(showMetrics).toBeVisible();
+    await expect(simplified).toBeVisible();
+    await showMetrics.scrollIntoViewIfNeeded();
+    await expect(showMetrics).toBeInViewport();
+    await expect(simplified).toBeInViewport();
+    if (prCapture.capturing) {
+      await prCapture.screenshot("appearance-resource-metrics-options-mobile", {
+        caption: "Appearance resource metrics controls remain readable on phone",
+      });
+    }
     if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
     if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
 

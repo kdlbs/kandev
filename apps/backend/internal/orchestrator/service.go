@@ -126,7 +126,7 @@ type SessionMessageTimestampReader interface {
 }
 
 type MessageCreator interface {
-	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	CreateUserMessage(ctx context.Context, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	CreateUserMessageIdempotent(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	// SetUserMessageDeliveryStatus sets the delivery status on an exact
@@ -159,11 +159,11 @@ type MessageCreator interface {
 	FinalizePermissionResolution(ctx context.Context, request models.PermissionResolutionFinalizeRequest) (*models.PermissionResolutionFinalizeResult, error)
 	GetPermissionResolutionAudit(ctx context.Context, taskID, sessionID, requestID, pendingID string) (*models.PermissionResolutionAudit, error)
 	// CreateAgentMessageStreaming creates a new agent message with a pre-generated ID for streaming updates
-	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendAgentMessage appends additional content to an existing streaming message
 	AppendAgentMessage(ctx context.Context, messageID, additionalContent string) error
 	// CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID for streaming updates
-	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendThinkingMessage appends additional content to an existing streaming thinking message
 	AppendThinkingMessage(ctx context.Context, messageID, additionalContent string) error
 	// InvalidateModelCache clears any cached model for a session, forcing the next
@@ -781,6 +781,8 @@ type Service struct {
 	deliverySessionStateTestHook func()
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
+	// remoteContinuity owns the revisioned recovery projection per session.
+	remoteContinuity remoteContinuityProjectionState
 
 	// Components
 	queue     *queue.TaskQueue
@@ -1591,6 +1593,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent
@@ -2089,7 +2093,7 @@ func NewService(
 		s.settleBackgroundWorkLocked(ctx, sessionID, "")
 	})
 	exec.SetOnCancelledResumeExecutionCleanup(s.cleanupCancelledResumeExecution)
-	exec.SetOnExecutionStopOwnerRegistration(s.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(s.registerExecutionStopOwnerWithRollback)
 	exec.SetOnExecutionReplacementStopOwnerRegistration(s.RegisterExecutionReplacementStopOwner)
 	exec.SetOnTaskReviewStateReconcile(func(ctx context.Context, taskID, completedSessionID string) {
 		s.writeTaskReviewState(ctx, taskID, completedSessionID)

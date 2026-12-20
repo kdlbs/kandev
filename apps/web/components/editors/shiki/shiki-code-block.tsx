@@ -65,7 +65,7 @@ export function ShikiCodeBlock({ children, className }: ShikiCodeBlockProps) {
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <pre className="rounded-md overflow-hidden text-xs bg-background p-2 text-foreground">
+        <pre className="shiki-placeholder rounded-md overflow-hidden text-foreground">
           <code>{code}</code>
         </pre>
       )}

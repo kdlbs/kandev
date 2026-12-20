@@ -24,6 +24,7 @@ test.describe("Quick Chat startup acceptance", () => {
   test("keeps an uncertain draft until exact status confirms the created chat", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     await testPage.goto("/");
@@ -101,6 +102,9 @@ test.describe("Quick Chat startup acceptance", () => {
     await expect(setup.getByTestId("quick-chat-creation-status")).toContainText(
       "The server has not confirmed this conversation yet",
     );
+    await prCapture.screenshot("quick-chat-lost-response-desktop", {
+      caption: "Quick Chat preserves the opening request while creation status is uncertain",
+    });
 
     await setup.getByTestId("quick-chat-creation-check").click();
     await expect.poll(() => statusLookups, { timeout: 10_000 }).toBeGreaterThan(1);
@@ -113,6 +117,9 @@ test.describe("Quick Chat startup acceptance", () => {
     await expect(setup).toBeVisible();
 
     await editor.fill(newerDraft);
+    await prCapture.screenshot("quick-chat-typed-during-startup-desktop", {
+      caption: "A newer draft remains editable while Quick Chat waits for creation confirmation",
+    });
     const checkResponse = testPage.waitForResponse(
       (response) =>
         response.request().method() === "GET" &&
@@ -148,6 +155,7 @@ test.describe("Quick Chat startup acceptance", () => {
   test("reloads an unknown creation without reposting and retries with the same identity", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     await testPage.goto("/");
@@ -216,6 +224,9 @@ test.describe("Quick Chat startup acceptance", () => {
     await expect(reopened.getByTestId("quick-chat-creation-status")).toBeVisible();
     await expect(reopened.getByTestId("task-description-input")).toHaveValue(prompt);
     expect(creationIds).toHaveLength(1);
+    await prCapture.screenshot("quick-chat-creation-pending-after-reload", {
+      caption: "Quick Chat keeps the uncertain opening request and retry action after reload",
+    });
     await expect
       .poll(() => countOpeningMessages(apiClient, allocated.session_id, prompt), {
         timeout: 10_000,

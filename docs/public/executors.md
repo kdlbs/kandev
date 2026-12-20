@@ -16,13 +16,11 @@ An executor determines where Kandev creates a task environment and runs `agentct
 
 ## Quick Chat executor selection
 
-After you attach a repository, **Run on** shows the destination when there is a remote option. Choose an available Kubernetes profile or **Host worktree**. A host-only workspace needs no extra selection. If your usual executor is SSH or Sprites, Quick Chat warns you before using a host worktree. Remove the repository to keep the ordinary chat destination, or use **New task** for other environments.
+**Run on** in Quick Chat offers the executor profiles available to **New Task** for the selected agent and sources, under the same access, policy, and compatibility rules. Unavailable profiles remain listed with the reason they cannot be selected. On a phone, the chooser opens as a bottom sheet.
 
-API clients can send `executor_id` and `executor_profile_id` together for a Kubernetes repository chat. The profile must belong to that executor and be visible to you. Without a profile ID, the selected Kubernetes executor must have exactly one visible profile. Without an executor ID, the workspace default applies. Other repository chat destinations use the host worktree. Invalid pairs are rejected before task creation. Kubernetes works with host execution disabled.
+Adding a repository selects an isolated Worktree by default. Choose **Local** explicitly in the current setup when the agent should edit the selected checkout. If the restored setup or workspace default uses Local, adding a repository switches it to Worktree and shows a notice; a Local choice made in the current setup stays selected. Folders remain live sources in the selected environment. Remote repositories use the selected executor's normal preparation and credential rules; a clone, credential, or executor failure does not silently switch to another environment. See the relevant executor section below for its setup requirements.
 
-Kubernetes uses ordinary remote task preparation and credentials to clone selected branches. Each repository needs a cloneable origin reachable from the workload. The source checkout and its uncommitted files are not copied. A preparation or policy failure does not fall back to host execution. See [Kubernetes](#kubernetes) for workload prerequisites and retention limits.
-
-Retry and resume preserve the recorded executor/profile binding, including after defaults change or profiles are added. Existing chats are not migrated automatically. If the recorded binding becomes unavailable, restore its access or policy before explicit recovery. Repository-free Quick Chat and configuration chat keep their existing selection behavior.
+A new Quick Chat restores the last successfully started agent, executor/profile, and ordered sources for the current user and workspace. Without a saved setup, workspace defaults take precedence over the existing fallback. Retry and resume preserve each conversation's recorded executor/profile binding; changing defaults does not migrate existing chats. Configuration chats keep their existing profile behavior and do not use the remembered ordinary setup.
 
 ## Stable remote helpers
 
@@ -225,9 +223,30 @@ still use the server's OS account and its on-disk credentials. See
 
 Open a workspace repository's editor to add **Environment secrets** bindings. Each binding maps a POSIX environment key to a Global secret or a Workspace secret from that same workspace. A task receives the bindings from every repository attached to it, along with its selected executor profile environment. The resolved snapshot is available to repository setup scripts, the agent, child shells, and new terminal-panel terminals on supported executors.
 
-Kandev fails closed before provisioning when a repository binding is missing, deleted, unreadable, unauthorized, or from another workspace. It also rejects ambiguous keys: identical references to the same secret are merged, while different secret IDs, literal-versus-secret bindings, or different literal values for one key are a launch error. The error identifies the key and source origins without exposing secret values or IDs. Editing a binding or rotating a secret does not mutate a running process or an open terminal. Fresh provisioning, a cold recreation, or **Reset Environment** resolves the current bindings; warm resume keeps its existing snapshot.
+Kandev fails closed before provisioning when a repository binding is missing, deleted, unreadable, unauthorized, or from another workspace. It also rejects ambiguous keys: identical references to the same secret are merged, while different secret IDs, literal-versus-secret bindings, or different literal values for one key are a launch error. The error identifies the key and source origins without exposing secret values or IDs. Editing a binding or rotating a secret does not mutate a running process or an open terminal. Fresh provisioning resolves the current bindings; warm resume keeps its existing snapshot.
 
 SSH has an additional forwarding boundary. Remote agent and terminal instances receive the managed credential allowlist plus the repository keys explicitly approved by these bindings. Arbitrary host, request, or unrelated executor-profile variables are not forwarded to the remote process.
+
+#### Manage the environment from a task
+
+Open a task, choose **Add panel**, then **Environment**. On a phone, open **Panels**, then **Environment**. The panel groups the sources selected for the active session:
+
+- **Repository bindings**: one group for each repository attached to the active session. Use a repository's add or edit control to bind a key to an eligible secret. If you can create Workspace secrets, the binding editor can create one while adding a binding.
+- **Executor profile** and **Agent profile**: the environment variables from the profiles selected by this session. These groups are read-only and link to their Settings pages.
+
+The binding editor identifies the workspace, repository, key, secret owner and scope, and which other tasks can be affected. Creating a Workspace secret from that editor repeats the workspace, repository, key, and scope, and lets you choose its owner when your permissions allow it. Canceling either editor does not save a binding or create a secret.
+
+Before saving a binding, Kandev previews how its key will be selected at launch. The editor labels each source as selected, excluded, overridden, or conflicting. If Kandev cannot check the preview, save stays blocked until you retry. If another user changes or occupies the binding while you edit, review the latest bindings before retrying; unrelated changes are preserved. When secret creation succeeds but the binding write fails, the new secret stays in the workspace and the editor lets you retry the binding without creating another secret.
+
+The panel shows source names only when the current account can read them. It masks values and does not list unrelated secrets or unselected profiles. Empty sources, missing references, and unavailable metadata have distinct states; retry an unavailable source from its group.
+
+The panel does not inspect or edit `.env` files or other workspace files. Use **Files** to browse the workspace. Managing secrets and changing profile values remain in Settings.
+
+After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. A warm resume keeps the original launch baseline, so saving settings, reopening chat, or resuming a warm session does not clear a verified difference.
+
+While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. A missing or unreadable launch record, or a failed check, reports that the status is unknown and offers **Retry**; it is never treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. The warning clears only after Kandev verifies a matching fresh launch. This status check does not change a running process or restart a session.
+
+Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 
 ### Portable agent configuration
 
@@ -286,6 +305,38 @@ Provider expiration and external process termination can still stop a remote
 agent. Backend tools and credential services require connectivity to Kandev.
 If the retained journal is unavailable, Kandev blocks unsafe prompt admission.
 It does not silently use a less durable path.
+
+### Recovery guarantees and status
+
+In **New task**, open the info button beside the remote executor to see how long your
+files stay available and whether Kandev can restore missed messages. These
+are separate. The agent can save changes on the remote machine even if some
+messages never reach Kandev.
+
+If Kandev goes offline, the remote agent can keep working while its machine
+and tools are available. When Kandev reconnects, it checks the original
+session and restores saved messages. Wait for **Restoring messages** to
+finish before sending the same request again. If messages are missing,
+check the files for changes the agent already made.
+
+**Details** opens an anchored panel on desktop or a phone sheet with focus
+return and touch-sized controls. While a verified live reattachment is in
+progress, recovery actions stay hidden. A verified stopped session offers the
+existing **Resume** action on the same workspace. Only a confirmed missing
+Sprite replaces **Resume** with **Start fresh**, together with a warning that
+unpushed files in the lost Sprite cannot be recovered. Timeouts, authorization
+errors, and unavailable journals never qualify as confirmed loss. When delivery
+storage is blocked, unsafe sending is disabled and storage details remain
+available.
+
+While Kandev prepares the environment or starts a new workflow agent, follow
+the progress in chat. If startup fails, check the failed step before retrying.
+
+Open the cloud icon beside the task title to check the connection, recovery
+details, [resource usage](operations.md#resource-metrics) and available machine
+specifications. When everything is back in sync, the panel shows **Connected**
+and **Last saved**. This time refers to saved messages. It tells you nothing about when
+your files were last committed or pushed.
 
 ### Offline budget
 

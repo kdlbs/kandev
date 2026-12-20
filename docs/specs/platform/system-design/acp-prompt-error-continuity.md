@@ -2,7 +2,7 @@
 status: current
 system: platform
 created: 2026-10-29
-updated: 2026-11-05
+updated: 2026-12-18
 requirements:
   - REQ-PLATFORM-TURN-CONTINUITY-001
   - REQ-PLATFORM-TURN-CONTINUITY-002
@@ -406,3 +406,7 @@ Include queued-before-failure automatic drain, queue edits, fresh Send now/steer
 Include two sessions: a late acknowledgement of one error must preserve a newer sibling failure.
 An active sibling and genuine recovery error must remain independent of turn attention.
 Phone proof uses the visible task menu and inline Dismiss with touch input and measured targets.
+
+## Codex warning (005.13 and 005.14)
+
+Before Chat grouping, pair only adjacent same-session, same-turn agent text and retained codex-acp turn error with the exact generic ACP v2 foreground failure. Match the entire known policy notice including its fixed URL after trimming. Render once via ActionMessage with warning tone, accessible text, safe link and existing actions. Keep original IDs and records. Recompute on paging and reload. Leave uncertain pairs unchanged. Text never controls recovery. Test near matches and both layouts.

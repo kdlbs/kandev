@@ -2190,8 +2190,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     "NerdFontBundledGlyphs", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
 }
 
-/* Shiki code block styling */
-.shiki-code-block pre.shiki {
+/* Keep line wrapping and height stable while syntax highlighting loads. */
+.shiki-code-block pre.shiki,
+pre.shiki-placeholder {
   margin: 0;
   padding: 8px 12px;
   white-space: pre-wrap;
@@ -2201,7 +2202,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   background-color: var(--background) !important;
 }
 
-.shiki-code-block pre.shiki code {
+.shiki-code-block pre.shiki code,
+pre.shiki-placeholder code {
+  display: block;
   font-family: var(--font-geist-mono, ui-monospace, monospace);
 }
 
@@ -2522,12 +2525,10 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   }
 }
 
-/* When large text or extra actions wrap, reserve a line for typing above
-   the actual toolbar height. Long drafts still scroll within the editor. */
-.composer-editor-shell:has(.phone-composer-toolbar) {
-  min-height: min-content;
-}
+/* A definite flex basis lets the full-height editor scroll within the
+   remaining space when the phone toolbar adds rows. */
 .composer-editor-field:has(~ .phone-composer-toolbar) {
+  flex-basis: 0px;
   contain: size;
   min-height: 3rem;
 }

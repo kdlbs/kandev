@@ -3,6 +3,7 @@ import { produce } from "immer";
 import { defaultState } from "@/lib/state/default-state";
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
+import { getBackendConfig } from "@/lib/config";
 import { hydrateState } from "./hydrator";
 
 const EARLIER = "2026-10-26T01:11:12.552000000Z";
@@ -55,6 +56,133 @@ describe("session hydration freshness", () => {
       } as Partial<AppState>);
     });
     expect(result.taskSessionsByTask.itemsByTaskId.task[0]).toMatchObject(live);
+    expect(result.taskSessions.authoritativeBySessionId?.session).toBeUndefined();
+  });
+
+  it("does not mark a stale older workflow snapshot rejected after a newer live partial row", () => {
+    const live = session("RUNNING");
+    const stale = {
+      ...session("STARTING", EARLIER),
+      metadata: { workflow_replacement: true },
+    } as unknown as TaskSession;
+    const state = structuredClone(defaultState) as AppState;
+    state.taskSessions.items[live.id] = live;
+    state.taskSessionsByTask.itemsByTaskId[live.task_id] = [live];
+    const result = produce(state, (draft) => {
+      hydrateState(draft, {
+        taskSessions: { items: { [stale.id]: stale } },
+        taskSessionsByTask: {
+          itemsByTaskId: { [stale.task_id]: [stale] },
+          loadedByTaskId: { [stale.task_id]: true },
+          loadingByTaskId: {},
+        },
+      } as Partial<AppState>);
+    });
+
+    expect(result.taskSessions.items.session).toMatchObject(live);
+    expect(result.taskSessionsByTask.itemsByTaskId.task[0]).toMatchObject(live);
+    expect(result.taskSessions.authoritativeBySessionId?.session).toBeUndefined();
+  });
+});
+
+describe("session hydration by-task authority", () => {
+  it("accepts newer by-task-only full data and marks it authoritative", () => {
+    const live = session("RUNNING", EARLIER);
+    const incoming = {
+      ...session("WAITING_FOR_INPUT"),
+      metadata: { workflow_replacement: true },
+    } as unknown as TaskSession;
+    const state = structuredClone(defaultState) as AppState;
+    state.taskSessions.items[live.id] = live;
+    state.taskSessionsByTask.itemsByTaskId[live.task_id] = [live];
+    const result = produce(state, (draft) => {
+      hydrateState(draft, {
+        taskSessionsByTask: {
+          itemsByTaskId: { [incoming.task_id]: [incoming] },
+          loadingByTaskId: {},
+          loadedByTaskId: {},
+        },
+      } as Partial<AppState>);
+    });
+
+    expect(result.taskSessions.items.session).toMatchObject({
+      state: "WAITING_FOR_INPUT",
+      metadata: { workflow_replacement: true },
+    });
+    expect(result.taskSessionsByTask.itemsByTaskId.task[0]).toMatchObject({
+      state: "WAITING_FOR_INPUT",
+      metadata: { workflow_replacement: true },
+    });
+    expect(result.taskSessions.authoritativeBySessionId?.session).toBe(true);
+  });
+
+  it("does not promote removed hydrated rows and clears their authority marker", () => {
+    const removed = session("RUNNING");
+    const state = structuredClone(defaultState) as AppState;
+    state.taskSessions.confirmedRemovals = {
+      backend: getBackendConfig().apiBaseUrl,
+      ids: { session: true },
+    };
+    state.taskSessions.authoritativeBySessionId = { session: true };
+    const result = produce(state, (draft) => {
+      hydrateState(draft, {
+        taskSessions: { items: { [removed.id]: removed } },
+        taskSessionsByTask: {
+          itemsByTaskId: { [removed.task_id]: [removed] },
+          loadingByTaskId: {},
+          loadedByTaskId: { [removed.task_id]: true },
+        },
+      } as Partial<AppState>);
+    });
+
+    expect(result.taskSessions.items.session).toBeUndefined();
+    expect(result.taskSessionsByTask.itemsByTaskId.task).toEqual([]);
+    expect(result.taskSessions.authoritativeBySessionId?.session).toBeUndefined();
+  });
+});
+
+describe("session hydration authority markers", () => {
+  it("marks hydrated fetched rows without promoting existing partial rows or input markers", () => {
+    const partial = {
+      id: "partial",
+      task_id: "task",
+      state: "STARTING",
+      started_at: LATER,
+      updated_at: LATER,
+      metadata: { workflow_replacement: true },
+    } as unknown as TaskSession;
+    const fetched = {
+      id: "fetched",
+      task_id: "task",
+      state: "WAITING_FOR_INPUT",
+      started_at: LATER,
+      updated_at: LATER,
+    } as unknown as TaskSession;
+    const state = structuredClone(defaultState) as AppState;
+    state.taskSessions.items[partial.id] = partial;
+    state.taskSessions.authoritativeBySessionId = { existing: true };
+    state.taskSessionsByTask.itemsByTaskId.task = [partial];
+
+    const result = produce(state, (draft) => {
+      hydrateState(draft, {
+        taskSessions: {
+          items: {},
+          authoritativeBySessionId: { forged: true },
+        },
+        taskSessionsByTask: {
+          itemsByTaskId: { task: [fetched] },
+          loadingByTaskId: {},
+          loadedByTaskId: { task: true },
+        },
+      } as Partial<AppState>);
+    });
+
+    expect(result.taskSessions.authoritativeBySessionId).toEqual({
+      existing: true,
+      fetched: true,
+    });
+    expect(result.taskSessions.authoritativeBySessionId?.partial).toBeUndefined();
+    expect(result.taskSessions.authoritativeBySessionId?.forged).toBeUndefined();
   });
 
   it("preserves sub-millisecond ordering", () => {

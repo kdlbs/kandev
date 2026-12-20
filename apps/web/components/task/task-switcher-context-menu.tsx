@@ -149,7 +149,7 @@ function createChangeWorkspaceHandler(
   };
 }
 
-function buildTaskRowUnlinkEntries(
+export function buildTaskRowUnlinkEntries(
   menu: ReturnType<typeof useTaskPRUnlinkMenu>,
   translateChoice: (choice: (typeof menu.choices)[number]) => string,
   loadingLabel: string,

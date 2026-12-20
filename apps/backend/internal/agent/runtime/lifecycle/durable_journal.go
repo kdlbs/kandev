@@ -25,9 +25,11 @@ func resolveDurableJournal(req *ExecutorCreateRequest) (journal.Location, error)
 }
 
 func durableJournalContainerPath(req *ExecutorCreateRequest) (string, error) {
-	location, err := resolveDurableJournal(req)
-	if err != nil {
-		return "", err
+	if req == nil {
+		return "", fmt.Errorf("executor request is required")
 	}
-	return filepath.Join(durableJournalContainerRoot, location.OwnerID, "delivery.bbolt"), nil
+	if !journal.ValidOwnerID(req.DurableJournalOwnerID) {
+		return "", fmt.Errorf("journal owner id is invalid")
+	}
+	return filepath.Join(durableJournalContainerRoot, req.DurableJournalOwnerID, "delivery.bbolt"), nil
 }

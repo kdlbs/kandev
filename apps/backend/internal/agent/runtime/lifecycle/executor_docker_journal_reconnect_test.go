@@ -357,3 +357,8 @@ func TestJournalFailureCannotSelectLegacyReconnect(t *testing.T) {
 	defer control.mu.Unlock()
 	require.NotContains(t, control.held, "exec-new")
 }
+
+func TestRemoteContinuityDocker(t *testing.T) {
+	t.Run("remote-docker-recovery", testRemoteContinuityDockerRecovery)
+	t.Run("remote-docker-failure", testRemoteContinuityDockerFailure)
+}

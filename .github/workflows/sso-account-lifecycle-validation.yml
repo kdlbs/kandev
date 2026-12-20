@@ -1,0 +1,262 @@
+name: SSO Account Lifecycle Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/scripts/sso-test-results.py
+      - .github/scripts/sso_test_results_test.py
+      - .github/scripts/sso_editor_clock_overlay.py
+      - .github/scripts/sso_editor_clock_overlay_test.py
+      - .github/workflows/sso-account-lifecycle-validation.yml
+      - apps/backend/internal/analytics/**
+      - apps/backend/internal/auth/**
+      - apps/backend/internal/backendapp/**
+      - apps/backend/internal/editors/store/**
+      - apps/backend/internal/launcher/**
+      - docs/plans/team-sso/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sso-account-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: ${{ matrix.order }} / PostgreSQL ${{ matrix.pg_version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - order: "01"
+            prior_revision: a56c3eea74571fd69b15190db39f349849bee6da
+            pg_version: "16"
+          - order: "01"
+            prior_revision: a56c3eea74571fd69b15190db39f349849bee6da
+            pg_version: "18"
+          - order: "02"
+            prior_revision: 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713
+            pg_version: "16"
+          - order: "02"
+            prior_revision: 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713
+            pg_version: "18"
+
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg_version }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: kandev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kandev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      GOFLAGS: -trimpath
+      GOMAXPROCS: "1"
+      KANDEV_TEST_POSTGRES_DSN: postgres://postgres:local-ci-only@127.0.0.1:5432/kandev?sslmode=disable
+
+    steps:
+      - name: Check out the exact candidate commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
+        with:
+          go-version-file: apps/backend/go.mod
+          cache-dependency-path: apps/backend/go.sum
+
+      - name: Prepare pinned historical source and evidence directory
+        env:
+          ORDER: ${{ matrix.order }}
+          PRIOR_REVISION: ${{ matrix.prior_revision }}
+        run: |
+          set -euo pipefail
+          SSO_EVIDENCE_DIR="$RUNNER_TEMP/sso-account-lifecycle-evidence"
+          echo "SSO_EVIDENCE_DIR=$SSO_EVIDENCE_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          git cat-file -e "${PRIOR_REVISION}^{commit}"
+          PRIOR_SOURCE="$RUNNER_TEMP/sso-prior-${ORDER}"
+          mkdir -p "$PRIOR_SOURCE"
+          git archive --format=tar "$PRIOR_REVISION" apps/backend pluginsdk | tar -xf - -C "$PRIOR_SOURCE"
+          {
+            echo "KANDEV_SSO_UPGRADE_ORDER=${ORDER}"
+            echo "KANDEV_SSO_UPGRADE_PRIOR_REVISION=${PRIOR_REVISION}"
+            echo "KANDEV_SSO_UPGRADE_PRIOR_SOURCE=${PRIOR_SOURCE}"
+            echo "KANDEV_SSO_UPGRADE_PRIOR_BINARY_OUTPUT=${SSO_EVIDENCE_DIR}/prior-binaries"
+            echo "KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT=${SSO_EVIDENCE_DIR}/control-binaries"
+            echo "KANDEV_SSO_UPGRADE_REPORT=${SSO_EVIDENCE_DIR}/upgrade-${ORDER}.json"
+          } >> "$GITHUB_ENV"
+          printf 'order=%s\nprior=%s\ncontrol=b5d683e292bd3982a079a3bc94d930c2961cdced\ncandidate=%s\npostgres=%s\n' \
+            "$ORDER" "$PRIOR_REVISION" "$(git rev-parse HEAD)" "${{ matrix.pg_version }}" \
+            > "$SSO_EVIDENCE_DIR/identity.txt"
+
+      - name: Prepare deterministic editor startup timestamps
+        run: |
+          set -euo pipefail
+          OVERLAY_DIR="$SSO_EVIDENCE_DIR/editor-clock-overlay"
+          python3 .github/scripts/sso_editor_clock_overlay.py \
+            --source apps/backend/internal/editors/store/sqlite.go \
+            --output-dir "$OVERLAY_DIR"
+          {
+            echo "KANDEV_SSO_EDITOR_OVERLAY_SOURCE=$OVERLAY_DIR/editors-store-fixed-time.go"
+            echo "KANDEV_SSO_EDITOR_OVERLAY_FILE=$OVERLAY_DIR/editor-overlay.json"
+          } >> "$GITHUB_ENV"
+
+      - name: Validate SSO result checker
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 .github/scripts/sso_test_results_test.py
+          python3 .github/scripts/sso_editor_clock_overlay_test.py
+
+      - name: Run pinned historical upgrade matrix
+        env:
+          ORDER: ${{ matrix.order }}
+          PRIOR_REVISION: ${{ matrix.prior_revision }}
+          UPGRADE_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/upgrade-${{ matrix.order }}.jsonl
+        working-directory: apps/backend
+        run: |
+          set -uo pipefail
+          if go test -p=1 -parallel=1 -trimpath -tags fts5 -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" \
+            -timeout 120m -count=1 -json \
+            -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp > "$UPGRADE_JSONL"; then
+            test_status=0
+          else
+            test_status=$?
+          fi
+          if [[ -f "$KANDEV_SSO_UPGRADE_REPORT" ]]; then
+            python3 ../../.github/scripts/sso-test-results.py verify upgrade \
+              --jsonl "$UPGRADE_JSONL" --report "$KANDEV_SSO_UPGRADE_REPORT" \
+              --order "$ORDER" --prior "$PRIOR_REVISION" --candidate "$(git -C ../.. rev-parse HEAD)" || test_status=1
+          else
+            echo "upgrade report was not created" >&2
+            test_status=1
+          fi
+          exit "$test_status"
+
+      - name: Run database-backed auth lifecycle on SQLite
+        if: matrix.order == '01' && matrix.pg_version == '16'
+        env:
+          KANDEV_SSO_TEST_ENGINE: sqlite
+          AUTH_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/auth-sqlite.jsonl
+        working-directory: apps/backend
+        run: |
+          set -euo pipefail
+          selector="$(python3 ../../.github/scripts/sso-test-results.py selector auth)"
+          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
+            -run "$selector" ./internal/auth > "$AUTH_JSONL"; then
+            python3 ../../.github/scripts/sso-test-results.py verify auth --jsonl "$AUTH_JSONL"
+          else
+            cat "$AUTH_JSONL"
+            exit 1
+          fi
+
+      - name: Run database-backed auth lifecycle on PostgreSQL
+        if: matrix.order == '01'
+        env:
+          KANDEV_SSO_TEST_ENGINE: postgres
+          AUTH_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/auth-postgres-${{ matrix.pg_version }}.jsonl
+        working-directory: apps/backend
+        run: |
+          set -euo pipefail
+          selector="$(python3 ../../.github/scripts/sso-test-results.py selector auth)"
+          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
+            -run "$selector" ./internal/auth > "$AUTH_JSONL"; then
+            python3 ../../.github/scripts/sso-test-results.py verify auth --jsonl "$AUTH_JSONL"
+          else
+            cat "$AUTH_JSONL"
+            exit 1
+          fi
+
+      - name: Run host integration and disabled startup controls
+        if: matrix.order == '01' && matrix.pg_version == '16'
+        env:
+          INTEGRATION_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/backendapp-integration.jsonl
+          USAGE_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/usage-history-disabled.jsonl
+        working-directory: apps/backend
+        run: |
+          set -euo pipefail
+          integration_selector="$(python3 ../../.github/scripts/sso-test-results.py selector backendapp)"
+          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 60m -count=1 -json \
+            -run "$integration_selector" ./internal/backendapp > "$INTEGRATION_JSONL"; then
+            python3 ../../.github/scripts/sso-test-results.py verify backendapp --jsonl "$INTEGRATION_JSONL"
+          else
+            cat "$INTEGRATION_JSONL"
+            exit 1
+          fi
+          usage_selector="$(python3 ../../.github/scripts/sso-test-results.py selector usage-history)"
+          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 30m -count=1 -json \
+            -run "$usage_selector" ./internal/backendapp > "$USAGE_JSONL"; then
+            python3 ../../.github/scripts/sso-test-results.py verify usage-history --jsonl "$USAGE_JSONL"
+          else
+            cat "$USAGE_JSONL"
+            exit 1
+          fi
+
+      - name: Confirm the ordinary DSN-only recovery invocation remains gated
+        if: matrix.order == '02'
+        env:
+          RECOVERY_DSN_ONLY_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/recovery-dsn-only-${{ matrix.pg_version }}.jsonl
+        working-directory: apps/backend
+        run: |
+          set -euo pipefail
+          if env -u KANDEV_TEST_SSO_RECOVERY_POSTGRES \
+            -u KANDEV_TEST_SSO_PRIOR_BACKEND_BINARY -u KANDEV_TEST_SSO_PRIOR_BACKEND_SOURCE \
+            go test -p=1 -parallel=1 -trimpath -tags fts5 -timeout 20m -count=1 -json \
+              -run '^TestOfflineRecoveryPostgresFence$' ./internal/launcher > "$RECOVERY_DSN_ONLY_JSONL"; then
+            python3 ../../.github/scripts/sso-test-results.py verify dsn-only --jsonl "$RECOVERY_DSN_ONLY_JSONL"
+          else
+            cat "$RECOVERY_DSN_ONLY_JSONL"
+            exit 1
+          fi
+
+      - name: Run PostgreSQL 16/18 offline recovery fences
+        if: matrix.order == '02'
+        env:
+          KANDEV_TEST_SSO_RECOVERY_POSTGRES: "1"
+          KANDEV_TEST_SSO_PRIOR_BACKEND_BINARY: ${{ runner.temp }}/sso-account-lifecycle-evidence/prior-binaries/prior-backendapp.test
+          KANDEV_TEST_SSO_PRIOR_BACKEND_SOURCE: ${{ runner.temp }}/sso-prior-${{ matrix.order }}
+          RECOVERY_JSONL: ${{ runner.temp }}/sso-account-lifecycle-evidence/recovery-${{ matrix.pg_version }}.jsonl
+        working-directory: apps/backend
+        run: |
+          set -euo pipefail
+          selector="$(python3 ../../.github/scripts/sso-test-results.py selector recovery)"
+          if go test -race -p=1 -parallel=1 -trimpath -tags fts5 -timeout 120m -count=1 -json \
+            -run "$selector" ./internal/launcher > "$RECOVERY_JSONL"; then
+            python3 ../../.github/scripts/sso-test-results.py verify recovery --jsonl "$RECOVERY_JSONL"
+          else
+            cat "$RECOVERY_JSONL"
+            exit 1
+          fi
+
+      - name: Checksum retained evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          cd "$SSO_EVIDENCE_DIR"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+
+      - name: Upload SSO validation evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sso-account-lifecycle-${{ matrix.order }}-postgres-${{ matrix.pg_version }}
+          path: ${{ runner.temp }}/sso-account-lifecycle-evidence
+          if-no-files-found: warn
+          retention-days: 14

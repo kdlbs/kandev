@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { mockDatabaseFootprintOverview } from "../../helpers/storage-maintenance";
+import { mockDatabaseFootprintOverview, openAllDiskUsage } from "../../helpers/storage-maintenance";
 
 test.describe("Mobile storage database footprint", () => {
   test("wraps long database paths and keeps footprint rows touch reachable", async ({
@@ -11,6 +11,7 @@ test.describe("Mobile storage database footprint", () => {
     await mockDatabaseFootprintOverview(testPage, { databasePath, backupPath });
 
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
     for (const resourceId of ["database", "database-backups"]) {
       const trigger = testPage.getByTestId(`storage-resource-${resourceId}-trigger`);
       await expect(trigger).toBeVisible();

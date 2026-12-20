@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,6 +38,15 @@ func TestInspectBoundsExpansionBeforeLateManifest(t *testing.T) {
 	}
 	if _, err := Inspect(&buf); err == nil {
 		t.Fatal("accepted excessive expansion before manifest")
+	}
+}
+
+// @covers AC-PLUGINS-PACKAGE-INTEGRITY-001.1
+func TestThemeArchiveRejectsUnlistedChecksumSignature(t *testing.T) {
+	archive := packageWithUnlistedSignature(t, themeFiles())
+	_, err := Verify(bytes.NewReader(archive))
+	if !errors.Is(err, ErrUnlistedFile) {
+		t.Fatalf("Verify() error = %v, want ErrUnlistedFile", err)
 	}
 }
 

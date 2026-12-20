@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -20,9 +21,11 @@ import (
 func TestDedupeRepositoriesByIdentity(t *testing.T) {
 	older := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	newer := older.Add(time.Hour)
+	lastUsedOlder := older.Add(2 * time.Hour)
+	lastUsedNewer := newer.Add(2 * time.Hour)
 
-	localWinner := &models.Repository{ID: "repo-a-first", LocalPath: "/repos/dup", CreatedAt: older}
-	localLoser := &models.Repository{ID: "repo-a-second", LocalPath: "/repos/dup", CreatedAt: newer}
+	localWinner := &models.Repository{ID: "repo-a-first", LocalPath: "/repos/dup", CreatedAt: older, LastUsedAt: &lastUsedOlder}
+	localLoser := &models.Repository{ID: "repo-a-second", LocalPath: "/repos/dup", CreatedAt: newer, LastUsedAt: &lastUsedNewer, ManagedClone: true}
 	localDistinct := &models.Repository{ID: "repo-b", LocalPath: "/repos/distinct", CreatedAt: newer}
 	providerWinner := &models.Repository{
 		ID: "repo-gh-first", Provider: "github", ProviderHost: githubProviderHost,
@@ -65,6 +68,16 @@ func TestDedupeRepositoriesByIdentity(t *testing.T) {
 	for _, loserID := range []string{"repo-a-second", "repo-gh-second"} {
 		if gotIDs[loserID] {
 			t.Errorf("later-created duplicate %q should have been dropped in favor of the earliest-created winner", loserID)
+		}
+	}
+	for _, repository := range deduped {
+		if repository.ID == "repo-a-first" {
+			if repository.LastUsedAt == nil || !repository.LastUsedAt.Equal(lastUsedNewer) {
+				t.Fatalf("deduped last used = %v, want newest timestamp %s", repository.LastUsedAt, lastUsedNewer)
+			}
+			if !repository.ManagedClone {
+				t.Fatal("deduped repository lost managed-clone classification")
+			}
 		}
 	}
 }
@@ -137,6 +150,65 @@ func TestService_ListRepositoriesDedupesByLocalPath(t *testing.T) {
 	}
 	if dupWinners != 1 || !sawDistinct {
 		t.Fatalf("expected exactly one repo-a-* survivor plus distinct repo-b, got %#v", repositories)
+	}
+}
+
+func TestServiceListRepositoriesStampsManagedCloneAndTaskWorktree(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-picker-flags", Name: "Workspace"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	root := t.TempDir()
+	cloneRoot := filepath.Join(root, "managed-clones")
+	taskRoot := filepath.Join(root, "task-worktrees")
+	userRoot := filepath.Join(root, "developer-checkouts")
+	for _, path := range []string{
+		filepath.Join(cloneRoot, "workspaces", "remote"),
+		filepath.Join(cloneRoot, "_providers", "remote"),
+		filepath.Join(taskRoot, "task-repository"),
+		filepath.Join(userRoot, "checkout"),
+	} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatalf("create repository path %s: %v", path, err)
+		}
+	}
+	svc.SetRepoCloneLocation(stubCloneLocation{path: cloneRoot})
+	svc.discoveryConfig.TaskWorktreeRoots = []string{taskRoot}
+	for _, item := range []struct {
+		id   string
+		path string
+	}{
+		{id: "repo-managed-workspace-clone", path: filepath.Join(cloneRoot, "workspaces", "remote")},
+		{id: "repo-managed-provider-clone", path: filepath.Join(cloneRoot, "_providers", "remote")},
+		{id: "repo-task-worktree", path: filepath.Join(taskRoot, "task-repository")},
+		{id: "repo-developer-checkout", path: filepath.Join(userRoot, "checkout")},
+	} {
+		if err := repo.CreateRepository(ctx, &models.Repository{
+			ID: item.id, WorkspaceID: "ws-picker-flags", Name: item.id, SourceType: sourceTypeLocal, LocalPath: item.path,
+		}); err != nil {
+			t.Fatalf("CreateRepository(%s): %v", item.id, err)
+		}
+	}
+
+	repositories, err := svc.ListRepositories(ctx, "ws-picker-flags")
+	if err != nil {
+		t.Fatalf("ListRepositories: %v", err)
+	}
+	byID := make(map[string]*models.Repository, len(repositories))
+	for _, repository := range repositories {
+		byID[repository.ID] = repository
+	}
+	for _, id := range []string{"repo-managed-workspace-clone", "repo-managed-provider-clone"} {
+		if repository := byID[id]; repository == nil || !repository.ManagedClone || repository.TaskWorktree {
+			t.Fatalf("managed clone %s flags = %+v, want managed only", id, repository)
+		}
+	}
+	if repository := byID["repo-task-worktree"]; repository == nil || repository.ManagedClone || !repository.TaskWorktree {
+		t.Fatalf("task worktree flags = %+v, want task-worktree only", repository)
+	}
+	if repository := byID["repo-developer-checkout"]; repository == nil || repository.ManagedClone || repository.TaskWorktree {
+		t.Fatalf("developer checkout flags = %+v, want neither managed nor task worktree", repository)
 	}
 }
 

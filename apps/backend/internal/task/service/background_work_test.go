@@ -298,19 +298,27 @@ func TestSettledWorkloadIgnoresLateRunningReplay(t *testing.T) {
 	_ = repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: wsID, Title: "Task"})
 	_ = repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID})
 
-	running := streams.WorkloadRunObservation{WorkID: "shell", Kind: streams.WorkloadKindShell, State: streams.RunStateRunning}
+	running := streams.WorkloadRunObservation{
+		WorkID: "shell", Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		Command: "npm run build --watch",
+	}
 	if err := svc.RecordBackgroundWorkloadObservation(ctx, running, taskID, sessionID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SettleOpenBackgroundWorkloads(ctx, sessionID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordBackgroundWorkloadObservation(ctx, running, taskID, sessionID); err != nil {
+	update := running
+	update.Command = ""
+	if err := svc.RecordBackgroundWorkloadObservation(ctx, update, taskID, sessionID); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.GetBackgroundWorkload(ctx, sessionID, "shell")
 	if got.State != string(streams.RunStateEnded) {
 		t.Fatalf("late running replay reopened a settled workload: %s", got.State)
+	}
+	if got.Command != running.Command {
+		t.Fatalf("late update lost exact command: %q, want %q", got.Command, running.Command)
 	}
 }
 

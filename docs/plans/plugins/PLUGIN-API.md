@@ -8,6 +8,16 @@ not add browser APIs or grants. See the
 [remote executor provider contract](GRPC-CONTRACT.md#remote-executor-providers)
 and [manifest declarations](../../public/plugins-manifest.md#remote-executor-providers).
 
+The optional additive `ExecutorJournalStorage` capability on
+`ExecutorResourceDescriptor` declares retained journal support. Version 1
+requires a private clean absolute `root` outside `/workspace`, a
+`resource_identity` equal to the retained `resource_handle`, and
+`lifetime: "resource"`. Omitted or unrecognized support leaves limited recovery
+without failing the launch. Unsafe roots and foreign identities reject the
+launch. Recovery requiring the recorded journal rejects a missing capability or
+changed binding. The host derives and records the owner-scoped journal path;
+providers must not expose the root or journal contents to browser surfaces.
+
 ## Loading model
 
 1. Backend boot payload gains `plugins: ActivePlugin[]` where
@@ -93,6 +103,9 @@ interface PluginHostApi {
     subscribeActiveWorkspace(listener): () => void;
     getWorkspaceIds(): readonly string[];
     subscribeWorkspaces(listener): () => void;
+    // Optional on older Hosts; labels are limited to available workspaces.
+    getWorkspaceLabels?(): readonly { id: string; label: string }[];
+    subscribeWorkspaceLabels?(listener): () => void;
     getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
     subscribeTaskCreationContext(workspaceId: string, listener): () => void;
     resolveRepositoryId(identity: RepositoryIdentityInput): string | undefined;
@@ -775,6 +788,12 @@ const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
   // Load or refresh the durable value for the changed workspace ids.
 });
 ```
+
+Plugins may use `getWorkspaceLabels()` and `subscribeWorkspaceLabels()` to show
+workspace names alongside stable workspace ids. These optional methods return
+labels only for workspaces currently available to the user and emit changes for
+renames and removals. Older Hosts may omit them; plugins should fall back to a
+localized current-workspace label and a shortened id.
 
 To make that publication control a navigation link, pass the same id as
 `integrationId` on `registerNavItem`. The link applies only to an item in the

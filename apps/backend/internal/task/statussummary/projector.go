@@ -255,6 +255,7 @@ type pendingRequestIdentity struct {
 
 type pullRequestObservation struct {
 	state                     string
+	isDraft                   *bool
 	owner                     string
 	repo                      string
 	number                    int
@@ -268,8 +269,10 @@ type pullRequestObservation struct {
 	hasMergeConflicts         *bool
 	mergeQueueState           string
 	unresolvedReviewCount     int
+	reviewCount               int
 	pendingReviewCount        int
 	requiredReviews           int
+	requiredReviewsUnmet      *bool
 	checksTotal               int
 	checksPassing             int
 	autoFixEnabled            bool

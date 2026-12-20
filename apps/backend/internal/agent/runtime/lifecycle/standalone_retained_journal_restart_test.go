@@ -104,6 +104,7 @@ func (c *realStandaloneControl) createInstance(ctx context.Context, req *agentct
 		ID: req.ID, WorkspacePath: req.WorkspacePath, Protocol: req.Protocol,
 		SessionID: req.SessionID, TaskID: req.TaskID, Env: req.Env,
 		DurableJournalPath:        req.DurableJournalPath,
+		DurableJournalInitialize:  req.DurableJournalInitialize,
 		DeliveryStreamID:          req.DeliveryStreamID,
 		DeliveryIncarnationID:     req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration: req.DeliveryHarnessGeneration,
@@ -364,7 +365,7 @@ func TestStandaloneRetainedJournalRestartRecovery(t *testing.T) {
 		mgr, statuses := newRealInstanceManager(t, 4)
 		live, err := mgr.CreateInstance(context.Background(), &instancepkg.CreateRequest{
 			ID: "retained-live", WorkspacePath: root, SessionID: "session-restart",
-			TaskID: "task-restart", DurableJournalPath: location.Path,
+			TaskID: "task-restart", DurableJournalPath: location.Path, DurableJournalInitialize: boolPtr(true),
 		})
 		require.NoError(t, err)
 		statuses.setRunning(live.ID, true)
@@ -399,7 +400,7 @@ func TestStandaloneRetainedJournalRestartRecovery(t *testing.T) {
 		mgr, _ := newRealInstanceManager(t, 4)
 		first, err := mgr.CreateInstance(context.Background(), &instancepkg.CreateRequest{
 			ID: "retained-interrupted", WorkspacePath: root, SessionID: "session-restart",
-			TaskID: "task-restart", DurableJournalPath: location.Path,
+			TaskID: "task-restart", DurableJournalPath: location.Path, DurableJournalInitialize: boolPtr(true),
 		})
 		require.NoError(t, err)
 		control := newRealStandaloneControl(mgr)
@@ -427,7 +428,7 @@ func TestStandaloneRetainedJournalRestartRecovery(t *testing.T) {
 		mgr, _ := newRealInstanceManager(t, 6)
 		blocked, err := mgr.CreateInstance(context.Background(), &instancepkg.CreateRequest{
 			ID: "retained-blocked", WorkspacePath: root, SessionID: "session-restart",
-			TaskID: "task-restart", DurableJournalPath: location.Path,
+			TaskID: "task-restart", DurableJournalPath: location.Path, DurableJournalInitialize: boolPtr(true),
 		})
 		require.NoError(t, err)
 		otherRoot := t.TempDir()
@@ -435,7 +436,7 @@ func TestStandaloneRetainedJournalRestartRecovery(t *testing.T) {
 		require.NoError(t, err)
 		other, err := mgr.CreateInstance(context.Background(), &instancepkg.CreateRequest{
 			ID: "other-session-instance", WorkspacePath: otherRoot, SessionID: "other-session",
-			TaskID: "task-restart", DurableJournalPath: otherLocation.Path,
+			TaskID: "task-restart", DurableJournalPath: otherLocation.Path, DurableJournalInitialize: boolPtr(true),
 		})
 		require.NoError(t, err)
 		control := newRealStandaloneControl(mgr)

@@ -1768,6 +1768,12 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 	origin launchOrigin,
 	binding *models.CeilingWorkflowEntryBinding,
 ) (outcome dynamicRelaunchOutcome, launchErr error) {
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, data.SessionID); admitErr != nil {
+		return dynamicRelaunchFailed, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if binding != nil {
 		if err := s.validateClaimedCeilingBinding(ctx, data.TaskID, binding); err != nil {
 			if errors.Is(err, ErrCeilingLaunchSuperseded) {

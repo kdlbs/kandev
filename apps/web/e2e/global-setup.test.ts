@@ -387,6 +387,19 @@ describe("globalSetup", () => {
     expect(existsSync).not.toHaveBeenCalledWith(path.join(backendDirForTest(), "bin", "kandev"));
   });
 
+  it.each([
+    ["", "build-dev"],
+    ["1", "build"],
+  ])("recommends the correct rebuild for KANDEV_E2E_CONTAINERS=%s (%s)", (containers, target) => {
+    vi.stubEnv("KANDEV_E2E_BIN", undefined);
+    vi.stubEnv("KANDEV_E2E_CONTAINERS", containers);
+    vi.stubEnv("KANDEV_E2E_DOCKER", "");
+    vi.spyOn(fs, "existsSync").mockReturnValue(false);
+    expect(() => runGlobalSetup({ verifyPluginFixtureIdentity: false })).toThrow(
+      `make -C ${JSON.stringify(backendDirForTest())} ${target}"`,
+    );
+  });
+
   it("reports a missing custom backend path", () => {
     const customBackend = path.join(backendDir, "missing", "kandev");
     vi.stubEnv("KANDEV_E2E_BIN", customBackend);

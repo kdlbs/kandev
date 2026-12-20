@@ -57,7 +57,7 @@ function secretScopeLabel(t: TFunction, secret: SecretListItem) {
     : t("workspaces:globalSecretScope");
 }
 
-function secretLabel(t: TFunction, secret: SecretListItem) {
+export function secretLabel(t: TFunction, secret: SecretListItem) {
   return `${secret.name} - ${secretScopeLabel(t, secret)}`;
 }
 

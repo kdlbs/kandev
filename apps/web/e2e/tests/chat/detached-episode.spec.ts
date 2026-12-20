@@ -1,9 +1,17 @@
 // Detached-episode status records render localized copy on desktop.
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { useRegularMode } from "../../helpers/regular-mode";
+import {
+  remoteContinuityFallbackScenario,
+  remoteContinuityProfilesScenario,
+  remoteContinuityTaskScenario,
+} from "../../helpers/remote-continuity";
 
-const DETACHED = "The turn ended while Kandev was unreachable.";
-const PAUSED = "The turn was paused because Kandev stayed unreachable beyond the offline budget.";
+useRegularMode();
+
+const DETACHED = "Work stopped while Kandev was disconnected.";
+const PAUSED = "Work paused because Kandev could not reconnect.";
 
 test.describe("Detached episode status records (desktop)", () => {
   test("renders the detached and budget-pause notices", async ({
@@ -34,5 +42,57 @@ test.describe("Detached episode status records (desktop)", () => {
     const chat = session.activeChat();
     await expect(chat.getByText(DETACHED, { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(chat.getByText(PAUSED, { exact: true })).toBeVisible();
+    await expect(testPage.getByTestId("remote-continuity-summary")).toHaveCount(0);
+  });
+
+  test("shows remote continuity profile estimates before launch", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityProfilesScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
+  });
+
+  test("shows remote continuity session facts, actions, and ordering", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityTaskScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
+  });
+
+  test("shows the Connected session fallback without a task cloud", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityFallbackScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
   });
 });

@@ -392,7 +392,7 @@ function StorageOverviewHeader({
   const overviewError = error ?? overview.analysis.error;
   return (
     <CardHeader>
-      <CardTitle className="flex items-center gap-2 text-base">
+      <CardTitle className="flex items-center gap-2 text-base" data-testid="storage-analysis-title">
         <IconChartPie className="size-4" /> {t("system:storageAnalysisTitle")}
         {isLoading && <Spinner className="size-4" data-testid="storage-overview-spinner" />}
         {isAnalysisFailed && <Badge variant="outline">{t("system:storageAnalysisFailed")}</Badge>}

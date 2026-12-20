@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"github.com/kandev/kandev/internal/agent/agents"
 	"os"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -134,6 +133,9 @@ func (r *KubernetesExecutor) createSessionInstance(ctx context.Context, req *Exe
 	if req == nil || req.InstanceID == "" {
 		return nil, errKubernetesLifecycleRequestIncomplete
 	}
+	if err := validateKubernetesJournalRequest(req); err != nil {
+		return nil, err
+	}
 	unlock := r.lockInstance(req.InstanceID)
 	defer unlock()
 
@@ -239,7 +241,7 @@ func (r *KubernetesExecutor) createFresh(
 	if err := timing.runStage("agentctl_connect", func() error {
 		var stageErr error
 		client, finalForward, token, remotePort, stageErr = r.connectNewAgentctl(
-			ctx, runtime, req, runningPod, nonce,
+			ctx, runtime, req, runningPod, nonce, launch.durableJournalInitialize,
 		)
 		return stageErr
 	}); err != nil {
@@ -253,18 +255,19 @@ func (r *KubernetesExecutor) createFresh(
 }
 
 type kubernetesFreshLaunch struct {
-	executor        *KubernetesExecutor
-	runtime         *kubernetesRuntimeClient
-	req             *ExecutorCreateRequest
-	executorConfig  kubeexecutor.ExecutorConfig
-	profile         kubeexecutor.ProfileConfig
-	identity        kubeexecutor.ResourceIdentity
-	podName         string
-	pvcName         string
-	workspace       kubernetesWorkspaceProvision
-	createdPod      *corev1.Pod
-	sandboxMetadata map[string]interface{}
-	storageLayout   kubeexecutor.StorageLayout
+	executor                 *KubernetesExecutor
+	runtime                  *kubernetesRuntimeClient
+	req                      *ExecutorCreateRequest
+	executorConfig           kubeexecutor.ExecutorConfig
+	profile                  kubeexecutor.ProfileConfig
+	identity                 kubeexecutor.ResourceIdentity
+	podName                  string
+	pvcName                  string
+	workspace                kubernetesWorkspaceProvision
+	createdPod               *corev1.Pod
+	sandboxMetadata          map[string]interface{}
+	storageLayout            kubeexecutor.StorageLayout
+	durableJournalInitialize *bool
 }
 
 func newKubernetesFreshLaunch(
@@ -289,10 +292,11 @@ func newKubernetesFreshLaunch(
 		return nil, err
 	}
 	podName, pvcName := kubernetesResourceNames(identity.InstanceID)
+	initializeJournal := boolPtr(kubernetesJournalIsFresh(req))
 	return &kubernetesFreshLaunch{
 		executor: executor, runtime: runtime, req: req, executorConfig: executorConfig,
 		profile: profile, identity: identity, podName: podName, pvcName: pvcName,
-		storageLayout: layout,
+		storageLayout: layout, durableJournalInitialize: initializeJournal,
 	}, nil
 }
 
@@ -309,6 +313,7 @@ func (l *kubernetesFreshLaunch) checkpoint(
 	)
 	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
+	applyKubernetesJournalMetadata(metadata, l.req, l.storageLayout)
 	return checkpointKubernetesRuntimeInventory(ctx, l.req, metadata)
 }
 
@@ -366,6 +371,7 @@ func (l *kubernetesFreshLaunch) complete(
 	copyWorkspaceSlotInventory(l.req, metadata)
 	l.applySandboxMetadata(metadata)
 	metadata[MetadataKeyKubernetesStorageLayout] = string(l.storageLayout)
+	applyKubernetesJournalMetadata(metadata, l.req, l.storageLayout)
 	metadata[MetadataKeyKubernetesAgentctlInstanceID] = l.req.InstanceID
 	// A fresh lifecycle-managed launch already has provisional Pod/PVC inventory.
 	// Manager persists the final ready row only after both required runtime secret
@@ -445,6 +451,7 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 	req *ExecutorCreateRequest,
 	pod *corev1.Pod,
 	nonce string,
+	durableJournalInitialize *bool,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	controlForward, control, err := r.connectHealthyKubernetesControl(ctx, runtime, pod)
 	if err != nil {
@@ -457,7 +464,7 @@ func (r *KubernetesExecutor) connectNewAgentctl(
 	}
 	createRequest := buildReconnectCreateInstanceRequest(req, req.InstanceID)
 	createRequest.ScopedInstanceAuth = kubernetesUsesScopedInstanceAuth(req.Metadata)
-	applyKubernetesDurableJournalPath(createRequest, req)
+	applyKubernetesDurableJournalPathWithInitialize(createRequest, req, durableJournalInitialize)
 	createResponse, err := createOrReconcileKubernetesAgentctlInstance(ctx, control, createRequest)
 	if err != nil {
 		return nil, nil, "", 0, fmt.Errorf("kubernetes lifecycle: create agentctl instance: %w", err)
@@ -505,26 +512,34 @@ func (r *KubernetesExecutor) reconcileKubernetesDurableState(
 // survives Pod replacement. Split-v1 keeps Kandev-internal state out of
 // /workspace; legacy PVC layouts retain their recorded journal location.
 func applyKubernetesDurableJournalPath(createRequest *agentctl.CreateInstanceRequest, req *ExecutorCreateRequest) {
+	applyKubernetesDurableJournalPathWithInitialize(createRequest, req, nil)
+}
+
+func applyKubernetesDurableJournalPathWithInitialize(
+	createRequest *agentctl.CreateInstanceRequest,
+	req *ExecutorCreateRequest,
+	durableJournalInitialize *bool,
+) {
 	if createRequest == nil || req == nil {
 		return
 	}
-	mode := getMetadataString(req.Metadata, MetadataKeyKubernetesRuntimeWorkspaceMode)
-	if mode == "" {
-		mode = getMetadataString(req.Metadata, MetadataKeyKubernetesWorkspaceMode)
-	}
-	if mode != string(kubeexecutor.WorkspaceModeManagedPVC) && mode != string(kubeexecutor.WorkspaceModeExistingClaim) {
+	layout, _ := kubeexecutor.ParseStorageLayout(getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout))
+	owner := strings.TrimSpace(req.DurableJournalOwnerID)
+	journalPath, err := kubernetesJournalPathFor(kubernetesWorkspaceMode(req.Metadata), layout, owner)
+	if err != nil || journalPath == "" {
 		createRequest.DurableJournalPath = ""
 		return
 	}
-	if req.DurableJournalOwnerID == "" {
-		createRequest.DurableJournalPath = ""
-		return
+	createRequest.DurableJournalPath = journalPath
+	if durableJournalInitialize == nil {
+		durableJournalInitialize = boolPtr(kubernetesJournalIsFresh(req))
 	}
-	root := path.Join(kubernetesWorkspacePath, ".kandev", "agentctl-journals")
-	if getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout) == string(kubeexecutor.StorageLayoutSplitV1) {
-		root = durableJournalContainerRoot
-	}
-	createRequest.DurableJournalPath = path.Join(root, req.DurableJournalOwnerID, "delivery.bbolt")
+	createRequest.DurableJournalInitialize = cloneBoolPointer(durableJournalInitialize)
+}
+
+func kubernetesJournalIsFresh(req *ExecutorCreateRequest) bool {
+	return strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeyDurableJournalPath)) == "" &&
+		(req.PreviousExecutionID == "" || getMetadataString(req.Metadata, MetadataKeyDeliveryStreamID) == "")
 }
 
 type kubernetesAgentctlInstanceControl interface {

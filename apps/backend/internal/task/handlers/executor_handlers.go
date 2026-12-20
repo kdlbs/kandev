@@ -53,9 +53,14 @@ func (h *ExecutorHandlers) listExecutors(ctx context.Context) (dto.ListExecutors
 		return dto.ListExecutorsResponse{}, err
 	}
 	profiles, _ := h.service.ListAllExecutorProfiles(ctx)
+	executorByID := make(map[string]*models.Executor, len(executors))
 	profilesByExecutor := make(map[string][]dto.ExecutorProfileDTO, len(executors))
+	for _, executor := range executors {
+		executorByID[executor.ID] = executor
+	}
 	for _, p := range profiles {
-		profilesByExecutor[p.ExecutorID] = append(profilesByExecutor[p.ExecutorID], dto.FromExecutorProfile(p))
+		profilesByExecutor[p.ExecutorID] = append(profilesByExecutor[p.ExecutorID],
+			dto.FromExecutorProfileWithExecutor(p, executorByID[p.ExecutorID]))
 	}
 	resp := dto.ListExecutorsResponse{
 		Executors: make([]dto.ExecutorDTO, 0, len(executors)),
@@ -64,9 +69,6 @@ func (h *ExecutorHandlers) listExecutors(ctx context.Context) (dto.ListExecutors
 	for _, executor := range executors {
 		d := dto.FromExecutor(executor)
 		d.Profiles = profilesByExecutor[executor.ID]
-		for index := range d.Profiles {
-			d.Profiles[index].Provider = executor.Provider
-		}
 		resp.Executors = append(resp.Executors, d)
 	}
 	return resp, nil

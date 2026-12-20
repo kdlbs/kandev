@@ -76,6 +76,8 @@ class HandoffFixture(unittest.TestCase):
             self.order.write_text(body.replace("status: pending", "status: done") +
                                   "```json\n" + json.dumps([result]) + "\n```\n")
 
-    def handoff(self, phase="implement", ok=True):
-        args = ["--base", self.base] if phase == "implement" else []
+    def handoff(self, phase="implement", ok=True, report=None):
+        args = ["--base", self.base] if phase in ("implement", "delivery") else []
+        if report is not None:
+            args.extend(["--report", str(report)])
         return self.cli("plan.py", "handoff", self.folder, "--phase", phase, *args, ok=ok)

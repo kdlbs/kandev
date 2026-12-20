@@ -26,7 +26,9 @@ export function useRepositorySetsForTaskCreateDialog(
     setRepositoriesDirty: fs.setRepositoriesDirty,
     setNoRepository: fs.setNoRepository,
     selections,
-    setRepositorySelections: fs.resetRepositorySelections,
+    // A set apply is a user edit: write through the touched-marking setter so
+    // the last-used contents snapshot cannot replace the applied rows.
+    setRepositorySelections: fs.applyRepositorySelections,
   });
   const [saveOpen, setSaveOpen] = useState(false);
   const canSave =

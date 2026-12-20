@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import {
+  isVisualViewportKeyboardOpen,
   resolveVisualViewportPosition,
   useVisualViewportOffset,
 } from "./use-visual-viewport-offset";
@@ -19,27 +20,42 @@ function setInnerHeight(h: number) {
   Object.defineProperty(window, "innerHeight", { configurable: true, value: h, writable: true });
 }
 
-describe("useVisualViewportOffset", () => {
-  let originalVV: VisualViewport | undefined;
+function installViewport(height: number) {
+  const originalVV = window.visualViewport ?? undefined;
+  const viewport = new MockVisualViewport();
+  Object.defineProperty(window, "visualViewport", {
+    configurable: true,
+    value: viewport,
+    writable: true,
+  });
+  setInnerHeight(height);
+  return {
+    viewport,
+    restore: () =>
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: originalVV,
+        writable: true,
+      }),
+  };
+}
+
+describe("useVisualViewportOffset geometry", () => {
   let vv: MockVisualViewport;
+  let restoreViewport = () => {};
 
   beforeEach(() => {
-    originalVV = window.visualViewport ?? undefined;
-    vv = new MockVisualViewport();
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: vv,
-      writable: true,
-    });
-    setInnerHeight(800);
+    const mock = installViewport(800);
+    vv = mock.viewport;
+    restoreViewport = mock.restore;
   });
 
-  afterEach(() => {
-    Object.defineProperty(window, "visualViewport", {
-      configurable: true,
-      value: originalVV,
-      writable: true,
-    });
+  afterEach(() => restoreViewport());
+
+  it("identifies a keyboard overlay using the same zoom-aware threshold as the layout hook", () => {
+    expect(isVisualViewportKeyboardOpen(727, 415, 1)).toBe(true);
+    expect(isVisualViewportKeyboardOpen(800, 400, 2)).toBe(false);
+    expect(isVisualViewportKeyboardOpen(800, 720, 1)).toBe(false);
   });
 
   it("returns zero offset when no keyboard is open", () => {
@@ -47,6 +63,8 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(0);
     expect(result.current.keyboardOpen).toBe(false);
     expect(result.current.viewportBottom).toBe(800);
+    expect(result.current.viewportTop).toBe(0);
+    expect(result.current.viewportHeight).toBe(800);
   });
 
   it("reports keyboard offset when visualViewport shrinks", () => {
@@ -60,6 +78,8 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(300);
     expect(result.current.keyboardOpen).toBe(true);
     expect(result.current.viewportBottom).toBe(500);
+    expect(result.current.viewportTop).toBe(0);
+    expect(result.current.viewportHeight).toBe(500);
   });
 
   it("viewportBottom tracks offsetTop + height for top-anchored positioning", () => {
@@ -70,6 +90,8 @@ describe("useVisualViewportOffset", () => {
       vv.dispatchEvent(new Event("resize"));
     });
     expect(result.current.viewportBottom).toBe(650);
+    expect(result.current.viewportTop).toBe(50);
+    expect(result.current.viewportHeight).toBe(600);
   });
 
   it("accounts for offsetTop", () => {
@@ -97,6 +119,31 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(50);
     expect(result.current.keyboardOpen).toBe(false);
   });
+});
+
+describe("useVisualViewportOffset lifecycle", () => {
+  let vv: MockVisualViewport;
+  let restoreViewport = () => {};
+
+  beforeEach(() => {
+    const mock = installViewport(800);
+    vv = mock.viewport;
+    restoreViewport = mock.restore;
+  });
+
+  afterEach(() => restoreViewport());
+
+  it("does not treat pinch zoom as an open keyboard", () => {
+    const { result } = renderHook(() => useVisualViewportOffset());
+
+    act(() => {
+      vv.scale = 2;
+      vv.height = 400;
+      vv.dispatchEvent(new Event("resize"));
+    });
+
+    expect(result.current.keyboardOpen).toBe(false);
+  });
 
   it("stops updating after unmount", () => {
     const { result, unmount } = renderHook(() => useVisualViewportOffset());
@@ -120,6 +167,34 @@ describe("useVisualViewportOffset", () => {
     expect(result.current.bottomOffset).toBe(0);
     expect(result.current.keyboardOpen).toBe(false);
     expect(result.current.viewportBottom).toBe(0);
+    expect(result.current.viewportTop).toBe(0);
+    expect(result.current.viewportHeight).toBe(0);
+  });
+});
+
+describe("visual viewport panning", () => {
+  let vv: MockVisualViewport;
+  let restoreViewport = () => {};
+
+  beforeEach(() => {
+    const mock = installViewport(740);
+    vv = mock.viewport;
+    restoreViewport = mock.restore;
+  });
+
+  afterEach(() => restoreViewport());
+
+  it("keeps keyboard state when the viewport is panned above the layout viewport", () => {
+    const { result } = renderHook(() => useVisualViewportOffset());
+    act(() => {
+      vv.height = 330;
+      vv.offsetTop = 380;
+      vv.dispatchEvent(new Event("resize"));
+    });
+    expect(result.current.bottomOffset).toBe(30);
+    expect(result.current.keyboardOpen).toBe(true);
+    expect(result.current.viewportTop).toBe(380);
+    expect(result.current.viewportBottom).toBe(710);
   });
 });
 

@@ -132,6 +132,7 @@ const (
 	ActionSessionWorkspaceRecoveryGet     = "session.workspace_recovery.get"
 	ActionSessionWorkspaceRecoveryChanged = "session.workspace_recovery.changed"
 	ActionSessionRuntimeStorageChanged    = "task_session.runtime_storage_changed"
+	ActionSessionRecoverySummaryChanged   = "task_session.recovery_summary_changed"
 	ActionSessionResetContext             = "session.reset_context"
 	ActionSessionStop                     = "session.stop"
 	ActionSessionDelete                   = "session.delete"
@@ -356,6 +357,8 @@ const (
 	// Workspace file operations
 	ActionWorkspaceFileTreeGet       = "workspace.tree.get"
 	ActionWorkspaceRootFilesList     = "workspace.root_files.list"
+	ActionTaskEnvironmentConflicts   = "task.environment.conflicts"
+	ActionTaskEnvironmentPending     = "task.environment.pending"
 	ActionWorkspaceFileContentGet    = "workspace.file.get"
 	ActionWorkspaceFileContentGetRef = "workspace.file.get_at_ref"
 	ActionWorkspaceFileContentUpdate = "workspace.file.update"
@@ -435,6 +438,7 @@ const (
 	ActionUserSettingsUpdate               = "user.settings.update"
 	ActionUserSettingsUpdated              = "user.settings.updated"
 	ActionUserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
+	ActionUserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
 	ActionSessionHostnameResolved          = "auth.session.hostname.resolved"
 
 	// ActionPluginUserStateUpdated notifies the writing user's other WS
@@ -471,6 +475,8 @@ const (
 	ActionSecretReveal = "secrets.reveal"
 	ActionSecretCopy   = "secrets.copy"
 	ActionSecretMove   = "secrets.move"
+	// ActionSecretChanged notifies clients that can list a secret that it changed.
+	ActionSecretChanged = "secret.changed"
 
 	// Sprites actions
 	ActionSpritesStatus              = "sprites.status"
@@ -583,6 +589,8 @@ const (
 	ActionMCPUpdateSharedPrompt    = "mcp.update_shared_prompt"
 	ActionMCPListSharedPrompts     = "mcp.list_shared_prompts"
 	ActionMCPGetSharedPrompt       = "mcp.get_shared_prompt"
+	ActionMCPExportSharedPrompts   = "mcp.export_shared_prompts"
+	ActionMCPImportSharedPrompts   = "mcp.import_shared_prompts"
 	ActionMCPSearchSettings        = "mcp.search_settings"
 	ActionMCPDescribeSetting       = "mcp.describe_setting"
 	ActionMCPGetSettings           = "mcp.get_settings"
@@ -765,16 +773,17 @@ const (
 
 // Error codes
 const (
-	ErrorCodeBadRequest             = "BAD_REQUEST"
-	ErrorCodeNotFound               = "NOT_FOUND"
-	ErrorCodeInternalError          = "INTERNAL_ERROR"
-	ErrorCodeUnauthorized           = "UNAUTHORIZED"
-	ErrorCodeForbidden              = "FORBIDDEN"
-	ErrorCodeValidation             = "VALIDATION_ERROR"
-	ErrorCodeConflict               = "CONFLICT"
-	ErrorCodeUnavailable            = "UNAVAILABLE"
-	ErrorCodeUnknownAction          = "UNKNOWN_ACTION"
-	ErrorCodePlanCommentsChanged    = "plan_comments_changed"
-	ErrorCodePreviewFeedbackChanged = "preview_feedback_changed"
-	ErrorCodePrimarySessionChanged  = "primary_session_changed"
+	ErrorCodeBadRequest                 = "BAD_REQUEST"
+	ErrorCodeNotFound                   = "NOT_FOUND"
+	ErrorCodeInternalError              = "INTERNAL_ERROR"
+	ErrorCodeUnauthorized               = "UNAUTHORIZED"
+	ErrorCodeForbidden                  = "FORBIDDEN"
+	ErrorCodeValidation                 = "VALIDATION_ERROR"
+	ErrorCodeConflict                   = "CONFLICT"
+	ErrorCodeUnavailable                = "UNAVAILABLE"
+	ErrorCodeUnknownAction              = "UNKNOWN_ACTION"
+	ErrorCodePlanCommentsChanged        = "plan_comments_changed"
+	ErrorCodePreviewFeedbackChanged     = "preview_feedback_changed"
+	ErrorCodePrimarySessionChanged      = "primary_session_changed"
+	ErrorCodeSessionShutdownUnconfirmed = "SESSION_SHUTDOWN_UNCONFIRMED"
 )

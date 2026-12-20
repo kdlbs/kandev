@@ -34,3 +34,14 @@ export function canManageOrCreateResource(
 ): boolean {
   return resource ? access.canManage(resource) : access.canCreate;
 }
+
+/** Changing repository secret bindings needs both repository and secret management, as the server checks. */
+export function canEditRepositorySecretBindings(
+  authDisabled: boolean,
+  scopes: readonly string[] | undefined,
+): boolean {
+  return (
+    authDisabled ||
+    (hasScope(scopes, SCOPE.repositoryManage) && hasScope(scopes, SCOPE.secretManage))
+  );
+}

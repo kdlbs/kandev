@@ -27,25 +27,40 @@ type ExecutionProvider interface {
 	MetricExecutions() []ExecutionSource
 }
 
+type executionMetricsKey struct {
+	executionID string
+	taskID      string
+	sessionID   string
+}
+
+type executionMetricsCacheEntry struct {
+	snapshot ExecutionMetricsSnapshot
+	observed time.Time
+}
+
 const executionMetricsDiskPath = "/"
 
 type Service struct {
 	store     *Store
 	collector *Collector
 
-	mu          sync.Mutex
-	interested  map[string]struct{}
-	cancel      context.CancelFunc
-	runDone     chan struct{}
-	broadcaster Broadcaster
-	executions  ExecutionProvider
+	publishMu        sync.Mutex
+	settingsVersion  uint64
+	mu               sync.Mutex
+	interested       map[string]struct{}
+	cancel           context.CancelFunc
+	runDone          chan struct{}
+	broadcaster      Broadcaster
+	executions       ExecutionProvider
+	executionMetrics map[executionMetricsKey]executionMetricsCacheEntry
 }
 
 func NewService(store *Store, collector *Collector) *Service {
 	return &Service{
-		store:      store,
-		collector:  collector,
-		interested: make(map[string]struct{}),
+		store:            store,
+		collector:        collector,
+		interested:       make(map[string]struct{}),
+		executionMetrics: make(map[executionMetricsKey]executionMetricsCacheEntry),
 	}
 }
 
@@ -57,8 +72,9 @@ func (s *Service) SetBroadcaster(b Broadcaster) {
 
 func (s *Service) SetExecutionProvider(provider ExecutionProvider) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.executions = provider
+	s.mu.Unlock()
+	s.clearExecutionMetrics()
 }
 
 func (s *Service) GetSettings(ctx context.Context) (GlobalSettings, error) {
@@ -66,7 +82,26 @@ func (s *Service) GetSettings(ctx context.Context) (GlobalSettings, error) {
 }
 
 func (s *Service) SaveSettings(ctx context.Context, settings GlobalSettings) (GlobalSettings, error) {
-	return s.store.SaveSettings(ctx, settings)
+	s.publishMu.Lock()
+	saved, err := s.store.SaveSettings(ctx, settings)
+	if err != nil {
+		s.publishMu.Unlock()
+		return saved, err
+	}
+	s.settingsVersion++
+	version := s.settingsVersion
+	s.clearExecutionMetrics()
+	s.publishMu.Unlock()
+	if !saved.CollectExecution {
+		s.publish(ctx, saved, version)
+	}
+	return saved, nil
+}
+
+func (s *Service) currentVersion() uint64 {
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	return s.settingsVersion
 }
 
 func (s *Service) MetricsSubscribe(clientID string) {
@@ -123,9 +158,10 @@ func (s *Service) startLocked() {
 func (s *Service) run(ctx context.Context, done chan struct{}) {
 	defer close(done)
 	for {
+		version := s.currentVersion()
 		settings, err := s.store.GetSettings(ctx)
 		if err == nil {
-			s.publish(ctx, settings)
+			s.publish(ctx, settings, version)
 		}
 		interval := time.Duration(DefaultIntervalSeconds) * time.Second
 		if err == nil {
@@ -141,7 +177,7 @@ func (s *Service) run(ctx context.Context, done chan struct{}) {
 	}
 }
 
-func (s *Service) publish(ctx context.Context, settings GlobalSettings) {
+func (s *Service) publish(ctx context.Context, settings GlobalSettings, version uint64) {
 	s.mu.Lock()
 	broadcaster := s.broadcaster
 	hasInterest := len(s.interested) > 0
@@ -150,9 +186,23 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings) {
 		return
 	}
 	snapshot := s.collector.SampleWithTimestamp(ctx, settings)
+	var cache map[executionMetricsKey]executionMetricsCacheEntry
 	if settings.CollectExecution {
-		snapshot.Sources = append(snapshot.Sources, s.collectExecutions(ctx, settings)...)
+		sources, samples := s.collectExecutions(ctx, settings)
+		snapshot.Sources = append(snapshot.Sources, sources...)
+		snapshot.Timestamp = time.Now().UTC()
+		cache = samples
 	}
+
+	// Serialize delivery with settings changes, without holding a lock during remote reads.
+	s.publishMu.Lock()
+	defer s.publishMu.Unlock()
+	if version != s.settingsVersion {
+		return
+	}
+	s.mu.Lock()
+	s.executionMetrics = cache
+	s.mu.Unlock()
 	msg, err := ws.NewNotification(ws.ActionSystemMetricsUpdated, snapshot)
 	if err != nil {
 		return
@@ -160,22 +210,28 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings) {
 	broadcaster(msg)
 }
 
-func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings) []SourceSnapshot {
+func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings) ([]SourceSnapshot, map[executionMetricsKey]executionMetricsCacheEntry) {
 	s.mu.Lock()
 	provider := s.executions
 	s.mu.Unlock()
 	if provider == nil {
-		return nil
+		return nil, nil
 	}
 	executions := provider.MetricExecutions()
 	sources := make([]SourceSnapshot, 0, len(executions))
+	cache := make(map[executionMetricsKey]executionMetricsCacheEntry, len(executions))
 	for _, execution := range executions {
+		key := executionMetricsKey{executionID: execution.ID, taskID: execution.TaskID, sessionID: execution.SessionID}
 		if execution.Client == nil {
 			continue
 		}
 		source, err := execution.Client.SystemMetrics(ctx, settings.Metrics, executionMetricsDiskPath)
 		if err != nil {
-			sources = append(sources, unavailableExecutionSource(execution.ID, execution.Label, "execution", err.Error()))
+			unavailable := unavailableExecutionSource(execution.ID, execution.Label, "execution", err.Error())
+			unavailable.ExecutorType = execution.ExecutorType
+			unavailable.SessionID = execution.SessionID
+			unavailable.TaskID = execution.TaskID
+			sources = append(sources, unavailable)
 			continue
 		}
 		source.ID = execution.ID
@@ -184,7 +240,83 @@ func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings
 		source.ExecutorType = execution.ExecutorType
 		source.SessionID = execution.SessionID
 		source.TaskID = execution.TaskID
-		sources = append(sources, *source)
+		observed := time.Now().UTC()
+		source.ObservedAt = observed
+		cached := ExecutionMetricsSnapshot{
+			TaskID:          execution.TaskID,
+			SessionID:       execution.SessionID,
+			ExecutionID:     execution.ID,
+			Timestamp:       observed,
+			IntervalSeconds: settings.IntervalSeconds,
+			Source:          cloneSourceSnapshot(*source),
+		}
+		cache[key] = executionMetricsCacheEntry{snapshot: cached, observed: observed}
+		broadcastSource := cloneSourceSnapshot(*source)
+		broadcastSource.Machine = nil
+		sources = append(sources, broadcastSource)
 	}
-	return sources
+	return sources, cache
+}
+
+// GetExecutionMetrics returns only a fresh sample for the exact active source
+// identity. Callers must independently verify task/session ownership.
+func (s *Service) GetExecutionMetrics(
+	ctx context.Context,
+	taskID, sessionID, executionID string,
+) (*ExecutionMetricsSnapshot, bool) {
+	if taskID == "" || sessionID == "" || executionID == "" {
+		return nil, false
+	}
+	settings, err := s.store.GetSettings(ctx)
+	if err != nil || !settings.CollectExecution {
+		return nil, false
+	}
+	key := executionMetricsKey{executionID: executionID, taskID: taskID, sessionID: sessionID}
+	s.mu.Lock()
+	entry, ok := s.executionMetrics[key]
+	if ok && (entry.observed.After(time.Now().Add(time.Second)) || time.Since(entry.observed) > 2*time.Duration(settings.IntervalSeconds)*time.Second) {
+		delete(s.executionMetrics, key)
+		ok = false
+	}
+	s.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	snapshot := entry.snapshot
+	snapshot.Source = cloneSourceSnapshot(snapshot.Source)
+	return &snapshot, true
+}
+
+func (s *Service) clearExecutionMetrics() {
+	s.mu.Lock()
+	s.executionMetrics = make(map[executionMetricsKey]executionMetricsCacheEntry)
+	s.mu.Unlock()
+}
+
+func cloneSourceSnapshot(source SourceSnapshot) SourceSnapshot {
+	copy := source
+	copy.Metrics = append([]MetricSample(nil), source.Metrics...)
+	for index := range copy.Metrics {
+		if source.Metrics[index].Value != nil {
+			value := *source.Metrics[index].Value
+			copy.Metrics[index].Value = &value
+		}
+		if source.Metrics[index].TotalBytes != nil {
+			value := *source.Metrics[index].TotalBytes
+			copy.Metrics[index].TotalBytes = &value
+		}
+		if source.Metrics[index].UsedBytes != nil {
+			value := *source.Metrics[index].UsedBytes
+			copy.Metrics[index].UsedBytes = &value
+		}
+	}
+	if source.Machine != nil {
+		machine := *source.Machine
+		if source.Machine.CPUQuotaEquivalents != nil {
+			quota := *source.Machine.CPUQuotaEquivalents
+			machine.CPUQuotaEquivalents = &quota
+		}
+		copy.Machine = &machine
+	}
+	return copy
 }

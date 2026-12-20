@@ -25,6 +25,8 @@ const (
 
 	defaultChangesPanelLayout = "tree"
 	jsonNull                  = "null"
+	sqliteSettingsJSONBase    = "CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END"
+	postgresSettingsJSONBase  = "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
 )
 
 type sqliteRepository struct {
@@ -82,6 +84,15 @@ func (r *sqliteRepository) initSchema() error {
 		revision BIGINT NOT NULL DEFAULT 0,
 		updated_at TIMESTAMP NOT NULL,
 		PRIMARY KEY (user_id, context),
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+	CREATE TABLE IF NOT EXISTS user_repository_recent_use (
+		user_id TEXT NOT NULL,
+		workspace_id TEXT NOT NULL,
+		repository_ids TEXT NOT NULL DEFAULT '[]',
+		revision BIGINT NOT NULL DEFAULT 0,
+		updated_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (user_id, workspace_id),
 		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 	`
@@ -326,14 +337,14 @@ func (r *sqliteRepository) UpsertUserSettingsPreservingTaskCreateLastUsed(
 	if dialect.IsPostgres(r.db.DriverName()) {
 		return r.upsertUserSettingsPreservingTaskCreateLastUsedPostgres(ctx, settings, settingsPayload, patch, expectedRevision)
 	}
-	settingsExpr := `json_set(
+	settingsExpr := fmt.Sprintf(`json_set(
 		json(?),
 		'$.task_create_last_used',
 		json(COALESCE(json_extract(
-			CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END,
+			%s,
 			'$.task_create_last_used'
 		), '{}'))
-	)`
+	)`, sqliteSettingsJSONBase)
 	args := []any{string(settingsPayload)}
 	if patch != nil {
 		patchSQL, patchArgs := makeTaskCreateLastUsedJSONSetSQL(*patch)
@@ -342,6 +353,14 @@ func (r *sqliteRepository) UpsertUserSettingsPreservingTaskCreateLastUsed(
 			args = append(args, patchArgs...)
 		}
 	}
+	settingsExpr = fmt.Sprintf(`json_set(
+		%s,
+		'$.quick_chat_last_used_by_workspace',
+		json(COALESCE(json_extract(
+			%s,
+			'$.quick_chat_last_used_by_workspace'
+		), '{}'))
+	)`, settingsExpr, sqliteSettingsJSONBase)
 	query := fmt.Sprintf(`
 		UPDATE users
 		SET settings = %s, updated_at = ?, settings_revision = settings_revision + 1
@@ -354,6 +373,69 @@ func (r *sqliteRepository) UpsertUserSettingsPreservingTaskCreateLastUsed(
 		r.db.QueryRowContext(ctx, r.db.Rebind(query), args...),
 		settings.UserID,
 	)
+}
+
+func (r *sqliteRepository) UpdateQuickChatLastUsedByWorkspace(
+	ctx context.Context,
+	userID, workspaceID string,
+	value models.QuickChatLastUsed,
+) (*models.UserSettings, bool, error) {
+	if !isSafeTaskCreateWorkspacePathKey(workspaceID) {
+		return nil, false, fmt.Errorf("invalid workspace id for Quick Chat last-used settings")
+	}
+	if value.WorkspaceSources == nil {
+		value.WorkspaceSources = []models.TaskCreateLastUsedSource{}
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, false, err
+	}
+	var query string
+	var args []any
+	if dialect.IsPostgres(r.db.DriverName()) {
+		base := postgresSettingsJSONBase
+		path := "ARRAY['quick_chat_last_used_by_workspace', ?::text]"
+		// jsonb_set cannot create a nested key under a missing parent object,
+		// so create the parent first; otherwise the first write is silently dropped.
+		withParent := fmt.Sprintf(
+			"jsonb_set(%s, '{quick_chat_last_used_by_workspace}', CASE WHEN jsonb_typeof(%s->'quick_chat_last_used_by_workspace') = 'object' THEN %s->'quick_chat_last_used_by_workspace' ELSE '{}'::jsonb END, true)",
+			base, base, base,
+		)
+		query = fmt.Sprintf(`
+			UPDATE users
+			SET settings = jsonb_set(%s, %s, ?::jsonb, true)::text,
+				updated_at = ?, settings_revision = settings_revision + 1
+			WHERE id = ? AND COALESCE(%s #> %s, '{}'::jsonb) IS DISTINCT FROM ?::jsonb
+			RETURNING settings, updated_at, settings_revision
+		`, withParent, path, base, path)
+		args = []any{workspaceID, string(encoded), time.Now().UTC(), userID, workspaceID, string(encoded)}
+	} else {
+		base := sqliteSettingsJSONBase
+		jsonPath := "$.quick_chat_last_used_by_workspace." + workspaceID
+		query = fmt.Sprintf(`
+			UPDATE users
+			SET settings = json_set(%s, ?, json(?)),
+				updated_at = ?, settings_revision = settings_revision + 1
+			WHERE id = ? AND json(COALESCE(json_extract(%s, ?), '{}')) IS NOT json(?)
+			RETURNING settings, updated_at, settings_revision
+		`, base, base)
+		args = []any{jsonPath, string(encoded), time.Now().UTC(), userID, jsonPath, string(encoded)}
+	}
+	settings, err := scanUserSettings(r.db.QueryRowContext(ctx, r.db.Rebind(query), args...), userID)
+	if err == nil {
+		return settings, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+	current, getErr := r.getUserSettings(ctx, r.db, userID)
+	if getErr != nil {
+		if errors.Is(getErr, sql.ErrNoRows) {
+			return nil, false, fmt.Errorf("user not found: %s", userID)
+		}
+		return nil, false, getErr
+	}
+	return current, false, nil
 }
 
 // upsertUserSettingsPreservingTaskCreateLastUsedPostgres writes the settings via a Postgres jsonb_set UPDATE that merges the task_create_last_used patch.
@@ -423,7 +505,7 @@ func buildSQLiteTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (strin
 	if patchSQL == "" {
 		return "", nil, nil, false
 	}
-	base := "CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END"
+	base := sqliteSettingsJSONBase
 	settingsExpr := fmt.Sprintf(
 		"json_set(%s, '$.task_create_last_used', json(COALESCE(json_extract(%s, '$.task_create_last_used'), '{}')))",
 		base,
@@ -444,7 +526,7 @@ func buildSQLiteTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (strin
 // the current stored value. COALESCE treats an absent field and an empty string
 // as the same choice.
 func makeTaskCreateLastUsedDifferenceSQLite(patch models.TaskCreateLastUsed) (string, []any) {
-	base := "CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}' ELSE settings END"
+	base := sqliteSettingsJSONBase
 	pairs := makeTaskCreateLastUsedJSONSetPairs(patch)
 	clauses := make([]string, 0, len(pairs))
 	args := make([]any, 0, len(pairs)*2)
@@ -560,7 +642,7 @@ func isSafeTaskCreateWorkspacePathKey(value string) bool {
 // buildPostgresTaskCreateLastUsedUpdate builds the conditional jsonb_set
 // UPDATE statement and its arguments for a task_create_last_used patch.
 func buildPostgresTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (string, []any, []any, bool) {
-	base := "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
+	base := postgresSettingsJSONBase
 	expr := fmt.Sprintf(
 		"jsonb_set(%s, '{task_create_last_used}', %s, true)",
 		base,
@@ -584,7 +666,7 @@ func buildPostgresTaskCreateLastUsedUpdate(patch models.TaskCreateLastUsed) (str
 // makeTaskCreateLastUsedDifferencePostgres mirrors the SQLite predicate with
 // JSONB operators. A missing key and an empty string compare as equal.
 func makeTaskCreateLastUsedDifferencePostgres(patch models.TaskCreateLastUsed) (string, []any) {
-	base := "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
+	base := postgresSettingsJSONBase
 	clauses := []string{}
 	args := []any{}
 	add := func(path, value string) {
@@ -640,10 +722,12 @@ func safeTaskCreateWorkspaceKeys(patch models.TaskCreateLastUsed) []string {
 // buildPostgresUserSettingsPreservingTaskCreateLastUsedUpdate builds the
 // jsonb_set UPDATE for a full settings write that merges the patch.
 func buildPostgresUserSettingsPreservingTaskCreateLastUsedUpdate(patch *models.TaskCreateLastUsed) (string, []any) {
-	base := "(CASE WHEN settings IS NULL OR settings = 'null' OR settings = '' THEN '{}'::jsonb ELSE settings::jsonb END)"
+	base := postgresSettingsJSONBase
 	expr := fmt.Sprintf(
-		"jsonb_set(?::jsonb, '{task_create_last_used}', %s, true)",
+		"jsonb_set(jsonb_set(?::jsonb, '{task_create_last_used}', %s, true), '{quick_chat_last_used_by_workspace}', CASE WHEN jsonb_typeof(%s->'quick_chat_last_used_by_workspace') = 'object' THEN %s->'quick_chat_last_used_by_workspace' ELSE '{}'::jsonb END, true)",
 		normalizePostgresTaskCreateLastUsedExpr(base),
+		base,
+		base,
 	)
 	args := []any{}
 	if patch != nil {
@@ -794,6 +878,10 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		keyboardShortcuts = map[string]interface{}{}
 	}
 	quickChatTabOrderByWorkspace := CloneStringSliceMap(settings.QuickChatTabOrderByWorkspace)
+	quickChatLastUsedByWorkspace := settings.QuickChatLastUsedByWorkspace
+	if quickChatLastUsedByWorkspace == nil {
+		quickChatLastUsedByWorkspace = map[string]models.QuickChatLastUsed{}
+	}
 	return json.Marshal(map[string]interface{}{
 		"workspace_id":                             settings.WorkspaceID,
 		"kanban_view_mode":                         settings.KanbanViewMode,
@@ -848,6 +936,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"sidebar_task_color_automation":            sidebarTaskColorAutomation,
 		"sidebar_task_colors":                      sidebarTaskColors,
 		"task_create_last_used":                    settings.TaskCreateLastUsed,
+		"quick_chat_last_used_by_workspace":        quickChatLastUsedByWorkspace,
 		"jira_saved_views":                         settings.JiraSavedViews,
 		"jira_default_view_id":                     settings.JiraDefaultViewID,
 		"jira_task_presets":                        settings.JiraTaskPresets,
@@ -876,6 +965,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"quick_chat_tab_order_by_workspace":        quickChatTabOrderByWorkspace,
 		"kanban_hidden_step_ids":                   settings.KanbanHiddenStepIDs,
 		"workflow_ids_with_auto_hide_empty_steps":  settings.WorkflowIDsWithAutoHideEmptySteps,
+		"repository_picker_sort":                   models.NormalizeRepositoryPickerSort(settings.RepositoryPickerSort),
 		"kanban_sort":                              models.NormalizeKanbanSort(settings.KanbanSort),
 		"kanban_priority_filter_tokens":            settings.KanbanPriorityFilterTokens,
 	})
@@ -957,6 +1047,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		SidebarTaskPrefs:                  normalizeSidebarTaskPrefs(models.SidebarTaskPrefs{}),
 		SidebarTaskColorAutomation:        models.DefaultSidebarTaskColorAutomation(),
 		SidebarTaskColors:                 map[string]*string{},
+		QuickChatLastUsedByWorkspace:      map[string]models.QuickChatLastUsed{},
 		AppStatusBarEnabled:               false,
 		SidebarNewTaskStyle:               "simple",
 		SidebarHoverEnabled:               true,
@@ -966,6 +1057,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		QuickChatTabOrderByWorkspace:      map[string][]string{},
 		KanbanHiddenStepIDs:               map[string][]string{},
 		WorkflowIDsWithAutoHideEmptySteps: []string{},
+		RepositoryPickerSort:              models.RepositoryPickerSortDefault,
 		KanbanSort:                        models.KanbanSortDefault,
 		KanbanPriorityFilterTokens:        []string{},
 	}
@@ -1051,6 +1143,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		SidebarTaskColorAutomation        json.RawMessage                         `json:"sidebar_task_color_automation"`
 		SidebarTaskColors                 json.RawMessage                         `json:"sidebar_task_colors"`
 		TaskCreateLastUsed                models.TaskCreateLastUsed               `json:"task_create_last_used"`
+		QuickChatLastUsedByWorkspace      map[string]models.QuickChatLastUsed     `json:"quick_chat_last_used_by_workspace"`
 		JiraSavedViews                    json.RawMessage                         `json:"jira_saved_views"`
 		JiraDefaultViewID                 string                                  `json:"jira_default_view_id"`
 		JiraTaskPresets                   json.RawMessage                         `json:"jira_task_presets"`
@@ -1079,6 +1172,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		QuickChatTabOrderByWorkspace      map[string][]string                     `json:"quick_chat_tab_order_by_workspace"`
 		KanbanHiddenStepIDs               json.RawMessage                         `json:"kanban_hidden_step_ids"`
 		WorkflowIDsWithAutoHideEmptySteps json.RawMessage                         `json:"workflow_ids_with_auto_hide_empty_steps"`
+		RepositoryPickerSort              string                                  `json:"repository_picker_sort"`
 		KanbanSort                        string                                  `json:"kanban_sort"`
 		KanbanPriorityFilterTokens        json.RawMessage                         `json:"kanban_priority_filter_tokens"`
 	}
@@ -1243,6 +1337,10 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.SidebarTaskColorAutomation = decodeSidebarTaskColorAutomation(payload.SidebarTaskColorAutomation)
 	settings.SidebarTaskColors = decodeSidebarTaskColors(payload.SidebarTaskColors)
 	settings.TaskCreateLastUsed = payload.TaskCreateLastUsed
+	settings.QuickChatLastUsedByWorkspace = payload.QuickChatLastUsedByWorkspace
+	if settings.QuickChatLastUsedByWorkspace == nil {
+		settings.QuickChatLastUsedByWorkspace = map[string]models.QuickChatLastUsed{}
+	}
 	settings.JiraSavedViews = payload.JiraSavedViews
 	settings.JiraDefaultViewID = payload.JiraDefaultViewID
 	settings.JiraTaskPresets = payload.JiraTaskPresets
@@ -1298,6 +1396,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	settings.AgentTabCloseBehavior = normalizeAgentTabCloseBehaviorStored(payload.AgentTabCloseBehavior)
 	settings.KanbanHiddenStepIDs = decodeKanbanHiddenStepIDs(payload.KanbanHiddenStepIDs)
 	settings.WorkflowIDsWithAutoHideEmptySteps = decodeStringIDs(payload.WorkflowIDsWithAutoHideEmptySteps)
+	settings.RepositoryPickerSort = models.NormalizeRepositoryPickerSort(payload.RepositoryPickerSort)
 	settings.KanbanSort = models.NormalizeKanbanSort(payload.KanbanSort)
 	settings.KanbanPriorityFilterTokens = decodeKanbanPriorityFilterTokens(payload.KanbanPriorityFilterTokens)
 	return settings, nil

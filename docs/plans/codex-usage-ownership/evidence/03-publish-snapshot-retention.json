@@ -1,0 +1,38 @@
+{
+  "scenario": "publish",
+  "finding": "Legacy reconstruction publication accepted a sealed generation after its explicit pending-import snapshot pin had been removed.",
+  "red": {
+    "test": "TestUsageOwnershipLegacyReconstructionPromotesPendingSnapshotAfterCommit",
+    "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnershipLegacyReconstructionPromotesPendingSnapshotAfterCommit$' -count=1 -v",
+    "expected": "ErrUsageNotVisible when the exact pending-import pin is absent.",
+    "observed": "FAIL: the assertion expected ErrUsageNotVisible but publication returned nil."
+  },
+  "fix": "Publication now requires the exact import_pending snapshot pin for legacy reconstruction. The test also rejects a mismatched pin, verifies a failed publish transaction leaves the prior import_current and new import_pending pins unchanged, then verifies retry promotes pending to current, removes pending, retires the legacy observation and keeps the receipt stable on replay.",
+  "checks": [
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnership' -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -trimpath ./internal/analytics/repository/sqlite -run '^TestUsageOwnershipPostgres' -count=1",
+      "result": "pass"
+    },
+    {
+      "command": "KANDEV_TEST_POSTGRES_DSN loaded from the restricted disposable PostgreSQL 18.6 DSN file; GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go test -race -trimpath ./internal/persistence/storeconformance -run '^TestPreviousStableUpgrade$' -count=1 -timeout=180s",
+      "result": "pass on SQLite and PostgreSQL"
+    },
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 go run -trimpath ./cmd/sqlguard ./internal",
+      "result": "pass"
+    },
+    {
+      "command": "GOCACHE=/tmp/kdev-ownership-snapshot-gocache TMPDIR=/tmp GOMAXPROCS=2 bash scripts/lint-go-changed apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention.go apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_schema.go apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_legacy_test.go apps/backend/internal/persistence/requiredstores/catalog.go",
+      "result": "pass; zero issues"
+    },
+    {
+      "command": "gofmt -l apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention.go apps/backend/internal/analytics/repository/sqlite/usage_history_snapshot_retention_test.go apps/backend/internal/analytics/repository/sqlite/usage_history_targets.go apps/backend/internal/analytics/repository/sqlite/usage_history_contract_schema.go apps/backend/internal/analytics/repository/sqlite/usage_history_erasure.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_publish.go apps/backend/internal/analytics/repository/sqlite/usage_history_ownership_legacy_test.go apps/backend/internal/persistence/requiredstores/catalog.go; git diff --check",
+      "result": "pass; no formatting or whitespace issues"
+    }
+  ],
+  "privacy": "No workspace, organization, source, binding, snapshot, or record identifiers are included."
+}

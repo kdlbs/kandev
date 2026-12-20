@@ -10,6 +10,7 @@ import { PRTopbarButton } from "./pr-topbar-button";
 const listTaskPRsMock = vi.hoisted(() => vi.fn());
 const TASK_ID = "task-topbar-ci";
 const WORKSPACE_ID = "workspace-1";
+const PROGRESS_RING_TESTID = "pr-ci-progress-ring";
 
 vi.mock("@/lib/api/domains/github-api", () => ({
   listTaskPRs: listTaskPRsMock,
@@ -130,7 +131,7 @@ describe("PRTopbarButton combined progress", () => {
     const badge = screen.getByTestId("pr-ci-bubble-approval-required");
     expect(badge.getAttribute("data-combined")).toBe("true");
     expect(badge.parentElement?.parentElement?.className).toContain("w-[23px]");
-    expect(screen.getByTestId("pr-ci-progress-ring")).not.toBeNull();
+    expect(screen.getByTestId(PROGRESS_RING_TESTID)).not.toBeNull();
     expect(screen.getByTestId("pr-topbar-button").getAttribute("aria-label")).toContain(
       "Checks running",
     );
@@ -154,7 +155,7 @@ describe("PRTopbarButton combined progress", () => {
     ]);
     const badge = screen.getByTestId("pr-merge-conflict-warning");
     expect(badge.getAttribute("data-combined")).toBeNull();
-    expect(screen.queryByTestId("pr-ci-progress-ring")).toBeNull();
+    expect(screen.queryByTestId(PROGRESS_RING_TESTID)).toBeNull();
   });
 
   it("shows conflict progress when the conflict PR itself is running", () => {
@@ -168,6 +169,29 @@ describe("PRTopbarButton combined progress", () => {
     ]);
     const badge = screen.getByTestId("pr-merge-conflict-warning");
     expect(badge.getAttribute("data-combined")).toBe("true");
-    expect(screen.getByTestId("pr-ci-progress-ring")).not.toBeNull();
+    expect(screen.getByTestId(PROGRESS_RING_TESTID)).not.toBeNull();
+  });
+
+  // @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.1
+  // @covers AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-001.3
+  it("uses the active PR's status without borrowing a draft conflict", () => {
+    renderTopbar([
+      makePR({
+        id: "draft-conflict",
+        pr_number: 3920,
+        mergeable_state: "draft",
+        has_merge_conflicts: true,
+      }),
+      makePR({
+        id: "active-running",
+        pr_number: 5953,
+        check_summary: pendingDisplay,
+      }),
+    ]);
+    const button = screen.getByTestId("pr-topbar-button");
+    expect(screen.queryByTestId("pr-merge-conflict-warning")).toBeNull();
+    expect(screen.getByTestId(PROGRESS_RING_TESTID)).not.toBeNull();
+    expect(screen.getByTestId(PROGRESS_RING_TESTID).className).toContain("text-[#D97706]");
+    expect(button.getAttribute("aria-label")).toContain("Conflicts");
   });
 });

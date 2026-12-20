@@ -12,6 +12,7 @@ export function useRepoBranchAutoselect({
   onBranchChange,
   preferredDefaultBranch,
   preferredDefaultBranchLoading,
+  savedBaseBranch,
   lastUsedBranch,
   userSettingsLoaded,
 }: {
@@ -22,6 +23,7 @@ export function useRepoBranchAutoselect({
   onBranchChange: (value: string) => void;
   preferredDefaultBranch?: string;
   preferredDefaultBranchLoading?: boolean;
+  savedBaseBranch?: string | null;
   lastUsedBranch?: string | null;
   userSettingsLoaded?: boolean;
 }) {
@@ -32,6 +34,7 @@ export function useRepoBranchAutoselect({
       branches,
       preferredDefaultBranch,
       preferredDefaultBranchLoading: !!preferredDefaultBranchLoading,
+      savedBaseBranch,
       lastUsedBranch,
       userSettingsLoaded,
       onBranchChange,
@@ -44,6 +47,7 @@ export function useRepoBranchAutoselect({
     onBranchChange,
     preferredDefaultBranch,
     preferredDefaultBranchLoading,
+    savedBaseBranch,
     lastUsedBranch,
     userSettingsLoaded,
   ]);
@@ -53,6 +57,7 @@ function runAutoselect({
   branches,
   preferredDefaultBranch,
   preferredDefaultBranchLoading,
+  savedBaseBranch,
   lastUsedBranch,
   userSettingsLoaded,
   onBranchChange,
@@ -60,6 +65,7 @@ function runAutoselect({
   branches: Parameters<typeof autoSelectBranch>[0];
   preferredDefaultBranch: string | undefined;
   preferredDefaultBranchLoading: boolean;
+  savedBaseBranch?: string | null;
   lastUsedBranch?: string | null;
   userSettingsLoaded?: boolean;
   onBranchChange: (value: string) => void;
@@ -69,5 +75,9 @@ function runAutoselect({
     onBranchChange(preferredDefaultBranch);
     return;
   }
-  autoSelectBranch(branches, onBranchChange, { lastUsedBranch, userSettingsLoaded });
+  autoSelectBranch(branches, onBranchChange, {
+    savedBaseBranch,
+    lastUsedBranch,
+    userSettingsLoaded,
+  });
 }
