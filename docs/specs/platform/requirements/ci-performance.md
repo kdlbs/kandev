@@ -151,6 +151,20 @@ The existing external-runner contract retains ownership of fleet selection and t
 - **AC-PLATFORM-CI-PERFORMANCE-011.4:** Existing job counts, matrices, runners, permissions, required gates, test isolation, assertions, retries, and worker budgets shall remain unchanged.
 - **AC-PLATFORM-CI-PERFORMANCE-011.5:** A failed compatibility or performance gate shall retain the previous required commands. Rollback shall restore the last accepted toolchain without concealing the failed measurement.
 
+### REQ-PLATFORM-CI-PERFORMANCE-012: Removing repeated verification work
+
+**Intent:** Maintainers can remove duplicated setup and assertions while still detecting every distinct regression under shared capacity.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-CI-PERFORMANCE-012.1:** A browser case shall start with a default sidebar in the seeded workspace after customization by a previous case. The page reset shall issue one revision-checked sidebar update during normal setup. An API-only case shall retain its independent reset. A stale write shall fail visibly.
+- **AC-PLATFORM-CI-PERFORMANCE-012.2:** When maintainers consolidate frontend cases, each retired assertion shall have an identified surviving check with equivalent inputs and failure behavior. Distinct device, provider, language and storage coverage shall remain independently runnable.
+- **AC-PLATFORM-CI-PERFORMANCE-012.3:** A combined browser journey shall preserve intermediate and final outcomes, including in-flight feedback, actual submission, touch controls and persisted queue counts. A busy turn shall stay active until the case observes its required state. Failed checks shall release held work.
+- **AC-PLATFORM-CI-PERFORMANCE-012.4:** When a session journey moves between browser partitions, each selected case shall remain discoverable exactly once per intended project, including after a missing timing estimate. Missing results shall remain visible as incomplete verification.
+- **AC-PLATFORM-CI-PERFORMANCE-012.5:** A required backend check may retire a repeated execution only when the retained run proves the same platform, environment-sensitive behavior and required outcomes. Missing, skipped, failed or cancelled mandatory results shall block success.
+- **AC-PLATFORM-CI-PERFORMANCE-012.6:** Runtime packaging shall honor configured local Go concurrency and compiler admission controls alongside existing build flags. An explicit caller override shall remain effective.
+- **AC-PLATFORM-CI-PERFORMANCE-012.7:** Maintainers shall distinguish eliminated work from measured time savings. Comparisons shall preserve the existing worker budgets and separate setup changes from scheduling effects. Incomplete evidence shall leave the corresponding speedup unclaimed.
+
 ## Out of scope
 
 - Automatic approval, automatic reruns, or changes to contributor trust policy.
@@ -168,3 +182,4 @@ The existing external-runner contract retains ownership of fleet selection and t
 - [CI performance](../../../plans/ci-performance/plan.md)
 - [First-commit Unstage delivery dependency](../../../plans/unstage-all-before-first-commit/plan.md)
 - [Native web verification](../../../plans/native-web-verification/plan.md) owns requirements 009–011 and their paired [design](../system-design/web-native-verification.md).
+- [Verification efficiency](../../../plans/verification-efficiency/plan.md) covers requirement 012 and its [design](../system-design/verification-efficiency.md).

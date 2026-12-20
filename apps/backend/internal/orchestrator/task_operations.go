@@ -290,6 +290,13 @@ func isTransientPromptError(err error) bool {
 		strings.Contains(msg, "use of closed network connection")
 }
 
+// isPromptAdmissionDeferredError reports a prompt that agentctl refused before
+// provider dispatch because another interaction still owns admission. The
+// queued follow-up must stay pending until that scope settles.
+func isPromptAdmissionDeferredError(err error) bool {
+	return err != nil && errors.Is(err, streams.ErrPromptAdmissionDeferred)
+}
+
 // isManualRecoveryPromptError identifies a provider error that should retain
 // the queued prompt until the user explicitly resumes the session. It is
 // intentionally separate from isTransientPromptError: exhausted usage does
@@ -1572,8 +1579,19 @@ func (s *Service) recordSessionLaunchFailure(ctx context.Context, taskID, sessio
 		ctx, taskID, sessionID, models.TaskSessionStateFailed, launchErr.Error(), false,
 		nil, preloadedSession...,
 	)
+	retired := s.retireStartingConfigCapture(ctx, sessionID, false)
 	if !changed {
 		return false, false, nil
+	}
+	if retired {
+		refreshed, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil || refreshed == nil {
+			return false, false, nil
+		}
+		if _, preserved := transientLaunchIdentityAfterRetirement(failedSession, refreshed, false); !preserved {
+			return false, false, nil
+		}
+		failedSession = refreshed
 	}
 	updated, err := s.updateTaskStateForEarlyLaunchFailure(ctx, taskID, sessionID)
 	if err != nil {
@@ -4393,6 +4411,11 @@ func (s *Service) prepareResumeSessionAdmission(
 	}
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
+	}
+	if s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session) {
+		if latest, reloadErr := s.repo.GetTaskSession(ctx, sessionID); reloadErr == nil && latest != nil {
+			candidate.session = latest
+		}
 	}
 	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
 }
@@ -10045,6 +10068,14 @@ func (s *Service) handlePromptDispatchFailure(
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
 		return nil, promptErr
 	}
+	if isPromptAdmissionDeferredError(promptErr) {
+		s.logger.Info("prompt admission deferred; restoring prompt claim for later retry",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(promptErr))
+		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
+		return nil, promptErr
+	}
 	if resumedForPrompt && !dispatchAccepted && !rollback.reservedTurnAccepted && rollback.reservedTurn == nil &&
 		errors.Is(promptErr, executor.ErrExecutionNotFound) {
 		s.logger.Warn("prompt after lazy resume hit missing execution; falling back to fresh launch",
@@ -10851,6 +10882,11 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 			zap.String("session_id", sessionID),
 			zap.Error(err))
 		err = ErrSessionResetInProgress
+	} else if isPromptAdmissionDeferredError(err) {
+		s.logger.Info("prompt admission deferred while an interaction is pending",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
 	} else {
 		s.logger.Error("prompt failed",
 			zap.String("task_id", taskID),
@@ -10876,7 +10912,8 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 	// A short transient provider error is owned by the async
 	// retry-with-backoff path (handleTransientFailure), which keeps the task
 	// in progress while it retries — so don't flap it to REVIEW here.
-	if !errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
+	if !isPromptAdmissionDeferredError(err) &&
+		!errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
 		!isSessionRecoveryRequiredError(err) &&
 		!isTransientPromptError(err) && !errors.Is(err, lifecycle.ErrCancelEscalated) &&
 		!routingerr.IsTransientProviderError(err.Error()) {
@@ -11038,7 +11075,8 @@ func (s *Service) DrainQueuedMessage(ctx context.Context, sessionID string) (boo
 	if err := s.checkSessionPromptable(session.TaskID, sessionID, session.State); err != nil {
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return false, ErrSessionNotPromptable
 	}
 	if s.messageQueue == nil {
@@ -11077,7 +11115,8 @@ func (s *Service) drainQueuedMessageIfAutoRunLockedWithRequiredExecution(
 	if s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return false, nil
 	}
 	if s.messageQueue == nil {
@@ -11129,7 +11168,8 @@ func (s *Service) DrainQueuedMessageForSession(ctx context.Context, identity mes
 	if err := s.checkSessionPromptable(identity.TaskID, identity.SessionID, session.State); err != nil {
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, ErrSessionNotPromptable
 	}
 	if s.messageQueue == nil {
@@ -11166,7 +11206,8 @@ func (s *Service) SetQueueAutoRun(ctx context.Context, sessionID string, enabled
 	if !enabled || s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return s.messageQueue.GetStatus(ctx, sessionID).AutoRun, false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return s.messageQueue.GetStatus(ctx, sessionID).AutoRun, false, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -11211,7 +11252,8 @@ func (s *Service) SetQueueAutoRunForSession(ctx context.Context, identity messag
 	if !enabled || s.queueAutoRunDrainBlocked(identity.SessionID) {
 		return enabled, false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return enabled, false, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, identity.SessionID)
@@ -11278,7 +11320,8 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 		}
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, nil
 	}
 	return s.drainQueuedMessageForPromptableSessionLockedForIdentity(ctx, identity)
@@ -11286,6 +11329,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedForIdentity(ctx context.Context, identity messagequeue.QueueSessionIdentity) (bool, error) {
 	if s.isCancelInFlight(identity.SessionID) || s.isQueuedDispatchInFlight(identity.SessionID) || s.isSteerInFlight(identity.SessionID) {
+		return false, nil
+	}
+	if s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, nil
 	}
 	if err := s.checkSessionRecoveryBlock(ctx, identity.SessionID); err != nil {
@@ -12437,7 +12483,8 @@ func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessi
 	if _, ok := s.resumeAttemptStore().current(sessionID); ok {
 		return true
 	}
-	if s.sessionHasLiveClarification(ctx, sessionID) {
+	if s.sessionHasLiveClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return true
 	}
 	if _, inFlight := s.steerInFlight.Load(sessionID); inFlight {

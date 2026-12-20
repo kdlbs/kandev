@@ -1,15 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import {
   addQuickChatRepository,
   openQuickChatSetup,
   selectAgentIfNeeded,
 } from "./quick-chat-helpers";
+import { expectPromptKeepsFocusAfterOutsideDismissal } from "../../helpers/popover-prompt-dismissal";
 import {
   completeQuickChatOpening,
   expectContextRowSpacing,
   expectMixedContextRow,
+  expectNoHorizontalOverflow,
   openFailedQuickChatOpeningMessage,
   expectTouchTarget,
 } from "./quick-chat-opening-composer-helpers";
@@ -35,6 +38,85 @@ function findMaterializedAttachment(root: string, name: string): string | null {
     }
   }
   return null;
+}
+
+async function expectNarrowQuickChatToolbar(
+  page: import("@playwright/test").Page,
+  dialog: Locator,
+  addRepo: Locator,
+  capture: (name: string, options: { caption: string }) => Promise<void>,
+) {
+  await page.setViewportSize({ width: 767, height: 850 });
+  const narrowAgent = dialog.getByTestId("agent-profile-selector");
+  const narrowAttach = dialog.getByRole("button", { name: "Attach files" });
+  await expect
+    .poll(async () => (await narrowAttach.boundingBox())?.width ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await expectTouchTarget(narrowAttach);
+  await expectTouchTarget(dialog.getByTestId("quick-chat-send"));
+  await expect(narrowAgent).toBeVisible();
+  const narrowBox = await narrowAgent.boundingBox();
+  expect(narrowBox?.height).toBeGreaterThanOrEqual(44);
+
+  await page.setViewportSize({ width: 768, height: 850 });
+  await expect.poll(async () => (await narrowAgent.boundingBox())?.height ?? 0).toBeLessThan(44);
+
+  await page.setViewportSize({ width: 320, height: 850 });
+  const narrowFinePointerControls = [
+    addRepo,
+    narrowAttach,
+    dialog.getByTestId("quick-chat-configuration-action"),
+    narrowAgent,
+    dialog.getByTestId("quick-chat-send"),
+  ];
+  for (const control of narrowFinePointerControls) {
+    await expectTouchTarget(control);
+  }
+  const narrowFinePointerBoxes = await Promise.all(
+    narrowFinePointerControls.map((control) => control.boundingBox()),
+  );
+  if (narrowFinePointerBoxes.some((box) => !box)) {
+    throw new Error("narrow fine-pointer toolbar bounds missing");
+  }
+  const narrowSettled = narrowFinePointerBoxes as NonNullable<
+    (typeof narrowFinePointerBoxes)[number]
+  >[];
+  for (const [index, box] of narrowSettled.entries()) {
+    expect(
+      Math.abs(box.y + box.height / 2 - narrowSettled[0].y - narrowSettled[0].height / 2),
+    ).toBeLessThanOrEqual(1);
+    if (index > 0) {
+      const previous = narrowSettled[index - 1];
+      expect(previous.x + previous.width).toBeLessThanOrEqual(box.x + 0.5);
+    }
+  }
+  await expectNoHorizontalOverflow(page);
+  await page.mouse.move(0, 0);
+  const prompt = dialog.getByTestId("task-description-input");
+  await prompt.fill("Check narrow toolbar targets");
+  for (const [index, control] of narrowFinePointerControls.entries()) {
+    const box = await control.boundingBox();
+    if (!box) throw new Error("narrow fine-pointer hit target bounds missing");
+    const hit = await control.evaluate(
+      (element, point) => {
+        const target = document.elementFromPoint(point.x, point.y);
+        return Boolean(target && element.contains(target));
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(hit, `control ${index} hit target at 320px`).toBe(true);
+  }
+  await prompt.fill("");
+  await capture("narrow-fine-pointer-toolbar", {
+    caption: "At a 320px fine-pointer viewport, Quick Chat keeps every toolbar control on one row",
+  });
+  await addRepo.click();
+  const narrowSourceMenu = page.getByTestId("workspace-source-menu");
+  await expect(narrowSourceMenu).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.keyboard.press("Escape");
+  await expect(narrowSourceMenu).toBeHidden();
+  await expect(addRepo).toBeFocused();
 }
 
 test.describe("Quick Chat opening composer", () => {
@@ -117,10 +199,10 @@ test.describe("Quick Chat opening composer", () => {
     await selectAgentIfNeeded(dialog, testPage);
     await expect(dialog.getByTestId("agent-profile-selector")).toContainText("Mock");
     await expect(dialog.getByTestId("add-repository")).toBeEnabled();
+    await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
 
     const attach = dialog.getByRole("button", { name: "Attach files" });
     const addRepo = dialog.getByTestId("add-repository");
-    const environment = dialog.getByTestId("quick-chat-environment");
     const send = dialog.getByTestId("quick-chat-send");
     const toolbarPadding = await send.locator("xpath=../../..").evaluate((element) => {
       const style = getComputedStyle(element);
@@ -131,26 +213,73 @@ test.describe("Quick Chat opening composer", () => {
     const bounds = await Promise.all([
       addRepo.boundingBox(),
       attach.boundingBox(),
-      environment.boundingBox(),
       send.boundingBox(),
     ]);
-    const [repoBounds, attachBounds, environmentBounds, sendBounds] = bounds;
-    if (!repoBounds || !attachBounds || !environmentBounds || !sendBounds) {
+    const [repoBounds, attachBounds, sendBounds] = bounds;
+    if (!repoBounds || !attachBounds || !sendBounds) {
       throw new Error("toolbar bounds missing");
     }
-    for (const control of [repoBounds, attachBounds, environmentBounds]) {
+    expect(Math.abs(repoBounds.width - 28)).toBeLessThanOrEqual(1);
+    expect(Math.abs(repoBounds.height - 28)).toBeLessThanOrEqual(1);
+    for (const control of [repoBounds, attachBounds]) {
       expect(
         Math.abs(control.y + control.height / 2 - sendBounds.y - sendBounds.height / 2),
       ).toBeLessThanOrEqual(1);
     }
     expect(repoBounds.x + repoBounds.width).toBeLessThanOrEqual(attachBounds.x);
-    expect(attachBounds.x + attachBounds.width).toBeLessThanOrEqual(environmentBounds.x);
-    expect(
-      Math.abs(attachBounds.y + attachBounds.height / 2 - sendBounds.y - sendBounds.height / 2),
-    ).toBeLessThanOrEqual(1);
+    await expect(addRepo).toHaveAccessibleName("Add Repository/Folder");
+    await expect(addRepo).not.toContainText("Add Repository/Folder");
+    await addRepo.hover();
+    await expect(testPage.getByRole("tooltip", { name: "Add Repository/Folder" })).toHaveText(
+      "Add Repository/Folder",
+    );
+    await prCapture.screenshot("toolbar-source-trigger-desktop", {
+      caption: "The Quick Chat source trigger is an icon-only plus that names itself on hover",
+    });
+    await addRepo.click();
+    const sourceMenu = testPage.getByTestId("workspace-source-menu");
+    await expect(sourceMenu).toBeVisible();
+    await prCapture.screenshot("toolbar-source-picker-desktop", {
+      caption: "The Quick Chat plus opens the shared workspace source picker",
+    });
+    await testPage.keyboard.press("Escape");
+    await expect(sourceMenu).toBeHidden();
+    await expect(addRepo).toBeFocused();
+    await testPage.keyboard.press("Tab");
+    await testPage.keyboard.press("Shift+Tab");
+    await expect(addRepo).toBeFocused();
+    await expect(
+      testPage.getByRole("tooltip", { name: "Add Repository/Folder", exact: true }),
+    ).toHaveText("Add Repository/Folder");
+
+    const outsideDismissalDraft = "Keep this draft while closing the source picker";
+    await editor.fill(outsideDismissalDraft);
+    await addRepo.click();
+    await expectPromptKeepsFocusAfterOutsideDismissal({
+      page: testPage,
+      prompt: editor,
+      popover: sourceMenu,
+      trigger: addRepo,
+    });
+    await testPage.keyboard.press("Space");
+    await testPage.keyboard.type("Z");
+    await expect(editor).toHaveValue(`${outsideDismissalDraft} Z`);
+    await expect(sourceMenu).toBeHidden();
+    await expect(editor).toBeFocused();
+    await editor.fill("");
+
     await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
+    await expect(addRepo).toBeFocused();
     await expect(composer.getByTestId("repo-chip")).toHaveCount(1);
     await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main");
+    await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+      "A repository was added, so this chat will use an isolated Worktree.",
+    );
+    await addRepo.click();
+    await expect(sourceMenu).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(sourceMenu).toBeHidden();
+    await expect(addRepo).toBeFocused();
     await expectContextRowSpacing(dialog, dialog.getByTestId("repo-chip"));
     await expectMixedContextRow(dialog, true);
     await prCapture.screenshot("toolbar-desktop", {
@@ -212,21 +341,9 @@ test.describe("Quick Chat opening composer", () => {
     await expect(dialog.getByTestId("add-repository")).toBeEnabled();
     await expect(editor).toHaveValue("Keep this draft while switching setup modes");
     await editor.fill("");
-
-    await testPage.setViewportSize({ width: 767, height: 850 });
-    const narrowAgent = dialog.getByTestId("agent-profile-selector");
-    const narrowAttach = dialog.getByRole("button", { name: "Attach files" });
-    await expect
-      .poll(async () => (await narrowAttach.boundingBox())?.width ?? 0)
-      .toBeGreaterThanOrEqual(44);
-    await expectTouchTarget(narrowAttach);
-    await expectTouchTarget(dialog.getByTestId("quick-chat-send"));
-    await expect(narrowAgent).toBeVisible();
-    const narrowBox = await narrowAgent.boundingBox();
-    expect(narrowBox?.height).toBeGreaterThanOrEqual(44);
-
-    await testPage.setViewportSize({ width: 768, height: 850 });
-    await expect.poll(async () => (await narrowAgent.boundingBox())?.height ?? 0).toBeLessThan(44);
+    await expectNarrowQuickChatToolbar(testPage, dialog, addRepo, (name, options) =>
+      prCapture.screenshot(name, options),
+    );
 
     await testPage.setViewportSize({ width: 1440, height: 300 });
     await expect

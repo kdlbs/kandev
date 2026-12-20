@@ -232,6 +232,9 @@ func (c *ChannelBackendClient) RequestPayload(ctx context.Context, action string
 	if mcporigin.IsTrustedInternalCall(ctx) {
 		mcporigin.AttachTrustedInternalCall(msg)
 	}
+	if deliveryOrigin, ok := mcporigin.DeliveryOriginFromContext(ctx); ok {
+		mcporigin.AttachDeliveryOrigin(msg, deliveryOrigin)
+	}
 
 	respChan := make(chan backendResponse, 1)
 	c.pendingMu.Lock()

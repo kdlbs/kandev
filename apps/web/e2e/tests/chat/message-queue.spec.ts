@@ -87,67 +87,78 @@ async function openQuickChatWithAgent(page: Page): Promise<Locator> {
 test.describe("Quick chat queue", () => {
   test("keyboard and button queue submissions preserve panel controls and deliver both messages", async ({
     testPage,
+    backend,
   }) => {
     test.setTimeout(90_000);
-    const dialog = await openQuickChatWithAgent(testPage);
-    const editor = dialog.locator(".tiptap.ProseMirror");
-    const modifier = process.platform === "darwin" ? "Meta" : "Control";
-    await typeWhileBusy(testPage, editor, "/sleep 10s");
-    await editor.press(`${modifier}+Enter`);
-    await expect(testPage.getByRole("status", { name: /Agent is (starting|running)/ })).toBeVisible(
-      {
+    const completion = "Quick chat predecessor complete";
+    const turn = mockTurnGate(backend.tmpDir, completion);
+    try {
+      const dialog = await openQuickChatWithAgent(testPage);
+      const editor = dialog.locator(".tiptap.ProseMirror");
+      const modifier = process.platform === "darwin" ? "Meta" : "Control";
+      await editor.fill(turn.prompt);
+      await expect(editor).toContainText("Queue blocking turn started");
+      await editor.press(`${modifier}+Enter`);
+      await expect(
+        testPage.getByRole("status", { name: /Agent is (starting|running)/ }),
+      ).toBeVisible({
         timeout: 15_000,
-      },
-    );
-    await waitForComposerQueueMode(dialog);
+      });
+      await waitForComposerQueueMode(dialog);
 
-    const submit = dialog.getByTestId("submit-message-button");
-    const cancel = dialog.getByTestId("cancel-agent-button");
-    await expect(submit).not.toBeVisible();
-    await expect(cancel).toBeVisible();
-    const keyboardMarker = "quick-chat keyboard delivery";
-    const buttonMarker = "quick-chat button delivery";
-    await typeWhileBusy(testPage, editor, `e2e:message("${keyboardMarker}")`);
-    await editor.press(`${modifier}+Enter`);
+      const submit = dialog.getByTestId("submit-message-button");
+      const cancel = dialog.getByTestId("cancel-agent-button");
+      await expect(submit).not.toBeVisible();
+      await expect(cancel).toBeVisible();
+      const keyboardMarker = "quick-chat keyboard delivery";
+      const buttonMarker = "quick-chat button delivery";
+      await typeWhileBusy(testPage, editor, `e2e:message("${keyboardMarker}")`);
+      await editor.press(`${modifier}+Enter`);
 
-    const chip = dialog.getByTestId("queue-chip");
-    const panel = dialog.getByTestId("queued-ghost-list");
-    await expect(chip).toBeVisible({ timeout: 10_000 });
-    await expect(chip).toContainText("queued");
-    await expect(panel).not.toBeVisible();
-    await chip.click();
-    await expect(panel).toBeVisible();
-    await expect(chip).not.toBeVisible();
-    await dialog.getByTestId("queue-close").click();
-    await expect(panel).not.toBeVisible();
-    await expect(chip).toBeVisible();
+      const chip = dialog.getByTestId("queue-chip");
+      const panel = dialog.getByTestId("queued-ghost-list");
+      await expect(chip).toBeVisible({ timeout: 10_000 });
+      await expect(chip).toContainText("queued");
+      await expect(panel).not.toBeVisible();
+      await chip.click();
+      await expect(panel).toBeVisible();
+      await expect(chip).not.toBeVisible();
+      await dialog.getByTestId("queue-close").click();
+      await expect(panel).not.toBeVisible();
+      await expect(chip).toBeVisible();
 
-    await openQueuePanel(dialog);
-    // Escape must reach the queue disclosure rather than the composer guard.
-    await dialog.getByTestId("queue-close").focus();
-    await testPage.keyboard.press("Escape");
-    await expect(panel).not.toBeVisible();
-    await expect(chip).toBeVisible();
+      await openQueuePanel(dialog);
+      // Escape must reach the queue disclosure rather than the composer guard.
+      await dialog.getByTestId("queue-close").focus();
+      await testPage.keyboard.press("Escape");
+      await expect(panel).not.toBeVisible();
+      await expect(chip).toBeVisible();
 
-    await typeWhileBusy(testPage, editor, `e2e:message("${buttonMarker}")`);
-    await expect(submit).toBeVisible();
-    await submit.click();
-    await expect(chip).toBeVisible();
-    await expect(cancel).toBeVisible();
-    await openQueuePanel(dialog);
-    await expect(panel.getByTestId("queue-entry")).toHaveCount(2);
+      await typeWhileBusy(testPage, editor, `e2e:message("${buttonMarker}")`);
+      await expect(submit).toBeVisible();
+      await submit.click();
+      await expect(chip).toBeVisible();
+      await expect(cancel).toBeVisible();
+      await openQueuePanel(dialog);
+      await expect(panel.getByTestId("queue-entry")).toHaveCount(2);
 
-    await expect(dialog.getByText("Slept for 10s.", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
-    await expectSeparateTurnsInOrder(dialog, [keyboardMarker, buttonMarker]);
-    await expect(
-      dialog.locator('[data-placeholder="Continue working on the task..."]'),
-    ).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(panel).not.toBeVisible();
-    await expect(chip).not.toBeVisible();
+      await turn.release();
+      await expect(
+        dialog
+          .locator("[data-agent-message-body][data-message-id]")
+          .filter({ hasText: completion }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      await expectSeparateTurnsInOrder(dialog, [keyboardMarker, buttonMarker]);
+      await expect(
+        dialog.locator('[data-placeholder="Continue working on the task..."]'),
+      ).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(panel).not.toBeVisible();
+      await expect(chip).not.toBeVisible();
+    } finally {
+      await turn.release();
+    }
   });
 });
 
@@ -322,45 +333,57 @@ test.describe("Task session queue", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(90_000);
+    const completion = "Task page predecessor complete";
+    const turn = mockTurnGate(backend.tmpDir, completion);
+    try {
+      const session = await seedTaskAndWaitForIdle(
+        testPage,
+        apiClient,
+        seedData,
+        "Queue button test",
+      );
 
-    const session = await seedTaskAndWaitForIdle(
-      testPage,
-      apiClient,
-      seedData,
-      "Queue button test",
-    );
+      // Keep a real agent turn running while the message is queued.
+      await session.sendMessage(turn.prompt);
+      await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
+      await waitForComposerQueueMode(testPage);
 
-    // Keep a real agent turn running while the message is queued.
-    await session.sendMessage("/sleep 5s");
-    await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
-    await waitForComposerQueueMode(testPage);
+      // Type a message while agent is busy.
+      const editor = testPage.locator(".tiptap.ProseMirror").first();
+      const marker = "task-page queued response";
+      await typeWhileBusy(testPage, editor, `e2e:message("${marker}")`);
 
-    // Type a message while agent is busy.
-    const editor = testPage.locator(".tiptap.ProseMirror").first();
-    const marker = "task-page queued response";
-    await typeWhileBusy(testPage, editor, `e2e:message("${marker}")`);
+      // Both submit and cancel-agent buttons should be visible.
+      const submitBtn = testPage.getByTestId("submit-message-button");
+      const cancelAgentBtn = testPage.getByTestId("cancel-agent-button");
+      await expect(submitBtn).toBeVisible({ timeout: 5_000 });
+      await expect(cancelAgentBtn).toBeVisible();
 
-    // Both submit and cancel-agent buttons should be visible.
-    const submitBtn = testPage.getByTestId("submit-message-button");
-    const cancelAgentBtn = testPage.getByTestId("cancel-agent-button");
-    await expect(submitBtn).toBeVisible({ timeout: 5_000 });
-    await expect(cancelAgentBtn).toBeVisible();
+      // Click the submit button to queue the message.
+      await submitBtn.click();
 
-    // Click the submit button to queue the message.
-    await submitBtn.click();
+      // Collapsed chip is the queued-message indicator on the task session page.
+      await expect(testPage.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
 
-    // Collapsed chip is the queued-message indicator on the task session page.
-    await expect(testPage.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
+      // Expand once so we can verify the per-entry Remove control is present.
+      await openQueuePanel(testPage);
+      await expect(testPage.getByTitle("Remove queued message")).toBeVisible({ timeout: 5_000 });
 
-    // Expand once so we can verify the per-entry Remove control is present.
-    await openQueuePanel(testPage);
-    await expect(testPage.getByTitle("Remove queued message")).toBeVisible({ timeout: 5_000 });
-
-    // Require the queued payload to execute before the agent becomes idle.
-    await expectSeparateTurnsInOrder(session.chat, [marker]);
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+      await turn.release();
+      await expect(
+        session.chat
+          .locator("[data-agent-message-body][data-message-id]")
+          .filter({ hasText: completion }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      // Require the queued payload to execute before the agent becomes idle.
+      await expectSeparateTurnsInOrder(session.chat, [marker]);
+      await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await turn.release();
+    }
   });
 
   test("Send Now resumes Auto-run with the selected row first", async ({
@@ -457,58 +480,67 @@ test.describe("Task session queue", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(120_000);
+    const completion = "Auto-run predecessor complete";
+    const turn = mockTurnGate(backend.tmpDir, completion);
+    try {
+      const session = await seedTaskAndWaitForIdle(
+        testPage,
+        apiClient,
+        seedData,
+        "Queue Auto-run hold and resume",
+      );
+      await session.sendMessage(turn.prompt);
+      await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
+      await waitForComposerQueueMode(testPage);
 
-    const session = await seedTaskAndWaitForIdle(
-      testPage,
-      apiClient,
-      seedData,
-      "Queue Auto-run hold and resume",
-    );
-    await session.sendMessage("/sleep 8s");
-    await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
-    await waitForComposerQueueMode(testPage);
+      const taskID = new URL(testPage.url()).pathname.split("/").pop();
+      if (!taskID) throw new Error("task URL did not contain a task ID");
+      const task = await apiClient.getTask(taskID);
+      const sessionID = task.primary_session_id;
+      if (!sessionID) throw new Error("task did not have a primary session");
+      const markers = ["auto-run A response", "auto-run B response", "auto-run C response"];
+      await queueMessages(
+        apiClient,
+        taskID,
+        sessionID,
+        markers.map((marker) => scriptedQueueMessage(marker)),
+      );
+      await openQueuePanel(testPage);
+      let panel = testPage.getByTestId("queued-ghost-list");
+      await expect(panel.getByTestId("queue-entry-text")).toHaveCount(3);
+      let autoRun = panel.getByTestId("queue-auto-run");
+      await expect(autoRun).toHaveAttribute("data-state", "checked");
+      await autoRun.click();
+      await expect(autoRun).toHaveAttribute("data-state", "unchecked");
 
-    const taskID = new URL(testPage.url()).pathname.split("/").pop();
-    if (!taskID) throw new Error("task URL did not contain a task ID");
-    const task = await apiClient.getTask(taskID);
-    const sessionID = task.primary_session_id;
-    if (!sessionID) throw new Error("task did not have a primary session");
-    const markers = ["auto-run A response", "auto-run B response", "auto-run C response"];
-    await queueMessages(
-      apiClient,
-      taskID,
-      sessionID,
-      markers.map((marker) => scriptedQueueMessage(marker)),
-    );
-    await openQueuePanel(testPage);
-    let panel = testPage.getByTestId("queued-ghost-list");
-    await expect(panel.getByTestId("queue-entry-text")).toHaveCount(3);
-    let autoRun = panel.getByTestId("queue-auto-run");
-    await expect(autoRun).toHaveAttribute("data-state", "checked");
-    await autoRun.click();
-    await expect(autoRun).toHaveAttribute("data-state", "unchecked");
+      await turn.release();
+      await expect(
+        session.chat
+          .locator("[data-agent-message-body][data-message-id]")
+          .filter({ hasText: completion }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+      await expect(panel.getByTestId("queue-entry-text")).toHaveCount(3);
+      await expect(autoRun).toHaveAttribute("data-state", "unchecked");
 
-    await expect(session.chat.getByText("Slept for 8s.", { exact: true })).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
-    await expect(panel.getByTestId("queue-entry-text")).toHaveCount(3);
-    await expect(autoRun).toHaveAttribute("data-state", "unchecked");
+      await testPage.reload();
+      await session.waitForLoad();
+      await openQueuePanel(testPage);
+      panel = testPage.getByTestId("queued-ghost-list");
+      autoRun = panel.getByTestId("queue-auto-run");
+      await expect(panel.getByTestId("queue-entry-text")).toHaveCount(3);
+      await expect(autoRun).toHaveAttribute("data-state", "unchecked");
 
-    await testPage.reload();
-    await session.waitForLoad();
-    await openQueuePanel(testPage);
-    panel = testPage.getByTestId("queued-ghost-list");
-    autoRun = panel.getByTestId("queue-auto-run");
-    await expect(panel.getByTestId("queue-entry-text")).toHaveCount(3);
-    await expect(autoRun).toHaveAttribute("data-state", "unchecked");
-
-    await autoRun.click();
-    await expectSeparateTurnsInOrder(session.chat, markers);
-    await session.waitForChatIdle({ timeout: 45_000 });
-    await expect(testPage.getByTestId("queue-chip")).not.toBeVisible({ timeout: 15_000 });
+      await autoRun.click();
+      await expectSeparateTurnsInOrder(session.chat, markers);
+      await session.waitForChatIdle({ timeout: 45_000 });
+      await expect(testPage.getByTestId("queue-chip")).not.toBeVisible({ timeout: 15_000 });
+    } finally {
+      await turn.release();
+    }
   });
 
   test("editing a later queued entry does not pause earlier FIFO delivery", async ({
@@ -769,50 +801,66 @@ test.describe("Task session queue", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(90_000);
+    const completion = "Plan-mode predecessor complete";
+    const turn = mockTurnGate(backend.tmpDir, completion);
+    try {
+      const session = await seedTaskAndWaitForIdle(
+        testPage,
+        apiClient,
+        seedData,
+        "Queue plan mode test",
+      );
 
-    const session = await seedTaskAndWaitForIdle(
-      testPage,
-      apiClient,
-      seedData,
-      "Queue plan mode test",
-    );
+      // Enable plan mode.
+      await session.togglePlanMode();
 
-    // Enable plan mode.
-    await session.togglePlanMode();
+      // Keep a real agent turn running while the message is queued.
+      await session.sendMessage(turn.prompt);
+      await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
+      await waitForComposerQueueMode(testPage);
 
-    // Keep a real agent turn running while the message is queued.
-    await session.sendMessage("/sleep 5s");
-    await expect(session.agentStatus()).toBeVisible({ timeout: 15_000 });
-    await waitForComposerQueueMode(testPage);
+      // In plan mode with no typed text, only the cancel button should be visible.
+      // The auto-added plan context should NOT cause the send button to appear.
+      const submitBtn = testPage.getByTestId("submit-message-button");
+      await expect(submitBtn).not.toBeVisible();
+      await expect(testPage.getByTestId("cancel-agent-button")).toBeVisible();
 
-    // In plan mode with no typed text, only the cancel button should be visible.
-    // The auto-added plan context should NOT cause the send button to appear.
-    const submitBtn = testPage.getByTestId("submit-message-button");
-    await expect(submitBtn).not.toBeVisible();
-    await expect(testPage.getByTestId("cancel-agent-button")).toBeVisible();
+      // Type a message while agent is busy — send button should appear.
+      const editor = testPage.locator(".tiptap.ProseMirror").first();
+      const marker = "plan-mode queued response";
+      await typeWhileBusy(testPage, editor, `e2e:message("${marker}")`);
+      await expect(submitBtn).toBeVisible({ timeout: 5_000 });
 
-    // Type a message while agent is busy — send button should appear.
-    const editor = testPage.locator(".tiptap.ProseMirror").first();
-    const marker = "plan-mode queued response";
-    await typeWhileBusy(testPage, editor, `e2e:message("${marker}")`);
-    await expect(submitBtn).toBeVisible({ timeout: 5_000 });
+      // Click the submit button to queue the message.
+      await submitBtn.click();
 
-    // Click the submit button to queue the message.
-    await submitBtn.click();
+      // Expand the chip first; the panel is collapsed by default.
+      await openQueuePanel(testPage);
 
-    // Expand the chip first; the panel is collapsed by default.
-    await openQueuePanel(testPage);
+      // Verify the queued ghost list shows clean text (no system tags).
+      const queueIndicator = testPage.getByTestId("queued-ghost-list");
+      await expect(queueIndicator).toBeVisible({ timeout: 10_000 });
+      await expect(queueIndicator).not.toContainText("kandev-system");
+      await expect(session.activeChat().getByTestId("plan-mode-toggle-button")).toHaveAttribute(
+        "data-plan-enabled",
+        "true",
+      );
 
-    // Verify the queued ghost list shows clean text (no system tags).
-    const queueIndicator = testPage.getByTestId("queued-ghost-list");
-    await expect(queueIndicator).toBeVisible({ timeout: 10_000 });
-    await expect(queueIndicator).not.toContainText("kandev-system");
-
-    // Require the queued payload to execute with plan mode still enabled.
-    await expectSeparateTurnsInOrder(session.chat, [marker]);
-    await expect(session.planModeInput()).toBeVisible({ timeout: 30_000 });
+      await turn.release();
+      await expect(
+        session.chat
+          .locator("[data-agent-message-body][data-message-id]")
+          .filter({ hasText: completion }),
+      ).toHaveCount(1, { timeout: 30_000 });
+      // Require the queued payload to execute with plan mode still enabled.
+      await expectSeparateTurnsInOrder(session.chat, [marker]);
+      await expect(session.planModeInput()).toBeVisible({ timeout: 30_000 });
+    } finally {
+      await turn.release();
+    }
   });
 });
 

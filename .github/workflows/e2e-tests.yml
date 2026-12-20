@@ -202,7 +202,7 @@ jobs:
           "61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80",
           "81","82","83","84","85","86","87","88","89","90","91","92","93","94","95","96","97","98","99","100"]'), vars.KANDEV_CI_EXTERNAL_PERCENT) &&
           vars.KANDEV_CI_RUNNER_STANDARD || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: 35 # Allow a cold Go build to finish alongside the web bundle.
     outputs:
       catalog_attempt: ${{ steps.e2e_catalog.outputs.attempt }}
     env:
@@ -249,7 +249,9 @@ jobs:
       - name: Cache Go modules and compilation
         uses: ./.github/actions/cache-go
         with:
+          # PR-scoped compilation snapshots compete with the shared main cache.
           family: e2e-build
+          save-mode: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'all' || 'none' }}
 
       - name: Install dependencies
         working-directory: apps
@@ -261,10 +263,25 @@ jobs:
       - name: Build backend and web
         run: |
           set -euo pipefail
-          # PR merge refs are untagged; helper manifests require a SemVer version.
-          VERSION="0.0.0-e2e.${GITHUB_SHA}" make -C apps/backend build-kandev build-agentctl build-agentctl-linux build-mock-agent &
+          runner_stats() {
+            echo "CPUs: $(nproc), load: $(cat /proc/loadavg)"
+            free -h || true
+            df -h . || true
+          }
+          build_stage() {
+            local stage=$1 start=$SECONDS status=0
+            shift
+            echo "Starting $stage"
+            "$@" || status=$?
+            echo "stage=$stage status=$status elapsed=$((SECONDS - start))s"
+            runner_stats
+            return "$status"
+          }
+          runner_stats
+          # PR merge refs are untagged. Helper manifests require a SemVer version.
+          GOMAXPROCS=2 VERSION="0.0.0-e2e.${GITHUB_SHA}" build_stage backend make -C apps/backend build-kandev build-agentctl build-agentctl-linux build-mock-agent &
           backend_pid=$!
-          make build-web-e2e &
+          RAYON_NUM_THREADS=2 build_stage web make build-web-e2e &
           web_pid=$!
           backend_status=0
           wait "$backend_pid" || backend_status=$?
@@ -274,7 +291,8 @@ jobs:
             echo "Build failed: backend=$backend_status web=$web_status" >&2
             exit 1
           fi
-          make build-e2e-delivery-fixture build-e2e-send-now-fixture
+          # Compiling the orchestrator test binary can exhaust a hosted runner.
+          GOMAXPROCS=2 GOMEMLIMIT=6GiB build_stage fixtures make build-e2e-delivery-fixture build-e2e-send-now-fixture
 
       # Fixture plugin package consumed by the plugin E2E specs. Built here
       # (the build job has the Go toolchain) and shipped to the shards as its

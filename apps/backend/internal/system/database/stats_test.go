@@ -780,11 +780,11 @@ func TestStatsReportsWALStatFailureInsteadOfMeasuredZero(t *testing.T) {
 }
 
 func TestStatsDoesNotTagOldMetadataWithNewGeneration(t *testing.T) {
-	svc := NewService(newFakePostgresStatsPool(t), filepath.Join(t.TempDir(), "kandev.db"), ResetDirs{}, nil, nil)
-	t.Cleanup(svc.StopBackground)
 	var healthy atomic.Bool
 	healthy.Store(true)
+	svc := NewService(newFakePostgresStatsPool(t), filepath.Join(t.TempDir(), "kandev.db"), ResetDirs{}, nil, nil)
 	svc.SetPersistenceHealthProbe(healthy.Load)
+	t.Cleanup(svc.StopBackground)
 	first, err := svc.Stats()
 	if err != nil {
 		t.Fatalf("initial Stats: %v", err)

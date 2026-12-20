@@ -14,6 +14,18 @@ import (
 
 const ioReparseTagMountPoint = 0xA0000003
 
+func publishPlatformDirectoryLink(staged, link string) error {
+	from, err := windows.UTF16PtrFromString(staged)
+	if err != nil {
+		return err
+	}
+	to, err := windows.UTF16PtrFromString(link)
+	if err != nil {
+		return err
+	}
+	return windows.MoveFileEx(from, to, 0)
+}
+
 func createPlatformDirectoryLink(target, link string) error {
 	if err := os.Mkdir(link, 0o755); err != nil {
 		return err

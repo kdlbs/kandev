@@ -847,6 +847,17 @@ func (s *Service) drainQueuedBeforeWorkflowTransition(
 	return outcome == queueDrainDispatched
 }
 
+// nativeAsyncIdleWaitingSession identifies a native async idle terminal for a
+// session that is already waiting for input with no foreground turn. A failed
+// agent-started request can produce only that idle boundary; it must recover
+// queued successors without inventing a turn or advancing workflow.
+func nativeAsyncIdleWaitingSession(session *models.TaskSession, data watcher.AgentEventData) bool {
+	return session != nil && session.State == models.TaskSessionStateWaitingForInput &&
+		data.NativeAsyncCompletion && data.TurnID == "" && data.PromptGeneration == 0 &&
+		data.DeliverySubmissionID == "" && data.DeliveryStreamID != "" && data.DeliverySequence > 0 &&
+		(data.DeliveryOutcome == "" || data.DeliveryOutcome == string(models.DeliverySubmissionCompleted))
+}
+
 // handleAgentReady handles turn-end ready events: the agent finished processing
 // a prompt and is waiting for the next input. This is the *only* event that
 // should evaluate workflow on_turn_complete actions — boot signals route
@@ -936,6 +947,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// in-memory ExecutionStore is the source of truth and a live event implies
 	// the emitting execution is the active one for this session.
 
+	recoverIdle := nativeAsyncIdleWaitingSession(session, data)
 	if data.ScheduledTurnCompletion {
 		if isTerminalSessionState(session.State) {
 			s.logger.Debug("ignoring scheduled agent.ready for terminal session",
@@ -945,17 +957,27 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
-		s.logger.Debug("ignoring agent.ready while session is not running or starting",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.SessionID),
-			zap.String("session_state", string(session.State)))
-		return
+		if !recoverIdle {
+			s.logger.Debug("ignoring agent.ready while session is not running or starting",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
 	}
 	// Snapshot which turn this event reports the completion of *before*
 	// contending for the guard — re-checked below once it's held. See the
 	// function doc comment for the race this closes.
 	turnAtEventFire, turnSnapshotErr := s.peekActiveTurnID(ctx, data.SessionID)
-	if data.TurnID != "" {
+	if recoverIdle {
+		if turnSnapshotErr != nil {
+			s.logger.Debug("ignoring native async idle recovery with an unreadable active turn",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.Error(turnSnapshotErr))
+			return
+		}
+	} else if data.TurnID != "" {
 		turnAtEventFire = data.TurnID
 		turnSnapshotErr = nil
 	}
@@ -1088,6 +1110,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.Error(err))
 		return
 	}
+	recoverIdle = nativeAsyncIdleWaitingSession(session, data)
 	if data.ScheduledTurnCompletion {
 		if isTerminalSessionState(session.State) {
 			s.logger.Debug("stale scheduled agent.ready: session became terminal while waiting for the guard",
@@ -1097,11 +1120,13 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 	} else if session.State != models.TaskSessionStateRunning && session.State != models.TaskSessionStateStarting {
-		s.logger.Debug("stale agent.ready: session no longer running/starting once the guard was held",
-			zap.String("task_id", data.TaskID),
-			zap.String("session_id", data.SessionID),
-			zap.String("session_state", string(session.State)))
-		return
+		if !recoverIdle {
+			s.logger.Debug("stale agent.ready: session no longer running/starting once the guard was held",
+				zap.String("task_id", data.TaskID),
+				zap.String("session_id", data.SessionID),
+				zap.String("session_state", string(session.State)))
+			return
+		}
 	}
 	if data.PromptGeneration != 0 {
 		generationOwner, ok := s.agentManager.(interface {
@@ -1159,6 +1184,20 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			return
 		}
 		turnAtEventFire = activeTurnID
+	}
+	if recoverIdle && turnAtEventFire == "" {
+		// A rejected agent-started form can end in a native idle boundary with
+		// no turn at all. The session is already waiting for input, so there is
+		// no turn to settle or workflow to advance; only an auto-run successor
+		// queued behind the failed cycle needs delivery. A matching
+		// request-created turn must instead settle through the normal terminal
+		// path below.
+		if s.sessionHasPendingClarification(ctx, data.SessionID) {
+			return
+		}
+		s.setSessionWaitingForInput(ctx, data.TaskID, data.SessionID, session)
+		s.drainQueuedBeforeWorkflowTransition(ctx, data.TaskID, data.SessionID, session)
+		return
 	}
 	// A native idle terminal is only authoritative for the turn that produced
 	// it. A canonical output turn may advance the workflow immediately; an
@@ -2293,6 +2332,12 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 		}
 	}
+	if deliveryAttempted && err != nil &&
+		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
+		// A persistent failure waits for the next ready signal instead of spinning.
+		allowFollowupDrain = false
+		return
+	}
 	if managedInput && deliveryAttempted {
 		identity := dispatchIdentity
 		if identity.SessionIncarnationID == "" && s.messageQueue != nil {
@@ -2314,12 +2359,6 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	if isBuiltinIntentError(err) {
 		allowFollowupDrain = false
-	}
-	if deliveryAttempted && err != nil &&
-		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
-		// A persistent failure waits for the next ready signal instead of spinning.
-		allowFollowupDrain = false
-		return
 	}
 	s.finishQueuedMessageExecution(
 		promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
@@ -2752,7 +2791,8 @@ func (s *Service) handleQueuedMessageExecutionError(
 		(!uncertainDelivery && (lifecyclePrompt || queuedMsg.IsDurablePlanComment())) ||
 		errors.Is(err, errLifecyclePromptClaim) ||
 		errors.Is(err, errLifecyclePromptMessagePersistence) ||
-		isSessionBusyError(err) || isTransientPromptError(err) || manualRecovery || seam3Refusal ||
+		isSessionBusyError(err) || isTransientPromptError(err) || isPromptAdmissionDeferredError(err) ||
+		manualRecovery || seam3Refusal ||
 		errors.Is(err, lifecycle.ErrCancelEscalated) || isSessionResetInProgressError(err) ||
 		errors.Is(err, ErrSessionRuntimeUnavailable) ||
 		errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) || ensureSessionRunningTimeout {

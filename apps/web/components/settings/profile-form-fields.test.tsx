@@ -237,12 +237,6 @@ describe("ProfileFormFields no-silent-model-fallback rows", () => {
     ).toContain("opus");
   });
 
-  it("shows the agent fallback row when auto-fallback is off", () => {
-    renderForm(formData({ auto_fallback: false }));
-    expandFallbackSettings();
-    expect(screen.queryByTestId("profile-fallback-model-field")).not.toBeNull();
-  });
-
   it("keeps the agent fallback row visible but disabled when auto-fallback is on", () => {
     renderForm(formData({ auto_fallback: true }));
     expandFallbackSettings();

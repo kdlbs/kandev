@@ -951,7 +951,15 @@ func (s *Service) persistPermissionRequestMessage(
 		return false
 	}
 
-	turnID := s.getActiveTurnID(data.TaskSessionID)
+	turnID, originErr := s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
+	if originErr != nil {
+		s.logger.Error("failed to establish permission request turn origin",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.TaskSessionID),
+			zap.String("pending_id", data.PendingID),
+			zap.Error(originErr))
+		return false
+	}
 	attempts := 0
 	var err error
 permissionWrite:
