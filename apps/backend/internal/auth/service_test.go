@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -11,23 +12,42 @@ import (
 
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/testutil"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
 
 type serviceFixture struct {
 	svc       *Service
-	users     userstore.Repository
+	authDB    *sqlx.DB
+	users     userstore.AccountRepository
 	backfills *[]string
+	engine    string
 }
 
 func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 	t.Helper()
-	conn, err := sqlx.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+	engine := os.Getenv("KANDEV_SSO_TEST_ENGINE")
+	if engine == "" {
+		engine = "sqlite"
 	}
-	t.Cleanup(func() { _ = conn.Close() })
+	var conn *sqlx.DB
+	switch engine {
+	case "sqlite":
+		var err error
+		conn, err = sqlx.Open("sqlite3", ":memory:")
+		if err != nil {
+			t.Fatalf("open sqlite: %v", err)
+		}
+		conn.SetMaxOpenConns(1)
+		t.Cleanup(func() { _ = conn.Close() })
+	case "postgres":
+		conn = testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+		conn.SetMaxOpenConns(4)
+		conn.SetMaxIdleConns(4)
+	default:
+		t.Fatalf("unsupported SSO test engine %q", engine)
+	}
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {
 		t.Fatalf("user store: %v", err)
@@ -53,7 +73,7 @@ func newServiceFixture(t *testing.T, authEnabled bool) *serviceFixture {
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
-	return &serviceFixture{svc: svc, users: users, backfills: &claimed}
+	return &serviceFixture{svc: svc, authDB: conn, users: users, backfills: &claimed, engine: engine}
 }
 
 // enableAuth flips the features.auth flag on and recomputes the mode, the way

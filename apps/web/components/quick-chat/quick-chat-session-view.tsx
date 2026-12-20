@@ -199,6 +199,9 @@ function ActiveQuickChatSessionView({
         <QuickChatContent
           loadSettings={loadSettings}
           sessionId={session.sessionId}
+          workspaceId={session.workspaceId}
+          taskId={taskId}
+          openingMessageEnabled={session.kind === "chat"}
           toolbarVariant={resolveToolbarVariant(hideSessionSelectors, session.kind)}
           placeholderOverride={
             session.kind === "config" ? t("chat:configChatPlaceholder") : undefined

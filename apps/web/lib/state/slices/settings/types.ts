@@ -430,6 +430,8 @@ export type SleepInhibitionStoreState = {
   error: boolean;
 };
 
+export type RepositoryPickerSort = "recent" | "frequent" | "alphabetical";
+
 export type UserSettingsState = {
   revision: number | null;
   workspaceId: string | null;
@@ -486,6 +488,7 @@ export type UserSettingsState = {
   sidebarTaskColorAutomation: SidebarTaskColorAutomation;
   sidebarTaskColors: Record<string, TaskColor | null>;
   taskCreateLastUsed: TaskCreateLastUsedState;
+  quickChatLastUsedByWorkspace: Record<string, QuickChatLastUsedState>;
   jiraSavedViews: unknown;
   jiraTaskPresets: unknown;
   githubSavedPresets: unknown;
@@ -512,6 +515,7 @@ export type UserSettingsState = {
   hiddenWorkflowStepIds: Record<string, string[]>;
   workflowIdsWithAutoHideEmptySteps: string[];
   kanbanSort: KanbanSort;
+  repositoryPickerSort: RepositoryPickerSort;
   kanbanPriorityFilterTokens: TaskPriority[];
   loaded: boolean;
 };
@@ -529,6 +533,13 @@ export type TaskCreateLastUsedState = {
   workflowIdsByWorkspace: Record<string, string>;
   workspaceSourcesByWorkspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
   synced?: boolean;
+};
+
+export type QuickChatLastUsedState = {
+  agentProfileId: string | null;
+  executorId: string | null;
+  executorProfileId: string | null;
+  workspaceSources: TaskCreateLastUsedSourceApi[];
 };
 
 export type SettingsSliceState = {

@@ -4,6 +4,8 @@
 **Date:** 2026-12-15
 **Area:** backend, frontend
 
+Partly superseded by [ADR 2026-12-16](2026-12-16-quick-chat-task-sources-and-executors.md) (executor gate and destination UI).
+
 ## Context
 
 [ADR0038](0038-quick-chat-repository-isolation.md) forced repository Quick Chat onto

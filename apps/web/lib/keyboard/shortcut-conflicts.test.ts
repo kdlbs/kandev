@@ -144,3 +144,14 @@ describe("findShortcutConflicts existing bindings", () => {
     expect(conflicts).toEqual([]);
   });
 });
+
+// @covers AC-TASKS-PALETTE-ACTIONS-002.3
+it("exempts only the contextual opener pair and retains both plugin warnings", () => {
+  const chord: KeyboardShortcut = { key: "k", modifiers: { ctrlOrCmd: true } };
+  const search = coreEntry("SEARCH", chord);
+  const actions = coreEntry("PALETTE_TASK_ACTIONS", chord);
+  const plugin = pluginEntry("test", "action", chord);
+  expect(
+    findShortcutConflicts([actions, search, plugin].map((entry) => ({ entry, shortcut: chord }))),
+  ).toEqual([{ entries: [actions, plugin] }, { entries: [search, plugin] }]);
+});

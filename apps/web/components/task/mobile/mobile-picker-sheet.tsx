@@ -1,6 +1,8 @@
 "use client";
 
-import { type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import {
   MobileConfirmationHost,
   MobileConfirmationHostBody,
@@ -10,6 +12,7 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerHeader,
+  DrawerTrigger,
   DrawerTitle,
 } from "@kandev/ui/drawer";
 
@@ -20,6 +23,10 @@ type MobilePickerSheetProps = {
   description?: string;
   /** Optional stable hook for a picker that owns the sheet scroll area. */
   contentTestId?: string;
+  /** Optional opener owned by the drawer so close focus returns to it. */
+  trigger?: ReactElement;
+  /** Portal the opener into an existing toolbar while keeping drawer ownership. */
+  triggerPortalTarget?: HTMLElement | null;
   /** Optional trailing element rendered to the right of the title (e.g. a "+" CTA). */
   headerAction?: ReactNode;
   /** Replace the picker content with a confirmation step in this same drawer. */
@@ -30,8 +37,23 @@ type MobilePickerSheetProps = {
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Fixed content above the single scrolling picker region. */
   fixedContent?: ReactNode;
+  /** Optional layout override for the scroll body (for flex-contained pickers). */
+  bodyClassName?: string;
+  /** Use full short-landscape height and compact spacing for contained pickers. */
+  compactShort?: boolean;
   children: ReactNode;
 };
+
+const SHORT_SHEET_DRAWER_CLASS =
+  "[@media(max-height:420px)]:h-dvh [@media(max-height:420px)]:max-h-dvh [@media(max-height:420px)]:data-[vaul-drawer-direction=bottom]:max-h-dvh [@media(max-height:420px)]:data-[vaul-drawer-direction=bottom]:mt-0 [@media(max-height:420px)]:[&>div:first-child]:hidden";
+const SHORT_SHEET_HEADER_CLASS =
+  "[@media(max-height:420px)]:px-3 [@media(max-height:420px)]:py-1.5";
+const SHORT_SHEET_BODY_CLASS =
+  "[@media(max-height:420px)]:max-h-none [@media(max-height:420px)]:pb-[calc(0.5rem+env(safe-area-inset-bottom))]";
+
+function compactShortClass(compactShort: boolean, className: string) {
+  return compactShort ? className : undefined;
+}
 
 /**
  * Bottom-sheet shell for picker patterns (sessions, terminals, repos). Wraps
@@ -44,6 +66,8 @@ export function MobilePickerSheet({
   title,
   description,
   contentTestId,
+  trigger,
+  triggerPortalTarget,
   headerAction,
   confirmationHost = false,
   onCloseAutoFocus,
@@ -51,11 +75,20 @@ export function MobilePickerSheet({
   onFocusOutside,
   onEscapeKeyDown,
   fixedContent,
+  bodyClassName,
+  compactShort = false,
   children,
 }: MobilePickerSheetProps) {
+  const drawerTrigger = trigger ? <DrawerTrigger asChild>{trigger}</DrawerTrigger> : null;
+  const triggerContent =
+    drawerTrigger && triggerPortalTarget
+      ? createPortal(drawerTrigger, triggerPortalTarget)
+      : drawerTrigger;
   const content = (
     <>
-      <DrawerHeader className="text-left pb-2">
+      <DrawerHeader
+        className={cn("text-left pb-2", compactShortClass(compactShort, SHORT_SHEET_HEADER_CLASS))}
+      >
         <div className="flex items-center justify-between gap-2">
           <DrawerTitle className="text-sm">{title}</DrawerTitle>
           {headerAction}
@@ -64,7 +97,11 @@ export function MobilePickerSheet({
       </DrawerHeader>
       {fixedContent}
       <div
-        className="flex-1 min-h-0 max-h-[70dvh] overflow-y-auto px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className={cn(
+          "flex-1 min-h-0 max-h-[70dvh] overflow-y-auto px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]",
+          compactShortClass(compactShort, SHORT_SHEET_BODY_CLASS),
+          bodyClassName,
+        )}
         data-testid={contentTestId}
         data-vaul-no-drag
       >
@@ -86,8 +123,10 @@ export function MobilePickerSheet({
               : (hostedEscape ?? onEscapeKeyDown);
           return (
             <Drawer open={open} onOpenChange={onOpenChange}>
+              {triggerContent}
               <DrawerContent
                 {...contentProps}
+                className={compactShortClass(compactShort, SHORT_SHEET_DRAWER_CLASS)}
                 onCloseAutoFocus={onCloseAutoFocus}
                 onPointerDownOutside={onPointerDownOutside}
                 onFocusOutside={onFocusOutside}
@@ -102,7 +141,9 @@ export function MobilePickerSheet({
     );
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
+      {triggerContent}
       <DrawerContent
+        className={compactShortClass(compactShort, SHORT_SHEET_DRAWER_CLASS)}
         onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={onPointerDownOutside}
         onFocusOutside={onFocusOutside}

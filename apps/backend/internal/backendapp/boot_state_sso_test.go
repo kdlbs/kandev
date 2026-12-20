@@ -4,9 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/jmoiron/sqlx"
-	_ "github.com/mattn/go-sqlite3"
-
 	"github.com/kandev/kandev/internal/auth"
 	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
@@ -18,11 +15,7 @@ import (
 // ssoProvidersForBoot gets past its first guard and reaches the plugin lookup.
 func newSSOTestAuthService(t *testing.T) *auth.Service {
 	t.Helper()
-	conn, err := sqlx.Open("sqlite3", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
+	conn := openSSOTestDatabase(t)
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {
 		t.Fatalf("user store: %v", err)
@@ -56,7 +49,7 @@ func newSSOTestAuthService(t *testing.T) *auth.Service {
 // no auth-capable plugin yields no providers rather than panicking.
 func TestSSOProvidersForBootGuards(t *testing.T) {
 	t.Run("no auth service", func(t *testing.T) {
-		if got := ssoProvidersForBoot(routeParams{}); got != nil {
+		if got := ssoProvidersForBoot(context.Background(), routeParams{}); got != nil {
 			t.Fatalf("ssoProvidersForBoot() with nil authSvc = %v, want nil", got)
 		}
 	})
@@ -65,20 +58,20 @@ func TestSSOProvidersForBootGuards(t *testing.T) {
 		// A zero-value service reports ModeDisabled, and services is nil here:
 		// reaching the plugin branch at all would panic, so a nil return proves
 		// the disabled check still comes first.
-		if got := ssoProvidersForBoot(routeParams{authSvc: &auth.Service{}}); got != nil {
+		if got := ssoProvidersForBoot(context.Background(), routeParams{authSvc: &auth.Service{}}); got != nil {
 			t.Fatalf("ssoProvidersForBoot() with disabled auth = %v, want nil", got)
 		}
 	})
 
 	t.Run("auth enabled but no services", func(t *testing.T) {
-		got := ssoProvidersForBoot(routeParams{authSvc: newSSOTestAuthService(t)})
+		got := ssoProvidersForBoot(context.Background(), routeParams{authSvc: newSSOTestAuthService(t)})
 		if got != nil {
 			t.Fatalf("ssoProvidersForBoot() with nil services = %v, want nil", got)
 		}
 	})
 
 	t.Run("auth enabled but no plugin service", func(t *testing.T) {
-		got := ssoProvidersForBoot(routeParams{
+		got := ssoProvidersForBoot(context.Background(), routeParams{
 			authSvc:  newSSOTestAuthService(t),
 			services: &Services{},
 		})
@@ -91,7 +84,7 @@ func TestSSOProvidersForBootGuards(t *testing.T) {
 		svc := newTestPluginsService(t)
 		installTestPluginForBoot(t, svc, "kandev-plugin-hello", true)
 
-		got := ssoProvidersForBoot(routeParams{
+		got := ssoProvidersForBoot(context.Background(), routeParams{
 			authSvc:  newSSOTestAuthService(t),
 			services: &Services{Plugins: svc},
 		})

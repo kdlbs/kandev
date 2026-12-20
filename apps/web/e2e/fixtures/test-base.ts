@@ -464,8 +464,6 @@ export const test = backendFixture.extend<
         // selection, and a stale selection can hide default-priority tasks in
         // unrelated tests that run later in the same worker.
         kanban_priority_filter_tokens: [],
-        // Restore column visibility so completed tasks remain visible in later tests.
-        kanban_hidden_step_ids: {},
         workflow_ids_with_auto_hide_empty_steps: [],
         tasks_list_sort: "updated_desc",
         tasks_list_group: "state",
@@ -664,6 +662,10 @@ export function pointSeedRepositoryAtFailingOrigin(seedData: SeedData, tmpDir: s
 test.beforeEach(async ({ apiClient, backend, seedData }) => {
   await runWithBackendRecovery(backend, async () => {
     const { settings } = await apiClient.getUserSettings();
+    const quickChatLastUsedByWorkspace = {
+      ...settings.quick_chat_last_used_by_workspace,
+    };
+    delete quickChatLastUsedByWorkspace[seedData.workspaceId];
     await apiClient.updateWorkspace(seedData.workspaceId, { default_agent_profile_id: "" });
     await apiClient.saveUserSettings({
       workspace_id: seedData.workspaceId,
@@ -723,6 +725,7 @@ test.beforeEach(async ({ apiClient, backend, seedData }) => {
           [seedData.workspaceId]: [defaultTaskCreateWorkspaceSource(seedData.repositoryId)],
         },
       },
+      quick_chat_last_used_by_workspace: quickChatLastUsedByWorkspace,
       sidebar_task_color_automation: { enabled: false, rules: [] },
     });
   });
@@ -737,7 +740,8 @@ export async function setupPage(page: Page, backend: BackendContext): Promise<vo
       // Set the window global that getBackendConfig() reads for API/WS connections
       // (e2e tests run frontend and backend on separate ports, like dev mode)
       window.__KANDEV_API_PORT = backendPort;
-      window.__KANDEV_E2E_EXPOSE_STORE__ = true;
+      (window as Window & { __KANDEV_E2E_EXPOSE_STORE__?: boolean }).__KANDEV_E2E_EXPOSE_STORE__ =
+        true;
 
       // Replace native Notification with a capture stub so e2e runs never
       // pop OS-level toasts on the developer's machine. Tests that want to

@@ -46,7 +46,7 @@ function ensureDir(dir: string): void {
 
 async function waitForFiniteAnimations(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const finiteAnimations = document.getAnimations({ subtree: true }).filter((animation) => {
+    const finiteAnimations = document.getAnimations().filter((animation) => {
       const iterations = animation.effect?.getComputedTiming().iterations;
       return (
         animation.playState === "running" && iterations !== undefined && Number.isFinite(iterations)

@@ -1,7 +1,8 @@
+import { test, checkRepositoryOrder, choosePickerOrder } from "../../helpers/repository-order";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "../../fixtures/test-base";
+import { expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
@@ -171,6 +172,14 @@ test.describe("Create task mixed repository selection on mobile", () => {
     await expect(testPage.getByTestId("repo-chip").nth(1)).toContainText(
       "Mobile Mixed Local Target",
     );
+    await testPage.getByTestId("repo-chip-trigger").first().dispatchEvent("click");
+    const option = testPage.getByRole("option").filter({ hasText: "Mixed Local Target" }).first();
+    await expect(option).toBeVisible();
+    await testPage.locator("[cmdk-input]:visible").last().fill("mixed");
+    await choosePickerOrder(testPage, true, "Alphabetical");
+    await expect(option).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(option).toBeHidden();
     await testPage.getByTestId("remote-branch-chip-trigger").dispatchEvent("click");
     const branchDrawer = testPage.getByRole("dialog", { name: "Branch", exact: true });
     await expect(branchDrawer).toBeVisible();
@@ -180,6 +189,9 @@ test.describe("Create task mixed repository selection on mobile", () => {
     await expect(branchDrawer).toBeHidden();
     await testPage.getByTestId("remote-repo-chip-trigger").dispatchEvent("click");
     await expect(testPage.getByTestId("remote-repo-input")).toBeVisible();
+    await testPage.getByTestId("remote-repo-input").fill("mixed");
+    await choosePickerOrder(testPage, true, "Alphabetical");
+    await expect(testPage.getByTestId("remote-repo-option").first()).toBeVisible();
     await testPage
       .getByTestId("remote-repo-option")
       .filter({ hasText: "mock-user/mobile-mixed-alpha" })
@@ -303,4 +315,31 @@ test.describe("Create task mixed repository selection on mobile", () => {
     expect(searchText).not.toContain(taskWorktree.localPath.toLowerCase());
     await assertNoDocumentHorizontalOverflow(testPage, "mobile kandev repository search");
   });
+});
+
+// @covers AC-TASKS-REPO-ORDER-001.1, AC-TASKS-REPO-ORDER-001.2, AC-TASKS-REPO-ORDER-002.2, AC-TASKS-REPO-ORDER-002.3
+// @covers AC-TASKS-REPO-ORDER-002.1, AC-TASKS-REPO-ORDER-002.4, AC-TASKS-REPO-ORDER-002.5
+test("orders local and remote task repositories across search, filters and refresh", async ({
+  testPage,
+  orderApi: apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(90000);
+  await apiClient.mockGitHubReset();
+  const local = await createLocalTarget(
+    apiClient,
+    backend.tmpDir,
+    seedData.workspaceId,
+    "Core Rank",
+    "core-rank",
+  );
+  await createLocalTarget(
+    apiClient,
+    backend.tmpDir,
+    seedData.workspaceId,
+    "Admin Rank",
+    "admin-rank",
+  );
+  await checkRepositoryOrder(testPage, apiClient, seedData, local.id, true);
 });

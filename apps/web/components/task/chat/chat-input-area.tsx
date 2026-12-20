@@ -33,10 +33,10 @@ import { useComposerWorkspace } from "@/hooks/domains/task/use-composer-workspac
 import { useMobileKeyboardDockStyle } from "@/hooks/use-mobile-keyboard-dock";
 import { t } from "@/lib/i18n";
 import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-status-bar";
-import { shouldHideChatInputForLaunchError, shouldRenderStoppedSessionBanner } from "./types";
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
-import { PreviewFeedbackCollectionSurface } from "@/components/task/inspector/preview-feedback-collection";
+import { PreviewFeedbackFallbackSurface } from "./preview-feedback-fallback-surface";
+export { shouldShowPreviewFeedbackFallback } from "./preview-feedback-fallback-surface";
 import {
   ComposerCollapseButton,
   ComposerDisclosureRegion,
@@ -357,6 +357,14 @@ type ChatInputAreaProps = {
   /** Hide the plan mode toggle button (for ephemeral/quick chat sessions) */
   hidePlanMode?: boolean;
   placeholderOverride?: string;
+  /** Disable submission while a Quick Chat opening message is unresolved. */
+  submitDisabled?: boolean;
+  submitDisabledReason?: string;
+  /** Show the editor beside recovery controls while editing a stopped session draft. */
+  showComposerForStoppedSession?: boolean;
+  onComposerMounted?: () => void;
+  /** Queue admission IDs represented in the transcript instead of the queue panel. */
+  excludedQueueIds?: string[];
   surfaceClassName?: string;
   /** Always-on affordance: scrolls the transcript to the top of the last
    * user prompt. Omitted callers (e.g. quick chat) render no button. */
@@ -389,7 +397,11 @@ type ChatInputAreaProps = {
 
 /** Resolves whether this session's executor environment is unavailable, and why. */
 function useExecutorUnavailable(taskId: string | null, sessionId: string | null) {
-  const availability = useExecutorEnvironmentAvailability(taskId, Boolean(sessionId && taskId));
+  const availability = useExecutorEnvironmentAvailability(
+    taskId,
+    Boolean(sessionId && taskId),
+    sessionId,
+  );
   return {
     unavailable: availability.unavailable,
     reason: availability.status?.label,
@@ -433,65 +445,6 @@ function useChatInputDerived(props: ChatInputAreaProps) {
     placeholder,
   });
   return { planActions, executor, composerProps };
-}
-
-export function shouldShowPreviewFeedbackFallback(args: {
-  taskId: string | null;
-  resolvedSessionId: string | null;
-  itemCount: number;
-  isFailed: boolean;
-  isCompleted: boolean;
-  executorUnavailable: boolean;
-  launchErrorOwned?: boolean;
-}) {
-  if (!args.taskId || args.itemCount === 0) return false;
-  return (
-    !args.resolvedSessionId ||
-    shouldHideChatInputForLaunchError({
-      isFailed: args.isFailed,
-      launchErrorOwned: args.launchErrorOwned,
-    }) ||
-    shouldRenderStoppedSessionBanner({
-      isFailed: args.isFailed,
-      isCompleted: args.isCompleted,
-      executorUnavailable: args.executorUnavailable,
-      launchErrorOwned: args.launchErrorOwned,
-    })
-  );
-}
-
-function PreviewFeedbackFallbackSurface({
-  panelState,
-  taskId,
-  executorUnavailable,
-  launchErrorOwned,
-}: {
-  panelState: ChatPanelState;
-  taskId: string | null;
-  executorUnavailable: boolean;
-  launchErrorOwned?: boolean;
-}) {
-  const [fallbackOpen, setFallbackOpen] = useState(false);
-  const collection = panelState.previewFeedbackState;
-  const showTrigger = shouldShowPreviewFeedbackFallback({
-    taskId,
-    resolvedSessionId: panelState.resolvedSessionId,
-    itemCount: panelState.previewFeedback?.length ?? 0,
-    isFailed: panelState.isFailed,
-    isCompleted: panelState.isCompleted,
-    executorUnavailable,
-    launchErrorOwned,
-  });
-  if (!collection || !taskId || (panelState.previewFeedback?.length ?? 0) === 0) return null;
-  return (
-    <PreviewFeedbackCollectionSurface
-      taskId={taskId}
-      collection={collection}
-      open={panelState.previewFeedbackOpen ?? fallbackOpen}
-      onOpenChange={panelState.setPreviewFeedbackOpen ?? setFallbackOpen}
-      showTrigger={showTrigger}
-    />
-  );
 }
 
 function blocksQueueAutoDelivery(
@@ -561,6 +514,7 @@ function ChatInputAreaContents({
         <QueueAffordance
           sessionId={resolvedSessionId}
           detailActive={panelState.detailActive}
+          excludedQueueIds={props.excludedQueueIds}
           autoDeliveryBlocked={blocksQueueAutoDelivery(panelState, derived)}
           renderStatusBar={(queueChip) => (
             <ChatStatusBar
@@ -593,6 +547,10 @@ function ChatInputAreaContents({
             key={clarificationKey}
             keyboardDocked={keyboardDocked}
             {...composerProps}
+            submitDisabled={props.submitDisabled}
+            submitDisabledReason={props.submitDisabledReason}
+            showComposerForStoppedSession={props.showComposerForStoppedSession}
+            onComposerMounted={props.onComposerMounted}
           />
         </QueueAffordance>
         {!keyboardDocked && <ComposerCollapseButton />}

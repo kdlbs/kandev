@@ -28,7 +28,15 @@ export type RemoteOriginInspection = {
  * results enrich the same row in place and retain its key and branch intent.
  */
 export function useSelectedRemoteOriginInspection(
-  fs: DialogFormState,
+  fs: Pick<
+    DialogFormState,
+    | "repositorySelections"
+    | "repositories"
+    | "remoteRepos"
+    | "remoteProviderReadiness"
+    | "useRemote"
+    | "updateRepository"
+  >,
   workspaceId: string | null,
   executorType: ExecutorType | string | null | undefined,
   repositories: Repository[],

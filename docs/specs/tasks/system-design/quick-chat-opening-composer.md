@@ -111,6 +111,8 @@ runtime policy and provider-native attachment limits to the established adapter.
 
 ## Executor selection for ordinary Quick Chat
 
+Amended by [setup and environment](quick-chat-setup-environment.md): any New Task executor, sources, and opening-message rendering.
+
 On `POST /api/v1/workspaces/:id/quick-chat`, resolve the explicit `executor_id`
 first, otherwise the workspace default. For a new repository chat, retain this
 executor only when its native type is Kubernetes; all other selections retain

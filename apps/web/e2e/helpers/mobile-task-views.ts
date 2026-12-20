@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { waitForFiniteAnimations } from "./animations";
 
 async function pressViewControl(page: Page, control: Locator) {
   await expect(control).toBeVisible();
@@ -20,6 +21,9 @@ export async function openMobileTaskViews(page: Page) {
   if (!drawerMounted || !(await drawer.isVisible())) await pressViewControl(page, trigger);
   await expect(drawer).toHaveAttribute("data-state", "open");
   await expect(sheet).toBeVisible();
+  // Vaul marks the drawer open before its slide-in finishes. Wait for the
+  // moving ancestor so a touch lands on the requested row after reload.
+  await waitForFiniteAnimations(drawer);
   return sheet;
 }
 

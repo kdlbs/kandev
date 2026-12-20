@@ -3,7 +3,12 @@ import { create } from "zustand";
 import { immer } from "zustand/middleware/immer";
 import { createSystemSlice, defaultSystemState } from "./system-slice";
 import type { SystemSlice } from "./types";
-import type { UpdatesResponse, SystemJob, StorageOverviewResponse } from "@/lib/types/system";
+import type {
+  UpdatesResponse,
+  SystemJob,
+  StorageOverviewResponse,
+  SystemMetricsSnapshot,
+} from "@/lib/types/system";
 
 const TS = "2026-05-18T00:00:00Z";
 
@@ -158,6 +163,36 @@ describe("system slice", () => {
     const store = makeStore();
     store.getState().setSystemUpdates(UPDATES);
     expect(store.getState().system.updates).toEqual(UPDATES);
+  });
+
+  it("rejects out-of-order system metrics snapshots", () => {
+    const store = makeStore();
+    const newer: SystemMetricsSnapshot = {
+      timestamp: "2026-05-18T00:00:02Z",
+      interval_seconds: 5,
+      collect_execution: true,
+      sources: [],
+    };
+    const older: SystemMetricsSnapshot = {
+      ...newer,
+      timestamp: "2026-05-18T00:00:01Z",
+      collect_execution: false,
+    };
+    store.getState().setSystemMetricsSnapshot(newer);
+    store.getState().setSystemMetricsSnapshot(older);
+    expect(store.getState().system.metrics).toEqual(newer);
+  });
+
+  it("clears the last metrics snapshot when the websocket disconnects", () => {
+    const store = makeStore();
+    store.getState().setSystemMetricsSnapshot({
+      timestamp: "2026-05-18T00:00:02Z",
+      interval_seconds: 5,
+      collect_execution: true,
+      sources: [],
+    });
+    store.getState().clearSystemMetricsSnapshot();
+    expect(store.getState().system.metrics).toBeNull();
   });
 
   it("upsertSystemJob inserts and updates by id", () => {

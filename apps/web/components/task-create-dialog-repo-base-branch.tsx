@@ -10,6 +10,7 @@ export function buildRepoBaseBranchData({
   branches,
   branchesLoaded,
   savedBaseBranch,
+  remoteOriginMode,
   row,
   repositories,
   discoveredRepositories,
@@ -17,6 +18,7 @@ export function buildRepoBaseBranchData({
   branches: Branch[];
   branchesLoaded: boolean;
   savedBaseBranch?: string;
+  remoteOriginMode?: boolean;
   row: TaskRepoRow;
   repositories: Repository[];
   discoveredRepositories: LocalRepository[];
@@ -32,6 +34,7 @@ export function buildRepoBaseBranchData({
       branches,
       branchesLoaded,
       savedBaseBranch,
+      remoteOriginMode,
       defaultBranch,
     }),
   };
@@ -41,16 +44,18 @@ export function buildBaseBranchOptions({
   branches,
   branchesLoaded,
   savedBaseBranch,
+  remoteOriginMode,
   defaultBranch,
 }: {
   branches: Branch[];
   branchesLoaded: boolean;
   savedBaseBranch?: string;
+  remoteOriginMode?: boolean;
   defaultBranch: string;
 }): PillOption[] {
   const available = sortBranches(branches).map(branchToOption);
   const savedBaseOption = savedBaseBranch
-    ? savedBaseBranchOption(savedBaseBranch, branchesLoaded, available)
+    ? savedBaseBranchOption(savedBaseBranch, branchesLoaded, available, remoteOriginMode)
     : null;
   return [
     ...(savedBaseOption ? [savedBaseOption] : []),
@@ -63,9 +68,23 @@ function savedBaseBranchOption(
   branch: string,
   branchesLoaded: boolean,
   available: PillOption[],
+  remoteOriginMode?: boolean,
 ): PillOption | null {
-  if (available.some((option) => option.value === branch)) return null;
+  if (available.some((option) => baseBranchOptionMatches(option.value, branch, remoteOriginMode))) {
+    return null;
+  }
   return branchesLoaded ? unavailableBranchToOption(branch) : savedBranchToOption(branch);
+}
+
+export function baseBranchOptionMatches(
+  optionValue: string,
+  selectedBranch: string,
+  remoteOriginMode = false,
+): boolean {
+  if (optionValue === selectedBranch) return true;
+  if (!remoteOriginMode) return false;
+  const normalizeOriginBranch = (branch: string) => branch.replace(/^origin\//, "");
+  return normalizeOriginBranch(optionValue) === normalizeOriginBranch(selectedBranch);
 }
 
 export function unavailableBranchToOption(branch: string): PillOption {

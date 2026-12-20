@@ -18,7 +18,8 @@ var (
 	// ErrSSONotEnabled is returned when an external login is attempted while
 	// authentication is not fully enabled. SSO logs in against real accounts,
 	// so it only operates in ModeEnabled — never disabled or setup.
-	ErrSSONotEnabled = errors.New("sso login requires authentication to be enabled")
+	ErrSSONotEnabled            = errors.New("sso login requires authentication to be enabled")
+	ErrSSOLegacyModeUnavailable = errors.New("legacy plugin SSO is unavailable in the selected mode")
 	// ErrSSOInvalidAssertion is returned for a malformed external identity:
 	// an empty/local provider, an empty subject, or a new identity with no
 	// email to link or provision against.
@@ -68,6 +69,9 @@ func (s *Service) AuthenticateExternal(ctx context.Context, ext ExternalIdentity
 	if s.Mode() != ModeEnabled {
 		return nil, "", ErrSSONotEnabled
 	}
+	if s.SSOMode() != store.SSOModeLegacy {
+		return nil, "", ErrSSOLegacyModeUnavailable
+	}
 	provider := strings.TrimSpace(ext.Provider)
 	subject := strings.TrimSpace(ext.Subject)
 	if provider == "" || provider == store.ProviderLocal || subject == "" {
@@ -79,7 +83,7 @@ func (s *Service) AuthenticateExternal(ctx context.Context, ext ExternalIdentity
 	if err != nil {
 		return nil, "", err
 	}
-	token, err := s.createSession(ctx, user.ID, userAgent, ip)
+	token, err := s.createSessionWithProvenance(ctx, user.ID, userAgent, ip, store.CredentialProvenanceSSO)
 	if err != nil {
 		return nil, "", err
 	}

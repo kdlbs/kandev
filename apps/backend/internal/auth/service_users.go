@@ -2,10 +2,12 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/store"
 	usermodels "github.com/kandev/kandev/internal/user/models"
@@ -60,6 +62,12 @@ func (s *Service) AdminCreateUser(ctx context.Context, email, password, displayN
 		// identity rather than from the request.
 		OrgID: orgID,
 	}
+	if role == usermodels.RoleAdmin && s.SSOMode() == store.SSOModeActive {
+		if err := s.createSSOLocalAdmin(ctx, user, password); err != nil {
+			return nil, err
+		}
+		return user, nil
+	}
 	if err := s.createLocalUser(ctx, user, password); err != nil {
 		return nil, err
 	}
@@ -72,6 +80,9 @@ func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status
 	orgID, err := s.adminOrgScope(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if s.SSOMode() == store.SSOModeActive {
+		return s.adminSetRoleStatusDuringSSO(ctx, orgID, targetID, role, status)
 	}
 	if orgID != "" {
 		return s.adminSetRoleStatusInOrg(ctx, orgID, targetID, role, status)
@@ -98,6 +109,90 @@ func (s *Service) AdminSetRoleStatus(ctx context.Context, targetID, role, status
 		}
 	}
 	return updated, nil
+}
+
+func (s *Service) adminSetRoleStatusDuringSSO(
+	ctx context.Context, orgID, targetID, role, status string,
+) (*usermodels.User, error) {
+	var updated *usermodels.User
+	err := s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
+		var err error
+		updated, err = s.updateRoleStatusDuringSSOInTransaction(ctx, tx, orgID, targetID, role, status)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+func (s *Service) updateRoleStatusDuringSSOInTransaction(
+	ctx context.Context, tx *sqlx.Tx, orgID, targetID, role, status string,
+) (*usermodels.User, error) {
+	target, err := lockRoleStatusTarget(ctx, tx, orgID, targetID)
+	if err != nil {
+		return nil, err
+	}
+	resolvedRole, resolvedStatus := resolveRoleStatus(target, role, status)
+	if err := s.rejectMappedAdminAuthorityChange(ctx, tx,
+		target.Role == usermodels.RoleAdmin || target.IsOperator ||
+			(resolvedRole == usermodels.RoleAdmin && target.Role != usermodels.RoleAdmin)); err != nil {
+		return nil, err
+	}
+	if err := s.validateSSORolePromotion(ctx, tx, target, resolvedRole); err != nil {
+		return nil, err
+	}
+	if roleStatusRemovesActiveAdmin(target, resolvedRole, resolvedStatus) || roleStatusRemovesActiveOperator(target, resolvedStatus) {
+		if err := s.ensureRemainingAdmin(ctx, tx, orgID, target.ID); err != nil {
+			return nil, err
+		}
+	}
+	if err := userstore.SetAccountRoleStatusInAuthTransaction(ctx, tx, target, resolvedRole, resolvedStatus); err != nil {
+		return nil, err
+	}
+	if resolvedStatus == usermodels.StatusDisabled {
+		if err := store.DeleteAccountCredentialsInTransaction(ctx, tx, target.ID); err != nil {
+			return nil, err
+		}
+	}
+	return target, nil
+}
+
+func lockRoleStatusTarget(ctx context.Context, tx *sqlx.Tx, orgID, targetID string) (*usermodels.User, error) {
+	target, err := userstore.LockUserInAuthTransaction(ctx, tx, targetID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && orgID != "" && target.OrgID != orgID) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+func (s *Service) validateSSORolePromotion(ctx context.Context, tx *sqlx.Tx, target *usermodels.User, role string) error {
+	if role != usermodels.RoleAdmin || target.Role == usermodels.RoleAdmin {
+		return nil
+	}
+	linked, err := store.HasLiveSSOLinkInTransaction(ctx, tx, target.ID)
+	if err != nil {
+		return err
+	}
+	if linked {
+		return ErrSSODenied
+	}
+	return nil
+}
+
+func roleStatusRemovesActiveAdmin(target *usermodels.User, role, status string) bool {
+	return target.Role == usermodels.RoleAdmin && target.Status == usermodels.StatusActive &&
+		(role != usermodels.RoleAdmin || status != usermodels.StatusActive)
+}
+
+func roleStatusRemovesActiveOperator(target *usermodels.User, status string) bool {
+	return target.IsOperator && target.Status == usermodels.StatusActive && status != usermodels.StatusActive
 }
 
 // adminSetRoleStatusInOrg applies partial role/status changes through the
@@ -223,6 +318,9 @@ func (s *Service) CreateUserInOrg(
 		Role:        usermodels.RoleAdmin,
 		Status:      usermodels.StatusActive,
 		OrgID:       orgID,
+	}
+	if s.SSOMode() == store.SSOModeActive {
+		return s.createSSOLocalAdmin(ctx, user, password)
 	}
 	return s.createLocalUser(ctx, user, password)
 }
