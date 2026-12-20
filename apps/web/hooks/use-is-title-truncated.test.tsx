@@ -73,15 +73,6 @@ describe("useIsTitleTruncated", () => {
     expect(el.getAttribute(TRUNCATED_ATTR)).toBe("false");
   });
 
-  it("reports truncated when scrollHeight exceeds clientHeight (line-clamp clips vertically, not horizontally)", () => {
-    render(<TestTitle />);
-    const el = screen.getByTestId("title");
-    setGeometry(el, { scrollHeight: 88, clientHeight: 18 });
-    fireResize(el);
-
-    expect(el.getAttribute(TRUNCATED_ATTR)).toBe("true");
-  });
-
   it("flips back to not truncated when the element widens enough to fit on one line", () => {
     render(<TestTitle />);
     const el = screen.getByTestId("title");

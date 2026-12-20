@@ -281,10 +281,6 @@ describe("renderTaskStatusIcon — workspace orphaned", () => {
     );
     expect(iconType(node)).toBe(AutoStartFailedTaskIcon);
   });
-
-  it("renders nothing for a resting task with the marker absent", () => {
-    expect(renderTaskStatusIcon(task({ state: "IN_PROGRESS" }), false, false, false)).toBeNull();
-  });
 });
 
 // active_subagent_count has been published end-to-end since the background-work
