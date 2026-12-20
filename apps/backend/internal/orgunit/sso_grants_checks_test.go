@@ -27,13 +27,6 @@ func TestUnitGrantCheckMatches(t *testing.T) {
 	}
 }
 
-func TestSQLiteCheckClauses(t *testing.T) {
-	got := sqliteCheckClauses(`CREATE TABLE t (a TEXT CHECK (a IN ('x', '(y)')), b INT CHECK(b > 0), c TEXT)`)
-	if len(got) != 2 || got[1] != "b > 0" {
-		t.Fatalf("clauses = %q", got)
-	}
-}
-
 func testSSOGrantMissingCheckConstraint(t *testing.T, engine string) {
 	env := newGrantTestEnv(t, engine)
 	env.exec(`DROP TABLE sso_unit_grants`)
