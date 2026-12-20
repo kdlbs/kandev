@@ -1,1 +1,1 @@
-{"schemaVersion": 2, "summary": "Resumed OpenCode sessions no longer double-count cumulative spend, and delayed Codex usage stays attributed to its originating turn and model."}
+{"schemaVersion": 2, "summary": "Resumed OpenCode sessions avoid double-counting spend, delayed Codex usage stays on its originating turn, and Stats counts overlapping native and Session Cost usage once."}

@@ -100,6 +100,9 @@ Session cost sums each observation once. Descendant rollups are display projecti
 
 Capture the model and Kandev prompt generation when a provider turn is first bound.
 Delayed response observations and fallback snapshots use that captured attribution even if a later prompt changes the selected model or active generation.
+A response to a provider turn unknown to a replacement adapter carries its
+native identity for durable lookup, with model and prompt generation supplied
+only by established attribution. Unbound observations enter bounded recovery.
 Child observations use the child binding's model and generation, while retaining the originating root Kandev turn.
 Duplicate start notifications must not replace an established attribution.
 
@@ -272,6 +275,12 @@ Missing responses leave partial coverage. At completion with no accepted respons
 wait for a verified final same-turn snapshot and complete predecessor. A cached
 prior total or intermediate update cannot prove finality. Require transport
 ordering evidence or an authoritative final read. Timeout alone proves nothing.
+For successor turns, the first same-turn snapshot must corroborate the
+predecessor boundary. Subtract the validated `tokenUsage.last` from that
+snapshot's cumulative total and require the result to match the predecessor's
+completed total component by component. Use `last` only for this check.
+A later increase attributed to a completed turn invalidates that turn's
+boundary for subsequent accounting and records a sanitized adapter diagnostic.
 Retry on delayed evidence. Persist one estimated fallback if verified, including
 a genuinely measured zero. Ignore competing modes after commit and count conflicts.
 Never charge terminal summaries again. Separate child counters from parent totals
@@ -335,6 +344,13 @@ Use existing retention and erasure fences for all new records. Expired checkpoin
 require fresh evidence. Preserve independent live recording and the
 [history import contract](usage-history-import.md), including source selection,
 [ownership publication](codex-usage-ownership.md) and independent flags.
+For the Session Cost preview's trusted transcript aggregates, publish native
+and imported usage under the same transcript selection work. Keep imported
+segments distinct by their model, pricing and coverage dimensions so the
+selector can choose a representation for each metric without summing overlap.
+On the next authorized ownership publication the Host can update the retained
+aggregate from accepted claims, including claims preserved by an incremental
+pass. The native ledger and imported claim identities remain intact.
 
 ## Historical reconciliation
 

@@ -3,11 +3,15 @@ package codexappserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/logger"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents(t *testing.T) {
@@ -264,6 +268,13 @@ func tokenParams(threadID, turnID string, input, cached, output, reasoning int64
 	}
 }
 
+func tokenParamsWithLast(threadID, turnID string, total, last int64) map[string]any {
+	params := tokenParams(threadID, turnID, total, 0, 0, 0)
+	lastParams := tokenParams(threadID, turnID, last, 0, 0, 0)
+	params["tokenUsage"].(map[string]any)["last"] = lastParams["tokenUsage"].(map[string]any)["total"]
+	return params
+}
+
 func rawResponseParams(threadID, turnID, responseID string, input, cached, output, reasoning int64) map[string]any {
 	total := input + output
 	return map[string]any{
@@ -466,7 +477,7 @@ func TestNativeUsageLatePredecessorSeedsSuccessorBoundary(t *testing.T) {
 	a.finalizeProviderTurn("s", "A")
 	a.beginProviderTurn("s", "B")
 	send("A", 140)
-	send("B", 150)
+	a.handleTokenUsageNotification(tokenParamsWithLast("s", "B", 150, 10))
 	a.finalizeProviderTurn("s", "B")
 	got := map[string]int64{}
 	for len(a.Updates()) > 0 {
@@ -491,11 +502,11 @@ func TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary(t *testing.T)
 	a.beginProviderTurn("s", "A")
 	a.finalizeProviderTurn("s", "A")
 	a.beginProviderTurn("s", "B")
-	send("B", 150)
+	a.handleTokenUsageNotification(tokenParamsWithLast("s", "B", 150, 10))
 	a.finalizeProviderTurn("s", "B")
 	a.beginProviderTurn("s", "C")
 	send("A", 140)
-	send("C", 160)
+	a.handleTokenUsageNotification(tokenParamsWithLast("s", "C", 160, 10))
 	a.finalizeProviderTurn("s", "C")
 	got := map[string]int64{}
 	for len(a.Updates()) > 0 {
@@ -506,6 +517,96 @@ func TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary(t *testing.T)
 	}
 	if got["A"] != 40 || got["B"] != 10 || got["C"] != 10 {
 		t.Fatalf("three-turn late observations = %v, want A=40 B=10 C=10", got)
+	}
+}
+
+func TestNativeUsageRecoveryWithholdsUnverifiedSuccessor(t *testing.T) {
+	for _, lateBeforeCompletion := range []bool{true, false} {
+		t.Run(fmt.Sprintf("predecessor update before successor completion=%t", lateBeforeCompletion), func(t *testing.T) {
+			core, records := observer.New(zap.WarnLevel)
+			log, err := logger.NewFromZap(zap.New(core))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := NewAdapter(nil, log)
+			a.threadID = "s"
+			t.Cleanup(func() { _ = a.Close() })
+			send := func(turn string, total, last int64) {
+				a.handleTokenUsageNotification(tokenParamsWithLast("s", turn, total, last))
+			}
+			send("old", 100, 100)
+			a.beginProviderTurn("s", "A")
+			send("A", 110, 10)
+			a.finalizeProviderTurn("s", "A")
+			_ = readOneObservation(t, a)
+			a.beginProviderTurn("s", "B")
+			send("B", 150, 10)
+			if lateBeforeCompletion {
+				send("A", 140, 30)
+			}
+			a.finalizeProviderTurn("s", "B")
+			if !lateBeforeCompletion {
+				send("A", 140, 30)
+			}
+			expectNoObservation(t, a)
+			gaps := records.FilterField(zap.String("reason", "late_counter_increase")).All()
+			if len(gaps) != 1 || gaps[0].ContextMap()["stage"] != "adapter" {
+				t.Fatalf("usage diagnostic = %v, want one adapter gap", gaps)
+			}
+		})
+	}
+}
+
+func TestNativeUsageRecoveryDoesNotAdvancePromptState(t *testing.T) {
+	a := NewAdapter(nil, nil)
+	t.Cleanup(func() { _ = a.Close() })
+	a.threadID, a.turnID, a.promptPending = "thread-1", "active", true
+	for _, frame := range []struct {
+		method string
+		params map[string]any
+	}{
+		{protocol.NotificationTokenUsage, tokenParams("thread-1", "old", 100, 0, 0, 0)},
+		{protocol.NotificationRawResponse, rawResponseParams("thread-1", "old", "response-1", 10, 0, 0, 0)},
+	} {
+		body, err := json.Marshal(frame.params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.handleNotification(context.Background(), frame.method, body)
+		if a.turnID != "active" || !a.promptPending {
+			t.Errorf("%s changed prompt state to turn=%q pending=%t", frame.method, a.turnID, a.promptPending)
+		}
+	}
+}
+
+func TestNativeUsageRecoveryWireKeepsIntegerPrecision(t *testing.T) {
+	a := NewAdapter(nil, nil)
+	t.Cleanup(func() { _ = a.Close() })
+	a.threadID = "thread-1"
+	a.beginProviderTurn("thread-1", "active")
+	const input = int64(9_007_199_254_740_993)
+	body, err := json.Marshal(rawResponseParams("thread-1", "active", "response-1", input, 0, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.handleNotification(context.Background(), protocol.NotificationRawResponse, body)
+	event := readOneObservation(t, a)
+	if event.Usage.InputTokens != input {
+		t.Fatalf("wire input tokens = %d, want %d", event.Usage.InputTokens, input)
+	}
+}
+
+func TestNativeUsageRecoveryUnboundResponseKeepsOnlyNativeIdentity(t *testing.T) {
+	a := NewAdapter(nil, nil)
+	t.Cleanup(func() { _ = a.Close() })
+	a.threadID, a.modelID, a.activeGeneration = "thread-1", "current-model", 7
+	a.beginProviderTurn("thread-1", "active")
+
+	a.handleRawResponseCompleted(rawResponseParams("thread-1", "earlier", "response-1", 10, 0, 0, 0))
+	event := readOneObservation(t, a)
+	if event.OperationID != "earlier" || event.PromptGeneration != 0 || event.UsageObservation.Model != "" {
+		t.Fatalf("unbound response identity = turn %q, generation %d, model %q",
+			event.OperationID, event.PromptGeneration, event.UsageObservation.Model)
 	}
 }
 

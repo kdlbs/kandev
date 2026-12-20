@@ -43,7 +43,15 @@ No changes to OpenCode pricing or transcript import. Follow the isolation limits
   "inputs": [
     ".changelog/pr-6031.json",
     "apps/backend/cmd/usage-reconcile/main.go",
+    "apps/backend/internal/agent/runtime/agentctl/control.go",
+    "apps/backend/internal/agent/runtime/lifecycle/container.go",
+    "apps/backend/internal/agent/runtime/lifecycle/docker_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_docker.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_standalone.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events_test.go",
     "apps/backend/internal/agentctl/server/adapter/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
@@ -52,8 +60,17 @@ No changes to OpenCode pricing or transcript import. Follow the isolation limits
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_hostpath_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/usage_identity.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/usage_identity_test.go",
+    "apps/backend/internal/agentctl/server/config/config.go",
+    "apps/backend/internal/agentctl/server/instance/instance.go",
+    "apps/backend/internal/agentctl/server/instance/manager.go",
+    "apps/backend/internal/agentctl/server/instance/manager_usage_identity_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/manager_usage_identity_test.go",
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
@@ -76,6 +93,7 @@ No changes to OpenCode pricing or transcript import. Follow the isolation limits
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
     "apps/backend/internal/orchestrator/native_usage_binding.go",
     "apps/backend/internal/orchestrator/native_usage_recovery_test.go",
     "apps/backend/internal/orchestrator/service.go",
@@ -295,6 +313,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Use canonical provider replay identities, persist account/epoch binding, and fence cumulative counters when publishing admission fails."
+  },
+  {
+    "id": "selection",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "871d0726bdd71fb21345791b548f6a2496af1c893ebdb2a0835552908b3d1c9c",
+    "observed": "Codex response and fallback selection passed. A successor with an unproved start was withheld in both orderings. Wire integer precision and redacted late-boundary diagnostics passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-codex.txt",
+      "docs/plans/live-usage-recovery/evidence/continuation-adversarial.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-codex.txt": "18040f1154feb3446878095244594866c73a9ca207449e05b6baa194e8a2e918",
+      "docs/plans/live-usage-recovery/evidence/continuation-adversarial.txt": "f092efdfb7cfd763a74ad94d824280c0fb09b763994973571e77b2d479313cbd"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "binding",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "871d0726bdd71fb21345791b548f6a2496af1c893ebdb2a0835552908b3d1c9c",
+    "observed": "Orchestrator native turn binding, pending recovery and expiry passed. The adapter and lifecycle recheck confirmed an unknown prior turn does not inherit the active model, generation or Kandev turn.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-codex.txt",
+      "docs/plans/live-usage-recovery/evidence/continuation-adversarial.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-codex.txt": "18040f1154feb3446878095244594866c73a9ca207449e05b6baa194e8a2e918",
+      "docs/plans/live-usage-recovery/evidence/continuation-adversarial.txt": "f092efdfb7cfd763a74ad94d824280c0fb09b763994973571e77b2d479313cbd"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
   }
 ]
 ```

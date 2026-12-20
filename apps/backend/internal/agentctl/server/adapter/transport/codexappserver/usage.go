@@ -1,6 +1,7 @@
 package codexappserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -8,12 +9,27 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
+	"go.uber.org/zap"
 )
 
 const (
 	nativeUsageSchemaVersion      = 1
 	nativeUsageSourceTurnFallback = "turn_fallback"
 )
+
+func (a *Adapter) handleUsageNotification(method string, raw json.RawMessage) {
+	var params map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&params); err != nil {
+		return
+	}
+	if method == protocol.NotificationTokenUsage {
+		a.handleTokenUsageNotification(params)
+		return
+	}
+	a.handleRawResponseCompleted(params)
+}
 
 func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 	var notification protocol.ThreadTokenUsageUpdatedNotification
@@ -28,6 +44,7 @@ func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 	turnID := notification.TurnID
 	key := nativeTurnKey(threadID, turnID)
 	total := notification.TokenUsage.Total
+	start, hasStart := reportedSnapshotStart(params, total, notification.TokenUsage.Last)
 
 	a.mu.Lock()
 	if notification.TokenUsage.ModelContextWindow != nil && *notification.TokenUsage.ModelContextWindow > 0 {
@@ -48,7 +65,7 @@ func (a *Adapter) handleTokenUsageNotification(params map[string]any) {
 		a.mu.Unlock()
 		return
 	}
-	if !a.storeTurnSnapshotLocked(key, total) {
+	if !a.storeTurnSnapshotLocked(key, total, start, hasStart) {
 		a.mu.Unlock()
 		return
 	}
@@ -94,7 +111,8 @@ func (a *Adapter) settledFallbackCandidatesLocked(threadID string) []fallbackCan
 		if !ok {
 			continue
 		}
-		if _, ok := subtractTokenUsage(current, baseline); !ok {
+		delta, ok := subtractTokenUsage(current, baseline)
+		if !ok || !validTokenUsageBreakdown(delta) {
 			a.turnBoundaryInvalid[key] = true
 			continue
 		}
@@ -118,7 +136,11 @@ func (a *Adapter) turnBaselineLocked(threadID string, order []string, index int)
 		}
 		return a.turnTokenBaselines[key], true
 	}
-	return a.verifiedTurnBoundaryLocked(threadID, order, index-1)
+	predecessor, ok := a.verifiedTurnBoundaryLocked(threadID, order, index-1)
+	start, hasStart := a.turnReportedStarts[nativeTurnKey(threadID, order[index])]
+	// The first increment in this turn corroborates the predecessor boundary.
+	// An unobserved part of either turn must not be added to the successor.
+	return predecessor, ok && hasStart && start == predecessor
 }
 
 func (a *Adapter) verifiedTurnBoundaryLocked(threadID string, order []string, index int) (protocol.TokenUsageBreakdown, bool) {
@@ -133,6 +155,9 @@ func (a *Adapter) verifiedTurnBoundaryLocked(threadID string, order []string, in
 		if !a.completedProviderTurns[key] {
 			return protocol.TokenUsageBreakdown{}, false
 		}
+	}
+	if a.turnBoundaryInvalid[key] {
+		return protocol.TokenUsageBreakdown{}, false
 	}
 	snapshot, ok := a.turnSnapshots[key]
 	if !ok {
@@ -168,23 +193,38 @@ func usageBreakdownFieldsPresent(raw map[string]any) bool {
 	return true
 }
 
-func (a *Adapter) storeTurnSnapshotLocked(key string, total protocol.TokenUsageBreakdown) bool {
-	if a.turnFallbackSelected[key] {
+func reportedSnapshotStart(params map[string]any, total, last protocol.TokenUsageBreakdown) (protocol.TokenUsageBreakdown, bool) {
+	rawUsage, _ := params["tokenUsage"].(map[string]any)
+	rawLast, _ := rawUsage["last"].(map[string]any)
+	if !usageBreakdownFieldsPresent(rawLast) || !validTokenUsageBreakdown(last) {
+		return protocol.TokenUsageBreakdown{}, false
+	}
+	start, ok := subtractTokenUsage(total, last)
+	return start, ok && validTokenUsageBreakdown(start)
+}
+
+func (a *Adapter) storeTurnSnapshotLocked(key string, total, start protocol.TokenUsageBreakdown, hasStart bool) bool {
+	previous, seen := a.turnSnapshots[key]
+	if seen && !tokenUsageBreakdownMonotonic(previous, total) {
 		return false
 	}
-	if previous, ok := a.turnSnapshots[key]; ok {
-		if !tokenUsageBreakdownMonotonic(previous, total) {
+	if seen && a.completedProviderTurns[key] {
+		// A higher same-turn sample contradicts the previously settled
+		// endpoint. Keep it out of subsequent turn accounting.
+		if previous == total || a.turnBoundaryInvalid[key] {
 			return false
 		}
-		if a.completedProviderTurns[key] {
-			// The completed turn's endpoint is already fixed. A late duplicate
-			// cannot move an emitted predecessor boundary.
-			return false
+		a.turnBoundaryInvalid[key] = true
+		if a.log != nil {
+			a.log.Warn("Codex usage boundary unavailable",
+				zap.String("stage", "adapter"), zap.String("reason", "late_counter_increase"))
 		}
+		return false
 	}
-	a.turnSnapshotSeq++
+	if !seen && hasStart {
+		a.turnReportedStarts[key] = start
+	}
 	a.turnSnapshots[key] = total
-	a.turnSnapshotOrder[key] = a.turnSnapshotSeq
 	return true
 }
 
@@ -249,12 +289,10 @@ func (a *Adapter) handleRawResponseCompleted(params map[string]any) {
 		a.mu.Unlock()
 		return
 	}
+	// Unknown turns can be resolved by their durable provider binding after
+	// a restart. Supply the model and generation only for a locally known turn.
 	model := a.turnModels[key]
 	generation := a.turnGenerations[key]
-	if _, begun := a.turnModels[key]; !begun {
-		model = a.modelID
-		generation = a.activeGeneration
-	}
 	seenKey := key + "\x00" + notification.ResponseID
 	if a.responseSeen[seenKey] {
 		a.mu.Unlock()
@@ -271,7 +309,6 @@ func (a *Adapter) handleRawResponseCompleted(params map[string]any) {
 	a.turnResponseObserved[key] = true
 	a.mu.Unlock()
 
-	_ = generation
 	a.emit(streams.AgentEvent{
 		Type:             streams.EventTypeUsageObservation,
 		SessionID:        rootThreadID,

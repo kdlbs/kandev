@@ -426,7 +426,8 @@ func contractWorkIdentity(target retainedTarget, source string, identity *plugin
 }
 
 func contractWorkIdentityWithProvenance(target retainedTarget, source string, identity *pluginsdk.UsageWorkIdentityV1, internalOwnership bool) (string, string) {
-	if identity == nil || (identity.Scheme == "transcript_binding" && identity.ID != "" && (identity.ID == target.ExternalSessionID || identity.ID == target.BindingID)) {
+	transcriptAggregate := internalOwnership && target.ExternalSessionID != "" && isSessionCostTranscriptAggregate(source, identity)
+	if identity == nil || transcriptAggregate || (identity.Scheme == "transcript_binding" && identity.ID != "" && (identity.ID == target.ExternalSessionID || identity.ID == target.BindingID)) {
 		return transcriptUsageWork(target.ScopeID, target.SubjectID, target.ExternalSessionID), usageIdentityProven
 	}
 	if internalOwnership && identity.Scheme == "ownership_key" && identity.ID != "" && identity.Authority != nil && *identity.Authority != "" {

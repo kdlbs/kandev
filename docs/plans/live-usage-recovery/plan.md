@@ -158,6 +158,27 @@ real plugin/Stats retention flow without route substitution. Preserve red and
 green evidence in the owning orders. Link #6007 and disclose fixture limitations,
 migration, backup and undo risks in the single PR.
 
+Continuation QA installed Session Cost 0.11.0-preview.1 from commit 5a575f8
+in the isolated backend. The preview initially doubled the Stats total from
+150 to 300 after its import published. One native event and one imported
+aggregate had different selection work keys for the same transcript. The
+corrected host showed 150 in each tested Stats view after two completed
+reconciliation passes. The native session still contained one event. The
+browser exercised a real plugin and real persistence with a synthetic
+Codex protocol stream and rollout. No provider billing was exercised.
+Existing preview aggregates get the corrected grouping when an optional
+ownership reconciliation republishes their retained claims.
+
+The Codex regressions cover late predecessor updates before and after the
+successor completes, independent proof of the successor's start balance,
+redacted late-boundary diagnostics, active prompt state and wire integer
+precision. After adapter replacement, a delayed response with only native
+identity uses the persisted binding or enters bounded recovery. It cannot
+inherit the current prompt's model, generation or conversation turn. The
+repair recheck covers conflicting identities, invented
+token changes, overlapping cumulative windows and Office delivery after
+an attribution correction.
+
 ## Risks
 
 Unknown account scope, absent finality or legacy bindings can leave unavoidable gaps. An old binary may ignore correction overlays or pending Office delivery. Quiesce writes and restore a matching backup for downgrade. Review stale deliveries and erased scopes before any replay.

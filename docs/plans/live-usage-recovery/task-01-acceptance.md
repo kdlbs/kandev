@@ -57,6 +57,7 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
     "apps/backend/internal/common/usagecorrection/types.go",
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
@@ -81,6 +82,7 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/persistence/storeconformance/upgrade_live_acceptance_test.go",
     "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/plugins/human_responses_audit_recovery_test.go",
     "apps/backend/internal/task/models/usage_event.go",
     "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
     "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
@@ -300,6 +302,36 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Re-ran both-engine previous-stable upgrade and repository recovery tests with the additive recovery columns and dialect-safe queries."
+  },
+  {
+    "id": "atomic",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "b7fa76e788da87a89d237bc417221e7e790d37299442f9ed90c5f29b6ed27414",
+    "observed": "Durable staging, lost wakeup, acceptance and rollup regressions passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-atomic.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-atomic.txt": "d64d0cae826284e5aa93bcaf0ec37309fabd9cd2ff37e96290b88ed2a7e9f889"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "b7fa76e788da87a89d237bc417221e7e790d37299442f9ed90c5f29b6ed27414",
+    "observed": "Previous-stable upgrade, PostgreSQL usage event insertion and widened rollup columns passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-atomic.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-atomic.txt": "d64d0cae826284e5aa93bcaf0ec37309fabd9cd2ff37e96290b88ed2a7e9f889"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
   }
 ]
 ```

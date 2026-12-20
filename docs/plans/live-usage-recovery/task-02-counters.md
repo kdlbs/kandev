@@ -44,6 +44,13 @@ No changes to Codex native selection or historical writes. Follow the isolation 
   "inputs": [
     ".changelog/pr-6031.json",
     "apps/backend/cmd/usage-reconcile/main.go",
+    "apps/backend/internal/agent/runtime/agentctl/control.go",
+    "apps/backend/internal/agent/runtime/lifecycle/container.go",
+    "apps/backend/internal/agent/runtime/lifecycle/docker_launch.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_docker.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_operations.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_standalone.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
     "apps/backend/internal/agentctl/server/adapter/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
@@ -55,6 +62,14 @@ No changes to Codex native selection or historical writes. Follow the isolation 
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage.go",
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/usage_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/shared/config.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/usage_identity.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/usage_identity_test.go",
+    "apps/backend/internal/agentctl/server/config/config.go",
+    "apps/backend/internal/agentctl/server/instance/instance.go",
+    "apps/backend/internal/agentctl/server/instance/manager.go",
+    "apps/backend/internal/agentctl/server/instance/manager_usage_identity_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/manager_usage_identity_test.go",
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
@@ -290,6 +305,36 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Re-ran ACP tracker, session baseline and writer counter-boundary suites with the reviewed identity rules."
+  },
+  {
+    "id": "counter",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "2f108dfed2e0135d3281cbd2e24bc1b3787b4d6c391b13619d62c23090143f56",
+    "observed": "The OpenCode cumulative and resumed counter fixtures passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-counters.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-counters.txt": "6aedd0e28ce1734dd7050187a054db7c175c88a8be47c4275d6e2ad6614c584d"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "boundary",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "2f108dfed2e0135d3281cbd2e24bc1b3787b4d6c391b13619d62c23090143f56",
+    "observed": "The writer applied proved baselines and withheld unproved counter intervals.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-counters.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-counters.txt": "6aedd0e28ce1734dd7050187a054db7c175c88a8be47c4275d6e2ad6614c584d"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
   }
 ]
 ```

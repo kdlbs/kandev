@@ -227,6 +227,21 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Route all task-backed delivery through obligations, preserve blocked-predecessor ordering with timer retry, and use dialect-safe PostgreSQL bindings."
+  },
+  {
+    "id": "budget",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "14524a8e59936793e60a2224c3b490016f6fee7c89d1a67c8c7eaf2512f28c91",
+    "observed": "Office obligations, cost events, budget settlement and PostgreSQL contract and window queries passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-office.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-office.txt": "cb4866807d31a7f0444db11d88c38d086b8d4c80bcec231141dd7f57ac8cb540"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
   }
 ]
 ```

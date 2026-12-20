@@ -64,6 +64,7 @@ No changes to collector ownership or automatic backfill. Follow the isolation li
     "apps/backend/internal/costs/reconcile/reconciliation.go",
     "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round3_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
@@ -311,6 +312,36 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Require proof derivation and unchanged amounts for moves, update all installed projection summaries atomically, and verify PostgreSQL rollback/undo."
+  },
+  {
+    "id": "audit",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "631ebe8597f03a8d5b20af46170ce20a981f3fc57b88ae71cfe86f6804aacb1c",
+    "observed": "Read-only bounded audit, ambiguous evidence and projection parity regressions passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-repair.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-repair.txt": "639f86417e62b0c4c091ce5a9c7648137dea45255eb62192680b0db9add02b20"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "repair",
+    "attempt": 4,
+    "revision": "ae3b2aeea13f plus continuation changes",
+    "digest": "631ebe8597f03a8d5b20af46170ce20a981f3fc57b88ae71cfe86f6804aacb1c",
+    "observed": "Repair, repeat, rollback, undo, legacy boundary recovery and Office attribution move regressions passed on the applicable engines.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/continuation-repair.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/continuation-repair.txt": "639f86417e62b0c4c091ce5a9c7648137dea45255eb62192680b0db9add02b20"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
   }
 ]
 ```

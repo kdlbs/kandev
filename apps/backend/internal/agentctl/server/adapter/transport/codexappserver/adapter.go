@@ -100,9 +100,8 @@ type Adapter struct {
 	threadActiveTurn         map[string]string
 	threadTurnOrder          map[string][]string
 	turnSnapshots            map[string]protocol.TokenUsageBreakdown
+	turnReportedStarts       map[string]protocol.TokenUsageBreakdown
 	turnBoundaryInvalid      map[string]bool
-	turnSnapshotOrder        map[string]uint64
-	turnSnapshotSeq          uint64
 	responseSeen             map[string]bool
 	turnTokenBaselines       map[string]protocol.TokenUsageBreakdown
 	turnHasTokenBaseline     map[string]bool
@@ -135,8 +134,8 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		threadActiveTurn:       make(map[string]string),
 		threadTurnOrder:        make(map[string][]string),
 		turnSnapshots:          make(map[string]protocol.TokenUsageBreakdown),
+		turnReportedStarts:     make(map[string]protocol.TokenUsageBreakdown),
 		turnBoundaryInvalid:    make(map[string]bool),
-		turnSnapshotOrder:      make(map[string]uint64),
 		responseSeen:           make(map[string]bool),
 		turnTokenBaselines:     make(map[string]protocol.TokenUsageBreakdown),
 		turnHasTokenBaseline:   make(map[string]bool),
@@ -511,6 +510,13 @@ func (a *Adapter) handleNotification(_ context.Context, method string, raw json.
 		a.handleSessionWarning(raw)
 		return
 	}
+	// Usage frames can arrive after another prompt starts. They never own
+	// prompt progress or the active turn used for interruption.
+	switch method {
+	case protocol.NotificationTokenUsage, protocol.NotificationRawResponse:
+		a.handleUsageNotification(method, raw)
+		return
+	}
 	var params map[string]any
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return
@@ -543,10 +549,6 @@ func (a *Adapter) handleNotification(_ context.Context, method string, raw json.
 		a.emitItem(params, rootThreadID, threadID, parentToolCallID, turnID, true)
 	case "turn/completed":
 		a.handleTurnCompleted(params, threadID, rootThreadID, turnID, isRootThread)
-	case protocol.NotificationTokenUsage:
-		a.handleTokenUsageNotification(params)
-	case protocol.NotificationRawResponse:
-		a.handleRawResponseCompleted(params)
 	}
 }
 

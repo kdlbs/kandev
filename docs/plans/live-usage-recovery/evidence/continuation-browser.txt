@@ -1,0 +1,36 @@
+Usage recovery continuation browser checks
+Kandev served the production browser build from an isolated backend and a temporary SQLite database.
+The installed Session Cost 0.11.0-preview.1 archive was built from 5a575f8f93813bee0ef61ef0f5d9102f23ccfc36.
+The provider was a synthetic Codex app-server with an isolated synthetic rollout and no provider requests.
+Red before selection correction: Stats published 300 tokens for one 150-token response.
+Green after selection correction: Session, task, model and day reports in UTC and Europe/Lisbon each showed 150. One native event and two retained source rows remained.
+Both browsers observed history off, enabled collection without import, explicit import of one session, and two completed manual reconciliation passes.
+The desktop Usage control opened with Enter, closed with Escape, and regained focus.
+The existing committed-usage tests used a mock agent through the real backend and reloaded the page.
+The six conversation loading, partial and refreshed captures use simulated API responses. The two preview Stats captures use real backend reads.
+The preview result showed cost unavailable. Workflow-step and Office budget values are covered by repository-level tests.
+
+Commands from repository root
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project chromium tests/chat/live-usage-preview-local.spec.ts tests/chat/live-usage-recovery-real.spec.ts tests/chat/live-usage-recovery.spec.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/chat/mobile-live-usage-preview-local.spec.ts tests/chat/mobile-live-usage-recovery-real.spec.ts tests/chat/mobile-live-usage-recovery.spec.ts
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project chromium tests/chat/live-usage-preview-local.spec.ts
+The preview spec was a temporary driver. Set KANDEV_TEST_USAGE_PREVIEW_ARCHIVE to the built archive and KANDEV_TEST_USAGE_PREVIEW_EVIDENCE to a disposable output directory. Set CAPTURE_PR_ASSETS=1 for the committed visual specs.
+preview-desktop-driver.ts SHA-256 265fd9cbccbd0d6412114d986c4dfd045e928281ed2c53dbbc5d8325a954e8f2
+preview-phone-driver.ts SHA-256 fd9f65717198245b296137f5312b8142f16c1bdf1eadd9d13e8a81d54369aba4
+preview-desktop-final.log 3 passed (35.1s)
+preview-phone-final.log 3 passed (37.7s)
+preview-keyboard.log 1 passed (25.3s)
+
+Preview source unit checks at the same plugin commit, using SDK 646780c2ebfc1aee72c57e29e9b9678f1246d198 and an alternate go.mod:
+go test -trimpath -p 2 -modfile=<isolated-module-file> -count=1 -v -run "TestUnchangedOwnershipSourcePreservesClaimsWithoutPayloadRead|TestImportEngineRerunLeavesRevisionsUnchanged|TestReconciliationSkipsUnchangedSourceAndDoesNotAdvanceRevisions|TestScheduledReconciliationParsesOnlyChangedCoveredSources|TestResponsiveRefreshKeepsLiveOnlyCostsWhenOwnershipCapabilityIsMissing" ./server
+--- PASS: TestImportEngineRerunLeavesRevisionsUnchanged (0.01s)
+--- PASS: TestResponsiveRefreshKeepsLiveOnlyCostsWhenOwnershipCapabilityIsMissing (0.00s)
+--- PASS: TestScheduledReconciliationParsesOnlyChangedCoveredSources (0.00s)
+--- PASS: TestReconciliationSkipsUnchangedSourceAndDoesNotAdvanceRevisions (0.00s)
+--- PASS: TestUnchangedOwnershipSourcePreservesClaimsWithoutPayloadRead (0.00s)
+ok  	kandev-plugin-session-cost/server	0.025s
+
+Post-main validation
+Combined base 094fe7eb06a286b64d2766059f86cd2fa2dbb707 and candidate ae3b2aeea13fe0d5f0b6d7f1bcf46dc20ddd917c with the continuation code on this branch.
+desktop 3 passed (1.5m)
+phone 3 passed (1.0m)
