@@ -165,12 +165,7 @@ func (h *ssoUpgradeHarness) runSSOOrder03PostCommitRetries(
 	for index, name := range []string{"post-commit-retry-1", "post-commit-retry-2"} {
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
-		if index == 0 {
-			target.assertSSOOrder03Expansion(t, controls[1], h.control.Revision, ssoOrder03AddedTables, nil)
-			target.assertSchemaVersion(t, h.candidate.Revision)
-		} else {
-			h.assertSSOOrder03Matches(t, baseline, controls[2], target, baselineProbes, runtime, cell, nil)
-		}
+		h.assertSSOOrder03Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, name, h.candidate, target, target.snapshot(t), baselineProbes, true,
 			map[string]string{"sso_unit_grant_schema_version": "1", "outer_version": h.candidate.Revision, "duplicate_rows": "0"})

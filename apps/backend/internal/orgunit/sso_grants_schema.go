@@ -448,6 +448,9 @@ func validateUnitGrantTable(ctx context.Context, conn unitGrantSchemaQuerier, ta
 	if err := validateUnitGrantForeignKeys(table, foreignKeys, expected.Foreign); err != nil {
 		return err
 	}
+	if err := validateUnitGrantChecks(ctx, conn, table, unitGrantChecks[table]); err != nil {
+		return err
+	}
 	for index, column := range expected.Indexes {
 		definition, err := db.IndexDefinitionContext(ctx, conn, index)
 		if err != nil {

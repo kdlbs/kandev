@@ -641,6 +641,7 @@ func testSSOGrantMigrationReplay(t *testing.T, engine string) {
 	if err := faultEnv.db.Get(&version, `SELECT version FROM sso_unit_grant_schema_version WHERE id = 1`); err != nil || version != 0 {
 		t.Fatalf("precommit marker = %d err=%v, want 0", version, err)
 	}
+	testSSOGrantMissingCheckConstraint(t, engine)
 }
 
 func TestUnitGrantIndexMatches(t *testing.T) {
