@@ -20,10 +20,10 @@ const (
 )
 
 func (a *Adapter) projectCompaction(
-	state *projection, session wire.SessionID, update *wire.CompactionUpdate, batch *eventBatch,
-) {
+	state *projection, session wire.SessionID, update *wire.CompactionUpdate, event *streams.AgentEvent,
+) bool {
 	if update == nil || update.CompactionID == "" {
-		return
+		return false
 	}
 	if state.compactions == nil {
 		state.compactions = make(map[string]*streams.NormalizedPayload)
@@ -69,20 +69,22 @@ func (a *Adapter) projectCompaction(
 	}
 	status := v2CompactionToolStatus(compaction.Status)
 	snapshot := payload.Snapshot()
-	if batch != nil {
-		batch.add(streams.AgentEvent{
-			Type: eventType, SessionID: string(session), ToolCallID: toolCallID,
-			ToolName: "context_compaction", ToolTitle: "Context compaction",
-			ToolStatus: status, NormalizedPayload: snapshot,
-		})
+	if event != nil {
+		event.Type = eventType
+		event.ToolCallID = toolCallID
+		event.ToolName = "context_compaction"
+		event.ToolTitle = "Context compaction"
+		event.ToolStatus = status
+		event.NormalizedPayload = snapshot
 	}
+	return true
 }
 
 func (a *Adapter) projectCompactionSummary(
-	state *projection, session wire.SessionID, chunk *wire.CompactionSummaryChunk, batch *eventBatch,
-) {
+	state *projection, session wire.SessionID, chunk *wire.CompactionSummaryChunk, event *streams.AgentEvent,
+) bool {
 	if chunk == nil || chunk.CompactionID == "" || chunk.Content.Text == nil {
-		return
+		return false
 	}
 	id := string(chunk.CompactionID)
 	toolCallID := "compaction:" + string(session) + ":" + id
@@ -99,29 +101,31 @@ func (a *Adapter) projectCompactionSummary(
 	compaction := payload.ContextCompaction()
 	compaction.Summary = truncateV2CompactionText(compaction.Summary+*chunk.Content.Text, maxV2CompactionSummaryBytes)
 	snapshot := payload.Snapshot()
-	if batch != nil {
-		batch.add(streams.AgentEvent{
-			Type: streams.EventTypeToolUpdate, SessionID: string(session), ToolCallID: toolCallID,
-			ToolName: "context_compaction", ToolTitle: "Context compaction",
-			ToolStatus: v2CompactionToolStatus(compaction.Status), NormalizedPayload: snapshot,
-		})
+	if event != nil {
+		event.Type = streams.EventTypeToolUpdate
+		event.ToolCallID = toolCallID
+		event.ToolName = "context_compaction"
+		event.ToolTitle = "Context compaction"
+		event.ToolStatus = v2CompactionToolStatus(compaction.Status)
+		event.NormalizedPayload = snapshot
 	}
+	return true
 }
 
-func (a *Adapter) projectNotice(session wire.SessionID, notice *wire.Notice, batch *eventBatch) {
-	if notice == nil || !a.cfg.SessionNotices || batch == nil {
-		return
+func (a *Adapter) projectNotice(notice *wire.Notice, event *streams.AgentEvent) bool {
+	if notice == nil || event == nil || a.cfg == nil || !a.cfg.SessionNotices {
+		return false
 	}
 	normalized, ok := streams.NormalizeSessionNotice(streams.SessionNotice{
 		AgentType: a.cfg.AgentID, Severity: notice.Severity, Title: notice.Title,
 		Description: valueOrZero(notice.Description),
 	})
 	if !ok {
-		return
+		return false
 	}
-	batch.add(streams.AgentEvent{
-		Type: streams.EventTypeSessionNotice, SessionID: string(session), SessionNotice: &normalized,
-	})
+	event.Type = streams.EventTypeSessionNotice
+	event.SessionNotice = &normalized
+	return true
 }
 
 func normalizedV2CompactionStatus(status string) string {

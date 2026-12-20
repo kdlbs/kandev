@@ -949,6 +949,148 @@ Implementation and verification checks passed on the final working tree. Evidenc
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-opencode-plugin.txt": "408cb6589fa7abaaf89f17d9e1544bea734d6bf763ce9c894af8f943993d46a3",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task02-real-e2e.txt": "5fe9b47d578fdd12e1a47c3d6b7e85420113f6d4e51a7884fdb89b17af36d010"
     }
+  },
+  {
+    "id": "native-step",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Unchanged real OpenCode E2E evidence remains valid (2.5.1 120 -> 250 after ~10s -> native 380; 2.4.2 ineligible). Final ACP v2 replay/child projection fix passed full acpv2 tests, reviewer overlay TestRenewalReplay, changed-Go lint (0 issues) and git diff check.",
+    "digest": "4c22ce25af60e1e6684fe836b88a35c901bedf750e2a0cc6fd3ca030806b5b28",
+    "verdict": "pass",
+    "resolution": "Fixed blocked renewal findings: replay rebuilds compaction/notice state without batch writes or panic; child updates keep parent/turn attribution and per-session compaction keys; muted/invalid notices emit nothing. Added wire replay/child tests; TestRenewalReplay passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72"
+    }
+  },
+  {
+    "id": "burst-budget",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Plugin 79/79, artifact verification and TestOpenCodeContextBudget evidence remain valid. Final ACP v2 replay/child projection fix passed full acpv2 tests, reviewer overlay TestRenewalReplay, changed-Go lint (0 issues) and git diff check.",
+    "digest": "4c22ce25af60e1e6684fe836b88a35c901bedf750e2a0cc6fd3ca030806b5b28",
+    "verdict": "pass",
+    "resolution": "Fixed blocked renewal findings: replay rebuilds compaction/notice state without batch writes or panic; child updates keep parent/turn attribution and per-session compaction keys; muted/invalid notices emit nothing. Added wire replay/child tests; TestRenewalReplay passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72"
+    }
+  },
+  {
+    "id": "ordering",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Context binding ordering and real/desktop/mobile evidence remain valid. Final ACP v2 replay/child projection fix passed full acpv2 tests, reviewer overlay TestRenewalReplay, changed-Go lint (0 issues) and git diff check.",
+    "digest": "4c22ce25af60e1e6684fe836b88a35c901bedf750e2a0cc6fd3ca030806b5b28",
+    "verdict": "pass",
+    "resolution": "Fixed blocked renewal findings: replay rebuilds compaction/notice state without batch writes or panic; child updates keep parent/turn attribution and per-session compaction keys; muted/invalid notices emit nothing. Added wire replay/child tests; TestRenewalReplay passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72"
+    }
+  },
+  {
+    "id": "running-ring",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Desktop and mobile context-window E2E evidence remains valid; rendered UI sources are unchanged. Final ACP v2 replay/child projection fix passed full acpv2 tests, reviewer overlay TestRenewalReplay, changed-Go lint (0 issues) and git diff check.",
+    "digest": "4c22ce25af60e1e6684fe836b88a35c901bedf750e2a0cc6fd3ca030806b5b28",
+    "verdict": "pass",
+    "resolution": "Fixed blocked renewal findings: replay rebuilds compaction/notice state without batch writes or panic; child updates keep parent/turn attribution and per-session compaction keys; muted/invalid notices emit nothing. Added wire replay/child tests; TestRenewalReplay passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "review": {
+      "desktop/empty": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained desktop/empty capture matches the approved context-window layout.",
+        "visual": "Retained desktop/empty capture shows the approved readable state."
+      },
+      "desktop/running": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained desktop/running capture matches the approved context-window layout.",
+        "visual": "Retained desktop/running capture shows the approved readable state."
+      },
+      "desktop/details": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained desktop/details capture matches the approved context-window layout.",
+        "visual": "Retained desktop/details capture shows the approved readable state."
+      },
+      "desktop/recovered": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained desktop/recovered capture matches the approved context-window layout.",
+        "visual": "Retained desktop/recovered capture shows the approved readable state."
+      },
+      "phone/empty": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained phone/empty capture matches the approved context-window layout.",
+        "visual": "Retained phone/empty capture shows the approved readable state."
+      },
+      "phone/running": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained phone/running capture matches the approved context-window layout.",
+        "visual": "Retained phone/running capture shows the approved readable state."
+      },
+      "phone/details": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained phone/details capture matches the approved context-window layout.",
+        "visual": "Retained phone/details capture shows the approved readable state."
+      },
+      "phone/recovered": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retained phone/recovered capture matches the approved context-window layout.",
+        "visual": "Retained phone/recovered capture shows the approved readable state."
+      }
+    },
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-details.png": "9681814207515fded31589f98438f2426ba9220ad67476142a7a792ebc8fda6d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-empty.png": "921be19407d07a14ea0e352bbbc26b804ab7b5567b8785fea484475fd379c018",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-recovered.png": "e7c4330437aebaab5b7f3c38028c174bdf49daad4211b938dae80cacb2996210",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/context-window-source--desktop-running.png": "1a31fd2793d3976e053165debc5295032da1eac826da11dd5607bb6fcfc7c33c",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-details.png": "62f9ae9a2b672950abb0552717702eb3648928eb54bbba3521df6f3ec1f951ec",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-empty.png": "6b441f78899befd2cfe6c96fc6f13386aecdb24850410b35cdea89842339fa26",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-recovered.png": "50c2ce3f92024df8fe25bea008e75963811b4d6ece469b35bf866c74df1ae017",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/mobile-context-window-source--phone-running.png": "42774a63147d06fb18e49016f965e0c837a36f6bb06272177c7c9802f57436e2"
+    }
   }
 ]
 ```

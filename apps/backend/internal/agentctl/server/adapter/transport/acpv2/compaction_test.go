@@ -71,3 +71,101 @@ func TestWireProjectsSessionNotice(t *testing.T) {
 	require.Equal(t, "Model fallback", event.SessionNotice.Title)
 	require.Equal(t, "Claude continued with another model.", event.SessionNotice.Description)
 }
+
+func TestWireResumeReplaysCompactionAndNoticeStateSilently(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.SessionNotices = true
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+	done := asyncCall(func() error {
+		return fixture.adapter.LoadSession(fixture.ctx, fixtureSession, nil)
+	})
+	request := fixture.read("session/resume")
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "compaction_update", "compactionId": "resume-compact", "status": "in_progress",
+	})
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "compaction_summary_chunk", "compactionId": "resume-compact",
+		"content": map[string]any{"type": "text", "text": "replayed summary "},
+	})
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Replayed notice",
+	})
+	fixture.reply(request, map[string]any{})
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+	require.NoError(t, fixture.wait(done))
+	require.Equal(t, streams.SessionStatusResumed, fixture.event(streams.EventTypeSessionStatus).SessionStatus)
+	fixture.event(streams.EventTypeSessionModels)
+	select {
+	case event := <-fixture.adapter.Updates():
+		t.Fatalf("replayed compaction/notice emitted event: %#v", event)
+	default:
+	}
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "compaction_update", "compactionId": "resume-compact", "status": "completed",
+	})
+	completed := fixture.event(streams.EventTypeToolUpdate)
+	require.Equal(t, "compaction:"+fixtureSession+":resume-compact", completed.ToolCallID)
+	require.Equal(t, "complete", completed.ToolStatus)
+	require.Equal(t, "replayed summary ", completed.NormalizedPayload.ContextCompaction().Summary)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Live notice",
+	})
+	notice := fixture.event(streams.EventTypeSessionNotice)
+	require.NotNil(t, notice.SessionNotice)
+	require.Equal(t, "Live notice", notice.SessionNotice.Title)
+}
+
+func TestWireChildCompactionAndNoticeAttribution(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.SessionNotices = true
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+	parent := addBackgroundChild(fixture, "child", "child-launch")
+	fixture.update("child", map[string]any{
+		"sessionUpdate": "compaction_update", "compactionId": "shared", "status": "in_progress",
+	})
+	started := fixture.event(streams.EventTypeToolCall)
+	require.Equal(t, fixtureSession, started.SessionID)
+	require.Equal(t, parent, started.ParentToolCallID)
+	require.Equal(t, "compaction:child:shared", started.ToolCallID)
+	fixture.update("child", map[string]any{
+		"sessionUpdate": "compaction_summary_chunk", "compactionId": "shared",
+		"content": map[string]any{"type": "text", "text": "child summary"},
+	})
+	chunk := fixture.event(streams.EventTypeToolUpdate)
+	require.Equal(t, fixtureSession, chunk.SessionID)
+	require.Equal(t, parent, chunk.ParentToolCallID)
+	require.Equal(t, "compaction:child:shared", chunk.ToolCallID)
+	require.Equal(t, "child summary", chunk.NormalizedPayload.ContextCompaction().Summary)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "compaction_update", "compactionId": "shared", "status": "in_progress",
+	})
+	root := fixture.event(streams.EventTypeToolCall)
+	require.Empty(t, root.ParentToolCallID)
+	require.Equal(t, "compaction:"+fixtureSession+":shared", root.ToolCallID)
+	fixture.update("child", map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Child advisory",
+	})
+	childNotice := fixture.event(streams.EventTypeSessionNotice)
+	require.Equal(t, fixtureSession, childNotice.SessionID)
+	require.Equal(t, parent, childNotice.ParentToolCallID)
+	require.NotNil(t, childNotice.SessionNotice)
+	require.Equal(t, "Child advisory", childNotice.SessionNotice.Title)
+	fixture.adapter.cfg.SessionNotices = false
+	fixture.update("child", map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Muted child notice",
+	})
+	fixture.chunk(fixtureSession, "sentinel-child", "after muted child")
+	require.Equal(t, "after muted child", fixture.event(streams.EventTypeMessageChunk).Text)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Muted root notice",
+	})
+	fixture.chunk(fixtureSession, "sentinel-root", "after muted root")
+	require.Equal(t, "after muted root", fixture.event(streams.EventTypeMessageChunk).Text)
+	select {
+	case event := <-fixture.adapter.Updates():
+		t.Fatalf("muted notices emitted unexpected event: %#v", event)
+	default:
+	}
+}

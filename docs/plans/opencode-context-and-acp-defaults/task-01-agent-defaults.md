@@ -655,6 +655,143 @@ Implementation and verification checks passed on the final working tree. Evidenc
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
       "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "d02440bce5c7d66ef37a580087ff04e417494260ea51866fd05e2488b7df954e"
     }
+  },
+  {
+    "id": "negotiate",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Replayed compaction_update, compaction_summary_chunk and notice frames now rebuild state without panic, and live ACP v2 frames emit properly typed root/child events. Greptile P1 replay/child regression review blockers fixed in ACP v2 projection: compaction and notice updates now populate projection state silently during replay staging and only emit on live frames, preserving root parent/turn attribution and per-session compaction keys for child sessions while muted or invalid notices emit nothing. The reviewer overlay probe TestRenewalReplay and the full acpv2 package passed, including new wire-resume replay and child attribution tests; changed-Go lint reported 0 issues and git diff --check passed.",
+    "digest": "f1b3d8aebbc30dfc11156add5d4117ab1414543512859ed35ebf13456a1e1f9a",
+    "verdict": "pass",
+    "resolution": "Fixed both blocked renewal findings in acpv2 projection: removed direct batch writes from compaction/notice helpers, routed root and child frames through projectEntity event construction, and kept replay state rebuild silent with nil-batch safety. Added wire resume replay, live update, child per-session key, muted notice and no-empty-event coverage; reviewer overlay TestRenewalReplay now passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-acp-v2-preview.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-acp-v2-notification.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-claude-shell-identity.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-acp-prompt-continuity.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-prompt-suggestions.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-session-notice.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-compaction.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-acp-prompt-continuity.txt": "0131e5c713d40d77cb157d119c62ab012a0f99944725da7a17c102130c01c30e",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-acp-v2-notification.txt": "0e3d9d0651a24b7db5fa671cf8cfbc5abbeaac9fd82b087f6d96ce9304a41ecc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-acp-v2-preview.txt": "8b39eadff1c86bb82a7fb40dfeb0918285881e5bd98b23024d0d379ee018243e",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-claude-shell-identity.txt": "d825d70963bb1e3b1f2f1accad5e894be05bb270b3121263ab0bb199ffb34dde",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-compaction.txt": "6ad05458817b4de4d3454897b5292c0f56899a55fd57813e6d98188a00bb0fec",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-prompt-suggestions.txt": "5fc428b71ff33e6e38149da52c5c1fd65105bce2c91371c47cb0c5dda2d20c50",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-session-notice.txt": "09ef63c2860ce16f7cb9a42f7a287e8e9f3933bb0968cf7362c26a2f45b49d5e",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt": "f157c0a7ad719bc265d5950646f4479db9de2d5e18b68a47c8d3e380c821faf1",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72"
+    }
+  },
+  {
+    "id": "plugin-launch",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Unchanged real OpenCode/plugin evidence remains valid; the final focused ACP v2 rerun and reviewer overlay confirm no projection regression. Greptile P1 replay/child regression review blockers fixed in ACP v2 projection: compaction and notice updates now populate projection state silently during replay staging and only emit on live frames, preserving root parent/turn attribution and per-session compaction keys for child sessions while muted or invalid notices emit nothing. The reviewer overlay probe TestRenewalReplay and the full acpv2 package passed, including new wire-resume replay and child attribution tests; changed-Go lint reported 0 issues and git diff --check passed.",
+    "digest": "f1b3d8aebbc30dfc11156add5d4117ab1414543512859ed35ebf13456a1e1f9a",
+    "verdict": "pass",
+    "resolution": "Fixed both blocked renewal findings in acpv2 projection: removed direct batch writes from compaction/notice helpers, routed root and child frames through projectEntity event construction, and kept replay state rebuild silent with nil-batch safety. Added wire resume replay, live update, child per-session key, muted notice and no-empty-event coverage; reviewer overlay TestRenewalReplay now passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/real-e2e.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-focused.txt": "f157c0a7ad719bc265d5950646f4479db9de2d5e18b68a47c8d3e380c821faf1",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/plugin.txt": "8df915228e5396e5afff74c8d7b1296699a9c0950194079227e42b2c424c41e5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/real-e2e.txt": "aaba6349c4c2eccd4da81af478752a4811935425db542aaa7a79357a569248e2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9"
+    }
+  },
+  {
+    "id": "retire",
+    "attempt": 4,
+    "revision": "working tree on fe42fd9123 + replay/child attribution fix",
+    "observed": "Rendered UI sources are unchanged; retained settings captures and visual review remain valid. Greptile P1 replay/child regression review blockers fixed in ACP v2 projection: compaction and notice updates now populate projection state silently during replay staging and only emit on live frames, preserving root parent/turn attribution and per-session compaction keys for child sessions while muted or invalid notices emit nothing. The reviewer overlay probe TestRenewalReplay and the full acpv2 package passed, including new wire-resume replay and child attribution tests; changed-Go lint reported 0 issues and git diff --check passed.",
+    "digest": "f1b3d8aebbc30dfc11156add5d4117ab1414543512859ed35ebf13456a1e1f9a",
+    "verdict": "pass",
+    "resolution": "Fixed both blocked renewal findings in acpv2 projection: removed direct batch writes from compaction/notice helpers, routed root and child frames through projectEntity event construction, and kept replay state rebuild silent with nil-batch safety. Added wire resume replay, live update, child per-session key, muted notice and no-empty-event coverage; reviewer overlay TestRenewalReplay now passes.",
+    "evidence": [
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/web-typecheck-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-prompt-suggestions.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-mid-turn-steering.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-session-notice.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-compaction.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/git-diff-check.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-desktop-settings.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt"
+    ],
+    "review": {
+      "desktop/settings": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The Feature Toggles list keeps its existing card structure and controls; the retired ACP v2 and OpenCode plugin cards are absent.",
+        "visual": "Desktop cards keep aligned spacing and readable controls without clipping or retired restart notices."
+      },
+      "phone/settings": {
+        "capture": "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone Feature Toggles list keeps full-width experimental cards and touch-sized controls without adding a new control.",
+        "visual": "Cards fit the narrow viewport with readable typography and no horizontal overflow or retired notices."
+      }
+    },
+    "sha256": {
+      "docs/plans/opencode-context-and-acp-defaults/evidence/desktop/desktop-settings.png": "79a2dc962c94c376087374fb08046146a03ab6a6d763aa39a6cf52dade18d21c",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/base-drift.txt": "7c4128286499ba2892fd122752a4106878d55eb63d3ed60607cb24b39daddc5d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-compaction.txt": "6ad05458817b4de4d3454897b5292c0f56899a55fd57813e6d98188a00bb0fec",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-mid-turn-steering.txt": "1f316b13fbfb632073b1648fa037d0956dee10d7a713f344be5453de69e3789f",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-prompt-suggestions.txt": "5fc428b71ff33e6e38149da52c5c1fd65105bce2c91371c47cb0c5dda2d20c50",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/e2e-session-notice.txt": "09ef63c2860ce16f7cb9a42f7a287e8e9f3933bb0968cf7362c26a2f45b49d5e",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/go-lint.txt": "134e905ae01fd4e77a39555b8779279bffe3a3becf05b4666116b6c893c52761",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-6036/web-typecheck-lint.txt": "204e8a9894abcf9179cd32eca3dd7351d2b817c7f61057084dfd09448191e750",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/git-diff-check.txt": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-lint.txt": "e5fd1694ad4620984165d053b6425ae137bd3e54dad14e2b4003a3ff6c78cef2",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/fixup-replay/go-tests.txt": "b43700e32f861dac045275eef71670d30021f06c3e04e4339065782df0490a72",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/mobile/phone-settings.png": "54460ead3ecca5a6c400098a4090be3e4a95ca0badedf07335e134225cdba757",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/public-docs.txt": "ad94bca633a67dfb0523c9f471165c53bf87867a1f927a2e2047381a6341c8e4",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/spec-validation.txt": "5bdbfea943c1845a59f7eec845f560f05640ed274d664f79241c26e0acacbebc",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-desktop-settings.txt": "b2f2ceb736083cab0bf5ae59cdf93abaa82664d61f4ac4a9b18085f98a30deb5",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-e2e-mobile-settings.txt": "f34e31d39ab1ac56aad5c8735afff4c50d7f6f87edb8db678475388e57e3196d",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-pnpm-install.txt": "4dc0ff251d6ab3d7da76bbb148340d7fe3657aa8836ed2fd7454f45158e7ee06",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-runtimeflags-profiles.txt": "66a8437f48a5656f45ab2a05276d07569cfe6ed5217d814719f963f2a4bbe9d9",
+      "docs/plans/opencode-context-and-acp-defaults/evidence/task01-web-contract.txt": "d02440bce5c7d66ef37a580087ff04e417494260ea51866fd05e2488b7df954e"
+    }
   }
 ]
 ```

@@ -129,12 +129,6 @@ func (a *Adapter) projectRootUpdate(
 		a.projectUsage(value, batch)
 	case *wire.PlanUpdate:
 		a.projectPlan(value.Plan, batch)
-	case *wire.CompactionUpdate:
-		a.projectCompaction(&a.state, a.session, value, batch)
-	case *wire.CompactionSummaryChunk:
-		a.projectCompactionSummary(&a.state, a.session, value, batch)
-	case *wire.Notice:
-		a.projectNotice(a.session, value, batch)
 	default:
 		return false
 	}
@@ -285,20 +279,17 @@ func (a *Adapter) projectEntity(
 	case *wire.SubagentUpdate:
 		projected = state.projectSubagent(session, update, &event, live)
 	case *wire.CompactionUpdate:
-		a.projectCompaction(state, root, update, batch)
-		projected = true
+		projected = a.projectCompaction(state, session, update, &event)
 	case *wire.CompactionSummaryChunk:
-		a.projectCompactionSummary(state, root, update, batch)
-		projected = true
+		projected = a.projectCompactionSummary(state, session, update, &event)
 	case *wire.Notice:
-		a.projectNotice(root, update, batch)
-		projected = true
+		projected = a.projectNotice(update, &event)
 	}
-	if projected {
+	if projected && live {
 		batch.add(event)
 		a.projectBackgroundEntityUpdate(state, session, notification, batch)
 	}
-	return projected
+	return projected && live
 }
 
 func makeMessageKey(session wire.SessionID, id wire.MessageID, kind wire.SessionUpdateType) messageKey {
