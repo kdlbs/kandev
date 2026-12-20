@@ -1,14 +1,34 @@
 import {
+  CONTEXT_WINDOW_BEHAVIOR,
+  CONTEXT_WINDOW_VERSION,
   SCHEDULED_TURNS_BEHAVIOR,
   SCHEDULED_TURNS_VERSION,
   SHELL_OUTCOMES_BEHAVIOR,
   SHELL_OUTCOMES_VERSION,
 } from "../protocol.js";
+import { ContextWindowBehavior, type ContextModelLimitLookup } from "./context-window.js";
 import { ScheduledTurnsBehavior } from "./scheduled-turns.js";
 import { ShellOutcomesBehavior } from "./shell-outcomes.js";
 import type { Behavior } from "./types.js";
 
 const SCHEDULED_TURNS_MINIMUM_VERSION = { major: 2, minor: 5, patch: 1 };
+const CONTEXT_WINDOW_MINIMUM_VERSION = { major: 2, minor: 5, patch: 1 };
+
+function supportsMinimumVersion(
+  runtimeVersion: string,
+  minimum: { readonly major: number; readonly minor: number; readonly patch: number },
+): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/.exec(runtimeVersion);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (major !== minimum.major) return false;
+  if (minor !== minimum.minor) {
+    return minor > minimum.minor;
+  }
+  return patch >= minimum.patch;
+}
 
 /**
  * Scheduled turn observations require the native execution and automation
@@ -16,16 +36,16 @@ const SCHEDULED_TURNS_MINIMUM_VERSION = { major: 2, minor: 5, patch: 1 };
  * shell-outcomes behavior without subscribing to unknown event types.
  */
 export function supportsScheduledTurns(runtimeVersion: string): boolean {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/.exec(runtimeVersion);
-  if (!match) return false;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  const patch = Number(match[3]);
-  if (major !== SCHEDULED_TURNS_MINIMUM_VERSION.major) return false;
-  if (minor !== SCHEDULED_TURNS_MINIMUM_VERSION.minor) {
-    return minor > SCHEDULED_TURNS_MINIMUM_VERSION.minor;
-  }
-  return patch >= SCHEDULED_TURNS_MINIMUM_VERSION.patch;
+  return supportsMinimumVersion(runtimeVersion, SCHEDULED_TURNS_MINIMUM_VERSION);
+}
+
+/** Context measurements require the step events verified on OpenCode 2.5.1. */
+export function supportsContextWindow(runtimeVersion: string): boolean {
+  return supportsMinimumVersion(runtimeVersion, CONTEXT_WINDOW_MINIMUM_VERSION);
+}
+
+export interface ProductionBehaviorOptions {
+  readonly lookupModelLimit?: ContextModelLimitLookup;
 }
 
 /**
@@ -33,10 +53,22 @@ export function supportsScheduledTurns(runtimeVersion: string): boolean {
  * explicit code change on both the plugin and receiver sides; the loader never
  * accepts a module name from configuration.
  */
-export function productionBehaviors(runtimeVersion?: string): Behavior[] {
+export function productionBehaviors(
+  runtimeVersion?: string,
+  options: ProductionBehaviorOptions = {},
+): Behavior[] {
   const behaviors: Behavior[] = [new ShellOutcomesBehavior()];
   if (runtimeVersion === undefined || supportsScheduledTurns(runtimeVersion)) {
     behaviors.push(new ScheduledTurnsBehavior());
+  }
+  if (runtimeVersion === undefined || supportsContextWindow(runtimeVersion)) {
+    behaviors.push(
+      new ContextWindowBehavior(
+        options.lookupModelLimit === undefined
+          ? {}
+          : { lookupModelLimit: options.lookupModelLimit },
+      ),
+    );
   }
   return behaviors;
 }
@@ -46,6 +78,8 @@ export function behaviorRefs(behaviors: readonly Behavior[]): { id: string; vers
 }
 
 export {
+  CONTEXT_WINDOW_BEHAVIOR,
+  CONTEXT_WINDOW_VERSION,
   SCHEDULED_TURNS_BEHAVIOR,
   SCHEDULED_TURNS_VERSION,
   SHELL_OUTCOMES_BEHAVIOR,

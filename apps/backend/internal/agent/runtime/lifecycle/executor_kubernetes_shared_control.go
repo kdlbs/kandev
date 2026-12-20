@@ -33,6 +33,9 @@ func (r *KubernetesExecutor) connectSharedKubernetesAgentctl(ctx context.Context
 	}
 	control.SetAuthToken(token)
 	prepareNewInstance := func() error {
+		if err := prepareSharedKubernetesJournal(ctx, runtime.streams, req, pod, container); err != nil {
+			return err
+		}
 		return r.prepareSharedKubernetesAgentConfig(ctx, runtime, req, pod, container)
 	}
 	response, created, err := getOrCreateSharedKubernetesInstance(ctx, control, req, remoteID, prepareNewInstance)
@@ -104,7 +107,6 @@ func getOrCreateSharedKubernetesInstance(
 ) (*agentctl.CreateInstanceResponse, bool, error) {
 	request := buildReconnectCreateInstanceRequest(req, remoteID)
 	request.ScopedInstanceAuth = kubernetesUsesScopedInstanceAuth(req.Metadata)
-	applyKubernetesDurableJournalPath(request, req)
 	info, err := control.GetInstance(ctx, remoteID)
 	if err == nil {
 		response := &agentctl.CreateInstanceResponse{ID: info.ID, Port: info.Port, ScopedMCPRoutes: info.ScopedMCPRoutes, ScopedInstanceAuth: info.ScopedInstanceAuth}
@@ -130,7 +132,12 @@ func getOrCreateSharedKubernetesInstance(
 			return nil, false, err
 		}
 	}
+	applyKubernetesDurableJournalPathWithInitialize(request, req, req.DurableJournalInitialize)
 	response, createErr := createOrReconcileKubernetesAgentctlInstance(ctx, control, request)
+	if createErr == nil && request.DurableJournalPath != "" {
+		layout, _ := kubeexecutor.ParseStorageLayout(getMetadataString(req.Metadata, MetadataKeyKubernetesStorageLayout))
+		applyKubernetesJournalMetadata(req.Metadata, req, layout)
+	}
 	return response, true, createErr
 }
 

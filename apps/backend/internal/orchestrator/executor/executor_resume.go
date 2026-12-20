@@ -1514,6 +1514,24 @@ func (e *Executor) resumeSession(
 		}
 		return nil, launchCtx.Err()
 	}
+	if errors.Is(err, lifecycle.ErrTaskCleanupActive) {
+		if startAgent && resumeStatePersisted {
+			if rollbackErr := e.rollbackResumeStateForInspectionContention(
+				launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState,
+				resumeInitialErrorMessage,
+				resumeCredentialSnapshotBackupIfPersisted(credentialSnapshotPersisted, previousCredentialSnapshot),
+			); rollbackErr != nil {
+				return nil, fmt.Errorf("restore session after task cleanup admission conflict: %w", rollbackErr)
+			}
+		}
+		return nil, ErrTaskArchived
+	}
+	if errors.Is(err, lifecycle.ErrSessionTerminal) {
+		if currentTask, taskErr := e.repo.GetTask(launchCtx, task.ID); taskErr == nil &&
+			currentTask != nil && currentTask.ArchivedAt != nil {
+			return nil, ErrTaskArchived
+		}
+	}
 	if err != nil {
 		if startAgent {
 			credentialSnapshotBackup := resumeCredentialSnapshotBackupIfPersisted(

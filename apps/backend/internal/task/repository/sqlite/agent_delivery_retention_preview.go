@@ -75,8 +75,18 @@ func (r *Repository) AnalyzeAgentDeliveryRetention(
 	}
 	preview.Available = true
 	preview.SampleLimitReached = len(events)+len(prompts) >= options.MaxCandidates
+	events, err = r.verifiedPreviewEvents(ctx, tx, events, &preview)
+	if err != nil {
+		return preview, err
+	}
 	eventBytesRead := previewEventPayloads(events, now, options.MaxPayloadBytes, &preview)
-	previewPromptPayloads(prompts, eventBytesRead, options.MaxPayloadBytes, &preview)
+	prompts, _, err = r.filterAgentDeliveryPromptAccountingProof(
+		ctx, tx, prompts, options.MaxPayloadBytes, eventBytesRead,
+	)
+	if err != nil {
+		return preview, err
+	}
+	previewPromptPayloads(prompts, &preview)
 	preview.EventReceiptCandidates, preview.EventReceiptBytes = previewRetirableReceipts(
 		events, now, options.ReplayAge, options.ReplayEvents,
 	)
@@ -102,6 +112,32 @@ func (r *Repository) AnalyzeAgentDeliveryRetention(
 	return preview, nil
 }
 
+func (r *Repository) verifiedPreviewEvents(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	events []agentDeliveryRetentionCandidate,
+	preview *AgentDeliveryRetentionPreview,
+) ([]agentDeliveryRetentionCandidate, error) {
+	verified := make([]agentDeliveryRetentionCandidate, 0, len(events))
+	for _, candidate := range events {
+		if !candidate.payloadLoaded {
+			verified = append(verified, candidate)
+			continue
+		}
+		proven, err := r.agentDeliveryPayloadAccountingProven(
+			ctx, tx, candidate.event.EventType, candidate.event.SessionID, candidate.event.Payload,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if !proven {
+			continue
+		}
+		verified = append(verified, candidate)
+	}
+	return verified, nil
+}
+
 func previewEventPayloads(events []agentDeliveryRetentionCandidate, now time.Time, byteLimit int64, preview *AgentDeliveryRetentionPreview) int64 {
 	var eventBytesRead int64
 	for index := range events {
@@ -121,17 +157,13 @@ func previewEventPayloads(events []agentDeliveryRetentionCandidate, now time.Tim
 	return eventBytesRead
 }
 
-func previewPromptPayloads(prompts []agentDeliveryPromptRetentionCandidate, eventBytesRead, byteLimit int64, preview *AgentDeliveryRetentionPreview) {
-	usedBytes := eventBytesRead
+func previewPromptPayloads(prompts []agentDeliveryPromptRetentionCandidate, preview *AgentDeliveryRetentionPreview) {
 	for _, candidate := range prompts {
-		if !candidate.canPrune || candidate.payloadLength <= 0 ||
-			(candidate.payloadBytes != 0 && candidate.payloadBytes != candidate.payloadLength) ||
-			candidate.payloadLength > byteLimit-usedBytes {
+		if !candidate.canPrune || candidate.payloadLength <= 0 {
 			continue
 		}
 		preview.SettledPromptCandidates++
 		preview.SettledPromptBytes += candidate.payloadLength
-		usedBytes += candidate.payloadLength
 	}
 }
 

@@ -116,6 +116,12 @@ func (h *Handler) patch(c *gin.Context) {
 		case errors.Is(err, ErrCoordinatorLevelKey):
 			status = http.StatusBadRequest
 			msg = ErrCoordinatorLevelKey.Error()
+		case errors.Is(err, ErrSSOControlDenied):
+			status = http.StatusForbidden
+			msg = "forbidden"
+		case errors.Is(err, ErrSSOControlUnavailable):
+			status = http.StatusServiceUnavailable
+			msg = "authentication temporarily unavailable"
 		case errors.Is(err, org.ErrTenancyRequiresAuth):
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "error_code": organizationRequiresAuthCode})
 			return

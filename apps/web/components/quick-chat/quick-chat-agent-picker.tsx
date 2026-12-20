@@ -27,9 +27,33 @@ type QuickChatAgentPickerProps = {
   placeholder: string;
   labelId: string;
   ariaDescribedBy: string;
+  compact?: boolean;
 };
 
-export function QuickChatAgentPicker({
+export function QuickChatAgentPicker({ compact = false, ...props }: QuickChatAgentPickerProps) {
+  const { isMobile } = useResponsiveBreakpoint();
+  const touch = useTouchDrawer();
+
+  if (!isMobile && !touch) {
+    return (
+      <AgentSelector
+        options={props.options}
+        value={props.value}
+        onValueChange={props.onValueChange}
+        disabled={props.disabled}
+        placeholder={props.placeholder}
+        triggerClassName={`h-7 min-h-7 justify-between px-1 hover:bg-accent/50 ${compact ? "w-[156px] max-w-[38vw]" : "w-full"}`}
+        popoverPortal
+        testId="agent-profile-selector"
+        ariaDescribedBy={props.ariaDescribedBy}
+      />
+    );
+  }
+
+  return <QuickChatMobileAgentPicker {...props} compact={compact} />;
+}
+
+function QuickChatMobileAgentPicker({
   options,
   value,
   onValueChange,
@@ -37,29 +61,12 @@ export function QuickChatAgentPicker({
   placeholder,
   labelId,
   ariaDescribedBy,
-}: QuickChatAgentPickerProps) {
+  compact,
+}: QuickChatAgentPickerProps & { compact: boolean }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const touch = useTouchDrawer();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const selected = options.find((option) => option.value === value);
-
-  if (!isMobile && !touch) {
-    return (
-      <AgentSelector
-        options={options}
-        value={value}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        placeholder={placeholder}
-        triggerClassName="h-7 w-full justify-between px-1 hover:bg-accent/50"
-        popoverPortal
-        testId="agent-profile-selector"
-        ariaDescribedBy={ariaDescribedBy}
-      />
-    );
-  }
 
   return (
     <>
@@ -74,10 +81,14 @@ export function QuickChatAgentPicker({
         aria-expanded={open}
         disabled={disabled}
         data-testid="agent-profile-selector"
-        className="h-11 min-h-11 w-full justify-between cursor-pointer"
+        title={selected?.label ?? placeholder}
+        className={`h-11 min-h-11 justify-between cursor-pointer ${compact ? "w-[min(23vw,88px)] min-w-0 shrink-0 px-1 text-xs" : "w-full"}`}
         onClick={() => setOpen(true)}
       >
-        <span id="quick-chat-agent-selected-value" className="min-w-0 flex-1 text-left">
+        <span
+          id="quick-chat-agent-selected-value"
+          className="min-w-0 flex-1 truncate text-left [&_*]:truncate"
+        >
           {selected?.renderTriggerLabel?.() ??
             selected?.renderLabel?.() ??
             selected?.label ??

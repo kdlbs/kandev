@@ -8,7 +8,6 @@ import {
   isPRAwaitingReview,
   isPRReadyToMerge,
   isPRWaitingOnBranchProtection,
-  pickDefaultPR,
   prStatusRank,
 } from "./pr-task-icon";
 import type { TaskPR } from "@/lib/types/github";
@@ -51,7 +50,8 @@ function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
     closed_at: null,
     last_synced_at: null,
     updated_at: "",
-    ...{ workspace_id: "workspace-1", ...overrides },
+    workspace_id: "workspace-1",
+    ...overrides,
   };
 }
 
@@ -646,41 +646,5 @@ describe("prStatusRank", () => {
       mergeable_state: "clean",
     });
     expect(prStatusRank(failing)).toBeGreaterThan(prStatusRank(passing));
-  });
-});
-
-describe("pickDefaultPR", () => {
-  it("returns null for an empty list", () => {
-    expect(pickDefaultPR([])).toBeNull();
-  });
-
-  it("picks the worst-status open PR (failing over passing)", () => {
-    const passing = makePR({
-      id: "pass",
-      state: "open",
-      review_state: "approved",
-      checks_state: "success",
-      mergeable_state: "clean",
-    });
-    const failing = makePR({ id: "fail", state: "open", checks_state: "failure" });
-    expect(pickDefaultPR([passing, failing])?.id).toBe("fail");
-  });
-
-  it("prefers an open PR over a terminal one even when listed first", () => {
-    const merged = makePR({ id: "merged", state: "merged" });
-    const open = makePR({ id: "open", state: "open", checks_state: "pending" });
-    expect(pickDefaultPR([merged, open])?.id).toBe("open");
-  });
-
-  it("breaks ties on the first PR (creation order)", () => {
-    const first = makePR({ id: "first", state: "open", checks_state: "failure" });
-    const second = makePR({ id: "second", state: "open", checks_state: "failure" });
-    expect(pickDefaultPR([first, second])?.id).toBe("first");
-  });
-
-  it("falls back to the first PR when every PR is terminal", () => {
-    const merged = makePR({ id: "merged", state: "merged" });
-    const closed = makePR({ id: "closed", state: "closed" });
-    expect(pickDefaultPR([merged, closed])?.id).toBe("merged");
   });
 });

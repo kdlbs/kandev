@@ -177,19 +177,25 @@ type AgentExecution struct {
 	// adoption. It is used to reconcile the descriptor's bounded high-water
 	// mark before a live stream is attached.
 	DeliveryReplayCursor uint64
-	AgentCommand         string             // Command to start the agent subprocess
-	ContinueCommand      string             // Command for follow-up prompts (one-shot agents)
-	LaunchWrapper        launchwrapper.Spec `json:"-"`
-	OpenCodeRuntime      opencode.Runtime
-	preferACPV2          bool
-	AgentArgs            []string             // Structured argv for AgentCommand
-	ContinueArgs         []string             // Structured argv for ContinueCommand
-	RuntimeName          agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
-	Status               v1.AgentStatus
-	StartedAt            time.Time
-	FinishedAt           *time.Time
-	ExitCode             *int
-	ErrorMessage         string
+	// deliveryOwnershipMu guards the generation-zero sequence evidence that
+	// keeps a delayed or replayed unowned completion from settling a later
+	// native turn on the same delivery stream.
+	deliveryOwnershipMu     sync.Mutex
+	generationZeroSequences map[string]uint64
+	completedAsyncSequences map[string]uint64
+	AgentCommand            string             // Command to start the agent subprocess
+	ContinueCommand         string             // Command for follow-up prompts (one-shot agents)
+	LaunchWrapper           launchwrapper.Spec `json:"-"`
+	OpenCodeRuntime         opencode.Runtime
+	preferACPV2             bool
+	AgentArgs               []string             // Structured argv for AgentCommand
+	ContinueArgs            []string             // Structured argv for ContinueCommand
+	RuntimeName             agentruntime.Runtime // Name of the runtime used (e.g., "docker", "standalone")
+	Status                  v1.AgentStatus
+	StartedAt               time.Time
+	FinishedAt              *time.Time
+	ExitCode                *int
+	ErrorMessage            string
 	// OriginalWorkspacePath is the first agent-visible CWD for this native
 	// session. It is retained separately from the current target so restore
 	// policy can classify relocation before touching native state.
@@ -401,17 +407,23 @@ type AgentExecution struct {
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
 
-	// Buffers for accumulating agent response during a prompt
-	messageBuffer  strings.Builder
-	thinkingBuffer strings.Builder
-	messageMu      sync.Mutex
-	streamMu       sync.Mutex
-	stream         *streamCoalescer
+	// Buffers for accumulating agent response during a prompt. Each buffer
+	// carries the parent tool call that owns its current segment so fallback
+	// publications cannot lose child ownership across coalescing or append boundaries.
+	messageBuffer        strings.Builder
+	messageBufferParent  string
+	thinkingBuffer       strings.Builder
+	thinkingBufferParent string
+	messageMu            sync.Mutex
+	streamMu             sync.Mutex
+	stream               *streamCoalescer
 
 	// Legacy streaming message tracking for agents that omit protocol message IDs.
 	// These are set when we create a streaming message and cleared on tool_call/complete.
-	currentMessageID  string
-	currentThinkingID string
+	currentMessageID      string
+	currentMessageParent  string
+	currentThinkingID     string
+	currentThinkingParent string
 
 	// Protocol message correlation maps source-protocol IDs to Kandev message
 	// record IDs. Assistant and thought IDs use separate namespaces so an agent
@@ -1296,7 +1308,7 @@ func (e *AgentExecution) promptTurnIDSnapshot() string {
 // dispatch ownership or a prompt is pending. Native async activity has no such
 // owner; the orchestrator captures its active turn at the readiness boundary.
 func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string {
-	if event.TurnID != "" || e == nil {
+	if event.TurnID != "" || e == nil || event.ParentToolCallID != "" {
 		return event.TurnID
 	}
 	e.promptLifecycleMu.Lock()
@@ -1939,6 +1951,9 @@ type LaunchRequest struct {
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
 	resolvedWorkspaceSlots        bool
+	// launchEnvironmentRecord fingerprints the user-manageable environment
+	// this launch resolved; it is persisted after the execution registers.
+	launchEnvironmentRecord *runtimeenv.LaunchRecord
 	// ManagedRuntimeInstallerEnvDigest fingerprints the authorized installer
 	// environment for reusable managed npm repairs. It is runtime-only and is
 	// never persisted with the execution.

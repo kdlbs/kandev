@@ -79,6 +79,9 @@ The accepted product direction does not imply that its implementation is complet
 - **AC-COSTS-USAGE-HISTORY-004.4:** Older supported collectors shall retain their existing contract. Unsupported semantics shall produce explicit upgrade or unsupported-version results.
 - **AC-COSTS-USAGE-HISTORY-004.5:** Corrections after task deletion shall require an authorized retained binding and shall not permit arbitrary orphan writes.
 - **AC-COSTS-USAGE-HISTORY-004.6:** Resumable target discovery shall avoid duplicates or skipped targets caused by offset shifts during concurrent task changes.
+- **AC-COSTS-USAGE-HISTORY-004.7:** For any authorized set of covered Codex sources, each distinct Tokscale usage key shall contribute exactly once, to the first qualifying occurrence in pinned Tokscale source order. Equal amounts with distinct keys and separate unkeyed occurrences shall remain separate. Session, model, date, token and priced cost results shall agree with the scoped reference regardless of page boundaries, batch order or restart.
+- **AC-COSTS-USAGE-HISTORY-004.8:** When a new, corrected or explicitly retired source changes ownership, reports shall expose either the previous complete assignment or the corrected assignment. Replays, concurrent collection, cancellation and restart shall never credit both owners. Missing, unreadable or unauthorized input alone shall not retire accepted usage.
+- **AC-COSTS-USAGE-HISTORY-004.9:** Ownership checks shall preserve workspace and organization isolation, collection activation and imported coverage, including when a parent is outside the authorized sources. Unchanged payloads shall remain unread during routine checks. Explicit scope erasure shall remove ownership evidence and pending corrections even when collection is disabled.
 
 ### REQ-COSTS-USAGE-HISTORY-005: Bounded historical queries
 
@@ -137,3 +140,4 @@ The accepted product direction does not imply that its implementation is complet
 - [Retained Usage History package](../../../plans/usage-history/plan.md)
 - [System design](../system-design/usage-history.md)
 - [Usage History Import package](../../../plans/usage-history-import/plan.md)
+- [Codex replay correction](../../../plans/codex-usage-ownership/plan.md)

@@ -475,9 +475,9 @@ func (s *Service) buildWorkspaceRepositoryPlacementPreviewSource(ctx context.Con
 		if !isHostWorkspaceSourceExecutor(env.ExecutorType) {
 			return WorkspaceRepositoryPreviewSource{}, "", fmt.Errorf("%w: folders are unavailable for executor %q", ErrUnsupportedWorkspaceSource, env.ExecutorType)
 		}
-		path, err := canonicalFolder(source.LocalPath)
+		path, err := s.canonicalWorkspaceFolder(source.LocalPath)
 		if err != nil {
-			return WorkspaceRepositoryPreviewSource{}, "", fmt.Errorf("%w: %v", ErrInvalidWorkspaceSource, err)
+			return WorkspaceRepositoryPreviewSource{}, "", err
 		}
 		name := source.DisplayName
 		if name == "" {

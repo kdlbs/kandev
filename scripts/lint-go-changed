@@ -27,16 +27,87 @@ done
 
 base=$(scripts/resolve-go-lint-base --comparison-base)
 
-# Match build/test defaults without parsing or overriding caller-supplied flags.
-export GOFLAGS="${GOFLAGS:--trimpath}"
+# Process flags win over the Go environment configuration. Resolve defaults in
+# apps/backend before appending missing flags, without shell expansion or eval.
+if [ "${GOFLAGS+x}" = x ]; then
+	effective_goflags=$GOFLAGS
+else
+	if ! effective_goflags=$(cd apps/backend && go env GOFLAGS); then
+		echo "Go lint GOFLAGS resolution failed: unable to read go env GOFLAGS" >&2
+		exit 1
+	fi
+fi
+
+flag_state=$(python3 - "$effective_goflags" <<'PY'
+import sys
+
+# Match Go's cmd/internal/quoted.Split: space, tab, newline or carriage return
+# separate fields; a leading quote encloses until its matching quote without
+# unescaping; nothing is evaluated by a shell.
+value = sys.argv[1]
+tokens = []
+index = 0
+while index < len(value):
+    while index < len(value) and value[index] in " \t\n\r":
+        index += 1
+    if index >= len(value):
+        break
+    if value[index] in "\"'":
+        quote = value[index]
+        index += 1
+        end = value.find(quote, index)
+        if end < 0:
+            sys.stderr.write(
+                f"Go lint GOFLAGS resolution failed: unterminated {quote} string\n"
+            )
+            sys.exit(2)
+        tokens.append(value[index:end])
+        index = end + 1
+        continue
+    end = index
+    while end < len(value) and value[end] not in " \t\n\r":
+        end += 1
+    tokens.append(value[index:end])
+    index = end
+
+trimpath = any(
+    token in ("-trimpath", "--trimpath")
+    or token.startswith("-trimpath=")
+    or token.startswith("--trimpath=")
+    for token in tokens
+)
+package_limit = any(
+    token in ("-p", "--p") or token.startswith("-p=") or token.startswith("--p=")
+    for token in tokens
+)
+print(f"trimpath={int(trimpath)} p={int(package_limit)}")
+PY
+) || exit 1
+
+has_trimpath=0
+has_p=0
+case "$flag_state" in
+	"trimpath=0 p=0") ;;
+	"trimpath=1 p=0") has_trimpath=1 ;;
+	"trimpath=0 p=1") has_p=1 ;;
+	"trimpath=1 p=1") has_trimpath=1; has_p=1 ;;
+	*)
+		echo "Go lint GOFLAGS resolution failed: invalid flag state" >&2
+		exit 1
+		;;
+esac
+
+export GOFLAGS="$effective_goflags"
+if [ "$has_trimpath" -eq 0 ]; then
+	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
+fi
 
 # Go's memory target is per process and soft; bound analysis and build workers too.
 export GOMEMLIMIT="${GOMEMLIMIT:-3GiB}"
 export GOMAXPROCS="${GOMAXPROCS:-2}"
-case " ${GOFLAGS:-} " in
-	*" -p="*) ;;
-	*) export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=$GOMAXPROCS" ;;
-esac
+if [ "$has_p" -eq 0 ]; then
+	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=$GOMAXPROCS"
+fi
 
 cd apps/backend
 exec golangci-lint run "${packages[@]}" --new-from-rev="$base" --timeout=5m --concurrency="$GOMAXPROCS"

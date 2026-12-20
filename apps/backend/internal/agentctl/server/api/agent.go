@@ -225,7 +225,7 @@ func (s *Server) handleAgentStreamWS(c *gin.Context) {
 		_ = conn.Close()
 		return
 	}
-	ownedCtx, release, err := s.procMgr.BeginOwnedOperation(c.Request.Context())
+	ownedCtx, release, err := s.procMgr.BeginAgentStream(c.Request.Context())
 	if err != nil {
 		s.logger.Debug("agent stream rejected during instance teardown", zap.Error(err))
 		_ = conn.Close()
@@ -322,7 +322,7 @@ func (s *Server) runAgentStreamReader(ctx context.Context, conn *websocket.Conn,
 			requestWG.Add(1)
 			go func(reqMsg ws.Message) {
 				defer requestWG.Done()
-				resp := s.handleAgentStreamRequest(ctx, &reqMsg)
+				resp := s.handleAdmittedAgentStreamRequest(ctx, &reqMsg)
 				if resp == nil {
 					return
 				}
@@ -341,6 +341,15 @@ func (s *Server) runAgentStreamReader(ctx context.Context, conn *websocket.Conn,
 			s.mcpBackendClient.HandleResponse(&msg)
 		}
 	}
+}
+
+func (s *Server) handleAdmittedAgentStreamRequest(ctx context.Context, msg *ws.Message) *ws.Message {
+	_, release, err := s.procMgr.BeginOwnedOperation(ctx)
+	if err != nil {
+		return nil
+	}
+	defer release()
+	return s.handleAgentStreamRequest(ctx, msg)
 }
 
 // runAgentStreamWriter sends agent events and MCP requests to the backend connection.

@@ -123,6 +123,19 @@ func (s *SQLiteStore) DeleteOverride(ctx context.Context, key string) error {
 func (s *SQLiteStore) SetOverrideValidated(
 	ctx context.Context, key string, value *bool, validate func(map[string]bool) error,
 ) error {
+	return s.SetOverrideValidatedTx(ctx, key, value, func(_ *sqlx.Tx, overrides map[string]bool) error {
+		if validate == nil {
+			return nil
+		}
+		return validate(overrides)
+	})
+}
+
+// SetOverrideValidatedTx runs validate with the active writer transaction
+// before committing the proposed runtime flag change.
+func (s *SQLiteStore) SetOverrideValidatedTx(
+	ctx context.Context, key string, value *bool, validate func(*sqlx.Tx, map[string]bool) error,
+) error {
 	tx, err := s.writer.BeginTxx(ctx, runtimeFlagTxOptions(s.writer.DriverName()))
 	if err != nil {
 		return fmt.Errorf("begin runtime flag override transaction: %w", err)
@@ -143,7 +156,7 @@ func (s *SQLiteStore) SetOverrideValidated(
 		overrides[key] = *value
 	}
 	if validate != nil {
-		if err := validate(overrides); err != nil {
+		if err := validate(tx, overrides); err != nil {
 			return err
 		}
 	}

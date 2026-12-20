@@ -64,6 +64,7 @@ export function WorkspaceRepositoryPicker({
   return (
     <>
       <AddRepositoryPicker
+        combinedSources
         repositories={repositories}
         discoveredRepositories={discoveredRepositories}
         selectedLocalRows={selectedLocalPickerRows(rows)}

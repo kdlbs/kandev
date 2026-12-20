@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { PanelHeaderBarSplit } from "./panel-primitives";
 import { TaskPlanRevisions } from "./task-plan-revisions";
 import { getPlanToolbarImplementState } from "./task-plan-implement";
 import { ImplementPlanButton } from "./chat/implement-plan-button";
 import { PlanDownloadButton } from "./plan-download-button";
-import { useImplementPlanRunner } from "@/hooks/domains/kanban/use-plan-actions";
+import { useAppStore } from "@/components/state-provider";
+import { usePlanActions } from "@/hooks/domains/kanban/use-plan-actions";
 import type { TaskPlan, TaskPlanRevision } from "@/lib/types/http";
 
 type PlanPanelHeaderProps = {
@@ -56,41 +57,30 @@ export function PlanPanelHeader({
   clearComparePair,
 }: PlanPanelHeaderProps) {
   const [isImplementing, setIsImplementing] = useState(false);
-  const implementPlan = useImplementPlanRunner({
-    resolvedSessionId: activeSessionId,
-    taskId,
-    clearPlanModeAfterSend: false,
-  });
+  const { implementPlan, generation } = usePanelImplementation(taskId, activeSessionId);
   const implementState = getPlanToolbarImplementState({ draftContent, plan });
   const implementDisabled =
     implementState.disabled || isSaving || isImplementing || isAgentBusy || !activeSessionId;
-  const handleImplement = useCallback(
-    async (fresh: boolean) => {
-      if (implementDisabled) return;
-      setIsImplementing(true);
-      try {
-        let savedPlan: TaskPlan;
-        if (hasUnsavedChanges || !plan) {
-          const nextPlan = await attemptSave(draftContent, plan?.title);
-          if (!nextPlan) return;
-          savedPlan = nextPlan;
-        } else {
-          savedPlan = plan;
-        }
-        const savedState = getPlanToolbarImplementState({
-          draftContent: savedPlan.content,
-          plan: savedPlan,
-        });
-        if (!savedState.visible || savedState.disabled) {
-          return;
-        }
-        await implementPlan(fresh);
-      } finally {
-        setIsImplementing(false);
+  async function handleImplement(fresh: boolean) {
+    if (implementDisabled || !implementPlan) return;
+    const started = generation.current;
+    setIsImplementing(true);
+    try {
+      const savedPlan =
+        hasUnsavedChanges || !plan ? await attemptSave(draftContent, plan?.title) : plan;
+      if (!savedPlan || started !== generation.current) return;
+      const savedState = getPlanToolbarImplementState({
+        draftContent: savedPlan.content,
+        plan: savedPlan,
+      });
+      if (!savedState.visible || savedState.disabled) {
+        return;
       }
-    },
-    [attemptSave, draftContent, hasUnsavedChanges, implementDisabled, implementPlan, plan],
-  );
+      await implementPlan(fresh);
+    } finally {
+      setIsImplementing(false);
+    }
+  }
 
   return (
     <PanelHeaderBarSplit
@@ -131,4 +121,31 @@ export function PlanPanelHeader({
       }
     />
   );
+}
+
+function usePanelImplementation(taskId: string, activeSessionId: string | null) {
+  const planModeEnabled = useAppStore((s) =>
+    Boolean(activeSessionId && s.chatInput.planModeBySessionId[activeSessionId]),
+  );
+  const {
+    implementPlanHandler: implementPlan,
+    workflowId,
+    taskStepId,
+    implementationTarget,
+    placementResolved,
+  } = usePlanActions({
+    resolvedSessionId: activeSessionId,
+    taskId,
+    planModeEnabled,
+    fromPanel: true,
+  });
+  // Retire pending saves when their task, session or workflow route changes.
+  const generation = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    [taskId, activeSessionId, workflowId, taskStepId, implementationTarget, placementResolved],
+  );
+  return { implementPlan, generation };
 }

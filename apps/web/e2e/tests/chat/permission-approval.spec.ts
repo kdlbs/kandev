@@ -146,11 +146,13 @@ test.describe("Permission approval persistence", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    // Scope strictly to the Kandev-MCP approval row. A backend race may also
-    // render a duplicate generic ToolCallMessage approve button for the same
-    // pending_id; clicking that would prove nothing about the Kandev custom UI.
-    const approveButton = session.kandevPermissionApproveButtons();
-    await expect(approveButton).toHaveCount(1, { timeout: 30_000 });
+    const chat = session.activeChat();
+    const approveButton = chat
+      .getByTestId("permission-request-message")
+      .getByTestId("permission-approve");
+    await expect(approveButton).toBeVisible({ timeout: 30_000 });
+    await expect(chat.getByTestId("activity-toggle")).toHaveAttribute("aria-expanded", "false");
+    await expect(session.permissionApproveButtons()).toHaveCount(1);
     await approveButton.click();
 
     await session.waitForChatIdle({ timeout: 60_000 });

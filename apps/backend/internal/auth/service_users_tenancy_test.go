@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/testutil"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	userstore "github.com/kandev/kandev/internal/user/store"
 )
@@ -234,12 +236,26 @@ func TestMissingOrganizationScopeIsRejectedBeforeLookup(t *testing.T) {
 
 func newTenancyFixture(t *testing.T) *tenancyFixture {
 	t.Helper()
-	raw, err := db.OpenSQLite(filepath.Join(t.TempDir(), "auth-tenancy.db"))
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+	engine := os.Getenv("KANDEV_SSO_TEST_ENGINE")
+	if engine == "" {
+		engine = "sqlite"
 	}
-	conn := sqlx.NewDb(raw, "sqlite3")
-	t.Cleanup(func() { _ = conn.Close() })
+	var conn *sqlx.DB
+	switch engine {
+	case "sqlite":
+		raw, err := db.OpenSQLite(filepath.Join(t.TempDir(), "auth-tenancy.db"))
+		if err != nil {
+			t.Fatalf("open sqlite: %v", err)
+		}
+		conn = sqlx.NewDb(raw, "sqlite3")
+		t.Cleanup(func() { _ = conn.Close() })
+	case "postgres":
+		conn = testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+		conn.SetMaxOpenConns(4)
+		conn.SetMaxIdleConns(4)
+	default:
+		t.Fatalf("unsupported SSO test engine %q", engine)
+	}
 	users, cleanup, err := userstore.Provide(conn, conn)
 	if err != nil {
 		t.Fatalf("user store: %v", err)

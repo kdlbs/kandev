@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { MessageTimeDisplaySettings } from "@/components/settings/message-time-display-settings";
 import { AgentTabCloseBehaviorSettings } from "./agent-tab-close-behavior-settings";
 import { AgentGeneratedTaskTitleSettings } from "@/components/settings/agent-generated-task-title-settings";
+import { RepositoryOrderSettings } from "./repository-order-settings";
 import { AnchoredPromptBarSettings } from "@/components/settings/anchored-prompt-bar-settings";
 import { ArchiveConfirmationSettings } from "@/components/settings/archive-confirmation-settings";
 import { CreationAutoFocusSettings } from "@/components/settings/creation-auto-focus-settings";
@@ -105,6 +106,7 @@ export function TaskBehaviorSettings() {
           >
             <CreationAutoFocusSettings presentation="row" />
             <AgentGeneratedTaskTitleSettings presentation="row" />
+            <RepositoryOrderSettings />
             <MCPTaskAgentProfileDefaultSettings presentation="row" />
             <PreventAutoStartAgentSettings presentation="row" />
           </SettingsGroup>

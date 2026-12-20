@@ -1597,6 +1597,9 @@ func TestBuildPostgresUserSettingsPreservingTaskCreateLastUsedUpdateUsesJSONB(t 
 		!strings.Contains(query, "{task_create_last_used,executor_profile_id}") {
 		t.Fatalf("postgres update missing task-create paths: %s", query)
 	}
+	if !strings.Contains(query, "{quick_chat_last_used_by_workspace}") {
+		t.Fatalf("postgres update must preserve Quick Chat last-used settings: %s", query)
+	}
 	if len(args) != 4 {
 		t.Fatalf("expected one arg per task-create field, got %d", len(args))
 	}

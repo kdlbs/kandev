@@ -40,7 +40,7 @@ func assertOpenCodeQualificationLayers(t *testing.T, manager *process.Manager, s
 	if _, ok := document["provider"]; !ok {
 		t.Fatal("OpenCode child config is missing the provider overlay")
 	}
-	if !spec.OpenCodePluginOn {
+	if spec.OpenCodePlugin == nil {
 		return
 	}
 	plugins, _ := json.Marshal(document["plugins"])

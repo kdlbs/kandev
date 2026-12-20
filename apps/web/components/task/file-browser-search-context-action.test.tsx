@@ -130,7 +130,7 @@ describe("file browser search result context actions", () => {
     expect(triggers).toHaveLength(searchResults.length);
     for (const row of rows) {
       expect(row.className).toContain("relative");
-      expect(row.className).toContain("pr-11");
+      expect(row.className).toContain("pr-[3.25rem]");
       expect(within(row).getByText(/long-.*-search-result/).parentElement?.className).toContain(
         "min-w-0",
       );

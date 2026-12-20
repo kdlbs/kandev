@@ -66,9 +66,13 @@ for (const outsideWindow of [false, true]) {
     const notice = session.activeChat().getByTestId("running-action-notice");
     await expect(notice).toHaveCount(1);
     await expect(notice).toContainText("Still waiting on Compact conversation.");
-    await expect(
-      session.activeChat().getByText("Compacting conversation", { exact: true }),
-    ).toHaveCount(outsideWindow ? 0 : 1);
+    const chat = session.activeChat();
+    const tool = chat.locator(`[data-activity-members~="${toolId}"], #msg-${toolId}`);
+    await expect(tool).toHaveCount(outsideWindow ? 0 : 1);
+    if (!outsideWindow) {
+      await tool.getByTestId("activity-toggle").click();
+      await expect(tool.getByText("Compacting conversation", { exact: true })).toBeVisible();
+    }
     await expect(session.agentStatus()).toBeVisible();
     if (!outsideWindow)
       await prCapture.screenshot("quiet-turn", {

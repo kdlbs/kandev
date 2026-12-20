@@ -184,6 +184,7 @@ type ContextWindowData struct {
 	ContextEfficiency           float64 `json:"context_efficiency"`
 	CompactionInferenceDisabled bool    `json:"compaction_inference_disabled,omitempty"`
 	CopilotNativeSessionEvents  bool    `json:"copilot_native_session_events,omitempty"`
+	PluginObservation           bool    `json:"plugin_observation,omitempty"`
 	Timestamp                   string  `json:"timestamp"`
 }
 

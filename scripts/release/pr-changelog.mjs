@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,7 +85,7 @@ function collectFragments(commits, includeReverts = false) {
   return { notes, withdrawn };
 }
 
-export function enrichEntries(entries, notes, releaseURL) {
+export function enrichEntries(entries, notes, releaseURL, prs = new Map()) {
   const metadata = new Map(entries.map((entry) => [entry.id, entry]));
   return [...notes].reverse().map(([sha, note]) => {
     const entry = retainGitHubCredit(
@@ -96,6 +96,7 @@ export function enrichEntries(entries, notes, releaseURL) {
         conventional: false,
         merge_commit: false,
       },
+      prs.get(sha),
     );
     const prLink = `([#${note.number}](https://github.com/kdlbs/kandev/pull/${note.number}))`;
     const label =
@@ -122,10 +123,9 @@ export function enrichEntries(entries, notes, releaseURL) {
   });
 }
 
-// git-cliff 2.13.1 serializes GitHub credit in github.username. The
-// derived remote.username field is absent when rendering from JSON.
-function retainGitHubCredit(entry) {
-  const credit = entry.github?.username;
+// git-cliff identifies the commit author, who may have merged someone else's PR.
+function retainGitHubCredit(entry, pr) {
+  const credit = pr ? pr.author : entry.github?.username;
   return credit
     ? { ...entry, extra: { ...entry.extra, pr_changelog_credit: credit } }
     : entry;
@@ -212,14 +212,54 @@ function catchUp(source, prs, notes, withdrawn) {
   }
 }
 
-function encodeIndex(prs, entries) {
-  const credits = new Map(entries.map((e) => [e.id, e.github?.username]));
+function fetchPRAuthors(batch) {
+  const fields = batch.map(
+    ([, { number }]) =>
+      `pr${number}: pullRequest(number:${number}) { author { login __typename } mergeCommit { oid } }`,
+  );
+  const query = `query { repository(owner:"kdlbs", name:"kandev") { ${fields.join(" ")} } }`;
+  const result = spawnSync(
+    "gh",
+    ["api", "graphql", "--hostname", "github.com", "-f", `query=${query}`],
+    {
+      encoding: "utf8",
+      env: { ...process.env, GH_TOKEN: process.env.GITHUB_TOKEN },
+      timeout: 30000,
+    },
+  );
+  if (result.error) throw result.error;
+  // A missing PR produces partial data and a nonzero exit from gh.
+  const { data, errors = [] } = JSON.parse(result.stdout || "{}");
+  const missingOnly = errors.length > 0 && errors.every((error) => error.type === "NOT_FOUND");
+  if (!data?.repository || (!missingOnly && (result.status !== 0 || errors.length)))
+    throw new Error("Could not verify GitHub PR authors for the Stable release");
+  return data.repository;
+}
+
+function resolvePRAuthors(prs) {
+  if (!process.env.GITHUB_TOKEN) return;
+  // GraphQL Int arguments must fit in a signed 32-bit integer.
+  const rows = [...prs].filter(([, pr]) => Number(pr.number) <= 2_147_483_647);
+  const batchSize = 50;
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const batch = rows.slice(i, i + batchSize);
+    const repository = fetchPRAuthors(batch);
+    for (const [sha, pr] of batch) {
+      const match = repository[`pr${pr.number}`];
+      if (match?.mergeCommit?.oid !== sha || !match.author?.login) continue;
+      pr.author = match.author.login;
+      if (match.author.__typename === "Bot") pr.author += "[bot]";
+    }
+  }
+}
+
+function encodeIndex(prs) {
   const sections = [];
   for (const group of [...Object.values(groups), "Other changes"]) {
     const rows = [];
-    for (const [sha, pr] of prs) {
+    for (const pr of prs.values()) {
       if (pr.group !== group) continue;
-      const credit = credits.get(sha);
+      const credit = pr.author;
       rows.push(
         `- ${escapeMarkdown(pr.title)} ([#${pr.number}](https://github.com/kdlbs/kandev/pull/${pr.number}))${credit ? " by @" + credit : ""}`,
       );
@@ -266,6 +306,7 @@ export function compose(tag, previousTag, sourceRef) {
   const range = previous ? `${previous}..${source}` : source;
   const prs = mergedPRs(range);
   if (recover) catchUp(source, prs, notes, withdrawn);
+  resolvePRAuthors(prs);
   const context = commits.length
     ? JSON.parse(cliff("--context", "--tag", tag, range))
     : [];
@@ -278,9 +319,9 @@ export function compose(tag, previousTag, sourceRef) {
     ...release,
     commits: release.commits
       .filter((entry) => commits.includes(entry.id))
-      .map(retainGitHubCredit),
+      .map((entry) => retainGitHubCredit(entry, prs.get(entry.id))),
   };
-  const index = encodeIndex(prs, commitRelease.commits);
+  const index = encodeIndex(prs);
   release.commits = enrichEntries(
     release.commits,
     new Map(
@@ -290,6 +331,7 @@ export function compose(tag, previousTag, sourceRef) {
         .map((sha) => [sha, notes.get(sha)]),
     ),
     `https://github.com/kdlbs/kandev/releases/tag/${tag}`,
+    prs,
   );
 
   const baseline = previous ? committedChangelog(previous) : "";
@@ -322,7 +364,7 @@ export function compose(tag, previousTag, sourceRef) {
         release,
         ...historical.map((item) => ({
           ...item,
-          commits: item.commits.map(retainGitHubCredit),
+          commits: item.commits.map((entry) => retainGitHubCredit(entry)),
         })),
       ]),
     );

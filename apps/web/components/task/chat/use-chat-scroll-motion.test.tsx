@@ -48,6 +48,11 @@ it("animates allowed requests, settles on disable, and stops when hidden", () =>
   hook.rerender(options);
   act(() => hook.result.current.followBottom());
   step();
+  act(() => hook.result.current.pauseForInspection());
+  expect(frames.size).toBe(0);
+  expect(el.scrollTop).toBe(0);
+  act(() => hook.result.current.followBottom());
+  step();
   hook.rerender({ ...options, isVisible: false });
   step();
   expect(frames.size).toBe(0);
@@ -157,7 +162,13 @@ it("only pauses following for input that moves toward earlier transcript content
   unmount();
 });
 
-function createResizeFixture(initial: { blocked?: boolean; nearBottom?: boolean } = {}) {
+function createResizeFixture(
+  initial: {
+    blocked?: boolean;
+    nearBottom?: boolean;
+    preserveLatestResponseOnResize?: boolean;
+  } = {},
+) {
   const el = document.createElement("div");
   const content = document.createElement("div");
   content.dataset.chatContent = "";
@@ -179,6 +190,7 @@ function createResizeFixture(initial: { blocked?: boolean; nearBottom?: boolean 
     isVisible: true,
     sessionId: "s",
     isNearBottomRef,
+    preserveLatestResponseOnResize: initial.preserveLatestResponseOnResize ?? false,
     isBlocked: () => blocked,
     instant,
   };
@@ -215,4 +227,79 @@ it("retains a resize follow while loading blocks following and applies it on rel
   hook.rerender(fixture.options);
   expect(fixture.instant).toHaveBeenCalledTimes(1);
   hook.unmount();
+});
+
+it("keeps response position instead of following the bottom during a mobile keyboard resize", () => {
+  const fixture = createResizeFixture({ preserveLatestResponseOnResize: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  hook.unmount();
+});
+
+it("inspection interrupts queued resize follow and releases anchoring at the bottom", () => {
+  const fixture = createResizeFixture({ blocked: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  act(() => hook.result.current.pauseForInspection());
+  expect(fixture.el.style.overflowAnchor).toBe("none");
+  expect(fixture.isNearBottomRef.current).toBe(false);
+  fixture.setBlocked(false);
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  hook.rerender({ ...fixture.options, enabled: false });
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  expect(fixture.isNearBottomRef.current).toBe(false);
+  fixture.el.scrollTop = 800;
+  act(() => fixture.el.dispatchEvent(new Event("scroll")));
+  expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
+  expect(fixture.isNearBottomRef.current).toBe(true);
+  act(() => hook.result.current.pauseForInspection());
+  hook.rerender({ ...fixture.options, sessionId: "replacement" });
+  expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
+  expect(hook.result.current.userReading.current).toBe(false);
+});
+
+it("does not release inspection on a fitting placeholder before the first output arrives", () => {
+  let resize!: ResizeObserverCallback;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(cb: ResizeObserverCallback) {
+        resize = cb;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const fixture = createResizeFixture();
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  const placeholder = document.createElement("div");
+  placeholder.dataset.pendingActivityOutput = "";
+  fixture.el.append(placeholder);
+  fixture.el.scrollTop = 800;
+  act(() => hook.result.current.pauseForInspection());
+  act(() => resize([], {} as ResizeObserver));
+  placeholder.remove();
+  Object.defineProperty(fixture.el, "scrollHeight", { value: 1500 });
+  act(() => resize([], {} as ResizeObserver));
+  expect(fixture.instant).not.toHaveBeenCalled();
+  expect(fixture.isNearBottomRef.current).toBe(false);
+});
+
+it("resumes following when the first output replaces a same-height placeholder", async () => {
+  const fixture = createResizeFixture();
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  const placeholder = document.createElement("div");
+  placeholder.dataset.pendingActivityOutput = "";
+  fixture.el.append(placeholder);
+  fixture.el.scrollTop = 800;
+  act(() => hook.result.current.pauseForInspection());
+  await act(async () => {
+    delete placeholder.dataset.pendingActivityOutput;
+  });
+  expect(fixture.isNearBottomRef.current).toBe(true);
 });

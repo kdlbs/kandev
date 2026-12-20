@@ -100,6 +100,13 @@ func (r *RemoteDockerExecutor) attachRemoteDockerRecord(
 		}
 		return nil, nil, outcome
 	}
+	if err := verifyRemoteDockerJournalStorage(ctx, session.dockerClient, req, containerID); err != nil {
+		if r.logger != nil {
+			r.logger.Debug("remote Docker recovery refused altered journal storage",
+				zap.String("session_id", record.SessionID), zap.String("container_id", containerID), zap.Error(err))
+		}
+		return nil, nil, RecoveryOutcomeUnknown
+	}
 	control, outcome := r.remoteDockerControl(ctx, req, record.SessionID, containerID, session.endpoints)
 	if outcome != "" {
 		return nil, nil, outcome
@@ -318,11 +325,14 @@ func remoteDockerRecoveryRequest(record *models.ExecutorRunning) (*ExecutorCreat
 	}
 	metadata := cloneKubernetesMetadata(record.Metadata)
 	metadata[MetadataKeyContainerID] = containerID
-	return &ExecutorCreateRequest{
+	req := &ExecutorCreateRequest{
 		InstanceID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
-		AuthToken: record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
+		TaskEnvironmentID:     getMetadataString(metadata, MetadataKeyTaskEnvironmentID),
+		DurableJournalOwnerID: getMetadataString(metadata, MetadataKeyDurableJournalOwnerID),
+		AuthToken:             record.TransientAuthToken, BootstrapNonce: record.TransientBootstrapNonce,
 		Metadata: metadata, Env: make(map[string]string),
-	}, containerID, true
+	}
+	return req, containerID, true
 }
 
 func recoverRemoteDockerControlInstance(

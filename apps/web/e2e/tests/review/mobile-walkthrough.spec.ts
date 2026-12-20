@@ -420,6 +420,7 @@ test.describe("Mobile code walkthrough", () => {
     await switchMobileTaskView(testPage, "Chat");
     const session = new SessionPage(testPage);
     await session.waitForLoad();
+    await session.activeChat().getByTestId("activity-toggle").last().click({ timeout: 45_000 });
     await expect(session.activeChat()).toContainText("Walkthrough: Tour of the change", {
       timeout: 45_000,
     });

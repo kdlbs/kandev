@@ -286,6 +286,7 @@ type CreateRequest struct {
 	WorkspaceExcludedRoots    []string                                  `json:"workspace_excluded_roots,omitempty"`
 	TaskWorkspaceRoot         string                                    `json:"task_workspace_root,omitempty"`
 	DurableJournalPath        string                                    `json:"durable_journal_path,omitempty"`
+	DurableJournalInitialize  *bool                                     `json:"durable_journal_initialize,omitempty"`
 	DeliveryStreamID          string                                    `json:"delivery_stream_id,omitempty"`
 	DeliveryIncarnationID     string                                    `json:"delivery_incarnation_id,omitempty"`
 	DeliveryHarnessGeneration uint64                                    `json:"delivery_harness_generation,omitempty"`

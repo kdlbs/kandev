@@ -313,9 +313,7 @@ describe("system data and storage routes", () => {
 
     expect(isValidElement(route)).toBe(true);
     expect((route.type as { name?: string }).name).toBe("SettingsRedirect");
-    expect(route.props.to).toBe(
-      "/settings/system/data-storage?tab=database#setting-system-backups",
-    );
+    expect(route.props.to).toBe("/settings/system/data-storage?tab=backups#setting-system-backups");
   });
 });
 

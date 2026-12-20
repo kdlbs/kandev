@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -37,7 +38,14 @@ func TestDeliveryRetentionStorageCompactionExactSelection(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%d", engine, count), func(t *testing.T) {
 				repo, events := seedRetentionBoundsStream(t, engine, "compaction-exact", 1, 0)
 				seedRetentionStorageRows(t, repo, events[0], 201, 1024)
-				result, err := repo.RunAgentDeliveryRetentionBatch(t.Context(), models.AgentDeliveryRetentionBatchOptions{MaxCandidates: count})
+				runBatch := func(maxCandidates int) (models.AgentDeliveryRetentionBatchResult, error) {
+					// Exact selection is independent of the public collector's work budget.
+					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+					defer cancel()
+					options := normalizeAgentDeliveryRetentionOptions(models.AgentDeliveryRetentionBatchOptions{MaxCandidates: maxCandidates})
+					return repo.runAgentDeliveryRetentionBatch(ctx, options)
+				}
+				result, err := runBatch(count)
 				if err != nil || result.EventPayloadsPruned != count || result.EventRowsRetired != count {
 					t.Fatalf("exact prepared compaction of %d rows: %+v %v", count, result, err)
 				}
@@ -46,7 +54,7 @@ func TestDeliveryRetentionStorageCompactionExactSelection(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				result, err = repo.RunAgentDeliveryRetentionBatch(t.Context(), models.AgentDeliveryRetentionBatchOptions{})
+				result, err = runBatch(0)
 				if err != nil || result.EventRowsRetired != min(201-count, 200) {
 					t.Fatalf("reused compaction must preserve remaining identities: %+v %v", result, err)
 				}

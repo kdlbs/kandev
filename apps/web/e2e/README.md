@@ -90,13 +90,17 @@ artifact, and each shard validates that immutable identity after download.
 `KANDEV_E2E_BIN` selects a custom backend binary. The setup still checks the
 local mock agent and other required artifacts.
 
-Recovery tests also require `bin/e2e-delivery-fixture`, and Send Now claim-loss
-tests require `bin/e2e-send-now-fixture`. The managed runner builds both with
-`make build-e2e-delivery-fixture build-e2e-send-now-fixture`. CI and Docker runs
-use the compiled
-fixture, so test execution does not require Go. Its test-only source has its own
-freshness check. The fixture fills an isolated, stopped session's retained
-journal to the shipped 256 MiB limit and checks pruning after Retry.
+Recovery tests require `bin/e2e-delivery-fixture`, and Send Now claim-loss tests
+require `bin/e2e-send-now-fixture`. The managed runner resolves exact audited
+spec paths before building and uses the same fixture selection in host builds,
+Docker builds, and global setup. Task creation composition needs neither
+specialized fixture. Unknown paths, globs, and full suites default to both;
+global setup still checks every selected artifact for presence and freshness.
+Direct Playwright runs use the same path audit, while raw runs without an exact
+audited selection keep the full fixture set. Test execution uses the compiled
+fixture and does not require Go. The delivery fixture's test-only source has its
+own freshness check. It fills an isolated, stopped session's retained journal
+to the shipped 256 MiB limit and checks pruning after Retry.
 
 ## Playwright projects
 
@@ -400,9 +404,26 @@ pnpm e2e:run --shards 3                        # up to 3 local shards (isolated 
 pnpm e2e:run tests/chat/foo.spec.ts            # extra args pass straight through to Playwright
 pnpm e2e:run --project auth tests/auth/auth-lifecycle.spec.ts
 pnpm e2e:run --host --no-build -- --grep "x"   # force host, skip rebuild, forward flags after --
+pnpm e2e:run --host --reuse-build tests/a.spec.ts tests/b.spec.ts  # group compatible specs
 pnpm e2e:docker                                # force the docker CI image (full isolation from a host dev instance)
 pnpm e2e:clean                                 # remove build/test artifacts, incl. root-owned ones from prior docker runs
 ```
+
+For repeated runs in a trusted, single-writer local checkout, start with
+`--host --reuse-build` and keep that flag on subsequent runs. This requires
+Python 3.9+ and Git. The first run builds missing groups. Later runs compare
+source and artifact hashes for the backend, web bundle and plugin package
+using local receipts under `apps/backend/.build`. Tests always run. Editing
+Playwright specs alone normally reuses builds, though changing the Git revision
+or dirty marker changes the version embedded in the backend. Run without the
+flag after external toolchain, dependency installation or environment changes
+that the checkout cannot capture. CI and container profiles require fresh
+builds. Do not combine checked reuse with `--no-build`.
+
+The managed runner checks the checkout and temporary filesystems before
+building. `KANDEV_E2E_MIN_FREE_MIB` sets the positive free-space floor
+(default 4096 MiB). This is a point-in-time check. It cannot reserve space
+against concurrent tasks. No automatic cleanup runs on low space.
 
 Why a script instead of raw `docker run`: in docker mode it builds the CGO/`fts5` backend on the **host** and runs it in the runtime image — a host glibc that's the same or older than the image's (the usual case; the image tracks recent Ubuntu) is forward-compatible, so no build image is needed. The runner smoke-tests the binary in the image first and only falls back to the build image (`KANDEV_CI_BUILD_IMAGE`, default `…/kandev-ci:build-latest`) if your host glibc is _newer_. It also builds the Vite web assets on the host, points Playwright output at a container-local dir, and cleans up. Run `clean` if a previous bare `docker run` left root-owned files you can't delete.
 

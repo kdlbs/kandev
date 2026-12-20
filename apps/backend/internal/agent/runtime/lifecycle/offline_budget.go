@@ -1,6 +1,10 @@
 package lifecycle
 
-import "github.com/kandev/kandev/internal/common/offlinebudget"
+import (
+	"strings"
+
+	"github.com/kandev/kandev/internal/common/offlinebudget"
+)
 
 // validateOfflineBudgetMetadata rejects a launch whose offline budget is
 // outside the accepted form. An absent or empty value means the default.
@@ -17,4 +21,15 @@ func offlineBudgetFromMetadata(metadata map[string]interface{}) *int {
 		minutes = offlinebudget.DefaultMinutes
 	}
 	return &minutes
+}
+
+// OfflineCancellationSupported reports whether this owner has durable dispatch
+// tracking that permits automatic turn cancellation when the offline budget
+// expires. Limited owners still enforce the tool wait limit but cannot claim
+// automatic turn cancellation.
+func OfflineCancellationSupported(metadata map[string]interface{}) bool {
+	if !strings.EqualFold(getMetadataString(metadata, MetadataKeyDeliveryRetention), DeliveryRetentionJournaled) {
+		return false
+	}
+	return strings.TrimSpace(getMetadataString(metadata, MetadataKeyDurableJournalPath)) != ""
 }

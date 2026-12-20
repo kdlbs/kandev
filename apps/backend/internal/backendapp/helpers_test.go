@@ -2124,6 +2124,7 @@ type bootStateTestHarness struct {
 	taskSvc     *taskservice.Service
 	taskRepo    *sqlitetaskrepo.Repository
 	workflowSvc *workflowservice.Service
+	accountRepo userstore.AccountRepository
 	userCtrl    *usercontroller.Controller
 	userSvc     *userservice.Service
 }
@@ -2155,6 +2156,18 @@ func newBootStateTestHarnessWithTasks(t *testing.T, wrapTasks func(*sqlitetaskre
 		t.Fatalf("OpenSQLite: %v", err)
 	}
 	sqlxDB := sqlx.NewDb(dbConn, "sqlite3")
+	return newBootStateTestHarnessOnDB(t, sqlxDB, true, wrapTasks)
+}
+
+func newBootStateTestHarnessWithDB(t *testing.T, sqlxDB *sqlx.DB) bootStateTestHarness {
+	return newBootStateTestHarnessOnDB(t, sqlxDB, false, nil)
+}
+
+func newBootStateTestHarnessOnDB(
+	t *testing.T, sqlxDB *sqlx.DB, closeDB bool,
+	wrapTasks func(*sqlitetaskrepo.Repository) taskrepo.TaskRepository,
+) bootStateTestHarness {
+	t.Helper()
 	taskRepo, cleanup, err := taskrepo.Provide(sqlxDB, sqlxDB, nil)
 	if err != nil {
 		t.Fatalf("task repository: %v", err)
@@ -2171,8 +2184,10 @@ func newBootStateTestHarnessWithTasks(t *testing.T, wrapTasks func(*sqlitetaskre
 		t.Fatalf("user repository: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := sqlxDB.Close(); err != nil {
-			t.Errorf("close db: %v", err)
+		if closeDB {
+			if err := sqlxDB.Close(); err != nil {
+				t.Errorf("close db: %v", err)
+			}
 		}
 		if err := cleanup(); err != nil {
 			t.Errorf("close task repo: %v", err)
@@ -2227,6 +2242,7 @@ func newBootStateTestHarnessWithTasks(t *testing.T, wrapTasks func(*sqlitetaskre
 		taskSvc:     taskSvc,
 		taskRepo:    taskRepo,
 		workflowSvc: workflowSvc,
+		accountRepo: userRepo,
 		userCtrl:    usercontroller.NewController(userSvc),
 		userSvc:     userSvc,
 	}

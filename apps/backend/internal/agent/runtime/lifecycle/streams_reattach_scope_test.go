@@ -11,7 +11,7 @@ import (
 )
 
 func TestScheduleStreamReattachSkipsLegacyStreams(t *testing.T) {
-	sm := newReattachTestManager()
+	sm := newReattachTestManager(t)
 	execution := &AgentExecution{ID: "exec", DeliveryMode: DurableDeliveryLegacy}
 	require.False(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0),
 		"a legacy stream cannot replay a lost completion, so its drop must be reported at once")
@@ -31,6 +31,7 @@ func TestScheduleStreamReattachReportsDropTimePromptGeneration(t *testing.T) {
 	sm := NewStreamManager(newTestLogger(), StreamCallbacks{
 		OnStreamDisconnect: func(_ *AgentExecution, _ error, promptGeneration uint64) { reported <- promptGeneration },
 	}, nil, nil)
+	t.Cleanup(sm.Wait)
 	sm.reattachBackoff = []time.Duration{time.Millisecond, time.Millisecond}
 	require.True(t, sm.scheduleStreamReattach(execution, errStreamDrop, 0))
 	select {
@@ -44,7 +45,7 @@ func TestScheduleStreamReattachReportsDropTimePromptGeneration(t *testing.T) {
 func TestReattachDialDoesNotRunForSupersededStartup(t *testing.T) {
 	execution, _ := newReattachTestExecution(t, func(int) (string, int) { return "running", http.StatusOK })
 	execution.startupAttemptGeneration = 2
-	err := newReattachTestManager().dialUpdatesStream(execution, nil,
+	err := newReattachTestManager(t).dialUpdatesStream(execution, nil,
 		updatesStreamDialOptions{reattach: true, startupGeneration: 1})
 	require.ErrorIs(t, err, errUpdatesStreamReattachSuperseded)
 }

@@ -1,0 +1,5 @@
+Final-tree Go verification after restoring opt-in ACP v2 mock-agent behavior
+Command: go test -tags fts5 ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acpv2 ./cmd/mock-agent -count=1
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	227.296s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	2.806s
+ok  	github.com/kandev/kandev/cmd/mock-agent	6.134s

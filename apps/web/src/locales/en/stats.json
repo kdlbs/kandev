@@ -128,6 +128,8 @@
   "datedAndUndatedCoverage": "Dated and undated coverage",
   "datedCoverageAvailable": "Dated coverage available",
   "effectiveRate": "Effective cost / 1M tokens",
+  "rateAboveNegativePrecision": "Greater than -{{amount}}",
+  "rateBelowPrecision": "Less than {{amount}}",
   "estimatedCost": "Estimated cost",
   "failedToLoadTokenUsage": "Failed to load token usage",
   "inputOutput": "Input / output",

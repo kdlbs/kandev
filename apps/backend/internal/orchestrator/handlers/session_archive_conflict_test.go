@@ -23,7 +23,7 @@ type archivedLaunchAgentManager struct {
 	executor.AgentManagerClient
 }
 
-func TestWSLaunchSession_ArchivedConflict(t *testing.T) {
+func TestArchiveResumeConflict(t *testing.T) {
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 	dbConn, err := db.OpenSQLite(filepath.Join(tmpDir, "test.db"))

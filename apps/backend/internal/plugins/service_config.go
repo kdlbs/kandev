@@ -8,7 +8,17 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/plugins/store"
+)
+
+var (
+	// ErrSSOControlDenied is returned when active-mode SSO control authority
+	// fails on a privileged plugin mutation.
+	ErrSSOControlDenied = errors.New("plugins: independent local SSO authority required")
+	// ErrSSOControlUnavailable is returned when the durable SSO authority check
+	// cannot be evaluated.
+	ErrSSOControlUnavailable = errors.New("plugins: SSO authority check unavailable")
 )
 
 // UpdateConfig replaces the operator-editable config for id. Incoming
@@ -30,6 +40,17 @@ func (s *Service) UpdateConfig(ctx context.Context, id string, config map[string
 	dispatchLock := s.dispatchLocks.lockFor(id)
 	dispatchLock.Lock()
 	defer dispatchLock.Unlock()
+
+	if guard := s.ssoControlAuthorityGuard(); guard != nil {
+		identity, _ := authn.IdentityFromContext(ctx)
+		active, allowed, err := guard(ctx, identity)
+		if err != nil {
+			return errors.Join(ErrSSOControlUnavailable, err)
+		}
+		if active && !allowed {
+			return ErrSSOControlDenied
+		}
+	}
 
 	rec, err := s.Get(id)
 	if err != nil {

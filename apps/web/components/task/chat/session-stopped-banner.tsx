@@ -18,6 +18,7 @@ import {
 import { ManagedCloneRelocationConfirmation } from "./managed-clone-relocation-confirmation";
 import { addHistoryContinuationChoice } from "./messages/action-message-recovery";
 import { sessionRecoveryFailureLabel } from "./session-recovery-failure-label";
+import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
 
 export type SessionStoppedBannerMode = "recoverable" | "completed";
 export type SessionStoppedBannerProps = {
@@ -100,13 +101,14 @@ function uncertainDeliveryRecoveryChoices(
 function sessionRecoveryChoices(
   props: StoppedRecoveryProps,
   profileExists: boolean,
+  remoteSession: boolean,
   t: RecoveryTranslator,
 ): RecoveryChoice[] {
   const choices: RecoveryChoice[] = [];
   const { recoveryError, handleRecover, handleRetry } = props.actions;
   const completed = props.mode === "completed";
 
-  if (props.taskId && props.sessionId) {
+  if (props.taskId && props.sessionId && props.actions.resumeAvailable !== false) {
     choices.push({
       kind: "resume",
       label: props.resumeLabel ?? t("task:resume"),
@@ -122,7 +124,7 @@ function sessionRecoveryChoices(
       },
     });
   }
-  if (props.taskId) {
+  if (props.taskId && (!remoteSession || completed)) {
     choices.push({
       kind: "fresh_start",
       label: completed ? t("task:newAgent") : t("task:startFreshSession"),
@@ -174,6 +176,9 @@ function useStoppedRecoveryChoices(
   onRelocateRequested: () => void,
 ): RecoveryChoice[] {
   const { t } = useTranslation();
+  const remoteSession = useAppStore((state) =>
+    hasRemoteRecovery(props.sessionId ? state.taskSessions.items[props.sessionId] : undefined),
+  );
   if (props.uncertainDelivery && props.mode !== "completed") {
     return uncertainDeliveryRecoveryChoices(props, profileExists, t);
   }
@@ -196,7 +201,7 @@ function useStoppedRecoveryChoices(
   ) {
     return [managedCloneRecoveryChoice(onRelocateRequested, t)];
   }
-  const choices = sessionRecoveryChoices(props, profileExists, t);
+  const choices = sessionRecoveryChoices(props, profileExists, remoteSession, t);
   addOptionalRecoveryChoices(choices, props.actions, props.workspaceRestorable, t);
   return choices;
 }

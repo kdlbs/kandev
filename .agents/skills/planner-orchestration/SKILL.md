@@ -138,14 +138,29 @@ Treat the OpenCode App as trusted semantic evidence only when `trusted_producer=
 
 ## Continue an authorized package
 
-After the design handoff and explicit implementation request, intersect
-`eligible` from `next --json` with the requested scope. For a subset repeat `--only ID` for each authorized
-order. Check action and next before continuing. Prefer resuming your
+After authorization use `python3 scripts/plan.py context <package> --json`
+for compact navigation. Read the selected work order and its Resume. Reuse
+unchanged guidance and proofs. Refresh after relevant changes, interruptions
+or blockers. Use `next --json` for full diagnostics and legacy details.
+Intersect `eligible` with the requested scope. For a subset repeat `--only ID` for each authorized
+order. Check errors and next before continuing. Prefer resuming your
 own interrupted order, then use plan order. Check that an active order is
 yours. Never start a second session or delegate based on eligibility.
 Compare the checkpoint with the checkout and recheck changed inputs.
+On resume, reconcile current authority and the package's Decisions with the
+order and actual diff. Record authorized criterion changes and checks to repeat
+in the shared package; a failing test or changed plan alone does not change a
+requirement.
 If a prerequisite, review, permission or retry limit blocks one order,
 preserve the reason and continue independent authorized work where safe.
+
+On a blocker, record observed proof and a valid Resume checkpoint, then
+recompute `python3 scripts/plan.py next <package> --json` across the full
+authorized scope. Continue every safe ready order without prompting and do
+not reselect blocked work. Treat `diagnostics` as read-only advice; when an
+unnecessary `depends_on` edge blocks local work, ask the original planner to
+reconsider it through an authorized existing channel. Never rewrite the graph
+silently.
 
 For version 1 orders keep one fenced JSON array under Results. Copy the
 current digest from next after confirming the declared inputs cover the
@@ -168,7 +183,16 @@ fields `progress`, `files`, `evidence`, `remaining`, `next` and set
 `pause_reason` in frontmatter. On resume recheck evidence and authority.
 Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under `~/.cache/kdev-control/runs/`.
 Treat missing, expired or unreviewed captures and uncertain impact as gaps.
+For approved Review evidence follow [report-aware closure](../../../docs/specs/guide/plans-and-work-orders.md#report-aware-closure).
+Keep the approved report outside the checkout. Preserve the reviewed attempts.
 Only mark version 1 done when can_finish is true and the actual evidence
 supports each claim. Update the checklist together with status, validate
 again and recompute next. Stop when scope is complete or no safe authorized
 work remains. Report the first blocker, evidence and next action.
+
+Do not signal Implement completion when the full `handoff --phase implement`
+check fails. After an approved review, use the complete approved report with
+`handoff --phase delivery`; do not treat `validate` or `next` as completion
+proof. A correction requested during Review returns to the assigned reviewer
+with fresh evidence. Only that reviewer may approve the correction or close
+Review.

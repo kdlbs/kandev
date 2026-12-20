@@ -247,7 +247,7 @@ export async function measurePRSectionGeometry(page: Page) {
 }
 
 export async function expectRepositoryToggleTouchTarget(page: Page, repositoryName: string) {
-  const toggle = page.getByTestId("commits-repo-header").filter({ hasText: repositoryName });
+  const toggle = page.getByTestId("changes-repo-header").filter({ hasText: repositoryName });
   await expect(toggle).toBeVisible();
   await expectTouchControl(toggle);
   await expect

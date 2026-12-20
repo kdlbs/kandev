@@ -1,15 +1,29 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { waitForFiniteAnimations } from "./animations";
 
 async function pressViewControl(page: Page, control: Locator) {
-  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await control.tap();
-  else await control.click();
+  await expect(control).toBeVisible();
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    await control.tap({ timeout: 10_000 });
+  } else {
+    await control.click({ timeout: 10_000 });
+  }
 }
 
 export async function openMobileTaskViews(page: Page) {
   const trigger = page.getByTestId("mobile-task-views-trigger");
   const sheet = page.getByTestId("mobile-task-views-sheet");
-  if (!(await sheet.isVisible())) await pressViewControl(page, trigger);
+  const drawer = sheet.locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");
+  const drawerMounted = (await drawer.count()) > 0;
+  if (drawerMounted && (await drawer.getAttribute("data-state")) === "closed") {
+    await expect(drawer).toBeHidden();
+  }
+  if (!drawerMounted || !(await drawer.isVisible())) await pressViewControl(page, trigger);
+  await expect(drawer).toHaveAttribute("data-state", "open");
   await expect(sheet).toBeVisible();
+  // Vaul marks the drawer open before its slide-in finishes. Wait for the
+  // moving ancestor so a touch lands on the requested row after reload.
+  await waitForFiniteAnimations(drawer);
   return sheet;
 }
 

@@ -42,7 +42,7 @@ export interface StorageRunSummary {
   busyPolicyEnabled: boolean;
 }
 
-const RESERVED_RESULT_KEYS = new Set(["skipped_providers", "busy_resources"]);
+const RESERVED_RESULT_KEYS = new Set(["skipped_providers", "busy_resources", "run_id", "state"]);
 const USEFUL_BYTE_FIELDS = ["reclaimed_bytes", "quarantined_bytes", "deleted_bytes"] as const;
 const PRESERVED_STATES: readonly StorageRunState[] = [
   "queued",

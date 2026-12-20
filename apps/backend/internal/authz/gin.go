@@ -18,9 +18,10 @@ func SubjectFromGin(c *gin.Context) Subject {
 		return Subject{Unscoped: true}
 	}
 	return Subject{
-		UserID:  identity.UserID,
-		OrgID:   identity.OrgID,
-		OrgRole: NormalizeOrgRole(string(identity.Role)),
+		UserID:         identity.UserID,
+		OrgID:          identity.OrgID,
+		OrgRole:        NormalizeOrgRole(string(identity.Role)),
+		MappedOrgAdmin: identity.MappedOrgAdmin,
 	}
 }
 

@@ -2,6 +2,8 @@ package backendapp
 
 import (
 	"context"
+	"errors"
+	"sort"
 
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
@@ -17,6 +19,77 @@ type profileSlotReferenceDefinition struct {
 	workspaceID string
 	name        string
 	key         string
+}
+
+// workspacesReferencingProfileSlot returns distinct workspaces in the same
+// tenant that actively reference secretID through profile slot bindings.
+func (c secretReferenceChecker) workspacesReferencingProfileSlot(ctx context.Context, secretID, orgID string) ([]string, error) {
+	if c.tasks == nil || secretID == "" {
+		return nil, nil
+	}
+	store, ok := c.tasks.(profileSlotReferenceStore)
+	if !ok {
+		return nil, errors.New("workspace profile slot reference storage is unavailable")
+	}
+	slots, err := c.currentProfileSlotReferences(ctx)
+	if err != nil {
+		return nil, err
+	}
+	workspaces, err := c.tasks.ListWorkspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	result := make([]string, 0)
+	for _, workspace := range workspaces {
+		if !profileSlotWorkspaceInOrg(workspace, orgID) {
+			continue
+		}
+		referenced, err := workspaceReferencesProfileSlot(ctx, store, slots, workspace.ID, secretID)
+		if err != nil {
+			return nil, err
+		}
+		if referenced && !seen[workspace.ID] {
+			seen[workspace.ID] = true
+			result = append(result, workspace.ID)
+		}
+	}
+	sort.Strings(result)
+	return result, nil
+}
+
+func profileSlotWorkspaceInOrg(workspace *models.Workspace, orgID string) bool {
+	return workspace != nil && workspace.ID != "" && workspace.OrgID == orgID
+}
+
+func workspaceReferencesProfileSlot(
+	ctx context.Context,
+	store profileSlotReferenceStore,
+	slots map[string]profileSlotReferenceDefinition,
+	workspaceID, secretID string,
+) (bool, error) {
+	bindings, err := store.ListProfileSecretBindings(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	for _, binding := range bindings {
+		if binding.SecretID == secretID && profileSlotBindingActive(binding, slots, workspaceID) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func profileSlotBindingActive(
+	binding models.ProfileSecretBinding,
+	slots map[string]profileSlotReferenceDefinition,
+	workspaceID string,
+) bool {
+	declaration, ok := slots[binding.SlotID]
+	if !ok || declaration.kind != binding.ProfileKind || declaration.profileID != binding.ProfileID {
+		return false
+	}
+	return declaration.workspaceID == "" || declaration.workspaceID == workspaceID
 }
 
 func (c secretReferenceChecker) workspaceProfileSlotReferences(ctx context.Context, secretID string) ([]secrets.Reference, error) {

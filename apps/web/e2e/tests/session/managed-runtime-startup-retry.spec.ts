@@ -29,6 +29,7 @@ test.describe("managed runtime startup retry", () => {
         startupMode: "transient",
         launchId,
         hostSubprocess: true,
+        mockAgentACPV2: true,
       });
       profileId = prepared.profile.id;
       hostFixturePath = prepared.hostFixturePath ?? "";
@@ -101,6 +102,7 @@ test.describe("managed runtime startup retry", () => {
         startupMode: "repeat-failure",
         launchId,
         hostSubprocess: true,
+        mockAgentACPV2: true,
       });
       profileId = prepared.profile.id;
       hostFixturePath = prepared.hostFixturePath ?? "";
@@ -184,6 +186,7 @@ test.describe("managed runtime startup retry", () => {
         startupMode: "permanent",
         launchId,
         hostSubprocess: true,
+        mockAgentACPV2: true,
       });
       profileId = prepared.profile.id;
       hostFixturePath = prepared.hostFixturePath ?? "";
@@ -250,6 +253,7 @@ test.describe("managed runtime startup retry", () => {
         startupMode: "transient",
         launchId,
         hostSubprocess: true,
+        mockAgentACPV2: true,
       });
       profileId = prepared.profile.id;
       hostFixturePath = prepared.hostFixturePath ?? "";

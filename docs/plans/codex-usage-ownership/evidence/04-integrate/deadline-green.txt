@@ -1,0 +1,5 @@
+Focused deadline regression after normalization
+
+Command: `env GOFLAGS=-modfile=/tmp/session-cost-ownership.mod TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp go test -count=10 ./server -run '^TestUsageHistoryCanonicalCursorRPCSharesDeadlineAcrossRestarts$' -v`
+
+Result: passed 10/10. A gRPC DeadlineExceeded is normalized to the bounded local read deadline when the context timer has not yet published its error.

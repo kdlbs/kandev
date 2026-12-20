@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Branch } from "@/lib/types/http";
 
 const TOOLTIP_ROOT_TEST_ID = "tooltip-root";
@@ -15,19 +15,25 @@ vi.mock("@/components/task/mobile/mobile-picker-sheet", () => ({
     open,
     title,
     contentTestId,
+    trigger,
     children,
   }: {
     open: boolean;
     title: string;
     contentTestId?: string;
+    trigger?: ReactElement;
     children: ReactNode;
-  }) =>
-    open ? (
-      <div data-testid="mobile-picker-sheet">
-        <h2>{title}</h2>
-        <div data-testid={contentTestId}>{children}</div>
-      </div>
-    ) : null,
+  }) => (
+    <>
+      {trigger}
+      {open ? (
+        <div data-testid="mobile-picker-sheet">
+          <h2>{title}</h2>
+          <div data-testid={contentTestId}>{children}</div>
+        </div>
+      ) : null}
+    </>
+  ),
 }));
 
 vi.mock("@kandev/ui/tooltip", async () => {
@@ -541,4 +547,38 @@ describe("Pill mobile picker", () => {
     fireEvent.click(screen.getByRole("option", { name: "develop" }));
     expect(onSelect).toHaveBeenCalledWith("develop");
   });
+});
+
+// @covers AC-TASKS-REPO-ORDER-002.4
+it("keeps repository rank while searching and restores the current option on clear", async () => {
+  touchDrawer.enabled = true;
+  const picker = (names: string[]) => (
+    <Pill
+      icon={<span />}
+      value="api"
+      placeholder="Repository"
+      options={names.map((value) => ({ value, label: value, keywords: ["/src/api/" + value] }))}
+      filter="preserve-order"
+      onSelect={vi.fn()}
+      searchPlaceholder="Search repositories"
+      emptyMessage="No repositories"
+    />
+  );
+  const { rerender } = render(picker(["aaa", "team-api", "api", "api-tools", "api-docs"]));
+  fireEvent.click(screen.getByText("api"));
+  const input = await screen.findByPlaceholderText("Search repositories");
+  const labels = () => screen.getAllByRole("option").map((item) => item.textContent);
+  expect(labels()).toEqual(["api", "aaa", "team-api", "api-tools", "api-docs"]);
+  fireEvent.change(input, { target: { value: "api" } });
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-tools", "api-docs", "team-api", "aaa"]),
+  );
+  rerender(picker(["api", "aaa", "team-api", "api-docs", "api-tools"]));
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "api-docs", "api-tools", "team-api", "aaa"]),
+  );
+  fireEvent.change(input, { target: { value: "" } });
+  await waitFor(() =>
+    expect(labels()).toEqual(["api", "aaa", "team-api", "api-docs", "api-tools"]),
+  );
 });

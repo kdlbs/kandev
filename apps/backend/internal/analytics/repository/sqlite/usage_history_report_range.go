@@ -103,7 +103,8 @@ func usageReportRangeDimensions() []string {
 func usageReportRangeNumbers() []string {
 	columns := append([]string{}, usageProjectionAmountColumns...)
 	columns = append(columns, usageProjectionMissingColumns...)
-	return append(columns, usageReportRangeCounts...)
+	columns = append(columns, usageReportRangeCounts...)
+	return append(columns, "paired_cost_subcents")
 }
 
 func usageReportReadSourceForEngine(scope, generation string, filter models.SessionUsageFilter, totals, cached, postgres bool) usageReportQuery {

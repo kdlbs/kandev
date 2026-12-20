@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"go.uber.org/zap"
+
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -127,16 +129,25 @@ func (sm *StreamManager) replayRecoveredDelivery(
 	}
 
 	startupGeneration := execution.startupAttemptSnapshot()
+	sawTerminalProof := false
 	for after < target {
 		next, err := sm.replayRecoveredDeliveryPage(
 			ctx, execution, client, delivery, streamID, after, target, startupGeneration,
-			suppressLifecycleCallbacks, ownerCurrent,
+			suppressLifecycleCallbacks, ownerCurrent, &sawTerminalProof,
 		)
 		if err != nil {
 			return err
 		}
 		after = next
 		execution.DeliveryReplayCursor = after
+	}
+	if !suppressLifecycleCallbacks && !sawTerminalProof {
+		sm.logger.Info("durable delivery replay completed without terminal proof; keeping turn open",
+			zap.String("execution_id", execution.ID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("stream_id", streamID),
+			zap.Uint64("high_water", target),
+			zap.String("reason", "terminal_proof_missing"))
 	}
 	return nil
 }
@@ -150,6 +161,7 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	after, target, startupGeneration uint64,
 	suppressLifecycleCallbacks bool,
 	ownerCurrent func() error,
+	sawTerminalProof *bool,
 ) (uint64, error) {
 	remaining := target - after
 	limit := durableDeliveryReplayPageSize
@@ -164,7 +176,8 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	peer := recoveredReplayClient{execution: execution, client: client}
 	page, stream, err := peer.replayPage(ctx, streamID, after, limit)
 	if err != nil {
-		return after, fmt.Errorf("replay durable delivery after sequence %d: %w", after, err)
+		return after, fmt.Errorf("%w: replay durable delivery after sequence %d: %v",
+			ErrDurableAdoptionEvidenceUnavailable, after, err)
 	}
 	if ownerCurrent != nil {
 		if err := ownerCurrent(); err != nil {
@@ -174,8 +187,13 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	if err := validateRecoveredReplayStream(stream, execution, streamID, target); err != nil {
 		return after, err
 	}
+	if stream.FirstRetained > 0 && stream.FirstRetained <= stream.HighWater+1 && after+1 < stream.FirstRetained {
+		return after, fmt.Errorf("%w: %w: %s", ErrDurableAdoptionBlocked, ErrAgentDeliveryHistoryGap,
+			models.AgentDeliveryHistoryGapDetails(streamID, int64(after)+1, int64(stream.FirstRetained)-1))
+	}
 	if len(page) == 0 {
-		return after, fmt.Errorf("durable replay has a gap after sequence %d before high-water %d", after, target)
+		return after, fmt.Errorf("%w: durable replay has a gap after sequence %d before high-water %d",
+			ErrAgentDeliveryHistoryGap, after, target)
 	}
 	start := after
 	for _, committed := range page {
@@ -194,6 +212,10 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 			ctx, execution, client, delivery, committed, startupGeneration, suppressLifecycleCallbacks,
 		); err != nil {
 			return after, err
+		}
+		if sawTerminalProof != nil && (committed.Terminal || committed.Type == streams.EventTypeComplete ||
+			committed.Type == streams.EventTypeError) {
+			*sawTerminalProof = true
 		}
 		after = committed.Sequence
 	}
@@ -256,7 +278,8 @@ func validateRecoveredReplayStream(
 		stream.IncarnationID != execution.DeliveryIncarnationID ||
 		stream.HarnessGeneration != execution.DeliveryHarnessGeneration ||
 		stream.HighWater < target {
-		return errors.New("durable replay returned an inconsistent stream owner or high-water mark")
+		return fmt.Errorf("%w: durable replay returned an inconsistent stream owner or high-water mark",
+			ErrDurableAdoptionIdentityMismatch)
 	}
 	return nil
 }

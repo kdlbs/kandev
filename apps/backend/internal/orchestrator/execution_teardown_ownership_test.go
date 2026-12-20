@@ -351,3 +351,76 @@ func TestStopSession_GracefulTeardownClaimSuppressesLateForceCleanup(t *testing.
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+func TestSessionShutdownStopOwnerRollbackRemovesOnlyOwnClaim(t *testing.T) {
+	const (
+		sessionID   = "session-rollback-owner"
+		executionID = "execution-rollback-owner"
+	)
+	key := terminalExecutionKey(sessionID, executionID)
+	newService := func() *Service {
+		return newCoordinatorStopTestService(
+			setupTestRepo(t),
+			newMockTaskRepo(),
+			&mockAgentManager{},
+		)
+	}
+
+	t.Run("removes the exact claim installed by this registration", func(t *testing.T) {
+		svc := newService()
+		rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, false)
+		require.NotNil(t, rollback)
+		value, ok := svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		installed, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, executionTeardownIntentGraceful, installed.intent)
+
+		rollback()
+		_, exists := svc.executionTeardownClaims.Load(key)
+		require.False(t, exists)
+	})
+
+	t.Run("does not remove a newer claim after installing its own", func(t *testing.T) {
+		svc := newService()
+		rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, false)
+		require.NotNil(t, rollback)
+
+		newer := executionTeardownClaim{
+			intent:    executionTeardownIntentForce,
+			expiresAt: time.Now().Add(time.Minute),
+		}
+		svc.executionTeardownClaims.Store(key, newer)
+		rollback()
+
+		value, ok := svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		current, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, newer, current)
+	})
+
+	t.Run("restores the previous graceful claim after a failed force upgrade", func(t *testing.T) {
+		svc := newService()
+		existing := executionTeardownClaim{
+			intent:    executionTeardownIntentGraceful,
+			expiresAt: time.Now().Add(time.Minute),
+		}
+		svc.executionTeardownClaims.Store(key, existing)
+
+		rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, true)
+		require.NotNil(t, rollback)
+		value, ok := svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		upgraded, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, executionTeardownIntentForce, upgraded.intent)
+
+		rollback()
+		value, ok = svc.executionTeardownClaims.Load(key)
+		require.True(t, ok)
+		restored, ok := value.(executionTeardownClaim)
+		require.True(t, ok)
+		require.Equal(t, existing, restored)
+	})
+}

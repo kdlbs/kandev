@@ -3,13 +3,11 @@ import type { TaskMentionReference } from "./task-mention-references";
 import { unified, type Plugin } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import { remarkMathCompat } from "@/lib/markdown/remark-math-compat";
 
 const parser = unified()
   .use(remarkParse)
   .use(remarkGfm)
-  .use(remarkMath)
   .use(remarkMathCompat as Plugin);
 
 type SourceNode = {

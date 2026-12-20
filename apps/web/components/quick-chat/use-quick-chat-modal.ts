@@ -241,8 +241,9 @@ export function useQuickChatModal(
   const sessions = tabOrder.sessions;
   const terminalTabs = tabOrder.terminalTabs;
   const [setupKey, setSetupKey] = useState(0);
+  const userId = useAppStore((state) => state.auth?.user?.id ?? "local");
   const { pendingAgentId, setupError, reportSetupError, reset, handleSelectAgent } =
-    useAgentSelection(workspaceId, store);
+    useAgentSelection(workspaceId, store, userId);
   const resetPendingStarts = useCallback(() => {
     reset();
     onSupersedeConfigStart();

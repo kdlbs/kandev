@@ -31,6 +31,12 @@ type CreatePromptRequest struct {
 	Content string `json:"content"`
 }
 
+// ImportPromptsRequest carries a kandev_prompts document. YAML and JSON are
+// both accepted because JSON is valid YAML.
+type ImportPromptsRequest struct {
+	YAML string `json:"yaml"`
+}
+
 type UpdatePromptRequest struct {
 	// Retained for compatibility; updates ignore this field.
 	AllowAgentEdits   *bool      `json:"allow_agent_edits,omitempty"`
