@@ -683,7 +683,7 @@ func (m *Manager) validateWorkspaceRepositoryInfo(
 		}
 	}
 	expected := localWorkspaceExpectedRepository(info, repository)
-	validateSource, err := m.shouldValidateRegisteredSource(info, index, repository)
+	validateSource, err := m.shouldValidateRegisteredSource(info, repository)
 	if err != nil {
 		return err
 	}
@@ -702,16 +702,16 @@ func (m *Manager) validateWorkspaceRepositoryInfo(
 	return describeMissingRepositoryPath(repository, err)
 }
 
-func (m *Manager) shouldValidateRegisteredSource(info *WorkspaceInfo, index int, repository WorkspaceRepositorySpec) (bool, error) {
+func (m *Manager) shouldValidateRegisteredSource(info *WorkspaceInfo, repository WorkspaceRepositorySpec) (bool, error) {
 	if !workspaceRepositoryLinksSupported(info.ExecutorType) || len(info.WorkspaceFolders) == 0 || repository.WorkspaceRelativePath != "" {
+		return false, nil
+	}
+	if info.AgentProjectID != "" {
 		return false, nil
 	}
 	layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
 	if layout == workspaceLayoutTaskRoot {
 		return true, nil
-	}
-	if index == 0 || info.AgentProjectID != "" {
-		return false, nil
 	}
 	owner := workspaceLinkOwner(info.TaskID, info.TaskDirName)
 	scratchID := m.scratchRepositoryWorkspaceID(

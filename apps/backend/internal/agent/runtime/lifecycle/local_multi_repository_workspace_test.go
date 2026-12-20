@@ -207,25 +207,42 @@ func coldLocalMixedWorkspace(t *testing.T) (*Manager, *createInstanceExecutor, *
 }
 
 func TestLocalMultiRepositoryManagedRootColdStart(t *testing.T) {
-	for _, scenario := range []string{"session", "environment", "session missing link"} {
-		t.Run(scenario, func(t *testing.T) {
+	for _, scenario := range []struct {
+		name        string
+		environment bool
+		primary     bool
+		missingLink bool
+	}{
+		{name: "session"},
+		{name: "environment", environment: true},
+		{name: "session missing link", missingLink: true},
+		{name: "session primary checkout moved", primary: true},
+		{name: "environment primary checkout moved", environment: true, primary: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
 			manager, backend, info := coldLocalMixedWorkspace(t)
-			link := filepath.Join(info.WorkspacePath, "secondary")
-			original := info.WorkspaceRepositories[1].RepositoryPath
-			if scenario == "session missing link" {
+			index := 1
+			if scenario.primary {
+				index = 0
+			}
+			repository := &info.WorkspaceRepositories[index]
+			link := filepath.Join(info.WorkspacePath, workspaceRepositoryEntryName(repository.RepoName))
+			original, target := repository.RepositoryPath, repository.RepositoryPath
+			if scenario.missingLink {
 				require.NoError(t, os.Remove(link))
 			} else {
-				info.WorkspaceRepositories[1].RepositoryPath = initGitRepo(t)
+				target = initGitRepo(t)
+				repository.RepositoryPath = target
 			}
 			ensure, id := manager.GetOrEnsureExecution, info.SessionID
-			if scenario == "environment" {
+			if scenario.environment {
 				ensure, id = manager.GetOrEnsureExecutionForEnvironment, info.TaskEnvironmentID
 			}
 			execution, err := ensure(t.Context(), id)
 			require.NoError(t, err, "CreateInstance calls = %d", backend.createCount.Load())
 			require.EqualValues(t, 1, backend.createCount.Load())
 			require.Equal(t, info.WorkspacePath, execution.WorkspacePath)
-			require.True(t, sameDirectory(link, info.WorkspaceRepositories[1].RepositoryPath))
+			require.True(t, sameDirectory(link, target))
 			require.DirExists(t, original)
 			require.NoError(t, validateWorkspaceInfoForExecution(t.Context(), info))
 		})
