@@ -184,8 +184,10 @@ typecheck, lint, formatting, and diff checks. Managed Chromium and mobile
 E2E each passed 10 tests. The reviewed desktop, phone, narrow phone, and
 820px coarse-touch captures plus command logs are indexed with hashes in
 `~/.cache/kdev-control/runs/storage-cleanup-feedback/attempt-20261220T2123/verification-manifest.json`.
-Hosted CI has not run on this uncommitted candidate; publication remains
-with Draft PR.
+The draft [PR #6051](https://github.com/kdlbs/kandev/pull/6051) targets
+`main`. Hosted checks remain pending, and `main` has advanced one commit
+since the branch's merge base; validate the merge result before marking the
+PR ready.
 
 ## Risks
 
