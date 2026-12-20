@@ -99,6 +99,9 @@ func (s *Service) nextDelay(ctx context.Context, workErr error, burst *time.Time
 }
 
 func (s *Service) tick(ctx context.Context) error {
+	if s.adopted(ctx) {
+		return nil
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		return err
@@ -134,6 +137,9 @@ func (s *Service) tick(ctx context.Context) error {
 }
 
 func (s *Service) stepScheduled(ctx context.Context) error {
+	if s.adopted(ctx) {
+		return nil
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		return err
@@ -151,6 +157,9 @@ func (s *Service) stepScheduled(ctx context.Context) error {
 }
 
 func (s *Service) reconcile(ctx context.Context) error {
+	if s.adopted(ctx) {
+		return nil
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		return err

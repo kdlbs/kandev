@@ -265,8 +265,10 @@ var (
 	ErrExecutionAlreadyRunning   = errors.New("execution already running")
 	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
 	ErrTaskArchived              = errors.New("task is archived")
-	ErrStaleExecution            = errors.New("stale execution: no live execution in memory")
-	ErrAgentCommandMissing       = errors.New("existing execution has no agent command configured")
+	// ErrTaskCleanupActive is the lifecycle admission sentinel for a durable cleanup conflict.
+	ErrTaskCleanupActive   = lifecycle.ErrTaskCleanupActive
+	ErrStaleExecution      = errors.New("stale execution: no live execution in memory")
+	ErrAgentCommandMissing = errors.New("existing execution has no agent command configured")
 	// ErrExecutorActorUnavailable means executor admission could not establish
 	// the user a resume must launch as, so the resume fails closed instead of
 	// launching without an identity.

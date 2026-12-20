@@ -1579,8 +1579,19 @@ func (s *Service) recordSessionLaunchFailure(ctx context.Context, taskID, sessio
 		ctx, taskID, sessionID, models.TaskSessionStateFailed, launchErr.Error(), false,
 		nil, preloadedSession...,
 	)
+	retired := s.retireStartingConfigCapture(ctx, sessionID, false)
 	if !changed {
 		return false, false, nil
+	}
+	if retired {
+		refreshed, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil || refreshed == nil {
+			return false, false, nil
+		}
+		if _, preserved := transientLaunchIdentityAfterRetirement(failedSession, refreshed, false); !preserved {
+			return false, false, nil
+		}
+		failedSession = refreshed
 	}
 	updated, err := s.updateTaskStateForEarlyLaunchFailure(ctx, taskID, sessionID)
 	if err != nil {
@@ -4400,6 +4411,11 @@ func (s *Service) prepareResumeSessionAdmission(
 	}
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
+	}
+	if s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session) {
+		if latest, reloadErr := s.repo.GetTaskSession(ctx, sessionID); reloadErr == nil && latest != nil {
+			candidate.session = latest
+		}
 	}
 	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
 }

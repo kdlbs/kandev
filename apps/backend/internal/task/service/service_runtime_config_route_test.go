@@ -64,9 +64,16 @@ func TestRuntimeConfigWritePreservesConcurrentSessionMetadata(t *testing.T) {
 		t.Fatalf("GetTaskSession: %v", err)
 	}
 	overrides, _ := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
-	if overrides.Model != "model-b" || overrides.ConfigOptions[runtimeModelConfigID] != "model-b" ||
-		overrides.Mode != "plan" || overrides.ConfigOptions["effort"] != "high" {
+	if overrides.Model != "model-b" || overrides.Mode != "plan" ||
+		len(overrides.ConfigOptions) != 1 || overrides.ConfigOptions["effort"] != "high" {
 		t.Fatalf("runtime overrides = %+v, want the new model with mode and effort retained", overrides)
+	}
+	if _, exists := overrides.ConfigOptions[runtimeModelConfigID]; exists {
+		t.Fatalf("runtime overrides kept a model option alias: %+v", overrides)
+	}
+	preferences, ok := models.LoadUserSessionSettings(stored.Metadata)
+	if !ok || preferences.Model != "model-b" || len(preferences.ConfigOptions) != 0 {
+		t.Fatalf("user session settings = %+v, want only the model choice", preferences)
 	}
 	if stored.Metadata["other_session_metadata"] != "keep" || stored.Metadata[models.SessionMetaKeySessionMode] != "plan" {
 		t.Fatalf("unrelated metadata or mode was replaced: %#v", stored.Metadata)

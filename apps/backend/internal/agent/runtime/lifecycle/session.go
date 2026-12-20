@@ -726,6 +726,11 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		startModelPolicy = StartModelPolicy{}
 	}
 
+	// Keep the pre-rule state so the original snapshot excludes a runtime
+	// model override applied by the start-model policy.
+	preRuleModel := profileModel
+	preRuleState := cloneCachedModelState(execution.GetModelState())
+
 	// Decide the effective model up front under the executor-authoritative
 	// policy, then hand the decided model to the layers so it is applied once.
 	// The gate is the effective model (which includes the persisted runtime
@@ -782,7 +787,12 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		}
 		profileConfigOptionsApplied[thinkingConfigID] = profileMode
 	}
-	sm.publishOriginalConfigOptionsWithProfile(execution, result.SessionID, profileModelApplied, profileConfigOptionsApplied)
+	originalModel, originalState := originalConfigurationSnapshot(
+		profileModelApplied, runtimeModel, preRuleModel, preRuleState, execution.GetModelState(),
+	)
+	sm.publishOriginalConfigOptionsWithState(
+		execution, result.SessionID, originalModel, profileConfigOptionsApplied, originalState,
+	)
 
 	finalConfigID, runtimeFailures := sm.applyRuntimeSessionLayers(ctx, execution, finalConfigID, runtimeConfigOptions, optionCatalog)
 	requestedMode := runtimeMode
@@ -1366,6 +1376,37 @@ func (sm *SessionManager) publishWorkflowSessionConfigFailures(
 // publishOriginalConfigOptions publishes the profile-settled model and option
 // values before any runtime override layer is applied. The orchestrator uses
 // the marker to write the task session's immutable original snapshot once.
+func originalConfigurationSnapshot(
+	profileModelApplied, runtimeModel, preRuleModel string,
+	preRuleState, appliedState *CachedModelState,
+) (string, *CachedModelState) {
+	if runtimeModel == "" || runtimeModel == preRuleModel {
+		return profileModelApplied, appliedState
+	}
+	return preRuleModel, preRuleStateForModel(preRuleModel, preRuleState)
+}
+
+// preRuleStateForModel retains observed options only when they belong to the
+// model. When a workflow override selected another model before the profile
+// model was applied, those defaults are unverified for the profile model; omit
+// them so restore selects the model and lets the provider settle its defaults.
+func preRuleStateForModel(model string, state *CachedModelState) *CachedModelState {
+	if state == nil {
+		return nil
+	}
+	snapshot := cloneCachedModelState(state)
+	if strings.TrimSpace(model) == "" || strings.TrimSpace(snapshot.CurrentModelID) == strings.TrimSpace(model) {
+		return snapshot
+	}
+	snapshot.CurrentModelID = model
+	snapshot.ConfigOptions = nil
+	snapshot.ConfigOptionsComplete = false
+	snapshot.ConfigOptionsDisplayOnly = false
+	snapshot.ConfigOptionsSettled = false
+	snapshot.VerifiedConfigOptionIDs = nil
+	return snapshot
+}
+
 func (sm *SessionManager) publishOriginalConfigOptions(execution *AgentExecution, acpSessionID string) {
 	sm.publishOriginalConfigOptionsWithProfile(execution, acpSessionID, "", nil)
 }
@@ -1376,10 +1417,21 @@ func (sm *SessionManager) publishOriginalConfigOptionsWithProfile(
 	profileModel string,
 	profileConfigOptions map[string]string,
 ) {
+	sm.publishOriginalConfigOptionsWithState(
+		execution, acpSessionID, profileModel, profileConfigOptions, execution.GetModelState(),
+	)
+}
+
+func (sm *SessionManager) publishOriginalConfigOptionsWithState(
+	execution *AgentExecution,
+	acpSessionID string,
+	profileModel string,
+	profileConfigOptions map[string]string,
+	state *CachedModelState,
+) {
 	if sm.eventPublisher == nil || execution == nil {
 		return
 	}
-	state := execution.GetModelState()
 	if state == nil {
 		return
 	}

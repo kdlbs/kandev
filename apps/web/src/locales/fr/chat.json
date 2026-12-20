@@ -159,9 +159,9 @@
   "quickChatCreationIncomplete": "Cette conversation est enregistrée, mais sa configuration est toujours en cours.",
   "quickChatCreationUnknown": "Le serveur n'a pas encore confirmé cette conversation. Votre brouillon est enregistré.",
   "quickChatDialogIntro": "Démarrez une conversation rapide avec un agent sans créer de tâche formelle.",
-  "quickChatExecutorProfileAmbiguous": "La discussion rapide nécessite un profil d'exécuteur. Utilisez Nouvelle tâche pour choisir un profil.",
+  "quickChatExecutorProfileAmbiguous": "La discussion rapide nécessite un seul profil d’hôte admissible. Dans Paramètres > Exécuteurs, conservez un seul profil correspondant ; ou dans les paramètres de l’espace de travail, choisissez un exécuteur par défaut avec exactement un profil admissible.",
   "quickChatExecutorProfileMissing": "Ajoutez un profil pour cet exécuteur dans Paramètres > Exécuteurs.",
-  "quickChatExecutorUnavailable": "L’exécuteur sélectionné n’est pas disponible. Vérifiez les paramètres de l’espace ou choisissez un autre exécuteur.",
+  "quickChatExecutorUnavailable": "L’exécuteur requis n’est pas disponible. Dans Paramètres > Exécuteurs, vérifiez ses profils et confirmez que l’exécuteur est actif.",
   "quickChatIntro": "Discutez avec un agent d'une idée, d'une question ou d'une base de code.",
   "quickChatRememberedSetupUnavailable": "Un élément de la configuration enregistrée n'est plus disponible. Vérifiez votre sélection avant l'envoi.",
   "quickChatInvalidWorkspaceSource": "Une source de l’espace de travail n’est plus disponible. Vérifiez votre sélection et réessayez.",
@@ -247,5 +247,11 @@
   "unknownError": "Erreur inconnue",
   "unpinQueuedMessages": "Désépingler la file d'attente des messages",
   "useWorkspaceDefault": "Utiliser la valeur par défaut de l'espace de travail...",
-  "useWorkspaceDefaultOption": "Utiliser la valeur par défaut de l'espace de travail"
+  "useWorkspaceDefaultOption": "Utiliser la valeur par défaut de l'espace de travail",
+  "activityCommand": "Exécution de la commande",
+  "activityRead": "Lecture du fichier",
+  "activityEdit": "Modification des fichiers",
+  "activityPlan": "Mise à jour du plan de la tâche",
+  "activityBackground": "Commande en arrière-plan",
+  "activityLaunched": "Lancement en arrière-plan"
 }

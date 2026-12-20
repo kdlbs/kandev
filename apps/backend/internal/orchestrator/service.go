@@ -1587,11 +1587,6 @@ type Service struct {
 	// session a generation boundary that reset_agent_context can invalidate.
 	contextWindowGuards sync.Map
 
-	// suppressToast: sessionID -> true. Set by failure handlers that create
-	// guidance messages with actions. Cleared by updateTaskSessionState which
-	// adds suppress_toast to the WS event so the frontend skips the error toast.
-	suppressToast sync.Map
-
 	// clarificationWatchdogs tracks active clarification primary-path resume watchdogs.
 	// key: "<session_id>::<pending_id>", value: *clarificationWatchdogEntry
 	clarificationWatchdogs sync.Map

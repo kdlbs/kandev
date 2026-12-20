@@ -46,7 +46,8 @@ test("inherits the Docker environment on a chat-created task", async ({
   await expect(option).toBeVisible({ timeout: 15_000 });
   await expect(option).toBeEnabled();
   await option.click();
-  await expect(environment).toContainText("Docker");
+  await expect(environment).toBeFocused();
+  await expect(dialog.getByTestId("quick-chat-environment-description")).toContainText("Docker");
   await expect(dialog.getByTestId("quick-chat-environment-incompatible")).toHaveCount(0);
   await capture.screenshot("docker-selected-setup", {
     caption: "Quick Chat keeps the selected repository and enables the Docker environment.",
@@ -77,6 +78,7 @@ test("inherits the Docker environment on a chat-created task", async ({
   expect(environmentState?.executor_type).toBe("local_docker");
   expect(environmentState?.executor_profile_id).toBe(seedData.dockerExecutorProfileId);
   expect(environmentState?.container_id).toBeTruthy();
+  await dialog.getByTestId("activity-toggle").click({ timeout: 45_000 });
   await expect(dialog.getByText("Kandev: Create Task", { exact: true })).toBeVisible({
     timeout: 45_000,
   });

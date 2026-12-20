@@ -53,7 +53,10 @@ async function addFolderOnlyLocalSource(
   mobile: boolean,
 ) {
   await addQuickChatRepository(dialog, page, repositoryId, mobile);
-  await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Worktree");
+  await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+  await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+    "A repository was added, so this chat will use an isolated Worktree.",
+  );
   await addQuickChatFolder(dialog, page, folderPath, mobile);
   await expect(dialog.getByTestId("workspace-folder-selection")).toContainText(
     path.basename(folderPath),
@@ -64,7 +67,7 @@ async function addFolderOnlyLocalSource(
   if (mobile) await removeRepository.tap();
   else await removeRepository.click();
   await expect(dialog.getByTestId("repo-chip")).toHaveCount(0);
-  await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Local");
+  await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
   await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
     "Switched to Local for folder-only work.",
   );
@@ -191,6 +194,7 @@ function readSourceCheckoutState(localPath: string, env: NodeJS.ProcessEnv) {
 export function sourceScenarios(mobile: boolean) {
   test(`adds a folder source and switches to Local${mobile ? " on phone" : ""}`, async ({
     testPage,
+    apiClient,
     seedData,
     prCapture,
     backend,
@@ -205,6 +209,10 @@ export function sourceScenarios(mobile: boolean) {
     await selectAgentIfNeeded(dialog, testPage, "Mock");
     await addFolderOnlyLocalSource(dialog, testPage, seedData.repositoryId, folderPath, mobile);
 
+    const { executors } = await apiClient.listExecutors();
+    const localProfileId = executors.find((executor) => executor.type === "local")?.profiles?.[0]
+      ?.id;
+    expect(localProfileId).toBeTruthy();
     const payload = await rejectCreationAndReadPayload(
       testPage,
       dialog,
@@ -214,7 +222,7 @@ export function sourceScenarios(mobile: boolean) {
     expect(payload.workspace_sources).toEqual([
       expect.objectContaining({ kind: "folder", local_path: folderPath }),
     ]);
-    expect(payload.executor_profile_id).toBeTruthy();
+    expect(payload.executor_profile_id).toBe(localProfileId);
     await assertNoDocumentHorizontalOverflow(testPage);
     await prCapture.screenshot(mobile ? "folder-source-phone" : "folder-source-desktop", {
       caption: mobile
@@ -222,6 +230,52 @@ export function sourceScenarios(mobile: boolean) {
         : "Quick Chat shows a folder source and its Local environment notice on desktop",
     });
   });
+
+  if (!mobile) {
+    test("adds a folder source and reports missing host Worktree recovery", async ({
+      testPage,
+      seedData,
+      prCapture,
+    }) => {
+      await testPage.setViewportSize({ width: 1440, height: 900 });
+      await testPage.route("**/api/v1/executors**", async (route) => {
+        if (
+          route.request().method() !== "GET" ||
+          new URL(route.request().url()).pathname !== "/api/v1/executors"
+        ) {
+          return route.continue();
+        }
+        const response = await route.fetch();
+        const body = (await response.json()) as {
+          executors: Array<{ type: string; profiles?: unknown[] }>;
+        };
+        body.executors = body.executors.map((executor) =>
+          executor.type === "worktree" ? { ...executor, profiles: [] } : executor,
+        );
+        return route.fulfill({
+          status: response.status(),
+          contentType: "application/json",
+          body: JSON.stringify(body),
+        });
+      });
+      const dialog = await openQuickChatSetup(testPage);
+      await selectAgentIfNeeded(dialog, testPage, "Mock");
+      await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+      const draft = "Keep this draft while Worktree needs recovery.";
+      await dialog.getByTestId("task-description-input").fill(draft);
+      await expect(dialog.getByTestId("quick-chat-send")).toBeDisabled();
+      await expect(dialog.getByTestId("quick-chat-environment-profile-required")).toContainText(
+        "Add a profile for this executor in Settings > Executors.",
+      );
+      await expect(dialog.getByTestId("task-description-input")).toHaveValue(draft);
+      await assertNoDocumentHorizontalOverflow(testPage);
+      await prCapture.screenshot("host-unavailable-desktop", {
+        caption:
+          "Quick Chat keeps the draft editable and explains missing Worktree recovery without the hidden chooser",
+      });
+    });
+  }
 
   test(`reads a folder source from a Local Quick Chat${mobile ? " on phone" : ""}`, async ({
     testPage,
@@ -321,7 +375,10 @@ export function sourceScenarios(mobile: boolean) {
     else await option.click();
     await expect(surface).toBeHidden();
     await expect(dialog.getByTestId("repo-chip")).toHaveCount(2);
-    await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Worktree");
+    await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+    await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+      "A repository was added, so this chat will use an isolated Worktree.",
+    );
     const payload = await rejectCreationAndReadPayload(
       testPage,
       dialog,
@@ -332,6 +389,7 @@ export function sourceScenarios(mobile: boolean) {
       seedData.repositoryId,
       secondRepository.id,
     ]);
+    expect(payload.executor_profile_id).toBe(seedData.worktreeExecutorProfileId);
     await assertNoDocumentHorizontalOverflow(testPage);
     await prCapture.screenshot(mobile ? "repository-set-phone" : "repository-set-desktop", {
       caption: mobile
@@ -384,7 +442,10 @@ export function sourceScenarios(mobile: boolean) {
         .click();
       await expect(surface).toBeHidden();
       await expect(dialog.getByTestId("repo-chip")).toHaveCount(2);
-      await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Worktree");
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+      await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+        "A repository was added, so this chat will use an isolated Worktree.",
+      );
 
       const prompt = [
         ...sourceRepositories.map(

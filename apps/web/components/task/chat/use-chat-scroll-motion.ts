@@ -47,20 +47,32 @@ function useInspectionPause(
     },
     [userReading],
   );
-  const releaseAtBottom = useCallback(() => {
-    const element = scrollRef.current;
-    if (!inspecting.current || !element || !element.clientHeight) return;
-    if (element.scrollHeight - element.scrollTop - element.clientHeight < 3) {
-      release(element);
-      isNearBottomRef.current = true;
-    }
-  }, [scrollRef, release, isNearBottomRef]);
+  const releaseAtBottom = useCallback(
+    (scroll?: Event) => {
+      const element = scrollRef.current;
+      if (!inspecting.current || !element || !element.clientHeight) return;
+      // A fitting placeholder does not predict the size of the first response.
+      if (!scroll && element.querySelector("[data-pending-activity-output]")) return;
+      if (element.scrollHeight - element.scrollTop - element.clientHeight < 3) {
+        release(element);
+        isNearBottomRef.current = true;
+      }
+    },
+    [scrollRef, release, isNearBottomRef],
+  );
   useLayoutEffect(() => {
     const element = scrollRef.current;
     // Inspection belongs to the session across auto-scroll preference changes.
     if (!element) return;
+    // An equal-height output can replace the placeholder without a resize.
+    const settlement = new MutationObserver(() => releaseAtBottom());
+    settlement.observe(element, {
+      subtree: true,
+      attributeFilter: ["data-pending-activity-output"],
+    });
     element.addEventListener("scroll", releaseAtBottom);
     return () => {
+      settlement.disconnect();
       element.removeEventListener("scroll", releaseAtBottom);
       if (inspecting.current) release(element);
     };

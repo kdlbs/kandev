@@ -1215,7 +1215,7 @@
   "workflowMovePreviewValueMedium": "보통",
   "workflowMovePreviewValueHigh": "높음",
   "workflowMovePreviewValueMax": "최대",
-  "workflowMovePreviewNoticeMissingOriginal": "원래 세션 설정을 사용할 수 없습니다.",
+  "workflowMovePreviewNoticeMissingOriginal": "이 대화의 시작 세션 설정을 사용할 수 없습니다.",
   "workflowMovePreviewNoticeAmbiguous": "둘 이상의 세션 설정 규칙이 일치합니다.",
   "workflowMovePreviewNoticeConflicting": "세션 설정 규칙이 충돌합니다.",
   "workflowMovePreviewNoticeInapplicable": "이 대화에는 세션 설정이 건너뛰어졌습니다.",

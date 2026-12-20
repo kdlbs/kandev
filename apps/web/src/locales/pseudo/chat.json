@@ -153,9 +153,9 @@
   "quickChatCreationIncomplete": "Ţĥĩś ćōńvēŕśàţĩōń ĩś śàvēď, ƀũţ śēţũƥ ĩś śţĩĺĺ ĩń ƥŕōĝŕēśś.",
   "quickChatCreationUnknown": "Ţĥē śēŕvēŕ ĥàś ńōţ ćōńƒĩŕḿēď ţĥĩś ćōńvēŕśàţĩōń ŷēţ. Ŷōũŕ ďŕàƒţ ĩś śàvēď.",
   "quickChatDialogIntro": "Śţàŕţ à qũĩćķ ćōńvēŕśàţĩōń ŵĩţĥ àń àĝēńţ ŵĩţĥōũţ ćŕēàţĩńĝ à ƒōŕḿàĺ ţàśķ.",
-  "quickChatExecutorProfileAmbiguous": "Qũĩćķ Ćĥàţ ńēēďś ōńē ēxēćũţōŕ ƥŕōƒĩĺē. Ũśē Ńēŵ Ţàśķ ţō ćĥōōśē à ƥŕōƒĩĺē.",
+  "quickChatExecutorProfileAmbiguous": "Qũĩćķ Ćĥàţ ńēēďś ōńē ēĺĩĝĩƀĺē ĥōśţ ƥŕōƒĩĺē. Ĩń Śēţţĩńĝś > Ēxēćũţōŕś, ķēēƥ ōńē ḿàţćĥĩńĝ ƥŕōƒĩĺē; ōŕ ĩń Ŵōŕķśƥàćē śēţţĩńĝś, ćĥōōśē à ďēƒàũĺţ ēxēćũţōŕ ŵĩţĥ ēxàćţĺŷ ōńē ēĺĩĝĩƀĺē ƥŕōƒĩĺē.",
   "quickChatExecutorProfileMissing": "Àďď à ƥŕōƒĩĺē ƒōŕ ţĥĩś ēxēćũţōŕ ĩń Śēţţĩńĝś > Ēxēćũţōŕś.",
-  "quickChatExecutorUnavailable": "Ţĥē śēĺēćţēď ēxēćũţōŕ ĩś ũńàvàĩĺàƀĺē. Ćĥēćķ ŵōŕķśƥàćē śēţţĩńĝś ōŕ ćĥōōśē àńōţĥēŕ ēxēćũţōŕ.",
+  "quickChatExecutorUnavailable": "Ţĥē ŕēqũĩŕēď ēxēćũţōŕ ĩś ũńàvàĩĺàƀĺē. Ĩń Śēţţĩńĝś > Ēxēćũţōŕś, ćĥēćķ ĩţś ƥŕōƒĩĺēś àńď ćōńƒĩŕḿ ţĥē ēxēćũţōŕ ĩś àćţĩvē.",
   "quickChatIntro": "Ćĥàţ ŵĩţĥ àń àĝēńţ àƀōũţ àń ĩďēà, qũēśţĩōń, ōŕ ćōďēƀàśē.",
   "quickChatRememberedSetupUnavailable": "À śàṽēď śēţũƥ ĩţēḿ ĩś ńō ļōńĝēŕ àṽàĩļàƀļē. Řēṽĩēŵ ẏōũŕ śēļēćţĩōń ƀēƒōŕē śēńďĩńĝ.",
   "quickChatInvalidWorkspaceSource": "À ŵōŕķśƥàćē śōũŕćē ĩś ńō ļōńĝēŕ àṽàĩļàƀļē. Řēṽĩēŵ ẏōũŕ śēļēćţĩōń àńď ţŕẏ àĝàĩń.",
@@ -237,5 +237,11 @@
   "unknownError": "Ũńķńōŵń ēŕŕōŕ",
   "unpinQueuedMessages": "Ũńƥĩń ḿēśśàĝē qũēũē",
   "useWorkspaceDefault": "Ũśē ŵōŕķśƥàćē ďēƒàũĺţ...",
-  "useWorkspaceDefaultOption": "Ũśē ŵōŕķśƥàćē ďēƒàũĺţ"
+  "useWorkspaceDefaultOption": "Ũśē ŵōŕķśƥàćē ďēƒàũĺţ",
+  "activityCommand": "Ŕũńńĩńĝ ćōḿḿàńď",
+  "activityRead": "Ŕēàďĩńĝ ƒĩĺē",
+  "activityEdit": "Ēďĩţĩńĝ ƒĩĺēś",
+  "activityPlan": "Ũƥďàţĩńĝ ţàśķ ƥĺàń",
+  "activityBackground": "Ɓàćķĝŕōũńď ćōḿḿàńď",
+  "activityLaunched": "Ĺàũńćĥēď ĩń ƀàćķĝŕōũńď"
 }

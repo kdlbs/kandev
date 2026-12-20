@@ -9,6 +9,9 @@ import (
 )
 
 func (s *Service) Analyze(ctx context.Context, age Age) (string, error) {
+	if s.adopted(ctx) {
+		return "", errCleanupPolicyAdopted
+	}
 	if err := age.Validate(); err != nil {
 		return "", err
 	}
@@ -26,6 +29,9 @@ func (s *Service) Analyze(ctx context.Context, age Age) (string, error) {
 }
 
 func (s *Service) Run(ctx context.Context, revision int64) (string, error) {
+	if s.adopted(ctx) {
+		return "", errCleanupPolicyAdopted
+	}
 	r, err := s.change(ctx, func(r *record, tx *sqlx.Tx) error {
 		if r.Policy.Revision != revision {
 			return errors.New("conflict")
@@ -46,6 +52,9 @@ func (s *Service) Run(ctx context.Context, revision int64) (string, error) {
 }
 
 func (s *Service) Cancel(ctx context.Context, id string) (Status, error) {
+	if s.adopted(ctx) {
+		return Status{}, errCleanupPolicyAdopted
+	}
 	observed, err := s.interruptValidated(ctx, func(r *record) error {
 		return validateCancellation(r, id)
 	})

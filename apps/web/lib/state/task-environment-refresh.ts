@@ -25,7 +25,8 @@ function payloadId(payload: unknown): string | undefined {
 
 /**
  * Coalesces authorized profile, attached repository, and secret notifications.
- * Personal secret events omit workspace_id and have already been owner-routed.
+ * Secret notifications either carry a matching workspace_id or are a
+ * workspace-less owner-routed Global/single-user signal.
  */
 export function subscribeEnvironmentRefresh(
   client: RefreshEventSource,
@@ -58,8 +59,16 @@ export function subscribeEnvironmentRefresh(
   };
   const forSecret = (message: { payload: unknown }) => {
     const payload = payloadRecord(message.payload);
-    const workspaceId = payload?.workspace_id;
-    if (typeof workspaceId === "string" && workspaceId !== targets.workspaceId) return;
+    if (!payload) return;
+    const keys = Object.keys(payload);
+    if (keys.length === 0) {
+      schedule();
+      return;
+    }
+    if (keys.length !== 1 || keys[0] !== "workspace_id") return;
+    const workspaceId = payload.workspace_id;
+    if (typeof workspaceId !== "string" || workspaceId.length === 0) return;
+    if (workspaceId !== targets.workspaceId) return;
     schedule();
   };
   const executor = forProfile(targets.executorProfileId);

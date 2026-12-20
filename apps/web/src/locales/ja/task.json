@@ -1239,7 +1239,7 @@
   "workflowMovePreviewValueMedium": "中",
   "workflowMovePreviewValueHigh": "高",
   "workflowMovePreviewValueMax": "最大",
-  "workflowMovePreviewNoticeMissingOriginal": "元のセッション設定は利用不可。",
+  "workflowMovePreviewNoticeMissingOriginal": "この会話の開始時のセッション設定を利用できません。",
   "workflowMovePreviewNoticeAmbiguous": "複数のセッション設定ルールが一致。",
   "workflowMovePreviewNoticeConflicting": "セッション設定ルールが競合。",
   "workflowMovePreviewNoticeInapplicable": "この会話ではセッション設定をスキップ。",

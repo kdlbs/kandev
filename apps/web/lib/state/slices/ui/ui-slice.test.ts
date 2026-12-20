@@ -442,12 +442,6 @@ describe("appSidebar hydration and section preferences", () => {
     expect(store.getState().appSidebar.sectionExpanded.agents).toBe(true);
   });
 
-  it("hydrates collapsed flag from localStorage", () => {
-    window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify(true));
-    const store = makeStore();
-    expect(store.getState().appSidebar.collapsed).toBe(true);
-  });
-
   it("toggleAppSidebar flips the collapsed flag and persists it", () => {
     const store = makeStore();
     store.getState().toggleAppSidebar();

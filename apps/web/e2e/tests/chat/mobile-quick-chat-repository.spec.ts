@@ -57,7 +57,7 @@ test.describe("Quick Chat repository context on mobile", () => {
         await agentSelector.click();
         await testPage.getByRole("option").first().click();
       }
-      await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Local");
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
       await addQuickChatRepository(dialog, testPage, seedData.repositoryId, true);
       await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
         "A repository was added, so this chat will use an isolated Worktree.",

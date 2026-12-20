@@ -153,9 +153,9 @@
   "quickChatCreationIncomplete": "会話は保存されましたが、準備はまだ進行中です。",
   "quickChatCreationUnknown": "サーバーはまだ会話を確認していません。下書きは保存されています。",
   "quickChatDialogIntro": "正式なタスクを作成せずに、エージェントと手軽に会話を始められます。",
-  "quickChatExecutorProfileAmbiguous": "Quick Chat には 1 つのエグゼキュータープロファイルが必要です。新規タスクでプロファイルを選択してください。",
+  "quickChatExecutorProfileAmbiguous": "Quick Chat には利用可能なホストプロファイルが 1 つ必要です。設定 > エグゼキューターで一致するプロファイルを 1 つだけ残すか、ワークスペース設定で利用可能なプロファイルが 1 つだけのデフォルトエグゼキューターを選択してください。",
   "quickChatExecutorProfileMissing": "このエグゼキューターのプロファイルを設定 > エグゼキューターで追加してください。",
-  "quickChatExecutorUnavailable": "選択したエグゼキューターを使用できません。ワークスペースの設定を確認するか、別のエグゼキューターを選択してください。",
+  "quickChatExecutorUnavailable": "必要なエグゼキューターを利用できません。設定 > エグゼキューターでプロファイルを確認し、エグゼキューターが有効になっていることを確認してください。",
   "quickChatIntro": "アイデア、質問、コードベースについてエージェントとチャットできます。",
   "quickChatRememberedSetupUnavailable": "保存した設定の項目が利用できなくなりました。送信前に選択内容を確認してください。",
   "quickChatInvalidWorkspaceSource": "ワークスペースのソースが利用できなくなりました。選択内容を確認して、もう一度お試しください。",
@@ -237,5 +237,11 @@
   "unknownError": "不明なエラー",
   "unpinQueuedMessages": "メッセージキューの固定を解除",
   "useWorkspaceDefault": "ワークスペースの既定を使用…",
-  "useWorkspaceDefaultOption": "ワークスペースの既定を使用"
+  "useWorkspaceDefaultOption": "ワークスペースの既定を使用",
+  "activityCommand": "コマンドを実行中",
+  "activityRead": "ファイルを読み取り中",
+  "activityEdit": "ファイルを編集中",
+  "activityPlan": "タスク計画を更新中",
+  "activityBackground": "バックグラウンドコマンド",
+  "activityLaunched": "バックグラウンドで起動済み"
 }

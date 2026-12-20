@@ -30,6 +30,7 @@ import (
 
 const (
 	sessionModelConfigKey   = "model"
+	sessionModeConfigKey    = "mode"
 	codexAppServerAgentType = "codex-app-server"
 )
 
@@ -2707,8 +2708,11 @@ func (s *Service) publishTaskSessionStateChanged(
 	if len(session.Metadata) > 0 {
 		eventData["session_metadata"] = session.Metadata
 	}
-	if suppressed, ok := s.suppressToast.LoadAndDelete(sessionID); ok && suppressed.(bool) {
-		eventData["suppress_toast"] = true
+	if nextState == models.TaskSessionStateFailed {
+		if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
+			executor.SuppressesBootstrapFailureToast(ctx, failure.Stamp()) {
+			eventData["suppress_toast"] = true
+		}
 	}
 	if session.TaskEnvironmentID != "" {
 		eventData["task_environment_id"] = session.TaskEnvironmentID
@@ -5128,17 +5132,27 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 				stepID = task.WorkflowStepID
 			}
 		}
+		family := "the active session"
+		if s.repo != nil {
+			if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+				if detected := sessionAgentFamily(session); detected != "" {
+					family = detected
+				}
+			}
+		}
 		s.warnWorkflowSessionConfig(ctx, payload.TaskID, sessionID, stepID,
-			fmt.Sprintf("Some session settings could not be applied at startup: %s.", strings.Join(failures, ", ")))
+			fmt.Sprintf("Some session settings for %s could not be applied at startup: %s. Failed fields kept their previous values.", family, strings.Join(failures, ", ")))
 		return
 	}
 	providerRestored := payload.Data.SessionSettingsPolicy == streams.SessionSettingsPolicyProviderRestored
 	if !providerRestored {
-		if _, err := s.sessionOriginalEffectiveConfigurationForEvent(ctx, sessionID, payload.Data); err != nil {
+		if _, err := s.captureStartingSessionConfiguration(ctx, payload); err != nil {
 			s.logger.Warn("failed to persist original effective session configuration",
 				zap.String("session_id", sessionID),
 				zap.Error(err))
 		}
+	} else {
+		s.retireStartingConfigCapture(ctx, sessionID, false)
 	}
 	settled := configOptionsSettled(payload.Data.Data)
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -5587,42 +5601,6 @@ func workflowSessionConfigFailures(raw any) []string {
 	}
 }
 
-func (s *Service) sessionOriginalEffectiveConfigurationForEvent(
-	ctx context.Context,
-	sessionID string,
-	data *lifecycle.AgentStreamEventData,
-) (*models.SessionOriginalEffectiveConfiguration, error) {
-	if data == nil || !originalConfigSettled(data.Data) || s.repo == nil {
-		return nil, nil
-	}
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if session == nil || !models.IsOriginalTaskSession(session.Metadata) {
-		return nil, nil
-	}
-	if existing, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata); ok {
-		return &existing, nil
-	}
-	config := originalConfigurationFromEvent(data)
-	if config.Model == "" && len(config.ConfigOptions) == 0 {
-		return nil, nil
-	}
-	return s.persistOriginalSessionConfiguration(ctx, sessionID, session, config)
-}
-
-func originalConfigurationFromEvent(data *lifecycle.AgentStreamEventData) models.SessionOriginalEffectiveConfiguration {
-	options := data.OriginalConfigCandidate
-	if len(options) == 0 {
-		options = data.ConfigOptions
-	}
-	return models.SessionOriginalEffectiveConfiguration{
-		Model:         data.CurrentModelID,
-		ConfigOptions: configOptionValuesWithoutModel(options),
-	}
-}
-
 func (s *Service) persistOriginalSessionConfiguration(
 	ctx context.Context,
 	sessionID string,
@@ -5769,7 +5747,9 @@ func configOptionValuesWithoutModel(options []streams.ConfigOption) map[string]s
 		// The immutable restore snapshot contains only selectable ACP options.
 		// Toggle/boolean values are provider state, not model configuration, and
 		// may be invalid when replayed after a model switch.
-		if option.Type != "select" || key == sessionModelConfigKey || option.Category == sessionModelConfigKey {
+		if (option.Type != "" && option.Type != "select") ||
+			key == sessionModelConfigKey || key == sessionModeConfigKey ||
+			option.Category == sessionModelConfigKey || option.Category == sessionModeConfigKey {
 			delete(values, key)
 		}
 	}
