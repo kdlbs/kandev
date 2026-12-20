@@ -1,0 +1,14 @@
+Quick Chat toolbar implementation verification
+2026-12-20
+Base commit: 2d1665f57b314f7d823fa61dd72cca0fa5683833 with task changes uncommitted.
+
+Focused checks (final inputs):
+- `(cd apps && pnpm --filter @kandev/web test components/quick-chat components/task-create-dialog-workspace-contents.test.tsx lib/remote-session-metrics.test.ts)` -> 42 files, 312 tests passed.
+- `(cd apps && pnpm --filter @kandev/web run lint)` -> passed with no warnings.
+- `(cd apps && pnpm --filter @kandev/web run typecheck)` -> passed.
+- `(cd apps && pnpm --filter @kandev/web run i18n:check)` -> passed.
+- `node scripts/validate-public-docs.mjs` -> 61 published docs pages validated.
+- `python3 scripts/list-docs.py validate` -> 510 decisions and 2375 specifications validated.
+- `python3 scripts/lint-spec-files.py --all` -> all specification files passed.
+- `git diff --check` -> passed with no whitespace errors.
+- `python3 scripts/verification_format.py` inspection of task-owned files -> passed; hook-selected files were formatted before final proof.

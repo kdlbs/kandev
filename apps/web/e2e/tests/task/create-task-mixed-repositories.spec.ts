@@ -300,7 +300,7 @@ test.describe("Create task mixed repository selection", () => {
     ).not.toContain(pathOnlyLocal.id);
   });
 
-  test("removing the last row leaves an explicit empty draft", async ({ testPage }) => {
+  test("removing the last row leaves an explicit empty draft", async ({ testPage, prCapture }) => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await kanban.createTaskButton.first().click();
@@ -320,6 +320,9 @@ test.describe("Create task mixed repository selection", () => {
     const add = dialog.getByTestId("add-repository");
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add Repository/Folder");
+    await prCapture.screenshot("new-task-source-label-desktop", {
+      caption: "New Task keeps the labeled Add Repository/Folder source action inline",
+    });
     await add.click();
     const sourceOptions = testPage.getByTestId("workspace-source-menu-options");
     await expect(sourceOptions).toBeVisible();

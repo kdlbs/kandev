@@ -17,16 +17,21 @@ test.describe("Quick Chat on a plugin executor", () => {
     const originalWorkspace = workspaces.find((workspace) => workspace.id === seedData.workspaceId);
     const originalDefaultExecutor = originalWorkspace?.default_executor_id ?? "";
     const originalDefaultAgentProfile = originalWorkspace?.default_agent_profile_id ?? "";
+    const createdProfileIds: string[] = [];
+    let installedExecutor = false;
     try {
       const executor = await installFixtureExecutorProvider(testPage, apiClient);
+      installedExecutor = true;
       const profile = await apiClient.createExecutorProfile(executor.id, {
         name: "Quick Chat plugin profile",
         config: { region: "eu-west-1" },
       });
-      await apiClient.createExecutorProfile(executor.id, {
+      createdProfileIds.push(profile.id);
+      const alternateProfile = await apiClient.createExecutorProfile(executor.id, {
         name: "Quick Chat alternate plugin profile",
         config: { region: "us-east-1" },
       });
+      createdProfileIds.push(alternateProfile.id);
       await apiClient.updateWorkspace(seedData.workspaceId, {
         default_executor_id: executor.id,
       });
@@ -47,7 +52,10 @@ test.describe("Quick Chat on a plugin executor", () => {
       const profileOption = testPage.locator(`[role="option"][data-value="${profile.id}"]`);
       await expect(profileOption).toBeVisible();
       await profileOption.click();
-      await expect(environment).toContainText("Quick Chat plugin profile");
+      await expect(environment).toBeFocused();
+      await expect(dialog.getByTestId("quick-chat-environment-description")).toContainText(
+        "Quick Chat plugin profile",
+      );
       await prCapture.screenshot("repo-free-plugin-desktop", {
         caption: "Quick Chat can use a plugin executor profile without repository context",
       });
@@ -90,7 +98,22 @@ test.describe("Quick Chat on a plugin executor", () => {
         default_executor_id: originalDefaultExecutor,
         default_agent_profile_id: originalDefaultAgentProfile,
       });
-      await uninstallFixturePlugin(apiClient);
+      if (createdProfileIds.length > 0) {
+        await apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]);
+        for (const profileId of createdProfileIds) {
+          await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
+        }
+      }
+      if (installedExecutor) await uninstallFixturePlugin(apiClient);
+      await expect
+        .poll(async () =>
+          (await apiClient.listExecutors()).executors.some(
+            (executor) =>
+              executor.provider?.plugin_id === "kandev-plugin-e2e" ||
+              (executor.type === "plugin_remote" && (executor.profiles?.length ?? 0) > 0),
+          ),
+        )
+        .toBe(false);
     }
   });
 });

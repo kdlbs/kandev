@@ -5,19 +5,28 @@ import {
   AGENT_A_ID,
   AGENT_B_ID,
   DESCRIPTION_TEST_ID,
+  LOCAL_DOCKER_EXECUTOR_ID,
   LOCAL_EXECUTOR_ID,
   LOCAL_PROFILE_ID,
   PROMPT_MESSAGE,
   SEND_TEST_ID,
+  SSH_EXECUTOR_ID,
+  SSH_PROFILE_ID,
+  WORKSPACE_ID,
+  WORKTREE_EXECUTOR_ID,
+  WORKTREE_PROFILE_ID,
   initialDraft,
   props,
   QuickChatSetupHarness,
   quickChatSetupMockState,
   resetQuickChatSetupState,
 } from "./quick-chat-setup-test-support";
+import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 import type { FileAttachment } from "@/components/task/chat/file-attachment";
 import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
 import { QuickChatSetup } from "./quick-chat-setup";
+
+const ENVIRONMENT_TEST_ID = "quick-chat-environment";
 
 beforeEach(() => {
   resetQuickChatSetupState();
@@ -260,6 +269,279 @@ describe("QuickChatSetup responsive hook order", () => {
     view.rerender(<QuickChatSetupHarness />);
     expect(send().className).toContain("h-7 w-7");
   });
+});
+
+const repositorySource: TaskWorkspaceSelection = {
+  kind: "local",
+  key: "repo-1",
+  repositoryId: "repo-1",
+  branch: "main",
+};
+
+function configureRemoteProfile() {
+  quickChatSetupMockState.executors.push({
+    id: SSH_EXECUTOR_ID,
+    type: "ssh",
+    name: "SSH",
+    status: "active",
+    profiles: [
+      {
+        id: SSH_PROFILE_ID,
+        name: "build-box",
+        executor_id: SSH_EXECUTOR_ID,
+        executor_type: "ssh",
+        executor_name: "SSH",
+      },
+    ],
+  });
+}
+
+function setRepositorySources() {
+  quickChatSetupMockState.sourceSelections = [repositorySource];
+  quickChatSetupMockState.sourceRepositories = [
+    { id: "repo-1", local_path: "/tmp/repo-1", default_branch: "main" },
+  ];
+}
+
+function environmentDescription() {
+  const trigger = screen.getByTestId(ENVIRONMENT_TEST_ID);
+  const id = trigger.getAttribute("aria-describedby");
+  return id ? (document.getElementById(id)?.textContent ?? "") : "";
+}
+
+function fillPromptAndSend() {
+  fireEvent.change(screen.getByTestId(DESCRIPTION_TEST_ID), {
+    target: { value: PROMPT_MESSAGE },
+  });
+  fireEvent.click(screen.getByTestId(SEND_TEST_ID));
+}
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.9 waits for the catalog and counts only visible configured remote profiles", () => {
+  configureRemoteProfile();
+  quickChatSetupMockState.executorsLoaded = false;
+  const view = render(<QuickChatSetupHarness />);
+  expect(screen.queryByTestId(ENVIRONMENT_TEST_ID)).toBeNull();
+
+  quickChatSetupMockState.executorsLoaded = true;
+  view.rerender(<QuickChatSetupHarness />);
+  expect(screen.getByTestId(ENVIRONMENT_TEST_ID)).toBeTruthy();
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.9 counts a configured Local Docker profile", () => {
+  quickChatSetupMockState.executors = quickChatSetupMockState.executors.map((executor) =>
+    executor.id === LOCAL_DOCKER_EXECUTOR_ID
+      ? {
+          ...executor,
+          profiles: [
+            {
+              id: "docker-profile",
+              name: "Default",
+              executor_id: LOCAL_DOCKER_EXECUTOR_ID,
+              executor_type: "local_docker",
+              executor_name: "Local Docker",
+            },
+          ],
+        }
+      : executor,
+  );
+  render(<QuickChatSetupHarness />);
+  expect(screen.getByTestId(ENVIRONMENT_TEST_ID)).toBeTruthy();
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.9 ignores seed entries and providers without profiles", () => {
+  quickChatSetupMockState.executors = quickChatSetupMockState.executors.map((executor) =>
+    executor.id === LOCAL_DOCKER_EXECUTOR_ID
+      ? {
+          ...executor,
+          provider: { plugin_id: "fixture", key: "docker" },
+        }
+      : executor,
+  );
+  render(<QuickChatSetupHarness />);
+  expect(screen.queryByTestId(ENVIRONMENT_TEST_ID)).toBeNull();
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 hides Environment for a configuration chat even with a remote profile", () => {
+  configureRemoteProfile();
+  render(
+    <QuickChatSetupHarness
+      overrides={{
+        kind: "config",
+        draft: { ...initialDraft, agentProfileId: AGENT_B_ID },
+      }}
+    />,
+  );
+  expect(screen.queryByTestId(ENVIRONMENT_TEST_ID)).toBeNull();
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 uses Local for an empty draft with the chooser hidden", async () => {
+  render(<QuickChatSetupHarness />);
+  expect(screen.queryByTestId(ENVIRONMENT_TEST_ID)).toBeNull();
+  fillPromptAndSend();
+
+  await waitFor(() => expect(props.onStartQuickChat).toHaveBeenCalledOnce());
+  expect(props.onStartQuickChat).toHaveBeenCalledWith(
+    AGENT_A_ID,
+    [],
+    expect.objectContaining({ message: PROMPT_MESSAGE }),
+    expect.objectContaining({
+      destination: { executorId: LOCAL_EXECUTOR_ID, profileId: LOCAL_PROFILE_ID },
+      workspaceSources: [],
+    }),
+  );
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 AC-TASKS-QUICK-CHAT-SETUP-004.8 defaults repository drafts to Worktree even with a remembered remote environment", async () => {
+  configureRemoteProfile();
+  setRepositorySources();
+  quickChatSetupMockState.quickChatLastUsedByWorkspace = {
+    [WORKSPACE_ID]: {
+      agentProfileId: AGENT_A_ID,
+      executorId: SSH_EXECUTOR_ID,
+      executorProfileId: SSH_PROFILE_ID,
+      workspaceSources: [],
+    },
+  };
+  render(
+    <QuickChatSetupHarness
+      overrides={{
+        draft: {
+          ...initialDraft,
+          repositoriesExplicit: true,
+          workspaceSources: [repositorySource],
+        },
+      }}
+    />,
+  );
+
+  expect(screen.getByTestId(ENVIRONMENT_TEST_ID)).toBeTruthy();
+  expect(environmentDescription()).toBe("Worktree");
+  fillPromptAndSend();
+
+  await waitFor(() => expect(props.onStartQuickChat).toHaveBeenCalledOnce());
+  expect(props.onStartQuickChat).toHaveBeenCalledWith(
+    AGENT_A_ID,
+    [],
+    expect.objectContaining({ message: PROMPT_MESSAGE }),
+    expect.objectContaining({
+      destination: { executorId: WORKTREE_EXECUTOR_ID, profileId: WORKTREE_PROFILE_ID },
+      workspaceSources: [expect.objectContaining({ kind: "repository", repository_id: "repo-1" })],
+    }),
+  );
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-004.8 keeps a compatible explicit Local choice for repository drafts", async () => {
+  configureRemoteProfile();
+  setRepositorySources();
+  render(
+    <QuickChatSetupHarness
+      overrides={{
+        draft: {
+          ...initialDraft,
+          repositoriesExplicit: true,
+          workspaceSources: [repositorySource],
+          destination: { executorId: LOCAL_EXECUTOR_ID, profileId: LOCAL_PROFILE_ID },
+          destinationExplicit: true,
+        },
+      }}
+    />,
+  );
+
+  expect(screen.getByTestId(ENVIRONMENT_TEST_ID)).toBeTruthy();
+  expect(environmentDescription()).toBe("Local");
+  fillPromptAndSend();
+
+  await waitFor(() => expect(props.onStartQuickChat).toHaveBeenCalledOnce());
+  expect(props.onStartQuickChat).toHaveBeenCalledWith(
+    AGENT_A_ID,
+    [],
+    expect.objectContaining({ message: PROMPT_MESSAGE }),
+    expect.objectContaining({
+      destination: { executorId: LOCAL_EXECUTOR_ID, profileId: LOCAL_PROFILE_ID },
+    }),
+  );
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 AC-TASKS-QUICK-CHAT-SETUP-004.8 blocks Send with recovery guidance when Worktree is unavailable", () => {
+  setRepositorySources();
+  quickChatSetupMockState.executors = quickChatSetupMockState.executors.map((executor) =>
+    executor.id === WORKTREE_EXECUTOR_ID ? { ...executor, profiles: [] } : executor,
+  );
+  render(
+    <QuickChatSetupHarness
+      overrides={{
+        draft: {
+          ...initialDraft,
+          message: PROMPT_MESSAGE,
+          repositoriesExplicit: true,
+          workspaceSources: [repositorySource],
+        },
+      }}
+    />,
+  );
+
+  expect(screen.queryByTestId(ENVIRONMENT_TEST_ID)).toBeNull();
+  expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId("quick-chat-environment-profile-required").textContent).toBe(
+    "Add a profile for this executor in Settings > Executors.",
+  );
+  expect((screen.getByTestId(DESCRIPTION_TEST_ID) as HTMLTextAreaElement).value).toBe(
+    PROMPT_MESSAGE,
+  );
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with unavailable guidance for a disabled Worktree profile", () => {
+  setRepositorySources();
+  quickChatSetupMockState.disabledProfileIds = [WORKTREE_PROFILE_ID];
+  render(
+    <QuickChatSetupHarness
+      overrides={{
+        draft: {
+          ...initialDraft,
+          message: PROMPT_MESSAGE,
+          repositoriesExplicit: true,
+          workspaceSources: [repositorySource],
+        },
+      }}
+    />,
+  );
+
+  expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId("quick-chat-environment-profile-required").textContent).toBe(
+    "The selected executor is unavailable. Check workspace settings or choose another executor.",
+  );
+});
+
+it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with ambiguity guidance when Worktree profiles are ambiguous", () => {
+  setRepositorySources();
+  quickChatSetupMockState.executors = quickChatSetupMockState.executors.map((executor) =>
+    executor.id === WORKTREE_EXECUTOR_ID
+      ? {
+          ...executor,
+          profiles: [
+            { ...executor.profiles[0], id: "worktree-a", name: "Review A" },
+            { ...executor.profiles[0], id: "worktree-b", name: "Review B" },
+          ],
+        }
+      : executor,
+  );
+  render(
+    <QuickChatSetupHarness
+      overrides={{
+        draft: {
+          ...initialDraft,
+          message: PROMPT_MESSAGE,
+          repositoriesExplicit: true,
+          workspaceSources: [repositorySource],
+        },
+      }}
+    />,
+  );
+
+  expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByTestId("quick-chat-environment-profile-required").textContent).toBe(
+    "Quick Chat needs one executor profile. Use New Task to choose a profile.",
+  );
 });
 
 describe("QuickChatSetup launch errors", () => {

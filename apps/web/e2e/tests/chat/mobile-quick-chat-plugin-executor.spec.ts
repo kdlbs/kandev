@@ -16,13 +16,16 @@ test.describe("Quick Chat plugin executor on mobile", () => {
     const originalWorkspace = workspaces.find((workspace) => workspace.id === seedData.workspaceId);
     const originalDefaultExecutor = originalWorkspace?.default_executor_id ?? "";
     const originalDefaultAgentProfile = originalWorkspace?.default_agent_profile_id ?? "";
+    let createdProfileIds: string[] = [];
+    let installedExecutor = false;
     try {
       const executor = await installFixtureExecutorProvider(testPage, apiClient);
+      installedExecutor = true;
       await apiClient.updateWorkspace(seedData.workspaceId, {
         default_executor_id: executor.id,
         default_agent_profile_id: seedData.agentProfileId,
       });
-      await Promise.all([
+      const createdProfiles = await Promise.all([
         apiClient.createExecutorProfile(executor.id, {
           name: "Quick Chat phone profile one",
           config: { region: "eu-west-1" },
@@ -32,6 +35,7 @@ test.describe("Quick Chat plugin executor on mobile", () => {
           config: { region: "us-east-1" },
         }),
       ]);
+      createdProfileIds = createdProfiles.map((profile) => profile.id);
 
       const dialog = await openMobileQuickChatSetup(testPage);
       await selectAgentIfNeeded(dialog, testPage);
@@ -55,7 +59,19 @@ test.describe("Quick Chat plugin executor on mobile", () => {
         default_executor_id: originalDefaultExecutor,
         default_agent_profile_id: originalDefaultAgentProfile,
       });
-      await uninstallFixturePlugin(apiClient);
+      for (const profileId of createdProfileIds) {
+        await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
+      }
+      if (installedExecutor) await uninstallFixturePlugin(apiClient);
+      await expect
+        .poll(async () =>
+          (await apiClient.listExecutors()).executors.some(
+            (executor) =>
+              executor.provider?.plugin_id === "kandev-plugin-e2e" ||
+              (executor.type === "plugin_remote" && (executor.profiles?.length ?? 0) > 0),
+          ),
+        )
+        .toBe(false);
     }
   });
 });

@@ -133,7 +133,7 @@ function QuickChatToolbarAttachmentActions({
   const { t } = useTranslation();
   return (
     <>
-      {kind === "chat" ? (
+      {kind === "chat" && environment.visible ? (
         <QuickChatEnvironmentAction
           options={environment.options}
           value={environment.profile?.id ?? ""}
@@ -145,8 +145,6 @@ function QuickChatToolbarAttachmentActions({
             onDraftChange({
               destination: { executorId: selected.executor_id, profileId: selected.id },
               destinationExplicit: true,
-              destinationAutomatic: false,
-              automaticRestoreDestination: undefined,
               environmentNotice: undefined,
             });
           }}
@@ -176,7 +174,7 @@ function QuickChatToolbarActions({
   "kind" | "profiles" | "draft" | "isStarting" | "canSubmit" | "onDraftChange" | "handleSend"
 >) {
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-1">
+    <div className="flex min-w-0 shrink items-center gap-1">
       <QuickChatAgentField
         kind={kind}
         profiles={profiles}
@@ -192,6 +190,25 @@ function QuickChatToolbarActions({
       />
     </div>
   );
+}
+
+function environmentProfileGuidance(
+  environment: QuickChatSetupLayoutProps["environment"],
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (!environment.profileSelectionRequired) return undefined;
+  if (environment.failure === "missing-profile") {
+    return t("chat:quickChatExecutorProfileMissing");
+  }
+  if (environment.failure === "unavailable") {
+    return t("chat:quickChatExecutorUnavailable");
+  }
+  if (environment.failure === "ambiguous-profile" && !environment.visible) {
+    return t("chat:quickChatExecutorProfileAmbiguous");
+  }
+  return environment.visible
+    ? t("chat:quickChatEnvironmentProfileRequired")
+    : t("chat:quickChatExecutorUnavailable");
 }
 
 function QuickChatSetupNotices({
@@ -212,6 +229,7 @@ function QuickChatSetupNotices({
   const { t } = useTranslation();
   if (!hasSetupNotice(kind, environment, environmentNotice, helperText, validationMessage))
     return null;
+  const profileGuidance = environmentProfileGuidance(environment, t);
   return (
     <div className="space-y-1 px-2 pt-1 text-xs text-muted-foreground">
       {environmentNotice ? (
@@ -219,9 +237,9 @@ function QuickChatSetupNotices({
           {environmentNotice}
         </p>
       ) : null}
-      {environment.profileSelectionRequired ? (
+      {profileGuidance ? (
         <p role="status" data-testid="quick-chat-environment-profile-required">
-          {t("chat:quickChatEnvironmentProfileRequired")}
+          {profileGuidance}
         </p>
       ) : null}
       {environment.failed && !environment.loading ? (

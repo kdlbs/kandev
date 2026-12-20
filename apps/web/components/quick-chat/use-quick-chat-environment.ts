@@ -17,16 +17,24 @@ import { useRemoteAuthSpecs } from "@/hooks/domains/settings/use-remote-auth-spe
 import { getWorkspaceSourceCapabilities } from "@/components/workspace-source-picker/executor-capabilities";
 import { isAgentConfiguredOnExecutor } from "@/lib/agent-executor-compat";
 import { formatEnvironmentLabel } from "@/lib/environment-label";
+import { isRemoteExecutorType } from "@/lib/remote-session-metrics";
 import { t } from "@/lib/i18n";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import type { QuickChatLastUsedState } from "@/lib/state/slices/settings/types";
 import type { QuickChatDestination } from "./quick-chat-creation";
-import { resolveQuickChatEnvironmentPreference } from "./quick-chat-environment-model";
+import {
+  resolveQuickChatEnvironmentPreference,
+  type QuickChatEnvironmentFailure,
+} from "./quick-chat-environment-model";
 import type { QuickChatEnvironmentOption } from "./quick-chat-environment-action";
-import type { useQuickChatSources } from "./use-quick-chat-sources";
+import type { QuickChatSourcesResult } from "./use-quick-chat-sources";
 
 type ProfileOption = ReturnType<typeof useExecutorProfileOptions>[number];
-type QuickChatSources = ReturnType<typeof useQuickChatSources>;
+
+export type QuickChatEnvironmentSources = Pick<
+  QuickChatSourcesResult,
+  "selections" | "repositories" | "remoteOriginFormState"
+>;
 
 type QuickChatEnvironmentArgs = {
   workspaceId: string;
@@ -34,8 +42,7 @@ type QuickChatEnvironmentArgs = {
   lastUsed?: QuickChatLastUsedState;
   destination?: QuickChatDestination;
   destinationExplicit: boolean;
-  destinationAutomatic?: boolean;
-  sources: QuickChatSources;
+  sources: QuickChatEnvironmentSources;
 };
 
 type SourceCounts = {
@@ -54,6 +61,7 @@ type SourceStatus = {
 type QuickChatEnvironmentContext = {
   executors: Executor[];
   settingsLoaded: boolean;
+  visible: boolean;
   workspace: ReturnType<typeof useQuickChatWorkspace>;
   agent: ReturnType<typeof useQuickChatAgent>;
   availability: ReturnType<typeof useExecutorAvailabilityQuery>;
@@ -88,10 +96,14 @@ function useQuickChatEnvironmentContext(
   const availability = useExecutorAvailabilityQuery(true);
   const auth = useRemoteAuthSpecs();
   const profiles = useMemo(() => flattenExecutorProfiles(executors), [executors]);
+  const visible = useMemo(
+    () => settingsLoaded && profiles.some((profile) => isRemoteExecutorType(profile.executor_type)),
+    [profiles, settingsLoaded],
+  );
   const profileOptions = useExecutorProfileOptions(profiles);
   const sourceCounts = useMemo(() => countSources(args.sources), [args.sources]);
   const selectedProfile = useMemo(() => {
-    if (!(args.destinationExplicit || args.destinationAutomatic) || !args.destination?.profileId) {
+    if (!args.destinationExplicit || !args.destination?.profileId) {
       return undefined;
     }
     return profiles.find(
@@ -99,7 +111,7 @@ function useQuickChatEnvironmentContext(
         profile.id === args.destination?.profileId &&
         profile.executor_id === args.destination.executorId,
     );
-  }, [args.destination, args.destinationAutomatic, args.destinationExplicit, profiles]);
+  }, [args.destination, args.destinationExplicit, profiles]);
   const inspectionProfile = useMemo(
     () =>
       getInspectionProfile({
@@ -137,6 +149,7 @@ function useQuickChatEnvironmentContext(
   return {
     executors,
     settingsLoaded,
+    visible,
     workspace,
     agent,
     availability,
@@ -187,11 +200,13 @@ function useQuickChatEnvironmentPreference(
           : undefined,
         workspaceDefaultExecutorId: workspace?.default_executor_id,
         hasRepositories: sourceCounts.repositoryCount > 0,
+        chooserVisible: context.visible,
         isUsable,
       }),
     [
       args.lastUsed?.executorId,
       args.lastUsed?.executorProfileId,
+      context.visible,
       isUsable,
       profiles,
       sourceCounts.repositoryCount,
@@ -267,6 +282,8 @@ export function useQuickChatEnvironment(args: QuickChatEnvironmentArgs) {
     source: resolved.source,
     loading: resolved.loading,
     failed: resolved.failed,
+    visible: context.visible,
+    failure: resolved.failure,
     profileSelectionRequired: resolved.profileSelectionRequired,
     rememberedInvalid: resolved.rememberedInvalid,
     incompatibleAgent: resolved.incompatibleAgent,
@@ -287,7 +304,7 @@ function resolveEnvironmentSelection(
   context: QuickChatEnvironmentContext,
   preference: ReturnType<typeof resolveQuickChatEnvironmentPreference<ExecutorProfile>>,
 ) {
-  const hasCurrentDestination = hasExplicitEnvironmentSelection(args);
+  const hasCurrentDestination = args.destinationExplicit;
   const profile = hasCurrentDestination ? context.selectedProfile : preference.profile;
   const destination = resolveDestination(args.destination, profile, hasCurrentDestination);
   const selectedOption = profile ? context.profileOptionById.get(profile.id) : undefined;
@@ -301,6 +318,7 @@ function resolveEnvironmentSelection(
   const loading = isEnvironmentLoading(context, selectedSourceStatus);
   const failed = context.availability.isError || !context.availability.data;
   const profileSelectionRequired = hasCurrentDestination ? !profile : preference.requiresProfile;
+  const failure = resolveEnvironmentFailure(profile, hasCurrentDestination, preference);
   const sourcePolicy = resolveSelectedSourcePolicy(profile, args, context);
   const ready = isEnvironmentReady({
     profile,
@@ -316,6 +334,7 @@ function resolveEnvironmentSelection(
     source: getEnvironmentSource(args, preference.source),
     loading,
     failed,
+    failure,
     profileSelectionRequired,
     rememberedInvalid: !hasCurrentDestination && preference.rememberedInvalid,
     incompatibleAgent: isAgentIncompatible(profile, context),
@@ -327,8 +346,13 @@ function resolveEnvironmentSelection(
   };
 }
 
-function hasExplicitEnvironmentSelection(args: QuickChatEnvironmentArgs) {
-  return args.destinationExplicit || args.destinationAutomatic === true;
+function resolveEnvironmentFailure(
+  profile: ExecutorProfile | undefined,
+  hasCurrentDestination: boolean,
+  preference: ReturnType<typeof resolveQuickChatEnvironmentPreference<ExecutorProfile>>,
+): QuickChatEnvironmentFailure | undefined {
+  if (profile) return undefined;
+  return hasCurrentDestination ? "missing-profile" : preference.failure;
 }
 
 function isEnvironmentLoading(
@@ -400,7 +424,6 @@ function getSelectedDisabledReason(
 
 function getEnvironmentSource(args: QuickChatEnvironmentArgs, preferenceSource: string): string {
   if (args.destinationExplicit) return "explicit";
-  if (args.destinationAutomatic) return "automatic";
   return preferenceSource;
 }
 
@@ -410,7 +433,7 @@ function getFolderDisabledReason(reason: string | undefined): string | undefined
   return t("task:foldersRequireHostExecutor");
 }
 
-function countSources(sources: QuickChatSources): SourceCounts {
+function countSources(sources: QuickChatEnvironmentSources): SourceCounts {
   const selections = sources.selections.filter(hasSourceValue);
   const repositories = selections.filter((selection) => selection.kind !== "folder");
   const localRepositories = selections.filter((selection) =>
@@ -426,7 +449,7 @@ function countSources(sources: QuickChatSources): SourceCounts {
   };
 }
 
-function hasSourceValue(selection: QuickChatSources["selections"][number]): boolean {
+function hasSourceValue(selection: QuickChatEnvironmentSources["selections"][number]): boolean {
   if (selection.kind === "folder") return Boolean(selection.localPath.trim());
   if (selection.kind === "remote") return Boolean(selection.url.trim());
   return Boolean(selection.repositoryId || selection.localPath?.trim());
@@ -435,11 +458,11 @@ function hasSourceValue(selection: QuickChatSources["selections"][number]): bool
 function getSourceStatus(
   profile: ExecutorProfile,
   counts: SourceCounts,
-  sources: QuickChatSources,
+  sources: QuickChatEnvironmentSources,
   inspection: ReturnType<typeof useSelectedRemoteOriginInspection>,
 ): SourceStatus {
   const capabilities = getWorkspaceSourceCapabilities(profile.executor_type);
-  if (counts.sourceCount === 0 && profile.executor_type === "worktree") {
+  if (counts.repositoryCount === 0 && profile.executor_type === "worktree") {
     return { reason: t("task:worktreeExecutorRequiresRepository"), checkingOrigin: false };
   }
   if (counts.folderCount > 0 && !capabilities.canAddFolders) {
@@ -483,7 +506,7 @@ function getSourceStatus(
 function sourcePolicyFor(
   profile: ExecutorProfile,
   counts: SourceCounts,
-  sources: QuickChatSources,
+  sources: QuickChatEnvironmentSources,
   inspection: ReturnType<typeof useSelectedRemoteOriginInspection>,
 ) {
   const inspectedOriginCount = sources.selections.filter((selection) => {

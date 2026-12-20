@@ -1,0 +1,8 @@
+Phone Chromium managed E2E (final production build, --no-build)
+2026-12-20
+Command:
+`CAPTURE_PR_ASSETS=1 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome tests/chat/mobile-quick-chat-opening-composer.spec.ts tests/chat/mobile-quick-chat-repository.spec.ts tests/chat/mobile-quick-chat-sources.spec.ts tests/chat/mobile-quick-chat-auth-recovery.spec.ts tests/chat/mobile-quick-chat-created-task-environment.spec.ts tests/chat/mobile-quick-chat-plugin-executor.spec.ts -- --grep 'opens the phone picker|chooses executor profiles|selects an agent and repository branch|folder source|repository set|adds a remote repository|restarts an auth-failed Quick Chat|shows the inherited environment|asks for a plugin profile'`
+
+Result: exit 0, 10 passed (1.9m). Proves host-only phone toolbar fit at 320/360/390px with 44px targets, phone source sheet add/manage routing and focus return, remote Environment code-monitor view with bottom sheet, selected checkmark and disabled reasons, repository Worktree default and folder-only Local switch, Repository set/remote/URL sources, auth recovery, created-task inheritance, and plugin profile choice.
+
+Selected sanitized captures are stored under `evidence/phone/`.

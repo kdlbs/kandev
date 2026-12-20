@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { IconDeviceDesktopCode } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
   Command,
@@ -13,6 +13,7 @@ import {
   CommandList,
 } from "@kandev/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -41,40 +42,21 @@ function renderEnvironmentOptionLabel(option: QuickChatEnvironmentOption) {
   return option.renderLabel ? option.renderLabel() : option.label;
 }
 
-export function QuickChatEnvironmentAction({
+function EnvironmentOptions({
   options,
   value,
-  disabled,
-  placeholder,
+  title,
   onValueChange,
-}: QuickChatEnvironmentActionProps) {
+  onClose,
+}: {
+  options: QuickChatEnvironmentOption[];
+  value: string;
+  title: string;
+  onValueChange: (value: string) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const touch = useTouchDrawer();
-  const { isMobile } = useResponsiveBreakpoint();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const selected = options.find((option) => option.value === value);
-  const title = t("chat:quickChatEnvironment");
-  const trigger = (
-    <Button
-      ref={triggerRef}
-      type="button"
-      variant="ghost"
-      disabled={disabled}
-      aria-label={title}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      data-testid="quick-chat-environment"
-      className="h-7 min-h-7 max-w-[132px] min-w-0 justify-between gap-1 px-1 text-[11px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:max-w-[108px]"
-      onClick={() => {
-        if (touch || isMobile) setOpen(true);
-      }}
-    >
-      <span className="truncate">{selected?.label ?? placeholder}</span>
-      <IconChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-    </Button>
-  );
-  const content = (
+  return (
     <Command label={title}>
       <CommandInput placeholder={t("task:searchProfiles")} className="h-11 min-h-11" />
       <CommandList>
@@ -86,11 +68,12 @@ export function QuickChatEnvironmentAction({
               value={option.value}
               keywords={[option.label, option.description ?? "", option.disabledReason ?? ""]}
               disabled={option.disabled}
+              data-checked={option.value === value}
               className="min-h-11 py-2 sm:min-h-8 [@media(pointer:coarse)]:!min-h-11"
               onSelect={() => {
                 if (option.disabled) return;
                 onValueChange(option.value);
-                setOpen(false);
+                onClose();
               }}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -101,20 +84,70 @@ export function QuickChatEnvironmentAction({
                   </span>
                 ) : null}
               </span>
-              <IconCheck
-                className={`ml-2 size-4 shrink-0 ${option.value === value ? "opacity-100" : "opacity-0"}`}
-                aria-hidden
-              />
             </CommandItem>
           ))}
         </CommandGroup>
       </CommandList>
     </Command>
   );
+}
 
-  if (touch || isMobile) {
+export function QuickChatEnvironmentAction({
+  options,
+  value,
+  disabled,
+  placeholder,
+  onValueChange,
+}: QuickChatEnvironmentActionProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const touch = useTouchDrawer();
+  const { isMobile } = useResponsiveBreakpoint();
+  const usesSheet = touch || isMobile;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+  const selected = options.find((option) => option.value === value);
+  const title = t("chat:quickChatEnvironment");
+  const description = selected?.label ?? placeholder;
+  const descriptionNode = (
+    <span id={descriptionId} className="sr-only" data-testid="quick-chat-environment-description">
+      {description}
+    </span>
+  );
+  const trigger = (
+    <Button
+      ref={triggerRef}
+      type="button"
+      variant="ghost"
+      size="icon"
+      disabled={disabled}
+      aria-label={title}
+      aria-describedby={descriptionId}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-testid="quick-chat-environment"
+      className="phone-action shrink-0 text-muted-foreground hover:text-foreground"
+      onClick={() => {
+        if (usesSheet) setOpen(true);
+      }}
+    >
+      <IconDeviceDesktopCode className="size-4" aria-hidden />
+    </Button>
+  );
+  const content = (
+    <EnvironmentOptions
+      options={options}
+      value={value}
+      title={title}
+      onValueChange={onValueChange}
+      onClose={() => setOpen(false)}
+    />
+  );
+
+  if (usesSheet) {
     return (
       <>
+        {descriptionNode}
         {trigger}
         <MobilePickerSheet
           open={open}
@@ -133,11 +166,30 @@ export function QuickChatEnvironmentAction({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-80 max-w-[calc(100vw-2rem)] p-1">
-        {content}
-      </PopoverContent>
-    </Popover>
+    <>
+      {descriptionNode}
+      <Popover open={open} onOpenChange={setOpen}>
+        <Tooltip open={open ? false : undefined}>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            <p className="font-medium">{title}</p>
+            <p>{description}</p>
+          </TooltipContent>
+        </Tooltip>
+        <PopoverContent
+          align="start"
+          side="top"
+          className="w-80 max-w-[calc(100vw-2rem)] p-1"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            triggerRef.current?.focus();
+          }}
+        >
+          {content}
+        </PopoverContent>
+      </Popover>
+    </>
   );
 }
