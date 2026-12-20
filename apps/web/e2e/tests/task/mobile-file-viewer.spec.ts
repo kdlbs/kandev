@@ -625,6 +625,7 @@ test.describe("Mobile file viewer panel", () => {
 
     // FilePathButton preserves the recorded path in its title while displaying
     // the relative suffix.
+    await session.activeChat().getByTestId("activity-toggle").tap();
     const chat = session.activeChat();
     const fileLink = chat.locator(`button[title="${absoluteFilePath}"]`);
     await expect(fileLink).toBeVisible({ timeout: 15_000 });

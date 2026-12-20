@@ -650,16 +650,27 @@ function useLazyLoadSentinel(params: {
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
   }, [scrollRef]);
+  // A tool-only page can fit inside preload before initial placement settles.
+  // Restoring a panel must not count as a request for older activity.
+  const navigationEpoch = useRef<number | null>(null);
+  const waitingForNavigation = useCallback(
+    () =>
+      navigationEpoch.current !== sessionEpochRef.current &&
+      itemsRef.current.length > 0 &&
+      itemsRef.current.every((item) => item.type === "turn_group"),
+    [sessionEpochRef],
+  );
   const isCurrentGeometryEligible = useCallback(() => {
     const scrollRoot = scrollRef.current;
     const sentinel = sentinelNodeRef.current;
+    if (waitingForNavigation()) return false;
     return Boolean(
       hasMoreRef.current &&
       scrollRoot &&
       sentinel &&
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
-  }, [scrollRef]);
+  }, [scrollRef, waitingForNavigation]);
 
   const sharedSentinel = useSharedLazyLoadSentinel(
     scrollRef,
@@ -688,15 +699,22 @@ function useLazyLoadSentinel(params: {
     },
     [sharedSentinel.sentinelRef],
   );
-  const onUserGesture = useCallback(() => {
-    if (!showRecoveryRef.current) sharedSentinel.onUserGesture();
-  }, [sharedSentinel.onUserGesture]);
   const recheck = useCallback(() => {
     if (!showRecoveryRef.current) sharedSentinel.recheck();
   }, [sharedSentinel.recheck]);
+  const onHardTopInput = useCallback(() => {
+    navigationEpoch.current = sessionEpochRef.current;
+    recheck();
+  }, [recheck, sessionEpochRef]);
+  const onUserGesture = useCallback(() => {
+    if (showRecoveryRef.current) return;
+    if (waitingForNavigation()) onHardTopInput();
+    else sharedSentinel.onUserGesture();
+  }, [sharedSentinel.onUserGesture, waitingForNavigation, onHardTopInput]);
 
   return {
     sentinelRef,
+    onHardTopInput,
     onUserGesture,
     retry: sharedSentinel.retry,
     recheck,
@@ -2564,6 +2582,7 @@ function useNativePagination(
   }, [beginOlderLoad, loadMore]);
   const {
     sentinelRef,
+    onHardTopInput,
     onUserGesture,
     retry: retryLoadMore,
     recheck,
@@ -2580,7 +2599,7 @@ function useNativePagination(
   useRetryPaginationOnUpwardScroll(
     scrollRef,
     onUserGesture,
-    recheck,
+    onHardTopInput,
     isProgrammaticScrollLocked,
     isInternalScroll,
   );

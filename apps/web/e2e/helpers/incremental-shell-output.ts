@@ -62,6 +62,9 @@ export async function exerciseIncrementalShellOutput({
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const openOutput = async () => {
+      const activity = session.activeChat().getByTestId("activity-toggle");
+      if (touch) await activity.tap();
+      else await activity.click();
       const disclosure = session.activeChat().getByRole("button", { name: "Show command output" });
       await expect(disclosure).toHaveCount(1);
       await expect(disclosure).toBeVisible();

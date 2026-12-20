@@ -66,6 +66,7 @@ for (const outsideWindow of [false, true]) {
     const notice = session.activeChat().getByTestId("running-action-notice");
     await expect(notice).toHaveCount(1);
     await expect(notice).toContainText("Still waiting on Compact conversation.");
+    if (!outsideWindow) await session.activeChat().getByTestId("activity-toggle").click();
     await expect(
       session.activeChat().getByText("Compacting conversation", { exact: true }),
     ).toHaveCount(outsideWindow ? 0 : 1);

@@ -178,7 +178,27 @@ Preserve the chevron, badge or icon, muted action, trailing grid spinner while r
     "apps/web/components/task/chat/messages/tool-edit-message.test.tsx",
     "apps/web/components/task/chat/messages/tool-read-message.test.tsx",
     "apps/web/components/task/task-chat-panel.tsx",
-    "apps/web/components/task/task-chat-panel.scroll-target.test.tsx"
+    "apps/web/components/task/task-chat-panel.scroll-target.test.tsx",
+    "apps/web/e2e/helpers/incremental-shell-output.ts",
+    "apps/web/e2e/helpers/posted-context.ts",
+    "apps/web/e2e/pages/session-page.ts",
+    "apps/web/e2e/tests/chat/durable-agent-message-segments.spec.ts",
+    "apps/web/e2e/tests/chat/mcp-list-counts-helpers.ts",
+    "apps/web/e2e/tests/chat/message-pagination-helpers.ts",
+    "apps/web/e2e/tests/chat/message-pagination.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-message-pagination.spec.ts",
+    "apps/web/e2e/tests/chat/permission-approval.spec.ts",
+    "apps/web/e2e/tests/chat/quick-chat-created-task-environment-flow.ts",
+    "apps/web/e2e/tests/docker/quick-chat-environment.spec.ts",
+    "apps/web/e2e/tests/review/mobile-walkthrough.spec.ts",
+    "apps/web/e2e/tests/review/walkthrough.spec.ts",
+    "apps/web/e2e/tests/session/resilient-output-delivery.spec.ts",
+    "apps/web/e2e/tests/session/stall-notice-recovery.spec.ts",
+    "apps/web/e2e/tests/task/chat-read-absolute-workspace-path.spec.ts",
+    "apps/web/e2e/tests/task/chat-read-multi-file.spec.ts",
+    "apps/web/e2e/tests/task/chat-read-tilde-missing.spec.ts",
+    "apps/web/e2e/tests/task/mobile-file-viewer.spec.ts",
+    "apps/web/e2e/tests/task/opencode-scheduled-turn.spec.ts"
   ],
   "scenarios": [
     {
@@ -411,7 +431,7 @@ A late measurement may override a navigation or browser anchoring may compete wi
 {
   "progress": "Implemented native activity groups, job disclosures, permission handling, labels, output and reading anchors. Fixed the loss of manual detail state across parent collapse. Keep unknown turns separate per the design and retain the member lookup fallback for navigation.",
   "files": "See Scenarios inputs for native chat, tests, locale catalogs and Playwright helpers.",
-  "evidence": "Eleven Vitest suites passed 377 tests. Reproduced and fixed missed navigation to folded tools, focus loss on the second command and premature follow on placeholder resize. The new read test failed at reopening before the fix and passed afterward. Both compact activity cases passed on desktop and phone with retries disabled, with zero pixels of header movement. Eleven adjacent desktop and nine phone tests passed for nested scrolling, approvals, subagent and output behavior. Used the PR workflow backend and plugin artifacts with the local web build after shared compiler contention. Private logs are in .kandev/fix.",
+  "evidence": "Eleven Vitest suites passed 378 tests. Reproduced and fixed missed navigation to folded tools, focus loss on the second command and premature follow on placeholder resize. The new read test failed at reopening before the fix and passed afterward. Both compact activity cases passed on desktop and phone with retries disabled, with zero pixels of header movement. Eleven adjacent desktop and nine phone tests passed for nested scrolling, approvals, subagent and output behavior. Used the PR workflow backend and plugin artifacts with the local web build after shared compiler contention. All 32 cases from the failed CI run on 746de415 passed across local desktop, mobile and Docker reruns. The tool-only opening cases verify zero older requests before upward input and a visible stored prompt afterward. Both viewport runs also verified deep pagination and the prepend anchor. Private logs are in .kandev/fix.",
   "remaining": "Complete the remaining browser evidence. Verify the running and settled views in both chat surfaces, especially delayed output, gesture interruption and session restoration.",
   "next": "Run the managed desktop and phone journeys in Verification with matching binaries. Inspect frame traces, permission counts, follow behavior and captures. Record the scenario receipts before marking this order done."
 }

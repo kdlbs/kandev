@@ -118,6 +118,7 @@ test.describe("Tool payload retention on phones", () => {
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
         await page.reload();
         await waitForActiveTaskSession(page, old.taskId, old.sessionId);
+        await page.getByTestId("activity-toggle").tap();
         await expect(page.getByText(/^Tool details removed on /)).toBeVisible();
       } finally {
         await resetRetention(page);

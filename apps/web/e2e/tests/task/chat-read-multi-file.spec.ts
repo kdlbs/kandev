@@ -79,6 +79,7 @@ test.describe("Chat multi-file read links", () => {
 
       // Each file is its own openable link (FilePathButton renders the bare path as
       // both the title and the button text) — never a single combined link.
+      await session.activeChat().getByTestId("activity-toggle").click();
       const chat = session.activeChat();
       const linkA = chat.locator(`button[title="${fileA}"]`);
       const linkB = chat.locator(`button[title="${fileB}"]`);
