@@ -109,6 +109,10 @@ func probeWorkloads(reader processTableReader, agentPID int, turnStart time.Time
 	if err != nil {
 		return ResultUnknown, err
 	}
+	return probeWorkloadSnapshot(reader, table, agentPID, turnStart, sessionID, matches)
+}
+
+func probeWorkloadSnapshot(reader processTableReader, table []processInfo, agentPID int, turnStart time.Time, sessionID string, matches func(processInfo, time.Time) bool) (Result, error) {
 	if !agentProcessPresent(table, agentPID) {
 		// D9: "agent process exited | unknown, never settled". An absent
 		// root also means its PPID-linked children are indistinguishable

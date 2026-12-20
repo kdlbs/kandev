@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.uber.org/zap"
 )
@@ -33,10 +34,15 @@ func (m *Manager) stopWithWorkspace(ctx context.Context, workspace bool) error {
 		}
 	}
 
-	return m.stopAgentProcessLocked(ctx, comparisonStopErr, workspace)
+	grace := m.processExitGrace(ctx)
+	if !workspace {
+		// Retirement must still reap the group and persist its receipt before the request expires.
+		grace = min(grace, processDefaultExitGrace)
+	}
+	return m.stopAgentProcessLocked(ctx, comparisonStopErr, workspace, grace)
 }
 
-func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr error, workspace bool) error {
+func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr error, workspace bool, grace time.Duration) error {
 	status := m.Status()
 	if status == StatusStopped || status == StatusStopping {
 		m.logger.Info("Stop called but already stopped/stopping",
@@ -62,7 +68,7 @@ func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr 
 	auxiliaryStopErr := errors.Join(comparisonStopErr, m.stopWorkspaceProcessesIfRequested(ctx, workspace))
 	m.closeAdapterAndStdin()
 	m.killProcessGroupIfRequired()
-	mainStopErr := m.waitForProcessExit(ctx)
+	mainStopErr := m.waitForProcessExitWithGrace(ctx, grace)
 
 	m.status.Store(StatusStopped)
 	m.logger.Info("stopping agent process - COMPLETE")

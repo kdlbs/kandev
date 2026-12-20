@@ -4107,7 +4107,7 @@ func (m *Manager) StopAgentProcess(ctx context.Context) error {
 	defer m.closeOpenCodePlugin(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.stopAgentProcessLocked(ctx, nil, false)
+	return m.stopAgentProcessLocked(ctx, nil, false, m.processExitGrace(ctx))
 }
 
 // StopForTeardown permanently closes process admission and drains prior owners
@@ -4409,6 +4409,10 @@ func (m *Manager) killProcessGroupIfRequired() {
 // process group before reporting shutdown complete. Falls back to a
 // single-process kill only if the process-group call fails.
 func (m *Manager) waitForProcessExit(ctx context.Context) error {
+	return m.waitForProcessExitWithGrace(ctx, m.processExitGrace(ctx))
+}
+
+func (m *Manager) waitForProcessExitWithGrace(ctx context.Context, exitGrace time.Duration) error {
 	m.logger.Debug("waiting for process to exit")
 	done := make(chan struct{})
 	go func() {
@@ -4421,7 +4425,6 @@ func (m *Manager) waitForProcessExit(ctx context.Context) error {
 		pid = m.cmd.Process.Pid
 	}
 
-	exitGrace := m.processExitGrace(ctx)
 	if m.waitForManagerDone(ctx, done, exitGrace) {
 		m.logger.Info("agent process stopped gracefully")
 		return m.reapRemainingProcessGroup(ctx, pid)

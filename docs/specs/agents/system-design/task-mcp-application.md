@@ -138,7 +138,10 @@ Native provider commands carry the helper-owned `KANDEV_PROVIDER_WORKLOAD_ID` ac
 Workspace commands do not inherit it. Provider orphan checks use this marker instead of the shared task session ID.
 The marker grants no authority. Linux checks /proc and macOS checks KERN_PROCARGS2.
 Verify the root marker and check start times for PID reuse. Windows scans the provider job assigned before launch.
+If Linux denies access to Cursor’s environment, require the marked launch, live direct child and owned group.
+Ignore only its bundled worker and exact TypeScript stdio service chain. Check every other child.
 Defer on missing root evidence, incomplete jobs or unsupported platforms.
+Limit the initial exit wait during replacement to five seconds. Verify termination before recording retirement.
 Owned Codex Code Mode hosts block replacement across turns. Their cells can outlive a turn.
 No network wait holds a manager mutex. Lock order follows session admission, provider operation serialization, then short state/configuration locks.
 

@@ -106,8 +106,18 @@ Use the linked design, the [coverage matrix](plan.md#coverage-at-the-starting-co
 Cursor 2026.10.19 advertised named load and HTTP over ACP v1. Its native CLI in an isolated
 workspace read the environment reference, authenticated the tool list request and listed
 Configuration. After removal, only the new core route received requests. The CLI reported
-Configuration absent. This test used explicit approval in a temporary home. It did not use
-a signed-in Cursor chat.
+Configuration absent. This test used explicit approval in a temporary home.
+
+On Linux, signed-in Cursor 2026.12.15 protected its process environment and kept its
+worker and TypeScript server running. When Cursor did not exit on stdin closure,
+retirement used the full 60-second request deadline. The regression tests cover ownership,
+the service process tree, a live command and time to record termination.
+
+A real Cursor chat in a trusted temporary project kept its native ID and remembered a word
+across two replacements. The MCP tool lists changed from Diagnostics to Configuration
+and back. Cursor invoked `list_shared_prompts_kandev` once with one-time test approval
+and returned the code from the isolated fixture. The tool was absent before and after.
+An earlier open-ended reply repeated the old list. Verify the catalog and an exact tool call.
 
 Pi ACP 0.0.35 advertised named load with HTTP and SSE disabled. In a trusted temporary
 workspace, Pi 1.10.0 listed Configuration with a generation-specific credential and dropped
@@ -117,6 +127,6 @@ list. Neither restart sent a prompt. The original question appeared once after b
 
 The project tests cover user entries, conflicting endpoints, package removal and rollback.
 The process manager and API cross-compiled for macOS arm64 and Windows amd64. Native
-process checks ran on Linux. A signed-in Cursor chat and native macOS and Windows runs
-still need verification. The Muse 0.11.0 bridge exited before initialization because its
+process checks ran on Linux. Native macOS and Windows runs still need verification.
+The Muse 0.11.0 bridge exited before initialization because its
 separate CLI was absent. Its launch path remains open.

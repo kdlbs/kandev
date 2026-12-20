@@ -184,3 +184,16 @@ func startProviderTestTerminal(t *testing.T, mgr *Manager, id string) *shell.Ses
 	require.True(t, ok)
 	return terminal
 }
+
+func TestProviderRetirementReservesTimeForReceipt(t *testing.T) {
+	cfg := persistentRestartConfig(t.TempDir())
+	cfg.AgentEnv = fixtureEnvSlice("sleep 60")
+	mgr := newRestartManager(t, cfg)
+	startRestartManager(t, mgr)
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	_, err := mgr.stopProviderForReplacement(ctx, mgr.ProcessGeneration())
+	require.NoError(t, err)
+	require.NoError(t, ctx.Err(), "the retirement receipt still needs the request context")
+	require.True(t, mgr.ProviderTerminationConfirmed())
+}
