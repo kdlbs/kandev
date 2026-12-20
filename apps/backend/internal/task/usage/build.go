@@ -111,6 +111,8 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 
 	if usage.CounterGapReason != "" {
 		event.CounterGapReason = usage.CounterGapReason
+		event.CounterMode, event.CounterKey = usage.CounterMode, usage.CounterKey
+		event.CounterCurrency, event.CounterEpoch = usage.CostCurrency, usage.CounterEpoch
 		event.CostSource = CostSourceUnpriced
 		return event
 	}

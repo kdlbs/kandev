@@ -55,46 +55,74 @@ func (s *Service) handleSessionUsageUpdated(ctx context.Context, _ *bus.Event) e
 // drain walks bounded keyset pages so backlogs larger than one page recover
 // without another turn.
 func (s *Service) DeliverPendingUsageObligations(ctx context.Context, workspaceID string) (int, error) {
+	s.usageDeliveryMu.Lock()
+	defer s.usageDeliveryMu.Unlock()
+	if s.closed() {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	delivered, err := s.drainPendingUsageObligations(ctx, workspaceID)
+	if err != nil {
+		s.scheduleUsageObligationRetry()
+	}
+	return delivered, err
+}
+
+func (s *Service) drainPendingUsageObligations(ctx context.Context, workspaceID string) (int, error) {
+	installed, err := s.repo.UsageObligationStoreInstalled(ctx)
+	if err != nil || !installed {
+		return 0, err
+	}
 	delivered := 0
 	afterOccurred := time.Time{}
 	afterID := ""
+	blockedWorkspaces := make(map[string]bool)
 	for page := 0; page < 20; page++ {
 		items, err := s.repo.ListPendingUsageObligationsPage(ctx, workspaceID, afterOccurred, afterID, 100)
 		if err != nil {
 			return delivered, err
 		}
 		if len(items) == 0 {
-			break
+			return delivered, nil
 		}
 		for _, item := range items {
 			afterOccurred, afterID = item.OccurredAt, item.ObligationID
-			didDeliver, deliverErr := s.deliverUsageObligation(ctx, item)
-			if deliverErr != nil {
-				if markErr := s.repo.MarkUsageObligationFailure(ctx, item.ObligationID, deliverErr); markErr != nil && s.logger != nil {
-					s.logger.Warn("failed to persist usage delivery failure",
-						zap.String("stage", "office_delivery"), zap.String("correlation_id", item.ReceiptID), zap.Error(markErr))
-				}
-				if s.logger != nil {
-					s.logger.Warn("usage delivery pending",
-						zap.String("stage", "office_delivery"), zap.String("outcome", "pending"),
-						zap.String("correlation_id", item.ReceiptID), zap.Error(deliverErr))
-				}
-				// Preserve per-workspace order: a blocked predecessor keeps its
-				// successors pending and schedules a bounded background retry.
-				s.scheduleUsageObligationRetry(workspaceID)
-				return delivered, nil
+			if blockedWorkspaces[item.WorkspaceID] {
+				continue
 			}
+			didDeliver, deliverErr := s.deliverUsageObligation(ctx, item)
 			if !didDeliver {
-				s.scheduleUsageObligationRetry(workspaceID)
-				return delivered, nil
+				s.recordUsageObligationFailure(ctx, item, deliverErr)
+				blockedWorkspaces[item.WorkspaceID] = true
+				s.scheduleUsageObligationRetry()
+				if workspaceID != "" {
+					return delivered, nil
+				}
+				continue
 			}
 			delivered++
 		}
 		if len(items) < 100 {
-			break
+			return delivered, nil
 		}
 	}
+	s.scheduleUsageObligationRetry()
 	return delivered, nil
+}
+
+func (s *Service) recordUsageObligationFailure(ctx context.Context, item *models.UsageObligation, err error) {
+	if err == nil {
+		return
+	}
+	if markErr := s.repo.MarkUsageObligationFailure(ctx, item.ObligationID, err); markErr != nil && s.logger != nil {
+		s.logger.Warn("failed to persist usage delivery failure",
+			zap.String("stage", "office_delivery"), zap.String("correlation_id", item.ReceiptID), zap.Error(markErr))
+	}
+	if s.logger != nil {
+		s.logger.Warn("usage delivery pending", zap.String("stage", "office_delivery"), zap.String("outcome", "pending"),
+			zap.String("correlation_id", item.ReceiptID), zap.Error(err))
+	}
 }
 
 func (s *Service) usageObligationRetryInterval() time.Duration {
@@ -114,35 +142,29 @@ func (s *Service) SetUsageObligationRetryInterval(delay time.Duration) {
 	s.usageRetryMu.Unlock()
 }
 
-func (s *Service) scheduleUsageObligationRetry(workspaceID string) {
+func (s *Service) scheduleUsageObligationRetry() {
 	if s == nil || s.repo == nil || s.closed() {
 		return
 	}
 	delay := s.usageObligationRetryInterval()
 	s.usageRetryMu.Lock()
-	if s.usageRetryScheduled || s.usageRetryClosed {
+	if s.usageRetryTimer != nil || s.usageRetryClosed {
 		s.usageRetryMu.Unlock()
 		return
 	}
-	s.usageRetryScheduled = true
-	s.usageRetryMu.Unlock()
-	time.AfterFunc(delay, func() {
+	s.usageRetryWG.Add(1)
+	s.usageRetryTimer = time.AfterFunc(delay, func() {
+		defer s.usageRetryWG.Done()
 		s.usageRetryMu.Lock()
-		s.usageRetryScheduled = false
-		closed := s.usageRetryClosed
+		s.usageRetryTimer = nil
 		s.usageRetryMu.Unlock()
-		if closed {
-			return
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, err := s.DeliverPendingUsageObligations(ctx, workspaceID)
+		_, err := s.DeliverPendingUsageObligations(context.Background(), "")
 		if err != nil && s.logger != nil {
 			s.logger.Warn("scheduled usage obligation retry failed",
 				zap.String("stage", "office_delivery"), zap.String("outcome", "pending"), zap.Error(err))
-			s.scheduleUsageObligationRetry(workspaceID)
 		}
 	})
+	s.usageRetryMu.Unlock()
 }
 
 func (s *Service) closed() bool {
@@ -151,12 +173,18 @@ func (s *Service) closed() bool {
 	return s.usageRetryClosed
 }
 
-// StopUsageObligationRetry stops future scheduled deliveries for tests and
-// shutdown.
+// StopUsageObligationRetry cancels scheduled work and joins active deliveries.
 func (s *Service) StopUsageObligationRetry() {
+	s.usageDeliveryMu.Lock()
 	s.usageRetryMu.Lock()
 	s.usageRetryClosed = true
+	if s.usageRetryTimer != nil && s.usageRetryTimer.Stop() {
+		s.usageRetryWG.Done()
+	}
+	s.usageRetryTimer = nil
 	s.usageRetryMu.Unlock()
+	s.usageDeliveryMu.Unlock()
+	s.usageRetryWG.Wait()
 }
 
 func (s *Service) deliverUsageObligation(ctx context.Context, obligation *models.UsageObligation) (bool, error) {

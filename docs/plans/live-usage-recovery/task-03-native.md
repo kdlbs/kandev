@@ -347,6 +347,36 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "selection",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "df9ba0a7773050abb81a6cf06c8d9a765174525ef263ed904a68e285e76d1066",
+    "observed": "Codex response selection, same-turn boundaries, replay, and fallback validation passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt": "acc20146faeaa3ab0d972aa3ac67161f00ad55f03cbeac02d0483a82bcacc3ed"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "binding",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "df9ba0a7773050abb81a6cf06c8d9a765174525ef263ed904a68e285e76d1066",
+    "observed": "Native binding and recovery fixtures passed, including acknowledged staging and preservation of an unknown child model.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt": "acc20146faeaa3ab0d972aa3ac67161f00ad55f03cbeac02d0483a82bcacc3ed"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
   }
 ]
 ```

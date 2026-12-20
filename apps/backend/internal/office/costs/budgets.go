@@ -2,6 +2,7 @@ package costs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -64,13 +65,13 @@ func (s *CostService) CheckBudget(
 	ctx context.Context,
 	workspaceID, agentInstanceID, projectID string,
 ) ([]BudgetCheckResult, error) {
-	return s.checkBudgetAt(ctx, workspaceID, agentInstanceID, projectID, time.Now())
+	return s.checkBudgetAt(ctx, workspaceID, agentInstanceID, projectID, time.Now(), false)
 }
 
 func (s *CostService) checkBudgetAt(
 	ctx context.Context,
 	workspaceID, agentInstanceID, projectID string,
-	at time.Time,
+	at time.Time, acceptedUsage bool,
 ) ([]BudgetCheckResult, error) {
 	policies, err := s.repo.ListBudgetPolicies(ctx, workspaceID)
 	if err != nil {
@@ -83,17 +84,21 @@ func (s *CostService) checkBudgetAt(
 	}
 
 	var results []BudgetCheckResult
+	var failures error
 	for _, policy := range applicable {
-		result, err := s.evaluatePolicyAt(ctx, workspaceID, policy, at)
+		result, err := s.evaluatePolicyAt(ctx, workspaceID, policy, at, acceptedUsage)
 		if err != nil {
 			s.logger.Error("budget check failed",
 				zap.String("policy_id", policy.ID),
 				zap.Error(err))
+			if acceptedUsage {
+				failures = errors.Join(failures, &models.UnevaluatedPolicyError{PolicyID: policy.ID, Err: err})
+			}
 			continue
 		}
 		results = append(results, result)
 	}
-	return results, nil
+	return results, failures
 }
 
 func filterApplicablePolicies(
@@ -123,17 +128,17 @@ func (s *CostService) evaluatePolicy(
 	workspaceID string,
 	policy *BudgetPolicy,
 ) (BudgetCheckResult, error) {
-	return s.evaluatePolicyAt(ctx, workspaceID, policy, time.Now())
+	return s.evaluatePolicyAt(ctx, workspaceID, policy, time.Now(), false)
 }
 
 func (s *CostService) evaluatePolicyAt(
 	ctx context.Context,
 	workspaceID string,
 	policy *BudgetPolicy,
-	at time.Time,
+	at time.Time, acceptedUsage bool,
 ) (BudgetCheckResult, error) {
 	boundary := periodCutoff(string(policy.Period), at)
-	spent, err := s.getSpendForPolicy(ctx, workspaceID, policy, boundary)
+	spent, err := s.budgetSpend(ctx, workspaceID, policy, boundary, acceptedUsage)
 	if err != nil {
 		return BudgetCheckResult{}, err
 	}
@@ -153,15 +158,36 @@ func (s *CostService) evaluatePolicyAt(
 	case spent >= limit:
 		result.LimitExceed = true
 		if policy.ActionOnExceed == budgetActionPauseAgent && policy.ScopeType == scopeAgent {
-			result.AgentPaused = s.pauseAgentForBudget(ctx, policy.ScopeID)
+			var pauseErr error
+			result.AgentPaused, pauseErr = s.pauseAgentForBudget(ctx, policy.ScopeID)
+			if acceptedUsage && pauseErr != nil {
+				return result, pauseErr
+			}
 		}
-		result.ExceededSubmitted = s.claimExceededAndEmit(ctx, workspaceID, policy, spent, periodKey)
+		result.ExceededSubmitted, err = s.claimExceededAndEmit(ctx, workspaceID, policy, spent, periodKey, acceptedUsage)
 	case spent >= threshold:
 		result.AlertFired = true
-		result.AlertSubmitted = s.claimAndEmit(ctx, workspaceID, policy, spent, periodKey, claimLevelAlert)
+		result.AlertSubmitted, err = s.claimAndEmit(ctx, workspaceID, policy, spent, periodKey, claimLevelAlert, acceptedUsage)
 	}
 
-	return result, nil
+	return result, err
+}
+
+func (s *CostService) budgetSpend(ctx context.Context, workspaceID string, policy *BudgetPolicy, start time.Time, acceptedUsage bool) (int64, error) {
+	if !acceptedUsage || start.IsZero() {
+		return s.getSpendForPolicy(ctx, workspaceID, policy, start)
+	}
+	var end time.Time
+	switch policy.Period {
+	case models.BudgetPeriodDaily:
+		end = start.AddDate(0, 0, 1)
+	case models.BudgetPeriodMonthly:
+		end = start.AddDate(0, 1, 0)
+	case models.BudgetPeriodYearly:
+		end = start.AddDate(1, 0, 0)
+	}
+	window, err := s.spendWindowForPolicyBounds(ctx, workspaceID, policy, start, true, end)
+	return window.PricedSubcents, err
 }
 
 // claimAndEmit resolves the three outcomes of claiming (policy, periodKey,
@@ -173,44 +199,41 @@ func (s *CostService) claimAndEmit(
 	workspaceID string,
 	policy *BudgetPolicy,
 	spent int64,
-	periodKey, level string,
-) bool {
+	periodKey, level string, acceptedUsage bool,
+) (bool, error) {
 	claimed, err := s.repo.Claim(ctx, policy.ID, periodKey, level, policy.Revision)
-	if err != nil {
-		s.recordClaimFailure(policy.ID, level, err)
-		s.emitLevel(ctx, workspaceID, policy, spent, level)
-		return true
-	}
-	if !claimed {
-		return false
-	}
-	s.emitLevel(ctx, workspaceID, policy, spent, level)
-	return true
+	return s.finishBudgetClaim(ctx, workspaceID, policy, spent, level, claimed, err, acceptedUsage)
 }
 
 // claimExceededAndEmit resolves the atomic exceeded-plus-companion claim
 // pair at the policy's current revision and emits budget.exceeded when the
-// exceeded-level row was won. A claim-store error anywhere in the pair —
-// including on the companion insert — fails the whole pair open: the error
-// is logged and counted once, and budget.exceeded still emits.
+// exceeded-level row was won. The durable delivery path retries a claim-store
+// error. The legacy budget checker continues to emit on claim-store errors.
 func (s *CostService) claimExceededAndEmit(
 	ctx context.Context,
 	workspaceID string,
 	policy *BudgetPolicy,
 	spent int64,
-	periodKey string,
-) bool {
+	periodKey string, acceptedUsage bool,
+) (bool, error) {
 	claimed, err := s.repo.ClaimExceeded(ctx, policy.ID, periodKey, policy.Revision)
+	return s.finishBudgetClaim(ctx, workspaceID, policy, spent, claimLevelExceeded, claimed, err, acceptedUsage)
+}
+
+func (s *CostService) finishBudgetClaim(ctx context.Context, workspaceID string, policy *BudgetPolicy, spent int64,
+	level string, claimed bool, err error, acceptedUsage bool,
+) (bool, error) {
 	if err != nil {
-		s.recordClaimFailure(policy.ID, claimLevelExceeded, err)
-		s.emitLevel(ctx, workspaceID, policy, spent, claimLevelExceeded)
-		return true
+		s.recordClaimFailure(policy.ID, level, err)
+		if acceptedUsage {
+			return false, err
+		}
 	}
-	if !claimed {
-		return false
+	if claimed || err != nil {
+		s.emitLevel(ctx, workspaceID, policy, spent, level)
+		return true, nil
 	}
-	s.emitLevel(ctx, workspaceID, policy, spent, claimLevelExceeded)
-	return true
+	return false, nil
 }
 
 func (s *CostService) emitLevel(
@@ -319,7 +342,7 @@ func (s *CostService) EvaluateBudgetAt(
 	if at.IsZero() {
 		at = time.Now()
 	}
-	_, err := s.checkBudgetAt(ctx, workspaceID, agentInstanceID, projectID, at)
+	_, err := s.checkBudgetAt(ctx, workspaceID, agentInstanceID, projectID, at, true)
 	return err
 }
 
@@ -383,26 +406,26 @@ func (s *CostService) EvaluateProjectBudget(ctx context.Context, workspaceID, pr
 	return nil
 }
 
-func (s *CostService) pauseAgentForBudget(ctx context.Context, agentID string) bool {
+func (s *CostService) pauseAgentForBudget(ctx context.Context, agentID string) (bool, error) {
 	agent, err := s.agents.GetAgentInstance(ctx, agentID)
 	if err != nil {
 		s.logger.Error("failed to get agent for budget pause",
 			zap.String("agent_id", agentID), zap.Error(err))
-		return false
+		return false, err
 	}
 	if agent.Status == models.AgentStatusPaused {
-		return false
+		return false, nil
 	}
 	if updErr := s.agentW.UpdateAgentStatusFields(
 		ctx, agent.ID, string(models.AgentStatusPaused), "budget_exceeded",
 	); updErr != nil {
 		s.logger.Error("failed to persist agent pause for budget",
 			zap.String("agent_id", agentID), zap.Error(updErr))
-		return false
+		return false, updErr
 	}
 	s.logger.Info("agent paused due to budget exceeded",
 		zap.String("agent_id", agentID))
-	return true
+	return true, nil
 }
 
 // CreateBudgetPolicy creates a new budget policy.

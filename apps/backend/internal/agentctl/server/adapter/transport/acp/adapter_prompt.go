@@ -460,6 +460,16 @@ func (a *Adapter) sendPrompt(
 		usage.ProviderReportedCostSubcents = sample.deltaCostSubcents
 		usage.ProviderReportedCostPresent = true
 	}
+	if a.agentID == openCodeAgentID && !sample.cumulativePresent && (usage == nil || !usage.ProviderReportedCostPresent) {
+		if counterKey, epoch, verified := a.usageCounterIdentity(sessionID, acpUSDCurrency); verified {
+			if usage == nil {
+				usage = &streams.PromptUsage{}
+			}
+			usage.CounterGapReason = "missing_counter_endpoint"
+			usage.CounterKey, usage.CounterMode = counterKey, "cumulative"
+			usage.CostCurrency, usage.CounterEpoch = acpUSDCurrency, epoch
+		}
+	}
 	if usage != nil && sample.cumulativePresent {
 		currency := sample.costCurrency
 		if currency == "" {

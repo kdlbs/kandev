@@ -363,6 +363,15 @@ func TestUsageRepairRecovery(t *testing.T) {
 		if applied.AppliedCount != 2 || applied.ReceiptID == "" || applied.InverseDigest != dry.InverseDigest {
 			t.Fatalf("apply report = %#v", applied)
 		}
+		replayed, err := f.taskRepo.AcceptTaskUsageEvent(ctx, &models.TaskUsageEvent{
+			UsageEventID: "different-live-id", TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-missing",
+			ProviderResponseID: "resp-missing", MeasurementSource: "response",
+			CostSource: "provider_reported", CostSubcents: 250, OccurredAt: f.originalOccurs,
+		})
+		if err != nil || replayed.Status != models.UsageAcceptanceDuplicate {
+			t.Fatalf("replayed repair = %+v, error %v", replayed, err)
+		}
 		// Raw row unchanged; effective read overlay shows corrected totals.
 		var rawCost int64
 		if err := f.db.Get(&rawCost, `SELECT cost_subcents FROM task_usage_events WHERE usage_event_id = 'evt-1'`); err != nil || rawCost != 500 {

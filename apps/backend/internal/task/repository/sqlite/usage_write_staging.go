@@ -2,9 +2,13 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -27,6 +31,20 @@ func (r *Repository) StageTaskUsageWrite(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	ownerQuery := `SELECT id FROM tasks WHERE id = ?`
+	if dialect.IsPostgres(r.db.DriverName()) {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "task-usage-staging-capacity"); err != nil {
+			return err
+		}
+		ownerQuery += " FOR KEY SHARE"
+	}
+	var owner string
+	if err := tx.GetContext(ctx, &owner, r.db.Rebind(ownerQuery), taskID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrTaskNotFound
+		}
+		return err
+	}
 	var existing int
 	if err := tx.GetContext(ctx, &existing, r.db.Rebind(`SELECT COUNT(*) FROM task_usage_pending_writes WHERE pending_id = ?`), pendingID); err != nil {
 		return err
@@ -54,6 +72,11 @@ func (r *Repository) StageTaskUsageWrite(
 		return err
 	}
 	return tx.Commit()
+}
+
+func (r *Repository) purgeTaskUsageWritesTx(ctx context.Context, tx *sqlx.Tx, taskID string) error {
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_usage_pending_writes WHERE task_id = ?`), taskID)
+	return err
 }
 
 // ListTaskUsagePendingWrites returns bounded staged writer payloads in FIFO

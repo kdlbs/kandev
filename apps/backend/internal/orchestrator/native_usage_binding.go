@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -34,11 +35,11 @@ type nativeUsageStreamFrame struct {
 	ExecutionID string
 	AgentID     string
 	AgentType   string
+	OccurredAt  time.Time
 	Data        *nativeUsageStreamData
 }
 
 const (
-	counterStartModeRestored     = "restored"
 	nativeUsageScopeDirect       = "direct"
 	nativeUsagePendingScopeLimit = 32
 	nativeUsagePendingTotalLimit = 256
@@ -63,6 +64,11 @@ type taskUsageAcceptanceStore interface {
 	AcceptTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) (*models.TaskUsageAcceptance, error)
 }
 
+// SetUsageAdmission wires the in-process writer before usage subscriptions start.
+func (s *Service) SetUsageAdmission(admit func(context.Context, *bus.Event) error) {
+	s.usageAdmission = admit
+}
+
 //nolint:cyclop // Admission loss handles cumulative fencing plus gap recording in one decision.
 func (s *Service) recordUsageAdmissionLoss(ctx context.Context, event *models.TaskUsageEvent, reason string) {
 	if s == nil || s.repo == nil || event == nil || event.TaskID == "" {
@@ -76,9 +82,7 @@ func (s *Service) recordUsageAdmissionLoss(ctx context.Context, event *models.Ta
 		event.OccurredAt = time.Now().UTC()
 	}
 	if event.CounterMode == "cumulative" && event.CounterKey != "" && event.CumulativeCostCents != nil {
-		// Fence continuity at the lost endpoint without charging its ambiguous
-		// interval: the next cumulative sample accounts only growth beyond it.
-		event.CounterStartMode = counterStartModeRestored
+		event.CounterGapReason = "missing_counter_endpoint"
 		if store, ok := s.repo.(taskUsageAcceptanceStore); ok {
 			if _, err := store.AcceptTaskUsageEvent(ctx, event); err == nil {
 				return
@@ -159,7 +163,7 @@ func (s *Service) persistNativeUsageBindingFrame(ctx context.Context, payload *n
 		return
 	}
 	model := payload.Data.CurrentModelID
-	if model == "" {
+	if model == "" && payload.Data.ParentToolCallID == "" {
 		model = sessionModelFromSnapshot(session)
 	}
 	workflowStepID := ""
@@ -251,7 +255,7 @@ func (s *Service) resolveNativeUsageBinding(
 	if model == "" && scope != "child" {
 		model = payload.Data.CurrentModelID
 	}
-	if model == "" {
+	if model == "" && scope != "child" {
 		model = sessionModelFromSnapshot(session)
 	}
 	workflowStepID := ""
@@ -332,7 +336,19 @@ type persistedPendingNativeUsage struct {
 	ExecutionID string                 `json:"execution_id"`
 	AgentID     string                 `json:"agent_id,omitempty"`
 	AgentType   string                 `json:"agent_type,omitempty"`
+	OccurredAt  time.Time              `json:"occurred_at,omitempty"`
 	Data        *nativeUsageStreamData `json:"data"`
+}
+
+func (pending persistedPendingNativeUsage) frame(createdAt time.Time) *nativeUsageStreamFrame {
+	occurredAt := pending.OccurredAt
+	if occurredAt.IsZero() {
+		occurredAt = createdAt
+	}
+	return &nativeUsageStreamFrame{
+		TaskID: pending.TaskID, SessionID: pending.SessionID, ExecutionID: pending.ExecutionID,
+		AgentID: pending.AgentID, AgentType: pending.AgentType, OccurredAt: occurredAt, Data: pending.Data,
+	}
 }
 
 func (s *Service) queuePendingNativeUsageObservation(ctx context.Context, payload *nativeUsageStreamFrame) {
@@ -345,7 +361,7 @@ func (s *Service) queuePendingNativeUsageObservation(ctx context.Context, payloa
 	now := time.Now().UTC()
 	encoded, _ := json.Marshal(persistedPendingNativeUsage{
 		TaskID: payload.TaskID, SessionID: payload.SessionID, ExecutionID: payload.ExecutionID,
-		AgentID: payload.AgentID, AgentType: payload.AgentType, Data: payload.Data,
+		AgentID: payload.AgentID, AgentType: payload.AgentType, OccurredAt: payload.OccurredAt, Data: payload.Data,
 	})
 	s.nativeUsagePendingMu.Lock()
 	if s.nativeUsagePending == nil {
@@ -422,6 +438,10 @@ func (s *Service) prunePendingNativeUsageLocked(ctx context.Context, now time.Ti
 }
 
 func (s *Service) retryPendingNativeUsageObservations(ctx context.Context) {
+	if !s.nativeUsageDrainMu.TryLock() {
+		return
+	}
+	defer s.nativeUsageDrainMu.Unlock()
 	s.loadPersistedPendingNativeUsage(ctx)
 	s.nativeUsagePendingMu.Lock()
 	s.prunePendingNativeUsageLocked(ctx, time.Now().UTC())
@@ -443,7 +463,7 @@ func (s *Service) retryPendingNativeUsageObservations(ctx context.Context) {
 		if store := s.pendingStore(); store != nil {
 			_ = store.MarkTaskUsagePendingAttempt(ctx, item.ID)
 		}
-		if !s.publishNativeUsageObservationResolvedFrame(ctx, item.Payload) {
+		if accepted, _ := s.publishNativeUsageObservationResolvedFrame(ctx, item.Payload); !accepted {
 			continue
 		}
 		s.nativeUsagePendingMu.Lock()
@@ -451,6 +471,20 @@ func (s *Service) retryPendingNativeUsageObservations(ctx context.Context) {
 		s.nativeUsagePendingMu.Unlock()
 		if store := s.pendingStore(); store != nil {
 			_ = store.DeleteTaskUsagePendingObservation(ctx, item.ID)
+		}
+	}
+}
+
+func (s *Service) runNativeUsageRecovery(ctx context.Context) {
+	defer s.nativeUsageRetryWG.Done()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.retryPendingNativeUsageObservations(ctx)
 		}
 	}
 }
@@ -500,10 +534,7 @@ func (s *Service) loadPersistedPendingNativeUsage(ctx context.Context) {
 			_ = store.MarkTaskUsagePendingAttempt(ctx, row.PendingID)
 			continue
 		}
-		frame := &nativeUsageStreamFrame{
-			TaskID: persisted.TaskID, SessionID: persisted.SessionID, ExecutionID: persisted.ExecutionID,
-			AgentID: persisted.AgentID, AgentType: persisted.AgentType, Data: persisted.Data,
-		}
+		frame := persisted.frame(row.CreatedAt)
 		if !row.ExpiresAt.IsZero() && !now.Before(row.ExpiresAt) {
 			_ = store.DeleteTaskUsagePendingObservation(ctx, row.PendingID)
 			gaps = append(gaps, expiredGap{payload: frame, reason: "pending_expired"})
@@ -586,8 +617,11 @@ func (s *Service) publishNativeUsageObservationFrame(ctx context.Context, frame 
 	if !nativeUsageObservationReadyFrame(s, frame) {
 		return
 	}
-	if !s.publishNativeUsageObservationResolvedFrame(ctx, frame) {
-		if frame.Data.TurnID == "" {
+	if frame.OccurredAt.IsZero() {
+		frame.OccurredAt = time.Now().UTC()
+	}
+	if accepted, admissionErr := s.publishNativeUsageObservationResolvedFrame(ctx, frame); !accepted {
+		if frame.Data.TurnID == "" || admissionErr != nil {
 			s.queuePendingNativeUsageObservation(ctx, frame)
 		} else {
 			s.recordNativeUsageGap(ctx, frame, "binding_mismatch")

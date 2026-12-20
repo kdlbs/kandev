@@ -1260,7 +1260,12 @@ func (s *Service) handlePromptUsage(ctx context.Context, event *bus.Event) error
 		return nil
 	}
 	if data.TaskID != "" {
-		if installed, probeErr := s.repo.UsageObligationStoreInstalled(ctx); probeErr == nil && installed {
+		installed, probeErr := s.repo.UsageObligationStoreInstalled(ctx)
+		if probeErr != nil {
+			s.scheduleUsageObligationRetry()
+			return probeErr
+		}
+		if installed {
 			// Every task-backed frame is projected from its durable accepted
 			// obligation, never by independently repricing the raw prompt frame.
 			// The taskless path (TaskID == "") stays independent below.

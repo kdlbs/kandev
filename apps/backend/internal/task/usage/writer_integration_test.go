@@ -315,7 +315,7 @@ func TestWriter_EndToEnd_CounterBoundaries(t *testing.T) {
 		mode   string
 	}{
 		{"c1", 20000, key, "fresh"},
-		{"c2", 10000, key, "fresh"},                                         // stale decrease -> gap, no row
+		{"c2", 10000, key, "fresh"},                                         // stale decrease -> monetary gap
 		{"c3", 20000, key, "fresh"},                                         // equal -> measured zero row
 		{"c4", 25000, key, "fresh"},                                         // growth 5000
 		{"c5", 10000, "opencode-acp:acp:thread-2:usd_cost:USD", "restored"}, // missing baseline gap
@@ -346,7 +346,7 @@ func TestWriter_EndToEnd_CounterBoundaries(t *testing.T) {
 	for _, row := range rows {
 		got = append(got, row.CostSubcents)
 	}
-	want := []int64{20000, 0, 5000, 2000, 5000, 0}
+	want := []int64{20000, 0, 0, 5000, 0, 2000, 5000, 0}
 	if len(got) != len(want) {
 		t.Fatalf("accepted costs = %v, want %v", got, want)
 	}
@@ -362,6 +362,13 @@ func TestWriter_EndToEnd_CounterBoundaries(t *testing.T) {
 	if gapCount != 2 {
 		t.Fatalf("gap receipts = %d, want 2 (stale decrease and missing restored baseline)", gapCount)
 	}
+	for _, row := range rows {
+		if row.UsageEventID == "evt-c2" || row.UsageEventID == "evt-c5" {
+			if row.CostSource != CostSourceUnpriced || row.TokensTotal == 0 {
+				t.Fatalf("counter gap did not preserve independent tokens: %+v", row)
+			}
+		}
+	}
 	var highWater int64
 	if err := db.Get(&highWater, `SELECT high_water FROM task_usage_counters WHERE counter_key = ?`, key); err != nil {
 		t.Fatalf("counter checkpoint: %v", err)
@@ -375,6 +382,44 @@ func TestWriter_EndToEnd_CounterBoundaries(t *testing.T) {
 	}
 	if legacySource != CostSourceProviderReported {
 		t.Fatalf("legacy explicit zero cost source = %q, want provider_reported", legacySource)
+	}
+}
+
+func TestWriterMissingEndpointFencesCumulativeSpend(t *testing.T) {
+	repo, _ := openLiveAcceptanceRepo(t)
+	seedLiveAcceptanceScope(t, repo, "task-gap", "session-gap")
+	writer := NewWriter(repo, nil, nil)
+	writer.Start()
+	t.Cleanup(writer.Stop)
+	const key = "opencode:counter"
+	for _, step := range []struct {
+		id     string
+		amount int64
+		gap    bool
+	}{
+		{"initial", 10000, false}, {"missing", 0, true}, {"reanchor", 13000, false}, {"next", 14000, false},
+	} {
+		payload := counterAcceptanceEvent("task-gap", "session-gap", step.id, key, step.amount, "fresh")
+		if step.gap {
+			usage := payload["usage"].(map[string]any)
+			delete(usage, "provider_reported_cost_cumulative_present")
+			delete(usage, "provider_reported_cost_cumulative_subcents")
+			usage["counter_gap_reason"] = "missing_counter_endpoint"
+		}
+		if err := writer.AdmitUsage(t.Context(), bus.NewEvent(events.SessionPromptUsageUpdated, "test", payload)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer.Stop()
+	rows, err := repo.ListTaskUsageEvents(t.Context(), "task-gap", 0)
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("rows = %d, error = %v", len(rows), err)
+	}
+	want := map[string]int64{"initial": 10000, "missing": 0, "reanchor": 0, "next": 1000}
+	for _, row := range rows {
+		if row.CostSubcents != want[row.UsageEventID] || row.TokensTotal == 0 {
+			t.Fatalf("usage row %q: cost=%d tokens=%d", row.UsageEventID, row.CostSubcents, row.TokensTotal)
+		}
 	}
 }
 

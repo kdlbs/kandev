@@ -228,6 +228,19 @@ func (r *Repository) ListSessionUsageTurnCursors(ctx context.Context, sessionID 
 	if limit <= 0 {
 		limit = 50
 	}
+	var turns []models.TaskUsageTurnCursor
+	if afterID >= 0 {
+		var err error
+		turns, err = r.listRawSessionUsageTurnCursors(ctx, sessionID, afterID, limit)
+		if err != nil || len(turns) == limit {
+			return turns, err
+		}
+	}
+	repaired, err := r.listRepairedUsageTurnCursors(ctx, sessionID, afterID, limit-len(turns))
+	return append(turns, repaired...), err
+}
+
+func (r *Repository) listRawSessionUsageTurnCursors(ctx context.Context, sessionID string, afterID int64, limit int) ([]models.TaskUsageTurnCursor, error) {
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT turn_id, MIN(id) AS cursor_id
 		  FROM task_usage_events

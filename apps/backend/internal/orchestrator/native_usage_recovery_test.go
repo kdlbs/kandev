@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -25,6 +26,43 @@ func nativeUsageFrame(taskID, sessionID, turnID, executionID string, observation
 			UsageObservation: observation,
 		},
 	}
+}
+
+func TestNativeUsagePendingWaitsForAdmission(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-admit", "session-admit", "")
+	now := time.Now().UTC()
+	turn := &models.Turn{ID: "turn-admit", TaskID: "task-admit", TaskSessionID: "session-admit",
+		StartedAt: now, CreatedAt: now, UpdatedAt: now}
+	require.NoError(t, repo.CreateTurn(ctx, turn))
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	events := &recordingEventBus{}
+	svc.eventBus, svc.turnService = events, &repoTurnService{repo: repo}
+	svc.SetUsageAdmission(func(context.Context, *bus.Event) error { return errors.New("staging unavailable") })
+	observation := &streams.NativeUsageObservation{
+		SchemaVersion: 1, Source: "response", ProviderThreadID: "thread-admit", ProviderTurnID: "native-admit",
+		ProviderResponseID: "response-admit", Scope: "child", Completeness: "exact",
+	}
+	frame := nativeUsageFrame(turn.TaskID, turn.TaskSessionID, turn.ID, "execution", observation)
+	frame.Data.ParentToolCallID = "child-spawn"
+	svc.publishNativeUsageObservation(ctx, frame)
+	require.Empty(t, events.events)
+	pending, err := repo.ListTaskUsagePendingObservations(ctx, 10)
+	require.NoError(t, err)
+	require.Len(t, pending, 1)
+
+	svc.SetUsageAdmission(func(_ context.Context, event *bus.Event) error {
+		payload := event.Data.(lifecycle.SessionPromptUsageEventPayload)
+		require.Empty(t, payload.Model, "an unknown child model must not use its parent's rate")
+		require.Equal(t, turn.ID, payload.TurnID)
+		return nil
+	})
+	svc.retryPendingNativeUsageObservations(ctx)
+	pending, err = repo.ListTaskUsagePendingObservations(ctx, 10)
+	require.NoError(t, err)
+	require.Empty(t, pending)
+	require.Len(t, events.events, 1)
 }
 
 func TestNativeUsageRecoveryOwnership(t *testing.T) {

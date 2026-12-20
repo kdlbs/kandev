@@ -57,6 +57,7 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
     "apps/backend/internal/common/usagecorrection/types.go",
     "apps/backend/internal/costs/reconcile/apply.go",
@@ -66,6 +67,7 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/events/types.go",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
@@ -84,7 +86,9 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
     "apps/backend/internal/plugins/human_responses_audit_recovery_test.go",
     "apps/backend/internal/task/models/usage_event.go",
+    "apps/backend/internal/task/repository/sqlite/task.go",
     "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
+    "apps/backend/internal/task/repository/sqlite/usage_correction_admission.go",
     "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
     "apps/backend/internal/task/repository/sqlite/usage_corrections_read.go",
     "apps/backend/internal/task/repository/sqlite/usage_events.go",
@@ -97,6 +101,7 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/task/repository/sqlite/usage_spend.go",
     "apps/backend/internal/task/repository/sqlite/usage_totals.go",
     "apps/backend/internal/task/repository/sqlite/usage_write_staging.go",
+    "apps/backend/internal/task/repository/sqlite/usage_write_staging_postgres_test.go",
     "apps/backend/internal/task/usage/build.go",
     "apps/backend/internal/task/usage/decode.go",
     "apps/backend/internal/task/usage/metrics.go",
@@ -332,6 +337,36 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "atomic",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "9f75ec8b4a92aa5edce5c9b2f79e36c0d32cae68894f43e7e8203a615f9468a2",
+    "observed": "Durable staging, lost wakeup, bounded concurrent admission, deleted-owner cleanup and retry passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "9f75ec8b4a92aa5edce5c9b2f79e36c0d32cae68894f43e7e8203a615f9468a2",
+    "observed": "Previous stable upgrades and transaction rollback passed on SQLite and PostgreSQL 18.6.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
   }
 ]
 ```

@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
 	"github.com/kandev/kandev/internal/costs/reconcile"
 )
 
@@ -43,7 +44,7 @@ func run(args []string) error {
 		DBPath: *db, WorkspaceID: *workspace, TaskID: *task, EvidencePath: *evidence,
 		Cursor: *cursor, Limit: *limit, MaxBytes: *maxBytes, DryRun: *dryRun,
 		ApplyDigest: *apply, BackupPath: *backup, ReceiptID: *receipt,
-		Now: time.Now,
+		Now: time.Now, RetainedCorrection: analyticssqlite.ApplyReviewedNativeCorrectionTx,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

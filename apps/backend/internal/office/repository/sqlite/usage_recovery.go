@@ -22,11 +22,7 @@ var usageDeliveryReceiptNamespace = uuid.MustParse("b8e34c17-3dc9-4b2a-9f22-7f2a
 // path; deployments with the task ledger route all task-backed usage through
 // durable obligations.
 func (r *Repository) UsageObligationStoreInstalled(ctx context.Context) (bool, error) {
-	var count int
-	if err := r.ro.GetContext(ctx, &count, `SELECT COUNT(*) FROM task_usage_office_obligations WHERE 1=0`); err != nil {
-		return false, err
-	}
-	return true, nil
+	return internaldb.TableExistsContext(ctx, r.ro, "task_usage_office_obligations")
 }
 
 // ListPendingUsageObligations returns bounded pending task usage obligations

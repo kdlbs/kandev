@@ -146,9 +146,16 @@ func TestUsageRepairRejectsUnprovedAmountAndMovesAttribution(t *testing.T) {
 func TestUsageAuditContinuationOpaqueAndApplyAtSameLimits(t *testing.T) {
 	ctx := context.Background()
 	f := newReconcileFixture(t)
+	for _, id := range []string{"s-extra-a", "s-extra-b"} {
+		if err := f.taskRepo.CreateTaskSession(ctx, &models.TaskSession{ID: id, TaskID: "t1",
+			State: models.TaskSessionStateWaitingForInput}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	opts := Options{DBPath: f.dbPath, WorkspaceID: "demo", TaskID: "t1",
 		EvidencePath: f.evidencePath, Limit: 1, MaxBytes: 1 << 20}
 	var report *Report
+	sessions := make(map[string]bool)
 	cursor := ""
 	for page := 0; page < 64; page++ {
 		opts.Cursor = cursor
@@ -166,6 +173,11 @@ func TestUsageAuditContinuationOpaqueAndApplyAtSameLimits(t *testing.T) {
 			t.Fatalf("cursor grew beyond bound: %d bytes", len(next.Cursor))
 		}
 		report = next
+		for _, comparison := range report.Comparisons {
+			if comparison.Kind == "session_rollup" {
+				sessions[comparison.Ref] = true
+			}
+		}
 		if !next.Incomplete {
 			break
 		}
@@ -174,7 +186,7 @@ func TestUsageAuditContinuationOpaqueAndApplyAtSameLimits(t *testing.T) {
 		}
 		cursor = next.Cursor
 	}
-	if report == nil || report.Incomplete || len(report.Proposals) != 2 {
+	if report == nil || report.Incomplete || len(report.Proposals) != 2 || len(sessions) != 3 {
 		t.Fatalf("final paged audit = %#v", report)
 	}
 	backup := filepath.Join(t.TempDir(), "backup.db")

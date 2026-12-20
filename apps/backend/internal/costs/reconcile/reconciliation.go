@@ -31,6 +31,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/costs"
 	"github.com/kandev/kandev/internal/common/usagecorrection"
+	"github.com/kandev/kandev/internal/db/dialect"
 )
 
 const (
@@ -38,7 +39,7 @@ const (
 	defaultMaxBytes                     = 1 << 20
 	maxLimit                            = 500
 	maxEvidenceLine                     = 64 * 1024
-	cursorVersion                       = 3
+	cursorVersion                       = 4
 	entryKindAdd                        = "add"
 	entryKindAdjust                     = "adjust"
 	entryKindMove                       = "move"
@@ -64,18 +65,19 @@ const (
 // Options is the explicit operator scope. Nothing defaults to a running
 // instance path or ambient database.
 type Options struct {
-	DBPath       string
-	WorkspaceID  string
-	TaskID       string
-	EvidencePath string
-	Cursor       string
-	Limit        int
-	MaxBytes     int
-	DryRun       bool
-	ApplyDigest  string
-	BackupPath   string
-	ReceiptID    string
-	Now          func() time.Time
+	DBPath             string
+	WorkspaceID        string
+	TaskID             string
+	EvidencePath       string
+	Cursor             string
+	Limit              int
+	MaxBytes           int
+	DryRun             bool
+	ApplyDigest        string
+	BackupPath         string
+	ReceiptID          string
+	Now                func() time.Time
+	RetainedCorrection func(context.Context, *sqlx.DB, *sqlx.Tx, string, usagecorrection.Entry, bool) error
 }
 
 // EvidenceItem is the allow-listed evidence manifest record.
@@ -176,30 +178,31 @@ type Comparison struct {
 
 // Report is the opaque-reference operational result.
 type Report struct {
-	Action         string       `json:"action"`
-	Scope          string       `json:"scope"`
-	WorkspaceRef   string       `json:"workspace_ref"`
-	TaskRef        string       `json:"task_ref,omitempty"`
-	RowsVisited    int          `json:"rows_visited"`
-	BytesVisited   int64        `json:"bytes_visited"`
-	ElapsedMS      int64        `json:"elapsed_ms"`
-	Cursor         string       `json:"cursor,omitempty"`
-	Incomplete     bool         `json:"incomplete"`
-	Proposals      []Proposal   `json:"proposals"`
-	Rejected       []Rejected   `json:"rejected"`
-	Comparisons    []Comparison `json:"comparisons,omitempty"`
-	Digest         string       `json:"digest,omitempty"`
-	InverseDigest  string       `json:"inverse_digest,omitempty"`
-	ReceiptID      string       `json:"receipt_id,omitempty"`
-	AppliedCount   int          `json:"applied_count"`
-	Idempotent     bool         `json:"idempotent,omitempty"`
-	BackupVerified bool         `json:"backup_verified,omitempty"`
-	ReadOnly       bool         `json:"read_only"`
-	TaskRows       int          `json:"task_rows"`
-	TaskCostSum    int64        `json:"task_cost_sum_subcents"`
-	OfficeCostSum  int64        `json:"office_cost_sum_subcents,omitempty"`
-	blocked        bool
-	blockReasons   []string
+	Action          string       `json:"action"`
+	Scope           string       `json:"scope"`
+	WorkspaceRef    string       `json:"workspace_ref"`
+	TaskRef         string       `json:"task_ref,omitempty"`
+	RowsVisited     int          `json:"rows_visited"`
+	BytesVisited    int64        `json:"bytes_visited"`
+	ElapsedMS       int64        `json:"elapsed_ms"`
+	Cursor          string       `json:"cursor,omitempty"`
+	Incomplete      bool         `json:"incomplete"`
+	Proposals       []Proposal   `json:"proposals"`
+	Rejected        []Rejected   `json:"rejected"`
+	Comparisons     []Comparison `json:"comparisons,omitempty"`
+	Digest          string       `json:"digest,omitempty"`
+	InverseDigest   string       `json:"inverse_digest,omitempty"`
+	ReceiptID       string       `json:"receipt_id,omitempty"`
+	AppliedCount    int          `json:"applied_count"`
+	Idempotent      bool         `json:"idempotent,omitempty"`
+	BackupVerified  bool         `json:"backup_verified,omitempty"`
+	ReadOnly        bool         `json:"read_only"`
+	TaskRows        int          `json:"task_rows"`
+	TaskCostSum     int64        `json:"task_cost_sum_subcents"`
+	OfficeCostSum   int64        `json:"office_cost_sum_subcents,omitempty"`
+	blocked         bool
+	blockReasons    []string
+	ComparisonBlock string `json:"blocking_comparison,omitempty"`
 }
 
 type queryExecutor interface {
@@ -225,6 +228,7 @@ type auditState struct {
 	prior        map[string]bool
 	filter       evidenceFilter
 	stubs        []cursorProposal
+	targeted     map[int64]bool
 	claims       []cumulativeClaim
 }
 
@@ -283,6 +287,7 @@ type cursorProposal struct {
 	After       Values `json:"a"`
 	OccurredAt  int64  `json:"at,omitempty"`
 	EvidenceRef string `json:"e"`
+	TurnHash    string `json:"th,omitempty"`
 }
 
 // RunAudit executes the bounded read-only audit and dry-run report.
@@ -422,7 +427,7 @@ func runAuditOn(ctx context.Context, tx queryExecutor, driver string, opts Optio
 	limit := normalizedLimit(opts.Limit)
 	maxBytes := normalizedMaxBytes(opts.MaxBytes)
 	state := &auditState{driver: driver, workspace: opts.WorkspaceID, taskID: opts.TaskID,
-		limit: limit, maxBytes: maxBytes, prior: map[string]bool{}}
+		limit: limit, maxBytes: maxBytes, prior: map[string]bool{}, targeted: map[int64]bool{}}
 	if err := loadPriorCorrections(ctx, tx, state); err != nil {
 		return err
 	}
@@ -448,6 +453,11 @@ func runAuditOn(ctx context.Context, tx queryExecutor, driver string, opts Optio
 		rowDone = cursor.RowDone
 		state.filter = cursor.Filter()
 		state.stubs = append(state.stubs, cursor.Proposals...)
+		for _, stub := range state.stubs {
+			if stub.RowID != 0 {
+				state.targeted[stub.RowID] = true
+			}
+		}
 		state.rejected = append(state.rejected, cursor.Rejected...)
 		state.blocked = cursor.Blocked
 		state.blockReasons = append(state.blockReasons, cursor.BlockReasons...)
@@ -469,8 +479,6 @@ func runAuditOn(ctx context.Context, tx queryExecutor, driver string, opts Optio
 	if !rowDone && rowsExhausted {
 		rowDone = true
 	}
-	_ = lastRowID
-	_ = rowDone
 
 	report.TaskRows = len(rows)
 	for i := range rows {
@@ -487,22 +495,30 @@ func runAuditOn(ctx context.Context, tx queryExecutor, driver string, opts Optio
 	report.Incomplete = state.incomplete
 	report.blocked = state.blocked
 	report.blockReasons = state.blockReasons
-	if !evidenceDone || !rowDone || report.Incomplete {
-		report.Incomplete = true
+	report.Incomplete = report.Incomplete || !evidenceDone || !rowDone
+	var comparisons comparisonCursor
+	if cursor != nil {
+		comparisons = cursor.Comparisons
+	}
+	if !report.Incomplete {
+		if err := compareMaterializedState(ctx, tx, opts, state, report, &comparisons); err != nil {
+			return err
+		}
+	}
+	report.ComparisonBlock = comparisons.Block
+	if report.Incomplete {
 		cursorOut, err := encodeAuditCursor(opts, auditCursor{
 			Version: cursorVersion, Scope: cursorScopeHash(opts), Revision: evidenceRevision,
 			RowAfterID: lastRowID, RowDone: rowDone, EvidenceOffset: evidenceOffset,
 			EvidenceDone: evidenceDone, SeenKeys: state.filter.Keys, SeenPairs: state.filter.Pairs,
 			Proposals: state.stubs, Rejected: state.rejected,
 			Blocked: state.blocked, BlockReasons: state.blockReasons, Claims: state.claims,
+			Comparisons: comparisons,
 		})
 		if err != nil {
 			return err
 		}
 		report.Cursor = cursorOut
-	}
-	if err := compareMaterializedState(ctx, tx, opts, state, report); err != nil {
-		return err
 	}
 	return nil
 }
@@ -801,6 +817,12 @@ func processEvidenceItem(
 		return nil
 	}
 	if row != nil {
+		if state.targeted[row.rowID] {
+			appendRejectedOnce(state, ref, "conflicting_evidence")
+			state.blocked = true
+			state.blockReasons = append(state.blockReasons, "conflicting_evidence")
+			return nil
+		}
 		for _, entry := range state.entries {
 			if entry.TargetEventID == row.UsageEventID {
 				return nil
@@ -840,6 +862,7 @@ func processEvidenceItem(
 			return nil
 		}
 		state.stubs = append(state.stubs, stub)
+		state.targeted[row.rowID] = true
 		return nil
 	}
 	if reason := validateAddEvidence(ctx, tx, state, item); reason != "" {
@@ -854,8 +877,25 @@ func processEvidenceItem(
 	if target == "" {
 		target = stableEvidenceEventID(item)
 	}
+	proposed := buildEntry(item, entryKindAdd, target, Values{}, values)
+	turnKey := proposed.AdditionTurnKey()
+	turnHash := opaqueRef("turn", turnKey)
+	for _, stub := range state.stubs {
+		if stub.TurnHash == turnHash {
+			appendRejectedOnce(state, ref, "overlapping_contribution")
+			state.blocked = true
+			state.blockReasons = append(state.blockReasons, "overlapping_contribution")
+			return nil
+		}
+	}
 	for _, entry := range state.entries {
 		if entry.TargetEventID == target {
+			return nil
+		}
+		if entry.Kind == entryKindAdd && entry.AdditionTurnKey() == turnKey {
+			appendRejectedOnce(state, ref, "overlapping_contribution")
+			state.blocked = true
+			state.blockReasons = append(state.blockReasons, "overlapping_contribution")
 			return nil
 		}
 	}
@@ -866,7 +906,7 @@ func processEvidenceItem(
 	state.stubs = append(state.stubs, cursorProposal{
 		Offset: lineOffset, KeyHash: keyHash, Kind: entryKindAdd,
 		Reason: "missing_proved_contribution", Coverage: coverageComplete, After: values,
-		OccurredAt: occurred.UnixNano(), EvidenceRef: ref,
+		OccurredAt: occurred.UnixNano(), EvidenceRef: ref, TurnHash: turnHash,
 	})
 	return nil
 }
@@ -1381,6 +1421,11 @@ func validateTokenDerivation(item EvidenceItem, values Values) string {
 //nolint:cyclop // Derivation validates cumulative or catalog-rate evidence with checked arithmetic.
 func validateEvidenceDerivation(item EvidenceItem, values Values) string {
 	switch item.CostSource {
+	case "unpriced":
+		if values.CostSubcents != 0 {
+			return unverifiedProviderProof
+		}
+		return ""
 	case "provider_reported":
 		if item.ProviderCumulativeBeforeSubcents == nil || item.ProviderCumulativeAfterSubcents == nil {
 			return unverifiedProviderProof
@@ -1526,14 +1571,9 @@ func loadScopedTaskRows(ctx context.Context, tx queryExecutor, workspaceID, task
 }
 
 func loadPriorCorrections(ctx context.Context, tx queryExecutor, state *auditState) error {
-	query := `SELECT payload FROM task_usage_corrections WHERE workspace_id = ? AND undone_at IS NULL`
-	args := []interface{}{state.workspace}
-	if state.taskID != "" {
-		query += taskIDClause
-		args = append(args, state.taskID)
-	}
-	query += ` ORDER BY applied_at ASC, correction_id ASC`
-	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), args...)
+	rows, err := tx.QueryxContext(ctx, tx.Rebind(`
+		SELECT payload FROM task_usage_corrections WHERE workspace_id = ? AND undone_at IS NULL
+		 ORDER BY applied_at ASC, correction_id ASC`), state.workspace)
 	if err != nil {
 		if isMissingRelation(err) {
 			return nil
@@ -1547,9 +1587,10 @@ func loadPriorCorrections(ctx context.Context, tx queryExecutor, state *auditSta
 			return err
 		}
 		var entries []usagecorrection.Entry
-		if json.Unmarshal([]byte(payload), &entries) == nil {
-			state.entries = append(state.entries, entries...)
+		if err := json.Unmarshal([]byte(payload), &entries); err != nil {
+			return err
 		}
+		state.entries = append(state.entries, entries...)
 	}
 	return rows.Err()
 }
@@ -1653,8 +1694,8 @@ func loadAnyRowByEventID(ctx context.Context, tx queryExecutor, eventID string) 
 }
 
 func loadRowsByProviderIdentity(ctx context.Context, tx queryExecutor, workspaceID, taskID, threadID, turnID, responseID string) ([]rawUsageRow, error) {
-	query := scopedRowSelect + ` WHERE t.workspace_id = ? AND e.task_id = ? AND e.provider_thread_id = ? AND e.provider_turn_id = ? AND e.provider_response_id = ? ORDER BY e.id ASC LIMIT 3`
-	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), workspaceID, taskID, threadID, turnID, responseID)
+	query := scopedRowSelect + ` WHERE t.workspace_id = ? AND (? = '' OR e.task_id = ?) AND e.provider_thread_id = ? AND e.provider_turn_id = ? AND e.provider_response_id = ? ORDER BY e.id ASC LIMIT 3`
+	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), workspaceID, taskID, taskID, threadID, turnID, responseID)
 	if err != nil {
 		if isMissingRelation(err) {
 			return nil, nil
@@ -1674,8 +1715,8 @@ func loadRowsByProviderIdentity(ctx context.Context, tx queryExecutor, workspace
 }
 
 func loadRowsByProviderTurn(ctx context.Context, tx queryExecutor, workspaceID, taskID, threadID, turnID string) ([]rawUsageRow, error) {
-	query := scopedRowSelect + ` WHERE t.workspace_id = ? AND e.task_id = ? AND e.provider_thread_id = ? AND e.provider_turn_id = ? ORDER BY e.id ASC LIMIT 3`
-	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), workspaceID, taskID, threadID, turnID)
+	query := scopedRowSelect + ` WHERE t.workspace_id = ? AND (? = '' OR e.task_id = ?) AND e.provider_thread_id = ? AND e.provider_turn_id = ? ORDER BY e.id ASC LIMIT 3`
+	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), workspaceID, taskID, taskID, threadID, turnID)
 	if err != nil {
 		if isMissingRelation(err) {
 			return nil, nil
@@ -1762,27 +1803,61 @@ type sessionRollup struct {
 	Values Values
 }
 
-//nolint:cyclop,gocognit,funlen // Materialized comparison checks independent projections under explicit page bounds.
-func compareMaterializedState(ctx context.Context, tx queryExecutor, opts Options, state *auditState, report *Report) error {
-	if report.Incomplete {
-		// Materialized comparisons run only on a complete bounded audit, so
-		// per-page scans never bypass the caller's work limits.
-		return nil
+type comparisonCursor struct {
+	Phase  int    `json:"p,omitempty"`
+	Offset int    `json:"n,omitempty"`
+	Day    string `json:"d,omitempty"`
+	Block  string `json:"b,omitempty"`
+}
+
+func compareMaterializedState(ctx context.Context, tx queryExecutor, opts Options, state *auditState, report *Report, cursor *comparisonCursor) error {
+	for cursor.Phase < 4 {
+		page, more, err := compareProjectionPage(ctx, tx, opts, state, report, cursor)
+		if err != nil {
+			return err
+		}
+		report.Comparisons = append(report.Comparisons, page...)
+		if cursor.Block == "" {
+			cursor.Block = firstBlockedComparison(page)
+		}
+		if more {
+			report.Incomplete = true
+			return nil
+		}
+		cursor.Phase++
+		cursor.Offset = 0
 	}
-	comparisons := make([]Comparison, 0)
-	limit := state.limit
-	sessionRows, truncated, err := loadScopedSessionRollups(ctx, tx, opts.WorkspaceID, opts.TaskID, limit)
+	return nil
+}
+
+func compareProjectionPage(ctx context.Context, tx queryExecutor, opts Options, state *auditState, report *Report, cursor *comparisonCursor) ([]Comparison, bool, error) {
+	switch cursor.Phase {
+	case 0:
+		page, more, err := compareSessionRollups(ctx, tx, opts, state, cursor.Offset)
+		cursor.Offset += len(page)
+		return page, more, err
+	case 1:
+		return compareOfficeDays(ctx, tx, opts, state, cursor)
+	case 2:
+		page, more, err := compareWorkflowStepProjection(ctx, tx, opts, state.limit, cursor.Offset)
+		cursor.Offset += state.limit
+		return page, more, err
+	default:
+		page, err := compareProjectionTotals(ctx, tx, opts, state, report)
+		return page, false, err
+	}
+}
+
+func compareSessionRollups(ctx context.Context, tx queryExecutor, opts Options, state *auditState, offset int) ([]Comparison, bool, error) {
+	sessionRows, more, err := loadScopedSessionRollups(ctx, tx, opts.WorkspaceID, opts.TaskID, state.limit, offset)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	if truncated {
-		report.Incomplete = true
-		return nil
-	}
+	comparisons := make([]Comparison, 0, len(sessionRows))
 	for _, session := range sessionRows {
 		expected, err := effectiveSessionTotals(ctx, tx, state, session.ID)
 		if err != nil {
-			return err
+			return nil, false, err
 		}
 		status := statusMatch
 		expectedCached := expected.TokensCachedRead + expected.TokensCachedWrite
@@ -1795,74 +1870,69 @@ func compareMaterializedState(ctx context.Context, tx queryExecutor, opts Option
 			ExpectedTokens: expected.TokensIn + expectedCached + expected.TokensOut,
 			ObservedTokens: session.Values.TokensIn + session.Values.TokensCachedRead + session.Values.TokensOut})
 	}
-	rawCost, err := scopedTaskTotalsRaw(ctx, tx, opts.WorkspaceID, opts.TaskID)
+	return comparisons, more, nil
+}
+
+func compareOfficeDays(ctx context.Context, tx queryExecutor, opts Options, state *auditState, cursor *comparisonCursor) ([]Comparison, bool, error) {
+	installed, err := relationExists(ctx, tx, "office_cost_events")
+	if err != nil || !installed {
+		return nil, false, err
+	}
+	expected, err := effectiveLedgerCostByDay(ctx, tx, state, opts, cursor.Day)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	effectiveCost := effectiveLedgerCost(state, rawCost)
-	// Per-period Office comparison detects shifted occurrence periods even
-	// when the all-time total stays identical.
-	expectedDays, err := effectiveLedgerCostByDay(ctx, tx, state, opts)
+	observed, err := loadOfficeCostByDay(ctx, tx, opts, state.driver, cursor.Day, state.limit+1)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	observedDays, truncated, err := loadOfficeCostByDay(ctx, tx, opts, limit+1)
-	if err != nil {
-		return err
+	for day := range observed {
+		if _, ok := expected[day]; !ok {
+			expected[day] = 0
+		}
 	}
-	if truncated {
-		report.Incomplete = true
-		return nil
-	}
-	dayKeys := map[string]bool{}
-	for day := range expectedDays {
-		dayKeys[day] = true
-	}
-	for day := range observedDays {
-		dayKeys[day] = true
-	}
-	days := make([]string, 0, len(dayKeys))
-	for day := range dayKeys {
+	days := make([]string, 0, len(expected))
+	for day := range expected {
 		days = append(days, day)
 	}
 	sort.Strings(days)
-	var observedTotal int64
+	more := len(days) > state.limit
+	if more {
+		days = days[:state.limit]
+	}
+	page := make([]Comparison, 0, len(days))
 	for _, day := range days {
-		expected, observed := expectedDays[day], observedDays[day]
-		observedTotal += observed
 		status := statusMatch
-		if expected != observed {
+		if expected[day] != observed[day] {
 			status = statusMismatch
 		}
-		comparisons = append(comparisons, Comparison{Kind: "office_budget_period",
+		page = append(page, Comparison{Kind: "office_budget_period",
 			Ref:    opaqueRef("office-period", opts.WorkspaceID+"|"+opts.TaskID+"|"+day),
-			Status: status, ExpectedCost: expected, ObservedCost: observed})
+			Status: status, ExpectedCost: expected[day], ObservedCost: observed[day]})
+		cursor.Day = day
 	}
-	report.OfficeCostSum = observedTotal
-	// Workflow/task read comparison verifies the persisted task/session
-	// projection sum equals the effective ledger instead of recomputing the
-	// same SQL expression.
-	if taskComparisons, err := compareTaskRollupProjection(ctx, tx, opts, state, effectiveCost); err != nil {
-		return err
-	} else {
-		comparisons = append(comparisons, taskComparisons...)
+	return page, more, nil
+}
+
+func compareProjectionTotals(ctx context.Context, tx queryExecutor, opts Options, state *auditState, report *Report) ([]Comparison, error) {
+	rawCost, err := scopedTaskTotalsRaw(ctx, tx, opts.WorkspaceID, opts.TaskID)
+	if err != nil {
+		return nil, err
 	}
-	// Turn-binding workflow step must match the immutable turn-start stamp.
-	if stepComparisons, truncated, err := compareWorkflowStepProjection(ctx, tx, opts, limit+1); err != nil {
-		return err
-	} else if truncated {
-		report.Incomplete = true
-		return nil
-	} else {
-		comparisons = append(comparisons, stepComparisons...)
+	report.OfficeCostSum, _, err = loadOfficeCostSum(ctx, tx, opts.WorkspaceID, opts.TaskID)
+	if err != nil {
+		return nil, err
 	}
-	if retained, ok, retainedErr := retainedProjectionComparison(ctx, tx, opts.WorkspaceID, opts.TaskID, effectiveCost); retainedErr != nil {
-		return retainedErr
-	} else if ok {
+	expected := effectiveLedgerCost(state, rawCost)
+	comparisons, err := compareTaskRollupProjection(ctx, tx, opts, state, expected)
+	if err != nil {
+		return nil, err
+	}
+	retained, ok, err := retainedProjectionComparison(ctx, tx, opts.WorkspaceID, opts.TaskID, expected)
+	if ok {
 		comparisons = append(comparisons, retained)
 	}
-	report.Comparisons = comparisons
-	return nil
+	return comparisons, err
 }
 
 func compareTaskRollupProjection(
@@ -1892,7 +1962,7 @@ func compareTaskRollupProjection(
 }
 
 func compareWorkflowStepProjection(
-	ctx context.Context, tx queryExecutor, opts Options, limit int,
+	ctx context.Context, tx queryExecutor, opts Options, limit, offset int,
 ) ([]Comparison, bool, error) {
 	for _, table := range []string{"task_usage_turn_bindings", "task_session_turns"} {
 		exists, err := relationExists(ctx, tx, table)
@@ -1914,8 +1984,8 @@ func compareWorkflowStepProjection(
 		query += eventTaskID
 		args = append(args, opts.TaskID)
 	}
-	query += ` GROUP BY e.session_id, e.turn_id, b.workflow_step_id, turn.metadata ORDER BY e.session_id, e.turn_id LIMIT ?`
-	args = append(args, limit)
+	query += ` GROUP BY e.session_id, e.turn_id, b.workflow_step_id, turn.metadata ORDER BY e.session_id, e.turn_id, b.workflow_step_id, turn.metadata LIMIT ? OFFSET ?`
+	args = append(args, limit+1, offset)
 	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), args...)
 	if err != nil {
 		if isMissingRelation(err) {
@@ -1928,7 +1998,7 @@ func compareWorkflowStepProjection(
 	seen := 0
 	truncated := false
 	for rows.Next() {
-		if seen >= limit-1 {
+		if seen >= limit {
 			truncated = true
 			break
 		}
@@ -1956,7 +2026,7 @@ func compareWorkflowStepProjection(
 	return out, truncated, rows.Err()
 }
 
-func loadScopedSessionRollups(ctx context.Context, tx queryExecutor, workspaceID, taskID string, limit int) ([]sessionRollup, bool, error) {
+func loadScopedSessionRollups(ctx context.Context, tx queryExecutor, workspaceID, taskID string, limit, offset int) ([]sessionRollup, bool, error) {
 	query := `SELECT ts.id, ts.tokens_in, ts.tokens_cached_in, ts.tokens_out, ts.cost_subcents
 		FROM task_sessions ts JOIN tasks t ON t.id = ts.task_id WHERE t.workspace_id = ?`
 	args := []interface{}{workspaceID}
@@ -1964,8 +2034,8 @@ func loadScopedSessionRollups(ctx context.Context, tx queryExecutor, workspaceID
 		query += ` AND ts.task_id = ?`
 		args = append(args, taskID)
 	}
-	query += ` ORDER BY ts.id ASC LIMIT ?`
-	args = append(args, limit+1)
+	query += ` ORDER BY ts.id ASC LIMIT ? OFFSET ?`
+	args = append(args, limit+1, offset)
 	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), args...)
 	if err != nil {
 		if isMissingRelation(err) {
@@ -1994,15 +2064,17 @@ func loadScopedSessionRollups(ctx context.Context, tx queryExecutor, workspaceID
 }
 
 //nolint:gocognit,cyclop // Effective daily cost overlays adds, adjustments, and moves under bounded state.
-func effectiveLedgerCostByDay(ctx context.Context, tx queryExecutor, state *auditState, opts Options) (map[string]int64, error) {
-	query := `SELECT SUBSTR(CAST(e.occurred_at AS TEXT), 1, 10), COALESCE(SUM(e.cost_subcents), 0)
-		FROM task_usage_events e JOIN tasks t ON t.id = e.task_id WHERE t.workspace_id = ?`
-	args := []interface{}{opts.WorkspaceID}
+func effectiveLedgerCostByDay(ctx context.Context, tx queryExecutor, state *auditState, opts Options, after string) (map[string]int64, error) {
+	day := occurrenceDaySQL(state.driver)
+	query := `SELECT ` + day + `, COALESCE(SUM(e.cost_subcents), 0)
+		FROM task_usage_events e JOIN tasks t ON t.id = e.task_id WHERE t.workspace_id = ? AND ` + day + ` > ?`
+	args := []interface{}{opts.WorkspaceID, after}
 	if opts.TaskID != "" {
 		query += eventTaskID
 		args = append(args, opts.TaskID)
 	}
-	query += ` GROUP BY 1 ORDER BY 1`
+	query += ` GROUP BY 1 ORDER BY 1 LIMIT ?`
+	args = append(args, state.limit+1)
 	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), args...)
 	if err != nil {
 		if isMissingRelation(err) {
@@ -2025,6 +2097,9 @@ func effectiveLedgerCostByDay(ctx context.Context, tx queryExecutor, state *audi
 	}
 	for _, entry := range state.entries {
 		day := entry.OccurredAt.UTC().Format("2006-01-02")
+		if day <= after {
+			continue
+		}
 		switch entry.Kind {
 		case entryKindAdd:
 			if opts.TaskID == "" || entry.TaskID == opts.TaskID {
@@ -2045,22 +2120,22 @@ func effectiveLedgerCostByDay(ctx context.Context, tx queryExecutor, state *audi
 			}
 		}
 	}
-	for day, cost := range days {
-		if cost == 0 {
-			delete(days, day)
-		}
-	}
 	return days, nil
 }
 
-func loadOfficeCostByDay(ctx context.Context, tx queryExecutor, opts Options, limit int) (map[string]int64, bool, error) {
-	exists, existsErr := relationExists(ctx, tx, "office_cost_events")
-	if existsErr != nil || !exists {
-		return map[string]int64{}, false, existsErr
+func occurrenceDaySQL(driver string) string {
+	if dialect.IsPostgres(driver) {
+		return `TO_CHAR(e.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')`
 	}
-	query := `SELECT SUBSTR(CAST(e.occurred_at AS TEXT), 1, 10), COALESCE(SUM(e.cost_subcents), 0)
-		FROM office_cost_events e JOIN tasks t ON t.id = e.task_id WHERE t.workspace_id = ?`
-	args := []interface{}{opts.WorkspaceID}
+	return `DATE(e.occurred_at)`
+}
+
+func loadOfficeCostByDay(ctx context.Context, tx queryExecutor, opts Options, driver, after string, limit int) (map[string]int64, error) {
+	day := occurrenceDaySQL(driver)
+	query := `SELECT ` + day + `, COALESCE(SUM(e.cost_subcents), 0)
+		FROM office_cost_events e JOIN tasks t ON t.id = e.task_id
+		WHERE t.workspace_id = ? AND ` + day + ` > ?`
+	args := []interface{}{opts.WorkspaceID, after}
 	if opts.TaskID != "" {
 		query += eventTaskID
 		args = append(args, opts.TaskID)
@@ -2069,27 +2144,19 @@ func loadOfficeCostByDay(ctx context.Context, tx queryExecutor, opts Options, li
 	args = append(args, limit)
 	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), args...)
 	if err != nil {
-		if isMissingRelation(err) {
-			return map[string]int64{}, false, nil
-		}
-		return nil, false, err
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	out := map[string]int64{}
-	count := 0
 	for rows.Next() {
-		count++
 		var day string
-		var cost int64
-		if err := rows.Scan(&day, &cost); err != nil {
-			return nil, false, err
+		var amount int64
+		if err := rows.Scan(&day, &amount); err != nil {
+			return nil, err
 		}
-		out[day] += cost
+		out[day] = amount
 	}
-	if err := rows.Err(); err != nil {
-		return nil, false, err
-	}
-	return out, count >= limit, nil
+	return out, rows.Err()
 }
 
 func effectiveSessionTotals(ctx context.Context, tx queryExecutor, state *auditState, sessionID string) (Values, error) {
@@ -2195,16 +2262,8 @@ func retainedProjectionComparison(ctx context.Context, tx queryExecutor, workspa
 	if err != nil || !scopesExist {
 		return Comparison{}, false, err
 	}
-	var count int
-	err = tx.GetContext(ctx, &count, tx.Rebind(`SELECT COUNT(*) FROM session_usage_buckets b JOIN usage_scopes s ON s.scope_id = b.scope_id WHERE s.workspace_id = ? AND b.source = 'native'`), workspaceID)
-	if err != nil {
-		if isMissingRelation(err) {
-			return Comparison{}, false, nil
-		}
-		return Comparison{}, false, err
-	}
 	query := `SELECT COALESCE(SUM(b.cost_subcents), 0) FROM session_usage_buckets b JOIN usage_scopes s ON s.scope_id = b.scope_id
-		WHERE s.workspace_id = ? AND b.source = 'native'`
+		WHERE s.workspace_id = ? AND b.source = 'native' AND b.retired = 0`
 	args := []interface{}{workspaceID}
 	if taskID != "" {
 		query += ` AND b.task_id = ?`
@@ -2212,9 +2271,6 @@ func retainedProjectionComparison(ctx context.Context, tx queryExecutor, workspa
 	}
 	var sum int64
 	if err := tx.GetContext(ctx, &sum, tx.Rebind(query), args...); err != nil {
-		if isMissingRelation(err) {
-			return Comparison{}, false, nil
-		}
 		return Comparison{}, false, err
 	}
 	status := statusMatch
@@ -2293,10 +2349,11 @@ func opaqueRef(prefix, value string) string {
 
 func digestProposals(opts Options, report *Report) string {
 	payload := struct {
-		Workspace string     `json:"workspace"`
-		Task      string     `json:"task"`
-		Proposals []Proposal `json:"proposals"`
-	}{opts.WorkspaceID, opts.TaskID, report.Proposals}
+		Workspace string                  `json:"workspace"`
+		Task      string                  `json:"task"`
+		Proposals []Proposal              `json:"proposals"`
+		Entries   []usagecorrection.Entry `json:"entries"`
+	}{opts.WorkspaceID, opts.TaskID, report.Proposals, proposalEntries(report.Proposals)}
 	raw, _ := json.Marshal(payload)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
@@ -2327,6 +2384,7 @@ type auditCursor struct {
 	Blocked        bool                     `json:"bl,omitempty"`
 	BlockReasons   []string                 `json:"br,omitempty"`
 	Claims         []cumulativeClaim        `json:"cl,omitempty"`
+	Comparisons    comparisonCursor         `json:"cmp,omitempty"`
 }
 
 func (c auditCursor) Filter() evidenceFilter {
@@ -2372,7 +2430,8 @@ func decodeAuditCursor(opts Options) (*auditCursor, error) {
 	if err := json.Unmarshal(raw, &cursor); err != nil {
 		return nil, errors.New("invalid audit cursor")
 	}
-	if cursor.Version != cursorVersion || cursor.Scope != cursorScopeHash(opts) {
+	if cursor.Version != cursorVersion || cursor.Scope != cursorScopeHash(opts) ||
+		cursor.Comparisons.Offset < 0 || cursor.Comparisons.Phase < 0 || cursor.Comparisons.Phase > 4 {
 		return nil, errors.New("audit cursor does not match this scope or evidence manifest")
 	}
 	return &cursor, nil
@@ -2395,10 +2454,6 @@ func scopeRevision(ctx context.Context, tx queryExecutor, workspaceID, taskID st
 		COALESCE(MAX(CAST(undone_at AS TEXT)), '')
 		FROM task_usage_corrections WHERE workspace_id = ?`
 	cargs := []interface{}{workspaceID}
-	if taskID != "" {
-		cquery += taskIDClause
-		cargs = append(cargs, taskID)
-	}
 	if err := tx.QueryRowxContext(ctx, tx.Rebind(cquery), cargs...).Scan(&correctionMax, &appliedMax, &undoneMax); err == nil {
 		revisions = append(revisions, fmt.Sprintf("corr:%s:%s:%s", correctionMax, appliedMax, undoneMax))
 	}

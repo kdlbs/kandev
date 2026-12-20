@@ -2,7 +2,10 @@
 // shared by the reconciliation coordinator and the effective-read overlays.
 package usagecorrection
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Values is one component snapshot for a usage contribution.
 type Values struct {
@@ -43,6 +46,23 @@ type Entry struct {
 	OccurredAt            time.Time `json:"occurred_at"`
 	Reason                string    `json:"reason,omitempty"`
 	EvidenceRef           string    `json:"evidence_ref,omitempty"`
+}
+
+// AdditionTurnKey identifies the coverage a proved addition reserves.
+func (e Entry) AdditionTurnKey() string {
+	var parts []string
+	if e.ProviderTurnID != "" {
+		parts = []string{"native", e.Provider, e.ProviderThreadID, e.ProviderTurnID}
+	} else {
+		parts = []string{"local", e.SessionID, e.TurnID}
+	}
+	raw, _ := json.Marshal(parts)
+	return string(raw)
+}
+
+// AdmissionLockKey serializes live admission and correction within a workspace.
+func AdmissionLockKey(workspaceID string) string {
+	return "usage-repair-admission:" + workspaceID
 }
 
 // Delta returns the effective component change contributed by e.

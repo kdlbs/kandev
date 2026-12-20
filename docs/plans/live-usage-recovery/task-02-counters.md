@@ -335,6 +335,36 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "counter",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "6af52027ef59d9401a70c595af2b4c32d1bf5580dc2f2f5b99ffc154ae619786",
+    "observed": "OpenCode cumulative values and restored counter fixtures passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt": "ab2d91f8c7e3f77c34947e55fa35f16d85d304491d25b79847fc5c6cf72221cd"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "boundary",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "6af52027ef59d9401a70c595af2b4c32d1bf5580dc2f2f5b99ffc154ae619786",
+    "observed": "A missing counter endpoint fences the interval and a later sample safely reanchors it while preserving independently measured tokens.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt": "ab2d91f8c7e3f77c34947e55fa35f16d85d304491d25b79847fc5c6cf72221cd"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
   }
 ]
 ```

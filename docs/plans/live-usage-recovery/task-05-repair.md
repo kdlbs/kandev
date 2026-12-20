@@ -58,6 +58,7 @@ No changes to collector ownership or automatic backfill. Follow the isolation li
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_reviewed_correction.go",
     "apps/backend/internal/common/usagecorrection/types.go",
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
@@ -83,8 +84,10 @@ No changes to collector ownership or automatic backfill. Follow the isolation li
     "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/persistence/storeconformance/upgrade_live_acceptance_test.go",
     "apps/backend/internal/persistence/storeconformance/upgrade_test.go",
+    "apps/backend/internal/task/handlers/task_usage_handlers.go",
     "apps/backend/internal/task/models/usage_event.go",
     "apps/backend/internal/task/repository/sqlite/task_transfer_projection_catalog.go",
+    "apps/backend/internal/task/repository/sqlite/usage_correction_admission.go",
     "apps/backend/internal/task/repository/sqlite/usage_corrections_overlay.go",
     "apps/backend/internal/task/repository/sqlite/usage_corrections_read.go",
     "apps/backend/internal/task/repository/sqlite/usage_events.go",
@@ -342,6 +345,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "audit",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "10de5a480c33181adc0164a7eecc9b2600c0d6256d77b3025054478b4b6a25a5",
+    "observed": "The bounded audit, dry-run, scope and conflict regressions passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "repair",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "10de5a480c33181adc0164a7eecc9b2600c0d6256d77b3025054478b4b6a25a5",
+    "observed": "Apply, repeat, rollback, undo, Office attribution, live replay fencing and recovered conversation turns passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
   }
 ]
 ```

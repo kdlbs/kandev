@@ -55,6 +55,7 @@ No changes to taskless policy or historical correction. Follow the isolation lim
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_integration_test.go",
     "apps/backend/internal/analytics/repository/sqlite/live_usage_recovery_test.go",
+    "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/common/usagecorrection/types.go",
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
@@ -64,6 +65,8 @@ No changes to taskless policy or historical correction. Follow the isolation lim
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
+    "apps/backend/internal/office/costs/budgets_test.go",
+    "apps/backend/internal/office/costs/prelaunch.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
@@ -242,6 +245,21 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the owning scenario on the integrated branch and retained the earlier attempts."
+  },
+  {
+    "id": "budget",
+    "attempt": 5,
+    "revision": "9ec09dabcde8 plus PR review fixes",
+    "digest": "ed20232680d04679bf6c734481941ded641573c9c3f06f023cf2379477e9830d",
+    "observed": "Original-period budget evaluation, independent workspace delivery and retry, and PostgreSQL window queries passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt": "abac0509a690e2c4a9e9ca145094d63c8aee98cb5f2b49a6febd8ce93efd8c0a"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the affected behavior after addressing PR review."
   }
 ]
 ```

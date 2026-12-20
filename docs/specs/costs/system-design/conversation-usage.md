@@ -244,8 +244,10 @@ trusted endpoint baseline-only with a gap. Never sum old deltas to manufacture
 one. Replayed stale loads cannot replace a newer checkpoint.
 
 For a matching start and final observation subtract quantized integers. Equal
-observed readings produce present zero. An absent endpoint leaves the counter
-unchanged and breaks continuity until a verified boundary returns. Ignore proved
+observed readings produce present zero. An absent endpoint leaves the high water
+unchanged and marks continuity unknown in the durable checkpoint. The next
+monotonic endpoint establishes a new baseline without charging the unknown
+interval. Keep independently measured tokens at both gap boundaries. Ignore proved
 stale frames. Quarantine unexplained decreases, preserve the high water and mark
 coverage incomplete. On rebound count at most proved growth above the high water.
 A later epoch cannot be changed by earlier frames. Buffer an out-of-order successor
@@ -318,7 +320,11 @@ In insertUsageEventAndRollup acquire ownership and counter locks in stable order
 revision, mode, session and erasure before applying. Never detach a mismatched
 scoped event into task-only spend. Commit receipt, checkpoint, event, rollup,
 native retention when enabled, pending disposition and eligible Office obligation
-together. Baseline-only observations commit a gap receipt without a charged row.
+together. The orchestrator obtains durable staging acknowledgement before
+publishing prompt usage notifications or deleting recovered observations.
+An unresolved native observation stays in bounded recovery until admission or
+expiry. Staging preserves the producing turn's occurrence time. Baseline-only
+observations commit a gap receipt without a charged row.
 Rollback all on failure and retry the entire decision on contention. Invalidate
 reads only after commit.
 
@@ -333,12 +339,15 @@ or replay historical threshold actions during corrections.
 
 Route task-backed Office consumption away from raw prompt pricing. Deliver the
 accepted ID, original execution fields, occurrence period, token breakdown,
-price and provenance through the existing Office service. Store CreateCostEvent,
-budget effects and deduplication receipt atomically. Retry until acknowledged,
-including crash after commit. Mark pending delivery observable and drain in order
+price and provenance through the existing Office service. Store the Office cost
+event with its deduplication receipt. Settle the obligation after evaluating
+the entire occurrence period through its exclusive end and completing any
+required pause. Retry until acknowledged, including crash after commit.
+Mark pending delivery observable and drain in order
 per budget. When the obligation table exists, route every task-backed frame
 through obligations; stop at a blocked predecessor and schedule a bounded timer
-retry rather than skipping ahead. Keep taskless handling separate and prevent
+retry. Cancel scheduled work and join active deliveries on shutdown.
+Keep taskless handling separate and prevent
 child run multiplication.
 Use existing retention and erasure fences for all new records. Expired checkpoints
 require fresh evidence. Preserve independent live recording and the
@@ -389,6 +398,10 @@ repairable allocations. Missing, revoked, erased, overlapping, unproved or
 conflicting evidence blocks that group.
 
 Apply only an explicit reviewed digest after fresh evidence validation and backup.
+The digest covers the exact typed correction entries. Apply replays the complete
+evidence from the beginning and repeats the bounded materialized comparisons.
+Reported comparisons can span multiple pages. Preserve earlier blocking
+comparisons through continuation.
 Lock the full connected correction group in deterministic order, recheck scope,
 revisions, retention and current effective values. Abort stale or oversized groups.
 Append a unique correction receipt with source digest, reason, previous version,

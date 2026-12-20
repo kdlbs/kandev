@@ -29,12 +29,11 @@ const counterStartResume = "resume"
 const costSourceUnpricedRepo = "unpriced"
 
 type usageCounterDecision struct {
-	isCounter    bool
-	counterKey   string
-	highWater    int64
-	amount       int64
-	gapReason    string
-	baselineOnly bool
+	isCounter  bool
+	counterKey string
+	highWater  int64
+	amount     int64
+	gapReason  string
 }
 
 // AcceptTaskUsageEvent is the single durable acceptance boundary for a
@@ -138,6 +137,11 @@ func (r *Repository) insertUsageEventAndRollupResult(
 	defer func() { _ = tx.Rollback() }()
 
 	dedupeKey := usageDedupeKey(event)
+	if correctionID, err := r.usageCorrectionAdmissionTx(ctx, tx, event); err != nil {
+		return nil, err
+	} else if correctionID != "" {
+		return &models.TaskUsageAcceptance{ReceiptID: correctionID, Status: models.UsageAcceptanceDuplicate, Reason: "repaired_contribution"}, nil
+	}
 	if existing, duplicate, err := r.findReceiptTx(ctx, tx, dedupeKey); err != nil {
 		return nil, err
 	} else if duplicate {
@@ -151,7 +155,12 @@ func (r *Repository) insertUsageEventAndRollupResult(
 		}
 	}
 	if event.CounterGapReason != "" {
-		return r.acceptCounterGapWithTokensTx(ctx, tx, event)
+		if event.CounterGapReason == "missing_counter_endpoint" {
+			if err := r.breakUsageCounterContinuityTx(ctx, tx, event); err != nil {
+				return nil, err
+			}
+		}
+		return r.acceptCounterGapWithTokensTx(ctx, tx, event, mismatch, 0)
 	}
 
 	if err := r.admitUsageWriteTx(ctx, tx, event, mismatch); err != nil {
@@ -175,17 +184,8 @@ func (r *Repository) insertUsageEventAndRollupResult(
 		return nil, err
 	}
 	if decision.isCounter && decision.gapReason != "" {
-		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, decision.gapReason, decision.highWater, 0)
-		if err != nil {
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-		return &models.TaskUsageAcceptance{
-			ReceiptID: receiptID, Status: models.UsageAcceptanceGap, Reason: decision.gapReason,
-			Mode: event.CounterMode, CounterKey: decision.counterKey, HighWater: decision.highWater,
-		}, nil
+		event.CounterGapReason = decision.gapReason
+		return r.acceptCounterGapWithTokensTx(ctx, tx, event, mismatch, decision.highWater)
 	}
 	if decision.isCounter {
 		event.CostSubcents = decision.amount
@@ -232,10 +232,10 @@ func (r *Repository) insertUsageEventAndRollupResult(
 // typed tokens as an unpriced contribution. When no token contribution exists
 // the legacy gap-only behavior is preserved.
 func (r *Repository) acceptCounterGapWithTokensTx(
-	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent,
+	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, mismatch bool, highWater int64,
 ) (*models.TaskUsageAcceptance, error) {
 	if !usageEventHasTokenContribution(event) {
-		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, event.CounterGapReason, 0, 0)
+		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, event.CounterGapReason, highWater, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -243,19 +243,14 @@ func (r *Repository) acceptCounterGapWithTokensTx(
 			return nil, err
 		}
 		return &models.TaskUsageAcceptance{ReceiptID: receiptID, Status: models.UsageAcceptanceGap,
-			Reason: event.CounterGapReason, Mode: event.CounterMode, CounterKey: event.CounterKey}, nil
+			Reason: event.CounterGapReason, Mode: event.CounterMode, CounterKey: event.CounterKey, HighWater: highWater}, nil
 	}
 	gapReason := event.CounterGapReason
 	event.CounterGapReason = ""
-	event.CounterMode = ""
-	event.CounterKey = ""
-	event.CounterCurrency = ""
-	event.CounterEpoch = ""
-	event.CounterStartMode = ""
 	event.CumulativeCostCents = nil
 	event.CostSubcents = 0
 	event.CostSource = costSourceUnpricedRepo
-	if err := r.admitUsageWriteTx(ctx, tx, event, false); err != nil {
+	if err := r.admitUsageWriteTx(ctx, tx, event, mismatch); err != nil {
 		return nil, err
 	}
 	if err := r.insertUsageEventRowTx(ctx, tx, event); err != nil {
@@ -272,7 +267,7 @@ func (r *Repository) acceptCounterGapWithTokensTx(
 			return nil, fmt.Errorf("retain native task usage event: %w", err)
 		}
 	}
-	receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, gapReason, 0, 0)
+	receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, gapReason, highWater, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +281,7 @@ func (r *Repository) acceptCounterGapWithTokensTx(
 	return &models.TaskUsageAcceptance{
 		ReceiptID: receiptID, Status: models.UsageAcceptanceGap, Reason: gapReason,
 		WasWritten: true, ObligationID: obligationID, CorrelationID: event.CorrelationID,
+		Mode: event.CounterMode, CounterKey: event.CounterKey, HighWater: highWater,
 	}, nil
 }
 
@@ -419,17 +415,36 @@ func (r *Repository) applyUsageCounterTx(
 		return usageCounterDecision{counterKey: event.CounterKey}, nil
 	}
 	cumulative := *event.CumulativeCostCents
-	query := `SELECT high_water, revision FROM task_usage_counters WHERE counter_key = ?`
+	decision, err := r.advanceExistingUsageCounterTx(ctx, tx, event, cumulative)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r.insertUsageCounterTx(ctx, tx, event, cumulative)
+	}
+	return decision, err
+}
+
+func (r *Repository) breakUsageCounterContinuityTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) error {
+	now := time.Now().UTC()
+	if _, err := r.insertUsageCounterRowTx(ctx, tx, event, 0, 1, now); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, r.db.Rebind(`
+		UPDATE task_usage_counters
+		   SET observed = 0, revision = revision + 1, updated_at = ?
+		 WHERE counter_key = ?`), now, event.CounterKey)
+	return err
+}
+
+func (r *Repository) advanceExistingUsageCounterTx(
+	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, cumulative int64,
+) (usageCounterDecision, error) {
+	query := `SELECT high_water, revision, observed FROM task_usage_counters WHERE counter_key = ?`
 	if dialect.IsPostgres(r.db.DriverName()) {
 		query += ` FOR UPDATE`
 	}
 	decision := usageCounterDecision{isCounter: true, counterKey: event.CounterKey}
 	var highWater, revision int64
-	err := tx.QueryRowxContext(ctx, r.db.Rebind(query), event.CounterKey).Scan(&highWater, &revision)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return r.insertUsageCounterTx(ctx, tx, event, cumulative)
-	case err != nil:
+	var observed int
+	if err := tx.QueryRowxContext(ctx, r.db.Rebind(query), event.CounterKey).Scan(&highWater, &revision, &observed); err != nil {
 		return decision, err
 	}
 	effectiveHighWater := highWater
@@ -441,7 +456,11 @@ func (r *Repository) applyUsageCounterTx(
 		decision.gapReason = counterDecreaseGap
 		return decision, nil
 	}
-	decision.amount = cumulative - effectiveHighWater
+	if observed == 0 {
+		decision.gapReason = "unknown_counter_interval"
+	} else {
+		decision.amount = cumulative - effectiveHighWater
+	}
 	if err := r.updateUsageCounterTx(ctx, tx, event, cumulative, revision, revision+1); err != nil {
 		return decision, err
 	}
@@ -463,7 +482,7 @@ func (r *Repository) insertUsageCounterTx(
 		return decision, err
 	}
 	if !inserted {
-		return r.applyExistingCounterAfterInsertConflictTx(ctx, tx, event, cumulative)
+		return r.advanceExistingUsageCounterTx(ctx, tx, event, cumulative)
 	}
 	if event.CounterBaselinePresent {
 		if event.CounterBaselineSubcents > cumulative {
@@ -478,39 +497,9 @@ func (r *Repository) insertUsageCounterTx(
 	if isRestoredCounterStart(event.CounterStartMode) {
 		decision.highWater = cumulative
 		decision.gapReason = "missing_baseline"
-		decision.baselineOnly = true
 		return decision, nil
 	}
 	decision.amount = cumulative
-	decision.highWater = cumulative
-	return decision, nil
-}
-
-func (r *Repository) applyExistingCounterAfterInsertConflictTx(
-	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, cumulative int64,
-) (usageCounterDecision, error) {
-	decision := usageCounterDecision{isCounter: true, counterKey: event.CounterKey}
-	query := `SELECT high_water, revision FROM task_usage_counters WHERE counter_key = ?`
-	if dialect.IsPostgres(r.db.DriverName()) {
-		query += ` FOR UPDATE`
-	}
-	var highWater, revision int64
-	if err := tx.QueryRowxContext(ctx, r.db.Rebind(query), event.CounterKey).Scan(&highWater, &revision); err != nil {
-		return decision, err
-	}
-	effectiveHighWater := highWater
-	if event.CounterBaselinePresent && event.CounterBaselineSubcents > effectiveHighWater {
-		effectiveHighWater = event.CounterBaselineSubcents
-	}
-	decision.highWater = effectiveHighWater
-	if cumulative < effectiveHighWater {
-		decision.gapReason = counterDecreaseGap
-		return decision, nil
-	}
-	decision.amount = cumulative - effectiveHighWater
-	if err := r.updateUsageCounterTx(ctx, tx, event, cumulative, revision, revision+1); err != nil {
-		return decision, err
-	}
 	decision.highWater = cumulative
 	return decision, nil
 }
@@ -610,7 +599,7 @@ func (r *Repository) insertOfficeObligationTx(
 		return "", err
 	}
 	workspaceID := ""
-	if lookupErr := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), event.TaskID).Scan(&workspaceID); lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+	if lookupErr := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), event.TaskID).Scan(&workspaceID); lookupErr != nil {
 		return "", fmt.Errorf("resolve obligation workspace: %w", lookupErr)
 	}
 	_, err = tx.ExecContext(ctx, r.db.Rebind(`

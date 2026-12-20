@@ -76,7 +76,12 @@ func obligationPayload(usageEventID, taskID, sessionID, turnID string, occurredA
 
 func TestOfficeUsageRecovery(t *testing.T) {
 	svc, eb := newTestServiceWithBus(t)
+	defer svc.StopUsageObligationRetry()
+	svc.SetUsageObligationRetryInterval(time.Hour)
 	ctx := context.Background()
+	if delivered, err := svc.DeliverPendingUsageObligations(ctx, "ws-1"); err != nil || delivered != 0 {
+		t.Fatalf("standalone Office drain = %d, %v", delivered, err)
+	}
 	createObligationSchema(t, svc)
 	svc.ExecSQL(t, `INSERT INTO tasks (id, workspace_id, project_id, title, created_at, updated_at)
 		VALUES ('task-obligation', 'ws-1', 'proj-1', 'Obligation task', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
@@ -216,6 +221,8 @@ func TestOfficeUsageRecovery(t *testing.T) {
 
 func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
 	svc, _ := newTestServiceWithBus(t)
+	defer svc.StopUsageObligationRetry()
+	svc.SetUsageObligationRetryInterval(time.Hour)
 	ctx := context.Background()
 	createObligationSchema(t, svc)
 	svc.ExecSQL(t, `INSERT INTO tasks (id, workspace_id, project_id, title, created_at, updated_at)
@@ -287,14 +294,15 @@ func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
 
 type failOnceRecoveryBudgetEvaluator struct {
 	recoveryBudgetEvaluator
-	mu    sync.Mutex
-	calls int
+	mu sync.Mutex
 }
 
 func (f *failOnceRecoveryBudgetEvaluator) EvaluateBudget(ctx context.Context, workspaceID, agentID, projectID string) error {
 	f.mu.Lock()
-	f.calls++
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	if workspaceID != "ws-sched" {
+		return nil
+	}
 	return f.recoveryBudgetEvaluator.EvaluateBudget(ctx, workspaceID, agentID, projectID)
 }
 
@@ -316,14 +324,23 @@ func TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry(t *testing.T) 
 			id, "receipt-"+id, "usage-"+id, "turn-"+id, occurred,
 			obligationPayload("usage-"+id, "task-sched", "session-sched", "turn-"+id, occurred, 50), time.Now().UTC())
 	}
+	svc.ExecSQL(t, `INSERT INTO tasks (id, workspace_id, project_id, title, created_at, updated_at)
+		VALUES ('task-independent', 'ws-independent', 'proj-1', 'Independent task', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	svc.ExecSQL(t, `INSERT INTO task_usage_office_obligations (
+		obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,
+		workspace_id, occurred_at, payload, status, created_at
+	) VALUES ('independent', 'receipt-independent', 'usage-independent', 'task-independent',
+		'session-independent', 'turn-independent', 'ws-independent', ?, ?, 'pending', ?)`,
+		base.Add(2*time.Minute), obligationPayload("usage-independent", "task-independent",
+			"session-independent", "turn-independent", base.Add(2*time.Minute), 50), time.Now().UTC())
 	budget := &failOnceRecoveryBudgetEvaluator{}
 	svc.SetBudgetChecker(budget)
 	svc.SetUsageObligationRetryInterval(20 * time.Millisecond)
 	defer svc.StopUsageObligationRetry()
 	budget.fail = true
-	delivered, err := svc.DeliverPendingUsageObligations(ctx, "ws-sched")
-	if err != nil || delivered != 0 {
-		t.Fatalf("blocked delivery delivered=%d err=%v, want 0", delivered, err)
+	delivered, err := svc.DeliverPendingUsageObligations(ctx, "")
+	if err != nil || delivered != 1 {
+		t.Fatalf("blocked delivery delivered=%d err=%v, want 1 independent delivery", delivered, err)
 	}
 	pred, _ := svc.RepoForTest().GetUsageObligation(ctx, "pred")
 	succ, _ := svc.RepoForTest().GetUsageObligation(ctx, "succ")

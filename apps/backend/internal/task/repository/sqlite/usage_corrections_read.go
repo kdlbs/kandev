@@ -5,10 +5,50 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
 
 	"github.com/kandev/kandev/internal/common/usagecorrection"
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+// Repair-only turns use a separate cursor range after the raw ledger pages.
+func (r *Repository) listRepairedUsageTurnCursors(ctx context.Context, sessionID string, afterID int64, limit int) ([]models.TaskUsageTurnCursor, error) {
+	entries, err := r.activeCorrectionEntriesForSession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	turnIDs := make(map[string]bool)
+	for _, entry := range entries {
+		if entry.SessionID == sessionID && entry.TurnID != "" && (entry.Kind == correctionKindAdd || entry.Kind == correctionKindMove) {
+			turnIDs[entry.TurnID] = true
+		}
+	}
+	sorted := make([]string, 0, len(turnIDs))
+	for turnID := range turnIDs {
+		sorted = append(sorted, turnID)
+	}
+	sort.Strings(sorted)
+	var turns []models.TaskUsageTurnCursor
+	for index, turnID := range sorted {
+		cursor := -int64(index) - 1
+		if afterID < 0 && cursor >= afterID {
+			continue
+		}
+		var raw bool
+		if err := r.ro.GetContext(ctx, &raw, r.ro.Rebind(`SELECT EXISTS(SELECT 1 FROM task_usage_events WHERE session_id = ? AND turn_id = ?)`),
+			sessionID, turnID); err != nil {
+			return nil, err
+		}
+		if raw {
+			continue
+		}
+		turns = append(turns, models.TaskUsageTurnCursor{TurnID: turnID, Cursor: cursor})
+		if len(turns) == limit {
+			break
+		}
+	}
+	return turns, nil
+}
 
 func (r *Repository) loadActiveUsageCorrectionEntries(ctx context.Context, query string, args ...interface{}) ([]usagecorrection.Entry, error) {
 	rows, err := r.ro.QueryxContext(ctx, r.db.Rebind(`
@@ -97,7 +137,6 @@ func applyUsageCorrectionOverlay(events []*models.TaskUsageEvent, entries []usag
 		if event == nil {
 			continue
 		}
-		seen[event.UsageEventID] = true
 		moved := false
 		for _, entry := range byTarget[event.UsageEventID] {
 			if entry.Kind == "move" {
@@ -110,6 +149,7 @@ func applyUsageCorrectionOverlay(events []*models.TaskUsageEvent, entries []usag
 			// scope below; the immutable raw row stays hidden from the source.
 			continue
 		}
+		seen[event.UsageEventID] = true
 		applyEntryListToEvent(event, byTarget[event.UsageEventID])
 		effective = append(effective, event)
 	}

@@ -275,6 +275,18 @@ func TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo(t *testing.T
 		f := newReconcileFixture(t)
 		obligationID := seedMoveToDestinationWithPendingObligation(t, f)
 		_, applied, backup := applyEvt2MoveToS2(t, f)
+		events, err := f.taskRepo.ListTaskUsageEvents(ctx, "t1", 0)
+		if err != nil || len(events) != 2 {
+			t.Fatalf("same-task move hid the usage row: events=%+v err=%v", events, err)
+		}
+		cursors, err := f.taskRepo.ListSessionUsageTurnCursors(ctx, "s2", 0, 1)
+		if err != nil || len(cursors) != 1 || cursors[0].TurnID != "turn-1" {
+			t.Fatalf("recovered turn cursor = %+v, err=%v", cursors, err)
+		}
+		next, err := f.taskRepo.ListSessionUsageTurnCursors(ctx, "s2", cursors[0].Cursor, 1)
+		if err != nil || len(next) != 0 {
+			t.Fatalf("recovered turn repeated after cursor: %+v, err=%v", next, err)
+		}
 		moved, err := f.officeRepo.GetUsageObligation(ctx, obligationID)
 		if err != nil || moved == nil {
 			t.Fatalf("moved obligation = %#v err=%v", moved, err)

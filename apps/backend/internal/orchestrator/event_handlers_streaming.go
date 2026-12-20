@@ -4676,11 +4676,9 @@ func (s *Service) publishPromptUsage(
 			sessionID, payload.ExecutionID, payload.Data.PromptGeneration,
 		),
 	}
-	subject := events.BuildSessionPromptUsageSubject(sessionID)
-	busEvent := bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload)
 	var publishErr error
 	for attempt := 0; attempt < 3; attempt++ {
-		publishErr = s.eventBus.Publish(ctx, subject, busEvent)
+		publishErr = s.admitAndPublishUsage(ctx, eventPayload)
 		if publishErr == nil {
 			break
 		}
@@ -4692,8 +4690,8 @@ func (s *Service) publishPromptUsage(
 	}
 	if publishErr != nil {
 		if s.logger != nil {
-			s.logger.Warn("failed to publish prompt usage admission",
-				zap.String("stage", "publish"), zap.String("outcome", "pending"),
+			s.logger.Warn("prompt usage was not admitted",
+				zap.String("stage", "admission"), zap.String("outcome", "gap"),
 				zap.String("correlation_id", usage.CorrelationID), zap.Error(publishErr))
 		}
 		s.recordPromptUsageAdmissionLoss(ctx, payload, session, turnID, &usage)
@@ -4728,7 +4726,7 @@ func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *l
 		event.CounterEpoch = usage.CounterEpoch
 		event.CumulativeCostCents = &amount
 	}
-	s.recordUsageAdmissionLoss(ctx, event, "usage_publish_failed")
+	s.recordUsageAdmissionLoss(ctx, event, "usage_admission_failed")
 }
 
 func nativeUsageFrameFromPayload(payload *lifecycle.AgentStreamEventPayload) *nativeUsageStreamFrame {
@@ -4766,14 +4764,14 @@ func (s *Service) publishNativeUsageObservation(
 func (s *Service) publishNativeUsageObservationResolvedFrame(
 	ctx context.Context,
 	frame *nativeUsageStreamFrame,
-) bool {
+) (bool, error) {
 	if !nativeUsageObservationReadyFrame(s, frame) {
-		return false
+		return false, nil
 	}
 	observation := frame.Data.UsageObservation
 	turnID, session, agentType, binding, ok := s.resolveNativeUsageObservationBindingFrame(ctx, frame)
 	if !ok {
-		return false
+		return false, nil
 	}
 	usage := *frame.Data.Usage
 	usage.PriceSuppressed = usage.PriceSuppressed || observation.PriceSuppressed
@@ -4793,21 +4791,37 @@ func (s *Service) publishNativeUsageObservationResolvedFrame(
 		Model:            model,
 		Usage:            &usage,
 		UsageObservation: observation,
-		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+		Timestamp:        frame.OccurredAt.UTC().Format(time.RFC3339Nano),
 		TurnID:           turnID,
 		UsageBindingID:   s.usageBindingIDForTurn(ctx, frame.SessionID, turnID),
 		UsageEventID:     nativeUsageEventIDFor(frame.SessionID, observation),
 	}
-	subject := events.BuildSessionPromptUsageSubject(frame.SessionID)
-	if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload)); err != nil {
-		s.logger.Warn("failed to publish native usage observation",
-			zap.String("stage", "publish"),
-			zap.String("correlation_id", frame.ExecutionID),
-			zap.Error(err))
-		s.recordNativeUsageGap(ctx, frame, "usage_publish_failed")
-		return false
+	if err := s.admitAndPublishUsage(ctx, eventPayload); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("native usage admission pending", zap.String("stage", "admission"), zap.Error(err))
+		}
+		return false, err
 	}
-	return true
+	return true, nil
+}
+
+func (s *Service) admitAndPublishUsage(ctx context.Context, payload lifecycle.SessionPromptUsageEventPayload) error {
+	event := bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", payload)
+	if s.usageAdmission != nil {
+		if err := s.usageAdmission(ctx, event); err != nil {
+			return err
+		}
+		event.Source = events.SessionPromptUsageAdmittedSource
+	}
+	subject := events.BuildSessionPromptUsageSubject(payload.SessionID)
+	err := s.eventBus.Publish(ctx, subject, event)
+	if err == nil || s.usageAdmission == nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Warn("failed to notify subscribers of admitted usage", zap.String("stage", "publish"), zap.Error(err))
+	}
+	return nil
 }
 
 func (s *Service) usageBindingIDForTurn(ctx context.Context, sessionID, turnID string) string {

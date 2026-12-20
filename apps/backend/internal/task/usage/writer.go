@@ -308,17 +308,35 @@ func (w *Writer) drainStagedWrites(ctx context.Context) {
 }
 
 // handleBusEvent is the bus callback (AC-34): decode only, then hand off to
-// the worker over the bounded channel. It always returns nil immediately -
-// the bus delivers synchronously on the publisher's own goroutine, and this
-// callback must never block an agent turn or fail the publish.
-func (w *Writer) handleBusEvent(_ context.Context, event *bus.Event) error {
+// the worker for legacy publishers. Acknowledged producers have already staged
+// their writes and publish only to notify the other subscribers.
+func (w *Writer) handleBusEvent(ctx context.Context, event *bus.Event) error {
+	if event.Source == events.SessionPromptUsageAdmittedSource && w.stagingRepo() != nil {
+		return nil
+	}
 	payload, err := decodePayload(event)
 	if err != nil {
 		w.recordStageOutcome("decode", "dropped", dropReasonDecodeError, "", "")
 		w.recordDropped(dropReasonDecodeError, "")
 		return nil
 	}
-	return w.admit(payload)
+	if payload.TaskID == "" {
+		return nil
+	}
+	return w.admitContext(ctx, payload)
+}
+
+// AdmitUsage acknowledges the durable write before downstream notifications
+// are published. Publish alone cannot acknowledge a subscriber's admission.
+func (w *Writer) AdmitUsage(ctx context.Context, event *bus.Event) error {
+	payload, err := decodePayload(event)
+	if err != nil {
+		return err
+	}
+	if store := w.stagingRepo(); store != nil {
+		return w.admitStaged(ctx, store, payload)
+	}
+	return errors.New("durable usage staging unavailable")
 }
 
 // admit hands payload to the worker over the bounded channel without
@@ -327,8 +345,12 @@ func (w *Writer) handleBusEvent(_ context.Context, event *bus.Event) error {
 // dropped:shutdown. The send and the shutdown check share w.mu with Stop's
 // close(w.events), so a send can never race a close.
 func (w *Writer) admit(p *usageEventPayload) error {
+	return w.admitContext(context.Background(), p)
+}
+
+func (w *Writer) admitContext(ctx context.Context, p *usageEventPayload) error {
 	if store := w.stagingRepo(); store != nil {
-		return w.admitStaged(store, p)
+		return w.admitStaged(ctx, store, p)
 	}
 	w.mu.Lock()
 	if w.draining {
@@ -346,7 +368,7 @@ func (w *Writer) admit(p *usageEventPayload) error {
 	return nil
 }
 
-func (w *Writer) admitStaged(store StagingRepository, p *usageEventPayload) error {
+func (w *Writer) admitStaged(ctx context.Context, store StagingRepository, p *usageEventPayload) error {
 	if p == nil {
 		w.recordDroppedForPayload(dropReasonDecodeError, nil)
 		return errors.New("usage payload is missing")
@@ -359,7 +381,11 @@ func (w *Writer) admitStaged(store StagingRepository, p *usageEventPayload) erro
 	}
 	w.mu.Unlock()
 	if p.StagedOccurredAt.IsZero() {
-		p.StagedOccurredAt = time.Now().UTC()
+		if occurred, err := time.Parse(time.RFC3339Nano, p.Timestamp); err == nil {
+			p.StagedOccurredAt = occurred.UTC()
+		} else {
+			p.StagedOccurredAt = time.Now().UTC()
+		}
 	}
 	raw, err := json.Marshal(p)
 	if err != nil {
@@ -372,7 +398,7 @@ func (w *Writer) admitStaged(store StagingRepository, p *usageEventPayload) erro
 	}
 	pendingID := stagedWriteID(dedupeKey, p.TaskID, raw)
 	expiresAt := time.Now().UTC().Add(stagedUsageWriteTTL)
-	if err := store.StageTaskUsageWrite(context.Background(), pendingID, dedupeKey, p.TaskID, raw, expiresAt); err != nil {
+	if err := store.StageTaskUsageWrite(ctx, pendingID, dedupeKey, p.TaskID, raw, expiresAt); err != nil {
 		reason := dropReasonStoreError
 		if errors.Is(err, models.ErrTaskUsageWriteBackpressure) {
 			reason = dropReasonStagedFull
@@ -445,6 +471,9 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) bool {
 		acceptance, err = &models.TaskUsageAcceptance{Status: models.UsageAcceptanceDuplicate, Reason: "duplicate"}, nil
 	}
 	switch {
+	case err != nil && p.stagedID != "" && w.stagedOwnerDeleted(ctx, p.TaskID):
+		w.recordStageOutcome("write", "dropped", "task_deleted", event.Transport, event.CorrelationID)
+		w.finishStagedWrite(p)
 	case err != nil:
 		w.recordStageOutcome("write", "failed", dropReasonError, event.Transport, event.CorrelationID)
 		if p != nil && p.stagedID != "" {
@@ -469,6 +498,17 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) bool {
 		w.finishStagedWrite(p)
 	}
 	return true
+}
+
+func (w *Writer) stagedOwnerDeleted(ctx context.Context, taskID string) bool {
+	repo, ok := w.repo.(interface {
+		GetTask(context.Context, string) (*models.Task, error)
+	})
+	if !ok {
+		return false
+	}
+	_, err := repo.GetTask(ctx, taskID)
+	return errors.Is(err, sqliterepo.ErrTaskNotFound)
 }
 
 func (w *Writer) recordAcceptedGap(ctx context.Context, p *usageEventPayload, event *models.TaskUsageEvent, acceptance *models.TaskUsageAcceptance) {

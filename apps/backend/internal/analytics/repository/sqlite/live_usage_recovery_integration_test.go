@@ -244,7 +244,8 @@ func runLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats(t *testing.
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(evidencePath, append(line, '\n'), 0o600))
 	opts := reconcile.Options{DBPath: dbPath, WorkspaceID: "ws-int", TaskID: "task-int",
-		EvidencePath: evidencePath, Limit: 100, MaxBytes: 1 << 20, Now: func() time.Time { return created }}
+		EvidencePath: evidencePath, Limit: 100, MaxBytes: 1 << 20, Now: func() time.Time { return created },
+		RetainedCorrection: ApplyReviewedNativeCorrectionTx}
 	audit, err := reconcile.RunAudit(ctx, opts, false)
 	require.NoError(t, err)
 	require.Len(t, audit.Proposals, 1)
@@ -305,6 +306,7 @@ func runLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats(t *testing.
 	_, err = reconcile.RunUndo(ctx, reconcile.Options{
 		DBPath: dbPath, WorkspaceID: "ws-int", TaskID: "task-int",
 		ReceiptID: applied.ReceiptID, ApplyDigest: undoDry.InverseDigest, BackupPath: backupPath,
+		RetainedCorrection: ApplyReviewedNativeCorrectionTx,
 	})
 	require.NoError(t, err)
 	restoredTotals, err := tasks.GetTaskUsageTotals(ctx, "task-int")

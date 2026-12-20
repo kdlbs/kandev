@@ -29,6 +29,9 @@ func validCounterUsage(p *usageEventPayload) bool {
 		return true
 	}
 	if u.CounterGapReason != "" {
+		if u.CounterGapReason == "missing_counter_endpoint" {
+			return !u.ProviderReportedCostCumulativePresent && u.CounterMode == usageCounterModeCumulative && u.CounterKey != "" && u.CostCurrency == usageCurrencyUSD
+		}
 		return !u.ProviderReportedCostCumulativePresent && u.CounterMode == "" && u.CounterKey == ""
 	}
 	if u.ProviderReportedCostCumulativePresent && !validCumulativeUSDUsage(u) {
@@ -54,8 +57,7 @@ func validCumulativeUSDUsage(u *promptUsagePayload) bool {
 	if currency != usageCurrencyUSD {
 		return false
 	}
-	return !u.CounterBaselinePresent ||
-		(u.CounterBaselineSubcents >= 0 && u.CounterBaselineSubcents <= u.ProviderReportedCostCumulativeSubcents)
+	return !u.CounterBaselinePresent || u.CounterBaselineSubcents >= 0
 }
 
 func validNativeUsageObservation(p *usageEventPayload) bool {

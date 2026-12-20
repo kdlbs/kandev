@@ -84,7 +84,8 @@ bytes visited, elapsed milliseconds, an optional continuation cursor,
 projection comparisons and incomplete counts. Pass `--cursor` from an
 incomplete page to continue; the cursor is bound to the explicit scope,
 evidence file identity and database revision, resumes evidence at its recorded
-byte offset and resumes ledger rows after the last visited key. Duplicate and
+byte offset and resumes ledger rows after the last visited key. Materialized
+comparisons can also span multiple pages. Duplicate and
 conflict detection uses a fixed-size hashed filter and proposal offsets rather
 than serializing raw identity keys or unbounded seen/order lists. A changed
 manifest or database revision invalidates the cursor. Missing, revoked, erased,
@@ -112,8 +113,10 @@ usage-reconcile repair --apply "$digest" --backup "$backup" \
   --db ./fixture.db --workspace demo --task t1 --evidence ./fixture.jsonl
 ```
 
-Apply refuses missing scope, moved or erased owners, changed evidence, stale
-digests, incomplete pages, invalid backup confirmation, stale rollups or
+Apply starts validation from the beginning of the evidence. The reviewed
+digest includes the exact proposed entries. Apply refuses missing scope,
+moved or erased owners, changed evidence, stale digests, invalid backup
+confirmation, stale rollups or
 targets that escape the scope. PostgreSQL applies lock the task, session and
 target rows in deterministic order before rechecking revisions and current
 effective values.
@@ -122,7 +125,7 @@ The transaction appends one immutable correction receipt with the source
 digest, previous digest, reason, old and new contribution and attribution. Raw
 evidence rows are never edited. Session rollups, task/workflow reads,
 applicable Office cost events and budget periods, and retained native
-projections update together or roll back together, and readback is verified
+projection work update together or roll back together, and readback is verified
 before commit. Repeating an already-applied digest is an idempotent no-op.
 
 ## Verify and undo

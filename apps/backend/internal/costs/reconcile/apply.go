@@ -94,6 +94,9 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 		return nil, fmt.Errorf("verify backup: %w", err)
 	}
 	auditOpts := opts
+	// Write approval is rederived from the complete evidence, never from
+	// caller-supplied read-only continuation state.
+	auditOpts.Cursor = ""
 	for page := 0; ; page++ {
 		if page > 10000 {
 			return nil, errors.New("bounded audit pagination exceeded maximum pages")
@@ -124,7 +127,7 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 		reasons := uniqueStrings(report.blockReasons)
 		return report, fmt.Errorf("evidence contains blocked groups: %s", strings.Join(reasons, ","))
 	}
-	if reason := firstBlockedComparison(report.Comparisons); reason != "" {
+	if reason := report.ComparisonBlock; reason != "" {
 		return report, fmt.Errorf("materialized state is stale or unsafe for apply: %s", reason)
 	}
 	if existing, err := findCorrectionByDigestTx(ctx, tx, report.Digest); err != nil {
@@ -165,7 +168,7 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 		return nil, fmt.Errorf("office total: %w", officeBeforeErr)
 	}
 	officeBaselineMatched := officeBeforeOK && officeBeforeApply == effectiveLedgerCost(state, rawBeforeApply)
-	if err := applyCorrectionEntriesTx(ctx, tx, db.DriverName(), correctionID, opts.WorkspaceID, entries); err != nil {
+	if err := applyCorrectionEntriesTx(ctx, db, tx, opts, correctionID, entries, nil); err != nil {
 		return nil, fmt.Errorf("apply correction entries: %w", err)
 	}
 	payload, _ := json.Marshal(entries)
@@ -174,17 +177,13 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 	if opts.Now != nil {
 		now = opts.Now().UTC()
 	}
-	taskID := opts.TaskID
-	if taskID == "" && len(entries) > 0 {
-		taskID = entries[0].TaskID
-	}
 	previousDigest := latestCorrectionDigestTx(ctx, tx, opts.WorkspaceID, opts.TaskID, "")
 	_, err = tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO task_usage_corrections (
 			correction_id, digest, workspace_id, task_id, scope_key, reason,
 			previous_digest, payload, inverse_payload, applied_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), correctionID, report.Digest, opts.WorkspaceID, taskID,
+	`), correctionID, report.Digest, opts.WorkspaceID, opts.TaskID,
 		opaqueRef("scope", opts.WorkspaceID+"|"+opts.TaskID),
 		"operator_reviewed_evidence_correction", previousDigest, string(payload), string(inversePayload), now)
 	if err != nil {
@@ -321,6 +320,9 @@ func lockScopeTx(ctx context.Context, tx *sqlx.Tx, driver, workspaceID, taskID s
 	if !dialect.IsPostgres(driver) {
 		return nil
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, usagecorrection.AdmissionLockKey(workspaceID)); err != nil {
+		return err
+	}
 	query := `SELECT id FROM tasks WHERE workspace_id = ? AND (? = '' OR id = ?) ORDER BY id ASC FOR UPDATE`
 	rows, err := tx.QueryxContext(ctx, tx.Rebind(query), workspaceID, taskID, taskID)
 	if err != nil {
@@ -426,6 +428,7 @@ func verifyCorrectionTargetsTx(
 	ctx context.Context, tx *sqlx.Tx, workspaceID, taskID string, state *auditState, entries []usagecorrection.Entry,
 ) error {
 	seenTargets := map[string]bool{}
+	addedTurns := map[string]bool{}
 	for _, entry := range entries {
 		if entry.TargetEventID == "" || entry.TaskID == "" || entry.SessionID == "" {
 			return errors.New("correction entry is missing target ownership")
@@ -546,6 +549,16 @@ func verifyCorrectionTargetsTx(
 				return errors.New("added contribution lacks provider proof")
 			}
 			historical := entry.MeasurementSource == measurementSourceHistoricalBoundary
+			turnKey := entry.AdditionTurnKey()
+			if addedTurns[turnKey] {
+				return errors.New("correction group contains overlapping additions for a turn")
+			}
+			addedTurns[turnKey] = true
+			for _, prior := range state.entries {
+				if prior.Kind == entryKindAdd && prior.AdditionTurnKey() == turnKey {
+					return errors.New("added contribution overlaps an earlier repair for the same turn")
+				}
+			}
 			if err := verifyAddedBindingTx(ctx, tx, workspaceID, entry, historical); err != nil {
 				return err
 			}
@@ -646,7 +659,7 @@ func verifyAddedContributionOverlapTx(ctx context.Context, tx *sqlx.Tx, workspac
 	if historical {
 		return verifyHistoricalAdditionOverlapTx(ctx, tx, entry)
 	}
-	rows, err := loadRowsByProviderIdentity(ctx, tx, workspaceID, entry.TaskID,
+	rows, err := loadRowsByProviderIdentity(ctx, tx, workspaceID, "",
 		entry.ProviderThreadID, entry.ProviderTurnID, entry.ProviderResponseID)
 	if err != nil {
 		return err
@@ -654,7 +667,7 @@ func verifyAddedContributionOverlapTx(ctx context.Context, tx *sqlx.Tx, workspac
 	if len(rows) > 0 {
 		return errors.New("added contribution duplicates an existing provider identity")
 	}
-	overlaps, err := loadRowsByProviderTurn(ctx, tx, workspaceID, entry.TaskID, entry.ProviderThreadID, entry.ProviderTurnID)
+	overlaps, err := loadRowsByProviderTurn(ctx, tx, workspaceID, "", entry.ProviderThreadID, entry.ProviderTurnID)
 	if err != nil {
 		return err
 	}
@@ -682,25 +695,24 @@ func verifyHistoricalAdditionOverlapTx(ctx context.Context, tx *sqlx.Tx, entry u
 }
 
 func applyCorrectionEntriesTx(
-	ctx context.Context, tx *sqlx.Tx, driver, receiptID, workspaceID string, entries []usagecorrection.Entry,
+	ctx context.Context, db *sqlx.DB, tx *sqlx.Tx, opts Options, receiptID string, entries, forward []usagecorrection.Entry,
 ) error {
 	for index, entry := range entries {
 		if entry.Kind == entryKindMove {
-			if err := applyMoveCorrectionTx(ctx, tx, driver, workspaceID, entry); err != nil {
+			if err := applyMoveCorrectionTx(ctx, tx, opts.WorkspaceID, entry); err != nil {
 				return err
 			}
-			continue
-		}
-		delta := entry.Delta()
-		if entry.SessionID != "" {
-			if err := adjustSessionRollupTx(ctx, tx, workspaceID, entry, delta); err != nil {
+		} else {
+			delta := entry.Delta()
+			if err := adjustSessionRollupTx(ctx, tx, opts.WorkspaceID, entry, delta); err != nil {
 				return fmt.Errorf("adjust session rollup: %w", err)
 			}
+			if err := appendOfficeCorrectionEventTx(ctx, tx, receiptID, index, entry, delta); err != nil {
+				return fmt.Errorf("append office correction: %w", err)
+			}
 		}
-		if err := appendOfficeCorrectionEventTx(ctx, tx, receiptID, index, entry, delta); err != nil {
-			return fmt.Errorf("append office correction: %w", err)
-		}
-		if err := applyRetainedProjectionCorrectionTx(ctx, tx, driver, workspaceID, entry, delta); err != nil {
+		remove := len(forward) > 0 && forward[index].Kind == entryKindAdd
+		if err := applyRetainedProjectionCorrectionTx(ctx, db, tx, opts, entry, remove); err != nil {
 			return fmt.Errorf("apply retained projection: %w", err)
 		}
 	}
@@ -708,7 +720,7 @@ func applyCorrectionEntriesTx(
 }
 
 func applyMoveCorrectionTx(
-	ctx context.Context, tx *sqlx.Tx, driver, workspaceID string, entry usagecorrection.Entry,
+	ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry,
 ) error {
 	// Move the rollup amount from source session to destination session.
 	reverse := entry
@@ -729,10 +741,7 @@ func applyMoveCorrectionTx(
 			return err
 		}
 	}
-	if err := moveOfficeCorrectionEventTx(ctx, tx, workspaceID, entry); err != nil {
-		return err
-	}
-	return moveRetainedProjectionTx(ctx, tx, driver, workspaceID, entry)
+	return moveOfficeCorrectionEventTx(ctx, tx, workspaceID, entry)
 }
 
 type pendingMovedObligation struct {
@@ -1183,7 +1192,7 @@ func RunUndo(ctx context.Context, opts Options) (*Report, error) {
 		return nil, officeBeforeErr
 	}
 	officeUndoBaselineMatched := officeBeforeOK && officeBeforeUndo == effectiveLedgerCost(undoState, rawBeforeUndo)
-	if err := applyCorrectionEntriesTx(ctx, tx, db.DriverName(), record.CorrectionID+"-undo", opts.WorkspaceID, inverseEntries); err != nil {
+	if err := applyCorrectionEntriesTx(ctx, db, tx, opts, record.CorrectionID+"-undo", inverseEntries, forwardEntries); err != nil {
 		return nil, err
 	}
 	_, err = tx.ExecContext(ctx, tx.Rebind(`UPDATE task_usage_corrections SET undone_at = ? WHERE correction_id = ? AND undone_at IS NULL`),
