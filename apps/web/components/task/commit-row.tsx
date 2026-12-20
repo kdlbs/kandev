@@ -126,6 +126,7 @@ function CommitRowActions({
   onAmendCommit,
   onRevertCommit,
   onResetToCommit,
+  reserveHeight,
 }: {
   commit: CommitItem;
   isLatest: boolean;
@@ -135,10 +136,17 @@ function CommitRowActions({
   onAmendCommit?: (currentMessage: string, repo?: string) => void;
   onRevertCommit?: (sha: string, repo?: string) => void;
   onResetToCommit?: (sha: string, repo?: string) => void;
+  reserveHeight: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <span className="hidden group-hover:flex items-center gap-1">
+    <span
+      className={cn(
+        "hidden group-hover:flex items-center gap-1",
+        reserveHeight &&
+          "flex min-h-[18px] shrink-0 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+      )}
+    >
       {isLatest && onAmendCommit && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -309,7 +317,7 @@ function CommitRowToggle({
           </span>
         )}
         {commit.committed_at && (
-          <span className="mr-1 hidden shrink-0 items-center gap-1 text-[11px] text-muted-foreground group-hover:flex">
+          <span className="mr-1 hidden shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground group-hover:flex">
             {timeAgo(commit.committed_at)}
           </span>
         )}
@@ -428,6 +436,7 @@ export function CommitRow({
               onAmendCommit={onAmendCommit}
               onRevertCommit={eligibleRevert}
               onResetToCommit={onResetToCommit}
+              reserveHeight={!touchSized}
             />
           )}
         </div>

@@ -42,7 +42,14 @@ Users can work across roots without losing their place in either file tree.
 - **AC-UI-CHANGES-ROOTS-001.5:** Keyboard and phone users shall be able to
   expand roots and sections, open links and use scoped actions independently.
   Long names shall leave actions reachable without horizontal scrolling.
-  Keep the current root identifiable during scrolling.
+  Each heading shall identify its root and scroll with its contents without
+  covering any file, section or commit as users scroll in either direction.
+- **AC-UI-CHANGES-ROOTS-001.6:** On pointer entry and exit, showing commit
+  metadata and available actions shall preserve row height, neighboring row
+  positions and scroll offset. Keep the commit subject on one line.
+- **AC-UI-CHANGES-ROOTS-001.7:** Adjacent repository headings shall have
+  a visible, consistent gap in mixed and fully collapsed lists. Expanding
+  a root shall restore its contents without adding a second section gap.
 
 ## Out of scope
 

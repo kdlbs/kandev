@@ -352,14 +352,13 @@ const TOUCH_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
 
 function estimateChangesTimelineRowSize(row: ChangesTimelineRow, touchMode: boolean): number {
   const baseSize = (touchMode ? TOUCH_ROW_SIZES : DESKTOP_ROW_SIZES)[row.kind];
-  if (!("groups" in row)) return baseSize;
+  const paddingBlockEndPx = "paddingBlockEndPx" in row ? (row.paddingBlockEndPx ?? 0) : 0;
+  if (!("groups" in row)) return baseSize + paddingBlockEndPx;
   const hasSeparateDetailRows =
     row.kind === "commit" &&
     row.expanded &&
     (row.detail.status === "error" || row.detail.status === "loaded");
-  return (
-    baseSize + (row.paddingBlockEndPx ?? 0) - (hasSeparateDetailRows ? COMMIT_ROW_FOOTER_PX : 0)
-  );
+  return baseSize + paddingBlockEndPx - (hasSeparateDetailRows ? COMMIT_ROW_FOOTER_PX : 0);
 }
 
 const COMMIT_ROW_FOOTER_PX = 4;
