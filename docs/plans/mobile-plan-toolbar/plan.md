@@ -76,7 +76,7 @@ The existing phone test checks vertical clearance and misses horizontal drift.
 The initial browser test measured 112px of excess space before Implement.
 The corrected toolbar matched both insets within 1px. The focused header
 suite passed 11 tests. Chromium and mobile-chrome each passed 7 tests.
-The final phone run used the same build after a process interruption.
+The narrow desktop test also checks Tab and Shift+Tab after a focus fix.
 The tests used a local mock agent and browser emulation.
 See the [work order](task-01-align-plan-actions.md#results) for evidence.
 

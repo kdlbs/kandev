@@ -64,6 +64,7 @@ test("keeps every Plan action reachable at the narrow desktop panel width", asyn
   await implement.focus();
   for (const control of [implement, menu, download, history]) {
     await expect(control).toBeFocused();
+    await expect(control).toBeInViewport({ ratio: 1 });
     const isReachable = await control.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const header = element.closest(".border-b")!.getBoundingClientRect();
@@ -96,6 +97,12 @@ test("keeps every Plan action reachable at the narrow desktop panel width", asyn
   await testPage.keyboard.press("Enter");
   await expect(testPage.getByTestId("plan-revisions-popover")).toBeVisible();
   await testPage.keyboard.press("Escape");
+  await expect(history).toBeFocused();
+  for (const control of [download, menu, implement]) {
+    await testPage.keyboard.press("Shift+Tab");
+    await expect(control).toBeFocused();
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
   await checkDownload(testPage, false);
   expect(
     await testPage.evaluate(

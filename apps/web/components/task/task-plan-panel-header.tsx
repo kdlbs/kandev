@@ -87,9 +87,17 @@ export function PlanPanelHeader({
     <PanelHeaderBar>
       <div
         className={cn(
-          "ms-auto flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-hide",
+          "ms-auto flex min-w-0 scroll-px-0.5 items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-hide",
           implementState.visible && "max-md:flex-1",
         )}
+        onFocus={({ currentTarget, target }) => {
+          if (
+            currentTarget.scrollWidth > currentTarget.clientWidth &&
+            currentTarget.contains(target)
+          ) {
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        }}
       >
         {implementState.visible && (
           <div className="flex shrink-0 max-md:me-auto">

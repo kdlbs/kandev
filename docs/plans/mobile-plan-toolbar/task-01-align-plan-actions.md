@@ -112,7 +112,8 @@ for the fine-pointer and desktop checks.
    Remeasure the disabled frame. Its tooltip wrapper can displace the button
    even when the enabled state passes.
 3. Check desktop grouping against the normal row gap. Retain the 180px panel
-   keyboard and touch checks. Confirm no document overflow. Inspect captures
+   keyboard and touch checks. Use Tab and Shift+Tab to check that each
+   focused control is fully visible. Confirm no document overflow. Inspect captures
    against UI-01 and UI-02. Record simplicity and visual quality separately.
 
 Run from the repository root. Install dependencies once per fresh worktree.
@@ -339,6 +340,96 @@ in the existing desktop and coarse-pointer tests.
       },
       "phone/disabled": {
         "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Implementation starts once. The action stays disabled on reload.",
+        "visual_verdict": "pass",
+        "visual": "At 390px the disabled frame keeps the same left inset as the enabled frame. The right icons remain distinct."
+      }
+    }
+  },
+  {
+    "id": "plan-action-alignment",
+    "attempt": 5,
+    "revision": "a8fce01e6587dc81dd09bdbea0366df230e87819 with reverse tab coverage",
+    "digest": "a96c51f1927a564476b802947162ed816bdca910636f29dcbfe52cffa03479fa",
+    "observed": "CI left History partly outside the 180px panel on Tab. Locally, Shift+Tab left only 71% of Implement visible.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.DifuKU00.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.DifuKU00.log": "ad4ed8406bb0ab43158693c3cb776c0fc1b9b8da403cd45813c6d6196d7d6c32"
+    },
+    "verdict": "fail",
+    "resolution": "Extended the existing narrow-panel case to check both tab directions after CI exposed a partial focus target."
+  },
+  {
+    "id": "plan-action-alignment",
+    "attempt": 6,
+    "revision": "a8fce01e6587dc81dd09bdbea0366df230e87819 plus the focus fix",
+    "digest": "9b3f5a14bbc60404d049cec876d019706ea8564940784b68012a158160a17bec",
+    "observed": "All 14 browser tests passed. Each focused control was fully visible with Tab and Shift+Tab at 180px. The 11 header tests, lint and formatting checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/local.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/mobile-chrome.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.OjtC4jgj.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.mjBfRf3R.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/local.log": "a3033e21febd65317826069fcc012878c38577de5bedc744b95bfb03ad707cad",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/mobile-chrome.log": "7cfb5572f6d091cf9c1ee1cc488cff50131424dc42b56acccad34a421dfe9e47",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.OjtC4jgj.log": "163ac57df633681996743cba783e95ccc80017838db0b3f08469c8d0093132f6",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium.log": "0990e6b908d9d0b6737349309ef390b8f2bd72e3b070b4a7d9ef4699bf1e8fd6",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.mjBfRf3R.log": "2e3674b035834672c9c5ee948924dad6e2834c7201ef28eca8b27a23c990da05",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium/plan-download--plan-download-desktop.png": "6328131b4dcb02938f95ac188cac0402a00cda1e214d6814c5fa8030e73fb959",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium/plan-download--plan-download-narrow.png": "33f2efc039539c02a77b514e4362f15794528f47ea87487b32bce6307c5e81c6",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium/plan-download--plan-fine-pointer-phone.png": "0d295ef3afab5a2ce0715b1059542a3372d4286a4bdd8962ae4f18e6f71a413b",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png": "be86eca613eb818a5008780444dbc28c2d68f9a4d9f3dbf8db8770305ce4c00c",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png": "e84cbb8cc22a15aa1e4fd2cd0cdef79a1fd9a4ed222ba22227e0cd34c8a50961",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/disabled.png": "a00cc6934d541ac825ccde642f91ed6b3e4184ae2e72c9d8452a59fdb1df683d"
+    },
+    "verdict": "pass",
+    "resolution": "Scrolled focused actions into view in the overflowing row. Rebuilt the web app and reran both projects.",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium/plan-download--plan-download-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 1280px, the three existing actions stay together and Download works directly.",
+        "visual_verdict": "pass",
+        "visual": "The split frame stays beside the utility icons at the right edge of the fixed header."
+      },
+      "desktop/narrow": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium/plan-download--plan-download-narrow.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Tab and Shift+Tab bring the full target into view. Enter opens History and Escape restores focus.",
+        "visual_verdict": "pass",
+        "visual": "The row scrolls inside the panel. History has a visible focus outline at the end, with part of Implement scrolled out of view."
+      },
+      "phone/fine-pointer": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/chromium/plan-download--plan-fine-pointer-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 375px, the same controls remain visible without opening another menu.",
+        "visual_verdict": "pass",
+        "visual": "The split frame aligns with the leading inset while the utility pair sits at the opposite edge."
+      },
+      "phone/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 390px, the primary action and menu are directly accessible. Escape returns focus to the trigger.",
+        "visual_verdict": "pass",
+        "visual": "The split frame starts at the left inset. The gap separates it from Download and History without wrapping."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clearing the draft hides Implement. Undo restores it in the same row.",
+        "visual_verdict": "pass",
+        "visual": "At 390px, disabled Download and active History keep their positions. The editor stays below the fixed toolbar."
+      },
+      "phone/disabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/ci/disabled.png",
         "simplicity_verdict": "pass",
         "simplicity": "Implementation starts once. The action stays disabled on reload.",
         "visual_verdict": "pass",

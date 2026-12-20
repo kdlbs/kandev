@@ -64,7 +64,10 @@ natural width at the end.
 
 Keep all actions in the same [scrollable row](task-plan-download.md#responsive-presentation).
 When space runs out, the automatic margin collapses. Preserve access to each
-control by touch and keyboard without moving the editor. Keep the existing
+control by touch and keyboard without moving the editor. When the row
+overflows, scroll the focused control fully into view in either tab
+direction. Ignore focus events from menus rendered outside the row.
+Keep the existing
 [implementation state and handlers](../../tasks/system-design/plan-implementation.md).
 
 ## Source audit and migration inventory
