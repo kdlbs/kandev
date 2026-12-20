@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -107,7 +108,11 @@ func NewServer(cfg *config.InstanceConfig, procMgr *process.Manager, mcpServer *
 	}
 	if mcpBackendClient != nil && !cfg.DisableAskQuestion && cfg.SessionID != "" {
 		mcpBackendClient.SetSessionID(cfg.SessionID)
-		procMgr.SetUserInputRequestHandler(newCodexUserInputRequestHandler(cfg, mcpBackendClient, s.logger))
+		var deliveryOrigin func(context.Context) (string, uint64, bool)
+		if procMgr != nil {
+			deliveryOrigin = procMgr.DeliveryOrigin
+		}
+		procMgr.SetUserInputRequestHandler(newCodexUserInputRequestHandler(cfg, mcpBackendClient, deliveryOrigin, s.logger))
 	}
 
 	s.router.Use(httpmw.RequestLoggerWithQuietPaths(

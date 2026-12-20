@@ -120,7 +120,8 @@ func (s *Service) steerTask(
 	if err != nil || session == nil {
 		return nil, ErrSteerNotEligible
 	}
-	if !s.SteerEligible(sessionID, session.State) {
+	if !s.SteerEligible(sessionID, session.State) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return nil, ErrSteerNotEligible
 	}
 

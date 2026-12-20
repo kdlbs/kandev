@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -156,6 +158,33 @@ func TestQueuedMessageExecutionError_RequeuesSeam3Refusal(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].ID != queued.ID || entries[0].IsReservedInFlight() {
 		t.Fatalf("seam-3 refusal queue state = %#v, want one unreserved original message", entries)
+	}
+}
+
+func TestQueuedMessageExecutionError_RequeuesDeferredAdmission(t *testing.T) {
+	ctx := context.Background()
+	repo := messagequeue.NewMemoryRepository()
+	queue := messagequeue.NewService(repo, messagequeue.DefaultMaxPerSession, testLogger())
+	svc := &Service{messageQueue: queue, logger: testLogger()}
+	queued, reserved := reserveQueuedExecutionErrorMessage(t, queue, "session-deferred", "task-deferred")
+	deferred := fmt.Errorf("%w: %w",
+		agentruntime.MarkPromptNotDispatched(errors.New("prompt admission deferred")),
+		streams.ErrPromptAdmissionDeferred,
+	)
+
+	svc.handleQueuedMessageExecutionError(
+		ctx, queued.SessionID, reserved, nil, false, false, deferred,
+	)
+
+	entries, err := repo.ListBySession(ctx, queued.SessionID)
+	if err != nil {
+		t.Fatalf("list requeued messages: %v", err)
+	}
+	if len(entries) != 1 || entries[0].ID != queued.ID || entries[0].IsReservedInFlight() {
+		t.Fatalf("deferred admission queue state = %#v, want one unreserved original message", entries)
+	}
+	if entries[0].Content != "keep me" || entries[0].QueuedBy != messagequeue.QueuedByAgent {
+		t.Fatalf("deferred admission changed queue payload = %#v", entries[0])
 	}
 }
 
