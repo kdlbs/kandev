@@ -2,6 +2,7 @@ package acpv2
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"sync/atomic"
@@ -178,7 +179,7 @@ func TestWithDeliveryFenceOrdersPriorAndLaterEmits(t *testing.T) {
 		defer close(consumerDone)
 		for event := range adapter.Updates() {
 			if event.DeliveryFence != nil {
-				event.DeliveryFence()
+				event.DeliveryFence(nil)
 				continue
 			}
 			processed.Add(1)
@@ -328,7 +329,7 @@ func TestWithDeliveryFenceSkipsLateCallbackAfterTimeout(t *testing.T) {
 
 	fence := <-adapter.updates
 	require.NotNil(t, fence.DeliveryFence)
-	fence.DeliveryFence()
+	fence.DeliveryFence(nil)
 	require.Zero(t, captured.Load(), "a late fence callback must not run capture after abandonment")
 
 	adapter.emit(streams.AgentEvent{Type: "after-timeout"})
@@ -352,7 +353,7 @@ func TestWithDeliveryFenceBoundsWaitingForCapture(t *testing.T) {
 	}()
 	fence := <-adapter.updates
 	go func() {
-		fence.DeliveryFence()
+		fence.DeliveryFence(nil)
 		close(callbackDone)
 	}()
 	select {
@@ -389,7 +390,7 @@ func TestWithDeliveryFenceCloseUnblocksWaitingCallback(t *testing.T) {
 	}()
 	fence := <-adapter.updates
 	go func() {
-		fence.DeliveryFence()
+		fence.DeliveryFence(nil)
 		close(callbackDone)
 	}()
 	select {
@@ -410,4 +411,25 @@ func TestWithDeliveryFenceCloseUnblocksWaitingCallback(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("late callback did not finish")
 	}
+}
+
+func TestWithDeliveryFencePropagatesConsumerRejection(t *testing.T) {
+	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
+	t.Cleanup(func() { require.NoError(t, adapter.Close()) })
+	rejected := errors.New("delivery position cannot be certified")
+	result := make(chan error, 1)
+	var captured atomic.Int32
+	go func() {
+		result <- adapter.WithDeliveryFence(t.Context(), func() { captured.Add(1) })
+	}()
+	fence := <-adapter.updates
+	require.NotNil(t, fence.DeliveryFence)
+	fence.DeliveryFence(rejected)
+	select {
+	case err := <-result:
+		require.ErrorIs(t, err, rejected)
+	case <-time.After(time.Second):
+		t.Fatal("fence consumer rejection did not reach the fence owner")
+	}
+	require.Zero(t, captured.Load(), "a rejected fence must not run capture")
 }

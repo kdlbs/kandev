@@ -935,7 +935,7 @@ func (s *Service) stampTurnDeliveryOrigin(
 	if payload == nil || payload.Data == nil {
 		return
 	}
-	s.stampTurnDeliveryOriginValues(
+	_ = s.stampTurnDeliveryOriginValues(
 		ctx, payload.SessionID, payload.Data.DeliveryStreamID,
 		payload.Data.DeliverySequence, turnID,
 	)
@@ -946,11 +946,11 @@ func (s *Service) stampTurnDeliveryOriginValues(
 	sessionID, streamID string,
 	sequence uint64,
 	turnID string,
-) {
+) error {
 	if sessionID == "" || turnID == "" || s.turnService == nil ||
 		streamID == "" || sequence == 0 ||
 		strings.HasPrefix(turnID, canonicalDeliveryTurnIDPrefix) {
-		return
+		return nil
 	}
 	updates := map[string]interface{}{
 		models.TurnMetaKeyDeliveryStreamIDAtStart: streamID,
@@ -959,7 +959,9 @@ func (s *Service) stampTurnDeliveryOriginValues(
 	if err := s.turnService.PatchTurnMetadata(ctx, sessionID, turnID, updates); err != nil {
 		s.logger.Warn("failed to stamp turn delivery origin",
 			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return err
 	}
+	return nil
 }
 
 func (s *Service) saveAgentTextForTurn(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, turnID string) {

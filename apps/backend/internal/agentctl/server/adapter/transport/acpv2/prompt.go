@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -25,17 +28,57 @@ type promptTurn struct {
 	result       error
 }
 
-func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
-	releaseForeground, err := a.scheduledOwnership.BeginForeground(ctx)
-	if err != nil {
-		return err
+type admittedPrompt struct {
+	adapter           *Adapter
+	turn              *promptTurn
+	blocks            []wire.ContentBlock
+	releaseForeground func()
+	started           atomic.Bool
+	cleanupOnce       sync.Once
+}
+
+func (p *admittedPrompt) abort() {
+	if p == nil {
+		return
 	}
-	defer releaseForeground()
-	turn, blocks, err := a.beginPrompt(ctx, message, attachments, generation)
-	if err != nil {
-		return err
+	p.cleanup()
+}
+
+func (p *admittedPrompt) cleanup() {
+	if p == nil || p.adapter == nil || p.turn == nil {
+		return
 	}
-	defer turn.cancel()
+	p.cleanupOnce.Do(func() {
+		p.turn.cancel()
+		a := p.adapter
+		a.mu.Lock()
+		if a.turn == p.turn {
+			a.turn = nil
+		}
+		a.mu.Unlock()
+		if !p.started.Load() {
+			select {
+			case <-p.turn.done:
+			default:
+				close(p.turn.done)
+			}
+		}
+		if p.releaseForeground != nil {
+			p.releaseForeground()
+		}
+	})
+}
+
+func (p *admittedPrompt) run(ctx context.Context) error {
+	if p == nil || p.adapter == nil || p.turn == nil {
+		return errors.New("ACP v2 prompt admission is unavailable")
+	}
+	if !p.started.CompareAndSwap(false, true) {
+		return errors.New("ACP v2 prompt admission was already started")
+	}
+	defer p.cleanup()
+	a := p.adapter
+	turn := p.turn
 	key := turn.submissionID
 	if key == "" {
 		key = rand.Text()
@@ -43,7 +86,7 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.cfg.AgentID, "prompt")
 	defer span.End()
 	reply, err := a.client.Prompt(ctx, wire.PromptRequest{
-		SessionID: turn.session, Prompt: blocks, IdempotencyKey: &key,
+		SessionID: turn.session, Prompt: p.blocks, IdempotencyKey: &key,
 	})
 	if err != nil {
 		return a.rejectPrompt(turn, err)
@@ -65,6 +108,41 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	}
 }
 
+// AdmitPrompt implements adapter.PromptAdmitter so agentctl can return a
+// deferred admission before acknowledging the prompt request. The accepted
+// turn stays reserved until run or abort releases it.
+func (a *Adapter) AdmitPrompt(
+	ctx context.Context,
+	message string,
+	attachments []v1.MessageAttachment,
+	generation uint64,
+) (func(context.Context) error, func(), error) {
+	if a == nil {
+		return nil, nil, errors.New("ACP v2 adapter is unavailable")
+	}
+	releaseForeground, err := a.scheduledOwnership.BeginForeground(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	turn, blocks, err := a.beginPrompt(ctx, message, attachments, generation)
+	if err != nil {
+		releaseForeground()
+		return nil, nil, err
+	}
+	admitted := &admittedPrompt{
+		adapter: a, turn: turn, blocks: blocks, releaseForeground: releaseForeground,
+	}
+	return admitted.run, admitted.abort, nil
+}
+
+func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
+	run, _, err := a.AdmitPrompt(ctx, message, attachments, generation)
+	if err != nil {
+		return err
+	}
+	return run(ctx)
+}
+
 func (a *Adapter) beginPrompt(
 	ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64,
 ) (*promptTurn, []wire.ContentBlock, error) {
@@ -74,9 +152,13 @@ func (a *Adapter) beginPrompt(
 	defer a.release()
 	a.mu.Lock()
 	session := a.session
-	if session == "" || a.blocked || a.turn != nil || a.scopeBlocksPromptLocked() {
+	if session == "" || a.blocked || a.turn != nil {
 		a.mu.Unlock()
 		return nil, nil, errors.New("ACP v2 session cannot accept a prompt")
+	}
+	if a.scopeBlocksPromptLocked() {
+		a.mu.Unlock()
+		return nil, nil, fmt.Errorf("%w: ACP v2 interaction scope is active", streams.ErrPromptAdmissionDeferred)
 	}
 	turnCtx, cancel := context.WithCancel(a.ctx)
 	turn := &promptTurn{
@@ -90,11 +172,15 @@ func (a *Adapter) beginPrompt(
 		return nil, nil, err
 	}
 	a.mu.Lock()
-	if a.turn != nil || a.scopeBlocksPromptLocked() || a.blocked || a.session != session ||
-		a.ctx.Err() != nil {
+	if a.turn != nil || a.blocked || a.session != session || a.ctx.Err() != nil {
 		a.mu.Unlock()
 		cancel()
 		return nil, nil, errors.New("ACP v2 session cannot accept a prompt")
+	}
+	if a.scopeBlocksPromptLocked() {
+		a.mu.Unlock()
+		cancel()
+		return nil, nil, fmt.Errorf("%w: ACP v2 interaction scope became active during prompt preparation", streams.ErrPromptAdmissionDeferred)
 	}
 	a.retireInteractionScopeLocked("prompt_started")
 	a.turn = turn

@@ -922,10 +922,13 @@ func (m *Manager) DeliveryStreamID() string {
 	return m.cfg.InstanceID
 }
 
+var errDeliveryFenceUncertified = errors.New("delivery fence cannot certify uncommitted updates")
+
 // DeliveryOrigin returns the current delivery stream identity and the exact
 // committed sequence preceding a bridge request. It fences the adapter update
 // queue so later notifications cannot advance the snapshot and earlier events
-// are committed first; unavailable storage fails closed.
+// are committed first; unavailable storage or uncommitted earlier updates fail
+// closed.
 //
 // The journal read runs on the caller goroutine while the adapter's sole
 // update consumer waits at the fence. That keeps a slow or canceled journal
@@ -3870,6 +3873,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	updatesCh := agentAdapter.Updates()
 	var suppressedSubmissionID string
 	suppressOrdinaryOutput := false
+	fenceUncertifiable := false
 	var pending *adapter.AgentEvent
 	for {
 		var update adapter.AgentEvent
@@ -3884,7 +3888,11 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 					m.recordAdapterStage()
 				}
 			case <-stopCh:
-				m.drainDeliveryUpdates(updatesCh)
+				var fenceErr error
+				if fenceUncertifiable || suppressOrdinaryOutput {
+					fenceErr = errDeliveryFenceUncertified
+				}
+				m.drainDeliveryUpdates(updatesCh, fenceErr)
 				return
 			}
 		}
@@ -3892,7 +3900,11 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			return
 		}
 		if update.DeliveryFence != nil {
-			update.DeliveryFence()
+			var certifyErr error
+			if fenceUncertifiable || suppressOrdinaryOutput {
+				certifyErr = errDeliveryFenceUncertified
+			}
+			update.DeliveryFence(certifyErr)
 			continue
 		}
 		update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
@@ -3914,6 +3926,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			// terminal can still settle the retained submission.
 			suppressedSubmissionID = update.DeliverySubmissionID
 			suppressOrdinaryOutput = true
+			fenceUncertifiable = true
 			m.cancelDeliveryAfterStorageFailure(update.DeliverySubmissionID)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
@@ -3949,7 +3962,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	}
 }
 
-func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent) {
+func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceErr error) {
 	for {
 		select {
 		case update, ok := <-updates:
@@ -3958,7 +3971,7 @@ func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent) {
 			}
 			m.recordAdapterStage()
 			if update.DeliveryFence != nil {
-				update.DeliveryFence()
+				update.DeliveryFence(fenceErr)
 				continue
 			}
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)

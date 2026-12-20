@@ -224,7 +224,9 @@ func (a *Adapter) SetUserInputRequestHandler(handler types.UserInputRequestHandl
 // emissions until capture returns. This gives bridge requests an exact causal
 // delivery position without relying on a lagging journal high-water mark.
 // Admission and the fence wait both honor ctx cancellation and adapter close.
-// If the caller abandons the fence, a late consumer callback is a no-op.
+// A forwarding consumer that cannot certify preceding updates rejects the
+// fence with an error instead of running capture. If the caller abandons the
+// fence, a late consumer callback is a no-op.
 func (a *Adapter) WithDeliveryFence(ctx context.Context, capture func()) error {
 	if a == nil {
 		return errors.New("ACP v2 adapter is unavailable")
@@ -236,49 +238,82 @@ func (a *Adapter) WithDeliveryFence(ctx context.Context, capture func()) error {
 		return err
 	}
 	defer a.emitMu.Unlock()
-	if err := ctx.Err(); err != nil {
+	if err := firstContextError(ctx, a.ctx); err != nil {
 		return err
 	}
-	if err := a.ctx.Err(); err != nil {
+	return a.waitDeliveryFence(ctx, capture)
+}
+
+func firstContextError(contexts ...context.Context) error {
+	for _, ctx := range contexts {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *Adapter) waitDeliveryFence(ctx context.Context, capture func()) error {
+	fence := &deliveryFence{
+		adapter: a, ctx: ctx, capture: capture, done: make(chan error, 1),
+	}
+	event := streams.AgentEvent{DeliveryFence: fence.handle}
+	select {
+	case a.updates <- event:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-a.ctx.Done():
+		return a.ctx.Err()
+	}
+	select {
+	case err := <-fence.done:
 		return err
+	case <-ctx.Done():
+		fence.abandon()
+		return ctx.Err()
+	case <-a.ctx.Done():
+		fence.abandon()
+		return a.ctx.Err()
 	}
-	done := make(chan struct{})
-	var closeDone sync.Once
-	var state struct {
-		mu        sync.Mutex
-		abandoned bool
-	}
-	fence := streams.AgentEvent{DeliveryFence: func() {
-		state.mu.Lock()
-		skip := state.abandoned || ctx.Err() != nil || a.ctx.Err() != nil
-		state.mu.Unlock()
-		if skip {
+}
+
+// deliveryFence coordinates one callback on the adapter update stream with the
+// caller waiting on its verdict.
+type deliveryFence struct {
+	adapter       *Adapter
+	ctx           context.Context
+	capture       func()
+	done          chan error
+	once          sync.Once
+	mu            sync.Mutex
+	abandonedFlag bool
+}
+
+func (f *deliveryFence) handle(certifyErr error) {
+	f.once.Do(func() {
+		if f.abandoned() {
 			return
 		}
-		capture()
-		closeDone.Do(func() { close(done) })
-	}}
-	select {
-	case a.updates <- fence:
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-a.ctx.Done():
-		return a.ctx.Err()
+		if certifyErr == nil {
+			f.capture()
+		}
+		f.done <- certifyErr
+	})
+}
+
+func (f *deliveryFence) abandoned() bool {
+	if f.ctx.Err() != nil || f.adapter.ctx.Err() != nil {
+		return true
 	}
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		state.mu.Lock()
-		state.abandoned = true
-		state.mu.Unlock()
-		return ctx.Err()
-	case <-a.ctx.Done():
-		state.mu.Lock()
-		state.abandoned = true
-		state.mu.Unlock()
-		return a.ctx.Err()
-	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.abandonedFlag
+}
+
+func (f *deliveryFence) abandon() {
+	f.mu.Lock()
+	f.abandonedFlag = true
+	f.mu.Unlock()
 }
 
 func (a *Adapter) Updates() <-chan streams.AgentEvent { return a.updates }

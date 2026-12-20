@@ -390,9 +390,10 @@ func TestWireWakeIsolation(t *testing.T) {
 		require.JSONEq(t, `{"outcome":{"outcome":"cancelled"}}`, string(reply.Result))
 
 		// A normal follow-up must stay queued while the sibling request remains
-		// live; admission rejects without sending session/prompt.
+		// live; admission returns a distinct deferral without sending
+		// session/prompt.
 		promptErr := fixture.adapter.Prompt(fixture.ctx, "queued follow-up", nil, 28)
-		require.ErrorContains(t, promptErr, "cannot accept a prompt")
+		require.ErrorIs(t, promptErr, streams.ErrPromptAdmissionDeferred)
 
 		close(releaseSecond)
 		reply = readRequestReply(t, fixture, "second-id")

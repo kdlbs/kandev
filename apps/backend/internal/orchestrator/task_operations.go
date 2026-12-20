@@ -290,6 +290,13 @@ func isTransientPromptError(err error) bool {
 		strings.Contains(msg, "use of closed network connection")
 }
 
+// isPromptAdmissionDeferredError reports a prompt that agentctl refused before
+// provider dispatch because another interaction still owns admission. The
+// queued follow-up must stay pending until that scope settles.
+func isPromptAdmissionDeferredError(err error) bool {
+	return err != nil && errors.Is(err, streams.ErrPromptAdmissionDeferred)
+}
+
 // isManualRecoveryPromptError identifies a provider error that should retain
 // the queued prompt until the user explicitly resumes the session. It is
 // intentionally separate from isTransientPromptError: exhausted usage does
@@ -10045,6 +10052,14 @@ func (s *Service) handlePromptDispatchFailure(
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
 		return nil, promptErr
 	}
+	if isPromptAdmissionDeferredError(promptErr) {
+		s.logger.Info("prompt admission deferred; restoring prompt claim for later retry",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(promptErr))
+		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
+		return nil, promptErr
+	}
 	if resumedForPrompt && !dispatchAccepted && !rollback.reservedTurnAccepted && rollback.reservedTurn == nil &&
 		errors.Is(promptErr, executor.ErrExecutionNotFound) {
 		s.logger.Warn("prompt after lazy resume hit missing execution; falling back to fresh launch",
@@ -10851,6 +10866,11 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 			zap.String("session_id", sessionID),
 			zap.Error(err))
 		err = ErrSessionResetInProgress
+	} else if isPromptAdmissionDeferredError(err) {
+		s.logger.Info("prompt admission deferred while an interaction is pending",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
 	} else {
 		s.logger.Error("prompt failed",
 			zap.String("task_id", taskID),
@@ -10876,7 +10896,8 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 	// A short transient provider error is owned by the async
 	// retry-with-backoff path (handleTransientFailure), which keeps the task
 	// in progress while it retries — so don't flap it to REVIEW here.
-	if !errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
+	if !isPromptAdmissionDeferredError(err) &&
+		!errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
 		!isSessionRecoveryRequiredError(err) &&
 		!isTransientPromptError(err) && !errors.Is(err, lifecycle.ErrCancelEscalated) &&
 		!routingerr.IsTransientProviderError(err.Error()) {

@@ -970,11 +970,10 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// function doc comment for the race this closes.
 	turnAtEventFire, turnSnapshotErr := s.peekActiveTurnID(ctx, data.SessionID)
 	if recoverIdle {
-		if turnSnapshotErr != nil || turnAtEventFire != "" {
-			s.logger.Debug("ignoring native async idle recovery with an active turn",
+		if turnSnapshotErr != nil {
+			s.logger.Debug("ignoring native async idle recovery with an unreadable active turn",
 				zap.String("task_id", data.TaskID),
 				zap.String("session_id", data.SessionID),
-				zap.String("turn_id", turnAtEventFire),
 				zap.Error(turnSnapshotErr))
 			return
 		}
@@ -1186,11 +1185,13 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		}
 		turnAtEventFire = activeTurnID
 	}
-	if recoverIdle {
+	if recoverIdle && turnAtEventFire == "" {
 		// A rejected agent-started form can end in a native idle boundary with
 		// no turn at all. The session is already waiting for input, so there is
 		// no turn to settle or workflow to advance; only an auto-run successor
-		// queued behind the failed cycle needs delivery.
+		// queued behind the failed cycle needs delivery. A matching
+		// request-created turn must instead settle through the normal terminal
+		// path below.
 		if s.sessionHasPendingClarification(ctx, data.SessionID) {
 			return
 		}
@@ -2329,6 +2330,12 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 		}
 	}
+	if deliveryAttempted && err != nil &&
+		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
+		// A persistent failure waits for the next ready signal instead of spinning.
+		allowFollowupDrain = false
+		return
+	}
 	if managedInput && deliveryAttempted {
 		identity := dispatchIdentity
 		if identity.SessionIncarnationID == "" && s.messageQueue != nil {
@@ -2350,12 +2357,6 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	if isBuiltinIntentError(err) {
 		allowFollowupDrain = false
-	}
-	if deliveryAttempted && err != nil &&
-		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
-		// A persistent failure waits for the next ready signal instead of spinning.
-		allowFollowupDrain = false
-		return
 	}
 	s.finishQueuedMessageExecution(
 		promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
@@ -2788,7 +2789,8 @@ func (s *Service) handleQueuedMessageExecutionError(
 		(!uncertainDelivery && (lifecyclePrompt || queuedMsg.IsDurablePlanComment())) ||
 		errors.Is(err, errLifecyclePromptClaim) ||
 		errors.Is(err, errLifecyclePromptMessagePersistence) ||
-		isSessionBusyError(err) || isTransientPromptError(err) || manualRecovery || seam3Refusal ||
+		isSessionBusyError(err) || isTransientPromptError(err) || isPromptAdmissionDeferredError(err) ||
+		manualRecovery || seam3Refusal ||
 		errors.Is(err, lifecycle.ErrCancelEscalated) || isSessionResetInProgressError(err) ||
 		errors.Is(err, ErrSessionRuntimeUnavailable) ||
 		errors.Is(err, messagequeue.ErrSessionAdmissionTimeout) || ensureSessionRunningTimeout {

@@ -23,15 +23,20 @@ func (s *Server) resetCanvasGuidance(attemptID string, servers []types.McpServer
 }
 
 func (s *Server) promptWithCanvasGuidance(ctx context.Context, adpt adapter.AgentAdapter, req PromptRequest, pending *string) error {
-	text := strings.TrimSpace(req.Text)
-	if pending == nil || req.Steer || strings.HasPrefix(text, "/") || (text == "" && len(req.Attachments) == 0) {
-		return promptOrSteer(ctx, adpt, req)
-	}
-	req.Text = sysprompt.WithCanvasGuidance(req.Text)
-	err := promptOrSteer(ctx, adpt, req)
-	if err == nil {
+	prepared, guided := preparePromptRequest(req, pending)
+	err := promptOrSteer(ctx, adpt, prepared)
+	if err == nil && guided {
 		// A late completion cannot acknowledge a newer session attachment.
 		s.pendingCanvasGuidance.CompareAndSwap(pending, nil)
 	}
 	return err
+}
+
+func preparePromptRequest(req PromptRequest, pending *string) (PromptRequest, bool) {
+	text := strings.TrimSpace(req.Text)
+	if pending == nil || req.Steer || strings.HasPrefix(text, "/") || (text == "" && len(req.Attachments) == 0) {
+		return req, false
+	}
+	req.Text = sysprompt.WithCanvasGuidance(req.Text)
+	return req, true
 }

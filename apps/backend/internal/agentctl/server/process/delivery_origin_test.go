@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -59,6 +60,35 @@ func (a *synchronousFenceAdapter) WithDeliveryFence(ctx context.Context, capture
 	select {
 	case <-done:
 		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// forwardingFenceAdapter queues a delivery fence on the adapter update stream
+// and reports the forwarding consumer's verdict to the fence owner.
+type forwardingFenceAdapter struct {
+	*stubAdapter
+}
+
+func (a *forwardingFenceAdapter) WithDeliveryFence(ctx context.Context, capture func()) error {
+	done := make(chan error, 1)
+	fence := adapter.AgentEvent{DeliveryFence: func(certifyErr error) {
+		if certifyErr != nil {
+			done <- certifyErr
+			return
+		}
+		capture()
+		done <- nil
+	}}
+	select {
+	case a.updatesCh <- fence:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case err := <-done:
+		return err
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -143,11 +173,133 @@ func TestDrainDeliveryUpdatesInvokesFenceCallbackWithoutPersisting(t *testing.T)
 	manager := newAllToolManager(t, 1024*1024)
 	updates := make(chan adapter.AgentEvent, 1)
 	called := false
-	updates <- adapter.AgentEvent{DeliveryFence: func() { called = true }}
+	updates <- adapter.AgentEvent{DeliveryFence: func(err error) { called = err == nil }}
 	close(updates)
-	manager.drainDeliveryUpdates(updates)
+	manager.drainDeliveryUpdates(updates, nil)
 	require.True(t, called)
 	stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
 	require.ErrorIs(t, err, journal.ErrStreamNotFound)
 	require.Zero(t, stream.HighWater)
+}
+
+func TestDeliveryOriginFailsClosedDuringDeliveryFailureDrain(t *testing.T) {
+	manager := newAllToolManager(t, 1024)
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-1")
+	manager.TrackDeliverySubmission("submission-1", 1)
+	manager.deliveryFailureDrain = 5 * time.Second
+	updates := make(chan adapter.AgentEvent, 8)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
+	done := make(chan struct{})
+	manager.wg.Add(1)
+	go func() {
+		defer close(done)
+		manager.forwardUpdates(adpt, make(chan struct{}))
+	}()
+
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "committed before failure"}
+	require.Eventually(t, func() bool {
+		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
+		return err == nil && stream.HighWater == 1
+	}, 2*time.Second, 10*time.Millisecond)
+	updates <- adapter.AgentEvent{
+		Type: adapter.EventTypeMessageChunk, PromptGeneration: 1, Text: strings.Repeat("x", 4096),
+	}
+	waitForDeliveryFailure(t, manager)
+
+	started := time.Now()
+	streamID, sequence, ok := manager.DeliveryOrigin(t.Context())
+	require.False(t, ok, "a fence during the failure drain must fail closed")
+	require.Empty(t, streamID)
+	require.Zero(t, sequence)
+	require.Less(t, time.Since(started), time.Second, "the failure drain must reject the fence promptly")
+
+	close(updates)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwarding did not finish after closing updates")
+	}
+}
+
+func TestDeliveryOriginFailsClosedAfterDeliveryFailureDrainTimeout(t *testing.T) {
+	manager := newAllToolManager(t, 1024)
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-1")
+	manager.TrackDeliverySubmission("submission-1", 1)
+	manager.deliveryFailureDrain = 30 * time.Millisecond
+	updates := make(chan adapter.AgentEvent, 8)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
+	done := make(chan struct{})
+	manager.wg.Add(1)
+	go func() {
+		defer close(done)
+		manager.forwardUpdates(adpt, make(chan struct{}))
+	}()
+
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "committed before failure"}
+	require.Eventually(t, func() bool {
+		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
+		return err == nil && stream.HighWater == 1
+	}, 2*time.Second, 10*time.Millisecond)
+	updates <- adapter.AgentEvent{
+		Type: adapter.EventTypeMessageChunk, PromptGeneration: 1, Text: strings.Repeat("x", 4096),
+	}
+	waitForDeliveryFailure(t, manager)
+	time.Sleep(80 * time.Millisecond)
+
+	streamID, sequence, ok := manager.deliveryOriginCommitted(t.Context())
+	require.True(t, ok, "the journal still holds the earlier committed origin")
+	require.Equal(t, "stream", streamID)
+	require.EqualValues(t, 1, sequence)
+
+	streamID, sequence, ok = manager.DeliveryOrigin(t.Context())
+	require.False(t, ok, "a fence after a failed write must not certify older committed output")
+	require.Empty(t, streamID)
+	require.Zero(t, sequence)
+	require.NotNil(t, manager.DeliveryHealth().Failure)
+
+	manager.TrackDeliverySubmission("submission-2", 2)
+	seedDispatchingSubmission(t, manager.deliveryJournal, "submission-2")
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, PromptGeneration: 2, Text: "successor"}
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeComplete, PromptGeneration: 2}
+	require.Eventually(t, func() bool {
+		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
+		return err == nil && stream.HighWater >= 3
+	}, 2*time.Second, 10*time.Millisecond)
+	_, _, ok = manager.DeliveryOrigin(t.Context())
+	require.False(t, ok, "a later committed successor cannot certify updates dropped after the failure")
+
+	close(updates)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwarding did not finish after closing updates")
+	}
+}
+
+func TestDeliveryOriginCertifiesCommittedFenceThroughForwardingConsumer(t *testing.T) {
+	manager := newAllToolManager(t, 1024*1024)
+	updates := make(chan adapter.AgentEvent, 8)
+	adpt := &forwardingFenceAdapter{stubAdapter: &stubAdapter{updatesCh: updates}}
+	manager.adapter = adpt
+	done := make(chan struct{})
+	manager.wg.Add(1)
+	go func() {
+		defer close(done)
+		manager.forwardUpdates(adpt, make(chan struct{}))
+	}()
+
+	updates <- adapter.AgentEvent{Type: adapter.EventTypeMessageChunk, Text: "committed"}
+	streamID, sequence, ok := manager.DeliveryOrigin(t.Context())
+	require.True(t, ok)
+	require.Equal(t, "stream", streamID)
+	require.EqualValues(t, 1, sequence)
+
+	close(updates)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwarding did not finish after closing updates")
+	}
 }

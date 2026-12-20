@@ -2296,6 +2296,9 @@ func (sm *SessionManager) sendPrompt(
 		}
 	}
 	if err != nil {
+		if errors.Is(err, streams.ErrPromptAdmissionDeferred) {
+			err = MarkPromptNotDispatched(err)
+		}
 		err = sm.settleUnsentInitialDelivery(preparedCtx, initialDelivery, err)
 		if sm.turnChangeFailed != nil {
 			sm.turnChangeFailed(preparedCtx, execution, promptGeneration, err)

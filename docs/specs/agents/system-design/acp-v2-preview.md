@@ -134,29 +134,40 @@ count as unsolicited foreground activity. Record it under the adapter lock
 before releasing the lock for the handler. This matters because the
 orchestrator can lazily start a Kandev turn while persisting the request.
 Persist the committed delivery stream and sequence that preceded the request
-on a request-created turn. Settlement requires the same stream and a terminal
+on a request-created turn. If a newly created request turn cannot persist its
+origin, close that turn and reject the request instead of accepting a turn
+whose idle cannot settle it. Settlement requires the same stream and a terminal
 sequence strictly after that origin; missing, foreign, equal or older origins
 fail closed, and delayed duplicates cannot settle a successor. An
 agent-started form whose committed origin cannot be resolved is not published
 and creates no turn: the handler cancels the provider form. Its idle boundary
 may settle readiness and drain a queued successor without inventing a turn or
-advancing workflow. Even if the user declines and no text or tool update
-follows, a qualifying idle boundary must settle that turn exactly once through
+advancing workflow. A matching request-created turn settles through the normal
+terminal path when its idle boundary arrives even if the session was already
+waiting for input; the no-turn recovery path applies only when no active turn
+exists. Even if the user declines and no text or tool update follows, a
+qualifying idle boundary must settle that turn exactly once through
 `settleUnsolicitedNotification`. Fence admission honors the request deadline
 and adapter close; a fence abandoned by its caller ignores a late consumer
 callback. The manager snapshots the committed journal origin off the sole
 update-forwarding consumer while the fence holds later emissions, bounded by
-the same deadline.
+the same deadline. If the forwarding consumer cannot certify all preceding
+updates after a failed write or during failure drain, it rejects the fence so
+the bridge request fails closed instead of reusing an older committed sequence.
 Preserve the existing stop reason rules and error handling. Consume activity
 and freshness once, guard against duplicate idle, and prevent a late
 completion from settling a successor. A state change without any qualifying
 activity produces no completion.
 
 Keep ordinary follow-ups queued while the interaction is pending and until
-the cycle settles. Recheck admission before `beginPrompt` installs a prompt
-so a racing send cannot displace the request. Queue dispatch still respects
-the user's auto-run setting. Only an explicit interrupt that stops the old
-cycle can supersede a pending interaction. A steer or queued message alone
+the cycle settles. Validate and reserve prompt admission before agentctl
+acknowledges a prompt request. A scope-blocked admission returns a distinct
+deferred refusal that leaves the provider prompt unsent and keeps the
+orchestrator queue entry pending; it is not reported as a prompt failure or an
+uncertain durable submission. Recheck admission before `beginPrompt` installs a
+prompt so a racing send cannot displace the request. Queue dispatch still
+respects the user's auto-run setting. Only an explicit interrupt that stops the
+old cycle can supersede a pending interaction. A steer or queued message alone
 cannot. Handle `Cancel` for the live root even without a prompt, forward
 the interrupt to the owning session and block new requests from that cycle
 until terminal state. Retire the scope on idle, successful session replacement

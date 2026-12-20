@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
@@ -184,8 +185,8 @@ func TestWakeRequestSettlement(t *testing.T) {
 		require.NoError(t, err)
 		require.Nil(t, stored.CompletedAt)
 
-		// Idle settles it exactly once.
-		svc.setSessionRunning(ctx, "task-1", "session-1")
+		// Idle settles it exactly once even though the session is already
+		// waiting for input and no explicit RUNNING transition was published.
 		svc.handleAgentReady(ctx, wakeNativeAsyncCompletion("session-1", "stream-wake", 6))
 		closed, err := repo.GetTurn(ctx, createdTurnID)
 		require.NoError(t, err)
@@ -195,6 +196,99 @@ func TestWakeRequestSettlement(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, closed.CompletedAt, again.CompletedAt)
 	})
+}
+
+func TestDeferredFollowUpPreservesRequestCreatedTurn(t *testing.T) {
+	svc, creator, repo := wakeSettlementService(t)
+	ctx := context.Background()
+	var requestTurnID string
+	creator.permissionMessageCreateFn = func(_ context.Context, _, _, _, _, _, _, turnID string, _ []map[string]interface{}, _ string, _ map[string]interface{}, _ models.PermissionRequestMessageOptions) (string, error) {
+		requestTurnID = turnID
+		return "permission-message-1", nil
+	}
+	svc.handlePermissionRequest(ctx, watcher.PermissionRequestData{
+		TaskID: "task-1", TaskSessionID: "session-1",
+		RequestID: "request-1", PendingID: "pending-1", Title: "read",
+		DeliveryStreamID: "stream-wake", DeliverySequence: 5,
+	})
+	require.NotEmpty(t, requestTurnID)
+
+	_, err := svc.handlePromptDispatchFailure(
+		ctx, "task-1", "session-1", "queued follow-up", false, false, nil,
+		promptClaimRollback{
+			previousSessionState: models.TaskSessionStateWaitingForInput,
+			turnID:               requestTurnID,
+		},
+		false, false, streams.ErrPromptAdmissionDeferred,
+		false, "", "", "", false, nil, false,
+	)
+	require.ErrorIs(t, err, streams.ErrPromptAdmissionDeferred)
+	stored, err := repo.GetTurn(ctx, requestTurnID)
+	require.NoError(t, err)
+	require.Nil(t, stored.CompletedAt, "a deferred follow-up must not settle the request-created turn")
+	session, err := repo.GetTaskSession(ctx, "session-1")
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+}
+
+func TestExpiredWakePermissionIdleSettlesTurnAndDrainsQueuedSuccessor(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-expire", "session-expire", models.TaskSessionStateWaitingForInput)
+	mgr := &mockAgentManager{
+		isAgentRunning:         true,
+		repoForExecutionLookup: repo,
+		promptDone:             make(chan struct{}),
+	}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), mgr)
+	svc.turnService = &repoTurnService{repo: repo}
+	creator := &mockMessageCreator{}
+	svc.messageCreator = creator
+	svc.executor = withTestCapabilities(executor.NewExecutor(mgr, repo, testLogger(), executor.ExecutorConfig{}))
+	seedExecutorRunning(t, repo, "session-expire", "task-expire", "exec-expire")
+
+	var requestTurnID string
+	creator.permissionMessageCreateFn = func(_ context.Context, _, _, _, _, _, _, turnID string, _ []map[string]interface{}, _ string, _ map[string]interface{}, _ models.PermissionRequestMessageOptions) (string, error) {
+		requestTurnID = turnID
+		return "permission-message-expire", nil
+	}
+	svc.handlePermissionRequest(ctx, watcher.PermissionRequestData{
+		TaskID: "task-expire", TaskSessionID: "session-expire",
+		RequestID: "request-expire", PendingID: "pending-expire", Title: "read",
+		DeliveryStreamID: "stream-expire", DeliverySequence: 1,
+	})
+	require.NotEmpty(t, requestTurnID)
+	session, err := repo.GetTaskSession(ctx, "session-expire")
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+
+	_, err = svc.messageQueue.QueueMessage(
+		ctx, "session-expire", "task-expire", "queued successor", "", messagequeue.QueuedByUser, false, nil,
+	)
+	require.NoError(t, err)
+
+	svc.handlePermissionCancelledEvent(ctx, &lifecycle.AgentStreamEventPayload{
+		TaskID: "task-expire", SessionID: "session-expire",
+		Data: &lifecycle.AgentStreamEventData{Type: "permission_cancelled", RequestID: "request-expire", PendingID: "pending-expire"},
+	})
+
+	svc.handleAgentReady(ctx, watcher.AgentEventData{
+		TaskID: "task-expire", SessionID: "session-expire", AgentExecutionID: "exec-expire",
+		DeliveryStreamID: "stream-expire", DeliverySequence: 2,
+		DeliveryOutcome:       string(models.DeliverySubmissionCompleted),
+		NativeAsyncCompletion: true,
+	})
+	closed, err := repo.GetTurn(ctx, requestTurnID)
+	require.NoError(t, err)
+	require.NotNil(t, closed.CompletedAt, "idle recovery must settle the request-created turn")
+	select {
+	case <-mgr.promptDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("idle recovery did not dispatch the queued successor")
+	}
+	require.Eventually(t, func() bool {
+		return svc.messageQueue.GetStatus(ctx, "session-expire").Count == 0
+	}, 2*time.Second, 10*time.Millisecond)
 }
 
 func TestWakeFailedOriginFormRecoveryDrainsQueuedSuccessor(t *testing.T) {
@@ -292,4 +386,73 @@ func seedUntaggedFormTurn(t *testing.T, svc *Service, repo *sqliterepo.Repositor
 		Content: "Continue?", Metadata: map[string]interface{}{"pending_id": "pending-form", "status": "answered"},
 	}))
 	return turn
+}
+
+type patchFailTurnService struct {
+	TurnService
+	failures int
+	calls    int
+}
+
+func (s *patchFailTurnService) PatchTurnMetadata(
+	ctx context.Context,
+	sessionID, turnID string,
+	updates map[string]interface{},
+) error {
+	s.calls++
+	if s.calls <= s.failures {
+		return errors.New("turn metadata unavailable")
+	}
+	return s.TurnService.PatchTurnMetadata(ctx, sessionID, turnID, updates)
+}
+
+func TestPermissionRequestTurnOriginStampRetriesAfterTransientFailure(t *testing.T) {
+	svc, creator, repo := wakeSettlementService(t)
+	turns := &patchFailTurnService{TurnService: &repoTurnService{repo: repo}, failures: 1}
+	svc.turnService = turns
+	var createdTurnID string
+	creator.permissionMessageCreateFn = func(_ context.Context, _, _, _, _, _, _, turnID string, _ []map[string]interface{}, _ string, _ map[string]interface{}, _ models.PermissionRequestMessageOptions) (string, error) {
+		createdTurnID = turnID
+		return "permission-message-1", nil
+	}
+
+	svc.handlePermissionRequest(context.Background(), watcher.PermissionRequestData{
+		TaskID: "task-1", TaskSessionID: "session-1",
+		RequestID: "request-1", PendingID: "pending-1", Title: "read",
+		DeliveryStreamID: "stream-wake", DeliverySequence: 5,
+	})
+
+	require.NotEmpty(t, createdTurnID)
+	require.Equal(t, 2, turns.calls, "the origin stamp must be retried once before accepting the turn")
+	turn, err := repo.GetTurn(context.Background(), createdTurnID)
+	require.NoError(t, err)
+	require.Equal(t, "stream-wake", models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliveryStreamIDAtStart]))
+	require.Equal(t, "5", models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliverySequenceAtStart]))
+}
+
+func TestPermissionRequestTurnOriginStampFailureClosesCreatedTurn(t *testing.T) {
+	svc, creator, repo := wakeSettlementService(t)
+	turns := &patchFailTurnService{TurnService: &repoTurnService{repo: repo}, failures: 100}
+	svc.turnService = turns
+	created := false
+	creator.permissionMessageCreateFn = func(context.Context, string, string, string, string, string, string, string, []map[string]interface{}, string, map[string]interface{}, models.PermissionRequestMessageOptions) (string, error) {
+		created = true
+		return "permission-message-1", nil
+	}
+
+	svc.handlePermissionRequest(context.Background(), watcher.PermissionRequestData{
+		TaskID: "task-1", TaskSessionID: "session-1",
+		RequestID: "request-1", PendingID: "pending-1", Title: "read",
+		DeliveryStreamID: "stream-wake", DeliverySequence: 5,
+	})
+
+	require.False(t, created, "a turn without persisted origin must not accept the permission message")
+	require.Equal(t, 2, turns.calls)
+	turnsList, err := repo.ListTurnsBySession(context.Background(), "session-1")
+	require.NoError(t, err)
+	require.Len(t, turnsList, 1)
+	require.NotNil(t, turnsList[0].CompletedAt, "the unstamped turn must be compensated before returning")
+	active, err := svc.peekActiveTurnID(context.Background(), "session-1")
+	require.NoError(t, err)
+	require.Empty(t, active)
 }

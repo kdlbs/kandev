@@ -532,3 +532,17 @@ type SteerablePrompter interface {
 		promptGeneration uint64,
 	) error
 }
+
+// PromptAdmitter lets an adapter complete prompt admission before agentctl
+// acknowledges the prompt request, so an admission deferral can be returned as
+// a distinct refusal instead of an asynchronous prompt failure. On success the
+// caller must either run the returned callback or call abort; run owns the
+// admitted turn's cleanup.
+type PromptAdmitter interface {
+	AdmitPrompt(
+		ctx context.Context,
+		message string,
+		attachments []v1.MessageAttachment,
+		promptGeneration uint64,
+	) (run func(context.Context) error, abort func(), err error)
+}
