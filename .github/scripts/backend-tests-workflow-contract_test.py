@@ -20,6 +20,8 @@ BACKEND_WORKFLOW = WORKFLOW
 BASE_IMAGE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci-base-image.yml"
 LINT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lint-action-pinning.yml"
 STORECONFORMANCE_PACKAGE = "github.com/kandev/kandev/internal/persistence/storeconformance"
+DURABLE_RETENTION_PACKAGE = "github.com/kandev/kandev/internal/agentctl/server/process"
+DURABLE_RETENTION_TEST = "TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit"
 STORECONFORMANCE_UPGRADES = (
     REPO_ROOT / "apps" / "backend" / "internal" / "persistence" / "storeconformance" / "testdata" / "upgrades"
 )
@@ -235,6 +237,47 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 timeout=60,
             )
 
+    def retention_validator(self) -> str:
+        script = self.run_tests_script()
+        marker = "<<'PY_RETENTION'\n"
+        self.assertIn(marker, script)
+        remainder = script.split(marker, 1)[1]
+        closing = "\nPY_RETENTION"
+        self.assertIn(closing, remainder)
+        return remainder.split(closing, 1)[0]
+
+    def retention_events(self) -> list[dict]:
+        return [
+            {"Action": "start", "Package": DURABLE_RETENTION_PACKAGE},
+            {
+                "Action": "run",
+                "Package": DURABLE_RETENTION_PACKAGE,
+                "Test": DURABLE_RETENTION_TEST,
+            },
+            {
+                "Action": "pass",
+                "Package": DURABLE_RETENTION_PACKAGE,
+                "Test": DURABLE_RETENTION_TEST,
+                "Elapsed": 82.15,
+            },
+            {"Action": "pass", "Package": DURABLE_RETENTION_PACKAGE},
+        ]
+
+    def run_retention_validator(
+        self, events: list[dict], raw_suffix: str = ""
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory(prefix="retention-evidence-") as directory:
+            results = Path(directory) / "evidence.jsonl"
+            contents = "".join(f"{json.dumps(entry)}\n" for entry in events) + raw_suffix
+            results.write_text(contents, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, "-", str(results)],
+                input=self.retention_validator(),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+
     def go_catalog_expectations(self) -> dict[str, tuple[str, ...]]:
         source = REQUIRED_STORE_CATALOG.read_text(encoding="utf-8")
         constants = dict(
@@ -388,6 +431,10 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertIn(STORECONFORMANCE_PACKAGE, step)
         self.assertIn("storeconformance_owner", step)
         self.assertIn("PY_STORECONFORMANCE", step)
+        self.assertIn(DURABLE_RETENTION_PACKAGE, step)
+        self.assertIn("retention_owner", step)
+        self.assertIn("PY_RETENTION", step)
+        self.assertIn(DURABLE_RETENTION_TEST, self.retention_validator())
         validator = self.storeconformance_validator()
         for name in REQUIRED_STORECONFORMANCE_TESTS:
             self.assertIn(name, validator)
@@ -475,6 +522,44 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
         self.assertNotEqual(malformed.returncode, 0)
         self.assertIn("malformed JSON", malformed.stderr)
 
+    def test_normal_shard_requires_durable_retention_pass(self) -> None:
+        valid = self.retention_events()
+        passed = self.run_retention_validator(valid)
+        self.assertEqual(passed.returncode, 0, passed.stderr + passed.stdout)
+
+        missing = [entry for entry in valid if entry.get("Test") != DURABLE_RETENTION_TEST]
+        missing_result = self.run_retention_validator(missing)
+        self.assertNotEqual(missing_result.returncode, 0)
+        self.assertIn(DURABLE_RETENTION_TEST, missing_result.stderr)
+
+        skipped = [
+            {**entry, "Action": "skip"}
+            if entry.get("Test") == DURABLE_RETENTION_TEST and entry.get("Action") == "pass"
+            else entry
+            for entry in valid
+        ]
+        skipped_result = self.run_retention_validator(skipped)
+        self.assertNotEqual(skipped_result.returncode, 0)
+        self.assertIn("skipped", skipped_result.stderr)
+
+        absent_package = self.run_retention_validator(
+            [{"Action": "pass", "Package": "example.com/unrelated"}]
+        )
+        self.assertNotEqual(absent_package.returncode, 0)
+        self.assertIn("owning package", absent_package.stderr)
+
+        duplicate = valid + [
+            entry
+            for entry in valid
+            if entry.get("Test") == DURABLE_RETENTION_TEST
+            and entry.get("Action") == "pass"
+        ]
+        self.assertNotEqual(self.run_retention_validator(duplicate).returncode, 0)
+
+        malformed = self.run_retention_validator(valid, raw_suffix="{not json}\n")
+        self.assertNotEqual(malformed.returncode, 0)
+        self.assertIn("malformed JSON", malformed.stderr)
+
     def test_required_sqlite_expectations_match_go_catalog(self) -> None:
         catalog = self.go_catalog_expectations()
         self.assertEqual(len(catalog), len(REQUIRED_SQLITE_STORES))
@@ -550,6 +635,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                  ("backendapp", "agentctl/server/adapter/transport/acp", "coordinator")]
         packages.extend(heavy)
         packages.append(STORECONFORMANCE_PACKAGE)
+        packages.append(DURABLE_RETENTION_PACKAGE)
         repository = "github.com/kandev/kandev/internal/task/repository/sqlite"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -558,6 +644,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             go.chmod(0o755)
             selected = []
             owners = []
+            retention_owners = []
             for index in range(4):
                 result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True,
                                         env={**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"],
@@ -567,9 +654,12 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 self.assertEqual(set(assigned) & set(heavy), set(heavy) if index == 2 else set())
                 if STORECONFORMANCE_PACKAGE in assigned:
                     owners.append(index)
+                if DURABLE_RETENTION_PACKAGE in assigned:
+                    retention_owners.append(index)
                 selected.extend(assigned)
             self.assertCountEqual(selected, packages)
             self.assertEqual(owners, [0])
+            self.assertEqual(retention_owners, [1])
 
     def test_duplicate_storeconformance_owner_is_rejected(self) -> None:
         script = self.run_tests_script()
@@ -621,6 +711,34 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                     self.assertIn("Complete package inventory is missing", result.stderr)
                     self.assertIn(STORECONFORMANCE_PACKAGE, result.stderr)
 
+    def test_missing_durable_retention_package_fails_every_shard(self) -> None:
+        script = self.run_tests_script()
+        script = script.split("# Keep complete JSON", 1)[0]
+        with tempfile.TemporaryDirectory(prefix="missing-retention-") as directory:
+            root = Path(directory)
+            go = root / "go"
+            go.write_text(
+                "#!/usr/bin/env bash\n"
+                "[[ \"$*\" == 'list ./...' ]] || exit 9\n"
+                f"printf '%s\\n' {STORECONFORMANCE_PACKAGE}\n"
+                "for index in {1..25}; do\n"
+                "  printf 'github.com/kandev/kandev/internal/future/part%s\\n' \"$index\"\n"
+                "done\n"
+            )
+            go.chmod(0o755)
+            for index in range(4):
+                with self.subTest(shard=index + 1):
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        capture_output=True,
+                        text=True,
+                        env={**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"],
+                             "SHARD_INDEX": str(index), "SHARD_NUMBER": str(index + 1)},
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Complete package inventory is missing", result.stderr)
+                    self.assertIn(DURABLE_RETENTION_PACKAGE, result.stderr)
+
     def test_ordinary_shard_preserves_pipeline_failures_and_validates_evidence(self) -> None:
         script = self.run_tests_script()
         events = self.storeconformance_events()
@@ -638,7 +756,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             go.write_text(
                 "#!/usr/bin/env bash\n"
                 "if [[ \"$1\" == 'list' ]]; then\n"
-                f"  printf '%s\\n' {STORECONFORMANCE_PACKAGE}\n"
+                f"  printf '%s\\n' {STORECONFORMANCE_PACKAGE} {DURABLE_RETENTION_PACKAGE}\n"
                 "  exit 0\n"
                 "fi\n"
                 "if [[ -n \"${FAKE_GO_STDERR:-}\" ]]; then\n"
@@ -652,26 +770,35 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             jq.write_text("#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n")
             jq.chmod(0o755)
 
+            retention_fixture = root / "retention.jsonl"
+            retention_fixture.write_text(
+                "".join(f"{json.dumps(event)}\n" for event in self.retention_events()),
+                encoding="utf-8",
+            )
+
             def run(
                 exit_code: str,
                 packages: list[str] | None = None,
                 stderr_noise: str = "",
+                fixture_file: Path = fixture_path,
+                shard_index: str = "0",
             ) -> subprocess.CompletedProcess[str]:
                 env = {
                     **os.environ,
                     "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                    "SHARD_INDEX": "0",
-                    "SHARD_NUMBER": "1",
-                    "FAKE_GO_FIXTURE": str(fixture_path),
+                    "SHARD_INDEX": shard_index,
+                    "SHARD_NUMBER": str(int(shard_index) + 1),
+                    "FAKE_GO_FIXTURE": str(fixture_file),
                     "FAKE_GO_EXIT": exit_code,
                     "FAKE_GO_STDERR": stderr_noise,
                 }
                 if packages is not None:
                     list_go = bin_dir / "go"
+                    package_lines = "".join(f"  printf '%s\\n' {package}\n" for package in packages)
                     list_go.write_text(
                         "#!/usr/bin/env bash\n"
                         "if [[ \"$1\" == 'list' ]]; then\n"
-                        "  printf '%s\\n' \"${FAKE_GO_PACKAGES}\"\n"
+                        f"{package_lines}"
                         "  exit 0\n"
                         "fi\n"
                         "if [[ -n \"${FAKE_GO_STDERR:-}\" ]]; then\n"
@@ -681,7 +808,6 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                         "exit \"${FAKE_GO_EXIT:-0}\"\n"
                     )
                     list_go.chmod(0o755)
-                    env["FAKE_GO_PACKAGES"] = "\n".join(packages)
                 return subprocess.run(
                     ["bash", "-c", script], cwd=root, env=env,
                     capture_output=True, text=True, timeout=60,
@@ -705,11 +831,44 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
                 json.loads(line) for line in evidence_text.splitlines() if line.strip()
             ]
             self.assertEqual(len(evidence), len(events))
+            retention_packages = [STORECONFORMANCE_PACKAGE, DURABLE_RETENTION_PACKAGE]
+            retention_passed = run(
+                "0",
+                packages=retention_packages,
+                fixture_file=retention_fixture,
+                shard_index="1",
+            )
+            self.assertEqual(
+                retention_passed.returncode,
+                0,
+                retention_passed.stdout + retention_passed.stderr,
+            )
+            missing_retention_fixture = root / "missing-retention.jsonl"
+            missing_retention_fixture.write_text(
+                "".join(
+                    f"{json.dumps(event)}\n"
+                    for event in self.retention_events()
+                    if event.get("Test") != DURABLE_RETENTION_TEST
+                ),
+                encoding="utf-8",
+            )
+            missing_retention = run(
+                "0",
+                packages=retention_packages,
+                fixture_file=missing_retention_fixture,
+                shard_index="1",
+            )
+            self.assertNotEqual(missing_retention.returncode, 0)
+            self.assertIn("retention evidence", missing_retention.stderr)
+            self.assertIn(DURABLE_RETENTION_TEST, missing_retention.stderr)
             failed = run("7", stderr_noise="failure diagnostic")
             self.assertEqual(failed.returncode, 7, failed.stdout + failed.stderr)
             self.assertIn("Test pipeline failed with statuses", failed.stderr)
             self.assertIn("failure diagnostic", failed.stderr)
-            duplicate = run("0", [STORECONFORMANCE_PACKAGE, STORECONFORMANCE_PACKAGE])
+            duplicate = run(
+                "0",
+                [STORECONFORMANCE_PACKAGE, STORECONFORMANCE_PACKAGE, DURABLE_RETENTION_PACKAGE],
+            )
             self.assertNotEqual(duplicate.returncode, 0)
             self.assertIn("times", duplicate.stderr)
 
@@ -731,7 +890,7 @@ class BackendTestsWorkflowContractTest(unittest.TestCase):
             ["./internal/gitlab/...", "./internal/agentctl/server/process/..."],
         )
         normal = step_block(self.workflow, "Run tests")
-        self.assertNotIn("TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit", normal)
+        self.assertIn(DURABLE_RETENTION_TEST, normal)
         self.assertNotIn("-skip", normal)
         self.assertNotIn("-run", normal)
         self.assertIn('"${shard_packages[@]}"', normal)

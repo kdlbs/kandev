@@ -79,3 +79,18 @@ PR review fixup (2026-12-19, head a88274fe17 review round):
   store IDs and capability sets with both workflow and test Python expectations.
 - Targeted contract tests (including pipeline stderr, upload artifact, catalog
   guard, owner inventory and SQLite descendants): 8/8 passed.
+
+PR review fixup (2026-12-20):
+- Run tests now requires github.com/kandev/kandev/internal/agentctl/server/process
+  exactly once in `go list ./...`, verifies its deterministic shard owner, and
+  requires the owning normal shard JSONL to contain one owning package pass and
+  exactly one pass for TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit.
+  Missing, skipped, duplicate, malformed or failed retention evidence fails the shard.
+- Contract tests now cover retention validator valid/missing/skipped/duplicate/
+  absent-package/malformed cases, missing retention package inventory on all four
+  shards, deterministic retention owner shard, and shell fixture execution with
+  retention evidence. Full workflow contract suite: 33/33 passed (3.023s).
+- `python3 scripts/check-workflows.py .github/workflows/backend-tests.yml` passed
+  (actionlint unavailable; YAML and embedded scripts checked).
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all`
+  passed (511 decisions, 2380 specifications).

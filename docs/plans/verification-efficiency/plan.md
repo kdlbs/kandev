@@ -75,11 +75,12 @@ spec lint and list-docs validation pass.
   fallback retained the original 36-case single-file layout because matched
   hosted pairs are unavailable; single-read settings capture/restore preserved,
   discovery 36 tests in 1 file, 48 planner tests and 36/36 browser cases passed.
-- 05: complete-inventory owner check and strict required SQLite root/descendant
+- 05: complete-inventory owner checks and strict required SQLite root/descendant
   validation verified real static and full-shard evidence (4 required tests,
-  307 SQLite child events) plus absent-package/descendant/skip cases; 30
-  contract tests, 9 cache tests and the 82.15s normal retention case passed;
-  poisoned exclusion runs only the unrelated case.
+  307 SQLite child events) plus absent-package/descendant/skip cases; the
+  owning normal shard also requires the exact durable retention stress test
+  pass; 33 contract tests, 9 cache tests and the 82.15s normal retention case
+  passed; poisoned exclusion runs only the unrelated case.
 - 06: recursive runtime packaging keeps configured GOENV flags by default,
   forwards caller flags including explicit empty values, and passes the
   extended runtime-bundle contract test.
@@ -112,6 +113,14 @@ JSON evidence cannot fail on download diagnostics, and the backend contract
 test compares the workflow and test SQLite store/capability expectations with
 `requiredstores.Catalog()`. Eight targeted contract tests cover the stderr
 fixture, upload artifact, catalog drift guard, owner inventory and descendants.
+
+PR fixup also isolated E2E backends from real update polling and cached update
+notification replay under `KANDEV_E2E_MOCK=true`, because the synthetic merge
+with extended runner capacity exposed a live GitHub release alert during
+unrelated mobile archive tests. The rebuild passed the previously failing
+archive spec, updates-page/channel specs and preparation-attachments spec.
+Workflow retention validation now requires the owning shard's exact durable
+retention test pass as part of the 33-test contract suite.
 
 ## Measurement and rollback
 

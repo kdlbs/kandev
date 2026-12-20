@@ -445,10 +445,16 @@ jobs:
           storeconformance_package="github.com/kandev/kandev/internal/persistence/storeconformance"
           storeconformance_inventory=0
           storeconformance_shard=-1
+          retention_package="github.com/kandev/kandev/internal/agentctl/server/process"
+          retention_inventory=0
+          retention_shard=-1
           shard_packages=()
           for package in "${all_packages[@]}"; do
             if [[ "${package}" == "${storeconformance_package}" ]]; then
               storeconformance_inventory=$((storeconformance_inventory + 1))
+            fi
+            if [[ "${package}" == "${retention_package}" ]]; then
+              retention_inventory=$((retention_inventory + 1))
             fi
             # The required repository matrix owns this package's complete inventory.
             if [[ "${package}" == github.com/kandev/kandev/internal/task/repository/sqlite ]]; then continue; fi
@@ -464,6 +470,9 @@ jobs:
             esac
             if [[ "${package}" == "${storeconformance_package}" ]]; then
               storeconformance_shard="${package_shard}"
+            fi
+            if [[ "${package}" == "${retention_package}" ]]; then
+              retention_shard="${package_shard}"
             fi
             if (( package_shard == SHARD_INDEX )); then
               shard_packages+=("${package}")
@@ -482,6 +491,18 @@ jobs:
             echo "Complete package inventory assigned ${storeconformance_package} invalid shard ${storeconformance_shard}" >&2
             exit 1
           fi
+          if (( retention_inventory == 0 )); then
+            echo "Complete package inventory is missing ${retention_package}" >&2
+            exit 1
+          fi
+          if (( retention_inventory > 1 )); then
+            echo "Complete package inventory contains ${retention_package} ${retention_inventory} times" >&2
+            exit 1
+          fi
+          if (( retention_shard < 0 || retention_shard > 3 )); then
+            echo "Complete package inventory assigned ${retention_package} invalid shard ${retention_shard}" >&2
+            exit 1
+          fi
 
           if (( ${#shard_packages[@]} == 0 )); then
             echo "Shard ${SHARD_NUMBER}/4 selected no packages"
@@ -489,17 +510,29 @@ jobs:
           fi
 
           storeconformance_owner=0
+          retention_owner=0
           for package in "${shard_packages[@]}"; do
             if [[ "${package}" == "${storeconformance_package}" ]]; then
               storeconformance_owner=$((storeconformance_owner + 1))
             fi
+            if [[ "${package}" == "${retention_package}" ]]; then
+              retention_owner=$((retention_owner + 1))
+            fi
           done
           storeconformance_expected_owner=0
+          retention_expected_owner=0
           if (( storeconformance_shard == SHARD_INDEX )); then
             storeconformance_expected_owner=1
           fi
+          if (( retention_shard == SHARD_INDEX )); then
+            retention_expected_owner=1
+          fi
           if (( storeconformance_owner != storeconformance_expected_owner )); then
             echo "Shard ${SHARD_NUMBER}/4 selected ${storeconformance_package} ${storeconformance_owner} times; expected ${storeconformance_expected_owner} for inventory partition ${storeconformance_shard}" >&2
+            exit 1
+          fi
+          if (( retention_owner != retention_expected_owner )); then
+            echo "Shard ${SHARD_NUMBER}/4 selected ${retention_package} ${retention_owner} times; expected ${retention_expected_owner} for inventory partition ${retention_shard}" >&2
             exit 1
           fi
 
@@ -755,6 +788,65 @@ jobs:
               if counts["pass"] != 1:
                   fail(f"SQLite child {test} must pass exactly once, found {counts['pass']}")
           PY_STORECONFORMANCE
+          fi
+
+          if (( retention_owner == 1 )); then
+            python3 - "test-results-${SHARD_NUMBER}.json" <<'PY_RETENTION'
+          import json
+          import sys
+          from pathlib import Path
+
+          PACKAGE = "github.com/kandev/kandev/internal/agentctl/server/process"
+          REQUIRED_TEST = "TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit"
+
+
+          def fail(message):
+              print(f"retention evidence: {message}", file=sys.stderr)
+              raise SystemExit(1)
+
+
+          results_path = Path(sys.argv[1])
+          if not results_path.is_file() or results_path.stat().st_size == 0:
+              fail(f"missing JSONL evidence {results_path}")
+
+          passes = 0
+          package_passes = 0
+          for number, line in enumerate(results_path.read_text(encoding="utf-8").splitlines(), 1):
+              if not line.strip():
+                  continue
+              try:
+                  event = json.loads(line)
+              except ValueError as error:
+                  fail(f"malformed JSON at line {number}: {error}")
+              if not isinstance(event, dict):
+                  fail(f"line {number} is not a JSON object")
+              action = event.get("Action")
+              if action == "fail":
+                  fail(
+                      f"test failure reported at line {number}: "
+                      f"{event.get('Package')} {event.get('Test', '')}".strip()
+                  )
+              if event.get("Package") != PACKAGE:
+                  continue
+              test = event.get("Test")
+              if test is None:
+                  if action == "skip":
+                      fail("owning package was skipped")
+                  if action == "pass":
+                      package_passes += 1
+                  continue
+              if test != REQUIRED_TEST:
+                  continue
+              if action == "skip":
+                  fail(f"required test {REQUIRED_TEST} was skipped")
+              if action == "pass":
+                  passes += 1
+
+          if package_passes != 1:
+              fail(f"expected one owning package pass event, found {package_passes}")
+          if passes != 1:
+              fail(f"required test {REQUIRED_TEST} must pass exactly once, found {passes}")
+          PY_RETENTION
           fi
 
       # Run the pinned reporter as a child process so its summary target can be

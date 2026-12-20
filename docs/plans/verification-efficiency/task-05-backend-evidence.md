@@ -113,7 +113,7 @@ sequential
 
 ## Results
 
-Removed the duplicate static Go race conformance step; complete inventory requires exactly one owning shard; ordinary owning shard validates four required tests, required SQLite roots and descendants, harness child and manifest tag; poisoned job excludes only the exact durable retention stress case while normal flow retains direct positive coverage.
+Removed the duplicate static Go race conformance step; complete inventory requires exactly one owning shard; ordinary owning shard validates four required tests, required SQLite roots and descendants, harness child and manifest tag; the owning normal shard also validates one pass for the exact durable retention stress test; poisoned job excludes only the exact durable retention stress case while normal flow retains direct positive coverage.
 
 ```json
 [
@@ -129,6 +129,21 @@ Removed the duplicate static Go race conformance step; complete inventory requir
     ],
     "sha256": {
       "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "d7f425ac33caadb618451f3fd2f607bbdb023ca931c07a7012ee8a10d3b6cb8d"
+    }
+  },
+  {
+    "id": "backend-contract",
+    "attempt": 2,
+    "revision": "review fixup requires normal owning shard durable retention pass evidence on 2026-12-20 audit implementation",
+    "digest": "a6e210173f7fc6b5aa415a409577f5b2741c0cb74373dc056e7738ff8b441b1c",
+    "observed": "Run tests requires the durable retention process package exactly once in inventory and verifies the deterministic owner shard. The owning normal shard JSONL validator requires one owning package pass and exactly one pass for TestDurableDeliveryDefaultRetentionExceedsFormerStreamLimit; missing, skipped, duplicate, malformed or failed evidence fails closed. Full workflow contract suite passed 33/33 including retention validator cases, missing retention package inventory rejection on all shards, retention owner allocation and shell fixture execution; check-workflows.py, list-docs validate and spec lint passed.",
+    "resolution": "Prior attempt covered only storeconformance package evidence; the normal shard now also requires the exact durable retention test pass before relying on the poisoned-job exclusion.",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt"
+    ],
+    "sha256": {
+      "docs/plans/verification-efficiency/evidence/task-05/backend-contract.txt": "9cd5a9cbc3e272a3f09ec5bca350963aead3d6d0515d797b47c7086c891fff2f"
     }
   }
 ]
