@@ -343,6 +343,81 @@ Reuse the wire fixture and lifecycle settlement table.
         "visual": "The warning wraps across three lines inside the transcript without clipping, and the composer remains visible. The confirmed state has no warning row."
       }
     }
+  },
+  {
+    "id": "wire",
+    "attempt": 3,
+    "revision": "38322376115a59656ab41af709f59f4e0cbcedca",
+    "digest": "ae0eddd0a395a731b4795837b38f98193e9e519ac08181aefe4283d5467b861c",
+    "observed": "After rebasing onto main e60a71ab, the focused race suite passed across ACP v1, ACP v2, shared transport, lifecycle, and SQLite, including the wire child isolation fixture and durable payload checks.",
+    "resolution": "The main branch advanced during review. Rebased the fix onto current main and refreshed the focused race evidence against that combined tree.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.go-test.hflDNDlF.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.go-test.hflDNDlF.log": "7c6a6c68b23784b20baf2fe95aaae90cfc85b5d8d42d974a8ef98bc202331e3c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolation",
+    "attempt": 3,
+    "revision": "38322376115a59656ab41af709f59f4e0cbcedca",
+    "digest": "ae0eddd0a395a731b4795837b38f98193e9e519ac08181aefe4283d5467b861c",
+    "observed": "The child event with ParentToolCallID, empty OperationID, and Astra-to-Sol startup evidence now uses ordinary delivery before root settlement, after settlement before close, after close, and during replay. Root confirmation resolves only the root warning. SQLite persists the child payload and replay does not add another row. Changed lifecycle and SQLite packages pass Go lint.",
+    "resolution": "The pre-fix run failed on the before-settlement, after-settlement-before-close, and replay cases. The post-rebase race run passed the child lifecycle and SQLite persistence/replay regressions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.go-test.yYk25I98.log",
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.go-test.hflDNDlF.log",
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.backend-lint.ukzGNNq6.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.go-test.yYk25I98.log": "989ba7f934aa72ba00d12f6f32fe2ac164286b79a340d3c24d1c4d014076d290",
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.go-test.hflDNDlF.log": "7c6a6c68b23784b20baf2fe95aaae90cfc85b5d8d42d974a8ef98bc202331e3c",
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.backend-lint.ukzGNNq6.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "chat",
+    "attempt": 4,
+    "revision": "38322376115a59656ab41af709f59f4e0cbcedca",
+    "digest": "ae0eddd0a395a731b4795837b38f98193e9e519ac08181aefe4283d5467b861c",
+    "observed": "After rebasing onto main e60a71ab, the fresh managed desktop and phone session-notice suites each passed all 3 tests with zero retries. Confirmed restores remained free of a warning before and after reload; unresolved restores showed one original warning after reload.",
+    "resolution": "The desktop and phone runs completed sequentially on the rebased tree. The visual review uses the reviewer-provided desktop 1280x720 and simulated phone 393x727 captures from this review head; no UI files changed in the lifecycle fix.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.e2e.JpTIb3M5.log",
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.e2e.y9Vca8J8.log",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/confirmed-1280.png",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/unresolved-1280.png",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/confirmed-393.png",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/unresolved-393.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.e2e.JpTIb3M5.log": "d790f2da0bcd7d8c61e89f744ca0ea00bcbdcb07dd11ad5dcc0594aa1c4dea89",
+      "~/.cache/kdev-control/runs/review6046-fixup/kandev-run.e2e.y9Vca8J8.log": "05df14617fad452d557eb16ddaa61ad8b88ffc069ccd5a135e0d7b7b3689d8bf",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/confirmed-1280.png": "9f03a1d59eb323508059a83a2f5c639c9d5fc99379110b515c2f8ff6374eed1d",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/unresolved-1280.png": "224aee22bfd52145b8a6e8d310c884691807797216a53afc69f5b2edd1bbeb6c",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/confirmed-393.png": "a51315a8a44337d0199119f942bc94e5648560804f1aa5726eea14b8e630e9b1",
+      "~/.cache/kdev-control/runs/review6046.KQQZCP/unresolved-393.png": "74cfd8ff8a855f6e6a7d320021aa93253c1f977efc818dff0641cfe43b511342"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/review6046.KQQZCP/unresolved-1280.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The confirmed transcript stays clear; the unresolved transcript shows one warning and keeps the existing composer available.",
+        "visual_verdict": "pass",
+        "visual": "The original warning is legible in the desktop transcript without clipping. The confirmed state has no warning row."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/review6046.KQQZCP/unresolved-393.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same result is clear on phone with no extra interaction; the composer remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The warning wraps within the phone transcript without clipping, and the composer remains visible."
+      }
+    }
   }
 ]
 ```
