@@ -20,6 +20,7 @@ const (
 	debugResultEnv        = "KANDEV_ACP_V2_DEBUG_RESULT"
 	debugFlagEnv          = "KANDEV_DEBUG_AGENT_MESSAGES"
 	debugLogEnv           = "KANDEV_DEBUG_LOG_DIR"
+	debugMaxFileBytesEnv  = "KANDEV_DEBUG_ACP_MAX_FILE_BYTES"
 	debugAgentID          = "claude-acp"
 	debugOtherSession     = "other-session"
 	debugRecoveredSession = "recovered-session"
@@ -127,11 +128,12 @@ func runV2DebugChild(t *testing.T, scenario string, enabled bool, logDir, result
 		flag = "true"
 	}
 	cmd.Env = replaceEnv(os.Environ(), map[string]string{
-		debugScenarioEnv: scenario,
-		debugLogDirEnv:   logDir,
-		debugResultEnv:   resultPath,
-		debugFlagEnv:     flag,
-		debugLogEnv:      logDir,
+		debugScenarioEnv:     scenario,
+		debugLogDirEnv:       logDir,
+		debugResultEnv:       resultPath,
+		debugFlagEnv:         flag,
+		debugLogEnv:          logDir,
+		debugMaxFileBytesEnv: "8388608",
 	})
 	output, err := cmd.CombinedOutput()
 	if err != nil {
