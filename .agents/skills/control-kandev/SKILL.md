@@ -90,7 +90,9 @@ The runner creates and tears down its own instances. Never direct fixture
 requests at the interactive instance. Run one project at a time.
 
 Run `node scripts/kdev-control.mjs smoke --journeys all --json` for the
-mapped regression subset. stdout carries JSON, stderr carries local runner
+mapped regression subset. For repeated runs in a trusted local checkout,
+append `--reuse-build` to validate build receipts for each project and retry.
+stdout carries JSON, stderr carries local runner
 diagnostics. Review the private summary.json and report.md under the returned
 output directory. Synthetic pilot cases retain private PNG screenshots and videos from
 the managed results directory under unique names before the next project

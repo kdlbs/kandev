@@ -91,6 +91,7 @@ use sleeps to create the race window.
 ## Work orders
 
 - [x] [Task 01: Fence shared project MCP ownership](task-01-fence-project-mcp-ownership.md)
+- [x] [Task 02: Allow remote project MCP successor ownership advance](task-02-remote-project-mcp-successor-ownership.md)
 
 ## Verification results
 

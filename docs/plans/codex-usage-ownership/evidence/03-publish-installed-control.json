@@ -1,0 +1,74 @@
+{
+  "attempt": "27",
+  "control": {
+    "chunks": 14,
+    "claims": 1725,
+    "cost_ui": {
+      "cost_value_state": "unavailable",
+      "summary_visible": true,
+      "unknown_basis_visible": true,
+      "usage_api_status": 200
+    },
+    "daily_reconciliation": {
+      "http_status": 200,
+      "next_daily_state": "future",
+      "status": "completed"
+    },
+    "import_duration_ms": 4476,
+    "manifest_items": 8,
+    "manifest_pages": 1,
+    "oracle": {
+      "cache_read_tokens": 247356032,
+      "cache_write_tokens": 0,
+      "cost_usd": 0,
+      "input_tokens": 4794045,
+      "output_tokens": 390053,
+      "reasoning_tokens": 661798,
+      "total_tokens": 253201928
+    },
+    "pre_import_source_access_events": 0,
+    "published_count": 1,
+    "published_scope_generation": 1,
+    "published_usage": {
+      "cache_read_tokens": 247356032,
+      "cache_write_tokens": 0,
+      "cost_usd": null,
+      "input_tokens": 4794045,
+      "output_tokens": 390053,
+      "reasoning_tokens": 661798,
+      "total_tokens": 253201928
+    },
+    "reader_peak_processes": 1,
+    "reader_processes_after_completion": 0,
+    "reader_unique_processes": 1,
+    "receipt_present": true,
+    "sessions_found": 8,
+    "sessions_imported": 8,
+    "sessions_missing": 0,
+    "sessions_skipped": 0,
+    "sessions_unverified": 0,
+    "source_bytes": 49202296,
+    "sources": 8,
+    "status": "completed",
+    "status_http_code": 200
+  },
+  "evidence": {
+    "control_result": "scale-diagnostic/control-result.json",
+    "control_result_sha256": "60daac52a9f394f94e53255f65107e013128f568378fc304a4c72c0379494656",
+    "control_ui": "scale-diagnostic/control-ui.json",
+    "control_ui_sha256": "2611bc0a302c32a777a1f57cc0587c54cd2e8d39d7556bfa547b51933ab2f8d5",
+    "progress": "scale-diagnostic/control-progress.jsonl",
+    "progress_sha256": "0fe6fd3b1e6ec7328655f623d4c7e8463e01d7645d8d54d08f6a5f08a94b9214",
+    "unknown_cost_summary_screenshot": "scale-diagnostic/control-unknown-cost-summary.png",
+    "unknown_cost_summary_screenshot_sha256": "e4835991c12a5fe8a05ef60cd6f7ddee9226e53db7f839f257d214c142ed6d15"
+  },
+  "matched_inputs": {
+    "host_binary_sha256": "af797e5994e942373c0c573f592cc12361806c3ea91f423bfefb80efdffcc6c0",
+    "plugin_binary_sha256": "8ac28e5b547a94b3d183692ddc6ad1c375cfbff542208fe115ab00dccd3e42b7",
+    "plugin_package_sha256": "c3dc682cbbc54f12247990c24ad563b5f8ff6ba3da5507e1d14b090a67bdb8af",
+    "reader_binary_sha256": "0d3dbf5910ab1f6752de79b7dd7bd2b9662f952e84033b1d20bcbc2b71ebed21",
+    "scale_helper_sha256": "3e64493801b2f677e8b331b8c72f00332ef7c9bd5adfdf84c66c653eab03c149"
+  },
+  "result": "completed",
+  "schema_version": 1
+}

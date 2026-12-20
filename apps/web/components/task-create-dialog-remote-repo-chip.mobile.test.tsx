@@ -22,19 +22,25 @@ vi.mock("@/components/task/mobile/mobile-picker-sheet", () => ({
     open,
     title,
     contentTestId,
+    trigger,
     children,
   }: {
     open: boolean;
     title: string;
     contentTestId?: string;
+    trigger?: ReactNode;
     children: ReactNode;
-  }) =>
-    open ? (
-      <div data-testid="mobile-picker-sheet">
-        <h2>{title}</h2>
-        <div data-testid={contentTestId}>{children}</div>
-      </div>
-    ) : null,
+  }) => (
+    <>
+      {trigger}
+      {open ? (
+        <div data-testid="mobile-picker-sheet">
+          <h2>{title}</h2>
+          <div data-testid={contentTestId}>{children}</div>
+        </div>
+      ) : null}
+    </>
+  ),
 }));
 
 afterEach(() => {

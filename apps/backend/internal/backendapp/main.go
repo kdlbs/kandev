@@ -1781,6 +1781,7 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetBroadcaster(gateway.Hub.BroadcastToSystemMetrics)
 		gateway.Hub.SetSystemMetricsInterestTracker(systemSvc.Metrics)
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
+		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
@@ -3348,6 +3349,7 @@ func buildHTTPServer(
 	// value is stripped with a warning, so the resolver falls back to Host).
 	trusted := configureTrustedProxies(router, log, cfg.Server.TrustedProxies)
 	router.Use(authhttpmw.StripUntrustedForwardedHost(trusted, log))
+	router.Use(authhttpmw.BindTrustedProxies(trusted))
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())

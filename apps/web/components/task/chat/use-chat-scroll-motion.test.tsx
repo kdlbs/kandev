@@ -162,7 +162,13 @@ it("only pauses following for input that moves toward earlier transcript content
   unmount();
 });
 
-function createResizeFixture(initial: { blocked?: boolean; nearBottom?: boolean } = {}) {
+function createResizeFixture(
+  initial: {
+    blocked?: boolean;
+    nearBottom?: boolean;
+    preserveLatestResponseOnResize?: boolean;
+  } = {},
+) {
   const el = document.createElement("div");
   const content = document.createElement("div");
   content.dataset.chatContent = "";
@@ -184,6 +190,7 @@ function createResizeFixture(initial: { blocked?: boolean; nearBottom?: boolean 
     isVisible: true,
     sessionId: "s",
     isNearBottomRef,
+    preserveLatestResponseOnResize: initial.preserveLatestResponseOnResize ?? false,
     isBlocked: () => blocked,
     instant,
   };
@@ -219,6 +226,14 @@ it("retains a resize follow while loading blocks following and applies it on rel
   fixture.setBlocked(false);
   hook.rerender(fixture.options);
   expect(fixture.instant).toHaveBeenCalledTimes(1);
+  hook.unmount();
+});
+
+it("keeps response position instead of following the bottom during a mobile keyboard resize", () => {
+  const fixture = createResizeFixture({ preserveLatestResponseOnResize: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
   hook.unmount();
 });
 

@@ -1,27 +1,32 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SettingsTargetProvider } from "../../settings-target-provider";
+import { emitSettingsTargetRequest } from "@/lib/settings-discovery/target";
 import type { StorageMaintenanceSettings } from "@/lib/types/system";
 import { StoragePolicyCard } from "./storage-policy-card-root";
+import type { StorageRuleSection, StorageValidationIssue } from "./storage-presets";
 
 const settings: StorageMaintenanceSettings = {
-  enabled: false,
+  enabled: true,
   check_interval_hours: 24,
   idle_for_minutes: 10,
   orphan_grace_hours: 168,
   quarantine_retention_hours: 168,
-  workspaces: { enabled: true, dependency_cleanup_enabled: false },
+  workspaces: { enabled: true, dependency_cleanup_enabled: true },
   kandev_containers: { enabled: true },
+  temporary_artifacts: { enabled: false },
   go_cache: {
-    enabled: false,
-    max_bytes: 16106127360,
+    enabled: true,
+    max_bytes: 60 * 1024 ** 3,
     adopted_path: "",
     allow_cleanup_while_busy: false,
   },
   docker: {
     dedicated_daemon_acknowledged: true,
     build_cache_enabled: true,
-    build_cache_keep_bytes: 10737418240,
+    build_cache_keep_bytes: 10 * 1024 ** 3,
     build_cache_unused_hours: 168,
     unused_images_enabled: true,
     unused_images_hours: 168,
@@ -37,15 +42,15 @@ const capabilities = {
   host_global_docker_cleanup_allowed: true,
 };
 
-const testIds = {
-  goCacheMax: "storage-go-cache-max",
-  dockerBuildCacheKeep: "storage-docker-build-cache-keep-bytes",
-  dockerBuildCacheUnused: "storage-docker-build-cache-unused-hours",
-  dockerImagesUnused: "storage-docker-unused-images-hours",
-};
-const dirtyAttribute = "data-settings-dirty";
 const ADOPTION_PATH_TEST_ID = "storage-go-cache-adopt-path";
+const ARIA_CHECKED = "aria-checked";
+const TRUE_ATTR = "true";
+const CUSTOM_PRESET_TEST_ID = "storage-preset-custom";
+const CUSTOM_SCHEDULE_TEST_ID = "storage-custom-schedule";
+const CHECK_INTERVAL_TEST_ID = "storage-check-interval";
 const ADOPT_BUTTON_TEST_ID = "storage-go-cache-adopt";
+const ORPHAN_GRACE_TEST_ID = "storage-orphan-grace";
+const GO_ADVANCED_TEST_ID = "storage-go-cache-advanced";
 
 afterEach(cleanup);
 
@@ -54,9 +59,17 @@ function renderCard(
   onChange = vi.fn(),
   currentSettings: StorageMaintenanceSettings = settings,
   savedSettings: StorageMaintenanceSettings = settings,
-  onCleanDependencies?: () => void,
+  extra: {
+    onCleanDependencies?: () => void;
+    onCleanTemporaryArtifacts?: () => void;
+    onReviewCleanup?: (resources: string[]) => void;
+    validationIssues?: StorageValidationIssue[];
+    revealIssue?: { fieldId: string; sectionId: StorageRuleSection; nonce: number } | null;
+    reviewDisabledReason?: string;
+    resetRevision?: number;
+  } = {},
 ) {
-  render(
+  const result = render(
     <TooltipProvider>
       <StoragePolicyCard
         settings={currentSettings}
@@ -65,40 +78,65 @@ function renderCard(
         pending={pending}
         onChange={onChange}
         onAdopt={vi.fn()}
-        onCleanDependencies={onCleanDependencies}
+        onCleanDependencies={extra.onCleanDependencies}
+        onCleanTemporaryArtifacts={extra.onCleanTemporaryArtifacts}
+        onReviewCleanup={extra.onReviewCleanup}
+        validationIssues={extra.validationIssues}
+        revealIssue={extra.revealIssue}
+        reviewDisabledReason={extra.reviewDisabledReason}
+        resetRevision={extra.resetRevision}
+        sizes={{
+          goCache: 84 * 1024 ** 3,
+          workspaces: 2.4 * 1024 ** 3,
+          quarantine: 280 * 1024 ** 2,
+        }}
       />
     </TooltipProvider>,
   );
-  return onChange;
+  return { onChange, ...result };
 }
 
-describe("External Go cache path", () => {
-  it("hydrates the external cache path from persisted settings", () => {
-    const persistedSettings = {
-      ...settings,
-      go_cache: { ...settings.go_cache, adopted_path: "/var/cache/go-build" },
-    };
-    renderCard(false, vi.fn(), persistedSettings, persistedSettings);
+function openRule(id: string) {
+  fireEvent.click(screen.getByTestId(`storage-rule-${id}-trigger`));
+}
 
-    expect((screen.getByTestId(ADOPTION_PATH_TEST_ID) as HTMLInputElement).value).toBe(
-      "/var/cache/go-build",
+describe("automatic cleanup presets and disclosures", () => {
+  it("shows one switch, four presets, schedule summary and six collapsed rules", () => {
+    renderCard();
+
+    expect(screen.getByTestId("storage-scheduling-enabled")).toBeTruthy();
+    expect(screen.getByTestId(CUSTOM_PRESET_TEST_ID).getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.getByTestId("storage-schedule-summary").textContent).toContain("1 day");
+    expect(screen.getByTestId("storage-schedule-summary").textContent).toContain("7 days");
+    const triggers = [
+      "go-cache",
+      "workspaces",
+      "docker",
+      "dependencies",
+      "temporary-artifacts",
+      "quarantine",
+    ];
+    for (const id of triggers) {
+      const trigger = screen.getByTestId(`storage-rule-${id}-trigger`);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByTestId(`storage-rule-${id}-content`)).toBeNull();
+    }
+    expect(screen.getByTestId("storage-rule-go-cache-trigger").textContent).toContain(
+      "Clean above 60 GB",
+    );
+    expect(screen.getByTestId("storage-rule-go-cache-trigger").textContent).toContain("84 GB");
+    expect(screen.getByTestId("storage-rule-quarantine-trigger").textContent).toContain(
+      "Keep for 7 days",
     );
   });
 
-  it("follows a persisted external cache path change while the input is clean", () => {
-    const firstSettings = {
-      ...settings,
-      go_cache: { ...settings.go_cache, adopted_path: "/var/cache/first" },
-    };
-    const secondSettings = {
-      ...settings,
-      go_cache: { ...settings.go_cache, adopted_path: "/var/cache/second" },
-    };
+  it("derives Balanced and Custom from saved timing without migrating", () => {
+    const balanced = { ...settings, check_interval_hours: 1, orphan_grace_hours: 72 };
     const { rerender } = render(
       <TooltipProvider>
         <StoragePolicyCard
-          settings={firstSettings}
-          savedSettings={firstSettings}
+          settings={balanced}
+          savedSettings={balanced}
           capabilities={capabilities}
           pending={false}
           onChange={vi.fn()}
@@ -106,12 +144,17 @@ describe("External Go cache path", () => {
         />
       </TooltipProvider>,
     );
+    expect(screen.getByTestId("storage-preset-balanced").getAttribute(ARIA_CHECKED)).toBe(
+      TRUE_ATTR,
+    );
+    expect(screen.queryByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeNull();
 
+    const custom = { ...settings, check_interval_hours: 12 };
     rerender(
       <TooltipProvider>
         <StoragePolicyCard
-          settings={secondSettings}
-          savedSettings={secondSettings}
+          settings={custom}
+          savedSettings={custom}
           capabilities={capabilities}
           pending={false}
           onChange={vi.fn()}
@@ -119,429 +162,420 @@ describe("External Go cache path", () => {
         />
       </TooltipProvider>,
     );
-
-    expect((screen.getByTestId(ADOPTION_PATH_TEST_ID) as HTMLInputElement).value).toBe(
-      "/var/cache/second",
-    );
+    expect(screen.getByTestId(CUSTOM_PRESET_TEST_ID).getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.getByTestId(CHECK_INTERVAL_TEST_ID)).toBeTruthy();
   });
 
-  it("preserves an external cache path being edited during a persisted update", () => {
-    const firstSettings = {
+  it("applies a preset to only the four timing fields and never enables permissions", () => {
+    const onChange = vi.fn();
+    renderCard(false, onChange, settings, settings);
+    fireEvent.click(screen.getByTestId("storage-preset-conservative"));
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...settings,
+      check_interval_hours: 6,
+      idle_for_minutes: 30,
+      orphan_grace_hours: 168,
+      quarantine_retention_hours: 336,
+    });
+    const next = onChange.mock.calls.at(-1)?.[0] as StorageMaintenanceSettings;
+    expect(next.enabled).toBe(settings.enabled);
+    expect(next.workspaces).toEqual(settings.workspaces);
+    expect(next.go_cache).toEqual(settings.go_cache);
+    expect(next.docker).toEqual(settings.docker);
+    expect(next.temporary_artifacts).toEqual(settings.temporary_artifacts);
+    fireEvent.click(screen.getByTestId("storage-preset-aggressive"));
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...settings,
+      check_interval_hours: 1,
+      idle_for_minutes: 2,
+      orphan_grace_hours: 24,
+      quarantine_retention_hours: 24,
+    });
+  });
+});
+
+describe("disabled policy rules", () => {
+  it("keeps disabled rules and their values reachable in the expanded row", () => {
+    const disabled = {
+      ...settings,
+      workspaces: { ...settings.workspaces, enabled: false },
+      go_cache: { ...settings.go_cache, enabled: false },
+    };
+    renderCard(false, vi.fn(), disabled, disabled);
+    openRule("go-cache");
+    expect((screen.getByTestId("storage-go-cache-max") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId("storage-go-cache-max") as HTMLInputElement).value).toBe("60");
+    openRule("workspaces");
+    expect(
+      (screen.getByTestId("storage-orphan-workspaces-enabled") as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect((screen.getByTestId(ORPHAN_GRACE_TEST_ID) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId(ORPHAN_GRACE_TEST_ID) as HTMLInputElement).value).toBe("168");
+  });
+});
+
+describe("expanded Go cache rule", () => {
+  it("separates usage, trigger and 75 percent goal and keeps risks visible", () => {
+    const onReviewCleanup = vi.fn();
+    renderCard(false, vi.fn(), settings, settings, { onReviewCleanup });
+    openRule("go-cache");
+
+    const content = screen.getByTestId("storage-rule-go-cache-content");
+    expect(within(content).getByTestId("storage-go-cache-enabled")).toBeTruthy();
+    expect((within(content).getByTestId("storage-go-cache-max") as HTMLInputElement).value).toBe(
+      "60",
+    );
+    expect(within(content).getByTestId("storage-go-cache-goal").textContent).toContain("45 GB");
+    expect(within(content).getByTestId("storage-go-cache-busy-warning").textContent).toContain(
+      "Cache deletion is permanent.",
+    );
+    expect(within(content).getByTestId("storage-go-cache-busy-warning").textContent).toContain(
+      "Active builds may fail.",
+    );
+    expect(within(content).getByTestId(GO_ADVANCED_TEST_ID).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(
+      (within(content).getByTestId(ADOPTION_PATH_TEST_ID) as HTMLInputElement).closest("[hidden]"),
+    ).not.toBeNull();
+    fireEvent.click(within(content).getByTestId(GO_ADVANCED_TEST_ID));
+    expect(
+      (within(content).getByTestId(ADOPTION_PATH_TEST_ID) as HTMLInputElement).closest("[hidden]"),
+    ).toBeNull();
+    fireEvent.click(within(content).getByTestId("storage-go-cache-review-cleanup"));
+    expect(onReviewCleanup).toHaveBeenCalledWith(["go_cache"]);
+  });
+
+  it("hydrates and preserves an external cache path being edited", () => {
+    const first = {
       ...settings,
       go_cache: { ...settings.go_cache, adopted_path: "/var/cache/first" },
     };
-    const secondSettings = {
+    const second = {
       ...settings,
       go_cache: { ...settings.go_cache, adopted_path: "/var/cache/second" },
     };
+    const props = {
+      capabilities,
+      pending: false,
+      onChange: vi.fn(),
+      onAdopt: vi.fn(),
+    };
     const { rerender } = render(
       <TooltipProvider>
-        <StoragePolicyCard
-          settings={firstSettings}
-          savedSettings={firstSettings}
-          capabilities={capabilities}
-          pending={false}
-          onChange={vi.fn()}
-          onAdopt={vi.fn()}
-        />
+        <StoragePolicyCard {...props} settings={first} savedSettings={first} />
       </TooltipProvider>,
+    );
+    openRule("go-cache");
+    expect((screen.getByTestId(ADOPTION_PATH_TEST_ID) as HTMLInputElement).value).toBe(
+      "/var/cache/first",
     );
     fireEvent.change(screen.getByTestId(ADOPTION_PATH_TEST_ID), {
       target: { value: "/var/cache/draft" },
     });
-
     rerender(
       <TooltipProvider>
-        <StoragePolicyCard
-          settings={secondSettings}
-          savedSettings={secondSettings}
-          capabilities={capabilities}
-          pending={false}
-          onChange={vi.fn()}
-          onAdopt={vi.fn()}
-        />
+        <StoragePolicyCard {...props} settings={second} savedSettings={second} />
       </TooltipProvider>,
     );
-
     expect((screen.getByTestId(ADOPTION_PATH_TEST_ID) as HTMLInputElement).value).toBe(
       "/var/cache/draft",
     );
   });
-});
 
-describe("Temporary artifact policy", () => {
-  it("stages the opt-in scheduled cleanup setting", () => {
-    const onChange = vi.fn();
-    renderCard(false, onChange);
-
-    fireEvent.click(screen.getByTestId("storage-temporary-artifacts-enabled"));
-
-    expect(onChange).toHaveBeenCalledWith({
-      ...settings,
-      temporary_artifacts: { enabled: true },
-    });
-    expect(
-      screen.getAllByText(
-        "Registered diagnostic bundles and utility working folders. Inactive for at least 24 hours.",
-      ).length,
-    ).toBeGreaterThan(0);
-  });
-
-  it("keeps the manual cleanup action reachable when scheduled cleanup is off", () => {
-    const clean = vi.fn();
-    render(
-      <TooltipProvider>
-        <StoragePolicyCard
-          settings={settings}
-          savedSettings={settings}
-          capabilities={capabilities}
-          pending={false}
-          onChange={vi.fn()}
-          onAdopt={vi.fn()}
-          onCleanTemporaryArtifacts={clean}
-        />
-      </TooltipProvider>,
+  it("explains each adoption disabled reason behind Advanced options", async () => {
+    const pending = renderCard(true, vi.fn());
+    openRule("go-cache");
+    fireEvent.click(screen.getByTestId(GO_ADVANCED_TEST_ID));
+    let trigger = pending.getByTestId(ADOPT_BUTTON_TEST_ID).parentElement;
+    fireEvent.focus(trigger!);
+    expect((await screen.findAllByRole("tooltip"))[0]?.textContent).toBe(
+      "Wait for the current storage action to finish.",
     );
-
-    fireEvent.click(screen.getByTestId("storage-policy-temporary-artifacts-clean"));
-    expect(clean).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("StoragePolicyCard", () => {
-  it("shows the dependency allowlist and keeps cleanup opt-in", () => {
-    const onChange = renderCard();
-    const allowlist = screen.getByTestId("storage-dependency-allowlist");
-    const expectedDirectories = [
-      "node_modules",
-      "bower_components",
-      ".pnpm-store",
-      ".yarn/cache",
-      ".yarn/unplugged",
-      ".venv",
-      "venv",
-      ".tox",
-      ".nox",
-      "__pypackages__",
-      "Pods",
-      ".gradle",
-    ];
-
-    expect(
-      within(allowlist)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent?.trim()),
-    ).toEqual(expectedDirectories);
-    expect(allowlist.textContent).not.toContain("vendor");
-
-    const toggle = screen.getByTestId(
-      "storage-workspace-dependencies-enabled",
-    ) as HTMLButtonElement;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(toggle);
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...settings,
-      workspaces: { ...settings.workspaces, dependency_cleanup_enabled: true },
-    });
-  });
-
-  it("keeps dependency cleanup enabled when orphan cleanup is toggled", () => {
-    const currentSettings = {
-      ...settings,
-      workspaces: { enabled: true, dependency_cleanup_enabled: true },
-    };
-    const onChange = renderCard(false, vi.fn(), currentSettings, currentSettings);
-
-    fireEvent.click(screen.getByLabelText("Clean orphan task workspaces"));
-
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...currentSettings,
-      workspaces: { ...currentSettings.workspaces, enabled: false },
-    });
-  });
-
-  it("marks dependency cleanup changes on the workspace policy card", () => {
-    const currentSettings = {
-      ...settings,
-      workspaces: { enabled: true, dependency_cleanup_enabled: true },
-    };
-    renderCard(false, vi.fn(), currentSettings, settings);
-
-    expect(
-      screen.getByTestId("storage-policy-section-workspaces").getAttribute(dirtyAttribute),
-    ).toBe("true");
-    expect(
-      screen.getByTestId("storage-workspace-dependencies-enabled").getAttribute(dirtyAttribute),
-    ).toBe("true");
-  });
-
-  it("edits every Docker cleanup threshold", () => {
-    const onChange = renderCard();
-
-    expect((screen.getByTestId(testIds.goCacheMax) as HTMLInputElement).value).toBe("15");
-    expect((screen.getByTestId(testIds.dockerBuildCacheKeep) as HTMLInputElement).value).toBe("10");
-
-    fireEvent.change(screen.getByTestId(testIds.goCacheMax), {
-      target: { value: "20" },
-    });
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...settings,
-      go_cache: { ...settings.go_cache, max_bytes: 21_474_836_480 },
-    });
-
-    fireEvent.change(screen.getByTestId(testIds.dockerBuildCacheKeep), {
-      target: { value: "2" },
-    });
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...settings,
-      docker: { ...settings.docker, build_cache_keep_bytes: 2147483648 },
-    });
-
-    fireEvent.change(screen.getByTestId(testIds.dockerBuildCacheUnused), {
-      target: { value: "72" },
-    });
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...settings,
-      docker: { ...settings.docker, build_cache_unused_hours: 72 },
-    });
-
-    fireEvent.change(screen.getByTestId(testIds.dockerImagesUnused), {
-      target: { value: "96" },
-    });
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...settings,
-      docker: { ...settings.docker, unused_images_hours: 96 },
-    });
-  });
-});
-
-describe("StoragePolicyCard dependency action", () => {
-  it("runs dependency cleanup only when the saved opt-in is enabled", () => {
-    const onCleanDependencies = vi.fn();
-    const enabledSettings = {
-      ...settings,
-      workspaces: { enabled: true, dependency_cleanup_enabled: true },
-    };
-    renderCard(false, vi.fn(), enabledSettings, enabledSettings, onCleanDependencies);
-
-    const button = screen.getByTestId("storage-clean-workspace-dependencies") as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
-    fireEvent.click(button);
-    expect(onCleanDependencies).toHaveBeenCalledTimes(1);
-  });
-
-  it("disables dependency cleanup while opt-in changes are unsaved or pending", () => {
-    const onCleanDependencies = vi.fn();
-    const enabledSettings = {
-      ...settings,
-      workspaces: { enabled: true, dependency_cleanup_enabled: true },
-    };
-    renderCard(false, vi.fn(), enabledSettings, settings, onCleanDependencies);
-    expect(
-      (screen.getByTestId("storage-clean-workspace-dependencies") as HTMLButtonElement).disabled,
-    ).toBe(true);
-
     cleanup();
-    renderCard(true, vi.fn(), enabledSettings, enabledSettings, onCleanDependencies);
-    expect(
-      (screen.getByTestId("storage-clean-workspace-dependencies") as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(onCleanDependencies).not.toHaveBeenCalled();
+
+    renderCard(false, vi.fn(), settings, settings);
+    openRule("go-cache");
+    fireEvent.click(screen.getByTestId(GO_ADVANCED_TEST_ID));
+    fireEvent.change(screen.getByTestId(ADOPTION_PATH_TEST_ID), {
+      target: { value: "   " },
+    });
+    trigger = screen.getByTestId(ADOPT_BUTTON_TEST_ID).parentElement;
+    fireEvent.focus(trigger!);
+    expect((await screen.findAllByRole("tooltip"))[0]?.textContent).toBe(
+      "Enter an absolute cache path first.",
+    );
   });
 });
 
-describe("StoragePolicyCard pending interactions", () => {
-  it("disables policy controls while an action is pending", () => {
-    renderCard(true);
-
-    const pendingTestIds = [
-      "storage-scheduling-enabled",
-      "storage-go-cache-enabled",
-      "storage-check-interval",
-      "storage-idle-period",
-      "storage-orphan-grace",
-      "storage-quarantine-retention",
-      testIds.goCacheMax,
-      "storage-go-cache-adopt-path",
-      ADOPT_BUTTON_TEST_ID,
+describe("resource rule disclosures", () => {
+  it("keeps every existing Docker, dependency, temporary and quarantine control reachable", () => {
+    const onCleanDependencies = vi.fn();
+    const onCleanTemporaryArtifacts = vi.fn();
+    renderCard(false, vi.fn(), settings, settings, {
+      onCleanDependencies,
+      onCleanTemporaryArtifacts,
+    });
+    openRule("docker");
+    for (const id of [
       "storage-docker-dedicated",
       "storage-docker-build-cache",
-      testIds.dockerBuildCacheKeep,
-      testIds.dockerBuildCacheUnused,
+      "storage-docker-build-cache-keep-bytes",
+      "storage-docker-build-cache-unused-hours",
       "storage-docker-unused-images",
-      testIds.dockerImagesUnused,
-    ];
-    for (const testId of pendingTestIds) {
-      expect((screen.getByTestId(testId) as HTMLButtonElement | HTMLInputElement).disabled).toBe(
-        true,
-      );
-    }
-    expect(
-      (screen.getByLabelText("Clean orphan task workspaces") as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect((screen.getByLabelText("Clean Kandev containers") as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-  });
-});
-
-describe("StoragePolicyCard interactions", () => {
-  it("disables child fields when their cleanup option is off", () => {
-    renderCard(false, vi.fn(), {
-      ...settings,
-      enabled: false,
-      workspaces: { ...settings.workspaces, enabled: false },
-      go_cache: { ...settings.go_cache, enabled: false },
-      docker: {
-        ...settings.docker,
-        build_cache_enabled: false,
-        unused_images_enabled: false,
-      },
-    });
-
-    for (const testId of [
-      "storage-check-interval",
-      "storage-idle-period",
-      "storage-orphan-grace",
-      testIds.goCacheMax,
-      "storage-go-cache-adopt-path",
-      "storage-go-cache-adopt",
-      testIds.dockerBuildCacheKeep,
-      testIds.dockerBuildCacheUnused,
-      testIds.dockerImagesUnused,
+      "storage-docker-unused-images-hours",
+      "storage-kandev-containers-enabled",
     ]) {
-      expect((screen.getByTestId(testId) as HTMLButtonElement | HTMLInputElement).disabled).toBe(
-        true,
-      );
+      expect(screen.getByTestId(id)).toBeTruthy();
     }
-    expect((screen.getByTestId("storage-quarantine-retention") as HTMLInputElement).disabled).toBe(
-      false,
+    openRule("dependencies");
+    expect(screen.getByTestId("storage-dependency-allowlist").textContent).toContain(
+      "node_modules",
+    );
+    fireEvent.click(screen.getByTestId("storage-clean-workspace-dependencies"));
+    expect(onCleanDependencies).toHaveBeenCalledTimes(1);
+    openRule("temporary-artifacts");
+    expect(screen.getByTestId("storage-temporary-artifacts-enabled-target")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("storage-policy-temporary-artifacts-clean"));
+    expect(onCleanTemporaryArtifacts).toHaveBeenCalledTimes(1);
+    openRule("quarantine");
+    expect((screen.getByTestId("storage-quarantine-retention") as HTMLInputElement).value).toBe(
+      "168",
     );
   });
 
-  it("renders each maintenance group as a separate card", () => {
-    renderCard();
-
-    for (const section of [
-      "schedule",
-      "workspaces",
-      "go-cache",
-      "docker",
-      "quarantine",
-      "temporary-artifacts",
-    ]) {
-      expect(
-        screen.getByTestId(`storage-policy-section-${section}`).getAttribute("data-slot"),
-      ).toBe("card");
-    }
-  });
-
-  it("marks the changed field and owning policy card as dirty", () => {
-    renderCard(false, vi.fn(), { ...settings, idle_for_minutes: 31 });
-
-    expect(screen.getByTestId("storage-idle-period").getAttribute(dirtyAttribute)).toBe("true");
-    expect(screen.getByTestId("storage-policy-section-schedule").getAttribute(dirtyAttribute)).toBe(
-      "true",
-    );
-    expect(screen.getByTestId("storage-policy-section-docker").getAttribute(dirtyAttribute)).toBe(
-      "false",
-    );
-  });
-
-  it("groups related settings and provides help for every policy option", () => {
-    renderCard();
-
-    for (const heading of [
-      "Schedule",
-      "Workspaces and containers",
-      "Go build cache",
-      "Docker cleanup",
-      "Quarantine safety",
-      "Temporary Kandev files",
-    ]) {
-      expect(screen.getByText(heading)).toBeTruthy();
-    }
-    expect(screen.getAllByLabelText(/^More information about /)).toHaveLength(20);
-  });
-});
-
-// The adoption button picks one of three reasons and the managed-cache row
-// interpolates a path. Both are now catalog lookups rather than literals, so a
-// missing key or a renamed placeholder degrades to a raw key or a dropped path
-// rather than failing anything else.
-describe("Go cache section copy", () => {
-  const enabledGoCache = { ...settings, go_cache: { ...settings.go_cache, enabled: true } };
-
-  /**
-   * The reason renders inside a Radix tooltip, which jsdom will not open from a
-   * synthetic mouse event — focus the wrapper span the disabled button sits in,
-   * as apps/web/CLAUDE.md prescribes for this shape.
-   */
-  async function adoptionDisabledReason(): Promise<string> {
-    const trigger = screen.getByTestId(ADOPT_BUTTON_TEST_ID).parentElement;
-    if (!trigger) throw new Error("adopt button has no tooltip trigger");
-    fireEvent.focus(trigger);
-    const tooltip = await screen.findAllByRole("tooltip");
-    return tooltip[0]?.textContent ?? "";
-  }
-
-  it("explains each reason adoption is unavailable", async () => {
-    renderCard(true, vi.fn(), enabledGoCache, enabledGoCache);
-    expect(await adoptionDisabledReason()).toBe("Wait for the current storage action to finish.");
-
-    cleanup();
-    renderCard();
-    expect(await adoptionDisabledReason()).toBe("Enable the managed Go cache first.");
-
-    cleanup();
-    renderCard(false, vi.fn(), enabledGoCache, enabledGoCache);
-    expect(await adoptionDisabledReason()).toBe("Enter an absolute cache path first.");
-
-    // A whitespace-only path is still no path.
-    fireEvent.change(screen.getByTestId(ADOPTION_PATH_TEST_ID), { target: { value: "   " } });
-    expect(await adoptionDisabledReason()).toBe("Enter an absolute cache path first.");
-
-    fireEvent.change(screen.getByTestId(ADOPTION_PATH_TEST_ID), { target: { value: "/tmp/go" } });
-    expect((screen.getByTestId(ADOPT_BUTTON_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("interpolates the managed cache path rather than concatenating it", () => {
-    renderCard();
-    expect(
-      screen.getByText(`New host-local executions use ${capabilities.managed_go_cache_path}.`),
-    ).toBeTruthy();
-  });
-
-  it("shows the busy-cleanup warning and saves the Go-only policy switch", () => {
-    const onChange = vi.fn();
-    renderCard(false, onChange);
-
-    expect(screen.getByTestId("storage-go-cache-busy-warning").textContent).toContain(
-      "Active builds may fail and need a retry.",
-    );
-    const toggle = screen.getByTestId("storage-go-cache-allow-busy");
-    expect(toggle.getAttribute("data-state")).toBe("unchecked");
-    expect(toggle.className).toContain("max-md:!h-11");
-    fireEvent.click(toggle);
-
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...settings,
-      go_cache: { ...settings.go_cache, allow_cleanup_while_busy: true },
-    });
-  });
-
-  it("marks the section dirty when the persisted busy-cleanup choice changes", () => {
+  it("marks each changed rule dirty and preserves held values", () => {
     const draft = {
       ...settings,
+      check_interval_hours: 1,
+      idle_for_minutes: 10,
+      orphan_grace_hours: 72,
+      quarantine_retention_hours: 168,
       go_cache: { ...settings.go_cache, allow_cleanup_while_busy: true },
     };
     renderCard(false, vi.fn(), draft, settings);
+    expect(screen.getByTestId("storage-rule-go-cache").getAttribute("data-settings-dirty")).toBe(
+      "true",
+    );
+    expect(screen.getByTestId("storage-rule-docker").getAttribute("data-settings-dirty")).toBe(
+      "false",
+    );
+  });
+});
 
+describe("invalid edits and reveal", () => {
+  it("reveals the owning row and focuses the invalid field with its message", () => {
+    function Harness() {
+      const [reveal, setReveal] = useState<{
+        fieldId: string;
+        sectionId: "workspaces";
+        nonce: number;
+      } | null>(null);
+      return (
+        <TooltipProvider>
+          <button
+            type="button"
+            data-testid="try-save"
+            onClick={() =>
+              setReveal({ fieldId: ORPHAN_GRACE_TEST_ID, sectionId: "workspaces", nonce: 1 })
+            }
+          >
+            try save
+          </button>
+          <StoragePolicyCard
+            settings={{ ...settings, orphan_grace_hours: 0 }}
+            savedSettings={settings}
+            capabilities={capabilities}
+            pending={false}
+            onChange={vi.fn()}
+            onAdopt={vi.fn()}
+            validationIssues={[
+              {
+                fieldId: ORPHAN_GRACE_TEST_ID,
+                sectionId: "workspaces",
+                min: 24,
+                max: 2160,
+                unit: "hours",
+              },
+            ]}
+            revealIssue={reveal}
+          />
+        </TooltipProvider>
+      );
+    }
+    render(<Harness />);
+    expect(screen.queryByTestId("storage-rule-workspaces-content")).toBeNull();
+    fireEvent.click(screen.getByTestId("try-save"));
+    const input = screen.getByTestId(ORPHAN_GRACE_TEST_ID) as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Choose 24 to 2160 hours.")).toBeTruthy();
+  });
+
+  it("keeps the invalid custom interval visible with a range error", () => {
+    renderCard(false, vi.fn(), { ...settings, check_interval_hours: 0 }, settings, {
+      validationIssues: [
+        {
+          fieldId: CHECK_INTERVAL_TEST_ID,
+          sectionId: "schedule",
+          min: 1,
+          max: 168,
+          unit: "hours",
+        },
+      ],
+    });
+    const input = screen.getByTestId(CHECK_INTERVAL_TEST_ID) as HTMLInputElement;
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Choose 1 to 168 hours.")).toBeTruthy();
+  });
+
+  it("focuses the enabling switch when an invalid field is disabled", () => {
+    renderCard(
+      false,
+      vi.fn(),
+      {
+        ...settings,
+        workspaces: { ...settings.workspaces, enabled: false },
+        orphan_grace_hours: 0,
+      },
+      { ...settings, workspaces: { ...settings.workspaces, enabled: false } },
+      {
+        revealIssue: {
+          fieldId: ORPHAN_GRACE_TEST_ID,
+          sectionId: "workspaces",
+          nonce: 1,
+        },
+      },
+    );
+    expect(document.activeElement).toBe(screen.getByTestId("storage-orphan-workspaces-enabled"));
+  });
+});
+
+describe("preset selection persistence and discovery targets", () => {
+  it("keeps Custom selected across manual timing edits until reset", () => {
+    const balanced = {
+      ...settings,
+      check_interval_hours: 1,
+      idle_for_minutes: 10,
+      orphan_grace_hours: 72,
+      quarantine_retention_hours: 168,
+    };
+    function Harness() {
+      const [draft, setDraft] = useState(balanced);
+      const [resetRevision, setResetRevision] = useState(0);
+      return (
+        <TooltipProvider>
+          <button
+            type="button"
+            data-testid="reset-preset"
+            onClick={() => {
+              setDraft(balanced);
+              setResetRevision((current) => current + 1);
+            }}
+          >
+            reset
+          </button>
+          <StoragePolicyCard
+            settings={draft}
+            savedSettings={balanced}
+            capabilities={capabilities}
+            pending={false}
+            onChange={setDraft}
+            onAdopt={vi.fn()}
+            resetRevision={resetRevision}
+          />
+        </TooltipProvider>
+      );
+    }
+    render(<Harness />);
+    const balancedPreset = screen.getByTestId("storage-preset-balanced");
+    const customPreset = screen.getByTestId(CUSTOM_PRESET_TEST_ID);
+    expect(balancedPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    fireEvent.click(customPreset);
+    expect(customPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    const idle = screen.getByTestId("storage-idle-period") as HTMLInputElement;
+    fireEvent.change(idle, { target: { value: "11" } });
+    expect(customPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    fireEvent.change(idle, { target: { value: "10" } });
+    expect(customPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.getByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("reset-preset"));
+    expect(balancedPreset.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.queryByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeNull();
+  });
+
+  it("registers schedule and rule discovery targets and expands requested rules", () => {
+    const reveal = vi.fn();
+    render(
+      <SettingsTargetProvider revealTarget={reveal}>
+        <TooltipProvider>
+          <StoragePolicyCard
+            settings={settings}
+            savedSettings={settings}
+            capabilities={capabilities}
+            pending={false}
+            onChange={vi.fn()}
+            onAdopt={vi.fn()}
+          />
+        </TooltipProvider>
+      </SettingsTargetProvider>,
+    );
     expect(
-      screen.getByTestId("storage-policy-section-go-cache").getAttribute("data-settings-dirty"),
-    ).toBe("true");
-    expect(
-      screen.getByTestId("storage-go-cache-allow-busy").getAttribute("data-settings-dirty"),
-    ).toBe("true");
+      document.querySelector('[data-settings-target="setting-system-storage-schedule"]'),
+    ).not.toBeNull();
+    expect(screen.queryByTestId("storage-rule-go-cache-content")).toBeNull();
+    act(() => emitSettingsTargetRequest("setting-system-storage-go-cache"));
+    expect(screen.getByTestId("storage-rule-go-cache-content")).toBeTruthy();
+    act(() => emitSettingsTargetRequest("setting-system-storage-schedule"));
+    expect(reveal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        textContent: expect.stringContaining("Automatic cleanup"),
+      }),
+    );
+  });
+});
+
+describe("preset radio keyboard", () => {
+  it("supports roving focus and arrow selection in the preset radio group", () => {
+    function Harness() {
+      const [draft, setDraft] = useState(settings);
+      return (
+        <TooltipProvider>
+          <StoragePolicyCard
+            settings={draft}
+            savedSettings={settings}
+            capabilities={capabilities}
+            pending={false}
+            onChange={setDraft}
+            onAdopt={vi.fn()}
+          />
+        </TooltipProvider>
+      );
+    }
+    render(<Harness />);
+    const custom = screen.getByTestId(CUSTOM_PRESET_TEST_ID);
+    const aggressive = screen.getByTestId("storage-preset-aggressive");
+    const balanced = screen.getByTestId("storage-preset-balanced");
+    expect(custom.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(custom.tabIndex).toBe(0);
+    expect(aggressive.tabIndex).toBe(-1);
+    custom.focus();
+    fireEvent.keyDown(custom, { key: "ArrowLeft" });
+    expect(aggressive.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(aggressive.tabIndex).toBe(0);
+    expect(custom.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(aggressive);
+    fireEvent.keyDown(aggressive, { key: "ArrowLeft" });
+    expect(balanced.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(document.activeElement).toBe(balanced);
+    fireEvent.keyDown(balanced, { key: "End" });
+    expect(custom.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(document.activeElement).toBe(custom);
+    expect(screen.getByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeTruthy();
+    expect((screen.getByTestId(CHECK_INTERVAL_TEST_ID) as HTMLInputElement).value).toBe("1");
+    expect((screen.getByTestId("storage-idle-period") as HTMLInputElement).value).toBe("10");
+    fireEvent.click(custom);
+    expect(custom.getAttribute(ARIA_CHECKED)).toBe(TRUE_ATTR);
+    expect(screen.getByTestId(CUSTOM_SCHEDULE_TEST_ID)).toBeTruthy();
   });
 });

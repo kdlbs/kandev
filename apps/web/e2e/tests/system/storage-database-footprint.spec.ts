@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import { openAllDiskUsage } from "../../helpers/storage-maintenance";
 
 async function runStorageAnalysis(page: Page): Promise<void> {
   const responsePromise = page.waitForResponse(
@@ -42,6 +43,7 @@ test.describe("System storage database footprint", () => {
     fs.writeFileSync(firstBackup, "first database snapshot");
 
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
     await runStorageAnalysis(testPage);
 
     const firstOverview = await testPage.evaluate(async () => {

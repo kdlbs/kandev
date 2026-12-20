@@ -20,7 +20,6 @@ Tasks own execution identity and task lifecycle. Auth and organizations own iden
 Plugins supply measurements through the supported Host API, without database access.
 The [retention decision](../../../decisions/2026-10-28-retained-usage-history.md) records this boundary.
 The additive SDK contract and retained-source boundaries define this design.
-The work package records implementation and verification status separately.
 
 The [Token Usage design](token-usage.md) remains the collection and presentation baseline.
 This design replaces its live-task storage dependency and archive-wide read-time reconciliation.
@@ -36,7 +35,7 @@ While the toggle is off, new sessions have no creation evidence and new native e
 | REQ-COSTS-USAGE-HISTORY-001 | Retained identity and lifecycle |
 | REQ-COSTS-USAGE-HISTORY-002 | Ownership and authorization |
 | REQ-COSTS-USAGE-HISTORY-003 | Measurement contract |
-| REQ-COSTS-USAGE-HISTORY-004 | Source identity and indexed selection |
+| REQ-COSTS-USAGE-HISTORY-004 | Source identity and indexed selection, [Codex ownership](codex-usage-ownership.md) |
 | REQ-COSTS-USAGE-HISTORY-005 | SQL reads and performance evidence |
 | REQ-COSTS-USAGE-HISTORY-006 | Canonical facts and daily summaries |
 | REQ-COSTS-USAGE-HISTORY-007 | Native admission, Migration and recovery, Presentation |

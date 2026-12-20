@@ -15,6 +15,7 @@ const INITIAL_REVISION = 1;
 const OLDER_LIVE_REVISION = 2;
 const SAVED_REVISION = 3;
 const themeMocks = vi.hoisted(() => ({
+  savedTheme: "system",
   previewTheme: vi.fn(),
   commitTheme: vi.fn(),
   restoreTheme: vi.fn(),
@@ -51,7 +52,7 @@ vi.mock("@/hooks/use-nav-availability", () => ({
 vi.mock("@/components/theme/app-theme", () => ({
   useTheme: () => ({
     theme: "system",
-    savedTheme: "system",
+    savedTheme: themeMocks.savedTheme,
     resolvedTheme: "light",
     systemTheme: "light",
     effectiveTheme: {
@@ -66,6 +67,10 @@ vi.mock("@/components/theme/app-theme", () => ({
     setTheme: themeMocks.commitTheme,
     previewTheme: themeMocks.previewTheme,
     commitTheme: themeMocks.commitTheme,
+    captureThemeSaveGuard: () => {
+      const saved = themeMocks.savedTheme;
+      return () => saved === themeMocks.savedTheme;
+    },
     restoreTheme: themeMocks.restoreTheme,
   }),
 }));
@@ -214,13 +219,10 @@ async function verifyEditDuringSaveSurvivesItsLiveUpdate() {
   expect(toggle.getAttribute(DATA_SETTINGS_DIRTY_ATTRIBUTE)).toBe("true");
 }
 
-async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
-  let resolveSave: (value: ReturnType<typeof appearanceSettingsResponse>) => void = () => {};
-  apiMocks.updateUserSettings.mockReturnValueOnce(
-    new Promise((resolve) => {
-      resolveSave = resolve;
-    }),
-  );
+async function verifyNewerSaveResponseWinsOverOlderLiveUpdate(includeTheme: boolean) {
+  const { promise, resolve: resolveSave } =
+    Promise.withResolvers<ReturnType<typeof appearanceSettingsResponse>>();
+  apiMocks.updateUserSettings.mockReturnValueOnce(promise);
   storeMocks.state = {
     ...storeMocks.state,
     userSettings: {
@@ -229,6 +231,12 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
     },
   };
   const view = renderAppearance();
+  const picker = document.getElementById("theme")!;
+  const choose = async (name: string) => {
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name }));
+  };
+  if (includeTheme) await choose("Light");
 
   fireEvent.click(screen.getByRole("switch", { name: SHOW_STATUS_BAR_LABEL }));
   fireEvent.click(await screen.findByRole("button", { name: SAVE_CHANGES_LABEL }));
@@ -242,11 +250,17 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
       revision: OLDER_LIVE_REVISION,
     },
   };
+  // @covers AC-UI-APP-THEMES-003.5
+  if (includeTheme) await choose("System");
+  themeMocks.previewTheme.mockClear();
+  themeMocks.savedTheme = "dark";
   view.rerender(
     <SettingsSaveProvider>
       <AppearanceSettings />
     </SettingsSaveProvider>,
   );
+
+  expect(picker.textContent).toContain("Dark");
   resolveSave(
     appearanceSettingsResponse({
       app_status_bar_enabled: false,
@@ -255,6 +269,10 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
   );
 
   await waitFor(() => expect(storeMocks.setUserSettings).toHaveBeenCalledOnce());
+  expect(picker.textContent).toContain("Dark");
+  expect(themeMocks.commitTheme).not.toHaveBeenCalled();
+  expect(themeMocks.previewTheme).not.toHaveBeenCalled();
+  expect(picker.getAttribute(DATA_SETTINGS_DIRTY_ATTRIBUTE)).toBe("false");
   expect(storeMocks.setUserSettings).toHaveBeenCalledWith(
     expect.objectContaining({ appStatusBarEnabled: false, revision: SAVED_REVISION }),
   );
@@ -263,6 +281,7 @@ async function verifyNewerSaveResponseWinsOverOlderLiveUpdate() {
 beforeEach(() => {
   apiMocks.updateUserSettings.mockReset();
   storeMocks.setUserSettings.mockReset();
+  themeMocks.savedTheme = "system";
   themeMocks.previewTheme.mockReset();
   themeMocks.commitTheme.mockReset();
   themeMocks.restoreTheme.mockReset();
@@ -453,8 +472,8 @@ describe("AppearanceSettings status bar preference", () => {
     verifyEditDuringSaveSurvivesItsLiveUpdate,
   );
 
-  it(
-    "applies a newer save response after an older live update",
+  it.each([false, true])(
+    "keeps the palette choice when a newer save response follows an older live update (theme submitted: %s)",
     verifyNewerSaveResponseWinsOverOlderLiveUpdate,
   );
 });

@@ -34,6 +34,7 @@ const CANCELLATION_SUPPORTS: ReadonlySet<string> = new Set<OfflineCancellationSu
 const RECOVERY_CONNECTIONS: ReadonlySet<string> = new Set<RecoveryConnection>([
   "connected",
   "disconnected",
+  "preparing",
   "reconnecting",
   "catching_up",
   "stopped",
@@ -73,6 +74,30 @@ function readNonEmptyString(value: unknown): string | null {
 
 function readPositiveInteger(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : null;
+}
+
+export function isCompactConnectedSummary(summary: RecoverySummary | null): boolean {
+  return Boolean(
+    summary &&
+    summary.connection === "connected" &&
+    summary.history_integrity === "verified" &&
+    summary.output_recovery === "journaled" &&
+    !summary.send_blocked &&
+    !summary.workspace_lost,
+  );
+}
+
+export function hasRecoveryWarning(summary: RecoverySummary | null): boolean {
+  return Boolean(
+    summary &&
+    (summary.workspace_lost ||
+      summary.send_blocked ||
+      summary.output_recovery === "unavailable" ||
+      summary.output_recovery === "limited" ||
+      summary.history_integrity === "incomplete" ||
+      summary.history_integrity === "unverified" ||
+      summary.connection === "disconnected"),
+  );
 }
 
 function readBudgetMinutes(value: unknown): number | undefined {
@@ -156,6 +181,9 @@ export function normalizeRecoverySummary(value: unknown): RecoverySummary | null
     session_id: identity.sessionId,
     generation: identity.generation,
     revision: identity.revision,
+    ...(readNonEmptyString(record.launch_attempt_id)
+      ? { launch_attempt_id: readNonEmptyString(record.launch_attempt_id) as string }
+      : {}),
     workspace_lifetime: states.workspaceLifetime,
     output_recovery: states.outputRecovery,
     offline_budget_minutes: readBudgetMinutes(record.offline_budget_minutes),

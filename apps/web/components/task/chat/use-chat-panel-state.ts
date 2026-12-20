@@ -45,6 +45,7 @@ import { readReplyOutcome } from "@/lib/ws/handlers/empty-turn-notice";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
+import { useTaskDescriptionEligibility } from "./use-task-description-eligibility";
 import { hasPendingClarification } from "./types";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
@@ -453,6 +454,7 @@ function useSessionData(
   );
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
+    taskDescriptionEligible: useTaskDescriptionEligibility(session, taskId),
     historyInitialized,
     hasOlderMessages,
     isPassthrough,

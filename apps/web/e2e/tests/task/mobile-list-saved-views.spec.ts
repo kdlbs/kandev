@@ -42,6 +42,7 @@ test("saved views: phone List selects the saved view for its active workspace", 
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   const token = `phone-view-${Date.now()}`;
   const viewA = {
@@ -51,6 +52,12 @@ test("saved views: phone List selects the saved view for its active workspace", 
     filters: [{ id: `${token}-filter-a`, dimension: "titleMatch", op: "matches", value: token }],
   };
   const viewB = { ...DEFAULT_VIEW, id: `${token}-b`, name: "Workspace B mobile view" };
+  const archivedView = {
+    ...DEFAULT_VIEW,
+    id: `${token}-archived`,
+    name: "Archived",
+    filters: [{ id: `${token}-filter-archived`, dimension: "archived", op: "is", value: true }],
+  };
   const taskA = await apiClient.createTask(seedData.workspaceId, `${token} A result`, {
     workflow_id: seedData.workflowId,
     workflow_step_id: seedData.startStepId,
@@ -59,6 +66,15 @@ test("saved views: phone List selects the saved view for its active workspace", 
     workflow_id: seedData.workflowId,
     workflow_step_id: seedData.startStepId,
   });
+  const archivedTask = await apiClient.createTask(
+    seedData.workspaceId,
+    `${token} archived result`,
+    {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    },
+  );
+  await apiClient.archiveTask(archivedTask.id);
   const previousSettings = await apiClient.getUserSettings();
   const previousA = await readPreviousSidebarViewState(apiClient, seedData.workspaceId);
   const other = await apiClient.createWorkspace(`${token} other workspace`);
@@ -67,31 +83,148 @@ test("saved views: phone List selects the saved view for its active workspace", 
   const previousWorkspaceId = previousSettings.settings.workspace_id;
   const previousLayout = previousSettings.settings.kanban_view_mode;
 
-  await saveWorkspaceView(apiClient, seedData.workspaceId, [DEFAULT_VIEW, viewA], viewA.id);
+  await saveWorkspaceView(
+    apiClient,
+    seedData.workspaceId,
+    [DEFAULT_VIEW, viewA, archivedView],
+    archivedView.id,
+  );
   await saveWorkspaceView(apiClient, other.id, [DEFAULT_VIEW, viewB], viewB.id);
 
   try {
     await openPhoneList(testPage);
     const tabs = testPage.getByTestId("sidebar-view-chip-row");
     const chipA = tabs.getByTestId("sidebar-view-chip").filter({ hasText: viewA.name });
-    await expect(chipA).toHaveAttribute("data-active", "true");
-    await expect(tabs.getByTestId("sidebar-view-chip").filter({ hasText: viewB.name })).toHaveCount(
-      0,
-    );
-    await expect(testPage.getByTestId("tasks-list-archive-modes")).toHaveCount(0);
+    const archivedChip = tabs.getByTestId("sidebar-view-chip").filter({ hasText: "Archived" });
+    await expect(archivedChip).toBeVisible();
+    await expect(archivedChip).toHaveAttribute("data-active", "true");
+    await archivedChip.scrollIntoViewIfNeeded();
     await expect(
-      testPage.getByTestId("sidebar-task-item").filter({ hasText: taskA.title }),
+      testPage.getByTestId("sidebar-task-item").filter({ hasText: archivedTask.title }),
     ).toBeVisible();
     await expect(
       testPage.getByTestId("sidebar-task-item").filter({ hasText: taskOther.title }),
     ).toHaveCount(0);
+    await prCapture.screenshot("mobile-list-views-before", {
+      caption: "Archived saved view and its results in the phone List before switching tabs.",
+    });
+    const header = testPage
+      .locator("header")
+      .filter({ has: testPage.getByTestId("mobile-topbar-page-context") });
+    const [headerBox, chipBox, firstTaskBox] = await Promise.all([
+      header.boundingBox(),
+      archivedChip.boundingBox(),
+      testPage.getByTestId("sidebar-task-item").first().boundingBox(),
+    ]);
+    expect(headerBox).not.toBeNull();
+    expect(chipBox).not.toBeNull();
+    expect(firstTaskBox).not.toBeNull();
+    if (!headerBox || !chipBox || !firstTaskBox) return;
+    expect(chipBox.height).toBeGreaterThanOrEqual(44);
+    const face = await archivedChip.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      return {
+        className: element.className,
+        height: bounds.height,
+        backgroundClip: style.backgroundClip,
+        borderTop: style.borderTopWidth,
+        borderBottom: style.borderBottomWidth,
+        paddingTop: style.paddingTop,
+        paddingBottom: style.paddingBottom,
+        top: bounds.top + Number.parseFloat(style.borderTopWidth),
+        bottom: bounds.bottom - Number.parseFloat(style.borderBottomWidth),
+        edgeHitTest: [
+          [bounds.left + 1, bounds.top + bounds.height / 2],
+          [bounds.right - 1, bounds.top + bounds.height / 2],
+        ].map(([x, y]) => {
+          const hit = document.elementFromPoint(x, y);
+          return Boolean(hit && (hit === element || element.contains(hit)));
+        }),
+      };
+    });
+    await test.info().attach("mobile-list-view-geometry", {
+      body: JSON.stringify(
+        {
+          viewport: testPage.viewportSize(),
+          headerBox,
+          chipBox,
+          firstTaskBox,
+          face,
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+    expect(face.edgeHitTest).toEqual([true, true]);
+    expect(face.height).toBe(44);
+    expect(face.bottom - face.top).toBe(36);
+    expect(face.backgroundClip).toBe("padding-box");
+    expect(face.top - headerBox.y - headerBox.height).toBeGreaterThanOrEqual(8);
+    expect(firstTaskBox.y - face.bottom).toBeGreaterThanOrEqual(8);
+
+    for (const width of [767]) {
+      await testPage.setViewportSize({ width, height: 852 });
+      await expect(archivedChip).toBeVisible();
+      const responsiveGeometry = await archivedChip.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          height: bounds.height,
+          backgroundClip: style.backgroundClip,
+          borderTop: style.borderTopWidth,
+          borderBottom: style.borderBottomWidth,
+        };
+      });
+      expect(responsiveGeometry.height).toBe(44);
+      expect(responsiveGeometry.backgroundClip).toBe("padding-box");
+      expect(responsiveGeometry.borderTop).toBe("4px");
+      expect(responsiveGeometry.borderBottom).toBe("4px");
+    }
+    await testPage.setViewportSize({ width: 768, height: 852 });
+    await expect(tabs).toHaveCount(0);
+    const desktopViewPicker = testPage.getByTestId("tasks-view-picker");
+    await expect(desktopViewPicker).toBeVisible();
+    await desktopViewPicker.click();
+    const desktopViewsMenu = testPage
+      .getByRole("menu")
+      .filter({ has: testPage.getByTestId("sidebar-view-chip") });
+    await expect(
+      desktopViewsMenu.getByTestId("sidebar-view-chip").filter({ hasText: "Archived" }),
+    ).toHaveAttribute("data-active", "true");
+    await testPage.keyboard.press("Escape");
+    await testPage.setViewportSize({ width: 393, height: 852 });
+    await expect(archivedChip).toBeVisible();
+
+    await expect(tabs.getByTestId("sidebar-view-chip").filter({ hasText: viewB.name })).toHaveCount(
+      0,
+    );
+    await expect(testPage.getByTestId("tasks-list-archive-modes")).toHaveCount(0);
 
     const allTasksChip = tabs.getByTestId("sidebar-view-chip").filter({ hasText: "All tasks" });
-    await allTasksChip.tap();
+    await archivedChip.tap({ position: { x: chipBox.width - 2, y: chipBox.height / 2 } });
+    await expect(
+      testPage.getByTestId("sidebar-task-item").filter({ hasText: archivedTask.title }),
+    ).toBeVisible();
+    await allTasksChip.scrollIntoViewIfNeeded();
+    const allTasksBox = await allTasksChip.boundingBox();
+    expect(allTasksBox).not.toBeNull();
+    if (!allTasksBox) return;
+    await allTasksChip.tap({ position: { x: 2, y: allTasksBox.height / 2 } });
     await expect(
       testPage.getByTestId("sidebar-task-item").filter({ hasText: taskOther.title }),
     ).toBeVisible();
+    await expect(
+      testPage.getByTestId("sidebar-task-item").filter({ hasText: archivedTask.title }),
+    ).toHaveCount(0);
+    await prCapture.screenshot("mobile-list-views-all-tasks", {
+      caption: "All tasks saved view and its results in the phone List after switching tabs.",
+    });
     await chipA.tap();
+    await expect(
+      testPage.getByTestId("sidebar-task-item").filter({ hasText: taskA.title }),
+    ).toBeVisible();
     await expect(
       testPage.getByTestId("sidebar-task-item").filter({ hasText: taskOther.title }),
     ).toHaveCount(0);

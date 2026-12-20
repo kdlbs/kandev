@@ -109,6 +109,81 @@ function seedRemoteContinuityTaskState(options: {
   }
 }
 
+function seedPreparedRemoteEnvironment(options: {
+  backend: BackendContext;
+  taskId: string;
+  sessionId: string;
+  executorId: string;
+  profileId: string;
+}) {
+  const { backend, taskId, sessionId, executorId, profileId } = options;
+  const database = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    database.exec("BEGIN IMMEDIATE");
+    const environmentId = `environment-${sessionId}`;
+    database
+      .prepare(
+        `INSERT INTO task_environments (
+           id, task_id, executor_type, executor_id, executor_profile_id,
+           control_port, status, workspace_path, container_id, sandbox_id,
+           task_dir_name, created_at, updated_at
+         ) VALUES (?, ?, 'sprites', ?, ?, 8765, 'ready', '', '', '', '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+         ON CONFLICT(task_id) WHERE retired_at IS NULL DO UPDATE SET
+           executor_type = excluded.executor_type,
+           executor_id = excluded.executor_id,
+           executor_profile_id = excluded.executor_profile_id,
+           control_port = excluded.control_port,
+           status = excluded.status,
+           workspace_path = excluded.workspace_path,
+           container_id = excluded.container_id,
+           sandbox_id = excluded.sandbox_id,
+           task_dir_name = excluded.task_dir_name,
+           updated_at = CURRENT_TIMESTAMP
+         RETURNING id`,
+      )
+      .get(environmentId, taskId, executorId, profileId);
+    database
+      .prepare("UPDATE task_sessions SET task_environment_id = ? WHERE id = ?")
+      .run(environmentId, sessionId);
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // Preserve the fixture error if SQLite already ended the transaction.
+    }
+    throw error;
+  } finally {
+    database.close();
+  }
+}
+
+function markRemoteSessionStarting(options: {
+  backend: BackendContext;
+  sessionId: string;
+  attemptId: string;
+  executorId: string;
+  profileId: string;
+}) {
+  const { backend, sessionId, attemptId, executorId, profileId } = options;
+  const database = new DatabaseSync(path.join(backend.tmpDir, "kandev.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    // A workflow can start a new agent on a prepared environment without a running record yet.
+    database
+      .prepare(
+        `UPDATE task_sessions
+         SET executor_id = ?, executor_profile_id = ?, state = 'STARTING', error_message = '',
+             metadata = json_set(COALESCE(NULLIF(metadata, ''), '{}'), '$.agent_start_attempt_id', ?)
+         WHERE id = ?`,
+      )
+      .run(executorId, profileId, attemptId, sessionId);
+  } finally {
+    database.close();
+  }
+}
+
 export async function remoteContinuityProfilesScenario(options: ScenarioOptions) {
   const { page, apiClient, testInfo, prCapture } = options;
   const mobile = testInfo.project.name === "mobile-chrome";
@@ -182,7 +257,22 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await durableOption.click();
-    const estimate = dialog.getByTestId("executor-recovery-estimate");
+    const trigger = dialog.getByRole("button", { name: "View recovery estimates" });
+    const estimate = mobile
+      ? page
+          .getByRole("dialog", { name: "Recovery estimates" })
+          .getByTestId("executor-recovery-estimate")
+      : page.locator('[data-slot="tooltip-content"] > [data-testid="executor-recovery-estimate"]');
+    const openEstimate = async () => {
+      if (mobile) await trigger.tap();
+      else await trigger.click();
+      await expect(estimate).toBeVisible();
+    };
+    const closeEstimate = async () => {
+      await page.keyboard.press("Escape");
+      await expect(estimate).toHaveCount(0);
+    };
+    await openEstimate();
     await expect(estimate).toContainText("Files stay until the workspace is removed");
     await expect(estimate).toContainText("Missed messages can be restored");
     await expect(estimate).not.toContainText(
@@ -201,36 +291,43 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       caption: "Executor selector shows concise workspace and message recovery expectations.",
     });
     await expect(
-      page.getByText("Files stay until the workspace is removed", { exact: true }),
+      estimate.getByText("Files stay until the workspace is removed", { exact: true }),
     ).toHaveCount(1);
-    await expect(page.getByText("Missed messages can be restored", { exact: true })).toHaveCount(1);
+    await expect(
+      estimate.getByText("Missed messages can be restored", { exact: true }),
+    ).toHaveCount(1);
     await expect(
       page.getByText(/offline|budget|minutes?|journal|cancellation|output recovery/i),
     ).toHaveCount(0);
 
+    await closeEstimate();
     await selector.click();
     const limitedOption = page.locator(`[role="option"][data-value="${limited.id}"]`);
     await expect(limitedOption).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await limitedOption.click();
+    await openEstimate();
     await expect(estimate).toContainText("Some messages may be lost if the connection drops");
     await expect(estimate).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
 
+    await closeEstimate();
     await selector.click();
     const unknownOption = page.locator(`[role="option"][data-value="${unknown.id}"]`);
     await expect(unknownOption).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await unknownOption.click();
+    await openEstimate();
     await expect(estimate).toContainText("File status is unknown");
     await expect(estimate).toContainText("Message status is unknown");
     await expect(estimate).not.toContainText(
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
 
+    await closeEstimate();
     await expect(dialog.getByTestId("task-title-input")).toHaveValue(
       "Remote continuity draft title",
     );
@@ -441,6 +538,52 @@ async function verifyTaskBState(options: {
   );
 }
 
+async function openTaskCloud(page: Page, mobile: boolean) {
+  const trigger = page.getByTestId("executor-settings-button");
+  await expect(trigger).toBeVisible();
+  if (mobile) await trigger.tap();
+  else await trigger.hover();
+  const surface = page.getByTestId(
+    mobile ? "executor-settings-drawer" : "executor-settings-popover",
+  );
+  await expect(surface).toBeVisible();
+  return { surface, facts: page.getByTestId("remote-continuity-facts") };
+}
+
+async function closeTaskCloud(page: Page, mobile: boolean) {
+  if (mobile) {
+    await page.getByTestId("executor-settings-drawer").getByRole("button", { name: "Close" }).tap();
+    return;
+  }
+  await page.getByTestId("chat-input-editor").hover();
+}
+
+async function activateForViewport(locator: Locator, mobile: boolean) {
+  if (mobile) await locator.tap();
+  else await locator.click();
+}
+
+async function verifyTaskCloudReset(options: {
+  page: Page;
+  surface: Locator;
+  mobile: boolean;
+  prCapture: PrAssetCapture;
+  testInfo: TestInfo;
+}) {
+  const { page, surface, mobile, prCapture, testInfo } = options;
+  const resetButton = surface.getByTestId("executor-settings-reset");
+  await expect(resetButton).toBeEnabled();
+  await activateForViewport(resetButton, mobile);
+  const resetDialog = page.getByRole("alertdialog", { name: "Reset environment?" });
+  await expect(resetDialog).toBeVisible();
+  await expect(resetDialog.getByTestId("reset-env-confirm")).toBeDisabled();
+  await prCapture.screenshot(`remote-continuity-reset-${testInfo.project.name}`, {
+    caption: "Reset asks for confirmation and acknowledgment before changing the task environment.",
+  });
+  await activateForViewport(resetDialog.getByRole("button", { name: "Cancel" }), mobile);
+  await expect(resetDialog).toBeHidden();
+}
+
 export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
   const { page, apiClient, backend, seedData, testInfo, prCapture } = options;
   const mobile = testInfo.project.name === "mobile-chrome";
@@ -476,6 +619,13 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
         agentProfileId: seedData.agentProfileId,
       });
       await apiClient.setPrimarySession(sessionId);
+      seedPreparedRemoteEnvironment({
+        backend,
+        taskId: task.id,
+        sessionId,
+        executorId: executor.id,
+        profileId: profile.id,
+      });
       seedRemoteContinuityTaskState({
         backend,
         taskId: task.id,
@@ -536,8 +686,19 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     await expect(page.getByTestId("chat-input-area")).toBeVisible();
     await expect.poll(() => Boolean(notify)).toBe(true);
     const summaryRow = page.getByTestId("remote-continuity-summary");
-    await expect(summaryRow).toHaveAttribute("data-compact", "true");
-    await expect(summaryRow).toContainText("Connected");
+    await expect(summaryRow).toHaveCount(0);
+    const { surface: cloudSurface, facts: cloudFacts } = await openTaskCloud(page, mobile);
+    await expect(cloudSurface.getByText("ready", { exact: true })).toBeVisible();
+    await expect(cloudFacts).toBeVisible();
+    await expect(cloudFacts).toContainText("Connected");
+    await expect(cloudFacts).toContainText("Last saved");
+    await expect(cloudFacts).toContainText("Files stay until the workspace is removed");
+    await prCapture.screenshot(`remote-continuity-cloud-${testInfo.project.name}`, {
+      caption: "The task cloud groups sandbox readiness with the active session's recovery facts.",
+    });
+    await verifyTaskCloudReset({ page, surface: cloudSurface, mobile, prCapture, testInfo });
+    await closeTaskCloud(page, mobile);
+    await expect(cloudFacts).toHaveCount(0);
     const editor = page.getByTestId("chat-input-editor");
     await editor.fill("Keep this remote continuity draft");
     await expect(editor).toHaveText("Keep this remote continuity draft");
@@ -564,17 +725,16 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
       triggerUpdate: (payload) => notify?.(payload),
     });
 
-    // After verification, collapse to the compact connected summary.
+    // Recovery remains in chat when it needs attention, then moves back to the cloud when healthy.
     await pushSummaryA({});
-    await expect(summaryRow).toHaveAttribute("data-compact", "true");
-    await expect(summaryRow).toContainText("Connected");
-    await expect(summaryRow).toContainText("Last saved");
-    await expect(summaryRow).not.toContainText(
-      /offline|budget|minutes?|journal|cancellation|output recovery/i,
-    );
+    await expect(summaryRow).toHaveCount(0);
     await expect(page.getByTestId("submit-message-button")).toBeEnabled();
+    await openTaskCloud(page, mobile);
+    await expect(cloudFacts).toBeVisible();
+    await expect(cloudFacts).toContainText("Connected");
+    await expect(cloudFacts).toContainText("Last saved");
     await prCapture.screenshot(`remote-continuity-active-${testInfo.project.name}`, {
-      caption: "The connected workspace shows its last saved time.",
+      caption: "The connected task cloud shows the active session's last saved time.",
     });
 
     await verifyTaskBState({
@@ -587,6 +747,352 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     });
   } finally {
     for (const taskId of taskIds) await apiClient.deleteTask(taskId).catch(() => undefined);
+    if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
+    await apiClient.deleteExecutor(executor.id).catch(() => undefined);
+  }
+}
+
+export async function remoteContinuityFallbackScenario(options: ScenarioOptions) {
+  const { page, apiClient, backend, seedData, testInfo, prCapture } = options;
+  const mobile = testInfo.project.name === "mobile-chrome";
+  const suffix = `${Date.now()}-${mobile ? "mobile" : "desktop"}`;
+  const executor = await apiClient.createExecutor(`Continuity fallback ${suffix}`, "sprites");
+  let profileId = "";
+  let taskId = "";
+  try {
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: `Continuity fallback profile ${suffix}`,
+      config: { offline_budget_minutes: "15" },
+      env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
+      prepare_script: "",
+      cleanup_script: "",
+    });
+    profileId = profile.id;
+    const task = await apiClient.createTask(seedData.workspaceId, `Continuity fallback ${suffix}`, {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      agent_profile_id: seedData.agentProfileId,
+    });
+    taskId = task.id;
+    const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
+      state: "WAITING_FOR_INPUT",
+      agentProfileId: seedData.agentProfileId,
+    });
+    await apiClient.setPrimarySession(sessionId);
+    await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: "Remote session status without a task cloud",
+      authorType: "agent",
+      createdAt: "2026-12-15T18:20:00.000Z",
+    });
+    seedRemoteContinuityTaskState({
+      backend,
+      taskId: task.id,
+      sessionId,
+      executorId: executor.id,
+      profileId: profile.id,
+      label: "fallback",
+      live: true,
+      journaled: true,
+      confirmedAt: "2026-12-15T18:20:00.000Z",
+    });
+
+    const statusRequestIDs = new Set<string>();
+    let taskCloudSuppressed = false;
+    await page.routeWebSocket(/\/ws$/, (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((message) => {
+        if (typeof message === "string") {
+          for (const part of message.split("\n")) {
+            try {
+              const frame = JSON.parse(part) as {
+                type?: unknown;
+                action?: unknown;
+                id?: unknown;
+                payload?: unknown;
+              };
+              const payload = frame.payload as Record<string, unknown> | undefined;
+              if (
+                frame.type === "request" &&
+                frame.action === "task.session.status" &&
+                typeof frame.id === "string" &&
+                payload?.task_id === task.id &&
+                payload.session_id === sessionId
+              ) {
+                statusRequestIDs.add(frame.id);
+              }
+            } catch {
+              continue;
+            }
+          }
+        }
+        server.send(message);
+      });
+      server.onMessage((message) => {
+        if (typeof message === "string") {
+          for (const part of message.split("\n")) {
+            try {
+              const frame = JSON.parse(part) as {
+                type?: unknown;
+                id?: unknown;
+                payload?: unknown;
+              };
+              if (
+                frame.type === "response" &&
+                typeof frame.id === "string" &&
+                statusRequestIDs.has(frame.id)
+              ) {
+                taskCloudSuppressed = true;
+              }
+            } catch {
+              continue;
+            }
+          }
+        }
+        socket.send(rewriteSessionStatusWithoutTaskCloud(message, statusRequestIDs));
+      });
+    });
+    await page.goto(`/t/${task.id}`);
+    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect
+      .poll(() => taskCloudSuppressed, {
+        message: "the task session status response should suppress the task cloud",
+        timeout: 10_000,
+      })
+      .toBe(true);
+    await expect(page.getByTestId("executor-settings-button")).toHaveCount(0);
+
+    const summary = page.getByTestId("remote-continuity-summary");
+    await expect(summary).toBeVisible();
+    await expect(summary).toHaveAttribute("data-compact", "true");
+    await expect(summary).toHaveAttribute("data-state", "connected");
+    await expect(summary).toContainText("Connected");
+    await prCapture.screenshot(`remote-continuity-fallback-${testInfo.project.name}`, {
+      caption: "A compact Connected control exposes saved session status without the task cloud.",
+    });
+    await verifyTaskResponsiveLayout(page, summary, testInfo);
+
+    const details = summary.getByTestId("remote-continuity-details");
+    if (mobile) await details.tap();
+    else await details.click();
+    const panel = page.getByTestId("remote-continuity-details-panel");
+    await expect(panel.getByTestId("remote-continuity-detail-connection")).toHaveText("Connected");
+    await expect(panel.getByTestId("remote-continuity-detail-history")).toHaveText(
+      "All saved messages are present",
+    );
+    await prCapture.screenshot(`remote-continuity-fallback-details-${testInfo.project.name}`, {
+      caption: "The Connected fallback opens the same saved session facts on every viewport.",
+    });
+    if (mobile) await panel.getByRole("button", { name: "Close", exact: true }).tap();
+    else await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  } finally {
+    if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
+    if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
+    await apiClient.deleteExecutor(executor.id).catch(() => undefined);
+  }
+}
+
+function rewriteSessionStatusWithoutTaskCloud(
+  message: string | Buffer,
+  requestIDs: Set<string>,
+): string | Buffer {
+  if (typeof message !== "string") return message;
+  let changed = false;
+  const rewritten = message
+    .split("\n")
+    .map((part) => {
+      if (!part.trim()) return part;
+      try {
+        const frame = JSON.parse(part) as {
+          type?: unknown;
+          id?: unknown;
+          payload?: unknown;
+        };
+        const payload = frame.payload as Record<string, unknown> | undefined;
+        if (
+          frame.type !== "response" ||
+          typeof frame.id !== "string" ||
+          !requestIDs.delete(frame.id) ||
+          !payload
+        ) {
+          return part;
+        }
+        changed = true;
+        return JSON.stringify({
+          ...frame,
+          payload: { ...payload, executor_type: "worktree", is_remote_executor: false },
+        });
+      } catch {
+        return part;
+      }
+    })
+    .join("\n");
+  return changed ? rewritten : message;
+}
+
+export async function remoteContinuityStartupScenario(options: ScenarioOptions) {
+  const { page, apiClient, backend, seedData, testInfo, prCapture } = options;
+  const mobile = testInfo.project.name === "mobile-chrome";
+  const suffix = `${Date.now()}-${mobile ? "mobile" : "desktop"}`;
+  const executor = await apiClient.createExecutor(`Continuity startup ${suffix}`, "sprites");
+  let profileId = "";
+  let taskId = "";
+  try {
+    await page.addInitScript(() => {
+      const key = "remote-continuity-startup-frames";
+      const selectors = [
+        '[data-testid="remote-continuity-warning"]',
+        '[data-testid="remote-continuity-details"]',
+        '[data-testid="remote-continuity-resume"]',
+        '[data-testid="remote-continuity-start-fresh"]',
+      ];
+      const record = (element: Element) => {
+        const candidate = element.matches(selectors.join(","))
+          ? element
+          : element.querySelector(selectors.join(","));
+        if (!candidate) return;
+        const entries = JSON.parse(sessionStorage.getItem(key) ?? "[]") as Array<{
+          testId: string | null;
+          text: string;
+        }>;
+        entries.push({
+          testId: candidate.getAttribute("data-testid"),
+          text: candidate.textContent?.trim() ?? "",
+        });
+        sessionStorage.setItem(key, JSON.stringify(entries));
+      };
+      const observer = new MutationObserver((records) => {
+        for (const mutation of records) {
+          for (const node of mutation.addedNodes) {
+            if (node instanceof Element) record(node);
+          }
+        }
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    const profile = await apiClient.createExecutorProfile(executor.id, {
+      name: `Continuity startup profile ${suffix}`,
+      config: { offline_budget_minutes: "15" },
+      env_vars: [{ key: "SPRITES_API_TOKEN", value: "e2e-token" }],
+      prepare_script: "",
+      cleanup_script: "",
+    });
+    profileId = profile.id;
+    const task = await apiClient.createTask(seedData.workspaceId, `Remote startup ${suffix}`, {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      agent_profile_id: seedData.agentProfileId,
+      repository_ids: [seedData.repositoryId],
+    });
+    taskId = task.id;
+    const startingAttempt = `launch-${task.id}`;
+    const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
+      state: "IDLE",
+      agentProfileId: seedData.agentProfileId,
+      metadata: { agent_start_attempt_id: startingAttempt },
+    });
+    seedPreparedRemoteEnvironment({
+      backend,
+      taskId: task.id,
+      sessionId,
+      executorId: executor.id,
+      profileId: profile.id,
+    });
+    markRemoteSessionStarting({
+      backend,
+      sessionId,
+      attemptId: startingAttempt,
+      executorId: executor.id,
+      profileId: profile.id,
+    });
+    await apiClient.setPrimarySession(sessionId);
+    const startingSession = (await apiClient.getTaskSession(sessionId)).session;
+    const initialSummary = startingSession.recovery_summary;
+    expect(startingSession.metadata?.agent_start_attempt_id).toBe(startingAttempt);
+    if (!initialSummary) throw new Error("remote startup seed produced no recovery summary");
+
+    let notify: ((payload: RecoverySummary) => void) | undefined;
+    await page.routeWebSocket(/\/ws$/, (socket) => {
+      const server = socket.connectToServer();
+      notify = (payload) =>
+        socket.send(
+          JSON.stringify({
+            id: `startup-recovery-${payload.generation}-${payload.revision}`,
+            type: "notification",
+            action: "task_session.recovery_summary_changed",
+            payload,
+          }),
+        );
+      socket.onMessage((data) => server.send(data));
+      server.onMessage((data) => socket.send(data));
+    });
+
+    await page.goto(`/t/${task.id}`);
+    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect.poll(() => Boolean(notify)).toBe(true);
+    const chatSummary = page.getByTestId("remote-continuity-summary");
+    const composer = page.getByTestId("chat-input-editor");
+    await expect(composer).toBeVisible();
+    await expect(composer).toBeEnabled();
+    await expect(chatSummary).toHaveCount(0);
+    await prCapture.screenshot(`remote-startup-before-summary-${testInfo.project.name}`, {
+      caption: "A fresh agent launch keeps the composer available without a recovery warning.",
+    });
+
+    const current = (await apiClient.getTaskSession(sessionId)).session.recovery_summary;
+    const staleSummary = {
+      ...(current ?? initialSummary),
+      revision: Math.max(current?.revision ?? 0, initialSummary.revision) + 1,
+      connection: "stopped",
+      history_integrity: "unverified",
+      safe_action: "resume",
+      launch_attempt_id: "previous-launch",
+    } as RecoverySummary;
+    notify?.(staleSummary);
+    await page.waitForFunction((targetSessionId) => {
+      const store = (
+        window as Window & {
+          __KANDEV_E2E_STORE__?: {
+            getState: () => {
+              taskSessions: {
+                items: Record<string, { recovery_summary?: RecoverySummary }>;
+              };
+            };
+          };
+        }
+      ).__KANDEV_E2E_STORE__;
+      return (
+        store?.getState().taskSessions.items[targetSessionId]?.recovery_summary
+          ?.launch_attempt_id === "previous-launch"
+      );
+    }, sessionId);
+    await expect(chatSummary).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-warning")).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-details")).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
+    await prCapture.screenshot(`remote-startup-stale-summary-${testInfo.project.name}`, {
+      caption: "A delayed stopped snapshot from an earlier attempt cannot interrupt fresh startup.",
+    });
+
+    await page.reload();
+    await expect(page.getByTestId("chat-input-area")).toBeVisible();
+    await expect(chatSummary).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-resume")).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-warning")).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-details")).toHaveCount(0);
+    await expect(page.getByTestId("remote-continuity-start-fresh")).toHaveCount(0);
+    await expect(composer).toBeVisible();
+    const startupFramesBeforeAttachment = await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("remote-continuity-startup-frames") ?? "[]"),
+    );
+    expect(startupFramesBeforeAttachment).toEqual([]);
+    await prCapture.screenshot(`remote-startup-reload-${testInfo.project.name}`, {
+      caption:
+        "Reload retains the active launch identity and does not offer stale recovery actions.",
+    });
+  } finally {
+    if (taskId) await apiClient.deleteTask(taskId).catch(() => undefined);
     if (profileId) await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
     await apiClient.deleteExecutor(executor.id).catch(() => undefined);
   }

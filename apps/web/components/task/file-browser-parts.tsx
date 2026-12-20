@@ -47,7 +47,12 @@ export function shouldShowFileTreeTouchActions(isMobile: boolean, isFinePointer:
   return isMobile || !isFinePointer;
 }
 
-function treeNodePaddingLeft(depth: number, isDir: boolean): string {
+function treeNodePaddingLeft(depth: number, isDir: boolean, touchMode: boolean): string {
+  if (touchMode) {
+    const baseIndent = isDir ? 8 : 24;
+    const maxIndent = isDir ? 24 : 40;
+    return `${Math.min(depth * 8 + baseIndent, maxIndent)}px`;
+  }
   return `${depth * 12 + 8 + (isDir ? 0 : 20)}px`;
 }
 
@@ -236,9 +241,9 @@ export const TreeNodeItem = React.memo(function TreeNodeItem(props: TreeNodeRowP
       className={cn(
         getTreeNodeRowClass(isActive, isActiveFolder, isSelected, props.isDragging, isDropTarget),
         showTouchActions &&
-          "relative min-h-11 pr-11 has-[[data-testid=file-delete-inline-confirmation]]:flex-wrap has-[[data-testid=file-delete-inline-confirmation]]:pr-2",
+          "relative min-h-11 py-0 pr-[3.25rem] has-[[data-testid=file-delete-inline-confirmation]]:flex-wrap has-[[data-testid=file-delete-inline-confirmation]]:pr-2",
       )}
-      style={{ paddingLeft: treeNodePaddingLeft(row.depth, node.is_dir) }}
+      style={{ paddingLeft: treeNodePaddingLeft(row.depth, node.is_dir, !!showTouchActions) }}
       onClick={handleClick}
       draggable={!!props.onDragStart}
       onDragStart={(e) => props.onDragStart?.(node.path, e)}
@@ -351,7 +356,7 @@ export function SearchResultsList({
             className={cn(
               "group flex w-full items-center gap-1 px-2 py-0.5 text-left text-sm cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
               "hover:bg-muted",
-              showTouchActions && "relative min-h-11 pr-11",
+              showTouchActions && "relative min-h-11 py-0 pr-[3.25rem]",
             )}
             onClick={() => onOpenFile(path)}
           >
@@ -527,7 +532,7 @@ function VirtualizedFileTreeView(props: FileBrowserContentAreaProps) {
     estimateSize: (index) => {
       const row = virtualRows[index];
       if (row?.type === "create") return 44;
-      return props.showTouchActions ? 48 : 28;
+      return props.showTouchActions ? 44 : 28;
     },
     getItemKey: (index) => {
       const row = virtualRows[index];

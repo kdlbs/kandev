@@ -71,18 +71,21 @@ function overflowTaskActions(): ReactElement | undefined {
 }
 
 describe("phone task navigation controls", () => {
-  it("uses the environment drawer for plugin remote executors", () => {
-    render(
-      <MobileRemoteExecutorIndicator
-        taskId="task-1"
-        sessionId="session-1"
-        remoteExecutorType="plugin_remote"
-      />,
-    );
+  it.each(["local_docker", "remote_docker", "sprites", "ssh", "k8s", "plugin_remote"])(
+    "uses the environment drawer for %s",
+    (remoteExecutorType) => {
+      render(
+        <MobileRemoteExecutorIndicator
+          taskId="task-1"
+          sessionId="session-1"
+          remoteExecutorType={remoteExecutorType}
+        />,
+      );
 
-    expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
-    expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
-  });
+      expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+      expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
+    },
+  );
 
   // @covers AC-UI-MOBILE-MENU-002.1, AC-UI-MOBILE-MENU-002.3
   it("opens task switching from the title and exposes its expanded state", () => {
@@ -161,7 +164,9 @@ describe("phone task navigation controls", () => {
     );
     expect(overflowTaskActions()).toBeTruthy();
   });
+});
 
+describe("phone session plugin navigation", () => {
   // @covers AC-UI-MOBILE-TASK-CHROME-001.7
   it("moves session plugin actions out of the fixed header and into mobile navigation", () => {
     render(

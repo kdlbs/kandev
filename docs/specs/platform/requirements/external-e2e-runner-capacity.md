@@ -21,20 +21,25 @@ to own contributor trust gates for privileged pull-request automation.
 
 ## Terminology
 
-- **Eligible Linux CI job:** A read-only Linux job in the E2E or frontend
-  workflows, plus backend aggregate gates that do not receive checkout or
-  report tokens. Credential-bearing checkout, report, service, and platform
-  jobs are protected and stay on GitHub-hosted runners.
+- **Eligible Linux CI job:** A burst prerequisite or percentage-controlled
+  job explicitly admitted by the runner placement policy.
+- **Burst prerequisite:** Change detection in Backend Tests, Frontend Tests
+  and E2E Tests, plus the E2E build when selected.
 - **Light tier:** External capacity for control jobs that run for seconds.
 - **Standard tier:** External capacity for build, report, browser-test, and
   Linux test jobs that need more CPU or memory.
 - **Burst mode:** The operator-controlled state that activates configured
   external runner tiers for new jobs.
 - **Protected CI job:** A host-Docker, Kind, Kubernetes compatibility, image,
-  desktop, Windows, credential-bearing, release, or deployment job that stays
-  on a GitHub-hosted runner during the initial rollout.
+  desktop, Windows, privileged, release or deployment job, or another job
+  outside the approved set. These retain their original hosted labels.
 - **Percentage rollout:** A deterministic allocation of eligible job
   instances between GitHub-hosted and configured external capacity.
+
+For direct prerequisites GitHub compares the switch case-insensitively
+and accepts canonical decimal percentages. The sampled jobs retain the
+existing exact lowercase switch and numeric normalization. Operators should
+use lowercase `true` or `false` and unpadded decimal integers.
 
 ## Requirements
 
@@ -68,23 +73,23 @@ runner fleet, so that I can reduce merge-queue wait across Linux CI.
   label cannot accept a job, that job shall remain visibly queued or fail. The
   workflow shall not silently select an unapproved fleet.
 - **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-001.7:** The same burst switch and
-  tier labels shall apply consistently to eligible E2E, backend-gate, and
+  tier labels shall apply consistently to eligible E2E, backend, and
   frontend jobs. Protected lint workflows shall remain GitHub-hosted.
 
-### REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002: Initial runner trust boundary
+### REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002: Runner trust boundary
 
-**Intent:** Limit the first external-runner pilot to jobs with reviewed
+**Intent:** Limit external execution to jobs with reviewed
 permissions and runtime dependencies for that provider.
 
 #### Acceptance criteria
 
-- **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002.1:** During the initial
-  rollout, protected CI jobs shall select `ubuntu-latest`
+- **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002.1:** Protected CI jobs
+  shall keep their original GitHub-hosted runner
   regardless of burst mode or configured tier labels.
 - **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002.2:** The external-runner
   option shall not add secrets or broaden `GITHUB_TOKEN` permissions. It shall
-  not persist runner state. It shall not move credential-bearing jobs to the
-  external fleet.
+  not persist runner state. Only the approved read-only jobs may expose
+  their existing temporary checkout, cache and artifact access to the fleet.
 - **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-002.3:** Operators shall be able
   to identify each job's class, configured tier, and selected fleet. They shall
   compare queue delay, execution time, and reliability before expansion.
@@ -104,12 +109,12 @@ eligible jobs while the remaining jobs use GitHub-hosted capacity.
   `ubuntu-latest`. When it is `100`, every eligible job with a non-empty tier
   label shall use that tier.
 - **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-003.3:** When the percentage is
-  between `0` and `100`, the planner shall allocate each job family
+  between `0` and `100`, the planner shall allocate each percentage-controlled family
   deterministically between GitHub-hosted and external capacity. A rerun of
   the same workflow run shall keep the same allocation.
 - **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-003.4:** For a matrix family with
   `N` instances, the planner shall allocate `floor(N * percentage / 100)`
-  instances to external capacity. A single-instance family shall use a stable
+  instances to external capacity. A percentage-controlled singleton shall use a stable
   allocation across workflow runs that approaches the configured percentage.
 - **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-003.5:** A missing percentage
   shall be treated as `0`. A malformed or out-of-range percentage shall fail
@@ -119,6 +124,32 @@ eligible jobs while the remaining jobs use GitHub-hosted capacity.
   shall not change job names, matrix values, artifacts, dependencies, test
   selection, timeouts, permissions, or required conclusions.
 
+### REQ-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004: Burst prerequisites and Linux backend verification
+
+**Intent:** During a queue spike, start the work that releases test shards on
+external capacity while limiting the share of compute-intensive jobs.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.1:** For enabled bursts at
+  1–100%, every selected prerequisite shall request its configured tier
+  regardless of the sampled jobs. Change detection uses light and the E2E
+  build uses standard. No additional job shall have to start first.
+- **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.2:** Backend static checks,
+  four Linux Go shards and three repository shards shall independently follow
+  the standard-tier percentage rules. At 50%, exactly two Go shards and one
+  repository shard shall request external runners. Each original partition
+  shall execute once when selected.
+- **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.3:** A new run with burst off,
+  a missing, invalid or zero percentage, or an empty applicable label shall
+  use GitHub capacity for the affected jobs. Existing runs retain their
+  assignments. Failure or cancellation of a prerequisite shall prevent a
+  successful required conclusion.
+- **AC-PLATFORM-EXTERNAL-E2E-RUNNER-CAPACITY-004.4:** Expansion shall admit only
+  those prerequisites and backend families with existing read-only permissions.
+  Other jobs shall retain their previous placement policy, including hosted
+  E2E reporting, service jobs, ambient integration tests and SDK jobs.
+
 ## Out of scope
 
 - Automatically activating burst mode from queue metrics.
@@ -126,8 +157,7 @@ eligible jobs while the remaining jobs use GitHub-hosted capacity.
   capacity within the same workflow run.
 - Weighted allocation by historical runtime or queue metrics.
 - Moving Docker/Kind shards, Kubernetes compatibility, image resolution,
-  desktop E2E, Postgres service jobs, Windows jobs, or credential-bearing jobs
-  in the initial rollout.
+  desktop E2E, Postgres service jobs, Windows jobs or privileged jobs.
 - Adding a heavy tier before measurements show that a workload needs it.
 - Guaranteeing an exact percentage across workflows with different job counts
   in one workflow run.

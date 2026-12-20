@@ -134,6 +134,27 @@ func TestHTTPStartQuickChatPluginExecutorProfile(t *testing.T) {
 		waitForQuickChatStartDispatch(t, orch)
 	})
 
+	t.Run("explicit profile binds without repository sources", func(t *testing.T) {
+		profile := &models.ExecutorProfile{ID: "profile-explicit", Name: "Explicit"}
+		h, orch, repo, executorID := newPluginQuickChatHandlerForTest(t, profile)
+		repo.defaultExecutorID = models.ExecutorIDLocal
+		orch.startCreatedCalled = make(chan struct{}, 1)
+
+		c, rec := quickChatCreationContext(t, http.MethodPost, "/workspaces/ws-1/quick-chat",
+			`{"agent_profile_id":"profile-1","executor_id":"`+executorID+`","executor_profile_id":"`+profile.ID+`","prompt":"hello"}`, "user-a")
+		h.httpStartQuickChat(c)
+
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NotNil(t, repo.task)
+		require.Equal(t, executorID, repo.task.Metadata[models.MetaKeyExecutorID])
+		require.Equal(t, profile.ID, repo.task.Metadata[models.MetaKeyExecutorProfileID])
+		prepare := quickChatPrepareRequests(orch)
+		require.Len(t, prepare, 1)
+		require.Equal(t, executorID, prepare[0].ExecutorID)
+		require.Equal(t, profile.ID, prepare[0].ExecutorProfileID)
+		waitForQuickChatStartDispatch(t, orch)
+	})
+
 	t.Run("missing profile rejects before task allocation", func(t *testing.T) {
 		h, orch, repo, _ := newPluginQuickChatHandlerForTest(t)
 
@@ -314,6 +335,26 @@ func TestHTTPStartQuickChatPluginExecutorProfile(t *testing.T) {
 		require.Equal(t, []string{models.ExecutorIDLocal}, repo.listProfilesCalls)
 		waitForQuickChatStartDispatch(t, orch)
 	})
+}
+
+func TestHTTPStartQuickChatBuiltInExecutorProfileBindsWithoutSources(t *testing.T) {
+	profile := &models.ExecutorProfile{ID: "docker-profile", Name: "Docker default"}
+	h, orch, repo := newBuiltInQuickChatHandlerForTest(t, profile)
+	orch.startCreatedCalled = make(chan struct{}, 1)
+	c, rec := quickChatCreationContext(t, http.MethodPost, "/workspaces/ws-1/quick-chat",
+		`{"agent_profile_id":"profile-1","executor_id":"`+models.ExecutorIDLocalDocker+`","executor_profile_id":"`+profile.ID+`","prompt":"hello"}`, "user-a")
+
+	h.httpStartQuickChat(c)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NotNil(t, repo.task)
+	require.Equal(t, models.ExecutorIDLocalDocker, repo.task.Metadata[models.MetaKeyExecutorID])
+	require.Equal(t, profile.ID, repo.task.Metadata[models.MetaKeyExecutorProfileID])
+	prepare := quickChatPrepareRequests(orch)
+	require.Len(t, prepare, 1)
+	require.Equal(t, models.ExecutorIDLocalDocker, prepare[0].ExecutorID)
+	require.Equal(t, profile.ID, prepare[0].ExecutorProfileID)
+	waitForQuickChatStartDispatch(t, orch)
 }
 
 func TestHTTPStartQuickChatBuiltInExecutorProfile(t *testing.T) {
