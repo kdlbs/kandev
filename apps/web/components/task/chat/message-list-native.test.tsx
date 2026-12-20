@@ -4581,6 +4581,22 @@ function ReadingAnchorHarness({
 // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
 // eslint-disable-next-line max-lines-per-function -- reading anchor cases share one focused harness.
 describe("reading anchor boundary — hold-row and resume", () => {
+  it("holds the visible prose when activity is inserted between existing rows", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 90, clientHeight: 400 };
+    const prose = readingAnchorItems(["first", "second", "third"], false);
+    const transcript = (items: RenderItem[]) => (
+      <ReadingAnchorHarness
+        items={items}
+        metrics={metrics}
+        prepareHeight={0}
+        onBeforeCorrection={vi.fn()}
+      />
+    );
+    const view = render(transcript(prose));
+    view.rerender(transcript([prose[0], transcriptActivity("inserted"), ...prose.slice(1)]));
+    expect(metrics.scrollTop).toBe(170);
+  });
+
   it.each([32, 120])(
     "hold-row: preserves the visible row offset across preparation removal (height=%s)",
     (prepareHeight) => {

@@ -154,7 +154,7 @@ function liveActivity(phone: boolean) {
     backend,
   }) => {
     test.setTimeout(90000);
-    watchWs(page);
+    const ws = watchWs(page);
     const next = path.join(backend.tmpDir, randomUUID());
     const finish = path.join(backend.tmpDir, randomUUID());
     const script = [
@@ -186,12 +186,22 @@ function liveActivity(phone: boolean) {
       const initial = await group.elementHandle();
       await (phone ? group.tap() : group.click());
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
+      if (!task.session_id) throw new Error("Missing live activity session");
+      const secondCommand = ws.waitForEvent("session.message.added", {
+        where: (payload) =>
+          payload.session_id === task.session_id && payload.type === "tool_execute",
+      });
       await writeFile(next, "next");
+      await secondCommand;
       await expect(chat.getByTestId("activity-command")).toHaveCount(2);
       expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
       await expect(group).toHaveAttribute("aria-expanded", "true");
       await (phone ? group.tap() : group.press("Enter"));
+      const completed = ws.waitForEvent("session.turn.completed", {
+        where: (payload) => payload.session_id === task.session_id,
+      });
       await writeFile(finish, "done");
+      await completed;
       await expect(chat.getByText("Both guides checked", { exact: true })).toBeVisible();
       await expect(group).toHaveAttribute("aria-expanded", "false");
       await expect(group).toContainText("2 tool calls");

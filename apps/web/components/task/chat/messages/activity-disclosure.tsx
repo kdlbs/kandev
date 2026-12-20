@@ -11,6 +11,7 @@ import { TranscriptInspectionContext } from "../chat-motion";
 import type { Message } from "@/lib/types/http";
 
 const OpenActivity = createContext<Set<string> | null>(null);
+export const ActivityGroup = createContext<readonly Message[]>([]);
 export const CompactHistory = createContext(false);
 export const ActivityEntryId = createContext<string | null>(null);
 
@@ -43,6 +44,7 @@ export function useActivityDisclosure(
   initiallyOpen = false,
 ) {
   const open = useContext(OpenActivity);
+  const group = useContext(ActivityGroup);
   const inspect = useContext(TranscriptInspectionContext);
   const keys = useMemo(
     () => members?.map((m) => kind + ":" + m.id) ?? [kind + ":" + id],
@@ -55,11 +57,14 @@ export function useActivityDisclosure(
   const expanded = open ? keys.some((k) => open.has(k)) : local;
   const toggle = useCallback(() => {
     inspect?.();
-    for (const key of keys) {
-      if (expanded) open?.delete(key);
-      else open?.add(key);
+    // Only the last inspected member carries the open group across a split.
+    if (open && group.some((message) => message.id === id)) {
+      for (const message of group) open.delete("group:" + message.id);
+      open.add("group:" + id);
     }
+    if (expanded) for (const key of keys) open?.delete(key);
+    else if (keys.length) open?.add(keys[0]);
     toggleLocal();
-  }, [inspect, open, keys, expanded]);
+  }, [inspect, open, keys, expanded, group, id]);
   return [expanded, toggle] as const;
 }

@@ -64,8 +64,15 @@ function useInspectionPause(
     const element = scrollRef.current;
     // Inspection belongs to the session across auto-scroll preference changes.
     if (!element) return;
+    // An equal-height output can replace the placeholder without a resize.
+    const settlement = new MutationObserver(() => releaseAtBottom());
+    settlement.observe(element, {
+      subtree: true,
+      attributeFilter: ["data-pending-activity-output"],
+    });
     element.addEventListener("scroll", releaseAtBottom);
     return () => {
+      settlement.disconnect();
       element.removeEventListener("scroll", releaseAtBottom);
       if (inspecting.current) release(element);
     };

@@ -289,3 +289,17 @@ it("does not release inspection on a fitting placeholder before the first output
   expect(fixture.instant).not.toHaveBeenCalled();
   expect(fixture.isNearBottomRef.current).toBe(false);
 });
+
+it("resumes following when the first output replaces a same-height placeholder", async () => {
+  const fixture = createResizeFixture();
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  const placeholder = document.createElement("div");
+  placeholder.dataset.pendingActivityOutput = "";
+  fixture.el.append(placeholder);
+  fixture.el.scrollTop = 800;
+  act(() => hook.result.current.pauseForInspection());
+  await act(async () => {
+    delete placeholder.dataset.pendingActivityOutput;
+  });
+  expect(fixture.isNearBottomRef.current).toBe(true);
+});

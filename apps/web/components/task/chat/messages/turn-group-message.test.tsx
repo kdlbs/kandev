@@ -284,3 +284,54 @@ it("restores an inspected read across parent toggles without carrying it to a ne
   toggle();
   expect(view.container.textContent).not.toContain(contents);
 });
+
+it("keeps the inspected entry open through a prepend and a split", () => {
+  const calls = ["a", "b", "c"].map((id) => toolExecute(id, {}, id));
+  const older = toolExecute("older");
+  const transcript = (groups: Message[][]) => (
+    <ActivityDisclosures sessionId="s1" messages={groups.flat()}>
+      {groups.map((messages) => (
+        <TurnGroupMessage
+          key={messages[0].id}
+          group={{
+            type: "turn_group",
+            turnId: "turn-1",
+            id: "turn-group-" + messages[0].id,
+            messages,
+          }}
+          sessionId="s1"
+          permissionsByToolCallId={new Map()}
+        />
+      ))}
+    </ActivityDisclosures>
+  );
+  const view = render(transcript([calls]));
+  const headers = () =>
+    Array.from(view.container.querySelectorAll('[data-testid="activity-toggle"]'));
+  fireEvent.click(headers()[0]);
+  fireEvent.click(view.container.querySelector('[data-activity-entry="b"] button')!);
+  view.rerender(transcript([[older, ...calls]]));
+  expect(headers()[0].getAttribute("aria-expanded")).toBe("true");
+  view.rerender(transcript([[older, calls[0]], [calls[1]], [calls[2]]]));
+  expect(headers().map((h) => h.getAttribute("aria-expanded"))).toEqual(["false", "true", "false"]);
+});
+
+it("omits a duration when a wire date would roll over to another month", () => {
+  const message = {
+    ...toolExecute("a"),
+    created_at: "2026-02-30T00:00:00Z",
+    updated_at: "2026-03-02T00:00:02Z",
+  };
+  const row = () => (
+    <TurnGroupMessage
+      group={{ type: "turn_group", turnId: "turn-1", id: "g", messages: [{ ...message }] }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+    />
+  );
+  const view = render(row());
+  expect(view.container.textContent).not.toContain(" · ");
+  message.created_at = "2026-03-02T00:00:00Z";
+  view.rerender(row());
+  expect(view.container.textContent).toContain(" · 2");
+});

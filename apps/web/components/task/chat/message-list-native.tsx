@@ -511,10 +511,11 @@ function firstTranscriptItemKey(items: readonly RenderItem[]): string | null {
 function activityLayoutChanged(before: readonly RenderItem[], after: readonly RenderItem[]) {
   if (before === after) return false;
   if (hasPrepareProgressItem(before) !== hasPrepareProgressItem(after)) return true;
+  const isActivity = (item: RenderItem) =>
+    item.type === "turn_group" || (item.type === "message" && item.message.type === "tool_call");
   return before.some((item, index) => {
-    if (item === after[index]) return false;
-    if (item.type === "turn_group") return true;
-    return item.type === "message" && item.message.type === "tool_call";
+    const next = after[index];
+    return item !== next && (isActivity(item) || (next && isActivity(next)));
   });
 }
 

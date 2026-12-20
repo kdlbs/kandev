@@ -12,7 +12,13 @@ import { MessageRenderer } from "@/components/task/chat/message-renderer";
 import { isSubagentEffectivelyActive } from "@/components/task/chat/messages/tool-subagent-message";
 import { describeActivity, isBackgroundTool } from "@/hooks/chat-activity";
 import { useActivityLabel } from "./activity-label";
-import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+import {
+  ActivityGroup,
+  ActivityEntryId,
+  CompactHistory,
+  useActivityDisclosure,
+} from "./activity-disclosure";
 
 type TurnGroupMessageProps = {
   group: TurnGroup;
@@ -390,20 +396,22 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
         onToggle={handleToggle}
       />
       {isExpanded && (
-        <CompactHistory.Provider value={true}>
-          <TurnGroupContent
-            group={group}
-            sessionId={sessionId}
-            permissionsByToolCallId={permissionsByToolCallId}
-            childrenByParentToolCallId={childrenByParentToolCallId}
-            taskId={taskId}
-            worktreePath={worktreePath}
-            onOpenFile={onOpenFile}
-            isTurnActive={isTurnActive}
-            streamingMessageId={streamingMessageId}
-            onScrollToMessage={onScrollToMessage}
-          />
-        </CompactHistory.Provider>
+        <ActivityGroup.Provider value={group.messages}>
+          <CompactHistory.Provider value={true}>
+            <TurnGroupContent
+              group={group}
+              sessionId={sessionId}
+              permissionsByToolCallId={permissionsByToolCallId}
+              childrenByParentToolCallId={childrenByParentToolCallId}
+              taskId={taskId}
+              worktreePath={worktreePath}
+              onOpenFile={onOpenFile}
+              isTurnActive={isTurnActive}
+              streamingMessageId={streamingMessageId}
+              onScrollToMessage={onScrollToMessage}
+            />
+          </CompactHistory.Provider>
+        </ActivityGroup.Provider>
       )}
     </div>
   );
@@ -417,9 +425,9 @@ function hasActiveSubagent(latest: Message | undefined, isTurnActive: boolean) {
 }
 
 function durationSuffix(messages: Message[], unit: string) {
-  const first = Date.parse(messages[0]?.created_at);
-  const last = messages.at(-1)?.updated_at;
-  if (!last) return "";
-  const seconds = Math.round((Date.parse(last) - first) / 1000);
+  const first = parseTurnTimestamp(messages[0]?.created_at);
+  const last = parseTurnTimestamp(messages.at(-1)?.updated_at);
+  if (first === null || last === null) return "";
+  const seconds = Math.round(Number(last - first) / 1_000_000_000);
   return seconds > 0 ? " · " + seconds + unit : "";
 }
