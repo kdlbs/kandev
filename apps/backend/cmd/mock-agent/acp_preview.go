@@ -115,7 +115,11 @@ func (p *previewFixture) handle(ctx context.Context, method string, raw json.Raw
 		return p.setConfigOption(ctx, raw)
 	case "session/cancel":
 		var note wire.CancelSessionNotification
-		if json.Unmarshal(raw, &note) != nil || note.SessionID != p.session || !p.busy {
+		if json.Unmarshal(raw, &note) != nil || note.SessionID != p.session {
+			return nil, nil
+		}
+		traceACP("session_cancel", string(p.session), nil)
+		if !p.busy {
 			return nil, nil
 		}
 		if p.activeInner {
@@ -359,6 +363,7 @@ func (p *previewFixture) prompt(ctx context.Context, raw json.RawMessage) (wire.
 	}
 	if strings.Contains(promptText, "/e2e:acp-v2-") ||
 		strings.Contains(promptText, "/claude-notification-recovery") ||
+		strings.Contains(promptText, "/claude-wake-") ||
 		strings.Contains(promptText, "/e2e:codex-policy-warning") ||
 		strings.Contains(promptText, "/e2e:claude-shell-identity") {
 		return p.promptPinnedV2(ctx, promptText)
@@ -374,6 +379,9 @@ func (p *previewFixture) promptPinnedV2(
 	traceACP("prompt", string(p.session), map[string]string{"prompt": promptText})
 	if strings.Contains(promptText, "/claude-notification-recovery") {
 		return p.promptClaudeNotificationRecovery(ctx)
+	}
+	if strings.Contains(promptText, "/claude-wake-") {
+		return p.promptClaudeWake(ctx, promptText)
 	}
 	if strings.Contains(promptText, "/e2e:codex-policy-warning") {
 		return p.promptPolicyWarning(ctx, strings.Contains(promptText, "-mismatch"))

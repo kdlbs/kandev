@@ -31,6 +31,26 @@ func TestChannelBackendClientCarriesTrustedInternalAuditAttestation(t *testing.T
 	require.NoError(t, <-errCh)
 }
 
+func TestChannelBackendClientCarriesDeliveryOriginMetadata(t *testing.T) {
+	client := NewChannelBackendClient(nil)
+	t.Cleanup(client.Close)
+	ctx := mcporigin.WithDeliveryOrigin(context.Background(), mcporigin.DeliveryOrigin{
+		StreamID: "stream-form", Sequence: 7,
+	})
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- client.RequestPayload(ctx, "mcp.ask_user_question", nil, nil)
+	}()
+	request := <-client.GetRequestChannel()
+	origin, ok := mcporigin.DeliveryOriginFromMessage(request)
+	require.True(t, ok)
+	require.Equal(t, mcporigin.DeliveryOrigin{StreamID: "stream-form", Sequence: 7}, origin)
+	response, err := ws.NewResponse(request.ID, request.Action, nil)
+	require.NoError(t, err)
+	client.HandleResponse(response)
+	require.NoError(t, <-errCh)
+}
+
 func TestChannelBackendClientCloseBeforeRequestDoesNotPublish(t *testing.T) {
 	client := NewChannelBackendClient(nil)
 	t.Cleanup(client.Close)

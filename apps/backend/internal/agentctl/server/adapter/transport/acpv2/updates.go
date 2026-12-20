@@ -59,6 +59,7 @@ type messageKey struct {
 }
 
 func (a *Adapter) handleUpdate(_ context.Context, notification wire.UpdateSessionNotification) error {
+	defer a.updateOrder.noteHandled()
 	a.logRawUpdate(notification)
 	a.project(func(batch *eventBatch) {
 		if a.ctx.Err() != nil {
@@ -130,10 +131,7 @@ func (a *Adapter) projectRootUpdate(
 		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
 		a.observeForeground(value, batch)
 		if allowSynthetic && a.turn == nil {
-			if value.State == wire.StateRunning {
-				a.state.unsolicitedRunning = true
-			}
-			a.settleUnsolicitedNotification(value, batch, requireFreshCycle)
+			a.observeUnsolicitedRootState(value, batch, requireFreshCycle)
 		}
 	case *wire.ConfigOptionUpdate:
 		a.projectSettings(value.ConfigOptions, "", map[string]any{
@@ -247,6 +245,45 @@ func (a *Adapter) settleUnsolicitedNotification(
 		event.Error = "ACP v2 agent reported a foreground error"
 	}
 	batch.add(event)
+}
+
+func liveRootState(state wire.SessionState) bool {
+	return state == wire.StateRunning || state == wire.StateRequiresAction
+}
+
+func (a *Adapter) observeUnsolicitedRootState(
+	update *wire.StateUpdate, batch *eventBatch, requireFreshCycle bool,
+) {
+	if update == nil {
+		return
+	}
+	if liveRootState(update.State) {
+		a.state.unsolicitedRunning = true
+		a.openInteractionScopeLocked(a.session)
+		return
+	}
+	if update.State == wire.StateIdle {
+		a.retireInteractionScopeLocked("idle")
+		a.settleUnsolicitedNotification(update, batch, requireFreshCycle)
+	}
+}
+
+func (a *Adapter) openInteractionScopeLocked(root wire.SessionID) {
+	if a.turn != nil || a.scope != nil || root == "" || a.ctx.Err() != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.scope = &interactionScope{root: root, ctx: ctx, cancel: cancel}
+}
+
+func (a *Adapter) retireInteractionScopeLocked(reason string) {
+	scope := a.scope
+	if scope == nil {
+		return
+	}
+	a.scope = nil
+	scope.cancel()
+	a.logInteractionCancelled("scope", reason)
 }
 
 func syntheticNotificationStopReason(reason wire.StopReason) bool {
