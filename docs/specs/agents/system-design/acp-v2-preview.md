@@ -254,8 +254,11 @@ alone cannot establish that the provider did not insert a prompt.
 ## Diagnostics and verification
 
 Log the agent ID, agent version, requested and selected protocol version, and
-the fallback reason with the existing initialize trace. Keep raw capture on the
-explicit `acpdbg` path. The debugger defaults to v1 and can request v2 directly
+the fallback reason with the existing initialize trace. For decoded session
+notifications and normalized events, follow the [platform debug logging
+contract](../../platform/system-design/acp-debug-log-retention.md#acp-v2-diagnostics).
+Keep full wire capture on the explicit `acpdbg` path.
+The debugger defaults to v1 and can request v2 directly
 with `--protocol-version 2`. For v2 it waits for foreground completion and can
 replay from the start with `session/resume`.
 
