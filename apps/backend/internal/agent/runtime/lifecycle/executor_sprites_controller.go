@@ -310,7 +310,11 @@ func (r *SpritesExecutor) recoverSpriteController(
 			return state, err
 		},
 		func(ctx context.Context) error {
-			_, err := r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", r.spriteControllerLaunchEnv(req), "-c", startCommand)
+			env, err := r.spriteControllerLaunchEnv(req)
+			if err != nil {
+				return err
+			}
+			_, err = r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", env, "-c", startCommand)
 			if r.logger != nil {
 				if err != nil {
 					r.logger.Warn("managed Sprite controller start failed",
@@ -338,7 +342,7 @@ func (r *SpritesExecutor) recoverSpriteController(
 		})
 }
 
-func (r *SpritesExecutor) spriteControllerLaunchEnv(req *ExecutorCreateRequest) []string {
+func (r *SpritesExecutor) spriteControllerLaunchEnv(req *ExecutorCreateRequest) ([]string, error) {
 	values := make(map[string]string)
 	for _, entry := range r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig) {
 		key, value, ok := strings.Cut(entry, "=")
@@ -347,6 +351,11 @@ func (r *SpritesExecutor) spriteControllerLaunchEnv(req *ExecutorCreateRequest) 
 		}
 	}
 	if durableStateLayoutActive(req) {
+		controlToken := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)
+		if strings.TrimSpace(controlToken) == "" {
+			return nil, fmt.Errorf("durable Sprite controller credential is unavailable")
+		}
+		values["AGENTCTL_AUTH_TOKEN"] = controlToken
 		owner := req.TaskEnvironmentID
 		if owner == "" {
 			owner = req.TaskID
@@ -363,5 +372,5 @@ func (r *SpritesExecutor) spriteControllerLaunchEnv(req *ExecutorCreateRequest) 
 	for _, key := range keys {
 		env = append(env, key+"="+values[key])
 	}
-	return env
+	return env, nil
 }

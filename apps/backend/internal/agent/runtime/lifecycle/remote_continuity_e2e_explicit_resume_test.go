@@ -139,6 +139,7 @@ func stageRemoteContinuityGuest(t *testing.T, c *remoteContinuityController) str
 	backend, err := readSpriteBackend(ctx, cfg.SpritesToken, name, defaultSpritesAPIBaseURL)
 	require.NoError(t, err)
 	require.Equal(t, spriteBackendV2, backend)
+	registerGuestCleanup(cfg, name, cfg.SpriteOwnerMarker)
 	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
 	script, _, found := strings.Cut(remoteContinuitySpritesPrepareScript(cfg.SpriteOwnerMarker, false), "{{kandev.agentctl.install}}")
 	require.True(t, found)

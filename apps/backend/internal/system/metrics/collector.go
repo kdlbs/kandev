@@ -31,21 +31,23 @@ func NewCollector() *Collector {
 }
 
 func (c *Collector) Sample(ctx context.Context, metricIDs []string, diskPath string) SourceSnapshot {
-	return c.sample(ctx, metricIDs, diskPath, c.currentTime())
+	source, _ := c.sample(ctx, metricIDs, diskPath)
+	return source
 }
 
-func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath string, sampledAt time.Time) SourceSnapshot {
+func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath string) (SourceSnapshot, time.Time) {
 	if err := ctx.Err(); err != nil {
-		return canceledBackendSnapshot(metricIDs, err)
+		return canceledBackendSnapshot(metricIDs, err), c.currentTime()
 	}
 	for !c.mu.TryLock() {
 		select {
 		case <-ctx.Done():
-			return canceledBackendSnapshot(metricIDs, ctx.Err())
+			return canceledBackendSnapshot(metricIDs, ctx.Err()), c.currentTime()
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 	defer c.mu.Unlock()
+	sampledAt := c.currentTime()
 	if diskPath == "" {
 		diskPath = "/"
 	}
@@ -63,7 +65,7 @@ func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath str
 		Kind:           "backend",
 		Metrics:        samples,
 		MemoryPressure: c.sampleMemoryPressure(sampledAt),
-	}
+	}, sampledAt
 }
 
 func (c *Collector) Reset() {
@@ -191,8 +193,7 @@ func calculateCPUPercent(prev, current cpuTimes) float64 {
 }
 
 func (c *Collector) SampleWithTimestamp(ctx context.Context, settings GlobalSettings) Snapshot {
-	now := c.currentTime()
-	source := c.sample(ctx, settings.Metrics, settings.BackendDiskPath, now)
+	source, now := c.sample(ctx, settings.Metrics, settings.BackendDiskPath)
 	return Snapshot{
 		Timestamp:        now.UTC(),
 		IntervalSeconds:  settings.IntervalSeconds,

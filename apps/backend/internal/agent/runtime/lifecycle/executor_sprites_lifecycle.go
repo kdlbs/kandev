@@ -130,6 +130,14 @@ func (r *SpritesExecutor) runTerminalCleanupScript(ctx context.Context, token st
 	stepCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
+	if backend == "" {
+		var err error
+		backend, err = r.readSpriteBackend(stepCtx, token, sprite.Name())
+		if err != nil {
+			r.logger.Warn("cannot verify Sprite backend for cleanup", zap.String("instance_id", instance.InstanceID))
+			return
+		}
+	}
 	out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", nil, "-c", resolved)
 	if err != nil {
 		r.logger.Warn("cleanup script failed in sprite",

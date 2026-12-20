@@ -802,15 +802,25 @@ func (r *SpritesExecutor) waitForHealth(ctx context.Context, sprite *sprites.Spr
 	healthURL := fmt.Sprintf("http://localhost:%d/health", r.agentctlPort)
 
 	for time.Now().Before(deadline) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		checkCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		out, err := r.runSpriteCommandOutput(checkCtx, token, sprite, backend, "curl", "-sf", healthURL)
 		cancel()
 
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err == nil && len(out) > 0 {
 			r.logger.Debug("agentctl is healthy in sprite")
 			return nil
 		}
-		time.Sleep(spriteHealthRetryWait)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(spriteHealthRetryWait):
+		}
 	}
 	return fmt.Errorf("agentctl did not become healthy within %v", spriteHealthTimeout)
 }

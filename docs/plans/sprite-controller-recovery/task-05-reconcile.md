@@ -50,7 +50,7 @@ Start with the failing idle-owner case. A new turn could begin between inspectio
 ```bash
 (cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run '^Test(RemoteContinuitySprites|Sprites)' -count=1 -timeout=10m)
 (cd apps/backend && go test -trimpath -race ./internal/orchestrator ./internal/agentctl/server/api -run 'Test(RetrySessionDelivery|.*Idle.*|.*Reclaim.*)' -count=1 -timeout=10m)
-make -C apps/backend build-agentctl-linux build-mock-agent-linux
+make -C apps/backend build-kandev build-agentctl-linux build-mock-agent-linux
 (cd apps/backend && \
   KANDEV_REMOTE_CONTINUITY_BACKEND_BINARY="$PWD/bin/kandev" \
   KANDEV_REMOTE_CONTINUITY_MOCK_AGENT_BINARY="$PWD/bin/mock-agent-linux-amd64" \

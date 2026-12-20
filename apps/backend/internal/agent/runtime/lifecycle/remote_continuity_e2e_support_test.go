@@ -514,6 +514,7 @@ func (c *remoteContinuityController) buildEnvironment() []string {
 		"KANDEV_PLUGIN_DATA_DIR":              filepath.Join(c.Root, "plugin-data"),
 		"KANDEV_PLUGIN_FIXTURE_TEST_LOOPBACK": "1",
 		"KANDEV_LOG_LEVEL":                    "info",
+		"KANDEV_LOGGING_FORMAT":               "text",
 		"PATH":                                strings.Join([]string{filepath.Dir(c.Harness.BackendBinary), filepath.Dir(c.Harness.MockAgentBinary), os.Getenv("PATH")}, string(os.PathListSeparator)),
 	}
 	if c.Harness.SpritesToken != "" {

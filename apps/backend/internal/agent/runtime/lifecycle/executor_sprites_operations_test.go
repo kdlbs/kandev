@@ -796,19 +796,25 @@ func TestSpritesBuildEnvironment(t *testing.T) {
 
 	agentRequest := agentctlInstanceRequest(request, spritesWorkspacePath)
 	requireGoBuildProfileValues(t, agentRequest.Env, goProfile)
-	requireGoBuildProfileValues(t, spriteEnvironmentValues(executor.spriteControllerLaunchEnv(request)), goProfile)
+	controllerEnv := func(req *ExecutorCreateRequest) map[string]string {
+		t.Helper()
+		env, err := executor.spriteControllerLaunchEnv(req)
+		require.NoError(t, err)
+		return spriteEnvironmentValues(env)
+	}
+	requireGoBuildProfileValues(t, controllerEnv(request), goProfile)
 
 	overrides := map[string]string{"GOMEMLIMIT": "7GiB", "GOMAXPROCS": "4", "GOGC": "80"}
 	overrideRequest := &ExecutorCreateRequest{Env: cloneStringMap(overrides), Metadata: map[string]interface{}{}}
 	requireGoBuildProfileValues(t, spriteEnvironmentValues(executor.buildSpriteEnv(overrideRequest.Env)), overrides)
 	requireGoBuildProfileValues(t, agentctlInstanceRequest(overrideRequest, spritesWorkspacePath).Env, overrides)
-	requireGoBuildProfileValues(t, spriteEnvironmentValues(executor.spriteControllerLaunchEnv(overrideRequest)), overrides)
+	requireGoBuildProfileValues(t, controllerEnv(overrideRequest), overrides)
 
 	sibling := &ExecutorCreateRequest{Env: map[string]string{"SIBLING_MARKER": "independent"}, Metadata: map[string]interface{}{}}
 	for _, env := range []map[string]string{
 		spriteEnvironmentValues(executor.buildSpriteEnv(sibling.Env)),
 		agentctlInstanceRequest(sibling, spritesWorkspacePath).Env,
-		spriteEnvironmentValues(executor.spriteControllerLaunchEnv(sibling)),
+		controllerEnv(sibling),
 	} {
 		for key := range goProfile {
 			require.NotContains(t, env, key, "an unconfigured sibling receives no Go defaults")

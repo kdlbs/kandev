@@ -76,7 +76,6 @@ func recordRemoteContinuitySpriteName(
 	var spriteName, staged string
 	if controller.Harness.Spec.GoBuildProfile {
 		staged = stageRemoteContinuityGuest(t, controller)
-		registerGuestCleanup(controller.Harness, staged, ownerMarker)
 	}
 	waitRemoteContinuityCondition(t, 2*time.Minute, func() bool {
 		if controller.queryInt(t, `SELECT COUNT(*) FROM executors_running WHERE session_id = ?`, sessionID) == 0 {

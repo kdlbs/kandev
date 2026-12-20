@@ -93,3 +93,16 @@ func TestRecoverSpriteControllerForResumeCancelsWhileWaiting(t *testing.T) {
 		}
 	})
 }
+
+func TestSpriteHealthCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		// An unknown backend rejects the probe locally, leaving the retry timer pending.
+		err := (&SpritesExecutor{}).waitForHealth(ctx, nil, "", "")
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != 100*time.Millisecond {
+			t.Fatalf("health check returned %v after %v", err, time.Since(start))
+		}
+	})
+}
