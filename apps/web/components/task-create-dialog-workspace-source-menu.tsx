@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 
 import { FolderPicker } from "@/components/folder-picker";
 import { cn } from "@/lib/utils";
+import { usePopoverFocusReturn } from "@/lib/popover-focus-return";
 import {
   RepositoryPicker,
   type LocalRepositoryChoice,
@@ -57,9 +58,11 @@ export function DesktopWorkspaceSourceMenu(
   const portalContainer = useTaskCreateDialogPopoverContainer();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusReturn = usePopoverFocusReturn(triggerRef);
   const label = sourceMenuLabel(t, props.selectionsCount ?? 0);
   const changeOpen = (next: boolean) => {
     if (next) {
+      focusReturn.reset();
       props.onOpenRepositoryPicker?.();
       props.onRefreshRepositories?.();
     }
@@ -108,10 +111,8 @@ export function DesktopWorkspaceSourceMenu(
         className="w-[506px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto max-w-[calc(100vw-2rem)] p-0"
         data-testid="workspace-source-menu"
         portalContainer={portalContainer}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          triggerRef.current?.focus();
-        }}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+        onInteractOutside={focusReturn.onInteractOutside}
         onEscapeKeyDown={(event) => {
           if (props.repositoryCreationOpen) event.preventDefault();
         }}

@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { usePopoverFocusReturn } from "@/lib/popover-focus-return";
 
 export type QuickChatEnvironmentOption = {
   value: string;
@@ -40,6 +41,14 @@ type QuickChatEnvironmentActionProps = {
 function renderEnvironmentOptionLabel(option: QuickChatEnvironmentOption) {
   if (option.executorLabel === option.label) return option.label;
   return option.renderLabel ? option.renderLabel() : option.label;
+}
+
+function EnvironmentDescription({ id, label }: { id: string; label: string }) {
+  return (
+    <span id={id} className="sr-only" data-testid="quick-chat-environment-description">
+      {label}
+    </span>
+  );
 }
 
 function EnvironmentOptions({
@@ -105,15 +114,11 @@ export function QuickChatEnvironmentAction({
   const { isMobile } = useResponsiveBreakpoint();
   const usesSheet = touch || isMobile;
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusReturn = usePopoverFocusReturn(triggerRef);
   const descriptionId = useId();
   const selected = options.find((option) => option.value === value);
   const title = t("chat:quickChatEnvironment");
   const description = selected?.label ?? placeholder;
-  const descriptionNode = (
-    <span id={descriptionId} className="sr-only" data-testid="quick-chat-environment-description">
-      {description}
-    </span>
-  );
   const trigger = (
     <Button
       ref={triggerRef}
@@ -147,7 +152,7 @@ export function QuickChatEnvironmentAction({
   if (usesSheet) {
     return (
       <>
-        {descriptionNode}
+        <EnvironmentDescription id={descriptionId} label={description} />
         {trigger}
         <MobilePickerSheet
           open={open}
@@ -167,8 +172,14 @@ export function QuickChatEnvironmentAction({
 
   return (
     <>
-      {descriptionNode}
-      <Popover open={open} onOpenChange={setOpen}>
+      <EnvironmentDescription id={descriptionId} label={description} />
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) focusReturn.reset();
+          setOpen(next);
+        }}
+      >
         <Tooltip open={open ? false : undefined}>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -182,10 +193,8 @@ export function QuickChatEnvironmentAction({
           align="start"
           side="top"
           className="w-80 max-w-[calc(100vw-2rem)] p-1"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            triggerRef.current?.focus();
-          }}
+          onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+          onInteractOutside={focusReturn.onInteractOutside}
         >
           {content}
         </PopoverContent>

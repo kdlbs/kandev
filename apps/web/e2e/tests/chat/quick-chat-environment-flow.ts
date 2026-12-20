@@ -8,6 +8,7 @@ import {
   openQuickChatSetup,
   selectAgentIfNeeded,
 } from "./quick-chat-helpers";
+import { expectPromptKeepsFocusAfterOutsideDismissal } from "../../helpers/popover-prompt-dismissal";
 
 const FIXTURE_EXECUTORS = [
   {
@@ -234,6 +235,31 @@ async function expectEnvironmentChooserRows(args: {
   await expect(trigger).toBeFocused();
 }
 
+async function expectEnvironmentOutsidePointerPreservesDraft(
+  page: Page,
+  dialog: Locator,
+  trigger: Locator,
+) {
+  const editor = dialog.getByTestId("task-description-input");
+  const popover = page.locator('[data-slot="popover-content"]').filter({
+    has: page.locator('input[placeholder="Search profiles..."]'),
+  });
+  const draft = "Keep this draft while closing the environment picker";
+  await editor.fill(draft);
+  await trigger.click();
+  await expectPromptKeepsFocusAfterOutsideDismissal({
+    page,
+    prompt: editor,
+    popover,
+    trigger,
+  });
+  await page.keyboard.press("Space");
+  await page.keyboard.type("Z");
+  await expect(editor).toHaveValue(`${draft} Z`);
+  await expect(popover).toBeHidden();
+  await expect(editor).toBeFocused();
+}
+
 async function expectEnvironmentToolbarFits(page: Page, dialog: Locator, mobile: boolean) {
   const controls = [
     dialog.getByTestId(mobile ? "mobile-repository-manager" : "add-repository"),
@@ -320,6 +346,9 @@ export function environmentScenarios(mobile: boolean) {
       mobile,
       capture: (name, options) => prCapture.screenshot(name, options),
     });
+    if (!mobile) {
+      await expectEnvironmentOutsidePointerPreservesDraft(testPage, dialog, trigger);
+    }
 
     await selectEnvironment(testPage, dialog, FIXTURE_EXECUTORS[2].profileId, mobile);
     await dialog.getByTestId("task-description-input").fill("Keep this Docker setup selected.");

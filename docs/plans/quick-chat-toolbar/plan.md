@@ -132,7 +132,10 @@ Extend the desktop and phone opening-composer and source flows for the
 host-only toolbar and Worktree binding. Extend the shared chooser flow for
 the code monitor, remote configuration, and explicit choice. Update the
 tests that previously used a host-only picker to read the resolution where
-it is observable. [Work order and verification commands](task-01-compact-setup-controls.md)
+it is observable. Verify outside pointer dismissal leaves focus in the prompt
+for Quick Chat and New Task source pickers and the desktop Environment picker,
+while Escape and selection restore focus to the trigger.
+[Work order and verification commands](task-01-compact-setup-controls.md)
 
 ## Work orders
 
@@ -140,14 +143,19 @@ it is observable. [Work order and verification commands](task-01-compact-setup-c
 
 ## Verification results
 
-Implementation verified on 2026-12-20 against base
-`2d1665f57b314f7d823fa61dd72cca0fa5683833` with the task changes in the
-working tree. Focused Vitest passed 42 files and 312 tests; web lint,
-typecheck, i18n, public docs, specification inventory, specification lint and
-whitespace checks passed. Managed E2E passed 14 desktop Chromium scenarios and
-10 mobile Chrome scenarios, including the 320/360/390px phone toolbar geometry
-and the 320px fine-pointer case. Scenario results, hashes and captures are in
-the work order Results and `evidence/`.
+Implementation verified on 2026-12-20 against reviewed head
+`5dfac252c73c83a21500fc79bc4884a33b964c50` plus the focus-return correction,
+with implementation merge base `2d1665f57b314f7d823fa61dd72cca0fa5683833`.
+The outside-pointer focus regression was reproduced before the fix for the
+Quick Chat source picker, desktop Environment picker, and shared New Task
+source picker; after the fix each prompt retains focus and accepts Space then
+Z, while Escape and selection still return focus. Focused Vitest passed 43
+files and 315 tests; web lint, typecheck, i18n, public docs, specification
+inventory, specification lint and whitespace checks passed. Managed E2E passed
+14 desktop Chromium scenarios and 10 mobile Chrome scenarios, including the
+320/360/390px phone toolbar geometry and the 320px fine-pointer case. Scenario
+results, hashes, failure/success proof and captures are in the work order
+Results and `evidence/`.
 
 ## Risks
 

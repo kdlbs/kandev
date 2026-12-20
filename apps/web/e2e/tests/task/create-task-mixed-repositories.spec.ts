@@ -7,6 +7,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
 import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { expectPromptKeepsFocusAfterOutsideDismissal } from "../../helpers/popover-prompt-dismissal";
 import { useRegularMode } from "../../helpers/regular-mode";
 import {
   getWorkspaceRepositoryRecentUse,
@@ -317,6 +318,9 @@ test.describe("Create task mixed repository selection", () => {
 
     await expect(dialog.getByTestId("repo-chip")).toHaveCount(0);
     await expect(dialog.getByTestId("remote-repo-chip")).toHaveCount(0);
+    const prompt = dialog.getByTestId("task-description-input");
+    const outsideDismissalDraft = "Keep this draft while closing the source picker";
+    await prompt.fill(outsideDismissalDraft);
     const add = dialog.getByTestId("add-repository");
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add Repository/Folder");
@@ -339,5 +343,22 @@ test.describe("Create task mixed repository selection", () => {
     await expectControlHeight(testPage.getByTestId("folder-picker-path-input"), 28);
     await expectControlHeight(testPage.getByTestId("folder-picker-path-go"), 28);
     await testPage.keyboard.press("Escape");
+    await expect(testPage.getByTestId("workspace-source-menu")).toBeHidden();
+    await expect(add).toBeFocused();
+
+    await add.click();
+    const sourceMenu = testPage.getByTestId("workspace-source-menu");
+    await expect(sourceMenu).toBeVisible();
+    await expectPromptKeepsFocusAfterOutsideDismissal({
+      page: testPage,
+      prompt,
+      popover: sourceMenu,
+      trigger: add,
+    });
+    await testPage.keyboard.press("Space");
+    await testPage.keyboard.type("Z");
+    await expect(prompt).toHaveText(`${outsideDismissalDraft} Z`);
+    await expect(sourceMenu).toBeHidden();
+    await expect(prompt).toBeFocused();
   });
 });

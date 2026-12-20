@@ -7,6 +7,7 @@ import {
   openQuickChatSetup,
   selectAgentIfNeeded,
 } from "./quick-chat-helpers";
+import { expectPromptKeepsFocusAfterOutsideDismissal } from "../../helpers/popover-prompt-dismissal";
 import {
   completeQuickChatOpening,
   expectContextRowSpacing,
@@ -228,7 +229,24 @@ test.describe("Quick Chat opening composer", () => {
       testPage.getByRole("tooltip", { name: "Add Repository/Folder", exact: true }),
     ).toHaveText("Add Repository/Folder");
 
+    const outsideDismissalDraft = "Keep this draft while closing the source picker";
+    await editor.fill(outsideDismissalDraft);
+    await addRepo.click();
+    await expectPromptKeepsFocusAfterOutsideDismissal({
+      page: testPage,
+      prompt: editor,
+      popover: sourceMenu,
+      trigger: addRepo,
+    });
+    await testPage.keyboard.press("Space");
+    await testPage.keyboard.type("Z");
+    await expect(editor).toHaveValue(`${outsideDismissalDraft} Z`);
+    await expect(sourceMenu).toBeHidden();
+    await expect(editor).toBeFocused();
+    await editor.fill("");
+
     await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
+    await expect(addRepo).toBeFocused();
     await expect(composer.getByTestId("repo-chip")).toHaveCount(1);
     await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main");
     await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
