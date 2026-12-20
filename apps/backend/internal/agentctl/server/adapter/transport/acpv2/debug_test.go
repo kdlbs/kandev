@@ -87,8 +87,8 @@ func runV2SessionDebugLoggingCases(t *testing.T) {
 		disabledLogs := filepath.Join(root, "disabled-logs")
 		require.NoError(t, os.Mkdir(disabledLogs, 0o700))
 		disabledResult := filepath.Join(root, "disabled-result.json")
+		runV2DebugChild(t, debugScenarioDisabled, false, disabledLogs, disabledResult)
 		t.Run("disabled", func(t *testing.T) {
-			runV2DebugChild(t, debugScenarioDisabled, false, disabledLogs, disabledResult)
 			entries, err := os.ReadDir(disabledLogs)
 			require.NoError(t, err)
 			require.Empty(t, entries)
