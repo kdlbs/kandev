@@ -33,7 +33,8 @@ type OrgSecretStore interface {
 	CreateOrg(context.Context, *SecretWithValue, ...func(context.Context) error) error
 	GetOrg(context.Context, string, string, ...func(context.Context, *Secret) error) (*Secret, error)
 	RevealOrg(context.Context, string, string) (string, error)
-	RevealOrgSnapshot(context.Context, string, string, ...func(context.Context, *Secret) error) (*Secret, string, error)
+	RevealOrgSnapshot(context.Context, string, string, ...func(context.Context, *Secret) error) (*Secret, string, string, error)
+	OrgSecretRevision(context.Context, string, string, ...func(context.Context, *Secret) error) (string, error)
 	UpdateOrg(context.Context, string, string, *UpdateSecretRequest, func(context.Context, []string) ([]string, error), ...func(context.Context, *Secret) error) (*Secret, error)
 	DeleteOrg(context.Context, string, string, ...func(context.Context, *Secret) error) error
 	ListOrg(context.Context, string) ([]*SecretListItem, error)
@@ -120,11 +121,13 @@ func getOrgMetadata(ctx context.Context, q sqlx.QueryerContext, rebind func(stri
 	return &v, err
 }
 
+// GetOrg reads metadata and, when checks are present, runs them inside the
+// guarded snapshot without revealing a value.
 func (s *sqliteStore) GetOrg(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, error) {
 	if len(checks) == 0 {
 		return getOrgMetadata(ctx, s.ro, s.ro.Rebind, id, orgID)
 	}
-	v, _, err := s.readOrgSnapshot(ctx, id, orgID, false, checks)
+	v, _, _, err := s.readOrgSnapshot(ctx, id, orgID, false, checks)
 	return v, err
 }
 
@@ -292,43 +295,77 @@ func (s *sqliteStore) DeleteOrgSecrets(ctx context.Context, orgID string) error 
 }
 
 // RevealOrgSnapshot keeps policy stable while checking current authority.
-func (s *sqliteStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, string, error) {
+func (s *sqliteStore) RevealOrgSnapshot(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (*Secret, string, string, error) {
 	return s.readOrgSnapshot(ctx, id, orgID, true, checks)
 }
 
-func (s *sqliteStore) readOrgSnapshot(ctx context.Context, id, orgID string, reveal bool, checks []func(context.Context, *Secret) error) (*Secret, string, error) {
+// OrgSecretRevision returns the nonce-derived revision after current
+// authority checks pass inside the guarded tenant snapshot. It never decrypts
+// or returns the stored value.
+func (s *sqliteStore) OrgSecretRevision(ctx context.Context, id, orgID string, checks ...func(context.Context, *Secret) error) (string, error) {
 	tx, err := s.beginGuardedOrgTx(ctx)
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err = s.lockOrgSecret(ctx, tx, id); err != nil {
-		return nil, "", err
+		return "", err
 	}
 	authorityCtx := s.authorityContext(ctx, tx)
 	v, err := getOrgMetadata(ctx, tx, s.db.Rebind, id, orgID)
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
-	value := ""
+	if err = checkOrgSnapshot(authorityCtx, v, checks); err != nil {
+		return "", err
+	}
+	var nonce []byte
+	if err = tx.QueryRowContext(ctx, s.db.Rebind(`SELECT nonce FROM secrets WHERE id=? AND org_id=? AND owner_kind='org'`), id, orgID).Scan(&nonce); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	if err = tx.Commit(); err != nil {
+		return "", err
+	}
+	return valueRevisionFromNonce(nonce), nil
+}
+
+func (s *sqliteStore) readOrgSnapshot(ctx context.Context, id, orgID string, reveal bool, checks []func(context.Context, *Secret) error) (*Secret, string, string, error) {
+	tx, err := s.beginGuardedOrgTx(ctx)
+	if err != nil {
+		return nil, "", "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = s.lockOrgSecret(ctx, tx, id); err != nil {
+		return nil, "", "", err
+	}
+	authorityCtx := s.authorityContext(ctx, tx)
+	v, err := getOrgMetadata(ctx, tx, s.db.Rebind, id, orgID)
+	if err != nil {
+		return nil, "", "", err
+	}
+	value, revision := "", ""
 	if reveal {
 		var ciphertext, nonce []byte
 		if err = tx.QueryRowContext(ctx, s.db.Rebind(`SELECT encrypted_value,nonce FROM secrets WHERE id=? AND org_id=? AND owner_kind='org'`), id, orgID).Scan(&ciphertext, &nonce); err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		decrypted, e := Decrypt(ciphertext, nonce, s.crypto.Key())
 		if e != nil {
-			return nil, "", e
+			return nil, "", "", e
 		}
 		value = string(decrypted)
+		revision = valueRevisionFromNonce(nonce)
 	}
 	if err = checkOrgSnapshot(authorityCtx, v, checks); err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 	if err = tx.Commit(); err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	return v, value, nil
+	return v, value, revision, nil
 }
 
 func checkOrgSnapshot(ctx context.Context, v *Secret, checks []func(context.Context, *Secret) error) error {
