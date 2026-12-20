@@ -8,6 +8,7 @@ package usage
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/kandev/kandev/internal/events/bus"
 )
@@ -35,6 +36,10 @@ type usageEventPayload struct {
 	Transport        string                         `json:"transport,omitempty"`
 	Lifecycle        string                         `json:"lifecycle,omitempty"`
 
+	// StagedOccurredAt is fixed once when a payload enters durable staging so
+	// retries preserve the original occurrence period and ordering.
+	StagedOccurredAt time.Time `json:"staged_occurred_at,omitempty"`
+
 	// stagedID links a dequeued payload to its durable staging row. It is
 	// never serialized on the wire.
 	stagedID string
@@ -43,6 +48,8 @@ type usageEventPayload struct {
 type nativeUsageObservationPayload struct {
 	SchemaVersion            int    `json:"schema_version"`
 	Source                   string `json:"source"`
+	ProviderAccountID        string `json:"provider_account_id,omitempty"`
+	ProviderEpoch            string `json:"provider_epoch,omitempty"`
 	ProviderThreadID         string `json:"provider_thread_id"`
 	ProviderTurnID           string `json:"provider_turn_id"`
 	ProviderResponseID       string `json:"provider_response_id,omitempty"`
@@ -83,6 +90,7 @@ type promptUsagePayload struct {
 	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
 	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
 	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	CounterGapReason                       string `json:"counter_gap_reason,omitempty"`
 	UsageTransport                         string `json:"usage_transport,omitempty"`
 	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
 	CorrelationID                          string `json:"correlation_id,omitempty"`

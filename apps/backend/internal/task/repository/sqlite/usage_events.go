@@ -145,6 +145,7 @@ func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, eve
 		INSERT INTO task_usage_events (
 			usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 			agent_profile_id, agent_type, model, provider,
+			provider_account_id, provider_epoch,
 			provider_thread_id, provider_turn_id, provider_response_id,
 			native_scope, measurement_source, usage_completeness, usage_schema_version,
 			tokens_in, tokens_cached_read, tokens_cached_write, tokens_out, tokens_thought,
@@ -153,10 +154,11 @@ func (r *Repository) insertUsageEventRowTx(ctx context.Context, tx *sqlx.Tx, eve
 			rate_input_per_million, rate_cached_read_per_million,
 			rate_cached_write_per_million, rate_output_per_million,
 			pricing_catalog_version, contract_version, occurred_at, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), event.UsageEventID, event.TaskID, nullableString(event.SessionID), nullableString(event.TurnID),
 		event.UsageBindingID,
 		event.AgentProfileID, event.AgentType, event.Model, event.Provider,
+		event.ProviderAccountID, event.ProviderEpoch,
 		event.ProviderThreadID, event.ProviderTurnID, event.ProviderResponseID,
 		event.NativeScope, event.MeasurementSource, event.UsageCompleteness, event.UsageSchemaVersion,
 		event.TokensIn, event.TokensCachedRead, event.TokensCachedWrite, event.TokensOut, event.TokensThought,
@@ -177,6 +179,7 @@ func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, lim
 	query := `
 		SELECT id, usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 		       agent_profile_id, agent_type, model, provider,
+		       provider_account_id, provider_epoch,
 		       provider_thread_id, provider_turn_id, provider_response_id,
 		       native_scope, measurement_source, usage_completeness, usage_schema_version,
 		       tokens_in, tokens_cached_read, tokens_cached_write, tokens_out, tokens_thought,
@@ -212,11 +215,11 @@ func (r *Repository) ListTaskUsageEvents(ctx context.Context, taskID string, lim
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	entries, err := r.loadActiveUsageCorrectionEntries(ctx, `task_id = ?`, taskID)
+	entries, err := r.activeCorrectionEntriesForTask(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
-	effective := applyUsageCorrectionOverlay(events, entries)
+	effective := applyUsageCorrectionOverlay(events, entries, taskID, "")
 	sortOverlayUsageEvents(effective)
 	return effective, nil
 }
@@ -257,6 +260,7 @@ func (r *Repository) ListSessionUsageEventsByTurn(ctx context.Context, sessionID
 	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
 		SELECT id, usage_event_id, task_id, session_id, turn_id, usage_binding_id,
 		       agent_profile_id, agent_type, model, provider,
+		       provider_account_id, provider_epoch,
 		       provider_thread_id, provider_turn_id, provider_response_id,
 		       native_scope, measurement_source, usage_completeness, usage_schema_version,
 		       tokens_in, tokens_cached_read, tokens_cached_write, tokens_out, tokens_thought,
@@ -285,11 +289,11 @@ func (r *Repository) ListSessionUsageEventsByTurn(ctx context.Context, sessionID
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	entries, err := r.loadActiveUsageCorrectionEntries(ctx, `task_id = (SELECT task_id FROM task_sessions WHERE id = ?)`, sessionID)
+	entries, err := r.activeCorrectionEntriesForSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	events = applyUsageCorrectionOverlay(events, entries)
+	events = applyUsageCorrectionOverlay(events, entries, "", sessionID)
 	filtered := events[:0]
 	for _, event := range events {
 		if event.SessionID == sessionID && event.TurnID == turnID {
@@ -310,6 +314,7 @@ func scanTaskUsageEventRow(row *sqlx.Rows) (*models.TaskUsageEvent, error) {
 	if err := row.Scan(
 		&event.ID, &event.UsageEventID, &event.TaskID, &sessionID, &turnID, &usageBindingID,
 		&event.AgentProfileID, &event.AgentType, &event.Model, &event.Provider,
+		&event.ProviderAccountID, &event.ProviderEpoch,
 		&event.ProviderThreadID, &event.ProviderTurnID, &event.ProviderResponseID,
 		&event.NativeScope, &event.MeasurementSource, &event.UsageCompleteness, &event.UsageSchemaVersion,
 		&event.TokensIn, &tokensCachedRead, &tokensCachedWrite, &tokensOut, &tokensThought,

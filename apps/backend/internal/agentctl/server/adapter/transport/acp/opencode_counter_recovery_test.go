@@ -10,6 +10,7 @@ import (
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	dbutil "github.com/kandev/kandev/internal/db"
@@ -56,7 +57,11 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 		}
 	}
 	newAdapter := func() *Adapter {
-		return newTestAdapterForAgent(openCodeAgentID)
+		log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json", OutputPath: "stderr"})
+		return NewAdapter(&shared.Config{
+			AgentID: openCodeAgentID, WorkDir: "/tmp/test",
+			UsageAccountID: "acct-verified-opencode", UsageCounterEpoch: "epoch-1",
+		}, log)
 	}
 	startWriter()
 	adapter = newAdapter()
@@ -206,5 +211,17 @@ func TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow(t *testi
 	}
 	if value, ok := quantizeAcpUSDSubcents(float64(math.MaxInt64) / 10000); ok {
 		t.Fatalf("quantizer accepted overflow %d", value)
+	}
+}
+
+func TestOpenCodeCounterIdentityGapWhenUnverified(t *testing.T) {
+	a := newTestAdapterForAgent(openCodeAgentID)
+	defer func() { _ = a.Close() }()
+	a.recordUsageAndMaxSize("review-gap", 1000, 11, &sdk.Cost{Amount: 19.75, Currency: "USD"})
+	if key := a.usageCounterKey("review-gap", "USD"); key != "" {
+		t.Fatalf("unverified adapter produced shared counter key %q", key)
+	}
+	if _, _, ok := a.usageCounterIdentity("review-gap", "USD"); ok {
+		t.Fatal("unverified adapter reported counter identity")
 	}
 }

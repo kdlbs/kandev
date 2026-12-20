@@ -2,7 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { openLiveUsageRecoveryTask } from "./conversation-usage-helpers";
 
-test("captures loading, partial pricing and refreshed phone usage totals", async ({
+test("captures simulated loading, partial pricing and refreshed phone usage visuals", async ({
   testPage,
   apiClient,
   seedData,
@@ -27,7 +27,8 @@ test("captures loading, partial pricing and refreshed phone usage totals", async
   await expect(drawer).toContainText("Usage pending");
   await waitForFiniteAnimations(drawer);
   await prCapture.screenshot("live-usage-phone-loading", {
-    caption: "Phone usage drawer while the initial committed projection is loading",
+    caption:
+      "Simulated phone visual: usage drawer while the initial committed projection is loading",
   });
 
   controller.setStage("partial");
@@ -36,7 +37,7 @@ test("captures loading, partial pricing and refreshed phone usage totals", async
   await expect(drawer.getByTestId("usage-turn-summary")).toContainText("1,200");
   await waitForFiniteAnimations(drawer);
   await prCapture.screenshot("live-usage-phone-partial", {
-    caption: "Phone usage drawer with known partial pricing",
+    caption: "Simulated phone visual: usage drawer with known partial pricing",
   });
 
   controller.setStage("refreshed");
@@ -52,7 +53,8 @@ test("captures loading, partial pricing and refreshed phone usage totals", async
   await expect(refreshed).not.toContainText("Partial usage");
   await waitForFiniteAnimations(refreshed);
   await prCapture.screenshot("live-usage-phone-refreshed", {
-    caption: "Phone usage drawer refreshed from the committed projection after reload",
+    caption:
+      "Simulated phone visual: usage drawer refreshed from the committed projection after reload",
   });
   const hasHorizontalOverflow = await testPage.evaluate(() => {
     const root = document.scrollingElement ?? document.documentElement;

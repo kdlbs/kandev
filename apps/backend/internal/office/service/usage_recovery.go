@@ -41,14 +41,6 @@ type acceptedUsageObligationPayload struct {
 	RateOutputPerMillion      *int64 `json:"rate_output_per_million,omitempty"`
 }
 
-func isAcceptedTaskUsageEvent(data PromptUsageData) bool {
-	usage := data.Usage
-	return data.UsageObservation != nil || usage.CounterMode != "" || usage.CounterKey != "" ||
-		usage.CounterStartMode != "" || usage.CounterBaselinePresent ||
-		usage.ProviderReportedCostCumulativePresent || usage.UsageTransport != "" ||
-		usage.UsageLifecycle != "" || usage.CorrelationID != ""
-}
-
 // handleSessionUsageUpdated drains committed obligations after a task writer
 // invalidates the session projection. Delivery is idempotent and bounded.
 func (s *Service) handleSessionUsageUpdated(ctx context.Context, _ *bus.Event) error {
@@ -74,7 +66,6 @@ func (s *Service) DeliverPendingUsageObligations(ctx context.Context, workspaceI
 		if len(items) == 0 {
 			break
 		}
-		pageDelivered := 0
 		for _, item := range items {
 			afterOccurred, afterID = item.OccurredAt, item.ObligationID
 			didDeliver, deliverErr := s.deliverUsageObligation(ctx, item)
@@ -88,19 +79,84 @@ func (s *Service) DeliverPendingUsageObligations(ctx context.Context, workspaceI
 						zap.String("stage", "office_delivery"), zap.String("outcome", "pending"),
 						zap.String("correlation_id", item.ReceiptID), zap.Error(deliverErr))
 				}
-				continue
+				// Preserve per-workspace order: a blocked predecessor keeps its
+				// successors pending and schedules a bounded background retry.
+				s.scheduleUsageObligationRetry(workspaceID)
+				return delivered, nil
 			}
-			if didDeliver {
-				delivered++
-				pageDelivered++
+			if !didDeliver {
+				s.scheduleUsageObligationRetry(workspaceID)
+				return delivered, nil
 			}
+			delivered++
 		}
 		if len(items) < 100 {
 			break
 		}
-		_ = pageDelivered
 	}
 	return delivered, nil
+}
+
+func (s *Service) usageObligationRetryInterval() time.Duration {
+	s.usageRetryMu.Lock()
+	defer s.usageRetryMu.Unlock()
+	if s.usageRetryDelay > 0 {
+		return s.usageRetryDelay
+	}
+	return 500 * time.Millisecond
+}
+
+// SetUsageObligationRetryInterval overrides the bounded retry cadence for
+// transient Office delivery failures and blocked predecessors.
+func (s *Service) SetUsageObligationRetryInterval(delay time.Duration) {
+	s.usageRetryMu.Lock()
+	s.usageRetryDelay = delay
+	s.usageRetryMu.Unlock()
+}
+
+func (s *Service) scheduleUsageObligationRetry(workspaceID string) {
+	if s == nil || s.repo == nil || s.closed() {
+		return
+	}
+	delay := s.usageObligationRetryInterval()
+	s.usageRetryMu.Lock()
+	if s.usageRetryScheduled || s.usageRetryClosed {
+		s.usageRetryMu.Unlock()
+		return
+	}
+	s.usageRetryScheduled = true
+	s.usageRetryMu.Unlock()
+	time.AfterFunc(delay, func() {
+		s.usageRetryMu.Lock()
+		s.usageRetryScheduled = false
+		closed := s.usageRetryClosed
+		s.usageRetryMu.Unlock()
+		if closed {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, err := s.DeliverPendingUsageObligations(ctx, workspaceID)
+		if err != nil && s.logger != nil {
+			s.logger.Warn("scheduled usage obligation retry failed",
+				zap.String("stage", "office_delivery"), zap.String("outcome", "pending"), zap.Error(err))
+			s.scheduleUsageObligationRetry(workspaceID)
+		}
+	})
+}
+
+func (s *Service) closed() bool {
+	s.usageRetryMu.Lock()
+	defer s.usageRetryMu.Unlock()
+	return s.usageRetryClosed
+}
+
+// StopUsageObligationRetry stops future scheduled deliveries for tests and
+// shutdown.
+func (s *Service) StopUsageObligationRetry() {
+	s.usageRetryMu.Lock()
+	s.usageRetryClosed = true
+	s.usageRetryMu.Unlock()
 }
 
 func (s *Service) deliverUsageObligation(ctx context.Context, obligation *models.UsageObligation) (bool, error) {

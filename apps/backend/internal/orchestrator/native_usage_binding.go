@@ -38,6 +38,7 @@ type nativeUsageStreamFrame struct {
 }
 
 const (
+	counterStartModeRestored     = "restored"
 	nativeUsageScopeDirect       = "direct"
 	nativeUsagePendingScopeLimit = 32
 	nativeUsagePendingTotalLimit = 256
@@ -56,6 +57,43 @@ type nativeUsagePendingStore interface {
 	MarkTaskUsagePendingAttempt(ctx context.Context, pendingID string) error
 	DeleteTaskUsagePendingObservation(ctx context.Context, pendingID string) error
 	RecordTaskUsageGap(ctx context.Context, event *models.TaskUsageEvent, reason string) (*models.TaskUsageAcceptance, error)
+}
+
+type taskUsageAcceptanceStore interface {
+	AcceptTaskUsageEvent(ctx context.Context, event *models.TaskUsageEvent) (*models.TaskUsageAcceptance, error)
+}
+
+//nolint:cyclop // Admission loss handles cumulative fencing plus gap recording in one decision.
+func (s *Service) recordUsageAdmissionLoss(ctx context.Context, event *models.TaskUsageEvent, reason string) {
+	if s == nil || s.repo == nil || event == nil || event.TaskID == "" {
+		return
+	}
+	if event.CorrelationID == "" && event.UsageEventID != "" {
+		sum := sha256.Sum256([]byte("usage-admission:" + event.UsageEventID))
+		event.CorrelationID = "usage-" + hex.EncodeToString(sum[:8])
+	}
+	if event.OccurredAt.IsZero() {
+		event.OccurredAt = time.Now().UTC()
+	}
+	if event.CounterMode == "cumulative" && event.CounterKey != "" && event.CumulativeCostCents != nil {
+		// Fence continuity at the lost endpoint without charging its ambiguous
+		// interval: the next cumulative sample accounts only growth beyond it.
+		event.CounterStartMode = counterStartModeRestored
+		if store, ok := s.repo.(taskUsageAcceptanceStore); ok {
+			if _, err := store.AcceptTaskUsageEvent(ctx, event); err == nil {
+				return
+			}
+		}
+	}
+	store, ok := s.repo.(nativeUsagePendingStore)
+	if !ok {
+		return
+	}
+	if _, err := store.RecordTaskUsageGap(ctx, event, reason); err != nil && s.logger != nil {
+		s.logger.Warn("failed to persist usage admission gap",
+			zap.String("stage", "admission"), zap.String("reason", reason),
+			zap.String("correlation_id", event.CorrelationID), zap.Error(err))
+	}
 }
 
 type pendingNativeUsageObservation struct {
@@ -303,7 +341,7 @@ func (s *Service) queuePendingNativeUsageObservation(ctx context.Context, payloa
 	}
 	observation := payload.Data.UsageObservation
 	id := pendingObservationID(observation, payload.SessionID, payload.Data.TurnID)
-	scopeKey := payload.TaskID + "\x00" + payload.SessionID
+	scopeKey := payload.TaskID + "\x1f" + payload.SessionID
 	now := time.Now().UTC()
 	encoded, _ := json.Marshal(persistedPendingNativeUsage{
 		TaskID: payload.TaskID, SessionID: payload.SessionID, ExecutionID: payload.ExecutionID,

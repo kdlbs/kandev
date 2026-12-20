@@ -112,7 +112,10 @@ func TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta(t *testing.T) {
 		"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 100, "cachedInputTokens": 20, "outputTokens": 30, "totalTokens": 130}},
 	})
 	a.beginProviderTurn("thread-1", "new-turn")
-	a.latestTokenTotals["thread-1"] = protocol.TokenUsageBreakdown{InputTokens: 150, CachedInputTokens: 30, OutputTokens: 45, TotalTokens: 195}
+	a.handleTokenUsageNotification(map[string]any{
+		"threadId": "thread-1", "turnId": "new-turn",
+		"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 150, "cachedInputTokens": 30, "outputTokens": 45, "totalTokens": 195}},
+	})
 	a.finalizeProviderTurn("thread-1", "new-turn")
 	event := <-a.Updates()
 	if event.Type != streams.EventTypeUsageObservation || event.UsageObservation.Source != nativeUsageSourceTurnFallback {
@@ -484,4 +487,97 @@ func TestNativeUsageLatePredecessorSeedsSuccessorBoundary(t *testing.T) {
 	if got["A"] != 40 || got["B"] != 10 {
 		t.Fatalf("late predecessor observations = %v, want A=40 B=10", got)
 	}
+}
+
+func TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary(t *testing.T) {
+	a := NewAdapter(nil, nil)
+	a.threadID = "s"
+	defer func() { _ = a.Close() }()
+	send := func(turn string, input int) {
+		a.handleTokenUsageNotification(map[string]any{
+			"threadId": "s", "turnId": turn,
+			"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": input, "totalTokens": input}},
+		})
+	}
+	send("old", 100)
+	a.beginProviderTurn("s", "A")
+	a.finalizeProviderTurn("s", "A")
+	a.beginProviderTurn("s", "B")
+	send("B", 150)
+	a.finalizeProviderTurn("s", "B")
+	a.beginProviderTurn("s", "C")
+	send("A", 140)
+	send("C", 160)
+	a.finalizeProviderTurn("s", "C")
+	got := map[string]int64{}
+	for len(a.Updates()) > 0 {
+		event := <-a.Updates()
+		if event.Type == streams.EventTypeUsageObservation {
+			got[event.OperationID] += event.Usage.InputTokens
+		}
+	}
+	if got["A"] != 40 || got["B"] != 10 || got["C"] != 10 {
+		t.Fatalf("three-turn late observations = %v, want A=40 B=10 C=10", got)
+	}
+}
+
+func TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles(t *testing.T) {
+	t.Run("reversed update keeps monotonic snapshot", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		defer func() { _ = a.Close() }()
+		a.threadID = "s"
+		send := func(turn string, input int) {
+			a.handleTokenUsageNotification(map[string]any{
+				"threadId": "s", "turnId": turn,
+				"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": input, "totalTokens": input}},
+			})
+		}
+		send("old", 100)
+		a.beginProviderTurn("s", "A")
+		send("A", 150)
+		send("A", 140)
+		a.finalizeProviderTurn("s", "A")
+		event := readOneObservation(t, a)
+		if event.Usage.InputTokens != 50 {
+			t.Fatalf("reversed update emitted %d, want monotonic 50", event.Usage.InputTokens)
+		}
+	})
+	t.Run("partial raw responses never select fallback", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		defer func() { _ = a.Close() }()
+		a.threadID = "s"
+		a.handleTokenUsageNotification(tokenParams("s", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("s", "A")
+		a.handleRawResponseCompleted(rawResponseParams("s", "A", "r1", 10, 0, 1, 0))
+		a.handleRawResponseCompleted(rawResponseParams("s", "A", "r2", 10, 0, 1, 0))
+		a.handleTokenUsageNotification(tokenParams("s", "A", 140, 0, 0, 0))
+		a.finalizeProviderTurn("s", "A")
+		var count int
+		for len(a.Updates()) > 0 {
+			event := <-a.Updates()
+			if event.Type == streams.EventTypeUsageObservation {
+				count++
+				if event.UsageObservation.Source != "response" {
+					t.Fatalf("partial response turn emitted fallback: %#v", event.UsageObservation)
+				}
+			}
+		}
+		if count != 2 {
+			t.Fatalf("partial response count = %d, want 2", count)
+		}
+	})
+	t.Run("delayed final after completion", func(t *testing.T) {
+		a := NewAdapter(nil, nil)
+		defer func() { _ = a.Close() }()
+		a.threadID = "s"
+		a.handleTokenUsageNotification(tokenParams("s", "old", 100, 0, 0, 0))
+		a.beginProviderTurn("s", "A")
+		a.finalizeProviderTurn("s", "A")
+		expectNoObservation(t, a)
+		a.handleTokenUsageNotification(tokenParams("s", "A", 140, 0, 0, 0))
+		event := readOneObservation(t, a)
+		if event.Usage.InputTokens != 40 || event.UsageObservation.Source != nativeUsageSourceTurnFallback {
+			t.Fatalf("delayed final = %#v", event.UsageObservation)
+		}
+	})
 }

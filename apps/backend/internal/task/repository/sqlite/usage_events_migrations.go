@@ -32,6 +32,8 @@ func (r *Repository) migrateTaskUsageObservationColumns() {
 		name string
 		sql  string
 	}{
+		{"provider_account_id", `ALTER TABLE task_usage_events ADD COLUMN provider_account_id TEXT NOT NULL DEFAULT ''`},
+		{"provider_epoch", `ALTER TABLE task_usage_events ADD COLUMN provider_epoch TEXT NOT NULL DEFAULT ''`},
 		{"provider_thread_id", `ALTER TABLE task_usage_events ADD COLUMN provider_thread_id TEXT NOT NULL DEFAULT ''`},
 		{"provider_turn_id", `ALTER TABLE task_usage_events ADD COLUMN provider_turn_id TEXT NOT NULL DEFAULT ''`},
 		{"provider_response_id", `ALTER TABLE task_usage_events ADD COLUMN provider_response_id TEXT NOT NULL DEFAULT ''`},

@@ -46,6 +46,8 @@ func (r *Repository) initTaskUsageEventsSchema() error {
 		agent_type TEXT NOT NULL DEFAULT '',
 		model TEXT NOT NULL DEFAULT '',
 		provider TEXT NOT NULL DEFAULT '',
+		provider_account_id TEXT NOT NULL DEFAULT '',
+		provider_epoch TEXT NOT NULL DEFAULT '',
 		provider_thread_id TEXT NOT NULL DEFAULT '',
 		provider_turn_id TEXT NOT NULL DEFAULT '',
 		provider_response_id TEXT NOT NULL DEFAULT '',

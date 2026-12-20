@@ -1,6 +1,6 @@
 ---
 created: 2026-12-19
-status: draft
+status: implemented
 requirements:
   - REQ-COSTS-CONVERSATION-USAGE-005
   - REQ-COSTS-CONVERSATION-USAGE-006
@@ -145,12 +145,18 @@ scripts/dev-isolated with synthetic profiles and temporary storage only.
 
 ## Verification results
 
-Orders 01-05 passed their focused local Go commands on this branch, including
-the SQLite upgrade path, `sqlguard`, command build and public docs validation.
-PostgreSQL cases were skipped without `KANDEV_TEST_POSTGRES_DSN`. Order 06
-passed the repository source-selection command; managed desktop/phone E2E
-execution remains pending in a preview-capable isolated host. Preserve red and
-green evidence in the owning orders. Link #6007 and disclose fixture limitations, migration, backup and undo risks in the single PR.
+Orders 01-06 passed their focused local Go commands on this branch, including
+the SQLite and disposable PostgreSQL upgrade/recovery paths, `sqlguard`,
+operator command build, specification and public docs validation. Reviewer
+round-2 adversarial boundary, replay, unproved-amount and ACP identity tests
+passed. Order 06 passed the integrated workflow/preview/import/reconcile/Office/
+Stats repository test on SQLite and PostgreSQL 16. Simulated Playwright journeys
+capture loading, partial pricing and refreshed desktop/phone visuals with
+synthetic routes; separate real host Playwright journeys verify a committed
+mock-agent `/with-usage` turn, live invalidation, reload totals and the existing
+real plugin/Stats retention flow without route substitution. Preserve red and
+green evidence in the owning orders. Link #6007 and disclose fixture limitations,
+migration, backup and undo risks in the single PR.
 
 ## Risks
 

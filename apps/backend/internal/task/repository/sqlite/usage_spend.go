@@ -48,7 +48,7 @@ func (r *Repository) SumUsageForTasks(ctx context.Context, taskIDs []string, fro
 	if err != nil {
 		return models.UsageSum{}, fmt.Errorf("sum usage for tasks: %w", err)
 	}
-	return overlayTaskUsageSum(sum, entries, from.UTC(), to.UTC()), nil
+	return overlayTaskUsageSum(sum, entries, taskIDs, from.UTC(), to.UTC()), nil
 }
 
 // SumUsageForTurn sums the priced cost of the ledger rows recorded for one

@@ -207,6 +207,11 @@ func (w *Writer) run() {
 				w.recordDroppedForPayload(dropReasonDrainTimeout, payload)
 				continue
 			}
+			if staging {
+				// Durable FIFO order is authoritative; channel payloads are wakeups.
+				w.drainStagedWrites(w.workCtx)
+				continue
+			}
 			w.processEvent(w.workCtx, payload)
 		case <-w.wake:
 			if staging && w.workCtx.Err() == nil {
@@ -245,7 +250,7 @@ func stagedWriteID(dedupeKey, taskID string, raw []byte) string {
 	return "write-" + hex.EncodeToString(sum[:16])
 }
 
-//nolint:cyclop // Bounded staged pages enforce expiry, decode, retry, and progress in one drain loop.
+//nolint:cyclop,gocognit // Bounded staged pages enforce expiry, decode, retry, and progress in one drain loop.
 func (w *Writer) drainStagedWrites(ctx context.Context) {
 	store := w.stagingRepo()
 	if store == nil {
@@ -260,7 +265,6 @@ func (w *Writer) drainStagedWrites(ctx context.Context) {
 			return
 		}
 		progressed := false
-		retrySeen := false
 		for _, row := range rows {
 			if ctx.Err() != nil {
 				return
@@ -285,14 +289,19 @@ func (w *Writer) drainStagedWrites(ctx context.Context) {
 				progressed = true
 				continue
 			}
-			_ = store.MarkTaskUsagePendingWriteAttempt(ctx, row.PendingID)
+			if err := store.MarkTaskUsagePendingWriteAttempt(ctx, row.PendingID); err != nil {
+				w.recordStageOutcome("staged_attempt", "failed", dropReasonStoreError,
+					payload.usageTransport(), correlationForPayload(&payload))
+				return
+			}
 			if !w.processEvent(ctx, &payload) {
-				retrySeen = true
-				continue
+				// Preserve FIFO/head-of-line order: a failed predecessor must
+				// not be overtaken by later counter samples; the ticker retries.
+				return
 			}
 			progressed = true
 		}
-		if len(rows) < stagedUsagePageSize || !progressed || retrySeen {
+		if len(rows) < stagedUsagePageSize || !progressed {
 			return
 		}
 	}
@@ -349,6 +358,9 @@ func (w *Writer) admitStaged(store StagingRepository, p *usageEventPayload) erro
 		return errors.New("usage writer is draining")
 	}
 	w.mu.Unlock()
+	if p.StagedOccurredAt.IsZero() {
+		p.StagedOccurredAt = time.Now().UTC()
+	}
 	raw, err := json.Marshal(p)
 	if err != nil {
 		w.recordDroppedForPayload(dropReasonDecodeError, p)
@@ -408,7 +420,10 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) bool {
 		return true
 	}
 
-	occurredAt := time.Now().UTC()
+	occurredAt := p.StagedOccurredAt.UTC()
+	if p.StagedOccurredAt.IsZero() {
+		occurredAt = time.Now().UTC()
+	}
 	event := w.buildRow(ctx, p, occurredAt)
 	if event == nil {
 		w.recordStageOutcome("build", "dropped", dropReasonOverflow, p.usageTransport(), correlationForPayload(p))
@@ -503,7 +518,7 @@ func (w *Writer) publishUsageUpdated(ctx context.Context, event *models.TaskUsag
 	if eb == nil {
 		return
 	}
-	data := map[string]string{
+	data := map[string]any{
 		"task_id":        event.TaskID,
 		"session_id":     event.SessionID,
 		"turn_id":        event.TurnID,

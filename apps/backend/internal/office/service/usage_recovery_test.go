@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,8 +180,9 @@ func TestOfficeUsageRecovery(t *testing.T) {
 		t.Fatalf("delivery receipts = %d err=%v, want 2", len(receipts), err)
 	}
 
-	// Task-backed accepted prompt frames are routed away from independent raw
-	// repricing; legacy marker-free frames keep the taskless/legacy path.
+	// Every task-backed prompt frame is routed away from independent raw
+	// repricing, including marker-free legacy-shaped frames; only the
+	// taskless path stays independent.
 	beforeLegacy := len(costs)
 	if err := eb.Publish(ctx, events.BuildSessionPromptUsageSubject("session-obligation"), bus.NewEvent(
 		events.SessionPromptUsageUpdated, "test", map[string]any{
@@ -191,10 +193,9 @@ func TestOfficeUsageRecovery(t *testing.T) {
 		t.Fatalf("publish legacy raw: %v", err)
 	}
 	costs, _ = svc.ListCostEvents(ctx, "ws-1")
-	if len(costs) != beforeLegacy+1 {
-		t.Fatalf("legacy raw path cost count = %d, want %d", len(costs), beforeLegacy+1)
+	if len(costs) != beforeLegacy {
+		t.Fatalf("task-backed marker-free frame raw repriced: count=%d want %d", len(costs), beforeLegacy)
 	}
-	// New accepted task-backed frames do not raw-insert without an obligation.
 	if err := eb.Publish(ctx, events.BuildSessionPromptUsageSubject("session-obligation"), bus.NewEvent(
 		events.SessionPromptUsageUpdated, "test", map[string]any{
 			"task_id": "task-obligation", "session_id": "session-obligation",
@@ -204,8 +205,8 @@ func TestOfficeUsageRecovery(t *testing.T) {
 		t.Fatalf("publish accepted: %v", err)
 	}
 	costs, _ = svc.ListCostEvents(ctx, "ws-1")
-	if len(costs) != beforeLegacy+1 {
-		t.Fatalf("accepted frame raw repriced: count=%d want %d", len(costs), beforeLegacy+1)
+	if len(costs) != beforeLegacy {
+		t.Fatalf("accepted frame raw repriced: count=%d want %d", len(costs), beforeLegacy)
 	}
 	// Diagnostic must not include payload secrets.
 	if strings.Contains(settled.LastError, "SECRET") {
@@ -281,5 +282,67 @@ func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
 	costs, err = svc.ListCostEvents(ctx, "ws-1")
 	if err != nil || len(costs) != count+1 {
 		t.Fatalf("cost events after budget recovery=%d err=%v want %d", len(costs), err, count+1)
+	}
+}
+
+type failOnceRecoveryBudgetEvaluator struct {
+	recoveryBudgetEvaluator
+	mu    sync.Mutex
+	calls int
+}
+
+func (f *failOnceRecoveryBudgetEvaluator) EvaluateBudget(ctx context.Context, workspaceID, agentID, projectID string) error {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	return f.recoveryBudgetEvaluator.EvaluateBudget(ctx, workspaceID, agentID, projectID)
+}
+
+func TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry(t *testing.T) {
+	svc, _ := newTestServiceWithBus(t)
+	ctx := context.Background()
+	createObligationSchema(t, svc)
+	svc.ExecSQL(t, `INSERT INTO tasks (id, workspace_id, project_id, title, created_at, updated_at)
+		VALUES ('task-sched', 'ws-sched', 'proj-1', 'Scheduled retry task', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	svc.ExecSQL(t, `INSERT INTO task_sessions (id, task_id, agent_profile_id, state, started_at, updated_at)
+		VALUES ('session-sched', 'task-sched', 'agent-1', 'WAITING_FOR_INPUT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for i, id := range []string{"pred", "succ"} {
+		occurred := base.Add(time.Duration(i) * time.Minute)
+		svc.ExecSQL(t, `INSERT INTO task_usage_office_obligations (
+			obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,
+			workspace_id, occurred_at, payload, status, created_at
+		) VALUES (?, ?, ?, 'task-sched', 'session-sched', ?, 'ws-sched', ?, ?, 'pending', ?)`,
+			id, "receipt-"+id, "usage-"+id, "turn-"+id, occurred,
+			obligationPayload("usage-"+id, "task-sched", "session-sched", "turn-"+id, occurred, 50), time.Now().UTC())
+	}
+	budget := &failOnceRecoveryBudgetEvaluator{}
+	svc.SetBudgetChecker(budget)
+	svc.SetUsageObligationRetryInterval(20 * time.Millisecond)
+	defer svc.StopUsageObligationRetry()
+	budget.fail = true
+	delivered, err := svc.DeliverPendingUsageObligations(ctx, "ws-sched")
+	if err != nil || delivered != 0 {
+		t.Fatalf("blocked delivery delivered=%d err=%v, want 0", delivered, err)
+	}
+	pred, _ := svc.RepoForTest().GetUsageObligation(ctx, "pred")
+	succ, _ := svc.RepoForTest().GetUsageObligation(ctx, "succ")
+	if pred == nil || succ == nil || pred.Status != "pending" || succ.Status != "pending" {
+		t.Fatalf("blocked state pred=%#v succ=%#v, want both pending", pred, succ)
+	}
+	budget.mu.Lock()
+	budget.fail = false
+	budget.mu.Unlock()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		pred, _ = svc.RepoForTest().GetUsageObligation(ctx, "pred")
+		succ, _ = svc.RepoForTest().GetUsageObligation(ctx, "succ")
+		if pred != nil && succ != nil && pred.Status == "delivered" && succ.Status == "delivered" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("scheduled retry did not settle without further traffic: pred=%#v succ=%#v", pred, succ)
+		}
+		time.Sleep(15 * time.Millisecond)
 	}
 }

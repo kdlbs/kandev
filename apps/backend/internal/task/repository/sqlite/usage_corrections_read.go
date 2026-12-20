@@ -76,8 +76,11 @@ func containsFold(value, needle string) bool {
 }
 
 // applyUsageCorrectionOverlay applies active correction deltas to raw rows
-// and synthesizes proved missing contributions without mutating stored rows.
-func applyUsageCorrectionOverlay(events []*models.TaskUsageEvent, entries []usagecorrection.Entry) []*models.TaskUsageEvent {
+// and synthesizes proved missing or moved contributions without mutating
+// stored rows.
+//
+//nolint:gocognit,cyclop // Overlay reads synthesize moved and added contributions without mutating rows.
+func applyUsageCorrectionOverlay(events []*models.TaskUsageEvent, entries []usagecorrection.Entry, scopeTaskID, scopeSessionID string) []*models.TaskUsageEvent {
 	if len(entries) == 0 {
 		return events
 	}
@@ -89,29 +92,81 @@ func applyUsageCorrectionOverlay(events []*models.TaskUsageEvent, entries []usag
 		byTarget[entry.TargetEventID] = append(byTarget[entry.TargetEventID], entry)
 	}
 	seen := make(map[string]bool)
+	effective := make([]*models.TaskUsageEvent, 0, len(events))
 	for _, event := range events {
+		if event == nil {
+			continue
+		}
 		seen[event.UsageEventID] = true
+		moved := false
+		for _, entry := range byTarget[event.UsageEventID] {
+			if entry.Kind == "move" {
+				moved = true
+				break
+			}
+		}
+		if moved {
+			// The moved contribution is re-synthesized only in its destination
+			// scope below; the immutable raw row stays hidden from the source.
+			continue
+		}
 		applyEntryListToEvent(event, byTarget[event.UsageEventID])
+		effective = append(effective, event)
 	}
 	for target, list := range byTarget {
 		if seen[target] {
 			continue
 		}
-		var beforePresent bool
-		for _, entry := range list {
-			if entry.Kind == "add" {
-				beforePresent = true
+		var moved *usagecorrection.Entry
+		var addPresent bool
+		for i := range list {
+			if list[i].Kind == "move" {
+				moved = &list[i]
+			}
+			if list[i].Kind == "add" {
+				addPresent = true
 			}
 		}
-		if !beforePresent {
+		if moved != nil {
+			if (scopeTaskID != "" && moved.TaskID != scopeTaskID) ||
+				(scopeSessionID != "" && moved.SessionID != scopeSessionID) {
+				continue
+			}
+			synthetic := synthesizeMovedUsageEvent(*moved)
+			if synthetic != nil {
+				applyEntryListToEvent(synthetic, list)
+				effective = append(effective, synthetic)
+			}
+			continue
+		}
+		if !addPresent {
 			continue
 		}
 		synthetic := synthesizeUsageEvent(target, list)
 		if synthetic != nil {
-			events = append(events, synthetic)
+			effective = append(effective, synthetic)
 		}
 	}
-	return events
+	return effective
+}
+
+func synthesizeMovedUsageEvent(entry usagecorrection.Entry) *models.TaskUsageEvent {
+	cachedRead, cachedWrite := entry.After.TokensCachedRead, entry.After.TokensCachedWrite
+	out := entry.After.TokensOut
+	event := &models.TaskUsageEvent{
+		UsageEventID: entry.TargetEventID, TaskID: entry.TaskID, SessionID: entry.SessionID,
+		TurnID: entry.TurnID, AgentProfileID: entry.AgentProfileID, AgentType: entry.AgentType,
+		Model: entry.Model, Provider: entry.Provider,
+		ProviderThreadID: entry.ProviderThreadID, ProviderTurnID: entry.ProviderTurnID,
+		ProviderResponseID: entry.ProviderResponseID, NativeScope: entry.NativeScope,
+		MeasurementSource: entry.MeasurementSource, UsageCompleteness: entry.UsageCompleteness,
+		UsageSchemaVersion: 1, TokensIn: entry.After.TokensIn, TokensCachedRead: &cachedRead,
+		TokensCachedWrite: &cachedWrite, TokensOut: &out, TokensTotal: entry.After.TokensTotal,
+		CostSubcents: entry.After.CostSubcents, CostSource: entry.CostSource,
+		PricingCatalogVersion: entry.PricingCatalogVersion, ContractVersion: 1,
+		OccurredAt: entry.OccurredAt, CreatedAt: entry.OccurredAt,
+	}
+	return event
 }
 
 func applyEntryListToEvent(event *models.TaskUsageEvent, list []usagecorrection.Entry) {

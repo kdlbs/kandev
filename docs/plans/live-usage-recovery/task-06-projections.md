@@ -64,14 +64,18 @@ No changes to layout, plugin packaging or release. Follow the isolation limits i
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/costs.go",
     "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
     "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/service.go",
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -100,8 +104,11 @@ No changes to layout, plugin packaging or release. Follow the isolation limits i
     "apps/backend/internal/task/usage/validate.go",
     "apps/backend/internal/task/usage/writer.go",
     "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/task/usage/writer_test.go",
     "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
     "docs/decisions/2026-12-19-accepted-usage.md",
     "docs/public/coverage.json",
@@ -187,6 +194,9 @@ These are the read, invalidation and test paths for this order. The integrated s
 - `apps/web/e2e/tests/chat/conversation-usage-helpers.ts`
 - `apps/web/e2e/tests/chat/live-usage-recovery.spec.ts`
 - `apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts`
+- `apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts`
+- `apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts`
+- `apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go`
 
 ## Dependencies
 
@@ -206,7 +216,7 @@ sequential
 
 ## Results
 
-Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the first green runs; attempts 3 are the round-2 review-correction runs with fresh evidence.
 
 ```json
 [
@@ -325,6 +335,104 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
         "simplicity": "The refreshed drawer keeps one close path and shows committed estimated cost after reload.",
         "visual_verdict": "pass",
         "visual": "Phone refreshed totals fit the viewport with no horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "sources",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "b3456015964a342a6743b48fba7b54ef6aa5d003d4893266044b7db0fb8a5ad5",
+    "observed": "Round-2 correction: integrated SQLite and disposable PostgreSQL 16 tests passed with real plugin namespace import/repeat/revision, native acceptance and retention, Office obligation budget effects, reconciliation apply/undo, and selected canonical Stats source assertions after correction.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated-postgres.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt": "9ecc16c3b882fb45f8077c743770fbeedf27de0b0b755f4e6ec0f61f84d0da0f",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated-postgres.txt": "a64c9ec61f273980b8b81e5f1d927ca029c7a5d9886a97e8cc6e97a049ddd4b1"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the integrated repository proof on both engines after projection, obligation and writer corrections."
+  },
+  {
+    "id": "workflow",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "b3456015964a342a6743b48fba7b54ef6aa5d003d4893266044b7db0fb8a5ad5",
+    "observed": "Round-2 correction: simulated desktop/phone Playwright journeys passed and are explicitly labeled simulated with new captures. Separate real host desktop/phone journeys passed a committed mock-agent /with-usage turn with live session.usage_updated invalidation, visible totals before and after reload and no route substitution; the existing real plugin/Stats retention test passed selected native token and plugin cost sources. Integrated SQLite/PostgreSQL readback passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-simulated.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-simulated.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-real.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-real.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-stats-plugin.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-real.png",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-real.png",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-stats-plugin.png"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-simulated.txt": "0b42a3edc0a626de105b556b818080f8fd2b27ab9fe2168981c17d78b4acc29f",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-simulated.txt": "e782f754ac19b47b581623ae30d385b849c0caf4dac99d1e35b9226be7730c59",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-real.txt": "236d2a74d35bc0cceb876e1dc2ff34c37db9d135f42557d4c6aacb398928efe7",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-real.txt": "701a023a4cf83ad3aadcf8245fecb3fcc55b26e30cc09ae2962c7a0254932bec",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-stats-plugin.txt": "65fada3adbaff4056c6dc4697b90e1f932981c37a4150d1f347d08fbc10af127",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt": "9ecc16c3b882fb45f8077c743770fbeedf27de0b0b755f4e6ec0f61f84d0da0f",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-real.png": "a05987504af987c58896679f37ec8f418abd18fc12431b10af8f78a20c0d7849",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-real.png": "c6afeec01e374310bf45469d6ffb7c51e5eb445dd181f08f4a9a330459dd844c",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-stats-plugin.png": "0b979a75c0fbb6911cbd020ec8f8e276d1e4d8c85ae3a314423c1d96d7d7e707",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-loading.png": "8302be22c7be16a08cd8c96f31d7bf9a40e95d181cf85ccff4dc881993eb4c61",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-partial.png": "b814b765759193154b2007c268dc87ba72cbb7bd9d9b6d2b585aee8cac43761e",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-refreshed.png": "fccef3ad27b3e3b40346bc8aff18f176f6a71366cb4727d42d0b5c61f8be649a",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-loading.png": "d54cd9aaaa43e19e4bf6fb631b0c234d763b2ededb71ac06ee326fc6c94d0c7f",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-partial.png": "3ca0b75ab27f32673d8d53a9b3140fd5b0fdf8dabb33db3a7bc7898eb7c8fb0d",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-refreshed.png": "9dec0fefd011ee25e09c04ee0edd901a5cb4617a1f81fe4f2fb30841d18f8ae5"
+    },
+    "verdict": "pass",
+    "resolution": "Distinguish simulated visual captures from real host proof and verify real API/DB/UI totals, invalidation, plugin/Stats source selection and reload behavior.",
+    "review": {
+      "desktop/loading": {
+        "capture": "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-loading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Simulated desktop visual: one usage control and the existing pending message while the initial read is held.",
+        "visual_verdict": "pass",
+        "visual": "Simulated desktop loading popover remains legible with stable spacing and no clipped text."
+      },
+      "desktop/partial": {
+        "capture": "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-partial.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Simulated desktop visual: partial pricing stays in one popover with the known partial status and no extra actions.",
+        "visual_verdict": "pass",
+        "visual": "Simulated desktop partial totals and turn summary remain aligned and readable."
+      },
+      "desktop/refreshed": {
+        "capture": "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-refreshed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Simulated desktop visual: refreshed popover reuses the same layout and removes the partial warning after reload.",
+        "visual_verdict": "pass",
+        "visual": "Simulated desktop refreshed totals render cleanly after reload."
+      },
+      "phone/loading": {
+        "capture": "docs/plans/live-usage-recovery/evidence/task06-r2-phone-loading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Simulated phone visual: mobile drawer keeps the touch-sized usage trigger and pending message.",
+        "visual_verdict": "pass",
+        "visual": "Simulated phone loading drawer fits the viewport with readable status text."
+      },
+      "phone/partial": {
+        "capture": "docs/plans/live-usage-recovery/evidence/task06-r2-phone-partial.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Simulated phone visual: partial pricing reuses the drawer and keeps content reachable by touch.",
+        "visual_verdict": "pass",
+        "visual": "Simulated phone partial totals are readable without horizontal overflow."
+      },
+      "phone/refreshed": {
+        "capture": "docs/plans/live-usage-recovery/evidence/task06-r2-phone-refreshed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Simulated phone visual: refreshed drawer keeps one close path and committed estimated cost after reload.",
+        "visual_verdict": "pass",
+        "visual": "Simulated phone refreshed totals fit the viewport with no horizontal overflow."
       }
     }
   }

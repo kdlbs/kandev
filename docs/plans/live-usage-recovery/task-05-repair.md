@@ -62,14 +62,18 @@ No changes to collector ownership or automatic backfill. Follow the isolation li
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/costs.go",
     "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
     "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/service.go",
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -98,8 +102,11 @@ No changes to collector ownership or automatic backfill. Follow the isolation li
     "apps/backend/internal/task/usage/validate.go",
     "apps/backend/internal/task/usage/writer.go",
     "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/task/usage/writer_test.go",
     "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
     "docs/decisions/2026-12-19-accepted-usage.md",
     "docs/public/coverage.json",
@@ -197,7 +204,7 @@ sequential
 
 ## Results
 
-Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the first green runs; attempts 3 are the round-2 review-correction runs with fresh evidence.
 
 ```json
 [
@@ -268,6 +275,42 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Lock and verify every target owner, attribution, revision and effective value, require independent valid backup, overwrite only applicable materialized projections atomically, and verify readback on apply and undo."
+  },
+  {
+    "id": "audit",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "2b0d784ec4fbfc0181f3e03b40cb9622e068875d71f47a2320eb0da2c6dbbf5a",
+    "observed": "Round-2 correction: audit uses a fixed-size keyed-hash Bloom filter and evidence offsets instead of raw identity lists, requires proof derivation plus verified turn bindings, compares per-day Office periods and workflow-step bindings, and supports bounded continuation/apply at identical limits. SQLite and PostgreSQL repair tests plus reviewer round-2 and docs/sqlguard checks passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt": "3170e89e7d8195679ded05798b3e884248e08eb1fe35c198c6470a3148aca3a5",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt": "8648eea78890e5dd8510bf366ba90efad46c79f0524ffb5d93c6ef8c5f8d6ed5",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
+    },
+    "verdict": "pass",
+    "resolution": "Bound audit memory/privacy with a hashed cursor, require proved amounts and turn binding, and compare bounded period/step projections."
+  },
+  {
+    "id": "repair",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "2b0d784ec4fbfc0181f3e03b40cb9622e068875d71f47a2320eb0da2c6dbbf5a",
+    "observed": "Round-2 correction: repair rejects unproved replacement amounts, supports verified attribution moves with overlays/rollback/undo, fails closed when an installed analytics projection or fact/contribution is missing or over cap, and updates contribution metrics plus daily/lifetime summaries. SQLite apply/undo and PostgreSQL transaction-failure rollback tests passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt": "3170e89e7d8195679ded05798b3e884248e08eb1fe35c198c6470a3148aca3a5",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt": "8648eea78890e5dd8510bf366ba90efad46c79f0524ffb5d93c6ef8c5f8d6ed5"
+    },
+    "verdict": "pass",
+    "resolution": "Require proof derivation and unchanged amounts for moves, update all installed projection summaries atomically, and verify PostgreSQL rollback/undo."
   }
 ]
 ```

@@ -80,21 +80,37 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 	report := newReport(opts, "repair_apply", false)
 	report.BackupVerified = true
 	if err := verifyApplyScope(ctx, tx, opts.WorkspaceID, opts.TaskID); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("verify scope: %w", err)
 	}
 	if err := lockScopeTx(ctx, tx, db.DriverName(), opts.WorkspaceID, opts.TaskID); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("lock scope: %w", err)
 	}
 	if existing, findErr := findCorrectionByDigestTx(ctx, tx, opts.ApplyDigest); findErr != nil {
-		return nil, findErr
+		return nil, fmt.Errorf("find correction: %w", findErr)
 	} else if existing != nil {
 		return settledExistingCorrection(opts, existing, report)
 	}
 	if err := verifyBackup(opts); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("verify backup: %w", err)
 	}
-	if err := runAuditOn(ctx, tx, db.DriverName(), opts, report); err != nil {
-		return nil, err
+	auditOpts := opts
+	for page := 0; ; page++ {
+		if page > 10000 {
+			return nil, errors.New("bounded audit pagination exceeded maximum pages")
+		}
+		pageReport := newReport(auditOpts, "repair_apply", false)
+		pageReport.BackupVerified = true
+		if err := runAuditOn(ctx, tx, db.DriverName(), auditOpts, pageReport); err != nil {
+			return nil, fmt.Errorf("audit page: %w", err)
+		}
+		report = pageReport
+		if !report.Incomplete {
+			break
+		}
+		if report.Cursor == "" {
+			return report, errors.New("incomplete scope has no continuation cursor")
+		}
+		auditOpts.Cursor = report.Cursor
 	}
 	report.ElapsedMS = time.Since(start).Milliseconds()
 	report.Digest = digestProposals(opts, report)
@@ -112,7 +128,7 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 		return report, fmt.Errorf("materialized state is stale or unsafe for apply: %s", reason)
 	}
 	if existing, err := findCorrectionByDigestTx(ctx, tx, report.Digest); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find correction again: %w", err)
 	} else if existing != nil {
 		return settledExistingCorrection(opts, existing, report)
 	}
@@ -127,30 +143,30 @@ func RunRepair(ctx context.Context, opts Options) (*Report, error) {
 		return report, nil
 	}
 	if err := lockCorrectionTargetsTx(ctx, tx, db.DriverName(), opts.WorkspaceID, entries); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("lock targets: %w", err)
 	}
 	// Re-read prior corrections after locks so verification uses the exact
 	// active state being corrected.
 	state := &auditState{driver: db.DriverName(), workspace: opts.WorkspaceID, taskID: opts.TaskID,
-		prior: map[string]bool{}, groupItems: map[string]EvidenceItem{}}
+		prior: map[string]bool{}}
 	if err := loadPriorCorrections(ctx, tx, state); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load prior: %w", err)
 	}
 	if err := verifyCorrectionTargetsTx(ctx, tx, opts.WorkspaceID, opts.TaskID, state, entries); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("verify targets: %w", err)
 	}
 	correctionID := uuid.NewSHA1(uuid.NameSpaceOID, []byte("correction:"+report.Digest)).String()
 	rawBeforeApply, rawErr := scopedTaskTotalsRaw(ctx, tx, opts.WorkspaceID, opts.TaskID)
 	if rawErr != nil {
-		return nil, rawErr
+		return nil, fmt.Errorf("raw total: %w", rawErr)
 	}
 	officeBeforeApply, officeBeforeOK, officeBeforeErr := loadOfficeCostSum(ctx, tx, opts.WorkspaceID, opts.TaskID)
 	if officeBeforeErr != nil {
-		return nil, officeBeforeErr
+		return nil, fmt.Errorf("office total: %w", officeBeforeErr)
 	}
 	officeBaselineMatched := officeBeforeOK && officeBeforeApply == effectiveLedgerCost(state, rawBeforeApply)
 	if err := applyCorrectionEntriesTx(ctx, tx, db.DriverName(), correctionID, opts.WorkspaceID, entries); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("apply correction entries: %w", err)
 	}
 	payload, _ := json.Marshal(entries)
 	inversePayload, _ := json.Marshal(inverseEntries)
@@ -201,8 +217,8 @@ func settledExistingCorrection(opts Options, existing *correctionRecord, report 
 
 func firstBlockedComparison(comparisons []Comparison) string {
 	for _, comparison := range comparisons {
-		if comparison.Kind == "session_rollup" && comparison.Status != statusMatch {
-			return "session rollup mismatch " + comparison.Ref
+		if comparison.Status != statusMatch {
+			return comparison.Kind + " mismatch " + comparison.Ref
 		}
 	}
 	return ""
@@ -405,7 +421,7 @@ func latestCorrectionDigestTx(ctx context.Context, tx *sqlx.Tx, workspaceID, tas
 	return digest
 }
 
-//nolint:gocognit,cyclop,funlen // Target verification checks ownership, attribution, erasure, and conflicts in one gate.
+//nolint:gocognit,cyclop,funlen,maintidx // Target verification checks ownership, attribution, erasure, and conflicts in one gate.
 func verifyCorrectionTargetsTx(
 	ctx context.Context, tx *sqlx.Tx, workspaceID, taskID string, state *auditState, entries []usagecorrection.Entry,
 ) error {
@@ -473,17 +489,68 @@ func verifyCorrectionTargetsTx(
 			if current != entry.Before {
 				return errors.New("adjust target effective values changed after review")
 			}
+		case entryKindMove:
+			if entry.SourceTaskID == "" || entry.SourceSessionID == "" {
+				return errors.New("move target is missing source ownership")
+			}
+			if entry.Before != entry.After {
+				return errors.New("move target changes amounts without proof")
+			}
+			row, err := loadRowByEventID(ctx, tx, workspaceID, entry.SourceTaskID, entry.TargetEventID)
+			if err != nil {
+				return err
+			}
+			if row == nil || row.TaskID != entry.SourceTaskID || row.SessionID != entry.SourceSessionID {
+				return errors.New("move source ownership changed")
+			}
+			if row.OccurredAt.UTC() != entry.OccurredAt.UTC() {
+				return errors.New("move source occurrence changed")
+			}
+			if effectiveValues(state, row) != entry.Before {
+				return errors.New("move source effective values changed after review")
+			}
+			destExists, err := taskExistsInWorkspace(ctx, tx, workspaceID, entry.TaskID)
+			if err != nil {
+				return err
+			}
+			if !destExists {
+				return errors.New("move destination task inaccessible or erased")
+			}
+			destOwned, err := sessionOwnedByTask(ctx, tx, workspaceID, entry.TaskID, entry.SessionID)
+			if err != nil {
+				return err
+			}
+			if !destOwned {
+				return errors.New("move destination session does not belong to task and workspace")
+			}
+			if taskID != "" && entry.SourceTaskID != taskID {
+				return errors.New("move source escapes explicit task scope")
+			}
+			if erased, err := scopeErasing(ctx, tx, workspaceID); err != nil {
+				return err
+			} else if erased {
+				return errors.New("scope erasure is in progress")
+			}
 		case entryKindAdd:
 			if entry.After == (Values{}) {
 				return errors.New("added contribution is empty")
 			}
 			if entry.Provider == "" || entry.Model == "" || entry.AgentType == "" ||
-				entry.ProviderThreadID == "" || entry.ProviderTurnID == "" || entry.ProviderResponseID == "" ||
+				entry.ProviderThreadID == "" || entry.ProviderTurnID == "" ||
+				(entry.MeasurementSource == measurementSourceResponse && entry.ProviderResponseID == "") ||
+				(entry.MeasurementSource == measurementSourceFallback && entry.ProviderResponseID != "") ||
 				entry.CostSource == "" || entry.MeasurementSource == "" || entry.UsageCompleteness == "" {
 				return errors.New("added contribution lacks provider proof")
 			}
-			if entry.MeasurementSource != "response" && entry.MeasurementSource != "turn_fallback" {
+			if entry.MeasurementSource != measurementSourceResponse && entry.MeasurementSource != measurementSourceFallback {
 				return errors.New("added contribution has unsupported measurement source")
+			}
+			bindingOK, err := correctionBindingExists(ctx, tx, entry)
+			if err != nil {
+				return err
+			}
+			if !bindingOK {
+				return errors.New("added contribution lacks verified provider turn binding")
 			}
 			exists, err := loadAnyRowByEventID(ctx, tx, entry.TargetEventID)
 			if err != nil {
@@ -518,20 +585,105 @@ func applyCorrectionEntriesTx(
 	ctx context.Context, tx *sqlx.Tx, driver, receiptID, workspaceID string, entries []usagecorrection.Entry,
 ) error {
 	for index, entry := range entries {
+		if entry.Kind == entryKindMove {
+			if err := applyMoveCorrectionTx(ctx, tx, driver, workspaceID, entry); err != nil {
+				return err
+			}
+			continue
+		}
 		delta := entry.Delta()
 		if entry.SessionID != "" {
 			if err := adjustSessionRollupTx(ctx, tx, workspaceID, entry, delta); err != nil {
-				return err
+				return fmt.Errorf("adjust session rollup: %w", err)
 			}
 		}
 		if err := appendOfficeCorrectionEventTx(ctx, tx, receiptID, index, entry, delta); err != nil {
-			return err
+			return fmt.Errorf("append office correction: %w", err)
 		}
 		if err := applyRetainedProjectionCorrectionTx(ctx, tx, driver, workspaceID, entry, delta); err != nil {
-			return err
+			return fmt.Errorf("apply retained projection: %w", err)
 		}
 	}
 	return nil
+}
+
+func applyMoveCorrectionTx(
+	ctx context.Context, tx *sqlx.Tx, driver, workspaceID string, entry usagecorrection.Entry,
+) error {
+	// Move the rollup amount from source session to destination session.
+	reverse := entry
+	reverse.SessionID = entry.SourceSessionID
+	reverse.TaskID = entry.SourceTaskID
+	negated := usagecorrection.Values{
+		TokensIn: -entry.Before.TokensIn, TokensCachedRead: -entry.Before.TokensCachedRead,
+		TokensCachedWrite: -entry.Before.TokensCachedWrite, TokensOut: -entry.Before.TokensOut,
+		TokensTotal: -entry.Before.TokensTotal, CostSubcents: -entry.Before.CostSubcents,
+	}
+	if entry.SourceSessionID != "" {
+		if err := adjustSessionRollupTx(ctx, tx, workspaceID, reverse, negated); err != nil {
+			return err
+		}
+	}
+	if entry.SessionID != "" {
+		if err := adjustSessionRollupTx(ctx, tx, workspaceID, entry, entry.After); err != nil {
+			return err
+		}
+	}
+	if err := moveOfficeCorrectionEventTx(ctx, tx, workspaceID, entry); err != nil {
+		return err
+	}
+	return moveRetainedProjectionTx(ctx, tx, driver, workspaceID, entry)
+}
+
+func moveOfficeCorrectionEventTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry) error {
+	if err := officeCostEventsPresent(ctx, tx); err != nil {
+		if errors.Is(err, errOfficeAbsent) {
+			return nil
+		}
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`
+		UPDATE office_cost_events
+		   SET task_id = ?, session_id = ?, turn_id = ?, agent_profile_id = ?, model = ?, provider = ?
+		 WHERE usage_event_id = ? AND task_id = ?
+		   AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = ? AND t.workspace_id = ?)`),
+		entry.TaskID, entry.SessionID, nullableString(entry.TurnID),
+		entry.AgentProfileID, entry.Model, entry.Provider,
+		entry.TargetEventID, entry.SourceTaskID,
+		entry.TaskID, workspaceID); err != nil && !isMissingRelation(err) {
+		return fmt.Errorf("move office cost event: %w", err)
+	}
+	// Pending obligations must project to the repaired owner as well.
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`
+		UPDATE task_usage_office_obligations
+		   SET task_id = ?, session_id = ?, turn_id = ?, workspace_id = COALESCE(NULLIF(?, ''), workspace_id)
+		 WHERE usage_event_id = ? AND task_id = ? AND status = 'pending'`),
+		entry.TaskID, entry.SessionID, entry.TurnID,
+		func() string {
+			var id string
+			_ = tx.GetContext(ctx, &id, tx.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), entry.TaskID)
+			return id
+		}(),
+		entry.TargetEventID, entry.SourceTaskID); err != nil && !isMissingRelation(err) {
+		return fmt.Errorf("move office obligation: %w", err)
+	}
+	return nil
+}
+
+func correctionBindingExists(ctx context.Context, tx *sqlx.Tx, entry usagecorrection.Entry) (bool, error) {
+	var count int
+	err := tx.GetContext(ctx, &count, tx.Rebind(`
+		SELECT COUNT(*) FROM task_usage_turn_bindings
+		 WHERE task_id = ? AND session_id = ? AND turn_id = ?
+		   AND provider_thread_id = ? AND provider_turn_id = ?`),
+		entry.TaskID, entry.SessionID, entry.TurnID, entry.ProviderThreadID, entry.ProviderTurnID)
+	if err != nil {
+		if isMissingRelation(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return count > 0, nil
 }
 
 func adjustSessionRollupTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry, delta usagecorrection.Values) error {
@@ -631,13 +783,12 @@ func appendOfficeCorrectionEventTx(
 }
 
 func officeCostEventsPresent(ctx context.Context, tx *sqlx.Tx) error {
-	var exists int
-	err := tx.GetContext(ctx, &exists, `SELECT COUNT(*) FROM office_cost_events WHERE 1=0`)
+	exists, err := relationExists(ctx, tx, "office_cost_events")
 	if err != nil {
-		if isMissingRelation(err) {
-			return errOfficeAbsent
-		}
 		return err
+	}
+	if !exists {
+		return errOfficeAbsent
 	}
 	return nil
 }
@@ -656,11 +807,15 @@ func insertOfficeCorrectionEventTx(ctx context.Context, tx *sqlx.Tx, p correctio
 		p.turnID, p.adjustmentKey, p.costSource, p.occurredAt, p.createdAt}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(query), args...); err == nil {
 		return nil
-	} else if !strings.Contains(strings.ToLower(err.Error()), "on conflict") && !strings.Contains(strings.ToLower(err.Error()), "unique") {
+	} else if !strings.Contains(strings.ToLower(err.Error()), "unique") &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
 		return err
 	}
 	var exists int
-	if err := tx.GetContext(ctx, &exists, tx.Rebind(`SELECT COUNT(*) FROM office_cost_events WHERE usage_event_id = ?`), p.adjustmentKey); err == nil && exists > 0 {
+	if err := tx.GetContext(ctx, &exists, tx.Rebind(`SELECT COUNT(*) FROM office_cost_events WHERE usage_event_id = ?`), p.adjustmentKey); err != nil {
+		return err
+	}
+	if exists > 0 {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, tx.Rebind(query), args...)
@@ -682,7 +837,7 @@ func nullableString(v string) interface{} {
 	return v
 }
 
-//nolint:cyclop // Readback verifies affected session, Office, and budget projections together.
+//nolint:cyclop,gocognit // Readback verifies affected session, Office, and budget projections together.
 func verifyPostApplyReadbackTx(
 	ctx context.Context, tx *sqlx.Tx, opts Options, state *auditState, entries []usagecorrection.Entry,
 	officeBaselineMatched bool,
@@ -690,13 +845,16 @@ func verifyPostApplyReadbackTx(
 	// Load the freshly inserted active entries so effective totals include the
 	// correction being committed.
 	updated := &auditState{driver: state.driver, workspace: opts.WorkspaceID, taskID: opts.TaskID,
-		prior: map[string]bool{}, groupItems: map[string]EvidenceItem{}}
+		prior: map[string]bool{}}
 	if err := loadPriorCorrections(ctx, tx, updated); err != nil {
 		return err
 	}
 	sessions := map[string]string{}
 	for _, entry := range entries {
 		sessions[entry.SessionID] = entry.TaskID
+		if entry.Kind == entryKindMove {
+			sessions[entry.SourceSessionID] = entry.SourceTaskID
+		}
 	}
 	for sessionID, taskID := range sessions {
 		if sessionID == "" {
@@ -825,7 +983,7 @@ func RunUndo(ctx context.Context, opts Options) (*Report, error) {
 		return report, err
 	}
 	undoState := &auditState{workspace: opts.WorkspaceID, taskID: opts.TaskID,
-		prior: map[string]bool{}, groupItems: map[string]EvidenceItem{}}
+		prior: map[string]bool{}}
 	if err := loadPriorCorrections(ctx, tx, undoState); err != nil {
 		return nil, err
 	}
@@ -974,19 +1132,22 @@ func verifyUndoCurrentValuesTx(
 	return nil
 }
 
-//nolint:cyclop // Undo readback checks affected session, Office, and budget totals together.
+//nolint:cyclop,gocognit // Undo readback checks affected session, Office, and budget totals together.
 func verifyUndoReadbackTx(
 	ctx context.Context, tx *sqlx.Tx, opts Options, forwardEntries, inverseEntries []usagecorrection.Entry,
 	officeBaselineMatched bool,
 ) error {
 	state := &auditState{workspace: opts.WorkspaceID, taskID: opts.TaskID,
-		prior: map[string]bool{}, groupItems: map[string]EvidenceItem{}}
+		prior: map[string]bool{}}
 	if err := loadPriorCorrections(ctx, tx, state); err != nil {
 		return err
 	}
 	sessions := map[string]string{}
 	for _, entry := range forwardEntries {
 		sessions[entry.SessionID] = entry.TaskID
+		if entry.Kind == entryKindMove {
+			sessions[entry.SourceSessionID] = entry.SourceTaskID
+		}
 	}
 	for sessionID, taskID := range sessions {
 		if sessionID == "" {

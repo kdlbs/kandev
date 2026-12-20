@@ -916,22 +916,24 @@ func (a *Adapter) ensureUsageTracker(sessionID string) *usageTracker {
 	return tr
 }
 
-func (a *Adapter) usageCounterKey(sessionID, currency string) string {
-	if strings.TrimSpace(sessionID) == "" {
-		return ""
+func (a *Adapter) usageCounterIdentity(sessionID, currency string) (string, string, bool) {
+	if a == nil || a.cfg == nil || strings.TrimSpace(sessionID) == "" {
+		return "", "", false
+	}
+	account := strings.TrimSpace(a.cfg.UsageAccountID)
+	epoch := strings.TrimSpace(a.cfg.UsageCounterEpoch)
+	if account == "" || epoch == "" {
+		return "", "", false
 	}
 	if strings.TrimSpace(currency) == "" {
 		currency = acpUSDCurrency
 	}
-	account := strings.TrimSpace(a.cfg.UsageAccountID)
-	if account == "" {
-		account = codexDefaultModeValue
-	}
-	epoch := strings.TrimSpace(a.cfg.UsageCounterEpoch)
-	if epoch == "" {
-		epoch = "current"
-	}
-	return fmt.Sprintf("%s:acct:%s:acp:%s:epoch:%s:usd_cost:%s", a.agentID, account, sessionID, epoch, currency)
+	return fmt.Sprintf("%s:acct:%s:acp:%s:epoch:%s:usd_cost:%s", a.agentID, account, sessionID, epoch, currency), epoch, true
+}
+
+func (a *Adapter) usageCounterKey(sessionID, currency string) string {
+	key, _, _ := a.usageCounterIdentity(sessionID, currency)
+	return key
 }
 
 func acpOpaqueCorrelationID(sessionID string) string {

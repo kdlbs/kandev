@@ -61,14 +61,18 @@ No changes to OpenCode pricing or transcript import. Follow the isolation limits
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/costs.go",
     "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
     "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/service.go",
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -97,8 +101,11 @@ No changes to OpenCode pricing or transcript import. Follow the isolation limits
     "apps/backend/internal/task/usage/validate.go",
     "apps/backend/internal/task/usage/writer.go",
     "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/task/usage/writer_test.go",
     "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
     "docs/decisions/2026-12-19-accepted-usage.md",
     "docs/public/coverage.json",
@@ -189,7 +196,7 @@ sequential
 
 ## Results
 
-Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the first green runs; attempts 3 are the round-2 review-correction runs with fresh evidence.
 
 ```json
 [
@@ -254,6 +261,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Persist immutable turn/child/step/model bindings, remove active-turn fallback, persist pending observations with expiry and recovery on restart/binding."
+  },
+  {
+    "id": "selection",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "bc0373035a68945fb2c91a26bfa34374a0c18376a3922d69e1f0e680c95ac2ab",
+    "observed": "Round-2 correction: app-server snapshots require ordered verified predecessor boundaries, immediate predecessor seeding, monotonic snapshots and delayed final settlement after completion; incomplete responses never prove a turn. Codex app-server suite passed with race and reviewer TestAdjacentSuccessors/TestReviewLate passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt": "ceefa82b65294c5f217d637e47fc8df2f8a8ea6856f6a2e985c3301c1284e4af",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
+    },
+    "verdict": "pass",
+    "resolution": "Replace mutable baseline seeding with ordered per-turn verified boundaries and monotonic final validation."
+  },
+  {
+    "id": "binding",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "bc0373035a68945fb2c91a26bfa34374a0c18376a3922d69e1f0e680c95ac2ab",
+    "observed": "Round-2 correction: native replay keys use provider account/epoch, thread, turn and response identity independent of task/session, with persisted provider columns; orchestrator publish retries record a gap and fence cumulative high water, and pending binding recovery passes. Orchestrator native tests and reviewer round-2 checks passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt": "ceefa82b65294c5f217d637e47fc8df2f8a8ea6856f6a2e985c3301c1284e4af",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
+    },
+    "verdict": "pass",
+    "resolution": "Use canonical provider replay identities, persist account/epoch binding, and fence cumulative counters when publishing admission fails."
   }
 ]
 ```

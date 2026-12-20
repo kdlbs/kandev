@@ -62,14 +62,18 @@ No changes to Codex native selection or historical writes. Follow the isolation 
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/costs.go",
     "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
     "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/service.go",
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -98,8 +102,11 @@ No changes to Codex native selection or historical writes. Follow the isolation 
     "apps/backend/internal/task/usage/validate.go",
     "apps/backend/internal/task/usage/writer.go",
     "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/task/usage/writer_test.go",
     "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
     "docs/decisions/2026-12-19-accepted-usage.md",
     "docs/public/coverage.json",
@@ -184,7 +191,7 @@ sequential
 
 ## Results
 
-Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the first green runs; attempts 3 are the round-2 review-correction runs with fresh evidence.
 
 ```json
 [
@@ -249,6 +256,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Apply the trusted baseline as an effective start floor on existing and first-insert counters and fence counter revision updates."
+  },
+  {
+    "id": "counter",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "b6b2161ec1b23f95c7bf8c7d92d8202b4b3d303da66f4899bc46c9b16a12ae0f",
+    "observed": "Round-2 correction: ACP requires verified account and epoch identity; unverified cumulative samples record a missing_counter_identity gap instead of sharing default/current counters. OpenCode counter recovery/restore/identity-gap and writer counter boundary tests passed with race; reviewer round-2 TestAdjacentReplay and TestReviewFirstObservation passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task02-round2-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task02-round2-counters.txt": "2a7f202785b32677ed549bd3925554b2d5e61491cf94ae9f66dfa9b4420b1332",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
+    },
+    "verdict": "pass",
+    "resolution": "Withhold cumulative accounting when verified counter identity is absent, and verify replay idempotency across sessions."
+  },
+  {
+    "id": "boundary",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "b6b2161ec1b23f95c7bf8c7d92d8202b4b3d303da66f4899bc46c9b16a12ae0f",
+    "observed": "Round-2 correction: counter boundaries retain trusted baseline bounded deltas, stale decrease high-water behavior, staged FIFO retry occurrence and reviewed identity gaps. ACP/session and writer boundary suites passed with race; reviewer round-2 ACP TestReviewUpgrade passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task02-round2-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task02-round2-counters.txt": "2a7f202785b32677ed549bd3925554b2d5e61491cf94ae9f66dfa9b4420b1332",
+      "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran ACP tracker, session baseline and writer counter-boundary suites with the reviewed identity rules."
   }
 ]
 ```

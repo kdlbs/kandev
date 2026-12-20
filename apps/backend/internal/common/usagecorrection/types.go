@@ -21,6 +21,9 @@ type Entry struct {
 	Kind                  string    `json:"kind"`
 	TaskID                string    `json:"task_id"`
 	SessionID             string    `json:"session_id"`
+	SourceTaskID          string    `json:"source_task_id,omitempty"`
+	SourceSessionID       string    `json:"source_session_id,omitempty"`
+	SourceTurnID          string    `json:"source_turn_id,omitempty"`
 	TurnID                string    `json:"turn_id,omitempty"`
 	AgentProfileID        string    `json:"agent_profile_id,omitempty"`
 	AgentType             string    `json:"agent_type,omitempty"`
@@ -60,10 +63,16 @@ func (e Entry) Delta() Values {
 func (e Entry) Inverse() Entry {
 	inverse := e
 	inverse.Before, inverse.After = e.After, e.Before
-	if e.Kind == "add" {
+	switch e.Kind {
+	case "add":
 		inverse.Kind = "adjust"
 		inverse.Before = e.After
 		inverse.After = Values{}
+	case "move":
+		// Reverse attribution moves back to the recorded source owner.
+		inverse.TaskID, inverse.SourceTaskID = e.SourceTaskID, e.TaskID
+		inverse.SessionID, inverse.SourceSessionID = e.SourceSessionID, e.SessionID
+		inverse.TurnID, inverse.SourceTurnID = e.SourceTurnID, e.TurnID
 	}
 	return inverse
 }

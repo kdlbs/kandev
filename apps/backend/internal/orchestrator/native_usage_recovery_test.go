@@ -10,6 +10,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -238,4 +239,54 @@ func TestNativeUsagePendingRestartAndExpiry(t *testing.T) {
 	unbound, err := repo.FindTaskUsageTurnBinding(ctx, "task-restart", "session-restart", "thread-no-turn", "native-no-turn")
 	require.NoError(t, err)
 	require.Nil(t, unbound)
+}
+
+type failingUsagePublishBus struct {
+	err error
+}
+
+func (b *failingUsagePublishBus) Publish(context.Context, string, *bus.Event) error { return b.err }
+func (b *failingUsagePublishBus) Subscribe(string, bus.EventHandler) (bus.Subscription, error) {
+	return nil, nil
+}
+func (b *failingUsagePublishBus) QueueSubscribe(string, string, bus.EventHandler) (bus.Subscription, error) {
+	return nil, nil
+}
+func (b *failingUsagePublishBus) Request(context.Context, string, *bus.Event, time.Duration) (*bus.Event, error) {
+	return nil, nil
+}
+func (b *failingUsagePublishBus) Close()            {}
+func (b *failingUsagePublishBus) IsConnected() bool { return false }
+
+func TestPromptUsagePublishFailureFencesCumulativeCounter(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task-fence", "session-fence", "")
+	session, err := repo.GetTaskSession(ctx, "session-fence")
+	require.NoError(t, err)
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+	svc.eventBus = &failingUsagePublishBus{err: context.DeadlineExceeded}
+	usage := &streams.PromptUsage{
+		InputTokens: 10, OutputTokensPresent: true, TotalTokens: 10,
+		ProviderReportedCostCumulativeSubcents: 100, ProviderReportedCostCumulativePresent: true,
+		CostCurrency: "USD", CounterKey: "oc-fence", CounterMode: "cumulative",
+		CounterEpoch: "epoch-1", CounterStartMode: "fresh", UsageTransport: "acp",
+		UsageLifecycle: "live", CorrelationID: "corr-fence",
+	}
+	payload := &lifecycle.AgentStreamEventPayload{
+		TaskID: "task-fence", SessionID: "session-fence", ExecutionID: "exec-fence",
+		AgentID: "opencode-acp", AgentType: "opencode-acp",
+		Data: &lifecycle.AgentStreamEventData{Usage: usage, PromptGeneration: 2},
+	}
+	svc.publishPromptUsage(ctx, payload, session, "turn-fence")
+
+	var reason string
+	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT reason FROM task_usage_receipts WHERE task_id = 'task-fence' AND status = 'gap' ORDER BY created_at DESC LIMIT 1`).Scan(&reason))
+	require.Equal(t, "missing_baseline", reason)
+	var highWater int64
+	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT high_water FROM task_usage_counters WHERE counter_key = 'oc-fence'`).Scan(&highWater))
+	require.EqualValues(t, 100, highWater)
+	var rows int
+	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM task_usage_events WHERE task_id = 'task-fence'`).Scan(&rows))
+	require.Zero(t, rows)
 }

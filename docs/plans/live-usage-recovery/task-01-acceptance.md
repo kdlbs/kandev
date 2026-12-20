@@ -61,14 +61,18 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/costs.go",
     "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
     "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/service.go",
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -97,8 +101,11 @@ No changes to provider semantics or budget policy. Follow the isolation limits i
     "apps/backend/internal/task/usage/validate.go",
     "apps/backend/internal/task/usage/writer.go",
     "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/task/usage/writer_test.go",
     "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
     "docs/decisions/2026-12-19-accepted-usage.md",
     "docs/public/coverage.json",
@@ -194,7 +201,7 @@ sequential
 
 ## Results
 
-Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the first green runs; attempts 3 are the round-2 review-correction runs with fresh evidence.
 
 ```json
 [
@@ -261,6 +268,38 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Replayed additive recovery schema on both engines and verified fresh-reader preservation on pre-change fixtures."
+  },
+  {
+    "id": "atomic",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "90858d10576508dfa68e4b188ae9a33741503d4f35c5b507dc0367a442541245",
+    "observed": "Round-2 correction: durable staging preserves original occurrence time and head-of-line FIFO, the channel is a wakeup that drains staged rows, and invalid counter-gap samples are receipted without rows. Writer live acceptance, durable staging recovery, staged retry ordering, counter identity gap receipt, invalidation payload and sqlguard passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task01-round2-writer.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task01-round2-writer.txt": "d306bc1921808976ce2d0153be35a941cc6882ce2feefc4d9ccce04cd0df230d"
+    },
+    "verdict": "pass",
+    "resolution": "Stage typed work durably, keep retry FIFO/occurrence semantics, accept only validated gap receipts, and publish invalidation as a generic map payload."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "90858d10576508dfa68e4b188ae9a33741503d4f35c5b507dc0367a442541245",
+    "observed": "Round-2 correction: previous-stable live acceptance passed on SQLite and disposable PostgreSQL 16 for v0.93.0 fixtures, preserving legacy rows while adding provider account/epoch columns. Task repository usage schema, transient retry, PostgreSQL deadlock/rollup/insert and transfer tests passed.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task01-round2-upgrade.txt",
+      "docs/plans/live-usage-recovery/evidence/task01-round2-repository.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task01-round2-upgrade.txt": "fbf516eb1355e1630751a62dd26c2f0529c8bcaeb8cb955dd0c495f2dc513ce2",
+      "docs/plans/live-usage-recovery/evidence/task01-round2-repository.txt": "6e501ec9d4d11700edb363e9f34324ae9cd53112e2fa342554ede44d417985ef"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran both-engine previous-stable upgrade and repository recovery tests with the additive recovery columns and dialect-safe queries."
   }
 ]
 ```

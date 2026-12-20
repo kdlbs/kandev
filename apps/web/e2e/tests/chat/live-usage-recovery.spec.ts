@@ -2,7 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { openLiveUsageRecoveryTask } from "./conversation-usage-helpers";
 
-test("captures loading, partial pricing and refreshed desktop usage totals", async ({
+test("captures simulated loading, partial pricing and refreshed desktop usage visuals", async ({
   testPage,
   apiClient,
   seedData,
@@ -24,7 +24,8 @@ test("captures loading, partial pricing and refreshed desktop usage totals", asy
   await expect(popover).toContainText("Usage pending");
   await waitForFiniteAnimations(popover);
   await prCapture.screenshot("live-usage-desktop-loading", {
-    caption: "Desktop usage popover while the initial committed projection is loading",
+    caption:
+      "Simulated desktop visual: usage popover while the initial committed projection is loading",
   });
 
   controller.setStage("partial");
@@ -33,7 +34,7 @@ test("captures loading, partial pricing and refreshed desktop usage totals", asy
   await expect(popover.getByTestId("usage-turn-summary")).toContainText("1,200");
   await waitForFiniteAnimations(popover);
   await prCapture.screenshot("live-usage-desktop-partial", {
-    caption: "Desktop usage popover with known partial pricing",
+    caption: "Simulated desktop visual: usage popover with known partial pricing",
   });
 
   controller.setStage("refreshed");
@@ -49,6 +50,7 @@ test("captures loading, partial pricing and refreshed desktop usage totals", asy
   await expect(refreshed).not.toContainText("Partial usage");
   await waitForFiniteAnimations(refreshed);
   await prCapture.screenshot("live-usage-desktop-refreshed", {
-    caption: "Desktop usage popover refreshed from the committed projection after reload",
+    caption:
+      "Simulated desktop visual: usage popover refreshed from the committed projection after reload",
   });
 });

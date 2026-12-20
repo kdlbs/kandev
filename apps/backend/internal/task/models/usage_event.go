@@ -22,6 +22,8 @@ type TaskUsageEvent struct {
 	AgentType          string
 	Model              string
 	Provider           string
+	ProviderAccountID  string
+	ProviderEpoch      string
 	ProviderThreadID   string
 	ProviderTurnID     string
 	ProviderResponseID string
@@ -62,6 +64,7 @@ type TaskUsageEvent struct {
 	CounterCurrency         string
 	CounterEpoch            string
 	CounterStartMode        string
+	CounterGapReason        string
 	CorrelationID           string
 	DedupeKey               string
 	Transport               string

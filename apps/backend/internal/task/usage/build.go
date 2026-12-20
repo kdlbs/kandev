@@ -72,6 +72,8 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		event.CorrelationID = uuid.NewSHA1(uuid.NameSpaceOID, []byte("usage-correlation:"+event.UsageEventID)).String()
 	}
 	if observation := p.UsageObservation; observation != nil {
+		event.ProviderAccountID = observation.ProviderAccountID
+		event.ProviderEpoch = observation.ProviderEpoch
 		event.ProviderThreadID = observation.ProviderThreadID
 		event.ProviderTurnID = observation.ProviderTurnID
 		event.ProviderResponseID = observation.ProviderResponseID
@@ -107,6 +109,11 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		return nil
 	}
 
+	if usage.CounterGapReason != "" {
+		event.CounterGapReason = usage.CounterGapReason
+		event.CostSource = CostSourceUnpriced
+		return event
+	}
 	if usage.ProviderReportedCostCumulativePresent {
 		amount := usage.ProviderReportedCostCumulativeSubcents
 		event.CumulativeCostCents = &amount
@@ -118,6 +125,7 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		}
 		event.CounterEpoch = usage.CounterEpoch
 		event.CounterStartMode = usage.CounterStartMode
+		event.CounterGapReason = usage.CounterGapReason
 		event.CounterBaselinePresent = usage.CounterBaselinePresent
 		event.CounterBaselineSubcents = usage.CounterBaselineSubcents
 		event.CostSubcents = amount

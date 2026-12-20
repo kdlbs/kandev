@@ -727,6 +727,8 @@ type AgentEvent struct {
 type NativeUsageObservation struct {
 	SchemaVersion            int    `json:"schema_version"`
 	Source                   string `json:"source"`
+	ProviderAccountID        string `json:"provider_account_id,omitempty"`
+	ProviderEpoch            string `json:"provider_epoch,omitempty"`
 	ProviderThreadID         string `json:"provider_thread_id"`
 	ProviderTurnID           string `json:"provider_turn_id"`
 	ProviderResponseID       string `json:"provider_response_id,omitempty"`
@@ -1001,6 +1003,7 @@ type PromptUsage struct {
 	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
 	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
 	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	CounterGapReason                       string `json:"counter_gap_reason,omitempty"`
 	UsageTransport                         string `json:"usage_transport,omitempty"`
 	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
 	CorrelationID                          string `json:"correlation_id,omitempty"`

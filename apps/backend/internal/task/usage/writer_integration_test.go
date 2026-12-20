@@ -460,3 +460,70 @@ func TestWriterTrustedBaselineBoundsFirstObservation(t *testing.T) {
 		t.Fatalf("trusted baseline event cost = %d, want 50", cost)
 	}
 }
+
+func TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder(t *testing.T) {
+	repo, db := openLiveAcceptanceRepo(t)
+	ctx := context.Background()
+	seedLiveAcceptanceScope(t, repo, "task-fifo", "session-fifo")
+	if _, err := db.Exec(`CREATE TRIGGER fail_fifo_head BEFORE INSERT ON task_usage_events
+		WHEN NEW.usage_event_id = 'fifo-1' BEGIN SELECT RAISE(ABORT, 'injected head failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	oldOccurred := time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC)
+	first := counterAcceptanceEvent("task-fifo", "session-fifo", "fifo-1", "oc-fifo", 1000, "fresh")
+	first["staged_occurred_at"] = oldOccurred.Format(time.RFC3339Nano)
+	firstRaw, _ := json.Marshal(first)
+	if err := repo.StageTaskUsageWrite(ctx, "fifo-pending-1", "fifo-1", "task-fifo", firstRaw, time.Now().UTC().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWriter(repo, nil, nil)
+	w.Start()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := w.Subscribe(eb); err != nil {
+		t.Fatal(err)
+	}
+	second := counterAcceptanceEvent("task-fifo", "session-fifo", "fifo-2", "oc-fifo", 2000, "fresh")
+	publishLiveAcceptance(t, eb, "session-fifo", second)
+	time.Sleep(150 * time.Millisecond)
+	if _, err := db.Exec(`DROP TRIGGER fail_fifo_head`); err != nil {
+		t.Fatal(err)
+	}
+	waitForCount(t, db, `SELECT COUNT(*) FROM task_usage_events WHERE task_id = 'task-fifo'`, nil, 2)
+	w.Stop()
+	rows, err := repo.ListTaskUsageEvents(ctx, "task-fifo", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].UsageEventID != "fifo-1" || rows[1].UsageEventID != "fifo-2" {
+		t.Fatalf("FIFO order rows = %#v", rows)
+	}
+	if !rows[0].OccurredAt.UTC().Equal(oldOccurred) {
+		t.Fatalf("staged retry occurrence = %s, want preserved %s", rows[0].OccurredAt.UTC(), oldOccurred)
+	}
+	if rows[0].CostSubcents != 1000 || rows[1].CostSubcents != 1000 {
+		t.Fatalf("counter costs = %d/%d, want 1000/1000", rows[0].CostSubcents, rows[1].CostSubcents)
+	}
+}
+
+func TestWriterCounterIdentityGapReceiptsWithoutRow(t *testing.T) {
+	repo, db := openLiveAcceptanceRepo(t)
+	seedLiveAcceptanceScope(t, repo, "task-gap", "session-gap")
+	w := NewWriter(repo, nil, nil)
+	w.Start()
+	eb := bus.NewMemoryEventBus(logger.Default())
+	if err := w.Subscribe(eb); err != nil {
+		t.Fatal(err)
+	}
+	payload := liveAcceptanceEvent("task-gap", "session-gap", "evt-gap", "corr-gap")
+	payload["usage"].(map[string]any)["counter_gap_reason"] = "missing_counter_identity"
+	publishLiveAcceptance(t, eb, "session-gap", payload)
+	w.Stop()
+	var rows int
+	if err := db.Get(&rows, `SELECT COUNT(*) FROM task_usage_events WHERE task_id = 'task-gap'`); err != nil || rows != 0 {
+		t.Fatalf("gap rows = %d err=%v, want 0", rows, err)
+	}
+	var reason string
+	if err := db.Get(&reason, `SELECT reason FROM task_usage_receipts WHERE task_id = 'task-gap' AND status = 'gap' ORDER BY created_at DESC LIMIT 1`); err != nil || reason != "missing_counter_identity" {
+		t.Fatalf("gap reason = %q err=%v", reason, err)
+	}
+}

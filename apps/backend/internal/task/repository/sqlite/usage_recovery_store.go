@@ -19,7 +19,7 @@ func (r *Repository) UpsertTaskUsageTurnBinding(ctx context.Context, binding *mo
 		return errors.New("invalid usage turn binding")
 	}
 	binding.BindingID = firstNonEmptyString(binding.BindingID, uuid.NewSHA1(usageAcceptanceNamespace, []byte("binding:"+binding.BindingID+"|"+binding.TaskID+"|"+binding.SessionID+"|"+binding.TurnID+"|"+binding.ProviderThreadID+"|"+binding.ProviderTurnID)).String())
-	bindingKey := binding.TaskID + "\x00" + binding.SessionID + "\x00" + binding.TurnID + "\x00" + binding.ProviderThreadID + "\x00" + binding.ProviderTurnID
+	bindingKey := binding.TaskID + "\x1f" + binding.SessionID + "\x1f" + binding.TurnID + "\x1f" + binding.ProviderThreadID + "\x1f" + binding.ProviderTurnID
 	if binding.CreatedAt.IsZero() {
 		binding.CreatedAt = time.Now().UTC()
 	}

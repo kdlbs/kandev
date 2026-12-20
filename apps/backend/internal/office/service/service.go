@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
@@ -512,6 +513,11 @@ type Service struct {
 	// agentErrorVerdict defers a task run's terminal failure until the
 	// failed session's verdict is recorded. See agent_error_session_verdict.go.
 	agentErrorVerdict agentErrorVerdictState
+
+	usageRetryMu        sync.Mutex
+	usageRetryScheduled bool
+	usageRetryClosed    bool
+	usageRetryDelay     time.Duration
 }
 
 // RoutineRunSyncer is the surface the office service needs from the

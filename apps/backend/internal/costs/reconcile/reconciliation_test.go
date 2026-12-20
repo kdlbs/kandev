@@ -77,6 +77,18 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 	if err := taskRepo.CreateTaskUsageEvent(ctx, makeEvent("evt-2", 111)); err != nil {
 		t.Fatalf("seed evt-2: %v", err)
 	}
+	for _, binding := range []*models.TaskUsageTurnBinding{
+		{BindingID: "binding-1", TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-1",
+			ProviderResponseID: "resp-evt-1", Model: "gpt-5-mini", Scope: "direct", AgentProfileID: "agent-1"},
+		{BindingID: "binding-missing", TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-missing",
+			ProviderResponseID: "resp-missing", Model: "gpt-5-mini", Scope: "direct", AgentProfileID: "agent-1"},
+	} {
+		if err := taskRepo.UpsertTaskUsageTurnBinding(ctx, binding); err != nil {
+			t.Fatalf("seed binding: %v", err)
+		}
+	}
 	usageEventID := "evt-1"
 	costSource := officemodels.CostSourceProviderReported
 	contract := int64(1)
@@ -105,9 +117,14 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 			"id": "item-adjust", "target_event_id": "evt-1", "workspace_id": "demo", "task_id": "t1",
 			"session_id": "s1", "turn_id": "turn-1", "agent_profile_id": "agent-1",
 			"agent_type": "opencode-acp", "provider": "opencode", "model": "gpt-5-mini",
+			"provider_thread_id": "thread-1", "provider_turn_id": "native-turn-1",
+			"provider_response_id": "resp-evt-1", "native_scope": "direct",
+			"measurement_source": "response", "usage_completeness": "exact",
 			"tokens_in": 100, "tokens_cached_read": 20, "tokens_cached_write": 0,
 			"tokens_out": 10, "cost_subcents": 300, "cost_source": "provider_reported",
-			"occurred_at": occurred.Format(time.RFC3339Nano), "coverage": "complete",
+			"derivation": "cumulative", "provider_cumulative_before_subcents": 10000,
+			"provider_cumulative_after_subcents": 10300,
+			"occurred_at":                        occurred.Format(time.RFC3339Nano), "coverage": "complete",
 		},
 		{
 			"id": "item-add", "workspace_id": "demo", "task_id": "t1", "session_id": "s1",
@@ -117,7 +134,9 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 			"native_scope": "direct", "measurement_source": "response", "usage_completeness": "exact",
 			"tokens_in": 5, "tokens_cached_read": 0, "tokens_cached_write": 0,
 			"tokens_out": 2, "cost_subcents": 250, "cost_source": "provider_reported",
-			"occurred_at": occurred.Add(time.Minute).Format(time.RFC3339Nano), "coverage": "complete",
+			"derivation": "cumulative", "provider_cumulative_before_subcents": 10000,
+			"provider_cumulative_after_subcents": 10250,
+			"occurred_at":                        occurred.Add(time.Minute).Format(time.RFC3339Nano), "coverage": "complete",
 		},
 		{
 			"id": "item-partial", "target_event_id": "evt-2", "workspace_id": "demo", "task_id": "t1",
@@ -266,8 +285,8 @@ func TestUsageRepairRecovery(t *testing.T) {
 			t.Fatalf("dry run: %v", err)
 		}
 		backup := filepath.Join(t.TempDir(), "backup.db")
-		if err := os.WriteFile(backup, []byte("pre-change-backup"), 0o600); err != nil {
-			t.Fatal(err)
+		if err := dbutil.BackupSQLite(ctx, f.db.DB, backup); err != nil {
+			t.Fatalf("backup fixture: %v", err)
 		}
 		if _, err := f.db.Exec(`CREATE TRIGGER fail_office_adjust BEFORE INSERT ON office_cost_events
 			WHEN NEW.usage_event_id LIKE 'correction:%' BEGIN SELECT RAISE(ABORT, 'injected office failure'); END`); err != nil {

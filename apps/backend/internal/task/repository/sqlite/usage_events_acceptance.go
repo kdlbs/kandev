@@ -92,7 +92,8 @@ func isScopedUsageEvent(event *models.TaskUsageEvent) bool {
 	if event == nil {
 		return false
 	}
-	return event.CounterMode != "" || event.CounterKey != "" || event.MeasurementSource != "" ||
+	return event.CounterMode != "" || event.CounterKey != "" || event.CounterGapReason != "" ||
+		event.MeasurementSource != "" || event.ProviderAccountID != "" || event.ProviderEpoch != "" ||
 		event.ProviderThreadID != "" || event.ProviderTurnID != "" || event.ProviderResponseID != "" ||
 		event.UsageSchemaVersion != 0
 }
@@ -119,7 +120,7 @@ func (r *Repository) recordGapReceipt(ctx context.Context, event *models.TaskUsa
 // insertUsageEventAndRollupResult performs the complete transaction. The
 // caller owns retry classification.
 //
-//nolint:cyclop,funlen // The atomic acceptance transaction commits row, checkpoint, receipt, obligation, and rollup together.
+//nolint:cyclop,funlen,gocognit // The atomic acceptance transaction commits row, checkpoint, receipt, obligation, and rollup together.
 func (r *Repository) insertUsageEventAndRollupResult(
 	ctx context.Context, event *models.TaskUsageEvent, mismatch bool,
 ) (*models.TaskUsageAcceptance, error) {
@@ -139,6 +140,24 @@ func (r *Repository) insertUsageEventAndRollupResult(
 		return nil, err
 	} else if duplicate {
 		return &models.TaskUsageAcceptance{ReceiptID: existing, Status: models.UsageAcceptanceDuplicate, Reason: "duplicate"}, nil
+	}
+	if event.DedupeKey != "" && event.DedupeKey != dedupeKey {
+		if existing, duplicate, err := r.findReceiptTx(ctx, tx, event.DedupeKey); err != nil {
+			return nil, err
+		} else if duplicate {
+			return &models.TaskUsageAcceptance{ReceiptID: existing, Status: models.UsageAcceptanceDuplicate, Reason: "duplicate"}, nil
+		}
+	}
+	if event.CounterGapReason != "" {
+		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, event.CounterGapReason, 0, 0)
+		if err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return &models.TaskUsageAcceptance{ReceiptID: receiptID, Status: models.UsageAcceptanceGap,
+			Reason: event.CounterGapReason, Mode: event.CounterMode, CounterKey: event.CounterKey}, nil
 	}
 
 	if err := r.admitUsageWriteTx(ctx, tx, event, mismatch); err != nil {
@@ -272,15 +291,20 @@ func usageDedupeKey(event *models.TaskUsageEvent) string {
 	if event == nil {
 		return ""
 	}
+	if event.MeasurementSource != "" && event.ProviderThreadID != "" && event.ProviderTurnID != "" {
+		identity := event.MeasurementSource
+		if event.MeasurementSource == nativeResponseSource {
+			identity = "response:" + event.ProviderResponseID
+		}
+		parts := []string{
+			"native-contrib:v1", event.ProviderAccountID, event.Provider, event.ProviderThreadID,
+			event.ProviderEpoch, event.ProviderTurnID, identity,
+		}
+		encoded, _ := json.Marshal(parts)
+		return string(encoded)
+	}
 	if event.DedupeKey != "" {
 		return event.DedupeKey
-	}
-	if event.MeasurementSource != "" && event.ProviderThreadID != "" && event.ProviderTurnID != "" {
-		identity := event.ProviderResponseID
-		if identity == "" || event.MeasurementSource != nativeResponseSource {
-			identity = event.MeasurementSource
-		}
-		return "native-contrib:" + event.TaskID + "|" + event.Provider + "|" + event.ProviderThreadID + "|" + event.ProviderTurnID + "|" + identity
 	}
 	return event.UsageEventID
 }
@@ -289,7 +313,12 @@ func nativeTurnModeScopeKey(event *models.TaskUsageEvent) string {
 	if event == nil || event.MeasurementSource == "" || event.ProviderThreadID == "" || event.ProviderTurnID == "" {
 		return ""
 	}
-	return event.TaskID + "|" + event.Provider + "|" + event.ProviderThreadID + "|" + event.ProviderTurnID
+	parts := []string{
+		"native-turn:v1", event.ProviderAccountID, event.Provider, event.ProviderThreadID,
+		event.ProviderEpoch, event.ProviderTurnID,
+	}
+	encoded, _ := json.Marshal(parts)
+	return string(encoded)
 }
 
 func (r *Repository) enforceNativeTurnModeTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent) (bool, error) {
@@ -515,7 +544,9 @@ func (r *Repository) insertOfficeObligationTx(
 		return "", err
 	}
 	workspaceID := ""
-	_ = tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), event.TaskID).Scan(&workspaceID)
+	if lookupErr := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), event.TaskID).Scan(&workspaceID); lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+		return "", fmt.Errorf("resolve obligation workspace: %w", lookupErr)
+	}
 	_, err = tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_usage_office_obligations (
 			obligation_id, receipt_id, usage_event_id, task_id, session_id, turn_id,

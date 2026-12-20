@@ -118,11 +118,13 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 	if entryErr != nil {
 		return nil, entryErr
 	}
-	sessionScope := ""
+	sessionScope, taskScope := "", ""
 	if scopeColumn == "session_id" {
 		sessionScope = scopeValue
+	} else {
+		taskScope = scopeValue
 	}
-	overlayUsageTotals(&totals, entries, sessionScope)
+	overlayUsageTotals(&totals, entries, sessionScope, taskScope)
 	if totals.EventCount == 0 {
 		totals.FirstEventAt, totals.LastEventAt = nil, nil
 	}

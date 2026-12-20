@@ -59,14 +59,18 @@ No changes to taskless policy or historical correction. Follow the isolation lim
     "apps/backend/internal/costs/reconcile/apply.go",
     "apps/backend/internal/costs/reconcile/projection.go",
     "apps/backend/internal/costs/reconcile/reconciliation.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_postgres_test.go",
+    "apps/backend/internal/costs/reconcile/reconciliation_round2_test.go",
     "apps/backend/internal/costs/reconcile/reconciliation_test.go",
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/office/costs/budgets.go",
     "apps/backend/internal/office/models/models.go",
     "apps/backend/internal/office/repository/sqlite/base.go",
     "apps/backend/internal/office/repository/sqlite/base_migrations.go",
+    "apps/backend/internal/office/repository/sqlite/costs.go",
     "apps/backend/internal/office/repository/sqlite/usage_recovery.go",
     "apps/backend/internal/office/service/event_subscribers.go",
+    "apps/backend/internal/office/service/service.go",
     "apps/backend/internal/office/service/usage_recovery.go",
     "apps/backend/internal/office/service/usage_recovery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -95,8 +99,11 @@ No changes to taskless policy or historical correction. Follow the isolation lim
     "apps/backend/internal/task/usage/validate.go",
     "apps/backend/internal/task/usage/writer.go",
     "apps/backend/internal/task/usage/writer_integration_test.go",
+    "apps/backend/internal/task/usage/writer_test.go",
     "apps/web/e2e/tests/chat/conversation-usage-helpers.ts",
+    "apps/web/e2e/tests/chat/live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/live-usage-recovery.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-live-usage-recovery-real.spec.ts",
     "apps/web/e2e/tests/chat/mobile-live-usage-recovery.spec.ts",
     "docs/decisions/2026-12-19-accepted-usage.md",
     "docs/public/coverage.json",
@@ -171,7 +178,7 @@ sequential
 
 ## Results
 
-Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the hashed green runs.
+Review corrections verified on the current working tree. Attempts 1 are the independent red findings; attempts 2 are the first green runs; attempts 3 are the round-2 review-correction runs with fresh evidence.
 
 ```json
 [
@@ -205,6 +212,21 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Drain bounded keyset pages, keep obligations pending through budget evaluation, settle atomically after success, and retry idempotently against the existing delivery receipt."
+  },
+  {
+    "id": "budget",
+    "attempt": 3,
+    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "digest": "b28867d51091ea5defa220496f1f9aaf3bb4c3d9d3b0a530ed57c0cea8f512fc",
+    "observed": "Round-2 correction: when obligations exist, task-backed Office frames route through obligations; a blocked predecessor stops the drain and schedules a bounded timer retry; PostgreSQL boolean binding uses dialect-safe values. Office recovery, backlog drain, blocked-predecessor retry, cost/rollup and PostgreSQL contract/window/claim tests passed with race.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/task04-round2-office.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/task04-round2-office.txt": "57eadd8d90e900a567ec6ffd41fa7d396b42c9fa3b1f5338300b7345f7194743"
+    },
+    "verdict": "pass",
+    "resolution": "Route all task-backed delivery through obligations, preserve blocked-predecessor ordering with timer retry, and use dialect-safe PostgreSQL bindings."
   }
 ]
 ```

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: costs
 requirements:
   - REQ-COSTS-CONVERSATION-USAGE-001
@@ -218,7 +218,9 @@ another owner's totals. A profile name, mutable model, executor PID, new Kandev
 session or adapter restart cannot identify a fresh counter. Where stable identity
 or authorized continuity is unavailable, withhold ambiguous deltas and record a gap.
 A proved new empty thread or explicit provider reset with a distinct generation
-can start at zero. Fork inheritance requires a verified starting snapshot.
+can start at zero. Fork inheritance requires a verified starting snapshot. A
+counter sample without verified account and epoch identity records a
+`missing_counter_identity` gap instead of borrowing a shared default counter.
 
 Quantize each finite nonnegative USD sample once by truncating amount times 10000
 with checked range before conversion, retaining existing ACP precision. Reject
@@ -286,9 +288,12 @@ Reject conflicting evidence under one key. No random ID fallback for these paths
 
 Keep the bounded writer queue as a wakeup. Stage validated typed work durably
 before acknowledging admission through the orchestrator, using the existing bus
-for notification. Retry pending keys in bounded pages on restart or lost wakeup.
+for notification. Preserve the original occurrence time and head-of-line order
+across retries. Retry pending keys in bounded pages on restart or lost wakeup.
 Cap outstanding bytes and age. Fail admission explicitly on exhaustion or storage
-failure, retry from the producer where possible and fence continuity on loss.
+failure, retry from the producer where possible and fence continuity on loss. A
+failed publish records a gap receipt and fences cumulative high water only after
+the exhausted retry bound.
 Record sanitized stage, transport, reason and opaque correlation ID for decode,
 binding, publish, queue, shutdown, validation, duplicate, mode conflict, retention,
 write and delivery outcomes. Expose these outcomes through structured backend logs. Extend the writer's
@@ -322,7 +327,10 @@ accepted ID, original execution fields, occurrence period, token breakdown,
 price and provenance through the existing Office service. Store CreateCostEvent,
 budget effects and deduplication receipt atomically. Retry until acknowledged,
 including crash after commit. Mark pending delivery observable and drain in order
-per budget. Keep taskless handling separate and prevent child run multiplication.
+per budget. When the obligation table exists, route every task-backed frame
+through obligations; stop at a blocked predecessor and schedule a bounded timer
+retry rather than skipping ahead. Keep taskless handling separate and prevent
+child run multiplication.
 Use existing retention and erasure fences for all new records. Expired checkpoints
 require fresh evidence. Preserve independent live recording and the
 [history import contract](usage-history-import.md), including source selection,
@@ -343,18 +351,25 @@ authorized workspace, task/session or time bounds and a read-only evidence
 manifest. Audit and dry-run open read-only snapshots without service startup,
 migration, collector, checkpoint writes or provider mutation. Keyset-page indexed
 rows and stream allow-listed evidence within file, byte, row and deadline limits.
-Return an opaque scope and revision-bound cursor with incomplete counts. Do not
-follow arbitrary paths or rescan unchanged payloads. Redact output to opaque
-references, provenance, before/after components, coverage and reasons.
+Use a fixed-size keyed-hash filter and evidence offsets rather than retaining raw
+identity keys or unbounded seen lists. Return an opaque scope and revision-bound
+cursor with incomplete counts. Do not follow arbitrary paths or rescan unchanged
+payloads. Redact output to opaque references, provenance, before/after
+components, coverage and reasons.
 
 Compare by owner, epoch, currency, model, period and coverage. Trace native rows
 to session counters, task and workflow reads, Office events and budgets. Compare
+Office effects by day and workflow projections against turn metadata. Compare
 optional retained native and imported winners separately using the existing
 Stats selector. No history access with the flag off. A thread total, time match,
 missing row alone or transcript aggregate cannot prove a turn. Require unique
 binding, complete ordered boundaries or validated response IDs, matching pricing
-evidence and complete affected dependencies. Report definite aggregate errors
-separately from repairable allocations. Missing, revoked, erased, overlapping or
+evidence and complete affected dependencies. A proposed amount requires checked
+derivation from `provider_reported` cumulative before/after evidence or
+`models_dev_list` rate fields at a named pricing catalog version and a verified
+turn binding; metadata alone is unproved. Attribution moves must carry the same
+proof and unchanged amounts. Report definite aggregate errors separately from
+repairable allocations. Missing, revoked, erased, overlapping, unproved or
 conflicting evidence blocks that group.
 
 Apply only an explicit reviewed digest after fresh evidence validation and backup.
@@ -365,9 +380,12 @@ old and new contribution and attribution. Overlay effective versions on ledger
 reads, including moves between owners and proved missing contributions. Never
 edit raw rows. Update both sides of materialized rollups, applicable Office
 events and budget periods and enabled native projections in one database
-transaction via transaction-scoped repository helpers. Fence pending deliveries
-and concurrent import publication. Leave imported winners and collector state
-untouched. Refuse application if any dependent effect cannot participate safely.
+transaction via transaction-scoped repository helpers. Update projection
+contribution metric totals, daily and lifetime summaries, and fail closed if an
+installed projection lacks a bucket, fact or contribution or exceeds the bounded
+fact limit. Fence pending deliveries and concurrent import publication. Leave
+imported winners and collector state untouched. Refuse application if any
+dependent effect cannot participate safely.
 Verify readback, resume by receipt after interruption and skip completed digests.
 Undo by reviewed inverse against the unchanged current version, never resurrect
 erased evidence or repeat past routing actions. Apply existing cleanup to receipts.

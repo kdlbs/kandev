@@ -1,0 +1,15 @@
+$ (cd apps/backend && go build -trimpath -tags fts5 -o /tmp/usage-reconcile-r2 ./cmd/usage-reconcile)
+EXIT:0
+$ (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+EXIT:0
+$ node scripts/validate-public-docs.mjs
+Validated 62 published docs pages.
+EXIT:0
+$ python3 scripts/list-docs.py validate
+Validated 509 decisions and 2367 specifications.
+EXIT:0
+$ python3 scripts/lint-spec-files.py --all
+All specification files passed.
+EXIT:0
+$ git diff --check
+EXIT:0

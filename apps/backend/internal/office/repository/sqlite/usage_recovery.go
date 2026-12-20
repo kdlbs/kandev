@@ -11,10 +11,23 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	internaldb "github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/office/models"
 )
 
 var usageDeliveryReceiptNamespace = uuid.MustParse("b8e34c17-3dc9-4b2a-9f22-7f2a4f6d1e10")
+
+// UsageObligationStoreInstalled reports whether the task-ledger obligation
+// table exists. Standalone Office-only schemas keep the legacy direct prompt
+// path; deployments with the task ledger route all task-backed usage through
+// durable obligations.
+func (r *Repository) UsageObligationStoreInstalled(ctx context.Context) (bool, error) {
+	var count int
+	if err := r.ro.GetContext(ctx, &count, `SELECT COUNT(*) FROM task_usage_office_obligations WHERE 1=0`); err != nil {
+		return false, err
+	}
+	return true, nil
+}
 
 // ListPendingUsageObligations returns bounded pending task usage obligations
 // in occurrence order. Empty workspaceID drains all workspaces.
@@ -264,7 +277,7 @@ func (r *Repository) ensureCostEventTx(ctx context.Context, tx *sqlx.Tx, event *
 	`), event.ID, event.SessionID, event.TaskID, event.AgentProfileID,
 		event.ProjectID, event.Model, event.Provider, event.TokensIn,
 		event.TokensCachedIn, event.TokensCachedRead, event.TokensCachedWrite,
-		event.TokensOut, event.CostSubcents, event.Estimated,
+		event.TokensOut, event.CostSubcents, dialect.BoolToInt(event.Estimated),
 		event.TurnID, event.UsageEventID, event.CostSource,
 		event.RateInputPerMillion, event.RateCachedReadPerMillion,
 		event.RateCachedWritePerMillion, event.RateOutputPerMillion,

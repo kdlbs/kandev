@@ -457,17 +457,31 @@ func (a *Adapter) sendPrompt(
 		usage.ProviderReportedCostPresent = true
 	}
 	if usage != nil && sample.cumulativePresent {
-		usage.ProviderReportedCostCumulativeSubcents = sample.cumulativeSubcents
-		usage.ProviderReportedCostCumulativePresent = true
-		usage.CostCurrency = sample.costCurrency
-		if usage.CostCurrency == "" {
-			usage.CostCurrency = acpUSDCurrency
+		currency := sample.costCurrency
+		if currency == "" {
+			currency = acpUSDCurrency
 		}
-		usage.CounterKey = a.usageCounterKey(sessionID, usage.CostCurrency)
-		usage.CounterMode = "cumulative"
-		usage.CounterStartMode = sample.startMode
-		usage.CounterBaselinePresent = sample.baselinePresent
-		usage.CounterBaselineSubcents = sample.baselineSubcents
+		if counterKey, epoch, verified := a.usageCounterIdentity(sessionID, currency); verified {
+			usage.ProviderReportedCostCumulativeSubcents = sample.cumulativeSubcents
+			usage.ProviderReportedCostCumulativePresent = true
+			usage.CostCurrency = currency
+			usage.CounterKey = counterKey
+			usage.CounterMode = "cumulative"
+			usage.CounterEpoch = epoch
+			usage.CounterStartMode = sample.startMode
+			usage.CounterBaselinePresent = sample.baselinePresent
+			usage.CounterBaselineSubcents = sample.baselineSubcents
+		} else {
+			usage.ProviderReportedCostSubcents = 0
+			usage.ProviderReportedCostPresent = false
+			usage.ProviderReportedCostCumulativeSubcents = 0
+			usage.ProviderReportedCostCumulativePresent = false
+			usage.CostCurrency = ""
+			usage.CounterKey = ""
+			usage.CounterMode = ""
+			usage.CounterEpoch = ""
+			usage.CounterGapReason = "missing_counter_identity"
+		}
 		usage.UsageTransport = "acp"
 		usage.UsageLifecycle = a.usageLifecycleEvidence()
 		usage.CorrelationID = acpOpaqueCorrelationID(sessionID)

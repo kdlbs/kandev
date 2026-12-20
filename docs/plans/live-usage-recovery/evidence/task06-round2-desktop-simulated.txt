@@ -1,0 +1,14 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/fix-live-usage-accou_adkhmvag/kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --project chromium tests/chat/live-usage-recovery.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+[36m[e2e][0m preparing PR asset directory
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-2uBvVO/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/chat/live-usage-recovery.spec.ts:5:5 › captures simulated loading, partial pricing and refreshed desktop usage visuals (15.6s)
+
+  1 passed (20.7s)

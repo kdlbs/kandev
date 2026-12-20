@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: costs
 created: 2026-09-24
 owners:

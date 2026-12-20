@@ -4656,7 +4656,58 @@ func (s *Service) publishPromptUsage(
 		),
 	}
 	subject := events.BuildSessionPromptUsageSubject(sessionID)
-	_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload))
+	busEvent := bus.NewEvent(events.SessionPromptUsageUpdated, "orchestrator", eventPayload)
+	var publishErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		publishErr = s.eventBus.Publish(ctx, subject, busEvent)
+		if publishErr == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			attempt = 3
+		case <-time.After(time.Duration(attempt+1) * 10 * time.Millisecond):
+		}
+	}
+	if publishErr != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to publish prompt usage admission",
+				zap.String("stage", "publish"), zap.String("outcome", "pending"),
+				zap.String("correlation_id", usage.CorrelationID), zap.Error(publishErr))
+		}
+		s.recordPromptUsageAdmissionLoss(ctx, payload, session, turnID, &usage)
+	}
+}
+
+func (s *Service) recordPromptUsageAdmissionLoss(ctx context.Context, payload *lifecycle.AgentStreamEventPayload, session *models.TaskSession, turnID string, usage *streams.PromptUsage) {
+	if s == nil || payload == nil || usage == nil {
+		return
+	}
+	eventID := usageEventIDFor(payload.SessionID, payload.ExecutionID, payload.Data.PromptGeneration)
+	event := &models.TaskUsageEvent{
+		UsageEventID: eventID, TaskID: payload.TaskID, SessionID: payload.SessionID, TurnID: turnID,
+		Transport: usage.UsageTransport, Lifecycle: usage.UsageLifecycle,
+		CorrelationID: usage.CorrelationID, OccurredAt: time.Now().UTC(),
+	}
+	if event.Transport == "" {
+		event.Transport = "acp"
+	}
+	if event.CorrelationID == "" {
+		sum := sha256.Sum256([]byte("usage-admission:" + eventID))
+		event.CorrelationID = "usage-" + hex.EncodeToString(sum[:8])
+	}
+	if model, agentType := resolvePromptUsageLabels(payload, session); model != "" || agentType != "" {
+		event.Model, event.AgentType = model, agentType
+	}
+	if usage.ProviderReportedCostCumulativePresent {
+		amount := usage.ProviderReportedCostCumulativeSubcents
+		event.CounterMode = "cumulative"
+		event.CounterKey = usage.CounterKey
+		event.CounterCurrency = usage.CostCurrency
+		event.CounterEpoch = usage.CounterEpoch
+		event.CumulativeCostCents = &amount
+	}
+	s.recordUsageAdmissionLoss(ctx, event, "usage_publish_failed")
 }
 
 func nativeUsageFrameFromPayload(payload *lifecycle.AgentStreamEventPayload) *nativeUsageStreamFrame {
@@ -4732,6 +4783,7 @@ func (s *Service) publishNativeUsageObservationResolvedFrame(
 			zap.String("stage", "publish"),
 			zap.String("correlation_id", frame.ExecutionID),
 			zap.Error(err))
+		s.recordNativeUsageGap(ctx, frame, "usage_publish_failed")
 		return false
 	}
 	return true

@@ -1259,14 +1259,17 @@ func (s *Service) handlePromptUsage(ctx context.Context, event *bus.Event) error
 		s.recordCostEventDropped(costDropReasonDecodeError, "")
 		return nil
 	}
-	if data.TaskID != "" && isAcceptedTaskUsageEvent(*data) {
-		// Task-backed accepted work is projected from its durable obligation,
-		// never by independently repricing the raw prompt frame.
-		if _, drainErr := s.DeliverPendingUsageObligations(ctx, ""); drainErr != nil {
-			s.logger.Warn("pending usage obligation delivery failed",
-				zap.String("stage", "office_delivery"), zap.Error(drainErr))
+	if data.TaskID != "" {
+		if installed, probeErr := s.repo.UsageObligationStoreInstalled(ctx); probeErr == nil && installed {
+			// Every task-backed frame is projected from its durable accepted
+			// obligation, never by independently repricing the raw prompt frame.
+			// The taskless path (TaskID == "") stays independent below.
+			if _, drainErr := s.DeliverPendingUsageObligations(ctx, ""); drainErr != nil {
+				s.logger.Warn("pending usage obligation delivery failed",
+					zap.String("stage", "office_delivery"), zap.Error(drainErr))
+			}
+			return nil
 		}
-		return nil
 	}
 	var fields *sqlite.TaskExecutionFields
 	switch {

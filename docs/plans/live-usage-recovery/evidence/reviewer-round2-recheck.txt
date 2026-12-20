@@ -1,0 +1,43 @@
+$ go test -trimpath -tags fts5 -count=1 -v -overlay=<reviewer-round2-tests> ./internal/costs/reconcile ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agentctl/server/adapter/transport/acp -run "TestAdjacent|TestReview"
+=== RUN   TestAdjacentReplay
+    adjacent_test.go:8: s1 &{ec758fac-6052-52f7-90c4-359ecda7dda7 accepted    0 0 true 97697ad8-2ae1-593b-891c-423276db5a6b } <nil>
+    adjacent_test.go:8: s2 &{ec758fac-6052-52f7-90c4-359ecda7dda7 duplicate duplicate   0 0 false  } <nil>
+--- PASS: TestAdjacentReplay (0.76s)
+=== RUN   TestAdjacentUnproved
+    adjacent_test.go:16: proposals 0 rejected 1
+    adjacent_test.go:19: evidence contains blocked groups: unverified_provider_proof 611
+--- PASS: TestAdjacentUnproved (0.80s)
+=== RUN   TestReviewConflict
+    reviewer_test.go:9: proposals 0 rejected 1
+    reviewer_test.go:11: error verify backup: backup must be an independent copy, not the evidence manifest or live database session 611 office 611
+--- PASS: TestReviewConflict (0.64s)
+=== RUN   TestReviewMixedMode
+    reviewer_test.go:19: turn_fallback &{f3c4ce13-d365-553a-adf2-1fdc1ade473a accepted    0 0 true d4a3b2cd-b5a2-51fd-a0c9-513c0975c902 } <nil>
+    reviewer_test.go:19: response &{b8f4478c-aecb-582d-9065-f6ded0bd23d3 gap mode_conflict   0 0 false  } <nil>
+--- PASS: TestReviewMixedMode (0.50s)
+=== RUN   TestReviewFirstObservation
+    reviewer_test.go:25: &{8ee946f4-265b-5215-bb05-e967891e2650 accepted  cumulative oc:review-restored 197500 197500 true 31149a6f-a5fe-5ad0-b63a-3e901c5f749e } <nil>
+    reviewer_test.go:27: &{2a9a7940-5b9d-520a-9dcc-434c628960fa accepted  cumulative oc:review-restored 50 197800 true 6f3a11a6-4fab-5d1b-8b1d-9730a9f9ee1d } <nil>
+--- PASS: TestReviewFirstObservation (0.35s)
+=== RUN   TestReviewScope
+    reviewer_test.go:35: proposals 0 rejected 1
+    reviewer_test.go:37: verify backup: backup must be an independent copy, not the evidence manifest or live database 0 <nil>
+--- PASS: TestReviewScope (0.46s)
+PASS
+ok  	github.com/kandev/kandev/internal/costs/reconcile	3.597s
+=== RUN   TestAdjacentSuccessors
+    adjacent_test.go:7: A 40
+    adjacent_test.go:7: B 10
+    adjacent_test.go:7: C 10
+--- PASS: TestAdjacentSuccessors (0.00s)
+=== RUN   TestReviewLate
+    reviewer_test.go:7: A 40
+    reviewer_test.go:7: B 10
+--- PASS: TestReviewLate (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver	0.048s
+=== RUN   TestReviewUpgrade
+--- PASS: TestReviewUpgrade (0.00s)
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.030s
+EXIT:0

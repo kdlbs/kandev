@@ -461,8 +461,8 @@ type Config struct {
 	CopilotNativeSessionEvents bool
 
 	// UsageAccountID and UsageCounterEpoch carry verified provider connection
-	// identity into durable cumulative counters. Empty keeps the local default
-	// namespace for deployments without a verified account binding.
+	// identity into durable cumulative counters. Empty withholds cumulative
+	// counters as an explicit gap instead of sharing a default namespace.
 	UsageAccountID    string
 	UsageCounterEpoch string
 

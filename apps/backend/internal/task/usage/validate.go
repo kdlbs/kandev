@@ -28,6 +28,9 @@ func validCounterUsage(p *usageEventPayload) bool {
 	if u == nil {
 		return true
 	}
+	if u.CounterGapReason != "" {
+		return !u.ProviderReportedCostCumulativePresent && u.CounterMode == "" && u.CounterKey == ""
+	}
 	if u.ProviderReportedCostCumulativePresent && !validCumulativeUSDUsage(u) {
 		return false
 	}
