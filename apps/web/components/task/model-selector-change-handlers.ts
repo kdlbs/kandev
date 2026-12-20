@@ -155,9 +155,14 @@ function useModelValueChangeHandler(options: SettingChangeHandlerOptions) {
         ...change,
         isCurrent: fence.isCurrent,
       });
-      const apply = modelConfig
-        ? setSessionConfigOption(sid, modelConfig.id, modelId)
-        : setSessionModel(sid, modelId);
+      let apply: ReturnType<typeof setSessionModel>;
+      if (!modelConfig) {
+        apply = setSessionModel(sid, modelId);
+      } else if (modelConfig.id === "model") {
+        apply = setSessionConfigOption(sid, modelConfig.id, modelId);
+      } else {
+        apply = setSessionConfigOption(sid, modelConfig.id, modelId, undefined, "model");
+      }
       const updateOptions: ModelValueUpdateOptions = {
         sid,
         modelConfig,

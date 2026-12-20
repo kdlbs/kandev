@@ -52,6 +52,12 @@ import (
 
 const e2eNPMRegistryURLEnv = "KANDEV_E2E_NPM_REGISTRY_URL"
 
+// E2E backends must not contact real release feeds or emit unsolicited update
+// notifications while tests are exercising unrelated UI.
+func e2eDisablesUpdatesPoller() bool {
+	return os.Getenv("KANDEV_E2E_MOCK") == "true"
+}
+
 // BuildInfo holds the ldflag-injected build metadata that cmd/kandev
 // passes to Provide.
 type BuildInfo struct {
@@ -414,7 +420,7 @@ func (s *Service) StartBackground(ctx context.Context) {
 	if s.LogBundles != nil {
 		s.LogBundles.Start(ctx)
 	}
-	if s.Updates != nil {
+	if s.Updates != nil && !e2eDisablesUpdatesPoller() {
 		s.Updates.StartPoller(ctx)
 	}
 	if s.StorageRuntime != nil {

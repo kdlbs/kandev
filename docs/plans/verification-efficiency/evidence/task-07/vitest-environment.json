@@ -1,0 +1,84 @@
+{
+  "runner": {
+    "class": "local task VM; not GitHub hosted",
+    "available_cpu": 12,
+    "node": "unknown",
+    "node_note": "Version not captured with verifiable provenance for these measurements"
+  },
+  "adopted": false,
+  "fallback": "Original project allocation retained because qualifying matched hosted/loaded comparison pairs and runner-minute evidence are unavailable.",
+  "retained_projects": {
+    "components/automations/automation-payload.test.ts": "browser",
+    "lib/state/slices/session/message-signature.test.ts": "browser",
+    "scripts/lib/native-lint-wiring.test.ts": "browser-locales (unlisted default)"
+  },
+  "workers": 2,
+  "runs_per_mode": 3,
+  "order": "alternating sample order (baseline/candidate then candidate/baseline then baseline/candidate)",
+  "comparison": "identical post-cleanup selected identities and outcomes; compare-setup-reports.py all_passed_and_equivalent=true for all three suites",
+  "moved": {
+    "components/automations/automation-payload.test.ts": "browser -> node",
+    "lib/state/slices/session/message-signature.test.ts": "browser -> node",
+    "scripts/lib/native-lint-wiring.test.ts": "browser-locales -> node"
+  },
+  "suites": {
+    "automation-payload": {
+      "baseline_seconds": [
+        1.533,
+        1.586,
+        1.354
+      ],
+      "candidate_seconds": [
+        0.894,
+        1.059,
+        0.932
+      ],
+      "baseline_median_seconds": 1.533,
+      "candidate_median_seconds": 0.932,
+      "median_delta_seconds": -0.601,
+      "candidate_lower_median": true
+    },
+    "message-signature": {
+      "baseline_seconds": [
+        1.517,
+        1.506,
+        1.491
+      ],
+      "candidate_seconds": [
+        1.083,
+        0.967,
+        0.936
+      ],
+      "baseline_median_seconds": 1.506,
+      "candidate_median_seconds": 0.967,
+      "median_delta_seconds": -0.539,
+      "candidate_lower_median": true
+    },
+    "native-lint-wiring": {
+      "baseline_seconds": [
+        34.009,
+        47.846,
+        45.584
+      ],
+      "candidate_seconds": [
+        39.266,
+        39.947,
+        36.809
+      ],
+      "baseline_median_seconds": 45.584,
+      "candidate_median_seconds": 39.266,
+      "median_delta_seconds": -6.318,
+      "candidate_lower_median": true
+    }
+  },
+  "verification": {
+    "selection_and_suites": "vitest run scripts/vitest-project-selection.test.ts scripts/lib/native-lint-wiring.test.ts components/automations/automation-payload.test.ts lib/state/slices/session/message-signature.test.ts",
+    "result": "4 files passed, 78 tests passed"
+  },
+  "retained_verification": {
+    "transaction": "vitest-reviewed-projects.json restored to b5d683e292; no candidate Node moves remain",
+    "command": "(cd apps && pnpm --filter @kandev/web exec vitest run scripts/vitest-project-selection.test.ts scripts/lib/native-lint-wiring.test.ts components/automations/automation-payload.test.ts lib/state/slices/session/message-signature.test.ts)",
+    "result": "4 files passed, 78 tests passed (43.67s); project selection tests enforce one project per file with browser-locales default"
+  },
+  "notes": "Local shared-host runner, installed dependencies/cache present; loaded hosted CI and optimizer dependency timing not authorized. Node version not captured with verifiable provenance and marked unknown. Native lint wiring remains dominated by oxlint child processes; setup overhead median reduced from ~2.78s to ~0.96s while total median improved; default browser-locales fallback and unknown-file isolation preserved. Local experiment retained for audit; original project allocation kept because qualifying matched pairs and runner-minute proof are missing."
+}

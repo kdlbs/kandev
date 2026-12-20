@@ -115,6 +115,8 @@ export function SessionConfigRuleCard({
         onRemove={onRemove}
       />
 
+      <SessionConfigRuleRestoreHelp index={index} operation={rule.operation} />
+
       {rule.operation === "set" && (
         <SessionConfigRuleSettings
           rule={rule}
@@ -134,6 +136,37 @@ export function SessionConfigRuleCard({
       )}
     </div>
   );
+}
+
+function SessionConfigRuleRestoreHelp({
+  index,
+  operation,
+}: {
+  index: number;
+  operation: ConfigureSessionOperation;
+}) {
+  const { t } = useTranslation();
+  if (operation === "restore_original") {
+    return (
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid={`session-config-restore-help-${index}`}
+      >
+        {t("workflows:sessionConfigRestoreOriginalHelp")}
+      </p>
+    );
+  }
+  if (operation === "restore_user_settings") {
+    return (
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid={`session-config-restore-help-${index}`}
+      >
+        {t("workflows:sessionConfigRestoreUserSettingsHelp")}
+      </p>
+    );
+  }
+  return null;
 }
 
 function useSessionConfigRuleModelState({
@@ -236,6 +269,8 @@ function useSessionConfigRuleModelState({
   };
 }
 
+const touchSelectItemClassName = "max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
+
 function SessionConfigRuleHeader({
   rule,
   index,
@@ -275,12 +310,13 @@ function SessionConfigRuleHeader({
         <SelectTrigger
           className={settingsControlClassName("w-full cursor-pointer sm:flex-1")}
           data-testid={`session-config-agent-${index}`}
+          aria-label={t("workflows:sessionConfigAgentFamilyLabel")}
         >
           <SelectValue placeholder={t("workflows:chooseAgentFamily")} />
         </SelectTrigger>
         <SelectContent>
           {choices.map((choice) => (
-            <SelectItem key={choice.name} value={choice.name}>
+            <SelectItem key={choice.name} value={choice.name} className={touchSelectItemClassName}>
               {choice.label}
             </SelectItem>
           ))}
@@ -296,13 +332,23 @@ function SessionConfigRuleHeader({
         <SelectTrigger
           className={settingsControlClassName("w-full cursor-pointer sm:w-44")}
           data-testid={`session-config-operation-${index}`}
+          aria-label={t("workflows:sessionConfigOperationLabel")}
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="set">{t("workflows:setSettings")}</SelectItem>
-          <SelectItem value="keep">{t("workflows:keepCurrent")}</SelectItem>
-          <SelectItem value="restore_original">{t("workflows:restoreOriginal")}</SelectItem>
+          <SelectItem value="set" className={touchSelectItemClassName}>
+            {t("workflows:setSettings")}
+          </SelectItem>
+          <SelectItem value="keep" className={touchSelectItemClassName}>
+            {t("workflows:keepCurrent")}
+          </SelectItem>
+          <SelectItem value="restore_original" className={touchSelectItemClassName}>
+            {t("workflows:restoreOriginal")}
+          </SelectItem>
+          <SelectItem value="restore_user_settings" className={touchSelectItemClassName}>
+            {t("workflows:restoreUserSettings")}
+          </SelectItem>
         </SelectContent>
       </Select>
       <Button
