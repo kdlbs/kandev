@@ -39,6 +39,32 @@ others interactive. Keep history and quarantine accessible below the rules.
 Preserve existing discovery IDs. Open target ancestors before scrolling and
 focusing. Restore focus on collapse. Avoid duplicate hidden focus targets.
 
+Extend StorageGoCacheOutcome with nullable bytesBefore and a bytesBeforeComplete
+flag. Derive one optional comparison in storageRunSummary using the run's
+own settings_snapshot.go_cache.max_bytes. Require a succeeded run without
+provider failures and all of the following Go result evidence.
+
+- reclaimed_bytes === 0, bytes_before_complete === true, non-null bytes_after,
+  and bytes_before === bytes_after. Both measurements must be finite and
+  nonnegative. A zero bytes_before alone can be an unmeasured Go default.
+- bytes_before is at or below the finite positive snapshot trigger.
+- No skip, partial result, nonempty reason, errors or malformed evidence.
+  Reject skipped === true, partial === true and provider errors.
+
+Display bytes_before and that trigger via formatGigabytes. A carriedGoal
+in planRetentionDeletion can continue work below the trigger. State the
+measurements without attributing the result to the limit. Missing comparison
+evidence still permits a measured zero. Missing reclaimed_bytes never does.
+
+StorageCleanupOutcome uses neutral wording without a green check for a
+successful Go-only zero. Preserve overall status for mixed runs and scope
+Go facts explicitly. Pass the same derived comparison to StorageGoCacheResult
+in History and StorageOverviewCard using each row's run and latestGoCacheRun
+respectively. Keep the existing removed and remaining facts. Never use live
+policy or newer analysis. In use-storage-review.ts, completedRunResult has
+an empty settings_snapshot and only classifies job completion. Keep the
+review free of comparisons and show them after persisted runs refresh.
+
 ## REQ-SYSTEM-PAGE-STORAGE-CONTROLS-002
 
 Use StoragePolicyCard and useStoragePolicyDraft with the settings save
@@ -74,6 +100,30 @@ label physical usage separately and explain any protected corpus. Preserve a
 custom byte value through unrelated edits. Use existing SettingsRow, focusable
 help and mobile disclosure patterns. Reuse i18next for every locale, including
 plural durations and generated variants.
+
+Apply border-s, theme border color and responsive inline-start padding
+(ps-3 md:ps-4) to the mounted body of RuleDisclosure. Keep the header,
+focus behavior, minimum width safeguards and parent form state unchanged.
+
+Use one switch treatment in expanded SettingRow controls. Prefer the
+existing SETTINGS_SWITCH_CLASS_NAME in settings-control.ts. Remove
+GoCacheBusyRow's local SWITCH_TOUCH_CLASS. It paints an offset second
+track on fine pointers. Check for one 28px visible track in either state,
+aligned thumbs, and at least 44px active targets on phones and coarse
+pointers. Avoid stacking multiple invisible hit areas over adjacent controls.
+Keep the build risk directly under its explanation. Wrap long paths with
+overflow-wrap anywhere. Leave the Go busy permission independent of
+scheduled cache management.
+
+Use a compact trailing input in NumberField inside disclosures only.
+Allow labels and error text to wrap and stack fields when the value
+would clip. Keep schedule fields unchanged. In GoCacheManagement omit
+the goal while the threshold has a validation issue. Keep Advanced options
+and Review cleanup on one row when closed and space permits, otherwise
+stack in reading order. Never hide the adoption form or its confirmation.
+In StorageWorkspaceDependencySettings place the existing directory list
+in a disclosure with its count derived from DEPENDENCY_DIRECTORIES.
+Keep the opt-in, scope, help and cleanup action outside it.
 
 ## REQ-SYSTEM-PAGE-STORAGE-CONTROLS-003
 
@@ -113,3 +163,24 @@ padding. Escape, Cancel and dismissal restore focus without submitting. Trap
 focus while open and announce errors. Maintain 44px phone hit areas, keyboard
 access, visible labels and contrast in both themes. Use existing compact
 desktop settings sizing. The same selection model drives both surfaces.
+
+StorageMaintenanceSettings already routes global review, the Go rule and
+the enabled All disk usage Go action through reviewState.openReview.
+Keep the overview's separate admission checks. initialReviewSelection and
+submission filter unavailableReason. Preserve these guards through refresh.
+
+Extend goCacheReviewState in storage-review-options.ts. It already checks
+fresh ownership denial first, compares cleanup_eligible_size_bytes (legacy
+size_bytes fallback) to saved max_bytes using <= and estimates above it.
+Keep freshSummary and the current Unknown path for stale or missing data.
+Unknown describes estimate confidence. Retain existing selection and
+confirmation so the server can check current eligibility without requiring
+a successful analysis. A zero result is covered by the outcome above.
+
+Pass a typed within-limit status through buildStorageReviewOptions to
+StorageCleanupReview. Keep unavailableReason as the selection guard. Replace
+storageGoCacheBelowLimit in review with a localized comparison of eligible
+size and trigger. Retain that key for the overview action with equality-safe
+wording. Keep storageCleanAbove for the rule summary. Neither existing key
+expresses both measurements. Compare raw bytes, format only for display and
+never branch on translated copy. Keep disabled text legible in both layouts.

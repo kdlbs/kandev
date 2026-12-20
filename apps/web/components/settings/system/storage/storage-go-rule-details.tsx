@@ -15,9 +15,6 @@ import {
 } from "./storage-presets";
 import { bytesToGigabytes, formatGigabytes, gigabytesToBytes } from "./storage-units";
 
-const SWITCH_TOUCH_CLASS =
-  "max-md:!h-11 max-md:!w-11 max-md:!bg-transparent max-md:justify-start max-md:pl-[10px] [@media(pointer:coarse)]:!h-11 [@media(pointer:coarse)]:!w-11 [@media(pointer:coarse)]:!bg-transparent [@media(pointer:coarse)]:justify-start [@media(pointer:coarse)]:pl-[10px] before:absolute before:left-2 before:top-1/2 before:h-[16.6px] before:w-7 before:-translate-y-1/2 before:rounded-full before:bg-input before:content-[''] data-checked:before:bg-primary dark:data-unchecked:before:bg-input/80 [&_[data-slot=switch-thumb]]:z-10";
-
 function isDirty(
   settings: StorageMaintenanceSettings,
   saved: StorageMaintenanceSettings,
@@ -42,6 +39,7 @@ function GoCacheManagement({
   issues?: StorageValidationIssue[];
 }) {
   const { t } = useTranslation();
+  const thresholdError = storageFieldError(t, issues, "storage-go-cache-max");
   const goal = storageGoCacheTargetBytes(settings.go_cache.max_bytes);
   const targetLabel = formatGigabytes(goal).replace(/\s*GB$/, " GB");
   return (
@@ -80,18 +78,21 @@ function GoCacheManagement({
             })
           }
           testId="storage-go-cache-max"
+          compact
           isDirty={isDirty(settings, savedSettings, (value) => value.go_cache.max_bytes)}
-          error={storageFieldError(t, issues, "storage-go-cache-max")}
+          error={thresholdError}
         />
       </div>
-      <p className="pb-3 text-xs text-muted-foreground" data-testid="storage-go-cache-goal">
-        <span className="hidden md:inline">
-          {t("system:storageGoCacheGoalLong", { size: targetLabel })}
-        </span>
-        <span className="md:hidden">
-          {t("system:storageGoCacheGoalShort", { size: targetLabel })}
-        </span>
-      </p>
+      {!thresholdError && (
+        <p className="pb-3 text-xs text-muted-foreground" data-testid="storage-go-cache-goal">
+          <span className="hidden md:inline">
+            {t("system:storageGoCacheGoalLong", { size: targetLabel })}
+          </span>
+          <span className="md:hidden">
+            {t("system:storageGoCacheGoalShort", { size: targetLabel })}
+          </span>
+        </p>
+      )}
     </>
   );
 }
@@ -131,7 +132,7 @@ function GoCacheBusyRow({
               savedSettings,
               (value) => value.go_cache.allow_cleanup_while_busy,
             )}
-            className={SWITCH_TOUCH_CLASS}
+            className={SWITCH_TOUCH_TARGET_CLASS}
           />
         }
       />

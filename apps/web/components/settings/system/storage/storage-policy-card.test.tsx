@@ -329,6 +329,7 @@ describe("resource rule disclosures", () => {
       expect(screen.getByTestId(id)).toBeTruthy();
     }
     openRule("dependencies");
+    fireEvent.click(screen.getByTestId("storage-dependency-folders-trigger"));
     expect(screen.getByTestId("storage-dependency-allowlist").textContent).toContain(
       "node_modules",
     );

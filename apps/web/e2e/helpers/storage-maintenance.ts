@@ -246,6 +246,31 @@ export function storageMaintenanceHistoryRuns(): StorageMaintenanceRun[] {
   ];
 }
 
+export function storageZeroGoCacheRun(): StorageMaintenanceRun {
+  const measuredBytes = Math.round(24.37 * 1024 ** 3);
+  return {
+    id: "history-zero-go-cache",
+    trigger: "manual",
+    state: "succeeded",
+    settings_snapshot: { go_cache: { max_bytes: 25 * 1024 ** 3 } } as never,
+    result: {
+      go_cache: {
+        result: {
+          reclaimed_bytes: 0,
+          bytes_before: measuredBytes,
+          bytes_before_complete: true,
+          bytes_after: measuredBytes,
+          skipped: false,
+          partial: false,
+          errors: [],
+        },
+      },
+    },
+    message: "",
+    started_at: "2026-12-20T18:02:00Z",
+  };
+}
+
 export async function mockStorageMaintenanceRuns(
   page: Page,
   runs: StorageMaintenanceRun[] = storageMaintenanceHistoryRuns(),
@@ -888,6 +913,26 @@ export async function openStorageRule(page: Page, rule: string): Promise<void> {
     await trigger.click();
   }
   await expect(page.getByTestId(`storage-rule-${rule}-content`)).toBeVisible();
+}
+
+export async function storageSwitchPaint(locator: Locator) {
+  return locator.evaluate((element) => {
+    const root = window.getComputedStyle(element);
+    const track = window.getComputedStyle(element, "::before");
+    const thumb = element.querySelector<HTMLElement>("[data-slot='switch-thumb']");
+    return {
+      rootBackground: root.backgroundColor,
+      trackBackground: track.backgroundColor,
+      trackContent: track.content,
+      trackWidth: track.width,
+      trackHeight: track.height,
+      trackLeft: track.left,
+      thumbWidth: thumb ? window.getComputedStyle(thumb).width : null,
+      thumbHeight: thumb ? window.getComputedStyle(thumb).height : null,
+      targetWidth: element.getBoundingClientRect().width,
+      targetHeight: element.getBoundingClientRect().height,
+    };
+  });
 }
 
 export async function openStorageReview(

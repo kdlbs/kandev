@@ -72,6 +72,9 @@ function ReviewOptionRow({
     option.estimateBytes === null || !Number.isFinite(option.estimateBytes)
       ? t("system:storageReviewUnknown")
       : t("system:storageReviewEstimated", { size: formatGigabytes(option.estimateBytes) });
+  const unavailableLabel = option.withinLimit
+    ? t("system:storageGoCacheWithinLimit")
+    : t("system:storageReviewUnavailable");
   return (
     <label
       className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3 max-md:min-h-11 ${
@@ -94,13 +97,21 @@ function ReviewOptionRow({
             className="shrink-0 text-xs text-muted-foreground"
             data-testid={`storage-review-estimate-${option.id}`}
           >
-            {unavailable ? t("system:storageReviewUnavailable") : estimate}
+            {unavailable ? unavailableLabel : estimate}
           </span>
         </span>
-        {!unavailable && (
+        {option.withinLimit && (
+          <span className="break-words text-xs text-muted-foreground">
+            {t("system:storageGoCacheEligibleTrigger", {
+              eligible: formatGigabytes(option.withinLimit.eligibleBytes),
+              trigger: formatGigabytes(option.withinLimit.triggerBytes),
+            })}
+          </span>
+        )}
+        {!unavailable && !option.withinLimit && (
           <span className="break-words text-xs text-muted-foreground">{option.description}</span>
         )}
-        {unavailable && option.unavailableReason && (
+        {unavailable && option.unavailableReason && !option.withinLimit && (
           <span className="break-words text-xs text-muted-foreground">
             {option.unavailableReason}
           </span>

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { StorageMaintenanceRun } from "@/lib/types/system";
-import { StorageRunHistory } from "./storage-run-history";
+import { StorageCleanupOutcome, StorageRunHistory } from "./storage-run-history";
 
 afterEach(cleanup);
 
@@ -25,6 +25,10 @@ function makeRun(overrides: Partial<StorageMaintenanceRun>): StorageMaintenanceR
 
 function renderRuns(runs: StorageMaintenanceRun[]) {
   render(<StorageRunHistory runs={runs} />);
+}
+
+function renderOutcome(runs: StorageMaintenanceRun[]) {
+  render(<StorageCleanupOutcome runs={runs} onOpenHistory={() => {}} />);
 }
 
 function openRun(id: string) {
@@ -233,6 +237,76 @@ describe("StorageRunHistory partial explanations", () => {
 });
 
 describe("StorageRunHistory result details", () => {
+  it("shows successful Go zero with its measured size and omits the success check", () => {
+    const gib = 1024 ** 3;
+    renderOutcome([
+      makeRun({
+        state: "succeeded",
+        settings_snapshot: { go_cache: { max_bytes: 25 * gib } } as never,
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 0,
+              bytes_before: 24.37 * gib,
+              bytes_before_complete: true,
+              bytes_after: 24.37 * gib,
+            },
+          },
+        },
+      }),
+    ]);
+
+    const outcome = screen.getByTestId("storage-cleanup-outcome");
+    expect(outcome.textContent).toContain("Go cache freed 0 GB");
+    expect(outcome.textContent).toContain("Measured 24.37 GB. Trigger 25 GB.");
+    expect(outcome.querySelector(".tabler-icon-check")).toBeNull();
+  });
+
+  it("does not present Go bytes as the total for mixed cleanup", () => {
+    renderOutcome([
+      makeRun({
+        state: "succeeded",
+        result: {
+          go_cache: { result: { reclaimed_bytes: 4 * 1024 ** 3 } },
+          workspaces: { result: { reclaimed_bytes: 2 * 1024 ** 3 } },
+        },
+      }),
+    ]);
+
+    const outcome = screen.getByTestId("storage-cleanup-outcome");
+    expect(outcome.textContent).toContain("Last cleanup succeeded.");
+    expect(outcome.textContent).not.toContain("Removed: 4 GB");
+    expect(outcome.textContent).not.toContain("Go cache freed 0 GB");
+  });
+
+  it("shows measured Go zero against the run snapshot", () => {
+    const gib = 1024 ** 3;
+    renderRuns([
+      makeRun({
+        id: "zero-go-cache-run",
+        state: "succeeded",
+        settings_snapshot: { go_cache: { max_bytes: 25 * gib } } as never,
+        result: {
+          go_cache: {
+            result: {
+              reclaimed_bytes: 0,
+              bytes_before: 24.37 * gib,
+              bytes_before_complete: true,
+              bytes_after: 24.37 * gib,
+            },
+          },
+        },
+      }),
+    ]);
+
+    openRun("zero-go-cache-run");
+    const result = screen.getByTestId(GO_CACHE_RESULT);
+    expect(result.textContent).toContain("Removed: 0 GB");
+    expect(result.textContent).toContain("Measured 24.37 GB. Trigger 25 GB.");
+  });
+});
+
+describe("StorageRunHistory provider result details", () => {
   it("describes temporary artifact bytes as moved to quarantine", () => {
     renderRuns([
       makeRun({
