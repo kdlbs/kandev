@@ -19,3 +19,7 @@ func (c *Collector) cpuTempValue() (float64, error) {
 func (c *Collector) ioLoadValue() (float64, error) {
 	return 0, errors.New("load average unavailable on darwin without cgo")
 }
+
+func readMemoryPressure(_ *Collector) memoryPressureReading {
+	return memoryPressureReading{}
+}

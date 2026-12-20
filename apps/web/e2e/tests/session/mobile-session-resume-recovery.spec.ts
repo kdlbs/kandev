@@ -86,6 +86,11 @@ test.describe("mobile: delayed resume cancellation", () => {
 
       try {
         await expect(fixture.session.cancelAgentButton()).toBeVisible({ timeout: 15_000 });
+        await expect(
+          fixture.session.activeChat().getByText(/delaying resume for session /),
+        ).toBeVisible({ timeout: 15_000 });
+        // The running agent already has the delay. The retry needs a normal startup.
+        await apiClient.updateAgentProfile(fixture.delayedProfileId, { env_vars: [] });
         await fixture.session.cancelAgentButton().tap();
         await waitForSessionState(apiClient, {
           taskId: fixture.task.id,

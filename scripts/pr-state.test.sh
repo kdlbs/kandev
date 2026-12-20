@@ -699,6 +699,7 @@ if [[ "$1" == "api" && "$2" == "graphql" ]]; then
           "pullRequest": {
             "headRefOid": "'"$head_oid"'",
             "state": "OPEN",
+            "isDraft": '"${GH_IS_DRAFT:-false}"',
             "mergeable": "'"$mergeable"'",
             "mergeStateStatus": "'"$merge_status"'",
             "reviewDecision": "REVIEW_REQUIRED",
@@ -1923,6 +1924,9 @@ test_closing_merge_state_is_exported() {
   GH_MERGE_SEQUENCE=race GH_MERGE_COUNTER_FILE="$tmp/merge-calls" PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/out.json"
   json="$(<"$tmp/out.json")"
   assert_jq "merge state comes from closing observation" '.merge_state.state == "OPEN" and .merge_state.mergeable == "CONFLICTING" and .merge_state.mergeStateStatus == "DIRTY" and .merge_state.reviewDecision == "REVIEW_REQUIRED"' "$json"
+  assert_jq "a ready PR preserves explicit false" '.merge_state.isDraft == false' "$json"
+  GH_IS_DRAFT=true PATH="$tmp/bin:$PATH" "$SCRIPT" --compact 123 >"$tmp/draft.json"
+  assert_jq "a draft is visible even in compact output" '.merge_state.isDraft == true' "$(<"$tmp/draft.json")"
   assert_jq "merge state identifies its closing head" '.merge_state.headRefOid == .review_evidence.closing_head_sha' "$json"
   GH_FAIL_GRAPHQL=1 PATH="$tmp/bin:$PATH" "$SCRIPT" --summary 123 >"$tmp/error.json"
   assert_jq "failed closing read leaves merge state unknown" '.merge_state == null' "$(<"$tmp/error.json")"

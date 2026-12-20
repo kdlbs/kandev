@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	sprites "github.com/superfly/sprites-go"
 )
@@ -63,10 +64,14 @@ func cleanupOwnedRemoteContinuitySprites(t *testing.T, cfg *remoteContinuityHarn
 
 	names := append([]string(nil), cfg.SpritesToCleanup...)
 	sort.Strings(names)
-	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
+	owned := make([]remoteContinuityOwnedSprite, 0, len(names))
 	for _, name := range names {
-		if !strings.HasPrefix(name, spritesNamePrefix) {
-			t.Errorf("refusing to clean up Sprite without the expected Kandev name prefix: %q", name)
+		owned = append(owned, remoteContinuityOwnedSprite{Name: name, OwnerMarker: cfg.SpritesOwnerMarkers[name]})
+	}
+	client := remoteContinuitySpriteClient(cfg.SpritesToken)
+	for _, name := range names {
+		if !remoteContinuityMayDeleteSprite(name, cfg.SpritesV1Fixture, owned) {
+			t.Errorf("refusing to clean up Sprite without exact fixture ownership or retained-fixture exclusion: %q", name)
 			continue
 		}
 		ownerMarker := cfg.SpritesOwnerMarkers[name]
@@ -86,7 +91,13 @@ func cleanupOwnedRemoteContinuitySprites(t *testing.T, cfg *remoteContinuityHarn
 			t.Logf("continuity Sprite already absent after fixture run: %s", name)
 			continue
 		}
-		if err := waitForRemoteContinuitySpritesOwnerMarker(ctx, client.Sprite(name), ownerMarker); err != nil {
+		backend, backendErr := readSpriteBackend(ctx, cfg.SpritesToken, name, defaultSpritesAPIBaseURL)
+		if backendErr != nil {
+			cancel()
+			t.Errorf("refusing to clean up Sprite %q without a verified backend identity: %v", name, backendErr)
+			continue
+		}
+		if err := waitForRemoteContinuitySpritesOwnerMarker(ctx, cfg.SpritesToken, client.Sprite(name), backend, ownerMarker); err != nil {
 			cancel()
 			t.Errorf("refusing to clean up Sprite %q with an unverified ownership marker: %v", name, err)
 			continue
@@ -96,17 +107,32 @@ func cleanupOwnedRemoteContinuitySprites(t *testing.T, cfg *remoteContinuityHarn
 			t.Errorf("delete fixture-owned continuity Sprite %q: %v", name, err)
 			continue
 		}
-		stillExists, err := remoteContinuitySpriteExists(ctx, client, name)
+		err = waitForSpriteRemoval(ctx, client, name)
 		cancel()
 		if err != nil {
 			t.Errorf("verify continuity Sprite %q cleanup: %v", name, err)
 			continue
 		}
-		if stillExists {
-			t.Errorf("fixture-owned continuity Sprite %q remained after cleanup", name)
-			continue
-		}
 		t.Logf("continuity fixture-owned Sprite removed and verified absent: %s", name)
+	}
+}
+
+// A successful delete can precede removal from the provider's listing.
+func waitForSpriteRemoval(ctx context.Context, client *sprites.Client, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		exists, err := remoteContinuitySpriteExists(ctx, client, name)
+		if err != nil || !exists {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("Sprite still listed after deletion: %w", ctx.Err())
+		case <-ticker.C:
+		}
 	}
 }
 
@@ -125,6 +151,7 @@ func remoteContinuitySpriteExists(ctx context.Context, client *sprites.Client, n
 
 func TestRemoteContinuityBuildEnvironmentScopesSpritesToken(t *testing.T) {
 	t.Setenv("SPRITES_API_TOKEN", "test-only-inherited-sprites-token")
+	t.Setenv(remoteContinuitySpritesListOnlyTokenEnv, "test-only-list-only-sprites-token")
 	controller := &remoteContinuityController{Harness: &remoteContinuityHarnessConfig{
 		Spec:          remoteContinuityProviderSpec{Name: "SSH", EnvKey: "SSH"},
 		BackendBinary: "/bin/true", MockAgentBinary: "/bin/true", AgentctlLinuxBinary: "/bin/true",
@@ -133,11 +160,17 @@ func TestRemoteContinuityBuildEnvironmentScopesSpritesToken(t *testing.T) {
 		if strings.HasPrefix(entry, "SPRITES_API_TOKEN=") {
 			t.Fatal("non-Sprites continuity child inherited SPRITES_API_TOKEN")
 		}
+		if strings.HasPrefix(entry, remoteContinuitySpritesListOnlyTokenEnv+"=") {
+			t.Fatal("continuity child inherited the list-only Sprite credential")
+		}
 	}
 
 	controller.Harness.Spec.Sprites = true
 	controller.Harness.SpritesToken = "test-only-owned-sprites-token"
 	for _, entry := range controller.buildEnvironment() {
+		if strings.HasPrefix(entry, remoteContinuitySpritesListOnlyTokenEnv+"=") {
+			t.Fatal("Sprites child inherited the separate list-only credential")
+		}
 		if strings.HasPrefix(entry, "SPRITES_API_TOKEN=") {
 			if entry != "SPRITES_API_TOKEN=test-only-owned-sprites-token" {
 				t.Fatal("Sprites child did not receive only its explicitly configured test token")
@@ -265,4 +298,11 @@ func TestRemoteContinuitySpritesProfileUsesGlobalSecretAndPreparedWorkspace(t *t
 			t.Errorf("Sprites prepare script missing %q", marker)
 		}
 	}
+}
+
+// The SDK owns a private idle HTTP pool by default. Share only the transport
+// closed by fixture cleanup, keeping authentication on each individual client.
+func remoteContinuitySpriteClient(token string) *sprites.Client {
+	client := &http.Client{Transport: http.DefaultTransport, Timeout: 30 * time.Second}
+	return sprites.New(token, sprites.WithHTTPClient(client), sprites.WithDisableControl())
 }

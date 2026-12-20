@@ -594,6 +594,9 @@ func (m *mockRepository) UpdateRepository(ctx context.Context, repository *model
 func (m *mockRepository) DeleteRepository(ctx context.Context, id string) error {
 	return nil
 }
+func (m *mockRepository) ListRepositoryUsage(context.Context, string, string) ([]models.RepositoryUsage, error) {
+	return nil, nil
+}
 func (m *mockRepository) ListRepositories(ctx context.Context, workspaceID string) ([]*models.Repository, error) {
 	return nil, nil
 }

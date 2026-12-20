@@ -56,6 +56,9 @@ func executeCommand(e *emitter, fullPrompt, line string, planVersion *string) {
 	case strings.HasPrefix(line, "e2e:await_file("):
 		executeAwaitFile(e, line)
 
+	case strings.HasPrefix(line, "e2e:context_window("):
+		executeContextWindow(e, line)
+
 	case strings.HasPrefix(line, "e2e:mcp:"):
 		executeMCPCommand(e, fullPrompt, line, planVersion)
 

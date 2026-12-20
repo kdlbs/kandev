@@ -23,20 +23,20 @@ import (
 func TestLegacyRestart(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		enabled  bool
+		preferV2 bool
 		selected uint16
 		launches string
 	}{
-		{name: "disabled", selected: 1, launches: "1 "},
-		{name: "v2", enabled: true, selected: 2, launches: "2 "},
-		{name: "v1 selection", enabled: true, selected: 1, launches: "2 exit 1 "},
-		{name: "legacy envelope", enabled: true, selected: 1, launches: "2 exit 1 "},
-		{name: "explicit version error", enabled: true, selected: 1, launches: "2 exit 1 "},
-		{name: "ambiguous response", enabled: true, launches: "2 "},
+		{name: "preference absent", selected: 1, launches: "1 "},
+		{name: "v2", preferV2: true, selected: 2, launches: "2 "},
+		{name: "v1 selection", preferV2: true, selected: 1, launches: "2 exit 1 "},
+		{name: "legacy envelope", preferV2: true, selected: 1, launches: "2 exit 1 "},
+		{name: "explicit version error", preferV2: true, selected: 1, launches: "2 exit 1 "},
+		{name: "ambiguous response", preferV2: true, launches: "2 "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			runACPPreviewNegotiation(t, tc.name, tc.enabled, tc.selected, tc.launches)
+			runACPPreviewNegotiation(t, tc.name, tc.preferV2, tc.selected, tc.launches)
 		})
 	}
 }
@@ -156,7 +156,7 @@ func TestLegacyRestartReplacesLaunchScopedPluginLease(t *testing.T) {
 		WorkDir: workspace, HomeDir: filepath.Join(workspace, "home"),
 		Protocol: agent.ProtocolACP, AgentType: agents.OpenCodeACPAgentID,
 		TaskID: "task-1", SessionID: "session-1",
-		OpenCodePluginEnabled: true, AgentBackgroundWorkEnabled: true,
+		AgentBackgroundWorkEnabled: true,
 		OpenCodePluginRuntime: &agentctltypes.OpenCodePluginRuntime{
 			Family: "v2", Source: "managed", Version: "2.5.1",
 		},

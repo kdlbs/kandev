@@ -25,7 +25,8 @@ var ErrCeilingEntryDispatchCommitted = errors.New("workflow route dispatch is al
 // deferred-launch claim survives a restart, while this marker closes the
 // smaller gap between the final route read and provider I/O in this process.
 type ceilingEntryDispatchCommit struct {
-	binding models.CeilingWorkflowEntryBinding
+	binding     models.CeilingWorkflowEntryBinding
+	releaseOnce sync.Once
 }
 
 // acquireCeilingEntryAdmissionLock serializes operations that read or write a
@@ -132,22 +133,26 @@ func (s *Service) commitCeilingEntryDispatch(
 	// successor route to replace this committed binding.
 	releaseAdmission()
 
-	var releaseOnce sync.Once
-	release := func() {
-		releaseOnce.Do(func() {
-			s.ceilingEntryDispatchCommitsMu.Lock()
-			if s.ceilingEntryDispatchCommits[taskID] == commit {
-				delete(s.ceilingEntryDispatchCommits, taskID)
-			}
-			s.ceilingEntryDispatchCommitsMu.Unlock()
-		})
-	}
+	release := func() { s.releaseCeilingEntryDispatchCommit(taskID, commit) }
 	// Do not return validationCtx itself: it carries the admission-lock marker,
 	// but that lock was released before provider I/O. Rebuild the dispatch
 	// context from the caller's context so nested route writers cannot mistake
 	// the released lock for a held one.
 	dispatchCtx := withCeilingEntryBinding(ctx, binding)
 	return context.WithValue(dispatchCtx, ceilingEntryDispatchCommitContextKey{}, commit), release, nil
+}
+
+func (s *Service) releaseCeilingEntryDispatchCommit(taskID string, commit *ceilingEntryDispatchCommit) {
+	if s == nil || taskID == "" || commit == nil {
+		return
+	}
+	commit.releaseOnce.Do(func() {
+		s.ceilingEntryDispatchCommitsMu.Lock()
+		if s.ceilingEntryDispatchCommits[taskID] == commit {
+			delete(s.ceilingEntryDispatchCommits, taskID)
+		}
+		s.ceilingEntryDispatchCommitsMu.Unlock()
+	})
 }
 
 // workflowRouteMutationAllowed lets the route owner proceed while rejecting

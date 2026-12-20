@@ -22,11 +22,13 @@ export function isInvalidOpeningRequest(args: {
   kind: QuickChatSessionKind;
   isStarting: boolean;
   profileEnabled: boolean;
+  selectionInvalid?: boolean;
 }): boolean {
   return (
     !args.message.trim() ||
     args.isStarting ||
     !args.profileEnabled ||
+    args.selectionInvalid === true ||
     hasUnavailableAttachment(args.attachments) ||
     (args.kind === "chat" && args.repositories.some((row) => !row.repositoryId || !row.branch))
   );

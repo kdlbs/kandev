@@ -194,6 +194,13 @@ export type TaskCreateLastUsedApi = {
   workspace_sources_by_workspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
 };
 
+export type QuickChatLastUsedApi = {
+  agent_profile_id: string;
+  executor_id: string;
+  executor_profile_id: string;
+  workspace_sources: TaskCreateLastUsedSourceApi[];
+};
+
 export type TaskCreateLastUsedSourceApi = {
   kind: "repository" | "folder" | string;
   repository_id?: string;
@@ -315,6 +322,7 @@ export type UserSettings = {
   sidebar_task_color_automation?: SidebarTaskColorAutomationApi;
   sidebar_task_colors?: SidebarTaskColorsApi;
   task_create_last_used?: TaskCreateLastUsedApi;
+  quick_chat_last_used_by_workspace?: Record<string, QuickChatLastUsedApi>;
   jira_saved_views?: unknown;
   jira_default_view_id?: string;
   jira_task_presets?: unknown;
@@ -343,6 +351,7 @@ export type UserSettings = {
   kanban_hidden_step_ids?: Record<string, string[]>;
   workflow_ids_with_auto_hide_empty_steps?: string[];
   kanban_sort?: string;
+  repository_picker_sort?: string;
   kanban_priority_filter_tokens?: string[];
   revision?: number;
   updated_at: string;
@@ -452,6 +461,7 @@ export type UserSettingsUpdatePayload = {
   kanban_hidden_step_ids?: Record<string, string[]>;
   workflow_ids_with_auto_hide_empty_steps?: string[];
   kanban_sort?: string;
+  repository_picker_sort?: string;
   kanban_priority_filter_tokens?: string[];
 };
 

@@ -1762,7 +1762,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 	} else {
 		var pluginSkipReason string
 		openCodePluginRuntime, pluginSkipReason = openCodePluginRuntimeFor(
-			agentConfig, pluginRuntimeOptions, m.agentctlStartupConfig.OpenCodePluginEnabled,
+			agentConfig, pluginRuntimeOptions,
 		)
 		logOpenCodePluginEligibility(m.logger, pluginSkipReason, pluginRuntimeOptions)
 	}
@@ -2259,7 +2259,12 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	// guarded session can never partially acquire launch-path state.
 	if req.SessionID != "" {
 		if err := m.recoveryGuard.CheckLaunchAllowed(req.SessionID); err != nil {
-			return nil, err
+			if !errors.Is(err, ErrSessionRecoveryGuarded) || !m.settleIdleSpriteControllerLoss(ctx, req) {
+				return nil, err
+			}
+			if err = m.recoveryGuard.CheckLaunchAllowed(req.SessionID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if req.SessionID == "" {

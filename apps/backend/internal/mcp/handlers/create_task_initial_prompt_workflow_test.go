@@ -96,6 +96,7 @@ func TestHandleCreateTask_InitialPromptUsesRequestedWorkflowStepMode(t *testing.
 			launcher := newMockSessionLauncher()
 			launcher.calls = make(chan struct{}, tc.wantRequestCount)
 			h := NewHandlers(taskSvc, workflowCtrl, nil, nil, nil, repo, repo, nil, nil, nil, launcher, nil, testLogger(t))
+			h.SetAgentProfileVerifier(namedAgentProfiles{"profile-destination": "Workflow agent"})
 			settings := &mcpUserSettingsProvider{settings: &usermodels.UserSettings{
 				MCPTaskAgentProfileDefault: usermodels.MCPTaskAgentProfileDefaultCurrentTask,
 			}}
@@ -159,11 +160,17 @@ func TestHandleCreateTask_InitialPromptUsesRequestedWorkflowStepMode(t *testing.
 			require.GreaterOrEqual(t, settings.calls, 1, "MCP user settings must participate in profile resolution")
 
 			var result struct {
-				ID             string `json:"id"`
-				WorkflowStepID string `json:"workflow_step_id"`
+				ID             string               `json:"id"`
+				WorkflowStepID string               `json:"workflow_step_id"`
+				Launch         *mcpCreateTaskLaunch `json:"launch"`
 			}
 			require.NoError(t, json.Unmarshal(resp.Payload, &result))
 			require.Equal(t, destination.ID, result.WorkflowStepID)
+			require.NotNil(t, result.Launch)
+			require.Equal(t, "profile-destination", result.Launch.AgentProfileID)
+			require.Equal(t, "Workflow agent", result.Launch.AgentProfileName)
+			require.Equal(t, "executor-source", result.Launch.ExecutorProfileID)
+			require.True(t, result.Launch.Inherited)
 			rows := ledgerRowsForTask(t, repo, result.ID)
 			require.Equal(t, "source-session-"+tc.name, *rows[0].actorID,
 				"the original MCP request session must remain the creation actor")

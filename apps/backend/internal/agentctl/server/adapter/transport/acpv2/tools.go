@@ -11,6 +11,7 @@ import (
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	legacy "github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 )
 
 const (
@@ -31,6 +32,37 @@ func applyPatch[T any](previous *acp.Optional[T], patch acp.Optional[T]) {
 	if patch.IsSet() {
 		*previous = patch
 	}
+}
+
+func (a *Adapter) projectMCPStartupWarning(
+	session wire.SessionID, update *wire.ToolCallUpdate, event *streams.AgentEvent,
+) bool {
+	if update == nil || event == nil {
+		return false
+	}
+	id := string(update.ToolCallID)
+	title, _ := update.Title.Get()
+	kind, _ := update.Kind.Get()
+	status, _ := update.Status.Get()
+	if !acpcompat.IsCodexMCPStartupReport(a.cfg.AgentID, id, title, kind, status) {
+		return false
+	}
+	var details []string
+	if content, ok := update.Content.Get(); ok {
+		for _, item := range content {
+			if item.Content != nil && item.Content.Text != nil && strings.TrimSpace(*item.Content.Text) != "" {
+				details = append(details, *item.Content.Text)
+			}
+		}
+	}
+	message := streams.SanitizeProviderMessage(strings.Join(details, "\n"))
+	if message == "" {
+		message = streams.SanitizeProviderMessage(title)
+	}
+	event.Type = streams.EventTypeMCPStartupWarning
+	event.ToolCallID = id
+	event.Text = message
+	return true
 }
 
 func applyToolPatch(previous *wire.ToolCallUpdate, patch wire.ToolCallUpdate) (bool, bool) {
@@ -325,7 +357,7 @@ func (a *Adapter) projectTool(
 		a.projectToolPayload(old, content, id, state)
 		return false
 	}
-	a.setToolEvent(event, old, content, id, known, state)
+	a.setToolEvent(event, old, patch, content, id, known, state)
 	return true
 }
 
@@ -372,6 +404,14 @@ func (a *Adapter) projectToolPayload(
 	normalizer := legacy.NewNormalizer(a.cfg.AgentID)
 	payload := normalizer.NormalizeToolCall(toolName, args)
 	payload.SetToolName(toolName)
+	if shell := payload.ShellExec(); shell != nil && state != nil && id != "" {
+		if previous := state.toolPayloads[id]; previous != nil {
+			if prevShell := previous.ShellExec(); prevShell != nil &&
+				prevShell.Command == shell.Command && prevShell.WorkDir == shell.WorkDir {
+				shell.Output = cloneV2ShellOutput(prevShell.Output)
+			}
+		}
+	}
 	applyV2ToolContents(payload, content, state, id)
 	if state != nil && id != "" {
 		mergeV2RetainedFileEvidence(payload, state.toolFileEvidence[id])
@@ -400,15 +440,14 @@ func (a *Adapter) projectToolPayload(
 }
 
 func (a *Adapter) setToolEvent(
-	event *streams.AgentEvent, tool wire.ToolCallUpdate, content []wire.ToolCallContent, id string, known bool, state *projection,
+	event *streams.AgentEvent, tool, patch wire.ToolCallUpdate,
+	content []wire.ToolCallContent, id string, known bool, state *projection,
 ) {
 	projected := a.projectToolPayload(tool, content, id, state)
-	if projected.output != nil {
-		projected.normalizer.NormalizeToolResult(projected.payload, projected.output)
-	}
+	status := toolStatus(projected.status)
+	statusMissing := !projected.hasStatus
 	event.Type = toolEventType(known)
 	event.ToolCallID, event.ToolName, event.ToolTitle = id, projected.toolName, projected.title
-	event.ToolStatus, event.ToolStatusMissing = toolStatus(projected.status), !projected.hasStatus
 	event.NormalizedPayload = projected.payload
 	for _, item := range content {
 		if item.Content != nil {
@@ -417,6 +456,44 @@ func (a *Adapter) setToolEvent(
 			})
 		}
 	}
+	if shell := projected.payload.ShellExec(); shell != nil {
+		recognized := projected.normalizer.NormalizeShellToolUpdate(
+			projected.payload, wireToolMetaMap(patch.Meta), event.ToolCallContents, projected.output,
+		)
+		recordToolPayload(state, id, projected.payload)
+		if recognized && (statusMissing || status == "") {
+			status, statusMissing = toolStatusRunning, false
+		}
+		status, statusMissing = applyShellExitStatus(shell, recognized, status, statusMissing)
+	} else if projected.output != nil {
+		projected.normalizer.NormalizeToolResult(projected.payload, projected.output)
+	}
+	event.ToolStatus, event.ToolStatusMissing = status, statusMissing
+	event.ShellOutputEligible = shellOutputEligibleV2(patch, content, event)
+}
+
+func recordToolPayload(state *projection, id string, payload *streams.NormalizedPayload) {
+	if state == nil || id == "" {
+		return
+	}
+	if state.toolPayloads == nil {
+		state.toolPayloads = make(map[string]*streams.NormalizedPayload)
+	}
+	state.toolPayloads[id] = payload.Snapshot()
+}
+
+func applyShellExitStatus(
+	shell *streams.ShellExecPayload, recognized bool, status string, statusMissing bool,
+) (string, bool) {
+	if shell.Output == nil || shell.Output.ExitCode == nil || status == toolStatusCancelled {
+		return status, statusMissing
+	}
+	if *shell.Output.ExitCode != 0 {
+		status = toolStatusError
+	} else if recognized && status != toolStatusError {
+		status = toolStatusCompleted
+	}
+	return status, false
 }
 
 func resolveV2ToolName(kind, name string, meta map[string]any) string {

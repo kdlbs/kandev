@@ -1,0 +1,437 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { IconPlus } from "@tabler/icons-react";
+import { Button } from "@kandev/ui/button";
+import type { FileAttachment } from "@/components/task/chat/file-attachment";
+import type { AgentProfileOption } from "@/lib/state/slices";
+import { TaskFormInputs } from "@/components/task-create-dialog-selectors";
+import { useExecutorHint } from "@/components/task-create-dialog-options";
+import { MixedRepositoryChips } from "@/components/task-create-dialog-mixed-repository-chips";
+import type { TaskFormInputsHandle } from "@/components/task-create-dialog-types";
+import type { QuickChatSessionKind } from "@/lib/state/slices/ui/types";
+import { ConfigurationChatAction } from "./configuration-chat-action";
+import { QuickChatEnvironmentAction } from "./quick-chat-environment-action";
+import { QuickChatCreationStatus } from "./quick-chat-creation-status";
+import {
+  QuickChatSetupError,
+  QuickChatSendButton,
+  QuickChatAgentField,
+} from "./quick-chat-setup-fields";
+import type { QuickChatSetupProps, QuickChatSources } from "./quick-chat-setup";
+import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
+import type { PendingQuickChatCreation } from "./quick-chat-creation";
+import type { useQuickChatEnvironment } from "./use-quick-chat-environment";
+
+type QuickChatSetupLayoutProps = {
+  environment: ReturnType<typeof useQuickChatEnvironment>;
+  environmentNotice?: string;
+  workspaceId: string;
+  kind: QuickChatSessionKind;
+  canCreateConfigurationChat: boolean;
+  configurationError: string | null;
+  quickChatError: string | null;
+  pendingCreation: PendingQuickChatCreation | null;
+  checkingCreation: boolean;
+  onCheckCreation: QuickChatSetupProps["onCheckCreation"];
+  onRetryCreation: QuickChatSetupProps["onRetryCreation"];
+  onDeleteCreation: QuickChatSetupProps["onDeleteCreation"];
+  draft: QuickChatSetupDraft;
+  profiles: AgentProfileOption[];
+  sources: QuickChatSources;
+  rememberedSetupUnavailable: boolean;
+  formRef: React.RefObject<TaskFormInputsHandle | null>;
+  isStarting: boolean;
+  usesTouchDrawer: boolean;
+  composerSubmitDisabled: boolean;
+  canSubmit: boolean;
+  onDraftChange: QuickChatSetupProps["onDraftChange"];
+  onKindChange: QuickChatSetupProps["onKindChange"];
+  handleSend: () => Promise<boolean>;
+  handlePromptKeyDown: (event: React.KeyboardEvent) => void;
+};
+
+function QuickChatConfigurationSourcesButton() {
+  const { t } = useTranslation();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      disabled
+      aria-label={t("task:addToWorkspace")}
+      data-testid="add-repository"
+      className="h-7 w-7 shrink-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+    >
+      <IconPlus className="h-4 w-4" aria-hidden />
+    </Button>
+  );
+}
+
+function QuickChatComposerContext({
+  kind,
+  sources,
+  sourceActionTarget,
+}: Pick<QuickChatSetupLayoutProps, "kind" | "sources"> & {
+  sourceActionTarget: HTMLElement | null;
+}) {
+  const { t } = useTranslation();
+  if (kind === "config") {
+    return (
+      <div role="status" className="text-xs font-medium text-muted-foreground">
+        {t("chat:configurationChat")}
+      </div>
+    );
+  }
+  return (
+    <div className="contents" data-testid="quick-chat-repository-chips">
+      <MixedRepositoryChips
+        {...sources.sourcePickerProps}
+        sourceActionPlacement="toolbar"
+        sourceActionTarget={sourceActionTarget}
+      />
+    </div>
+  );
+}
+
+function QuickChatToolbarLeadingActions({
+  kind,
+  registerSourceActionTarget,
+}: {
+  kind: QuickChatSessionKind;
+  registerSourceActionTarget: (element: HTMLDivElement | null) => void;
+}) {
+  if (kind === "config") return <QuickChatConfigurationSourcesButton />;
+  return (
+    <div
+      ref={registerSourceActionTarget}
+      className="contents"
+      data-testid="quick-chat-source-toolbar-action"
+    />
+  );
+}
+
+function QuickChatToolbarAttachmentActions({
+  kind,
+  environment,
+  isStarting,
+  pendingCreation,
+  canCreateConfigurationChat,
+  onDraftChange,
+  onKindChange,
+}: Pick<
+  QuickChatSetupLayoutProps,
+  | "kind"
+  | "environment"
+  | "isStarting"
+  | "pendingCreation"
+  | "canCreateConfigurationChat"
+  | "onDraftChange"
+  | "onKindChange"
+>) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {kind === "chat" ? (
+        <QuickChatEnvironmentAction
+          options={environment.options}
+          value={environment.profile?.id ?? ""}
+          placeholder={t("chat:quickChatEnvironmentChoose")}
+          disabled={isStarting || !!pendingCreation}
+          onValueChange={(profileId) => {
+            const selected = environment.profiles.find((profile) => profile.id === profileId);
+            if (!selected) return;
+            onDraftChange({
+              destination: { executorId: selected.executor_id, profileId: selected.id },
+              destinationExplicit: true,
+              destinationAutomatic: false,
+              automaticRestoreDestination: undefined,
+              environmentNotice: undefined,
+            });
+          }}
+        />
+      ) : null}
+      {canCreateConfigurationChat ? (
+        <ConfigurationChatAction
+          checked={kind === "config"}
+          disabled={isStarting}
+          onCheckedChange={(checked) => onKindChange(checked ? "config" : "chat")}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function QuickChatToolbarActions({
+  kind,
+  profiles,
+  draft,
+  isStarting,
+  canSubmit,
+  onDraftChange,
+  handleSend,
+}: Pick<
+  QuickChatSetupLayoutProps,
+  "kind" | "profiles" | "draft" | "isStarting" | "canSubmit" | "onDraftChange" | "handleSend"
+>) {
+  return (
+    <div className="flex min-w-0 shrink-0 items-center gap-1">
+      <QuickChatAgentField
+        kind={kind}
+        profiles={profiles}
+        draft={draft}
+        disabled={isStarting}
+        onDraftChange={onDraftChange}
+        compact
+      />
+      <QuickChatSendButton
+        disabled={!canSubmit || isStarting}
+        busy={isStarting}
+        onClick={handleSend}
+      />
+    </div>
+  );
+}
+
+function QuickChatSetupNotices({
+  kind,
+  environment,
+  rememberedSourceUnavailable,
+  environmentNotice,
+  helperText,
+  validationMessage,
+}: {
+  kind: QuickChatSessionKind;
+  environment: QuickChatSetupLayoutProps["environment"];
+  rememberedSourceUnavailable: boolean;
+  environmentNotice?: string;
+  helperText: string | null;
+  validationMessage?: string;
+}) {
+  const { t } = useTranslation();
+  if (!hasSetupNotice(kind, environment, environmentNotice, helperText, validationMessage))
+    return null;
+  return (
+    <div className="space-y-1 px-2 pt-1 text-xs text-muted-foreground">
+      {environmentNotice ? (
+        <p role="status" data-testid="quick-chat-environment-notice">
+          {environmentNotice}
+        </p>
+      ) : null}
+      {environment.profileSelectionRequired ? (
+        <p role="status" data-testid="quick-chat-environment-profile-required">
+          {t("chat:quickChatEnvironmentProfileRequired")}
+        </p>
+      ) : null}
+      {environment.failed && !environment.loading ? (
+        <p role="status" data-testid="quick-chat-environment-unavailable">
+          {t("chat:quickChatExecutorUnavailable")}
+        </p>
+      ) : null}
+      {environment.selectedDisabledReason ? (
+        <p role="status" data-testid="quick-chat-environment-incompatible">
+          {environment.selectedDisabledReason}
+        </p>
+      ) : null}
+      {validationMessage &&
+      !(
+        rememberedSourceUnavailable &&
+        validationMessage === t("chat:quickChatRememberedSetupUnavailable")
+      ) ? (
+        <p role="status" data-testid="quick-chat-source-validation">
+          {validationMessage}
+        </p>
+      ) : null}
+      {helperText ? <p data-testid="quick-chat-environment-hint">{helperText}</p> : null}
+    </div>
+  );
+}
+
+function hasSetupNotice(
+  kind: QuickChatSessionKind,
+  environment: QuickChatSetupLayoutProps["environment"],
+  environmentNotice: string | undefined,
+  helperText: string | null,
+  validationMessage: string | undefined,
+) {
+  if (kind !== "chat") return false;
+  return Boolean(
+    environmentNotice ||
+    helperText ||
+    validationMessage ||
+    environment.profileSelectionRequired ||
+    environment.selectedDisabledReason ||
+    (environment.failed && !environment.loading),
+  );
+}
+
+function useQuickChatSourceHelperText(
+  environment: QuickChatSetupLayoutProps["environment"],
+  sources: QuickChatSources,
+) {
+  const resolvedHint = useExecutorHint(
+    environment.executors,
+    environment.profile?.executor_id ?? "",
+    sources.repositoryCount,
+    sources.sourceCount,
+    sources.folderCount,
+  );
+  return sources.sourceCount > 0 ? resolvedHint : null;
+}
+
+function QuickChatSetupComposer({
+  workspaceId,
+  kind,
+  canCreateConfigurationChat,
+  draft,
+  profiles,
+  sources,
+  environment,
+  environmentNotice,
+  pendingCreation,
+  formRef,
+  isStarting,
+  usesTouchDrawer,
+  composerSubmitDisabled,
+  canSubmit,
+  onDraftChange,
+  onKindChange,
+  handleSend,
+  handlePromptKeyDown,
+}: QuickChatSetupLayoutProps) {
+  const { t } = useTranslation();
+  const [sourceActionTarget, setSourceActionTarget] = useState<HTMLElement | null>(null);
+  const registerSourceActionTarget = useCallback((element: HTMLDivElement | null) => {
+    setSourceActionTarget(element);
+  }, []);
+  const handleDescriptionValueChange = useCallback(
+    (message: string) => onDraftChange({ message }),
+    [onDraftChange],
+  );
+  const handleAttachmentsChange = useCallback(
+    (attachments: FileAttachment[]) => onDraftChange({ attachments }),
+    [onDraftChange],
+  );
+  const helperText = useQuickChatSourceHelperText(environment, sources);
+
+  return (
+    <>
+      <TaskFormInputs
+        workspaceId={workspaceId}
+        isSessionMode
+        quickChatComposer
+        autoFocus={!usesTouchDrawer}
+        initialDescription={draft.message}
+        initialAttachments={draft.attachments}
+        onDescriptionChange={() => {}}
+        onDescriptionValueChange={handleDescriptionValueChange}
+        onAttachmentsChange={handleAttachmentsChange}
+        onKeyDown={handlePromptKeyDown}
+        descriptionValueRef={formRef}
+        disabled={isStarting}
+        composerSubmitDisabled={composerSubmitDisabled}
+        placeholder={t("task:writeAPromptForTheAgent")}
+        onComposerSubmit={handleSend}
+        toolbarLeadingActions={
+          <QuickChatToolbarLeadingActions
+            kind={kind}
+            registerSourceActionTarget={registerSourceActionTarget}
+          />
+        }
+        toolbarAttachmentActions={
+          <QuickChatToolbarAttachmentActions
+            kind={kind}
+            environment={environment}
+            isStarting={isStarting}
+            pendingCreation={pendingCreation}
+            canCreateConfigurationChat={canCreateConfigurationChat}
+            onDraftChange={onDraftChange}
+            onKindChange={onKindChange}
+          />
+        }
+        contextLeadingContent={
+          <QuickChatComposerContext
+            kind={kind}
+            sources={sources}
+            sourceActionTarget={sourceActionTarget}
+          />
+        }
+        hideEmptyContextRow={kind === "chat" && sources.sourceCount === 0}
+        toolbarActions={
+          <QuickChatToolbarActions
+            kind={kind}
+            profiles={profiles}
+            draft={draft}
+            isStarting={isStarting}
+            canSubmit={canSubmit}
+            onDraftChange={onDraftChange}
+            handleSend={handleSend}
+          />
+        }
+      />
+      <QuickChatSetupNotices
+        kind={kind}
+        environment={environment}
+        rememberedSourceUnavailable={sources.rememberedInvalid}
+        environmentNotice={environmentNotice}
+        helperText={helperText}
+        validationMessage={sources.validationMessage}
+      />
+    </>
+  );
+}
+
+export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
+  const {
+    kind,
+    configurationError,
+    quickChatError,
+    pendingCreation,
+    checkingCreation,
+    onCheckCreation,
+    onRetryCreation,
+    onDeleteCreation,
+  } = props;
+  const { t } = useTranslation();
+  let resolvedEnvironmentNotice: string | undefined;
+  if (props.draft.environmentNotice === "repository-worktree") {
+    resolvedEnvironmentNotice = t("chat:quickChatRepositoryUsesWorktree");
+  } else if (props.draft.environmentNotice === "folder-local") {
+    resolvedEnvironmentNotice = t("task:folderOnlyExecutorSwitched");
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-popover" data-testid="quick-chat-setup">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-8"
+        data-testid="quick-chat-setup-scroll"
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-5">
+          <h2 className="text-lg font-semibold" data-testid="quick-chat-introduction">
+            {t("chat:quickChatIntro")}
+          </h2>
+          {kind === "chat" && props.rememberedSetupUnavailable ? (
+            <p
+              role="status"
+              className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm"
+              data-testid="quick-chat-remembered-setup-notice"
+            >
+              {t("chat:quickChatRememberedSetupUnavailable")}
+            </p>
+          ) : null}
+          <QuickChatSetupComposer {...props} environmentNotice={resolvedEnvironmentNotice} />
+          <QuickChatSetupError error={kind === "config" ? configurationError : quickChatError} />
+          {kind === "chat" ? (
+            <QuickChatCreationStatus
+              pending={pendingCreation}
+              checking={checkingCreation}
+              onCheck={() => void onCheckCreation()}
+              onRetry={() => void onRetryCreation()}
+              onDelete={(options) => void onDeleteCreation(options)}
+            />
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

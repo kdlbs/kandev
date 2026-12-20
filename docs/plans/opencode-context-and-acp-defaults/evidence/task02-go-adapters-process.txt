@@ -1,0 +1,5 @@
+ok  	github.com/kandev/kandev/internal/agentctl/server/opencodeplugin	0.323s
+ok  	github.com/kandev/kandev/internal/agentctl/server/process	1.190s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.266s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acpv2	0.103s
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared	0.054s

@@ -109,6 +109,8 @@ rollback beyond ordinary task behavior.
 
 ### Repository destination controls (criteria .6 through .9)
 
+Amended by [setup and environment](quick-chat-setup-environment.md#environment-selection).
+
 Use the workspace default and the same user-visible executor inventory,
 policy and agent compatibility data as New Task. Reuse the profile projection
 from `task-create-dialog-computed.ts`. Preserve the distinction between loading,

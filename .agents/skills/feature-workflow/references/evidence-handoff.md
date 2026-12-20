@@ -68,11 +68,11 @@ Use `--summary` for compact JSON when only the decision, identities and
 obligations are needed. It runs the same checks. Keep the full `--json`
 output when preparing an independent review report.
 
-For a complete feature package replace the example path and comparison
+For trusted implementation only, replace the example path and comparison
 ref with the reviewed scope. Run from the repository root.
 
 ```sh
-python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --summary
+python3 scripts/plan.py handoff docs/plans/verification-handoffs --phase implement --base origin/main --check-format --summary
 ```
 
 Require exit zero and `action=complete`. Pass the identity and base to the

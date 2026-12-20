@@ -243,7 +243,6 @@ func startOpenCodePluginManager(
 		HomeDir:                    home,
 		TaskID:                     "plugin-task",
 		SessionID:                  "plugin-session",
-		OpenCodePluginEnabled:      true,
 		AgentBackgroundWorkEnabled: true,
 		OpenCodePluginRuntime: &agentctltypes.OpenCodePluginRuntime{
 			Family: "v2", Source: "managed", Version: version,
@@ -573,7 +572,6 @@ func startOpenCodeScheduledManager(
 		TaskID:                     "plugin-task",
 		SessionID:                  "plugin-session",
 		PreferACPV2:                true,
-		OpenCodePluginEnabled:      true,
 		AgentBackgroundWorkEnabled: true,
 		OpenCodePluginRuntime: &agentctltypes.OpenCodePluginRuntime{
 			Family: "v2", Source: "managed", Version: version,

@@ -168,8 +168,17 @@ async function createWorkflowStartFixture(
     require_exact_model: true,
     env_vars: [
       { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
-      { key: "E2E_MOCK_AGENT_INITIALIZE_DELAY", value: "20s" },
-      ...(expectFailure ? [{ key: "E2E_MOCK_AGENT_FAIL_INITIALIZE", value: "true" }] : []),
+      ...(expectFailure
+        ? [
+            { key: "E2E_MOCK_AGENT_INITIALIZE_DELAY", value: "20s" },
+            { key: "E2E_MOCK_AGENT_FAIL_INITIALIZE", value: "true" },
+          ]
+        : [
+            {
+              key: "E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE",
+              value: testInfo.outputPath("initialize.release"),
+            },
+          ]),
     ],
   });
   const workflow = await apiClient.createWorkflow(
@@ -973,6 +982,8 @@ export async function workflowAgentStartContinuityScenario({
       await prCapture.screenshot(`remote-workflow-${mode}-${testInfo.project.name}-reloaded`, {
         caption: "Reload preserves B's active attempt and suppresses stale Resume advice.",
       });
+      // Keep the handshake pending through tab switches and the full page reload.
+      fs.writeFileSync(testInfo.outputPath("initialize.release"), "ready");
       await captureFirstWorkflowAttachment({
         page,
         apiClient,

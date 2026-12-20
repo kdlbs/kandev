@@ -177,7 +177,7 @@ export function QuickTerminalTabView({
   recoveryClosing,
 }: Props) {
   const { isMobile } = useResponsiveBreakpoint();
-  const { bottomOffset } = useVisualViewportOffset();
+  const { bottomOffset, keyboardOpen } = useVisualViewportOffset();
   const onStateChangeRef = useRef(onStateChange);
   onStateChangeRef.current = onStateChange;
   const needsDescriptor = !tab.sessionId && tab.status === "connecting";
@@ -209,8 +209,9 @@ export function QuickTerminalTabView({
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
       data-testid="quick-terminal-tab-panel"
       data-terminal-tab-id={tab.tabId}
-      style={isMobile ? { paddingBottom: bottomOffset } : undefined}
+      style={isMobile && !keyboardOpen ? { paddingBottom: bottomOffset } : undefined}
     >
+      {/* xterm fits to the host's computed dimensions, which must exclude its padding. */}
       {shouldRenderTerminal && (
         <PtyTerminalView
           key={recoveryGeneration}
@@ -220,7 +221,7 @@ export function QuickTerminalTabView({
           ownerId={tab.tabId}
           lifecycle="detach-on-unmount"
           testIdPrefix="quick-terminal"
-          className="h-full min-h-0 flex-1 rounded-md bg-[#0b0b0c] p-2 overflow-hidden"
+          className="box-content min-h-0 flex-1 rounded-md bg-[#0b0b0c] p-2 overflow-hidden"
           onStateChange={onStateChange}
           mobileControls={isMobile && tab.status === "running"}
         />

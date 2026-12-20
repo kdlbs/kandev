@@ -38,6 +38,7 @@ export function useRepositoryCloneSource(
     () =>
       candidates
         .map((candidate) => `${candidate.key}:${candidateIdentity(candidate)}`)
+        .sort()
         .join("\u0001"),
     [candidates],
   );

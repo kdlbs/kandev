@@ -576,7 +576,7 @@ const taskSessionAgentWorkspaceSelect = `COALESCE((
 const taskSessionSelectCols = `ts.id, ts.task_id, ts.queue_incarnation_id,
 	COALESCE(er.agent_execution_id, ''), COALESCE(er.container_id, ''), COALESCE(er.runtime, ''),
 	ts.agent_profile_id, ts.execution_profile_id, ts.route_generation, ts.route_state, ts.route_reason, ts.downstream_acp_session_id, ts.state_layout,
-	ts.executor_id, ts.executor_profile_id, ts.environment_id,
+	ts.executor_id, ts.executor_profile_id, COALESCE(ep.name, ''), ts.environment_id,
 	ts.repository_id, ts.base_branch, ts.base_commit_sha,
 	COALESCE(NULLIF(te.workspace_path, ''), ts.workspace_path),
 	` + taskSessionAgentWorkspaceSelect + `,
@@ -590,7 +590,8 @@ const taskSessionSelectCols = `ts.id, ts.task_id, ts.queue_incarnation_id,
 // Always reference task_sessions as `ts` and executors_running as `er` in WHERE/ORDER.
 const taskSessionFromClause = `FROM task_sessions ts
 	LEFT JOIN executors_running er ON er.session_id = ts.id
-	LEFT JOIN task_environments te ON te.id = ts.task_environment_id`
+	LEFT JOIN task_environments te ON te.id = ts.task_environment_id
+	LEFT JOIN executor_profiles ep ON ep.id = ts.executor_profile_id`
 
 // Task Session operations
 
@@ -1898,12 +1899,13 @@ func (r *Repository) scanTaskSession(ctx context.Context, row *sql.Row, noRowsEr
 	var lastReadMessageID sql.NullString
 	var copilotManagedPluginsWarningAt sql.NullTime
 	var stateLayout sql.NullString
+	var executorProfileName string
 
 	err := row.Scan(
 		&session.ID, &session.TaskID, &session.QueueIncarnationID,
 		&session.AgentExecutionID, &session.ContainerID, &session.ExecutionRuntime, &agentProfileID,
 		&session.ExecutionProfileID, &session.RouteGeneration, &session.RouteState, &session.RouteReason, &session.DownstreamACPSessionID, &stateLayout,
-		&session.ExecutorID, &session.ExecutorProfileID, &session.EnvironmentID,
+		&session.ExecutorID, &session.ExecutorProfileID, &executorProfileName, &session.EnvironmentID,
 		&session.RepositoryID, &session.BaseBranch, &session.BaseCommitSHA, &session.WorkspacePath,
 		&session.AgentWorkspacePath,
 		&agentProfileSnapshotJSON, &executorSnapshotJSON, &environmentSnapshotJSON, &repositorySnapshotJSON,
@@ -1960,6 +1962,7 @@ func (r *Repository) scanTaskSession(ctx context.Context, row *sql.Row, noRowsEr
 	if err := unmarshalSessionJSON(repositorySnapshotJSON, &session.RepositorySnapshot, "repository snapshot"); err != nil {
 		return nil, err
 	}
+	setSessionExecutorProfileName(session, executorProfileName)
 
 	worktrees, err := r.ListTaskSessionWorktrees(ctx, session.ID)
 	if err != nil {
@@ -4000,8 +4003,8 @@ func (r *Repository) SetSessionMetadataKeyIfState(
 }
 
 // UpdateSessionContextWindow stores a context-window sample and atomically
-// increments the session's inferred compaction count when an eligible
-// used-token value is lower than an eligible previous sample.
+// advances inferred compaction state. Plugin observations update the visible
+// reading without changing the native compaction baseline or inferred count.
 func (r *Repository) UpdateSessionContextWindow(
 	ctx context.Context,
 	sessionID string,
@@ -4016,9 +4019,13 @@ func (r *Repository) UpdateSessionContextWindow(
 		return 0, err
 	}
 	disabled := contextWindowCompactionInferenceDisabled(contextWindow)
+	pluginObservation := contextWindowPluginObservation(contextWindow)
 	now := time.Now().UTC()
+	query, args := contextWindowUpdateStatement(
+		r.db.DriverName(), string(windowJSON), disabled, pluginObservation, used, now, sessionID,
+	)
 	var count int64
-	row := r.db.QueryRowxContext(ctx, r.db.Rebind(updateSessionContextWindowQuery(r.db.DriverName())), string(windowJSON), disabled, used, now, sessionID)
+	row := r.db.QueryRowxContext(ctx, r.db.Rebind(query), args...)
 	if err := row.Scan(&count); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, fmt.Errorf("agent session not found: %s", sessionID)
@@ -4026,90 +4033,6 @@ func (r *Repository) UpdateSessionContextWindow(
 		return 0, err
 	}
 	return count, nil
-}
-
-// contextWindowCompactionInferenceDisabled reports whether the sample is
-// excluded from usage-drop compaction inference. A missing or non-boolean
-// marker keeps the legacy eligible behavior.
-func contextWindowCompactionInferenceDisabled(contextWindow map[string]interface{}) bool {
-	disabled, ok := contextWindow["compaction_inference_disabled"].(bool)
-	return ok && disabled
-}
-
-func contextWindowUsed(contextWindow map[string]interface{}) (int64, error) {
-	value, ok := contextWindow["used"]
-	if !ok {
-		return 0, errors.New("context window is missing used tokens")
-	}
-	switch typed := value.(type) {
-	case int:
-		return int64(typed), nil
-	case int32:
-		return int64(typed), nil
-	case int64:
-		return typed, nil
-	case float64:
-		return int64(typed), nil
-	case json.Number:
-		used, err := typed.Int64()
-		if err != nil {
-			return 0, fmt.Errorf("invalid context window used tokens: %w", err)
-		}
-		return used, nil
-	default:
-		return 0, fmt.Errorf("invalid context window used tokens: %T", value)
-	}
-}
-
-//nolint:dupword // nested JSON setter calls are intentional in the atomic SQL.
-func updateSessionContextWindowQuery(driver string) string {
-	if dialect.IsPostgres(driver) {
-		base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}'::jsonb ELSE metadata::jsonb END"
-		count := "GREATEST(COALESCE(NULLIF((" + base + ") #>> '{context_compaction_count}', '')::bigint, 0), 0)"
-		previousUsed := "(" + base + ") #>> '{context_window,used}'"
-		previousDisabled := "COALESCE((" + base + ") #>> '{context_window,compaction_inference_disabled}', 'false')"
-		return `
-			UPDATE task_sessions
-			SET metadata = jsonb_set(
-				jsonb_set(` + base + `, '{context_window}', ?::jsonb, true),
-				'{context_compaction_count}',
-				to_jsonb(CASE
-					WHEN NOT ?::boolean
-						AND ` + previousDisabled + ` = 'false'
-						AND jsonb_typeof((` + base + `) #> '{context_window,used}') = 'number'
-						AND (` + previousUsed + `)::bigint > ?
-					THEN ` + count + ` + 1
-					ELSE ` + count + `
-				END),
-				true
-			)::text,
-				updated_at = ?
-			WHERE id = ?
-			RETURNING ((metadata::jsonb) #>> '{context_compaction_count}')::bigint
-		`
-	}
-	base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END"
-	count := "MAX(COALESCE(CAST(json_extract(" + base + ", '$.context_compaction_count') AS INTEGER), 0), 0)"
-	previousUsed := "json_extract(" + base + ", '$.context_window.used')"
-	previousDisabled := "COALESCE(json_extract(" + base + ", '$.context_window.compaction_inference_disabled'), 0)"
-	return `
-		UPDATE task_sessions
-		SET metadata = json_set(
-			json_set(` + base + `, '$.context_window', json(?)),
-			'$.context_compaction_count',
-			CASE
-				WHEN ? = 0
-					AND ` + previousDisabled + ` = 0
-					AND json_type(` + base + `, '$.context_window.used') IN ('integer', 'real')
-					AND CAST(` + previousUsed + ` AS INTEGER) > ?
-				THEN ` + count + ` + 1
-				ELSE ` + count + `
-			END
-		),
-			updated_at = ?
-		WHERE id = ?
-		RETURNING CAST(json_extract(metadata, '$.context_compaction_count') AS INTEGER)
-	`
 }
 
 // SetSessionMetadataKeyIfAbsent atomically writes a metadata key only when it
@@ -4348,13 +4271,12 @@ func (r *Repository) RemoveSessionMetadataKey(ctx context.Context, sessionID, ke
 		args = []interface{}{key, now, sessionID, key}
 	} else {
 		path := "$." + key
-		base := "CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END"
 		query = `
 			UPDATE task_sessions
-			SET metadata = json_remove(` + base + `, ?),
+			SET metadata = json_remove(` + sqliteMetadataObject + `, ?),
 				updated_at = ?
 			WHERE id = ?
-				AND json_type(` + base + `, ?) IS NOT NULL`
+				AND json_type(` + sqliteMetadataObject + `, ?) IS NOT NULL`
 		args = []interface{}{path, now, sessionID, path}
 	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
@@ -5327,12 +5249,13 @@ func scanTaskSessionRow(rows *sql.Rows) (*models.TaskSession, error) {
 	var lastReadMessageID sql.NullString
 	var copilotManagedPluginsWarningAt sql.NullTime
 	var stateLayout sql.NullString
+	var executorProfileName string
 
 	err := rows.Scan(
 		&session.ID, &session.TaskID, &session.QueueIncarnationID,
 		&session.AgentExecutionID, &session.ContainerID, &session.ExecutionRuntime, &agentProfileID,
 		&session.ExecutionProfileID, &session.RouteGeneration, &session.RouteState, &session.RouteReason, &session.DownstreamACPSessionID, &stateLayout,
-		&session.ExecutorID, &session.ExecutorProfileID, &session.EnvironmentID,
+		&session.ExecutorID, &session.ExecutorProfileID, &executorProfileName, &session.EnvironmentID,
 		&session.RepositoryID, &session.BaseBranch, &session.BaseCommitSHA, &session.WorkspacePath,
 		&session.AgentWorkspacePath,
 		&agentProfileSnapshotJSON, &executorSnapshotJSON, &environmentSnapshotJSON, &repositorySnapshotJSON,
@@ -5375,8 +5298,19 @@ func scanTaskSessionRow(rows *sql.Rows) (*models.TaskSession, error) {
 		executorSnapshotJSON, environmentSnapshotJSON, repositorySnapshotJSON); err != nil {
 		return nil, err
 	}
+	setSessionExecutorProfileName(session, executorProfileName)
 
 	return session, nil
+}
+
+func setSessionExecutorProfileName(session *models.TaskSession, name string) {
+	if session == nil || name == "" {
+		return
+	}
+	if session.ExecutorSnapshot == nil {
+		session.ExecutorSnapshot = make(map[string]interface{})
+	}
+	session.ExecutorSnapshot["executor_profile_name"] = name
 }
 
 // unmarshalSessionSnapshots deserializes all JSON snapshot fields into the session struct.
@@ -5944,9 +5878,10 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 	query := fmt.Sprintf(`
 		SELECT ts.id, ts.task_id, ts.review_status, ts.executor_id, ts.executor_profile_id, ts.state,
 		       ts.agent_profile_snapshot, ts.repository_snapshot,
-		       e.type, e.name
+		       e.type, e.name, ep.name
 		FROM task_sessions ts
 		LEFT JOIN executors e ON e.id = ts.executor_id
+		LEFT JOIN executor_profiles ep ON ep.id = ts.executor_profile_id
 		WHERE ts.task_id IN (%s) AND ts.is_primary = 1
 	`, strings.Join(placeholders, ","))
 
@@ -5968,7 +5903,8 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 		var repositorySnapshotJSON sql.NullString
 		var executorType sql.NullString
 		var executorName sql.NullString
-		if err := rows.Scan(&sessionID, &taskID, &reviewStatus, &executorID, &executorProfileID, &sessionState, &agentProfileSnapshotJSON, &repositorySnapshotJSON, &executorType, &executorName); err != nil {
+		var executorProfileName sql.NullString
+		if err := rows.Scan(&sessionID, &taskID, &reviewStatus, &executorID, &executorProfileID, &sessionState, &agentProfileSnapshotJSON, &repositorySnapshotJSON, &executorType, &executorName, &executorProfileName); err != nil {
 			return nil, err
 		}
 		session := &models.TaskSession{
@@ -5987,13 +5923,16 @@ func (r *Repository) GetPrimarySessionInfoByTaskIDs(ctx context.Context, taskIDs
 		if executorProfileID.Valid {
 			session.ExecutorProfileID = executorProfileID.String
 		}
-		if executorType.Valid || executorName.Valid {
-			session.ExecutorSnapshot = make(map[string]interface{}, 2)
+		if executorType.Valid || executorName.Valid || executorProfileName.Valid {
+			session.ExecutorSnapshot = make(map[string]interface{}, 3)
 			if executorType.Valid {
 				session.ExecutorSnapshot["executor_type"] = executorType.String
 			}
 			if executorName.Valid {
 				session.ExecutorSnapshot["executor_name"] = executorName.String
+			}
+			if executorProfileName.Valid {
+				session.ExecutorSnapshot["executor_profile_name"] = executorProfileName.String
 			}
 		}
 		if agentProfileSnapshotJSON.Valid && agentProfileSnapshotJSON.String != "" {
