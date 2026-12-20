@@ -2,9 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "../../fixtures/test-base";
 import { expectClaudeMonitorLifecycle } from "./claude-monitor-lifecycle.helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 let configDir = "";
 let signalFile = "";

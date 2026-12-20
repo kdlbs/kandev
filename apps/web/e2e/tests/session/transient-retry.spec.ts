@@ -11,9 +11,6 @@ import {
   selectAgentIfNeeded,
 } from "../chat/quick-chat-helpers";
 import { completeQuickChatOpening } from "../chat/quick-chat-opening-composer-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 type SessionMessage = Awaited<ReturnType<ApiClient["listSessionMessages"]>>["messages"][number];
 

@@ -9,9 +9,6 @@ import { SessionPage } from "../../pages/session-page";
 import { openMobileQuickChatSetup } from "../chat/quick-chat-saved-prompt-delivery-helpers";
 import { completeQuickChatOpening } from "../chat/quick-chat-opening-composer-helpers";
 import { prepareMockCodexProfile, selectAgentIfNeeded } from "../chat/quick-chat-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 async function expectRetainedTurnAfterRetryCancel(session: SessionPage) {
   const chat = session.activeChat();
   await expect(chat.getByTestId("session-recovery-action-message")).toBeVisible();

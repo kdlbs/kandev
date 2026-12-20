@@ -19,6 +19,7 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
   const trace = path.join(backend.tmpDir, "acp-v2-preview.jsonl");
   const release = await backend.useEnv({
     E2E_MOCK_AGENT_ACP_TRACE_FILE: trace,
+    E2E_MOCK_AGENT_ACP_V2: "true",
   });
   try {
     const task = await apiClient.createTaskWithAgent(

@@ -24,7 +24,7 @@ type previewTestClient struct {
 
 func startPreviewTestClient(t *testing.T) *previewTestClient {
 	t.Helper()
-	t.Setenv(mockACPV1OptOutEnv, "")
+	t.Setenv(mockACPV2OptInEnv, "true")
 	agentInR, agentInW := io.Pipe()
 	agentOutR, agentOutW := io.Pipe()
 	go runACPPreviewFixture(agentInR, agentOutW, "mock-fast")

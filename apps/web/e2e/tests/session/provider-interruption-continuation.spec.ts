@@ -12,9 +12,6 @@ import { SessionPage } from "../../pages/session-page";
 import { watchWs } from "../../helpers/causal-waits";
 import fs from "node:fs";
 import path from "node:path";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test.setTimeout(480_000);
 

@@ -3,9 +3,6 @@ import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { seedRunningGeneratingSession } from "../../helpers/generating-session";
 import { typeWhileBusy } from "../../helpers/type-while-busy";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 // Regression coverage for AC-TASKS-PROMPT-ATTACHMENTS-001.6: an attachment sent
 // into a turn that is already generating must be materialized into the session

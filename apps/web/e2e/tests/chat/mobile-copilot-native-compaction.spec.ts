@@ -3,9 +3,6 @@ import {
   expectNativeCompactionCount,
   seedCopilotNativeTask,
 } from "./copilot-native-compaction-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test.describe("Copilot native compaction on phone", () => {
   test.setTimeout(120_000);

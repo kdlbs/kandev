@@ -2,9 +2,6 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForActiveSessionForegroundActivity } from "../../helpers/session-store";
 import { typeWhileBusy, waitForComposerQueueMode } from "../../helpers/type-while-busy";
 import { SessionPage } from "../../pages/session-page";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test.describe("Mobile coarse RUNNING busy signal", () => {
   test.describe.configure({ retries: 1 });

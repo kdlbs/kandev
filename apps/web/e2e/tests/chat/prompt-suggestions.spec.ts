@@ -8,9 +8,6 @@ import {
   observeGatewayRequests,
   setPromptSuggestions,
 } from "./prompt-suggestion-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 // The mock agent skips the native suggestion for a prompt containing this directive.
 const NO_SUGGESTION_DIRECTIVE = "/no-suggestion";

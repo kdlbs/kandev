@@ -25,14 +25,14 @@ func previewHistoryPath(session wire.SessionID) string {
 	return filepath.Join(os.TempDir(), previewHistoryDirectory, string(session)+".json")
 }
 
-// mockACPV1OptOutEnv keeps fixtures that assert legacy provider extensions on
-// the v1 mock-agent transport. Ordinary fixtures negotiate ACP v2 in one
-// process; a fixture that sets this makes the preview answer as a legacy peer
-// so the host exercises its one-time fresh v1 fallback.
-const mockACPV1OptOutEnv = "E2E_MOCK_AGENT_ACP_V1"
+// mockACPV2OptInEnv keeps ordinary E2E fixtures on the legacy mock-agent
+// transport. Specs that exercise automatic ACP v2 negotiation set this in the
+// launched agent environment; a fixture without it answers as a legacy peer so
+// the host exercises its one-time fresh v1 fallback.
+const mockACPV2OptInEnv = "E2E_MOCK_AGENT_ACP_V2"
 
-func mockACPV1Enabled() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv(mockACPV1OptOutEnv))) {
+func mockACPV2Enabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(mockACPV2OptInEnv))) {
 	case "1", "true", "yes":
 		return true
 	default:
@@ -136,7 +136,7 @@ func (p *previewFixture) handle(ctx context.Context, method string, raw json.Raw
 }
 
 func (p *previewFixture) initialize(ctx context.Context, raw json.RawMessage) (any, *acp.RequestError) {
-	if mockACPV1Enabled() {
+	if !mockACPV2Enabled() {
 		return legacyACPInitializeResponse(), nil
 	}
 	var req wire.InitializeRequest

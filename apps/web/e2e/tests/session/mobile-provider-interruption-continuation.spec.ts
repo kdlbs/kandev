@@ -11,9 +11,6 @@ import {
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
 import { watchWs } from "../../helpers/causal-waits";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test.setTimeout(300_000);
 

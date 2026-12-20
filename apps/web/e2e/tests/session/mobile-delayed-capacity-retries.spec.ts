@@ -6,9 +6,6 @@ import {
   delayedCapacityCancellation,
   delayedCapacityRestart,
 } from "../../helpers/delayed-capacity-retries";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test("phone recovers after the fifth capacity retry with reachable Cancel", async ({
   testPage,

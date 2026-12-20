@@ -17,9 +17,6 @@ import {
 } from "../../helpers/transient-turn-runtime-continuity";
 import { pollUntil } from "../../helpers/poll-until";
 import { SessionPage } from "../../pages/session-page";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test.setTimeout(300_000);
 test.use({ trace: "retain-on-failure" });

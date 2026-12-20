@@ -8,9 +8,6 @@ import {
   seedCopilotInterruptionTask,
   waitForCopilotInterruptionACPStartup,
 } from "./copilot-interrupted-tool-notice-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test.describe("Copilot interrupted tool notice", () => {
   test.setTimeout(150_000);

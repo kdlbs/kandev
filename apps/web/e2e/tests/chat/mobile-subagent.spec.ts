@@ -9,9 +9,6 @@ import {
   expectSubagentWorkloadPreserved,
   readSingleCompletedSubagentWorkload,
 } from "./subagent-background-work-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 // Mobile (Pixel 5) coverage for the subagent card — same `/e2e:subagent`
 // scenario as the desktop spec. Filename matches /mobile-.*\.spec\.ts/ so the

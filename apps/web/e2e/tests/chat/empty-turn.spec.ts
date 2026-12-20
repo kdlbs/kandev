@@ -8,9 +8,6 @@ import {
   waitForSessionTurnCompletion,
   watchTurnCompletion,
 } from "./empty-turn-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 const HINT = /without the leading slash/i;
 const MOCK_OUTPUT = "This is a simple mock response for e2e testing.";

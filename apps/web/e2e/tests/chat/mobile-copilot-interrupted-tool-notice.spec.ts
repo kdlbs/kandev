@@ -8,9 +8,6 @@ import {
   seedCopilotInterruptionTask,
   waitForCopilotInterruptionACPStartup,
 } from "./copilot-interrupted-tool-notice-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 async function summaryContrast(page: Page, statusSelector: string): Promise<number> {
   return page

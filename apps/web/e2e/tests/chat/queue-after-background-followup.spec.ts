@@ -5,9 +5,6 @@ import { test, expect } from "../../fixtures/test-base";
 import { firstSessionId, waitForAgentMessage } from "../../helpers/session";
 import { typeWhileBusy, waitForComposerQueueMode } from "../../helpers/type-while-busy";
 import { SessionPage } from "../../pages/session-page";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 /**
  * An agent-started turn (here, the follow-up to a provider notification) must

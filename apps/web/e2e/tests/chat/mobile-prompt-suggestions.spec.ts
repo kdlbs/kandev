@@ -2,9 +2,6 @@ import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { startQuickChatFromSetup } from "./quick-chat-helpers";
 import { NATIVE_SUGGESTION, setPromptSuggestions } from "./prompt-suggestion-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 async function openMobileQuickChat(page: Page): Promise<Locator> {
   await page.goto("/");

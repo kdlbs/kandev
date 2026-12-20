@@ -9,9 +9,6 @@ import {
   pruneSavedDelivery,
 } from "../../helpers/delivery-retention";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 test("preserves phone history and touch recovery after actual delivery cleanup", async ({
   testPage,

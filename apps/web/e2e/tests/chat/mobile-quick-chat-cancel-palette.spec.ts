@@ -17,9 +17,6 @@ import {
   waitForQuickChatDirectInput,
   waitForSessionSettledBaseline,
 } from "./quick-chat-helpers";
-import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
-
-useLegacyMockAgent();
 
 function commandDialog(page: Page) {
   return page.locator('[role="dialog"]:has([cmdk-input])').last();
