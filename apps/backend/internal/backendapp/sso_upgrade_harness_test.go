@@ -31,15 +31,19 @@ import (
 const (
 	ssoUpgradePriorRevision          = "a56c3eea74571fd69b15190db39f349849bee6da"
 	ssoUpgradeOrder02PriorRevision   = "5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713"
+	ssoUpgradeOrder03PriorRevision   = "79fe054cfb9111e0585be78526c5fd16822efee6"
 	ssoUpgradeControlRevision        = "b5d683e292bd3982a079a3bc94d930c2961cdced"
+	ssoUpgradeOrder03ControlRevision = "2414ef406edbf9efdad0f32394a96f1385e61e52"
 	ssoUpgradeFixtureRevision        = "upgrade-01-prior-1"
 	ssoUpgradeOrder02FixtureRevision = "upgrade-02-prior-1"
+	ssoUpgradeOrder03FixtureRevision = "upgrade-03-prior-1"
 	ssoUpgradePriorRevisionEnv       = "KANDEV_SSO_UPGRADE_PRIOR_REVISION"
 	ssoUpgradeOrderEnv               = "KANDEV_SSO_UPGRADE_ORDER"
 	ssoUpgradeSQLiteFixture          = "testdata/team-sso/upgrade-01/prior-sqlite.sql"
 	ssoUpgradePostgresFixture        = "testdata/team-sso/upgrade-01/prior-postgres.sql"
 	ssoUpgradeManifestFixture        = "testdata/team-sso/upgrade-01/manifest.json"
 	ssoUpgradeOrder02ManifestFixture = "testdata/team-sso/upgrade-02/manifest.json"
+	ssoUpgradeOrder03ManifestFixture = "testdata/team-sso/upgrade-03/manifest.json"
 	ssoUpgradeSeedPassword           = "correct-horse-battery"
 	ssoUpgradePriorSourceEnv         = "KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
 	ssoUpgradeEditorOverlaySourceEnv = "KANDEV_SSO_EDITOR_OVERLAY_SOURCE"
@@ -55,6 +59,12 @@ var ssoUpgradePriorSourceDigests = map[string]string{
 
 var ssoUpgradeOrder02PriorSourceDigests = map[string]string{
 	"apps/backend/internal/plugins/sso.go":               "8d2b079bb75dae2af9a6c9dd53039fed8fb504f5317a3737a13804c2fd4aa182",
+	"apps/backend/internal/plugins/manifest/manifest.go": "a9f208508cf59cf8f2bf27aa4a34b1daeee61fd5650a8948fc85bdacb76da60f",
+	"pluginsdk/plugin.go":                                "cd81eddce5bedf414b7d49631d181053f2e34fc9615cecb613987dfe77c0bfdd",
+}
+
+var ssoUpgradeOrder03PriorSourceDigests = map[string]string{
+	"apps/backend/internal/plugins/sso.go":               "642a9905a079281a97e3a5ac656cdaac03740e1b6a062bc632debaeefc90d832",
 	"apps/backend/internal/plugins/manifest/manifest.go": "a9f208508cf59cf8f2bf27aa4a34b1daeee61fd5650a8948fc85bdacb76da60f",
 	"pluginsdk/plugin.go":                                "cd81eddce5bedf414b7d49631d181053f2e34fc9615cecb613987dfe77c0bfdd",
 }
@@ -103,10 +113,21 @@ func ssoUpgradeSelectedPriorRevision() string {
 	if revision := strings.TrimSpace(os.Getenv(ssoUpgradePriorRevisionEnv)); revision != "" {
 		return revision
 	}
-	if ssoUpgradeSelectedOrder() == "02" {
+	switch ssoUpgradeSelectedOrder() {
+	case "02":
 		return ssoUpgradeOrder02PriorRevision
+	case "03":
+		return ssoUpgradeOrder03PriorRevision
+	default:
+		return ssoUpgradePriorRevision
 	}
-	return ssoUpgradePriorRevision
+}
+
+func ssoUpgradeSelectedControlRevision() string {
+	if ssoUpgradeSelectedOrder() == "03" {
+		return ssoUpgradeOrder03ControlRevision
+	}
+	return ssoUpgradeControlRevision
 }
 
 func ssoUpgradeManifestForOrder(t *testing.T, order string) (string, string) {
@@ -116,6 +137,8 @@ func ssoUpgradeManifestForOrder(t *testing.T, order string) (string, string) {
 		return ssoUpgradeManifestFixture, ssoUpgradeFixtureRevision
 	case "02":
 		return ssoUpgradeOrder02ManifestFixture, ssoUpgradeOrder02FixtureRevision
+	case "03":
+		return ssoUpgradeOrder03ManifestFixture, ssoUpgradeOrder03FixtureRevision
 	default:
 		t.Fatalf("unsupported SSO upgrade order %q", order)
 		return "", ""
@@ -513,8 +536,11 @@ func (h *ssoUpgradeHarness) preparePriorBinary(t *testing.T) {
 	absSource, err := filepath.Abs(sourceDir)
 	require.NoError(t, err)
 	expectedDigests := ssoUpgradePriorSourceDigests
-	if h.order == "02" {
+	switch h.order {
+	case "02":
 		expectedDigests = ssoUpgradeOrder02PriorSourceDigests
+	case "03":
+		expectedDigests = ssoUpgradeOrder03PriorSourceDigests
 	}
 	for relative, expected := range expectedDigests {
 		data, err := os.ReadFile(filepath.Join(absSource, filepath.FromSlash(relative)))

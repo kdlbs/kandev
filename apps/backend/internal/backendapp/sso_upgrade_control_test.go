@@ -20,6 +20,7 @@ func TestSSOUpgradeManifestPinsHistoricalRevision(t *testing.T) {
 	}{
 		{name: "01", priorRevision: ssoUpgradePriorRevision, fixtureRevision: "upgrade-01-prior-1"},
 		{name: "02", priorRevision: ssoUpgradeOrder02PriorRevision, fixtureRevision: "upgrade-02-prior-1"},
+		{name: "03", priorRevision: ssoUpgradeOrder03PriorRevision, fixtureRevision: "upgrade-03-prior-1"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -65,8 +66,8 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 	testFiles := []string{
 		"sso_upgrade_access_test.go", "sso_upgrade_cells_test.go", "sso_upgrade_comparison_test.go",
 		"sso_upgrade_control_test.go", "sso_upgrade_harness_test.go", "sso_upgrade_legacy_test.go",
-		"sso_upgrade_order02_test.go", "sso_upgrade_precommit_test.go", "sso_upgrade_prior_runner_test.go",
-		"sso_upgrade_seed_test.go", "sso_upgrade_snapshot_test.go",
+		"sso_upgrade_order02_test.go", "sso_upgrade_order03_test.go", "sso_upgrade_precommit_test.go",
+		"sso_upgrade_prior_runner_test.go", "sso_upgrade_seed_test.go", "sso_upgrade_snapshot_test.go",
 	}
 	replace := make(map[string]string, len(testFiles))
 	for _, name := range testFiles {
@@ -111,7 +112,13 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 		h.runControlAction(t, controlTarget, cell, "snapshot")
 		controlTarget.assertSchemaVersion(t, h.control.Revision)
 		control := controlTarget.snapshot(t)
-		require.NoError(t, compareSSOHistoricalToControl(
+		compare := compareSSOHistoricalToControl
+		comparison := "strict rows after matching historical and control startup counts, plus exact #5943, #5953, #5978 and #5983 schema additions"
+		if h.order == "03" {
+			compare = compareSSOOrder03HistoricalToControl
+			comparison = "strict rows and schema after matching historical and control startup counts; the order 03 control baseline adds no schema"
+		}
+		require.NoError(t, compare(
 			historicalAtBoot, control, h.prior.Revision, h.control.Revision,
 		))
 		controls[count] = control
@@ -120,11 +127,14 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 		if count > 1 {
 			checkpoint = fmt.Sprintf("base-control-restart-%d", count-1)
 		}
-		h.recordCheckpoint(t, report, checkpoint, h.control, controlTarget, control, nil, true, map[string]string{
-			"comparison":         "strict rows after matching historical and control startup counts, plus exact #5943, #5953, #5978 and #5983 schema additions",
-			"empty_added_tables": strings.Join(sortedSSOKeys(ssoMainlineAddedTables), ","),
-			"matched_startups":   fmt.Sprint(count),
-		})
+		details := map[string]string{
+			"comparison":       comparison,
+			"matched_startups": fmt.Sprint(count),
+		}
+		if h.order != "03" {
+			details["empty_added_tables"] = strings.Join(sortedSSOKeys(ssoMainlineAddedTables), ",")
+		}
+		h.recordCheckpoint(t, report, checkpoint, h.control, controlTarget, control, nil, true, details)
 	}
 	return controls, historicalSnapshots
 }

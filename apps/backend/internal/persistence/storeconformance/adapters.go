@@ -292,6 +292,9 @@ func organizationUnitSchema(s testconformance.ScenarioContext) error {
 	if err := organizationSchema(s); err != nil {
 		return err
 	}
+	if err := authSchema(s); err != nil {
+		return err
+	}
 	if _, err := orgunit.NewStore(db.NewPool(s.DB, s.DB)); err != nil {
 		return fmt.Errorf("organization unit schema: %w", err)
 	}
