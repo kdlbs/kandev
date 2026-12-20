@@ -2,10 +2,12 @@ package acpv2
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -58,6 +60,7 @@ type messageKey struct {
 
 func (a *Adapter) handleUpdate(_ context.Context, notification wire.UpdateSessionNotification) error {
 	defer a.updateOrder.noteHandled()
+	a.logRawUpdate(notification)
 	a.project(func(batch *eventBatch) {
 		if a.ctx.Err() != nil {
 			return
@@ -69,6 +72,18 @@ func (a *Adapter) handleUpdate(_ context.Context, notification wire.UpdateSessio
 		}
 	})
 	return nil
+}
+
+func (a *Adapter) logRawUpdate(notification wire.UpdateSessionNotification) {
+	if !shared.ACPDebugEnabled() {
+		return
+	}
+	rawData, err := json.Marshal(notification)
+	if err != nil || len(rawData) == 0 {
+		return
+	}
+	shared.LogRawEvent(shared.ProtocolACP, a.cfg.AgentID,
+		string(notification.SessionID), "session_notification", rawData)
 }
 
 func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.UpdateSessionNotification) {

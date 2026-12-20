@@ -3226,8 +3226,10 @@ func (m *Manager) preparePromptErrorCompletion(
 		wasShutdown: wasShutdown,
 	}
 	applied := false
+	var currentStatus v1.AgentStatus
 	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		if current != execution || isTerminalStatus(current.Status) {
+		currentStatus = current.Status
+		if current != execution || isTerminalStatus(currentStatus) {
 			return
 		}
 		now := time.Now()
@@ -3253,7 +3255,7 @@ func (m *Manager) preparePromptErrorCompletion(
 	if !applied {
 		m.logger.Debug("ignoring stale/duplicate prompt error completion",
 			zap.String("execution_id", execution.ID),
-			zap.String("current_status", string(execution.Status)))
+			zap.String("current_status", string(currentStatus)))
 		return nil, nil
 	}
 	return publication, nil
@@ -3374,6 +3376,8 @@ func (m *Manager) markStoppedDuringShutdownWithTerminalEvent(
 	errorMessage, turnID string,
 	terminal *agentctlclient.AgentEvent,
 ) error {
+	var payload AgentEventPayload
+	execution.promptLifecycleMu.Lock()
 	applied := false
 	err := m.executionStore.WithLock(execution.ID, func(exec *AgentExecution) {
 		if exec != execution || isTerminalStatus(exec.Status) {
@@ -3384,8 +3388,11 @@ func (m *Manager) markStoppedDuringShutdownWithTerminalEvent(
 		exec.ExitCode = &exitCode
 		exec.ErrorMessage = errorMessage
 		exec.Status = v1.AgentStatusStopped
+		payload = cloneTerminalAgentEventPayload(newAgentEventPayloadWithTurnID(exec, turnID))
+		copyDeliveryTerminalIdentity(&payload, terminal, exec)
 		applied = true
 	})
+	execution.promptLifecycleMu.Unlock()
 	if err != nil || !applied {
 		m.logger.Debug("ignoring stale/duplicate shutdown completion",
 			zap.String("execution_id", execution.ID),
@@ -3404,11 +3411,7 @@ func (m *Manager) markStoppedDuringShutdownWithTerminalEvent(
 	m.persistExecutorRunning(context.Background(), execution)
 	m.releaseActivity(executionActivityKey(execution.ID))
 
-	if terminal != nil {
-		m.eventPublisher.publishAgentEventWithTerminalEvent(context.Background(), events.AgentStopped, execution, terminal, nil)
-	} else {
-		m.eventPublisher.publishAgentEventWithTurnID(context.Background(), events.AgentStopped, execution, turnID)
-	}
+	_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentStopped, payload)
 
 	return nil
 }

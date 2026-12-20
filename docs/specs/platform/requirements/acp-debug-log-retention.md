@@ -60,6 +60,23 @@ session logs.
   to the host's real ACP log directory, even when debug logging is enabled in the
   environment that runs them.
 
+### REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-003: Diagnose ACP v2 sessions
+
+**Intent:** A maintainer can compare the provider's session updates with the
+events Kandev produced, including when a provider reports background work.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-ACP-DEBUG-LOG-RETENTION-003.1:** With ACP debug logging enabled
+  and storage available, each decoded v2 session notification appears once in
+  the sending session's raw log, including structured background state and
+  updates that produce no event. Each normalized session event appears once
+  under its attributed session in delivery order.
+- **AC-PLATFORM-ACP-DEBUG-LOG-RETENTION-003.2:** With logging disabled, session
+  activity leaves no debug records on disk or in the live tail. If debug
+  storage fails, event delivery continues unchanged and subsequent sessions
+  can log when storage recovers.
+
 ## Out of scope
 
 - Changing the default file-count, age, or per-file size limits.
@@ -67,3 +84,4 @@ session logs.
 - Coordinating retention across multiple agentctl processes that share a log directory.
 - Retaining logs for a session with no open writer beyond those limits.
 - Changing whether debug logging is on in each profile.
+- Recording complete RPC exchanges or inferring jobs from command text.
