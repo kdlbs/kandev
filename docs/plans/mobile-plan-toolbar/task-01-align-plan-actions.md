@@ -116,7 +116,10 @@ for the fine-pointer and desktop checks.
    against UI-01 and UI-02. Record simplicity and visual quality separately.
 
 Run from the repository root. Install dependencies once per fresh worktree.
-Use the managed runner for fresh builds.
+Use the managed runner for fresh builds. After each browser run, inspect
+the screenshots in `apps/web/.pr-assets/` and save them before the next
+run clears that directory. The disabled state is in the phone test's
+`direct.png` under `apps/web/e2e/test-results/`.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
@@ -125,8 +128,8 @@ scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && pnpm e2e:run --projec
 # Run after the component change.
 (cd apps/web && pnpm exec vitest run components/task/task-plan-panel-header.test.tsx)
 (cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/task-plan-panel-header.tsx e2e/tests/task/{mobile-plan-toolbar-implement.spec,plan-download-helpers,plan-download.spec}.ts)
-scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-plan-toolbar-implement.spec.ts tests/task/mobile-plan-download.spec.ts'
-scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && pnpm e2e:run --project chromium tests/task/plan-toolbar-implement.spec.ts tests/task/plan-download.spec.ts'
+scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project mobile-chrome tests/task/mobile-plan-toolbar-implement.spec.ts tests/task/mobile-plan-download.spec.ts'
+scripts/run-quiet e2e --summary -- bash -c 'cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --project chromium tests/task/plan-toolbar-implement.spec.ts tests/task/plan-download.spec.ts'
 git diff --check
 ```
 
@@ -261,6 +264,81 @@ in the existing desktop and coarse-pointer tests.
       },
       "phone/disabled": {
         "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Implementation starts once. The action stays disabled on reload.",
+        "visual_verdict": "pass",
+        "visual": "At 390px the disabled frame keeps the same left inset as the enabled frame. The right icons remain distinct."
+      }
+    }
+  },
+  {
+    "id": "plan-action-alignment",
+    "attempt": 4,
+    "revision": "55379976a621a7829b7cd118cb607107b72d7a84 plus the verification instructions",
+    "digest": "6665cd24daeaf534edfec79b29502da865530a50fd5e70379f1d271a29cc6ac4",
+    "observed": "Both projects passed all seven tests with CAPTURE_PR_ASSETS=1 set inside the shell commands. The mobile and desktop runs produced the expected images. The 11 header tests, lint and formatting checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/local.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/mobile-chrome.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.q7Fhteem.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium.log",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.1j0DItM3.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/local.log": "201f4a76b73d063d77f2ccb770d88b4467a961ffcd860a6ba2b76e123ad7cda7",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/mobile-chrome.log": "0b59ec9c37b075905942123b9ac96adac2cae628dbca3bcf252a6b565db33c2d",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.q7Fhteem.log": "64d2b763eee819d1fa2163971286891a26a348f42f3e3a28a556c56c8ec45320",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium.log": "93a911de3023781a3c663061539f33d3bf9b79f52f46f8a2af05899aeae447d4",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/kandev-run.e2e.1j0DItM3.log": "89ac64ab9ad9ac3fc4204ceaea5402a4d3daef769d56c9d4c416400458a708bc",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium/plan-download--plan-download-desktop.png": "9826fbd76c98aae7eb017422c236167bc0609c990ed68ef32fc6894e497dd750",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium/plan-download--plan-download-narrow.png": "33f2efc039539c02a77b514e4362f15794528f47ea87487b32bce6307c5e81c6",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium/plan-download--plan-fine-pointer-phone.png": "0d295ef3afab5a2ce0715b1059542a3372d4286a4bdd8962ae4f18e6f71a413b",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png": "be86eca613eb818a5008780444dbc28c2d68f9a4d9f3dbf8db8770305ce4c00c",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png": "e84cbb8cc22a15aa1e4fd2cd0cdef79a1fd9a4ed222ba22227e0cd34c8a50961",
+      "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/disabled.png": "a00cc6934d541ac825ccde642f91ed6b3e4184ae2e72c9d8452a59fdb1df683d"
+    },
+    "verdict": "pass",
+    "resolution": "Added the missing capture flag and documented where to save each state. Reran the commands with --host --no-build on the unchanged local build.",
+    "proof_environment": "local_simulated",
+    "simulated_provider": true,
+    "review": {
+      "desktop/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium/plan-download--plan-download-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 1280px, the three existing actions stay together and Download works directly.",
+        "visual_verdict": "pass",
+        "visual": "The split frame stays beside the utility icons at the right edge of the fixed header."
+      },
+      "desktop/narrow": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium/plan-download--plan-download-narrow.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Tab brings each action into the 180px panel. Escape returns focus to the menu trigger.",
+        "visual_verdict": "pass",
+        "visual": "The row scrolls inside the panel. History has a visible focus outline at the end, with part of Implement scrolled out of view."
+      },
+      "phone/fine-pointer": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/chromium/plan-download--plan-fine-pointer-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 375px, the same controls remain visible without opening another menu.",
+        "visual_verdict": "pass",
+        "visual": "The split frame aligns with the leading inset while the utility pair sits at the opposite edge."
+      },
+      "phone/enabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/mobile-chrome/mobile-plan-toolbar-implement--plan-enabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "At 390px, the primary action and menu are directly accessible. Escape returns focus to the trigger.",
+        "visual_verdict": "pass",
+        "visual": "The split frame starts at the left inset. The gap separates it from Download and History without wrapping."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/mobile-chrome/mobile-plan-toolbar-implement--plan-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clearing the draft hides Implement. Undo restores it in the same row.",
+        "visual_verdict": "pass",
+        "visual": "At 390px, disabled Download and active History keep their positions. The editor stays below the fixed toolbar."
+      },
+      "phone/disabled": {
+        "capture": "~/.cache/kdev-control/runs/mobile-plan-4c2b030c/fix/disabled.png",
         "simplicity_verdict": "pass",
         "simplicity": "Implementation starts once. The action stays disabled on reload.",
         "visual_verdict": "pass",
