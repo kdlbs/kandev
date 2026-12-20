@@ -13,14 +13,15 @@ package registry
 //
 // These IDs MUST match the corresponding real agents' ID() values
 // (claude_acp.go, codex_acp.go, opencode_acp.go, copilot_acp.go,
-// amp_acp.go) so registry lookups against an enabled real agent
-// succeed.
+// amp_acp.go, mistral_vibe_acp.go) so registry lookups against an enabled
+// real agent succeed.
 var RoutableProviderIDs = []string{
 	"claude-acp",
 	"codex-acp",
 	"opencode-acp",
 	"copilot-acp",
 	"amp-acp",
+	"mistral-vibe-acp",
 }
 
 // IsRoutableProviderID reports whether id is in RoutableProviderIDs.
