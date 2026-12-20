@@ -56,6 +56,7 @@ export type { TipTapInputHandle } from "./use-tiptap-editor";
 type TipTapInputProps = {
   value: string;
   onChange: (value: string) => void;
+  onComposerMounted?: () => void;
   onSubmit?: () => void;
   onEscape?: (event: React.KeyboardEvent<HTMLElement>) => void;
   shouldHandleEscape?: (event: KeyboardEvent) => boolean;
@@ -448,6 +449,7 @@ export const TipTapInput = forwardRef<TipTapInputHandle, TipTapInputProps>(funct
   {
     value,
     onChange,
+    onComposerMounted,
     onSubmit,
     onEscape,
     shouldHandleEscape,
@@ -512,6 +514,9 @@ export const TipTapInput = forwardRef<TipTapInputHandle, TipTapInputProps>(funct
     isReverseSearchOpen: overlay.isReverseSearchOpen,
     ref,
   });
+  useEffect(() => {
+    if (editor) onComposerMounted?.();
+  }, [editor, onComposerMounted]);
   return (
     <TipTapInputSurface
       {...inputSurface}

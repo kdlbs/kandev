@@ -693,5 +693,9 @@
   "activateSavedTiers": "啟用已儲存的層級",
   "reviewSavedTiersTitle": "檢查已儲存的層級",
   "reviewSavedTiersDescription": "此設定檔包含無法確定先前啟用狀態的已儲存層級規則。它目前使用平面候選順序。請檢查並激活已儲存的層級以使用它們。",
-  "reviewSavedTiersAction": "檢查並激活已儲存的層級"
+  "reviewSavedTiersAction": "檢查並激活已儲存的層級",
+  "dynamicFailedRouteAutoRetryEnabled": "自動重試失敗的路由",
+  "dynamicFailedRouteAutoRetryDescription": "當速率限制、配額耗盡或提供方過載使路由等待你的操作時，在提供方限制解除後（至少一分鐘後）自動重試。重試將從已儲存的任務上下文繼續，失敗的請求不會重新傳送。如果同一候選設定再次因相同程式碼失敗或達到次數上限，工作階段將等待你的操作。關閉時，工作階段將等待你的操作。",
+  "dynamicFailedRouteAutoRetryMax": "輪次成功前的自動重試次數",
+  "dynamicFailedRouteAutoRetryMaxRange": "請輸入 1 到 3 之間的整數。"
 }

@@ -147,6 +147,7 @@ export type ChatStatusBarProps = {
   onScrollToStart?: () => void;
   /** Stable composer focus target when a dismissed chip no longer exists. */
   onFocusComposer?: () => void;
+  compactKeyboardDocked?: boolean;
 };
 
 export function ComposerCIStatus({
@@ -324,6 +325,13 @@ function useActiveAgentGoal(sessionId: string | null) {
   }, [metadata]);
 }
 
+function chatStatusBarClassName(compactKeyboardDocked: boolean) {
+  return cn(
+    "flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground",
+    compactKeyboardDocked ? "py-0" : "py-1",
+  );
+}
+
 export function ChatStatusBar({
   todoItems,
   taskId,
@@ -345,6 +353,7 @@ export function ChatStatusBar({
   showScrollToStart,
   onScrollToStart,
   onFocusComposer,
+  compactKeyboardDocked = false,
 }: ChatStatusBarProps) {
   const separateCI = useComposerDisclosureContext()?.enabled;
   const showTodos = todoItems.length > 0;
@@ -396,10 +405,7 @@ export function ChatStatusBar({
   }
   // PRMergedBanner returns null internally when not applicable
   return (
-    <div
-      data-testid="chat-status-bar"
-      className="flex min-w-0 flex-wrap items-center gap-1.5 py-1 text-xs text-muted-foreground"
-    >
+    <div data-testid="chat-status-bar" className={chatStatusBarClassName(compactKeyboardDocked)}>
       <ChatStatusBarActions
         taskId={taskId}
         rightControlProps={rightControlProps}

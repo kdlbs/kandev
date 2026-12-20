@@ -1,0 +1,132 @@
+"""Offline regression tests for managed host builds and workflow preflight."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from git_fixture import git_fixture_env
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNNER = Path("apps/web/e2e/scripts/run-e2e.sh")
+
+
+class HostBuild(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="host build ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for name in (
+            RUNNER,
+            RUNNER.with_name("resource-guard.sh"),
+            RUNNER.with_name("host-build.py"),
+            RUNNER.with_name("fixture-selection.cjs"),
+        ):
+            if (ROOT / name).exists():
+                self.write(name, (ROOT / name).read_text())
+        self.write("pluginsdk/sdk.go")
+        self.write("apps/backend/server.go")
+        self.write("apps/web/app.ts")
+        self.write("apps/web/e2e/tests/example.spec.ts")
+        self.write(".gitignore", "apps/backend/bin/\napps/backend/.build/\napps/web/dist/\n")
+        for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=test", "-c", "user.email=t@example.org", "commit", "-qm", "base"]):
+            subprocess.run(["git", *cmd], cwd=self.root, check=True, env=git_fixture_env())
+        self.tool("make", """cd "$2"
+case "$3" in
+  build-dev)
+    echo backend >> "$LOG"
+    mkdir -p bin
+    for target in kandev mock-agent agentctl winjob acpdbg codexdbg e2e-delivery-fixture e2e-send-now-fixture agentctl-linux-amd64; do
+      echo ok > "bin/$target"; chmod +x "bin/$target"
+    done ;;
+  e2e-plugin-ui)
+    echo plugin >> "$LOG"
+    mkdir -p cmd/plugin-fixture/fixture-package/ui; echo ok > cmd/plugin-fixture/fixture-package/ui/bundle.js
+    mkdir -p .build
+    echo ok > .build/kandev-plugin-e2e-1.0.0.tar.gz
+    echo ok > .build/e2e-plugin-identity.json
+    echo ok > .build/plugin-package-verify; chmod +x .build/plugin-package-verify ;;
+esac""")
+        self.tool("pnpm", """case "$1" in
+  --filter) echo web >> "$LOG"; mkdir -p web/dist; echo ok > web/dist/index.html
+    if [ -n "${FAIL_WEB:-}" ]; then exit 1; fi ;;
+  exec) echo "run $*" >> "$LOG" ;;
+esac""")
+        self.tool("go", "echo go-test")
+        self.tool("df", "printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\nmock 100000000 1 %s 1%% /\\n' \"${FREE:-99999999}\"")
+
+    def write(self, name, text="input"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def tool(self, name, body):
+        self.write("tools/" + name, "#!/bin/sh\nset -e\n" + body + "\n").chmod(0o755)
+
+    def invoke(self, *args, fail=False, **env):
+        log = self.write("calls", "")
+        result = subprocess.run(["bash", RUNNER, "--host", *args], cwd=self.root, text=True,
+                                capture_output=True, env={**git_fixture_env(), "PATH": f"{self.root}/tools:{os.environ['PATH']}",
+                                "LOG": str(log), "CI": "", **env})
+        self.assertEqual(result.returncode != 0, fail, result.stderr)
+        return log.read_text()
+
+    def test_selective_reuse(self):
+        args = ("--reuse-build", "tests/a", "tests/b")
+        # Keep the version embedded by Make (git describe --dirty) constant.
+        self.write("apps/web/e2e/tests/example.spec.ts", "first draft")
+        self.assertIn("backend\nweb\nplugin\n", self.invoke(*args))
+        self.write("apps/web/e2e/tests/example.spec.ts", "new test")
+        calls = self.invoke(*args)
+        self.assertEqual(len(calls.splitlines()), 1)
+        self.assertIn("tests/a tests/b", calls)
+        self.write("pluginsdk/sdk.go", "changed")
+        self.assertTrue(self.invoke(*args).startswith("backend\nplugin\nrun "))
+        self.write("apps/web/app.ts", "changed")
+        self.assertTrue(self.invoke(*args).startswith("web\nrun "))
+        self.write("apps/backend/bin/kandev", "tampered")
+        self.assertTrue(self.invoke(*args).startswith("backend\nrun "))
+        (self.root / "apps/backend/.build/e2e-plugin-identity.json").unlink()
+        self.assertTrue(self.invoke(*args).startswith("plugin\nrun "))
+        self.write("apps/backend/new.go")
+        self.assertTrue(self.invoke(*args).startswith("backend\nplugin\nrun "))
+        self.assertTrue(self.invoke(*args, VITE_FLAG="yes").startswith("web\nrun "))
+
+    def test_failed_build_and_mode_guards(self):
+        self.invoke("--reuse-build", FAIL_WEB="1", fail=True)
+        self.assertIn("web\nplugin\n", self.invoke("--reuse-build"))
+        for flag in ("--no-build", "--docker", "--project=containers"):
+            self.assertEqual(self.invoke("--reuse-build", flag, fail=True), "")
+        self.assertTrue(self.invoke().startswith("backend\nweb\nplugin\n"))
+
+    def test_low_disk_before_any_build(self):
+        self.assertEqual(self.invoke(FREE="1", fail=True), "")
+        self.assertEqual(self.invoke("--reuse-build", FREE="1", fail=True), "")
+
+
+class WorkflowChecks(unittest.TestCase):
+    def test_validate_without_running(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "check.yml"
+            marker = Path(temp) / "unexpected"
+            for body, valid in [(f"touch '{marker}'", True), ("if true; then", False),
+                                ("python - <<'PY'\nprint(\nPY", False),
+                                ("python3 - \\\n  arg <<'PY_CHECK'\ninvalid =\nPY_CHECK", False),
+                                ("python3 - <<'PY'\nprint(1)\nPY", True),
+                                ("python3 - <<'PY' # syntax\nprint(\nPY", False),
+                                ("python <<PY > out\nprint(\nPY", False),
+                                ("python3 -c 'print(input())' <<PY\nhello world\nPY", True),
+                                ("python script.py <<PY\nhello world\nPY", True),
+                                ("echo ok\n  broken: \nunindented", False)]:
+                path.write_text("on: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          " +
+                                body.replace("\n", "\n          ") + "\n")
+                if "unindented" in body:
+                    path.write_text(path.read_text().replace("          unindented", "unindented"))
+                check = subprocess.run(["python3", ROOT/"scripts/check-workflows.py", path], capture_output=True, env=git_fixture_env())
+                self.assertEqual(check.returncode == 0, valid, check.stderr)
+                self.assertFalse(marker.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

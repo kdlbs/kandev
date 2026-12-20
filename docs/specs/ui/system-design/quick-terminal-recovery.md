@@ -4,7 +4,7 @@ system: ui
 requirements:
   - REQ-UI-QUICK-TERMINAL-001
 created: 2026-11-11
-updated: 2026-11-11
+updated: 2026-12-19
 owners:
   - kandev
 ---
@@ -129,7 +129,9 @@ The width-based phone rule also applies with a fine pointer.
 This short action stays inline because it needs no picker or intermediate sheet.
 The fixed tab strip and lifecycle region surround the terminal's existing content region.
 The terminal remains the sole output scroll owner.
-The dialog retains safe-area padding and the terminal panel retains its visual-viewport offset.
+The dialog retains safe-area padding. The panel follows the same
+[keyboard clearance rules](quick-terminal-render-lifecycle.md#desktop-and-phone-behavior)
+for running and exited shells.
 The phone action remains reachable above an open keyboard without document horizontal overflow.
 
 ## Verification

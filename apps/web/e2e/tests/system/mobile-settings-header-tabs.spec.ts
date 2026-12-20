@@ -33,6 +33,8 @@ test.describe("Settings header tabs on phones", () => {
       }
       await testPage.getByRole("tab", { name: "Database", exact: true }).tap();
       await expect(testPage.getByTestId("settings-data-storage-database")).toBeVisible();
+      await testPage.getByRole("tab", { name: "Backups", exact: true }).tap();
+      await expect(testPage.getByTestId("settings-data-storage-backups")).toBeVisible();
       await testPage.getByRole("tab", { name: "Logs", exact: true }).tap();
       await testPage.screenshot({ path: testInfo.outputPath(`tabs-touch-${width}.png`) });
       await expect(testPage.getByTestId("customize-diagnostic-bundle")).toBeVisible();

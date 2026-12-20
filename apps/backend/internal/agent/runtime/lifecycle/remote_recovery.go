@@ -18,6 +18,7 @@ import (
 
 const (
 	remoteRecoveryAttemptTimeout = 15 * time.Second
+	remoteRecoveryReplayTimeout  = 2 * time.Minute
 	remoteRecoveryBatchSize      = 4
 
 	remoteRecoveryStageOwnerCheck          = "owner_check"
@@ -331,7 +332,9 @@ func (m *Manager) retryRemoteRecovery(parent context.Context, entry *remoteRecov
 		return
 	}
 	defer release()
-	m.attachRemoteRecovery(ctx, entry, current)
+	if ctx.Err() == nil {
+		m.attachRemoteRecovery(parent, entry, current)
+	}
 }
 
 func (m *Manager) currentRemoteRecoveryOwner(
@@ -425,7 +428,9 @@ func (m *Manager) retryPendingRemoteStop(ctx context.Context, entry *remoteRecov
 	return true
 }
 
-func (m *Manager) attachRemoteRecovery(ctx context.Context, entry *remoteRecoveryRetry, snapshot *RemoteRecoverySnapshot) {
+func (m *Manager) attachRemoteRecovery(parent context.Context, entry *remoteRecoveryRetry, snapshot *RemoteRecoverySnapshot) {
+	ctx, cancel := m.remoteAttemptContext(parent)
+	defer cancel()
 	backend, attemptRecord, rowPresent, ok := m.prepareRemoteRecoveryAttempt(ctx, entry, snapshot)
 	if !ok {
 		return
@@ -446,6 +451,13 @@ func (m *Manager) attachRemoteRecovery(ctx context.Context, entry *remoteRecover
 		m.recordRemoteRecoveryFailure(entry, stage, err)
 		m.logger.Debug("remote recovery attach failed; preserving owner", zap.String("session_id", entry.record.SessionID), zap.Error(err))
 		m.discardRemoteRecoveryInstances(recovered)
+		return
+	}
+	// A retained journal can contain many pages even when the provider responds immediately.
+	if len(recovered) > 0 && ctx.Err() == nil {
+		replayCtx, cancelReplay := m.remoteRecoveryContext(parent, remoteRecoveryReplayTimeout)
+		defer cancelReplay()
+		m.processRemoteRecoveryInstances(replayCtx, entry, hydrated, rowPresent, outcomes, recovered)
 		return
 	}
 	m.processRemoteRecoveryInstances(ctx, entry, hydrated, rowPresent, outcomes, recovered)
@@ -740,7 +752,7 @@ func (m *Manager) trackRecoveredRemoteExecution(
 			m.removeFailedRemoteReplay(entry, execution)
 			return errors.New("stream manager is unavailable for recovered remote availability")
 		}
-		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+		if err := m.streamManager.connectAllAndRefreshMCPCatalog(ctx, execution); err != nil {
 			m.removeFailedRemoteReplay(entry, execution)
 			return fmt.Errorf("connect recovered remote updates stream: %w", err)
 		}
@@ -1084,10 +1096,14 @@ func (m *Manager) revealRemoteRecoveryCredentials(ctx context.Context, record *m
 }
 
 func (m *Manager) remoteAttemptContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return m.remoteRecoveryContext(parent, remoteRecoveryAttemptTimeout)
+}
+
+func (m *Manager) remoteRecoveryContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
 	if parent == nil {
 		parent = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(parent, remoteRecoveryAttemptTimeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	stopCtx, stopCancel := context.WithCancel(ctx)
 	managerStop := m.stopContext
 	if managerStop == nil {

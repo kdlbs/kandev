@@ -821,6 +821,7 @@ func startAgentInfrastructure(
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
 	lifecycleMgr.SetExecutorProfileReader(repos.Task)
+	lifecycleMgr.SetLaunchEnvironmentRecordStore(repos.Task)
 	services.LLMProxyBroker = wireLLMProxyBroker(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
@@ -851,6 +852,9 @@ func startAgentInfrastructure(
 		}
 		services.Automation.Service.SetCredentialValidator(credentialValidator)
 		services.Automation.Service.SetPersonalCredentialBindingValidator(credentialValidator)
+		lifecycleMgr.SetExecutionPrincipalRunVerifier(func(ctx context.Context, taskID, runID, userID string) error {
+			return services.Automation.Service.VerifyExecutionPrincipal(ctx, taskID, runID, userID)
+		})
 		lifecycleMgr.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: services.Automation.Service})
 		credentialSecretStore, _ := userSecretStore.(automation.CredentialSecretStore)
 		services.Automation.Service.SetWorkspaceCredentialGrantDependencies(
@@ -1330,6 +1334,7 @@ func startGatewayAndServe(
 	addCleanup(func() error { notificationSvc.CloseFormatterCaptures(); return nil })
 
 	gateways.RegisterSessionStreamNotifications(ctx, eventBus, gateway.Hub, log)
+	gateways.RegisterSecretNotifications(ctx, eventBus, gateway.Hub, log)
 	if cfg.Features.Canvases {
 		gateways.RegisterCanvasNotifications(ctx, eventBus, gateway.Hub, log)
 	}
@@ -1438,8 +1443,15 @@ func startGatewayAndServe(
 		SessionCapacityEnvironment: sessionCapacityEnvironment,
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
-		HistoryBackup:              services.TurnHistory,
-		AgentRuntimeRecovery:       agentRuntimeRecovery,
+		CleanupHistory: func(ctx context.Context) error {
+			if services.TurnHistory == nil {
+				return nil
+			}
+			return services.TurnHistory.CleanupExpired(ctx)
+		},
+		HistoryBackup:        services.TurnHistory,
+		CleanupCandidates:    cleanupCandidatesAdapter{repo: repos.Task},
+		AgentRuntimeRecovery: agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {
 				message, err := services.Task.GetMessage(eventCtx, id)
@@ -1779,6 +1791,7 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetBroadcaster(gateway.Hub.BroadcastToSystemMetrics)
 		gateway.Hub.SetSystemMetricsInterestTracker(systemSvc.Metrics)
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
+		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
@@ -3346,6 +3359,7 @@ func buildHTTPServer(
 	// value is stripped with a warning, so the resolver falls back to Host).
 	trusted := configureTrustedProxies(router, log, cfg.Server.TrustedProxies)
 	router.Use(authhttpmw.StripUntrustedForwardedHost(trusted, log))
+	router.Use(authhttpmw.BindTrustedProxies(trusted))
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())
@@ -3392,6 +3406,7 @@ func buildHTTPServer(
 	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
 	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
 	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
+	secretsSvc.SetChangePublisher(secretChangePublisher(eventBus, log))
 	services.Task.SetOrgSecretAuthority(secretsSvc)
 	services.Task.SetWorkspaceProfileSecretAuthority(secretsSvc)
 	agentSettingsController.SetOrgSecretAuthority(secretsSvc)
@@ -3436,11 +3451,13 @@ func buildHTTPServer(
 		automationSecretReferences = services.Automation.Service.Store()
 	}
 	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
-	secretsSvc.SetReferenceChecker(secretReferenceChecker{
+	referenceChecker := secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
 		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
-	}.list)
+	}
+	secretsSvc.SetReferenceChecker(referenceChecker.list)
+	secretsSvc.SetWorkspaceProfileSlotRouter(referenceChecker.workspacesReferencingProfileSlot)
 	// Workspace classification happens here, at the wiring boundary, where both
 	// packages are importable: the task service's not-found sentinel becomes
 	// the secrets sentinel (404), while raw lookup/storage errors pass through

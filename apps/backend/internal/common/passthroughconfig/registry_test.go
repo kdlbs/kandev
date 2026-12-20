@@ -41,7 +41,7 @@ func TestPrepareRollbackPreservesExternalReplacement(t *testing.T) {
 	change, err := captureRemoteFile(root, "mcp.json")
 	require.NoError(t, err)
 	file := File{Content: []byte("owned")}
-	require.NoError(t, materializeRemoteFile(root, "mcp.json", "owner", file, registry{}, &change))
+	require.NoError(t, materializeRemoteFile(root, "mcp.json", "owner", file, registry{}, &change, false))
 	require.NoError(t, os.WriteFile(filepath.Join(workspace, "user.json"), []byte("user replacement"), 0600))
 	require.NoError(t, root.Rename("user.json", "mcp.json"))
 	require.NoError(t, rollbackRemoteFiles(root, []remoteFileChange{change}))
@@ -83,4 +83,54 @@ func TestPrepareSharedIdenticalMCPContextCannotChangeUntilOtherOwnersRelease(t *
 	require.ErrorContains(t, Prepare(context.Background(), workspace, workspace, "first", []File{file}), "another session")
 	require.NoError(t, Cleanup(context.Background(), workspace, "second", false))
 	require.NoError(t, Prepare(context.Background(), workspace, workspace, "first", []File{file}))
+}
+
+func TestPrepareWithOwnedAdvanceAllowsSuccessorAndRetainsClaims(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "mcp.json")
+	first := File{Path: path, MergeKey: "mcpServers", Content: []byte(`{"mcpServers":{"kandev":{"url":"http://first/mcp"}}}`)}
+	second := File{Path: path, MergeKey: "mcpServers", Content: []byte(`{"mcpServers":{"kandev":{"url":"http://second/mcp"}}}`)}
+	opts := PrepareOptions{AllowOwnedAdvance: true}
+	require.NoError(t, PrepareWithOptions(context.Background(), workspace, workspace, "first", []File{first}, opts))
+	require.NoError(t, PrepareWithOptions(context.Background(), workspace, workspace, "second", []File{second}, opts))
+	actual, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(actual), "http://second/mcp")
+	require.NoError(t, Cleanup(context.Background(), workspace, "first", false))
+	require.FileExists(t, path, "a predecessor cleanup must retain the successor file")
+	require.NoError(t, Cleanup(context.Background(), workspace, "second", false))
+	require.NoFileExists(t, path)
+}
+
+func TestPrepareWithOwnedAdvancePreservesMergedUserFile(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "mcp.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"mcpServers":{"user":{"command":"user-tool"}}}`), 0600))
+	first := File{Path: path, MergeKey: "mcpServers", Content: []byte(`{"mcpServers":{"kandev":{"url":"http://first/mcp"}}}`)}
+	second := File{Path: path, MergeKey: "mcpServers", Content: []byte(`{"mcpServers":{"kandev":{"url":"http://second/mcp"}}}`)}
+	opts := PrepareOptions{AllowOwnedAdvance: true}
+	require.NoError(t, PrepareWithOptions(context.Background(), workspace, workspace, "first", []File{first}, opts))
+	require.NoError(t, PrepareWithOptions(context.Background(), workspace, workspace, "second", []File{second}, opts))
+	actual, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Contains(t, string(actual), "user-tool")
+	require.Contains(t, string(actual), "http://second/mcp")
+	require.NoError(t, Cleanup(context.Background(), workspace, "first", false))
+	require.NoError(t, Cleanup(context.Background(), workspace, "second", false))
+	require.FileExists(t, path, "a user-owned merge file must never be deleted")
+}
+
+func TestPrepareWithOwnedAdvanceRejectsUserModifiedFile(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "mcp.json")
+	first := File{Path: path, MergeKey: "mcpServers", Content: []byte(`{"mcpServers":{"kandev":{"url":"http://first/mcp"}}}`)}
+	second := File{Path: path, MergeKey: "mcpServers", Content: []byte(`{"mcpServers":{"kandev":{"url":"http://second/mcp"}}}`)}
+	opts := PrepareOptions{AllowOwnedAdvance: true}
+	require.NoError(t, PrepareWithOptions(context.Background(), workspace, workspace, "first", []File{first}, opts))
+	modified := []byte(`{"mcpServers":{"kandev":{"url":"http://user.example/mcp"}}}`)
+	require.NoError(t, os.WriteFile(path, modified, 0600))
+	require.ErrorIs(t, PrepareWithOptions(context.Background(), workspace, workspace, "second", []File{second}, opts), ErrOwnershipConflict)
+	actual, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, modified, actual)
 }

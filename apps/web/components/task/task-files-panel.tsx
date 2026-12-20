@@ -105,8 +105,11 @@ const TaskFilesPanel = memo(function TaskFilesPanel({
   });
   if (isArchived) return <ArchivedPanelPlaceholder />;
   return (
-    <SessionPanel borderSide="left">
-      <SessionPanelContent>
+    <SessionPanel borderSide="left" className="max-md:rounded-none max-md:border-0 max-md:p-0">
+      <SessionPanelContent
+        className="max-md:p-0"
+        wrapperClassName="max-md:rounded-none max-md:shadow-none"
+      >
         <AgentProjectFileRoots>
           <FilesTabContent
             sessionId={activeSessionId}

@@ -17,8 +17,9 @@ import (
 const retentionPath = "/api/v1/system/database/tool-payload-retention"
 
 type handlerFake struct {
-	calls []string
-	err   error
+	calls   []string
+	err     error
+	adopted bool
 }
 
 func (s *handlerFake) Get(context.Context) (Status, error) {
@@ -41,6 +42,7 @@ func (s *handlerFake) Cancel(context.Context, string) (Status, error) {
 	s.calls = append(s.calls, "cancel")
 	return defaultRecord().Status, s.err
 }
+func (s *handlerFake) Adopted(context.Context) bool { return s.adopted }
 func retentionRouter(s HTTPService, role authn.Role) *gin.Engine {
 	r := gin.New()
 	r.Use(func(c *gin.Context) { authn.SetOnGin(c, authn.Identity{UserID: "caller", Role: role}); c.Next() })
@@ -107,6 +109,37 @@ func TestHandlerMutationResults(t *testing.T) {
 		}
 	}
 }
+func TestHandlerAdoptedCompatibility(t *testing.T) {
+	mutations := []struct{ method, path, body string }{
+		{"PUT", "", `{"enabled":true,"age":{"value":3,"unit":"months"},"revision":0,"backup_choice":"skip"}`},
+		{"POST", "/analyze", `{"age":{"value":3,"unit":"months"}}`},
+		{"POST", "/run", `{"revision":0}`},
+		{"POST", "/cancel", `{"operation_id":"op"}`},
+		{"POST", "/cancel-preparation", `{}`},
+	}
+	for _, tc := range mutations {
+		s := &handlerFake{adopted: true}
+		r := retentionRouter(s, authn.RoleAdmin)
+		got := retentionRequest(r, tc.method, tc.path, tc.body)
+		require.Equal(t, http.StatusConflict, got.Code, got.Body.String())
+		require.JSONEq(t, `{"code":"cleanup_policy_adopted","settings_path":"/settings/system/data-storage?tab=database#system-database-cleanup"}`, got.Body.String())
+		require.Empty(t, s.calls)
+	}
+	member := &handlerFake{adopted: true}
+	memberRouter := retentionRouter(member, authn.RoleMember)
+	got := retentionRequest(memberRouter, "GET", "", "")
+	require.Equal(t, http.StatusOK, got.Code)
+	for _, tc := range mutations {
+		require.Equal(t, http.StatusForbidden, retentionRequest(memberRouter, tc.method, tc.path, tc.body).Code)
+	}
+	require.Equal(t, []string{"get"}, member.calls)
+
+	preAdoption := &handlerFake{}
+	preRouter := retentionRouter(preAdoption, authn.RoleAdmin)
+	require.Equal(t, http.StatusNotFound, retentionRequest(preRouter, "POST", "/cancel-preparation", `{}`).Code)
+	require.Empty(t, preAdoption.calls)
+}
+
 func TestHandlerGetDoesNotStartAnalysisOrWritePolicy(t *testing.T) {
 	s := testService(t)
 	r := retentionRouter(s, authn.RoleMember)

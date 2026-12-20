@@ -45,6 +45,7 @@ import { readReplyOutcome } from "@/lib/ws/handlers/empty-turn-notice";
 import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comment-migration";
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
+import { useTaskDescriptionEligibility } from "./use-task-description-eligibility";
 import { hasPendingClarification } from "./types";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 
@@ -441,9 +442,8 @@ function useSessionData(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
-  const sessionNotices = useSessionNoticeStatusMessages(
-    isPassthrough ? undefined : (session ?? undefined),
-  );
+  const noticeSession = isPassthrough ? undefined : (session ?? undefined);
+  const sessionNotices = useSessionNoticeStatusMessages(noticeSession);
   const localStatusMessages = useMemo(() => {
     const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
@@ -452,7 +452,9 @@ function useSessionData(
     resolvedSessionId ? state.availableCommands.bySessionId[resolvedSessionId] : undefined,
   );
   const processed = useProcessedMessages(messages, taskId, resolvedSessionId, taskDescription, {
+    compactActivity: !isPassthrough,
     initialPromptPreview: session?.metadata?.initial_prompt_preview,
+    taskDescriptionEligible: useTaskDescriptionEligibility(session, taskId),
     historyInitialized,
     hasOlderMessages,
     isPassthrough,

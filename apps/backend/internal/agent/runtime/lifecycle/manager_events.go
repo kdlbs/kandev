@@ -56,6 +56,7 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 			event.CanonicalMessageAppend,
 			false,
 			decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+			event.ParentToolCallID,
 		)
 		return
 	}
@@ -65,11 +66,17 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 			promptGeneration = 0
 		}
 		m.flushPendingLegacyMessage(execution, promptGeneration, event.AttemptID)
-		m.publishProtocolMessage(execution, event.ProtocolMessageID, event.Text, promptGeneration, event.AttemptID)
+		m.publishProtocolMessageWithOwner(execution, event.ProtocolMessageID, event.Text, promptGeneration, event.AttemptID, event.ParentToolCallID)
 		return
+	}
+	if legacyMessageOwnerChanged(execution, event.ParentToolCallID) {
+		m.flushPendingLegacyMessage(execution, execution.promptGenerationSnapshot(), event.AttemptID)
 	}
 
 	execution.messageMu.Lock()
+	if execution.messageBuffer.Len() == 0 {
+		execution.messageBufferParent = event.ParentToolCallID
+	}
 	execution.messageBuffer.WriteString(event.Text)
 	bufferLenAfterWrite := execution.messageBuffer.Len()
 	m.logger.Debug("message_chunk written to buffer",
@@ -86,13 +93,37 @@ func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agent
 	}
 	toFlush := bufContent[:lastNewline+1]
 	remainder := bufContent[lastNewline+1:]
+	parentToolCallID := execution.messageBufferParent
 	execution.messageBuffer.Reset()
-	execution.messageBuffer.WriteString(remainder)
+	if remainder != "" {
+		execution.messageBuffer.WriteString(remainder)
+		execution.messageBufferParent = parentToolCallID
+	} else {
+		execution.messageBufferParent = ""
+	}
 	execution.messageMu.Unlock()
 
 	if strings.TrimSpace(toFlush) != "" {
-		m.publishStreamingMessage(execution, toFlush, execution.promptGenerationSnapshot(), event.AttemptID)
+		m.publishStreamingMessageWithOwner(execution, toFlush, parentToolCallID, execution.promptGenerationSnapshot(), event.AttemptID)
 	}
+}
+
+func legacyMessageOwnerChanged(execution *AgentExecution, parentToolCallID string) bool {
+	execution.messageMu.Lock()
+	defer execution.messageMu.Unlock()
+	if execution.messageBuffer.Len() > 0 && execution.messageBufferParent != parentToolCallID {
+		return true
+	}
+	return execution.currentMessageID != "" && execution.currentMessageParent != parentToolCallID
+}
+
+func legacyThinkingOwnerChanged(execution *AgentExecution, parentToolCallID string) bool {
+	execution.messageMu.Lock()
+	defer execution.messageMu.Unlock()
+	if execution.thinkingBuffer.Len() > 0 && execution.thinkingBufferParent != parentToolCallID {
+		return true
+	}
+	return execution.currentThinkingID != "" && execution.currentThinkingParent != parentToolCallID
 }
 
 // publishStreamEvidence keeps source diagnostic observations separate from
@@ -133,15 +164,23 @@ func (m *Manager) handleReasoningEvent(execution *AgentExecution, event agentctl
 			event.CanonicalMessageAppend,
 			false,
 			decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+			event.ParentToolCallID,
 		)
 		return
 	}
 	if event.ProtocolMessageID != "" {
-		m.flushPendingLegacyThinking(execution, execution.promptGenerationSnapshot(), event.AttemptID)
-		m.publishProtocolThinking(execution, event.ProtocolMessageID, event.ReasoningText, execution.promptGenerationSnapshot(), event.AttemptID)
+		promptGeneration := execution.promptGenerationSnapshot()
+		m.flushPendingLegacyThinking(execution, promptGeneration, event.AttemptID)
+		m.publishProtocolThinkingWithOwner(execution, event.ProtocolMessageID, event.ReasoningText, promptGeneration, event.AttemptID, event.ParentToolCallID)
 		return
 	}
+	if legacyThinkingOwnerChanged(execution, event.ParentToolCallID) {
+		m.flushPendingLegacyThinking(execution, execution.promptGenerationSnapshot(), event.AttemptID)
+	}
 	execution.messageMu.Lock()
+	if execution.thinkingBuffer.Len() == 0 {
+		execution.thinkingBufferParent = event.ParentToolCallID
+	}
 	execution.thinkingBuffer.WriteString(event.ReasoningText)
 
 	bufContent := execution.thinkingBuffer.String()
@@ -152,12 +191,18 @@ func (m *Manager) handleReasoningEvent(execution *AgentExecution, event agentctl
 	}
 	toFlush := bufContent[:lastNewline+1]
 	remainder := bufContent[lastNewline+1:]
+	parentToolCallID := execution.thinkingBufferParent
 	execution.thinkingBuffer.Reset()
-	execution.thinkingBuffer.WriteString(remainder)
+	if remainder != "" {
+		execution.thinkingBuffer.WriteString(remainder)
+		execution.thinkingBufferParent = parentToolCallID
+	} else {
+		execution.thinkingBufferParent = ""
+	}
 	execution.messageMu.Unlock()
 
 	if strings.TrimSpace(toFlush) != "" {
-		m.publishStreamingThinking(execution, toFlush, execution.promptGenerationSnapshot(), event.AttemptID)
+		m.publishStreamingThinkingWithOwner(execution, toFlush, parentToolCallID, execution.promptGenerationSnapshot(), event.AttemptID)
 	}
 }
 
@@ -173,6 +218,7 @@ func (m *Manager) publishCanonicalMessageSnapshot(execution *AgentExecution, eve
 	m.publishStreamingContentNowWithProjection(
 		execution, eventType, event.CanonicalMessageID, text, event.CanonicalMessageAppend,
 		event.AttemptID, true, false, event.PromptGeneration, decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+		event.ParentToolCallID,
 	)
 	return true
 }
@@ -378,6 +424,54 @@ func unnumberedPromptCompletionBlocked(
 		(isError && initialPromptReservation != 0 && !initialPromptFailure)
 }
 
+func (e *AgentExecution) observeGenerationZeroDeliverySequence(event agentctl.AgentEvent) {
+	if e == nil || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return
+	}
+	e.deliveryOwnershipMu.Lock()
+	if e.generationZeroSequences == nil {
+		e.generationZeroSequences = make(map[string]uint64)
+	}
+	if last := e.generationZeroSequences[event.DeliveryStreamID]; event.DeliverySequence > last {
+		e.generationZeroSequences[event.DeliveryStreamID] = event.DeliverySequence
+	}
+	e.deliveryOwnershipMu.Unlock()
+}
+
+func (e *AgentExecution) generationZeroCompletionAllowed(event *agentctl.AgentEvent) bool {
+	if event == nil || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return true
+	}
+	e.deliveryOwnershipMu.Lock()
+	defer e.deliveryOwnershipMu.Unlock()
+	if last := e.generationZeroSequences[event.DeliveryStreamID]; last >= event.DeliverySequence {
+		return false
+	}
+	return e.completedAsyncSequences[event.DeliveryStreamID] < event.DeliverySequence
+}
+
+func (e *AgentExecution) markGenerationZeroCompletion(event *agentctl.AgentEvent) {
+	if e == nil || event == nil || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {
+		return
+	}
+	e.deliveryOwnershipMu.Lock()
+	if e.completedAsyncSequences == nil {
+		e.completedAsyncSequences = make(map[string]uint64)
+	}
+	if last := e.completedAsyncSequences[event.DeliveryStreamID]; event.DeliverySequence > last {
+		e.completedAsyncSequences[event.DeliveryStreamID] = event.DeliverySequence
+	}
+	e.deliveryOwnershipMu.Unlock()
+}
+
+func (e *AgentExecution) generationZeroNativeSessionMatches(event *agentctl.AgentEvent) bool {
+	if e == nil || event == nil || event.SessionID == "" {
+		return true
+	}
+	binding := e.ACPSessionID()
+	return binding == "" || binding == event.SessionID
+}
+
 func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
 	execution *AgentExecution,
 	event *agentctl.AgentEvent,
@@ -386,11 +480,30 @@ func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
 	var claim promptCompletionClaim
 	completionAllowed := false
 	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		if current != execution || !unnumberedGenerationAllowsCompletion(current, isError) {
+		if current != execution || isTerminalStatus(current.Status) ||
+			!unnumberedGenerationAllowsCompletion(current, isError) {
+			return
+		}
+		if !current.generationZeroCompletionAllowed(event) {
+			m.logger.Debug("discarding stale generation-zero completion sequence",
+				zap.String("execution_id", execution.ID),
+				zap.String("session_id", execution.SessionID),
+				zap.String("delivery_stream_id", event.DeliveryStreamID),
+				zap.Uint64("delivery_sequence", event.DeliverySequence))
+			return
+		}
+		if !current.generationZeroNativeSessionMatches(event) {
+			m.logger.Debug("discarding generation-zero completion for a replaced native session",
+				zap.String("execution_id", execution.ID),
+				zap.String("session_id", execution.SessionID),
+				zap.String("event_session_id", event.SessionID),
+				zap.String("native_session_id", current.ACPSessionID()))
 			return
 		}
 		completionAllowed = true
-		if !isError {
+		if isError {
+			current.markGenerationZeroCompletion(event)
+		} else {
 			claim = claimUnnumberedCompletionState(current, event)
 		}
 	})
@@ -428,6 +541,7 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 		claim.readyPayload.ScheduledTurnUncertain = scheduledTurnUncertain(event)
 	}
 	claim.readyPayload.ReplyDisposition = validReplyDisposition(event.ReplyDisposition)
+	current.markGenerationZeroCompletion(event)
 	return claim
 }
 
@@ -1372,6 +1486,16 @@ func (m *Manager) handleContextWindowEvent(execution *AgentExecution, event agen
 		zap.Int64("size", event.ContextWindowSize),
 		zap.Int64("used", event.ContextWindowUsed),
 		zap.Float64("efficiency", event.ContextEfficiency))
+	if event.ContextWindowPlugin {
+		m.eventPublisher.PublishPluginContextWindow(
+			execution,
+			event.ContextWindowSize,
+			event.ContextWindowUsed,
+			event.ContextWindowRemaining,
+			event.ContextEfficiency,
+		)
+		return
+	}
 	m.eventPublisher.PublishContextWindow(
 		execution,
 		event.ContextWindowSize,
@@ -1541,6 +1665,14 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
 }
 
+func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {
+	if execution == nil || m.executionStore == nil {
+		return false
+	}
+	current, exists := m.executionStore.Get(execution.ID)
+	return exists && current == execution
+}
+
 // handleStreamDisconnect handles unexpected updates stream disconnections.
 // It proactively updates execution status and publishes an error event so the
 // orchestrator can transition the session state without waiting for a future prompt.
@@ -1559,6 +1691,15 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	attemptID string,
 	startupGeneration *uint64,
 ) {
+	if execution == nil {
+		m.logger.Debug("ignoring stream disconnect without an execution")
+		return
+	}
+	if !m.streamDisconnectExecutionIsCurrent(execution) {
+		m.logger.Debug("ignoring stream disconnect from a removed execution",
+			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+		return
+	}
 	if !m.runtimeExecutionCurrent(execution) && !errors.Is(err, agentctl.ErrRuntimeLeaseRetired) {
 		m.logger.Debug("ignoring stream disconnect from a retired local runtime generation",
 			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID),
@@ -1636,6 +1777,11 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 		})
 		if statusErr != nil {
 			execution.promptLifecycleMu.Unlock()
+			if errors.Is(statusErr, ErrExecutionNotFound) {
+				m.logger.Debug("ignoring stream disconnect after execution removal",
+					zap.String("execution_id", execution.ID))
+				return
+			}
 			m.logger.Warn("failed to persist stream disconnect failed status",
 				zap.String("execution_id", execution.ID),
 				zap.Error(statusErr))
@@ -1696,10 +1842,15 @@ func (m *Manager) handleStreamDisconnectWithAttempt(
 	m.flushMessageBuffer(execution, execution.promptGenerationSnapshot(), attemptID)
 	m.flushAssistantHistory(execution)
 
-	if err := m.UpdateStatus(execution.ID, v1.AgentStatusFailed); err != nil {
+	if statusErr := m.UpdateStatus(execution.ID, v1.AgentStatusFailed); statusErr != nil {
+		if errors.Is(statusErr, ErrExecutionNotFound) {
+			m.logger.Debug("ignoring stream disconnect after execution removal",
+				zap.String("execution_id", execution.ID))
+			return
+		}
 		m.logger.Warn("failed to persist stream disconnect failed status",
 			zap.String("execution_id", execution.ID),
-			zap.Error(err))
+			zap.Error(statusErr))
 	}
 
 	m.publishStreamDisconnectErrorWithAttempt(execution, err, attemptID)
@@ -1711,6 +1862,15 @@ func (m *Manager) handleStreamDisconnectWithStartupGeneration(
 	promptGeneration uint64,
 	startupGeneration uint64,
 ) {
+	if execution == nil {
+		m.logger.Debug("ignoring stream disconnect without an execution")
+		return
+	}
+	if !m.streamDisconnectExecutionIsCurrent(execution) {
+		m.logger.Debug("ignoring stream disconnect from a removed execution",
+			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID))
+		return
+	}
 	if !m.runtimeExecutionCurrent(execution) && !errors.Is(err, agentctl.ErrRuntimeLeaseRetired) {
 		m.logger.Debug("ignoring stream disconnect from a retired local runtime generation",
 			zap.String("execution_id", execution.ID), zap.String("session_id", execution.SessionID),
@@ -2134,6 +2294,9 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 	} else if event.Type == streams.EventTypeTurnStarted {
 		m.noteForegroundTurnStarted(execution)
 	}
+	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError {
+		execution.observeGenerationZeroDeliverySequence(event)
+	}
 	if event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError) {
 		m.recordActivity(execution, event)
 	}
@@ -2169,6 +2332,7 @@ func (m *Manager) handleCopilotInterruptionNoticeEvent(
 			event.CanonicalMessageAppend,
 			false,
 			decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt),
+			event.ParentToolCallID,
 		)
 		return
 	}

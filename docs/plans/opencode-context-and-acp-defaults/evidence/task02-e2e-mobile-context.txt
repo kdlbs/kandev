@@ -1,0 +1,16 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project mobile-chrome tests/chat/mobile-context-window-source.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=mobile-chrome  strict=1  workers=1
+
+Running 4 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-7uN6tP/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:17:5 › pending context usage is reachable by touch without overflow (4.7s)
+  ✓  2 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:61:5 › context source help is reachable by touch without overflow (5.0s)
+  ✓  3 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:124:5 › context ring keeps touch layout while its arc crosses a color threshold (6.0s)
+  ✓  4 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:223:5 › ordered context sources stay current during the phone turn and after reload (8.1s)
+
+  4 passed (26.8s)

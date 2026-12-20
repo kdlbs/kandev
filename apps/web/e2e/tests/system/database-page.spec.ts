@@ -2,6 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import {
   DATABASE_SETTINGS_ROUTE,
   expectDatabaseControls,
+  openDatabaseDetails,
   routeDatabaseStatsSequence,
 } from "../../helpers/database-stats";
 
@@ -14,7 +15,8 @@ test.describe("System Database page", () => {
     await expect(testPage.getByTestId("system-page-title")).toHaveText("Data & Logs");
     await expect(testPage.getByTestId("system-database-card")).toBeVisible();
 
-    // Each stat row must render a non-empty value.
+    const details = await openDatabaseDetails(testPage);
+    // Each stat row must render a non-empty value inside Details.
     const rows = [
       "system-db-driver",
       "system-db-path",
@@ -23,7 +25,7 @@ test.describe("System Database page", () => {
       "system-db-schema-version",
     ];
     for (const id of rows) {
-      const value = await testPage.getByTestId(id).innerText();
+      const value = await details.getByTestId(id).innerText();
       expect(value.trim().length).toBeGreaterThan(0);
     }
   });
@@ -56,10 +58,11 @@ test.describe("System Database page", () => {
     await expect(vacuumButton).toHaveAttribute("data-state", "idle", { timeout: 5_000 });
   });
 
-  test("WAL row exposes an info tooltip trigger", async ({ testPage }) => {
+  test("WAL row exposes an info tooltip trigger in Details", async ({ testPage }) => {
     await testPage.goto("/settings/system/data-storage?tab=database");
     await expect(testPage.getByTestId("system-database-card")).toBeVisible();
-    await expect(testPage.getByTestId("system-db-wal-info")).toBeVisible();
+    const details = await openDatabaseDetails(testPage);
+    await expect(details.getByTestId("system-db-wal-info")).toBeVisible();
   });
 
   test("clicking Factory Reset opens the confirmation modal", async ({ testPage }) => {
@@ -77,37 +80,37 @@ test.describe("System Database page", () => {
     const scenario = await routeDatabaseStatsSequence(testPage);
     try {
       await testPage.goto(DATABASE_SETTINGS_ROUTE);
-      await expect(testPage.getByTestId("system-db-logical-stats-status")).toContainText(
+      let details = await openDatabaseDetails(testPage);
+      await expect(details.getByTestId("system-db-logical-stats-status")).toContainText(
         "Measuring logical totals",
       );
       await expectDatabaseControls(testPage);
+      await testPage.keyboard.press("Escape");
 
       scenario.showRefreshing();
       await testPage.reload();
-      await expect(testPage.getByTestId("system-db-logical-stats-status")).toContainText(
-        "Updating",
-      );
-      await expectDatabaseControls(testPage);
+      details = await openDatabaseDetails(testPage);
+      await expect(details.getByTestId("system-db-logical-stats-status")).toContainText("Updating");
 
       scenario.showStale();
       await testPage.reload();
-      await expect(testPage.getByTestId("system-db-logical-stats-status")).toContainText(
+      details = await openDatabaseDetails(testPage);
+      await expect(details.getByTestId("system-db-logical-stats-status")).toContainText(
         "These values may be stale",
       );
-      await expect(testPage.getByTestId("system-db-metadata-stale")).toBeVisible();
-      await expectDatabaseControls(testPage);
+      await expect(details.getByTestId("system-db-metadata-stale")).toBeVisible();
 
       scenario.recover();
       const retryRequest = testPage.waitForRequest(
         (request) =>
           request.url().includes("/api/v1/system/database/refresh") && request.method() === "POST",
       );
-      await testPage.getByTestId("system-db-logical-stats-retry").click();
+      await details.getByTestId("system-db-logical-stats-retry").click();
       await retryRequest;
-      await expect(testPage.getByTestId("system-db-logical-stats-status")).toContainText(
+      await expect(details.getByTestId("system-db-logical-stats-status")).toContainText(
         "Logical totals measured at",
       );
-      await expectDatabaseControls(testPage);
+      await expect(testPage.getByTestId("system-database-card")).toBeVisible();
     } finally {
       await scenario.remove();
     }

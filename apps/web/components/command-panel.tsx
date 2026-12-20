@@ -567,6 +567,7 @@ export function CommandPanel() {
 
   return (
     <CommandPanelView
+      modeRequestVersion={modeRequestVersion}
       open={open}
       setOpen={setOpen}
       mode={mode}

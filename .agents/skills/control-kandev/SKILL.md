@@ -16,9 +16,13 @@ Keep existing workspaces and credentials out of verification.
 
 Run `node scripts/kdev-control.mjs --help` for operations. Append
 `--instance NAME` consistently to isolate concurrent runs. Check
-`doctor --capabilities --json` first. Linux uses /proc, macOS uses ps
-and Python 3 when setsid is unavailable, Windows uses the PowerShell
-launcher and process creation times. Only claim hosts exercised.
+`doctor --capabilities --json` first. It reports local tool and installed
+Chromium availability without starting an app, reading credentials or
+contacting providers. Its environment is `local_simulated`; only claim hosts
+and devices actually exercised. Use local alternatives when available and
+exhaust them before pausing. Record missing external prerequisites as
+blockers. Linux uses /proc, macOS uses ps and Python 3 when setsid is
+unavailable, Windows uses the PowerShell launcher and process creation times.
 
 ```bash
 node scripts/kdev-control.mjs start --isolated --instance demo
@@ -86,7 +90,9 @@ The runner creates and tears down its own instances. Never direct fixture
 requests at the interactive instance. Run one project at a time.
 
 Run `node scripts/kdev-control.mjs smoke --journeys all --json` for the
-mapped regression subset. stdout carries JSON, stderr carries local runner
+mapped regression subset. For repeated runs in a trusted local checkout,
+append `--reuse-build` to validate build receipts for each project and retry.
+stdout carries JSON, stderr carries local runner
 diagnostics. Review the private summary.json and report.md under the returned
 output directory. Synthetic pilot cases retain private PNG screenshots and videos from
 the managed results directory under unique names before the next project
@@ -97,3 +103,10 @@ per-criterion statuses and observations with Kandev rich output when
 available. Only attach inspected, approved captures. The smoke checks cover the named
 assertions only. Record manual observations and remaining gaps separately.
 Use [maintenance](../maintain-verification/SKILL.md) for stale recipes.
+
+Smoke summaries mark `proof_environment: "local_simulated"` and
+`simulated_provider: true`. They cannot satisfy hosted, staging or device
+gates. The runner retries recognized transient contention at most twice only
+before it writes a Playwright report. It preserves the first failure reason.
+Authentication, credential, assertion and non-idempotent write failures do
+not retry.

@@ -52,7 +52,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, and FreeHand. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, and ZCode. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -62,28 +62,26 @@ For local and worktree executors, Kandev selects a compatible `agy` CLI when it 
 
 When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
 
-## ACP v2 preview
+## ACP version negotiation
 
-Enable **ACP v2 preview** in **Settings > System > Feature Toggles**, then
-restart Kandev. You can also set `KANDEV_FEATURES_ACP_V2=true` in the process
-environment. The preview starts off in all shipped profiles.
+Kandev negotiates ACP v2 automatically for every eligible structured ACP task
+chat launch on local and worktree executors with ordinary local credentials,
+including managed and user-installed binaries. No operator setting is required.
+Kandev offers v2 without changing the selected executable, arguments,
+installation policy, or optional provider features. A candidate that selects v1
+or returns a recognizable legacy initialization response restarts once on a
+fresh v1 connection before any session operation. An ambiguous handshake fails
+the launch instead of guessing the protocol.
 
-The preview covers every eligible structured ACP task chat launch on local and
-worktree executors with ordinary local credentials, including managed and
-user-installed binaries. Kandev offers v2 without changing the selected
-executable, arguments, installation policy, or optional provider features. A
-candidate that selects v1 or returns a recognizable legacy initialization
-response restarts once on a fresh v1 connection before any session operation.
-An ambiguous handshake fails the launch instead of guessing the protocol.
+Remote, container, gateway, utility, passthrough, and non-ACP launches keep
+their existing protocol behavior. The former `features.acpV2` toggle and
+`KANDEV_FEATURES_ACP_V2` environment variable have no effect. Remove the
+variable from deployment files; Kandev keeps saved overrides inert.
 
-To return to ACP v1, disable **ACP v2 preview** in Feature Toggles and restart
-Kandev. If the environment locks the toggle, set `KANDEV_FEATURES_ACP_V2` to
-`false` and restart Kandev. If you remove the variable, restart Kandev to unlock
-the toggle. Disable any saved opt-in and restart again.
-
-If an ACP v2 process survives the restart, you can read its history, answer
-pending requests, and stop it. Reconnect the session to send new prompts over v1.
-Kandev reports a restore error if the agent cannot reopen the saved conversation.
+If an ACP v1 or v2 process survives a restart, you can read its history, answer
+pending requests, stop it, and send new prompts under the ordinary admission
+rules without reconnecting. Kandev reports a restore error if the agent cannot
+reopen the saved conversation.
 
 ## Codex app-server (experimental)
 
@@ -105,7 +103,7 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -118,10 +116,11 @@ launches. The plugin observes native shell terminal events through a private
 loopback callback, so an owned job can move from unknown to completed, failed,
 or interrupted after the foreground prompt ends.
 
-This integration is opt-in. Enable **OpenCode integration plugin** in
-**Settings > System > Feature Toggles**, or set
-`KANDEV_FEATURES_OPENCODE_PLUGIN=true`, and restart Kandev. An environment value
-wins over a stored toggle. The integration is off in every shipped profile.
+Kandev supplies this integration automatically for eligible OpenCode v2 task
+launches over either ACP version. No operator setting is required. The former
+**OpenCode integration plugin** toggle, `features.opencodePlugin`, and
+`KANDEV_FEATURES_OPENCODE_PLUGIN` environment variable have no effect. Remove
+the variable from deployment files; Kandev keeps saved overrides inert.
 
 Requirements and behavior:
 
@@ -144,6 +143,16 @@ Requirements and behavior:
   workflow placement. Shell outcomes remain available on 2.2.0 and later;
   unsupported scheduled observations leave ordinary chat and shell behavior
   unchanged.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also measures
+  context usage from completed native steps and the model's configured limit.
+  The composer ring appears after the first valid step, shows the newest
+  changed reading at most once every 10 seconds while the turn runs, and keeps
+  the latest accepted reading after reload. Native ACP usage takes precedence
+  for the remainder of that turn. Context measurements do not enable shell
+  inspection, scheduled automation, or background work. Missing model limits
+  or invalid step evidence leave the ring unchanged, and plugin observations do
+  not change chat, billing, usage totals, inferred compaction counts, or turn
+  completion.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
@@ -156,6 +165,51 @@ Requirements and behavior:
   events lost while OpenCode or the executor was stopped.
 
 Codex questions sent through Kandev's `ask_user_question_kandev` MCP tool or through the native app-server `item/tool/requestUserInput` method use the normal clarification UI. Native options and permitted free-text answers map back to Codex's answer format. Secret questions fail closed because Kandev's clarification flow stores answers in the conversation. If Codex resolves a pending request, Kandev closes the corresponding clarification.
+
+### ZCode
+
+Kandev runs the local [ZCode CLI](https://zcode.z.ai/en/docs/configuration)
+through the community [zcode-acp-server](https://github.com/william0wang/zcode-acp)
+bridge. Kandev manages the bridge version and downloads it through `npx` on
+first use. The bridge runs as the Kandev user and can access the workspace
+and local ZCode credentials.
+
+1. Install ZCode and Node.js 24 or later on the Kandev host. As the user
+   running Kandev, check that `zcode --version`, `node --version` and
+   `npx --version` work.
+2. Sign in with `zcode login zai` or `zcode login bigmodel` for your account.
+   Select your plan in ZCode Desktop or use the bridge's
+   [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
+   for an individual plan key. A CLI login alone may leave the bridge
+   without a provider. Enter keys only at the terminal prompt.
+3. In **Settings > Agents**, select **Rescan**. Open a **ZCode** profile
+   and refresh its capabilities.
+4. Choose any model the bridge advertises, including models from custom
+   providers. Check the provider when names repeat. **GLM-5.3** and
+   **GLM-5.3-Flash** are separate choices. Under **Fallback settings**,
+   enable **Require exact model** to
+   stop the task if ZCode cannot confirm your selection.
+5. Save the profile and select it when starting a task.
+
+If Kandev reports that ZCode needs authentication, check the plan setup
+above. Older bridges may show only **GLM-5.3** as a fallback even when
+no provider is ready.
+
+- Kandev follows a `zcode` symlink to `zcode.cjs` and recognizes simple
+  two-line shell launchers that run Node directly. For other wrappers,
+  set `ZCODE_BIN` to the absolute path of `zcode.cjs` in the environment
+  where ZCode runs. Use paths on the executor for remote tasks. Keep
+  `zcode` on `PATH` for discovery.
+- An explicit `ZCODE_PROVIDER` limits the catalog to one provider. Check the
+  backend environment if you expect more providers.
+
+Refresh capabilities after changing your setup. Reselect the model if its
+provider changed. A listing alone does not confirm that an account can run
+the model.
+
+Kandev requests `build` mode for new sessions. Check the active mode before
+starting work. An explicit `session.mode` in `~/.config/zcode-acp/config.json`
+overrides that default. Kandev can show only the approval requests ZCode sends.
 
 ### MiniMax Code
 
@@ -1042,6 +1096,15 @@ you after the turn settles. The next candidate continues from the saved task
 context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for
 you as before.
+
+The same dynamic profile editor can also turn on **Retry a failed route
+automatically** and set its limit (1 to 3, default 1). When a rate limit,
+exhausted quota or unavailable provider leaves a task route waiting for a
+recovery action, Kandev presses **Retry** for you once the candidate's limit
+has passed, no sooner than one minute later. It stops after the limit until a
+turn succeeds, or when the same candidate fails the same way again. If mid-turn
+failover is also on, it acts first. A manual **Retry** on a route with no
+selected candidate picks again in candidate order, including after **Stop**.
 
 #### Release a provider account hold
 

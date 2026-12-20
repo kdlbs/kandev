@@ -129,8 +129,6 @@ export interface PluginRecord {
   status: PluginStatus;
   /** Absolute path the package was extracted to: ~/.kandev/plugins/<id>/<version>/ */
   install_path: string;
-  /** false when checksums.txt.sig was missing/unverifiable at install time. */
-  signed: boolean;
   installed_at: string;
   /** Crash-restart attempts since install (health-check backoff counter). */
   restart_count: number;

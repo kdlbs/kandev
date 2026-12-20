@@ -32,6 +32,10 @@ var ErrCancelEscalated = lifecycle.ErrCancelEscalated
 // belongs to the execution's current prompt.
 var ErrPromptActivityNotOwned = lifecycle.ErrPromptActivityNotOwned
 
+// ErrExecutionAbsenceUnconfirmed reports that a missing registry entry could
+// not be proven absent from persisted runtime inventory.
+var ErrExecutionAbsenceUnconfirmed = lifecycle.ErrExecutionAbsenceUnconfirmed
+
 // ErrVirtualProfile marks a logical routing profile that has no concrete execution profile.
 var ErrVirtualProfile = lifecycle.ErrVirtualProfile
 

@@ -1198,6 +1198,8 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// A completed turn also ends the chain of automatic mid-turn failovers, so
 	// a later, unrelated provider limit is not mistaken for a repeat.
 	s.resetMidTurnFailoverChain(data.SessionID)
+	readyTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, turnAtEventFire)
+	s.resetFailedRouteAutoRetryChain(ctx, session, readyTurn)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
@@ -1982,6 +1984,22 @@ func (s *Service) executeQueuedMessageWithReservation(
 	}
 	allowFollowupDrain := reservation == nil || reservation.requiredExecutionID == ""
 	promptCtx = s.queuedRecoveryContext(promptCtx, reservation)
+	admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(promptCtx, reservedSessionID)
+	if admitErr != nil {
+		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
+		if errors.Is(admitErr, ErrSessionOperationBusy) {
+			allowFollowupDrain = false
+			s.requeueMessageForReservation(promptCtx, reservation, queuedMsg, "session-shutdown-busy")
+		} else {
+			s.logger.Warn("queued dispatch admission failed",
+				zap.String("session_id", reservedSessionID),
+				zap.String("queue_id", queuedMsg.ID),
+				zap.Error(admitErr))
+		}
+		return
+	}
+	defer releaseAdmission()
+	promptCtx = admittedCtx
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
 		if allowFollowupDrain {
@@ -3231,6 +3249,7 @@ func (s *Service) finishAgentCompleted(
 	}
 	s.recordTurnStatusNotice(ctx, data)
 	closingTurnID := s.completedEventClosingTurn(ctx, data)
+	completedTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, closingTurnID)
 	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForCompletion(data, closingTurnID))
 	if data.TurnID != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, data.TurnID)
@@ -3263,6 +3282,7 @@ func (s *Service) finishAgentCompleted(
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	}
+	s.resetFailedRouteAutoRetryChain(ctx, session, completedTurn)
 
 	if s.sessionHasPendingClarification(ctx, data.SessionID) {
 		s.logger.Info("deferring on_turn_complete on agent.completed while clarification is pending",
@@ -3902,13 +3922,23 @@ func (s *Service) claimForcedExecutionCleanupWithValidationAndClaimed(
 // cancellation write. Registration never suppresses the requested stop; it
 // only keeps orphan cleanup from racing that owner for the same execution.
 func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, force bool) {
+	s.registerExecutionStopOwnerWithRollback(sessionID, executionID, force)
+}
+
+// registerExecutionStopOwnerWithRollback records explicit teardown ownership
+// and returns a rollback that removes only the claim this call installed or
+// upgraded, leaving any newer owner's claim untouched.
+func (s *Service) registerExecutionStopOwnerWithRollback(
+	sessionID, executionID string,
+	force bool,
+) func() {
 	if sessionID == "" || executionID == "" {
-		return
+		return nil
 	}
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	if !lock.TryLock() {
 		release()
-		return
+		return nil
 	}
 	defer func() {
 		lock.Unlock()
@@ -3918,15 +3948,21 @@ func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, forc
 		s.logger.Debug("deferring execution stop ownership while cancellation is in progress",
 			zap.String("session_id", sessionID),
 			zap.String("execution_id", executionID))
-		return
+		return nil
 	}
 
 	intent := executionTeardownIntentGraceful
 	if force {
 		intent = executionTeardownIntentForce
 	}
-	if s.claimExecutionTeardown(sessionID, executionID, intent) || !force {
-		return
+	if claim, claimed := s.claimExecutionTeardownWithToken(sessionID, executionID, intent); claimed {
+		key := terminalExecutionKey(sessionID, executionID)
+		return func() {
+			s.executionTeardownClaims.CompareAndDelete(key, claim)
+		}
+	}
+	if !force {
+		return nil
 	}
 
 	// An explicit force request escalates advisory metadata, but it always runs
@@ -3935,7 +3971,7 @@ func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, forc
 	value, ok := s.executionTeardownClaims.Load(key)
 	current, valid := value.(executionTeardownClaim)
 	if !ok || !valid || current.intent != executionTeardownIntentGraceful {
-		return
+		return nil
 	}
 	upgraded := executionTeardownClaim{
 		intent:    executionTeardownIntentForce,
@@ -3945,6 +3981,9 @@ func (s *Service) RegisterExecutionStopOwner(sessionID, executionID string, forc
 	time.AfterFunc(completedExecutionRetention, func() {
 		s.deleteExecutionTeardownClaimIfExpired(key, upgraded.expiresAt)
 	})
+	return func() {
+		s.executionTeardownClaims.CompareAndSwap(key, upgraded, current)
+	}
 }
 
 // RegisterExecutionReplacementStopOwner claims a profile-replacement stop
@@ -4998,11 +5037,7 @@ func (s *Service) isOfficeSession(ctx context.Context, sessionID string) bool {
 
 // handleAgentStartFailed is called by the executor when StartAgentProcess fails.
 // It detects auth errors and routes them through the recoverable failure path so
-// the frontend shows login guidance instead of a terminal failure. When the
-// failure occurred during a background session resume (fromResume=true) and is
-// not an auth error, it sets the suppressToast flag so the default FAILED
-// transition does not surface a user-facing toast for a transient bootstrap
-// error on focus / auto-resume.
+// the frontend shows login guidance instead of a terminal failure.
 // Returns true if the failure was handled (caller should skip default FAILED logic).
 func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID, agentExecutionID string, err error, fromResume bool) bool {
 	failureData := watcher.AgentEventData{
@@ -5118,6 +5153,7 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 			return true
 		}
 		s.preserveWorkflowStartPromptAfterFailure(ctx, taskID, sessionID, agentExecutionID)
+		s.releaseCeilingEntryDispatchCommit(taskID, ceilingEntryDispatchCommitFromContext(ctx))
 	}
 	if isManagedRuntimeStartupFailureCode(failureData.FailureCode) && !authFailure {
 		s.logger.Info("managed runtime startup failure is recoverable",
@@ -5132,13 +5168,6 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 	}
 
 	if !authFailure {
-		if fromResume {
-			s.logger.Info("suppressing toast for resume bootstrap failure",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-			s.suppressToast.Store(sessionID, true)
-		}
 		return false
 	}
 	s.logger.Info("agent start failure is auth error, treating as recoverable",

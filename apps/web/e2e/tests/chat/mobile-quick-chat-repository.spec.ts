@@ -1,7 +1,11 @@
-import { destinationScenarios } from "./quick-chat-destination-flow";
+import { environmentScenarios } from "./quick-chat-environment-flow";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
-import { startQuickChatFromSetup } from "./quick-chat-helpers";
+import {
+  addQuickChatRepository,
+  openQuickChatSetup,
+  startQuickChatFromSetup,
+} from "./quick-chat-helpers";
 import { assertDirtyQuickChatDeletion } from "./quick-chat-dirty-delete-helpers";
 
 test.describe("Quick Chat repository context on mobile", () => {
@@ -17,35 +21,58 @@ test.describe("Quick Chat repository context on mobile", () => {
 
   test("selects an agent and repository branch without hidden actions", async ({
     testPage,
+    apiClient,
+    seedData,
     prCapture,
   }) => {
     test.setTimeout(90_000);
-    await testPage.goto("/");
-    await testPage.waitForLoadState("networkidle");
+    const { workspaces } = await apiClient.listWorkspaces();
+    const workspace = workspaces.find((candidate) => candidate.id === seedData.workspaceId);
+    expect(workspace).toBeTruthy();
+    const { executors } = await apiClient.listExecutors();
+    const localExecutor = executors.find((executor) => executor.type === "local");
+    expect(localExecutor).toBeTruthy();
+    const originalExecutorId = workspace?.default_executor_id ?? "";
+    await apiClient.updateWorkspace(seedData.workspaceId, {
+      default_executor_id: localExecutor!.id,
+    });
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
-    await testPage.keyboard.press(`${modifier}+Shift+q`);
+    let dialog: Awaited<ReturnType<typeof openQuickChatSetup>>;
+    try {
+      dialog = await openQuickChatSetup(testPage);
+      await expect(dialog.getByTestId("quick-chat-resize-left")).not.toBeVisible();
+      await expect(dialog.getByTestId("quick-chat-resize-right")).not.toBeVisible();
+      await expect(
+        dialog.getByText("Chat with an agent about an idea, question, or codebase."),
+      ).toBeVisible();
 
-    const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
-    await expect(dialog.getByTestId("quick-chat-setup")).toBeVisible({ timeout: 10_000 });
-    await expect(dialog.getByTestId("quick-chat-resize-left")).not.toBeVisible();
-    await expect(dialog.getByTestId("quick-chat-resize-right")).not.toBeVisible();
-    await expect(
-      dialog.getByText("Chat with an agent about an idea, question, or codebase."),
-    ).toBeVisible();
-
-    const agentSelector = dialog.getByTestId("agent-profile-selector");
-    if (await agentSelector.getByText("Select agent", { exact: false }).isVisible()) {
-      await agentSelector.click();
-      await testPage.getByRole("option").first().click();
+      const agentSelector = dialog.getByTestId("agent-profile-selector");
+      const selectedAgentLabel = agentSelector.locator("#quick-chat-agent-selected-value");
+      await expect(selectedAgentLabel).toHaveCSS("white-space", "nowrap");
+      await expect(selectedAgentLabel).toHaveCSS("text-overflow", "ellipsis");
+      await prCapture.screenshot("agent-profile-picker-phone", {
+        caption: "The phone agent picker truncates its trigger label with an ellipsis.",
+      });
+      if (await agentSelector.getByText("Select agent", { exact: false }).isVisible()) {
+        await agentSelector.click();
+        await testPage.getByRole("option").first().click();
+      }
+      await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Local");
+      await addQuickChatRepository(dialog, testPage, seedData.repositoryId, true);
+      await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+        "A repository was added, so this chat will use an isolated Worktree.",
+      );
+      await expect(dialog.getByTestId("quick-chat-environment-hint")).toContainText(
+        "A git worktree will be created from the base branch.",
+      );
+    } finally {
+      await apiClient.updateWorkspace(seedData.workspaceId, {
+        default_executor_id: originalExecutorId,
+      });
     }
-    await dialog.getByTestId("add-repository").click();
-    await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
-      "Uses the selected branch. Uncommitted changes are excluded.",
-    );
     await prCapture.screenshot("repository-help-phone", {
       caption: "Quick Chat repository isolation guidance on phone",
     });
-    await testPage.getByRole("option").first().click();
     await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main", {
       timeout: 10_000,
     });
@@ -90,4 +117,4 @@ test.describe("Quick Chat repository context on mobile", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 });
-destinationScenarios();
+environmentScenarios(true);

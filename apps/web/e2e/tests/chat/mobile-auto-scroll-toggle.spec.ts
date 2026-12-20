@@ -14,6 +14,7 @@ import { watchOlderMessageRequests } from "./message-pagination-helpers";
 import { mockTurnGate } from "../../helpers/mock-turn-gate";
 import {
   HOLD_ROW_STEP_MARKER,
+  checkThinkingPosition,
   buildHeldTurnScript,
   expandPreparationStatus,
   multilineHeldPrompt,
@@ -520,10 +521,12 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       seedData,
       "Mobile nested tool output follow",
     );
+    await chat.getByTestId("activity-toggle").tap();
     await chat.getByRole("button", { name: "Show command output" }).tap();
     const output = chat.getByTestId("tool-execute-output").locator("pre");
     await expect(output).toHaveCount(1);
     await expect(output).toBeVisible();
+    await chat.getByTestId("jump-to-latest-button").tap();
     await expect
       .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
       .toBeGreaterThan(40);
@@ -847,3 +850,14 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
     });
   });
 });
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24
+for (const mode of ["animated", "instant", "reduced"] as const) {
+  test(`Thinking stays still through expansion and recovery (${mode})`, async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await checkThinkingPosition(testPage, apiClient, seedData, true, mode);
+  });
+}

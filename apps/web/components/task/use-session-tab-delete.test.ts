@@ -11,7 +11,7 @@ function deferred<T>() {
 }
 
 describe("useSessionTabDelete", () => {
-  it("uses inline feedback and clears the spinner after a tab delete settles", async () => {
+  it("uses toast feedback and clears the spinner after a tab delete settles", async () => {
     const setConfirmDelete = vi.fn();
     const pending = deferred<boolean>();
     const handleDelete = vi.fn(() => pending.promise);
@@ -26,7 +26,7 @@ describe("useSessionTabDelete", () => {
     });
 
     expect(result.current.isDeletingFromTab).toBe(true);
-    expect(handleDelete).toHaveBeenCalledWith({ feedback: "inline" });
+    expect(handleDelete).toHaveBeenCalledWith({ feedback: "toast" });
 
     await act(async () => {
       pending.resolve(true);
@@ -47,7 +47,7 @@ describe("useSessionTabDelete", () => {
     });
 
     expect(result.current.isDeletingFromTab).toBe(false);
-    expect(handleDelete).toHaveBeenCalledWith({ feedback: "inline" });
+    expect(handleDelete).toHaveBeenCalledWith({ feedback: "toast" });
   });
 
   it("keeps context-menu deletion on toast feedback without the tab spinner", async () => {

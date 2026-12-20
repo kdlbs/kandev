@@ -72,6 +72,7 @@ export type ChatInputToolbarProps = {
   hidePlanMode?: boolean;
   composerCapability?: PluginComposerCapability;
   composerSurface?: "task-chat" | "quick-chat";
+  keyboardDocked?: boolean;
 };
 
 function MinimalToolbar({
@@ -227,6 +228,7 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         submitShortcut={submitShortcut}
         composerCapability={props.composerCapability}
         composerSurface={props.composerSurface}
+        keyboardDocked={props.keyboardDocked}
         presentation={
           responsiveBreakpoint.isMobile || responsiveBreakpoint.isTablet ? "mobile" : "desktop"
         }

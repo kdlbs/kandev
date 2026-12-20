@@ -27,12 +27,7 @@ export function buildThemeRelease(id: string, version: string) {
       .replace(/^version:.*$/m, `version: ${version}`);
     writeFileSync(manifestPath, manifest);
     const files = readdirSync(stage, { recursive: true })
-      .filter(
-        (file) =>
-          statSync(path.join(stage, file)).isFile() &&
-          file !== "checksums.txt" &&
-          file !== "checksums.txt.sig",
-      )
+      .filter((file) => statSync(path.join(stage, file)).isFile() && file !== "checksums.txt")
       .sort();
     const checksums = files.map(
       (file) =>

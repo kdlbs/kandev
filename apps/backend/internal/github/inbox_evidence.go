@@ -206,13 +206,35 @@ func hydrateTaskPRInboxEvidence(tp *TaskPR) error {
 		return nil
 	}
 	tp.InboxEvidence = nil
+	tp.ReviewDecisionRequired = nil
 	if strings.TrimSpace(tp.InboxEvidenceJSON) == "" {
 		return nil
 	}
 	if err := json.Unmarshal([]byte(tp.InboxEvidenceJSON), &tp.InboxEvidence); err != nil {
 		return fmt.Errorf("decode task PR inbox evidence: %w", err)
 	}
+	tp.ReviewDecisionRequired = taskPRReviewDecisionRequired(tp)
 	return nil
+}
+
+func taskPRReviewDecisionRequired(tp *TaskPR) *bool {
+	if tp == nil || tp.InboxEvidence == nil || tp.InboxEvidence.ReviewPolicy == nil {
+		return nil
+	}
+	group := tp.InboxEvidence.ReviewPolicy
+	if group.Stale || !group.Applicable(tp, "") || group.ReviewDecision == nil {
+		return nil
+	}
+	switch strings.ToUpper(strings.TrimSpace(*group.ReviewDecision)) {
+	case inboxReviewRequired:
+		unmet := true
+		return &unmet
+	case reviewStateApproved:
+		unmet := false
+		return &unmet
+	default:
+		return nil
+	}
 }
 
 func inboxEvidenceSemanticEqual(a, b *InboxEvidence) bool {

@@ -1,0 +1,54 @@
+Merged-main integrated verification for PR #6036
+
+Approved feature head: 2b4c3e4c5189110b5ce1e98a3dfd18a8c76c06a7
+Merged base: 42482de03194add9c3a4581dd962e76c54628b59
+Integrated revision: c44c4887bdac65ed5057541a2e6ade4f3a567004
+Feature diff relative to main is preserved byte-for-byte (158 files changed,
+7846 insertions(+), 808 deletions(-)); the second base merge changed only CI
+workflows, workflow contract tests, docs/decisions and docs/plans files.
+
+SSO workflow dependencies (reproduce failure fixed by merging base):
+  python3 .github/scripts/sso_editor_clock_overlay.py --source apps/backend/internal/editors/store/sqlite.go --output-dir /tmp/opencode/overlay-6036
+  -> wrote editors-store-fixed-time.go and editor-overlay.json
+  (cd .github/scripts && python3 -m unittest sso_editor_clock_overlay_test.py sso_test_results_test.py)
+  -> Ran 11 tests OK
+
+OpenCode plugin:
+  pnpm run typecheck -> pass
+  pnpm test -> 79 tests, 79 passed, 0 failed
+  pnpm run build && pnpm run check:artifact
+  -> artifact verified sha256=0cbd8defc9177e05da737f01a322b311926c55b20a2230d8f037ca7e9772e929 bytes=78416
+
+Web feature contract:
+  pnpm --dir apps/web test -- lib/state/slices/features/features-contract.test.ts
+  -> 1 file passed, 13/13 tests passed
+
+Documentation and specification validation:
+  node scripts/validate-public-docs.mjs -> Validated 61 published docs pages.
+  python3 scripts/list-docs.py validate -> Validated 511 decisions and 2377 specifications.
+  python3 scripts/lint-spec-files.py --all -> All specification files passed.
+
+Go focused verification (GOCACHE warm, tags fts5):
+  go test ./internal/runtimeflags ./internal/common/config ./internal/profiles -count=1
+  -> ok for all three packages
+  go test ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/agentctl/server/config ./internal/agentctl/server/opencodeplugin ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/shared ./internal/orchestrator ./internal/task/repository/sqlite ./internal/orchestrator/watcher ./cmd/mock-agent -run 'ACP|LegacyRestart|OpenCode|ContextWindow' -count=1
+  -> ok for all eleven packages
+
+Real OpenCode E2E:
+  KANDEV_OPENCODE_REAL_E2E=1 go test -tags=e2e ./internal/agentctl/server/adapter/e2e -run '^TestOpenCodePlugin(ContextWindow|PackagedShellOutcome|ScheduledTurn)$' -count=1 -v
+  -> PASS TestOpenCodePluginContextWindow (v2.5.1, v2.4.2; 39.82s)
+  -> PASS TestOpenCodePluginPackagedShellOutcome (v2.2.0, v2.4.2; 33.28s)
+  -> PASS TestOpenCodePluginScheduledTurn (17.42s)
+  -> v2.5.1 trace: context plugin=true size=200000 used=120 before tool step 2;
+     refresh to used=250 after 9.999636024s from first sample while turn open;
+     native context plugin=false size=200000 used=380 before complete.
+     v2.4.2 completed ordinary chat with no plugin context events.
+
+Managed Playwright settings and context journeys:
+  chromium (feature-toggles-restart, candidate-flags, context-window-source)
+  -> 11 passed (4 context + 7 settings; 2.8m)
+  mobile-chrome (mobile-feature-toggles-restart, mobile-context-window-source)
+  -> 7 passed (4 context + 3 settings; 1.1m)
+
+Repository checks:
+  git diff --check -> passed

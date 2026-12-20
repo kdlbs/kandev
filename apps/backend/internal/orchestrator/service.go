@@ -126,7 +126,7 @@ type SessionMessageTimestampReader interface {
 }
 
 type MessageCreator interface {
-	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	CreateUserMessage(ctx context.Context, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	CreateUserMessageIdempotent(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	// SetUserMessageDeliveryStatus sets the delivery status on an exact
@@ -159,11 +159,11 @@ type MessageCreator interface {
 	FinalizePermissionResolution(ctx context.Context, request models.PermissionResolutionFinalizeRequest) (*models.PermissionResolutionFinalizeResult, error)
 	GetPermissionResolutionAudit(ctx context.Context, taskID, sessionID, requestID, pendingID string) (*models.PermissionResolutionAudit, error)
 	// CreateAgentMessageStreaming creates a new agent message with a pre-generated ID for streaming updates
-	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendAgentMessage appends additional content to an existing streaming message
 	AppendAgentMessage(ctx context.Context, messageID, additionalContent string) error
 	// CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID for streaming updates
-	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendThinkingMessage appends additional content to an existing streaming thinking message
 	AppendThinkingMessage(ctx context.Context, messageID, additionalContent string) error
 	// InvalidateModelCache clears any cached model for a session, forcing the next
@@ -766,6 +766,14 @@ type passthroughDispatchToken struct {
 	cancel context.CancelFunc
 }
 
+// dynamicRecoveryTimer is the single per-session dynamic recovery timer and
+// the route generation it was armed for. A timer armed for a stale generation
+// never replaces a newer one.
+type dynamicRecoveryTimer struct {
+	timer      *time.Timer
+	generation int64
+}
+
 // Service is the main orchestrator service
 type Service struct {
 	autonomousExecutorContext func(context.Context, string, string) (context.Context, error)
@@ -781,6 +789,8 @@ type Service struct {
 	deliverySessionStateTestHook func()
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
+	// remoteContinuity owns the revisioned recovery projection per session.
+	remoteContinuity remoteContinuityProjectionState
 
 	// Components
 	queue     *queue.TaskQueue
@@ -1000,7 +1010,11 @@ type Service struct {
 	dynamicRecoveryMu     sync.Mutex
 	dynamicRecoveryCtx    context.Context
 	dynamicRecoveryCancel context.CancelFunc
-	dynamicRecoveryTimers map[string]*time.Timer
+	dynamicRecoveryTimers map[string]*dynamicRecoveryTimer
+	// failedRouteRetryDeferrals records the generation whose automatic retry
+	// deferral was already logged at Info, so a turn that keeps the retry
+	// waiting does not repeat that line every minute.
+	failedRouteRetryDeferrals map[string]int64
 
 	// titleBranchRuntime performs the lifecycle-owned Git branch rename after
 	// an agent resolves a prompt-first task title. It is optional for tests and
@@ -1573,11 +1587,6 @@ type Service struct {
 	// session a generation boundary that reset_agent_context can invalidate.
 	contextWindowGuards sync.Map
 
-	// suppressToast: sessionID -> true. Set by failure handlers that create
-	// guidance messages with actions. Cleared by updateTaskSessionState which
-	// adds suppress_toast to the WS event so the frontend skips the error toast.
-	suppressToast sync.Map
-
 	// clarificationWatchdogs tracks active clarification primary-path resume watchdogs.
 	// key: "<session_id>::<pending_id>", value: *clarificationWatchdogEntry
 	clarificationWatchdogs sync.Map
@@ -1591,6 +1600,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent
@@ -1835,7 +1846,11 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 	if err := s.prepareFailedDynamicRouteRetry(ctx, request); err != nil {
 		return nil, err
 	}
-	return s.routeActionHandler(ctx, request)
+	result, err := s.routeActionHandler(ctx, request)
+	if err == nil && (request.Action == RouteActionStop || request.Action == RouteActionCancelWait) {
+		s.cancelDynamicRecoveryTimer(request.SessionID, request.ExpectedGeneration)
+	}
+	return result, err
 }
 
 // rejectRouteActionDuringActiveTurn holds the cancel-in-flight guard only for
@@ -1970,7 +1985,7 @@ func NewService(
 		taskLaunchRecoveryRepo:       taskLaunchRecoveryRepo,
 		clarificationWatchdogTimeout: 15 * time.Second,
 		gitSnapshotCache:             newGitSnapshotCache(),
-		dynamicRecoveryTimers:        make(map[string]*time.Timer),
+		dynamicRecoveryTimers:        make(map[string]*dynamicRecoveryTimer),
 		reservedPromptCallbacks:      newReservedPromptCallbackOwner(),
 		sendNowCtx:                   sendNowCtx,
 		sendNowCancel:                sendNowCancel,
@@ -2089,7 +2104,7 @@ func NewService(
 		s.settleBackgroundWorkLocked(ctx, sessionID, "")
 	})
 	exec.SetOnCancelledResumeExecutionCleanup(s.cleanupCancelledResumeExecution)
-	exec.SetOnExecutionStopOwnerRegistration(s.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(s.registerExecutionStopOwnerWithRollback)
 	exec.SetOnExecutionReplacementStopOwnerRegistration(s.RegisterExecutionReplacementStopOwner)
 	exec.SetOnTaskReviewStateReconcile(func(ctx context.Context, taskID, completedSessionID string) {
 		s.writeTaskReviewState(ctx, taskID, completedSessionID)

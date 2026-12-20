@@ -28,10 +28,9 @@ import (
 )
 
 const (
-	manifestFileName     = "manifest.yaml"
-	checksumsFileName    = "checksums.txt"
-	checksumsSigFileName = "checksums.txt.sig"
-	serverDirPrefix      = "server/"
+	manifestFileName  = "manifest.yaml"
+	checksumsFileName = "checksums.txt"
+	serverDirPrefix   = "server/"
 )
 
 // PackOptions configures Pack.
@@ -97,7 +96,7 @@ func collectPackageFiles(dir string, opts PackOptions) (map[string][]byte, error
 			return fmt.Errorf("plugin-pack: relative path for %s: %w", path, err)
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == checksumsFileName || rel == checksumsSigFileName {
+		if rel == checksumsFileName {
 			return fmt.Errorf("plugin-pack: %s must not be pre-supplied in %s; it is generated", rel, dir)
 		}
 		if opts.PlatformOnly && isServerExecutable(rel) && rel != hostExecPath {

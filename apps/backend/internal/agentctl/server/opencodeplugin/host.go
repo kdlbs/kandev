@@ -70,15 +70,17 @@ type Host struct {
 	// retirement, so a revocation can never land between validation and the
 	// journal write. It is separate from the lifecycle mutex below and is only
 	// held for the bounded commit or a configuration snapshot.
-	fence           sync.Mutex
-	behaviorConfigs map[string]behaviorConfigState
-	revision        uint64
-	receipts        map[string]string
-	receiptOrder    []string
-	configWaiters   chan struct{}
-	appliedConfig   map[string]uint64
-	nextConfigSeq   atomic.Uint64
-	admissionEpoch  atomic.Uint64
+	fence                sync.Mutex
+	behaviorConfigs      map[string]behaviorConfigState
+	revision             uint64
+	configApplied        uint64
+	configWaiters        chan struct{}
+	configAppliedWaiters chan struct{}
+	receipts             map[string]string
+	receiptOrder         []string
+	appliedConfig        map[string]uint64
+	nextConfigSeq        atomic.Uint64
+	admissionEpoch       atomic.Uint64
 
 	mu            sync.Mutex
 	ready         bool
@@ -112,16 +114,17 @@ func NewHost(options Options) (*Host, error) {
 		enabled[ref.ID] = ref.Version
 	}
 	return &Host{
-		options:         options,
-		registry:        registry,
-		enabled:         enabled,
-		logger:          logger,
-		readyCh:         make(chan struct{}),
-		contactCh:       make(chan struct{}),
-		behaviorConfigs: make(map[string]behaviorConfigState),
-		appliedConfig:   make(map[string]uint64),
-		receipts:        make(map[string]string),
-		configWaiters:   make(chan struct{}),
+		options:              options,
+		registry:             registry,
+		enabled:              enabled,
+		logger:               logger,
+		readyCh:              make(chan struct{}),
+		contactCh:            make(chan struct{}),
+		behaviorConfigs:      make(map[string]behaviorConfigState),
+		appliedConfig:        make(map[string]uint64),
+		receipts:             make(map[string]string),
+		configWaiters:        make(chan struct{}),
+		configAppliedWaiters: make(chan struct{}),
 	}, nil
 }
 
@@ -282,6 +285,41 @@ func (h *Host) RevokeBehaviorConfig(id string, raw json.RawMessage) bool {
 	return h.SetBehaviorConfig(id, raw)
 }
 
+// ConfigRevision returns the current complete behavior configuration revision.
+func (h *Host) ConfigRevision() uint64 {
+	h.fence.Lock()
+	defer h.fence.Unlock()
+	return h.revision
+}
+
+// WaitConfigApplied blocks until the plugin requests configuration at the
+// given revision or newer. The plugin requests its next revision only after it
+// has applied the previous response, so this orders configuration delivery
+// ahead of work the host starts on the agent's behalf.
+func (h *Host) WaitConfigApplied(ctx context.Context, revision uint64) error {
+	if revision == 0 {
+		return nil
+	}
+	for {
+		h.fence.Lock()
+		closed := h.isClosed()
+		applied := h.configApplied
+		waiter := h.configAppliedWaiters
+		h.fence.Unlock()
+		if applied >= revision {
+			return nil
+		}
+		if closed {
+			return errors.New("opencode plugin host closed before configuration was applied")
+		}
+		select {
+		case <-waiter:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
 // Close revokes the lease, waits for an in-flight durable commit, releases
 // configuration waiters, and removes only the Kandev-owned bootstrap and launch
 // directory.
@@ -299,6 +337,7 @@ func (h *Host) Close(_ context.Context) error {
 	runtimeDir := h.runtimeDir
 	h.closeReadyLocked()
 	h.notifyConfigLocked()
+	h.notifyConfigAppliedLocked()
 	h.mu.Unlock()
 	h.fence.Unlock()
 	var err error
@@ -494,6 +533,7 @@ func (h *Host) handleConfig(writer http.ResponseWriter, request *http.Request) {
 		writeError(writer, http.StatusBadRequest, "invalid_revision")
 		return
 	}
+	h.markConfigRequested(revision)
 	response, ok := h.waitForConfig(request.Context(), revision)
 	if !ok {
 		return
@@ -559,6 +599,20 @@ func (h *Host) configResponseLocked() ConfigResponse {
 func (h *Host) notifyConfigLocked() {
 	close(h.configWaiters)
 	h.configWaiters = make(chan struct{})
+}
+
+func (h *Host) markConfigRequested(revision uint64) {
+	h.fence.Lock()
+	if revision > h.configApplied {
+		h.configApplied = revision
+		h.notifyConfigAppliedLocked()
+	}
+	h.fence.Unlock()
+}
+
+func (h *Host) notifyConfigAppliedLocked() {
+	close(h.configAppliedWaiters)
+	h.configAppliedWaiters = make(chan struct{})
 }
 
 func (h *Host) closeReadyLocked() {

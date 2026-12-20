@@ -39,6 +39,9 @@ var ErrManagerShuttingDown = errors.New("instance manager is shutting down")
 // ErrInstanceBusy means idle reclaim left the instance available.
 var ErrInstanceBusy = errors.New("instance has workspace work")
 
+// ErrInstanceOwnerMismatch means owner-scoped reclaim did not match the live instance.
+var ErrInstanceOwnerMismatch = errors.New("instance owner does not match")
+
 // Manager manages multiple agent instances.
 // It handles creation, tracking, and removal of agent instances,
 // each with their own HTTP server on a dedicated port.
@@ -467,6 +470,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		TaskWorkspaceRoot:            req.TaskWorkspaceRoot,
 		WorkspaceExcludedRoots:       req.WorkspaceExcludedRoots,
 		DurableJournalPath:           req.DurableJournalPath,
+		DurableJournalInitialize:     req.DurableJournalInitialize,
 		DeliveryStreamID:             req.DeliveryStreamID,
 		DeliveryIncarnationID:        req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:    req.DeliveryHarnessGeneration,
@@ -717,20 +721,37 @@ func (m *Manager) StopInstance(ctx context.Context, id string) error {
 }
 
 func (m *Manager) stopInstance(ctx context.Context, id string, inst *Instance) error {
-	return m.stopInstanceWithAdmission(ctx, id, inst, false)
+	return m.stopInstanceWithAdmission(ctx, id, inst, false, "", "")
 }
 
 // ReclaimIdleInstance stops only the observed instance after closing idle admission.
 func (m *Manager) ReclaimIdleInstance(ctx context.Context, inst *Instance) error {
-	return m.stopInstanceWithAdmission(ctx, inst.ID, inst, true)
+	return m.stopInstanceWithAdmission(ctx, inst.ID, inst, true, "", "")
 }
 
-func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst *Instance, idleOnly bool) error {
+// ReclaimIdleInstanceForOwner stops only an idle instance with the exact task owner.
+func (m *Manager) ReclaimIdleInstanceForOwner(ctx context.Context, id, sessionID, taskID string) error {
+	if sessionID == "" || taskID == "" {
+		return ErrInstanceOwnerMismatch
+	}
+	m.mu.RLock()
+	inst, ok := m.instances[id]
+	m.mu.RUnlock()
+	if !ok {
+		return nil
+	}
+	return m.stopInstanceWithAdmission(ctx, id, inst, true, sessionID, taskID)
+}
+
+func (m *Manager) stopInstanceWithAdmission(ctx context.Context, id string, inst *Instance, idleOnly bool, expectedSessionID, expectedTaskID string) error {
 	inst.stopMu.Lock()
 	defer inst.stopMu.Unlock()
 
 	stopping, alreadyStopped, err := m.inspectStopTarget(id, inst)
 	if err != nil {
+		return err
+	}
+	if err := validateStopOwner(inst, expectedSessionID, expectedTaskID); err != nil {
 		return err
 	}
 	if alreadyStopped {
@@ -807,6 +828,16 @@ func closeIdleInstanceAdmission(inst *Instance) error {
 	admission, ok := inst.manager.(interface{ CloseAdmissionIfIdle() bool })
 	if !ok || !admission.CloseAdmissionIfIdle() {
 		return ErrInstanceBusy
+	}
+	return nil
+}
+
+func validateStopOwner(inst *Instance, expectedSessionID, expectedTaskID string) error {
+	if expectedSessionID == "" {
+		return nil
+	}
+	if inst.SessionID != expectedSessionID || inst.TaskID != expectedTaskID {
+		return ErrInstanceOwnerMismatch
 	}
 	return nil
 }

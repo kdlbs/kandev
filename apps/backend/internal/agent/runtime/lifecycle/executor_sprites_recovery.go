@@ -13,6 +13,8 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+const spriteStateRunning = "running"
+
 func (r *SpritesExecutor) setSpritesClientFactory(factory func(string) *spritesapi.Client) {
 	r.mu.Lock()
 	r.recoveryClientFactory = factory
@@ -26,7 +28,7 @@ func (r *SpritesExecutor) recoveryClient(token string) *spritesapi.Client {
 	if factory != nil {
 		return factory(token)
 	}
-	return spritesapi.New(token, spritesapi.WithDisableControl())
+	return r.newSpritesClient(token)
 }
 
 func (r *SpritesExecutor) RecoverInstancesDetailed(
@@ -67,14 +69,14 @@ func (r *SpritesExecutor) recoverSpriteRecord(
 
 	probeCtx, cancel := context.WithTimeout(ctx, spriteHealthTimeout)
 	defer cancel()
-	sprite, instanceInfo, outcome := r.inspectSavedSprite(probeCtx, record, instanceID, spriteName)
+	sprite, instanceInfo, backend, outcome := r.inspectSavedSprite(probeCtx, record, instanceID, spriteName)
 	if outcome != "" {
 		return nil, outcome
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
-	return r.attachRecoveredSprite(ctx, record, spriteName, sprite, instanceInfo)
+	return r.attachRecoveredSprite(ctx, record, spriteName, sprite, backend, instanceInfo)
 }
 
 func spritesRecoveryIdentity(record *models.ExecutorRunning) (string, string, bool) {
@@ -95,31 +97,42 @@ func (r *SpritesExecutor) inspectSavedSprite(
 	record *models.ExecutorRunning,
 	instanceID string,
 	spriteName string,
-) (*spritesapi.Sprite, *agentctl.InstanceInfo, RecoveryCandidateOutcome) {
+) (*spritesapi.Sprite, *agentctl.InstanceInfo, spriteBackend, RecoveryCandidateOutcome) {
 	stored := &ExecutorInstance{InstanceID: instanceID, Metadata: record.Metadata}
 	token := r.resolveTokenFromMetadata(ctx, stored)
 	if token == "" {
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
 	client := r.recoveryClient(token)
 	sprite, err := client.GetSprite(ctx, spriteName)
 	if err != nil {
 		if isSpritesNotFound(err) {
-			return nil, nil, RecoveryOutcomeNoMatchingInstance
+			return nil, nil, "", RecoveryOutcomeNoMatchingInstance
 		}
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	if sprite == nil || spritesutil.NormalizeSpriteStatus(sprite.Status) != "running" {
-		return nil, nil, RecoveryOutcomeUnknown
+	if sprite == nil {
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	instanceInfo, err := r.getExistingInstanceInfo(ctx, sprite, instanceID)
+	backend, err := r.readSpriteBackend(ctx, token, spriteName)
+	if err != nil || resolveSpriteBackendBinding(backend, getMetadataString(record.Metadata, MetadataKeySpriteBackend), true) != nil {
+		return nil, nil, "", RecoveryOutcomeUnknown
+	}
+	// A warm Sprite can still hold the original process and journal. Verify
+	// the saved instance through its proxy before accepting either state.
+	switch spritesutil.NormalizeSpriteStatus(sprite.Status) {
+	case spriteStateRunning, "warm":
+	default:
+		return nil, nil, "", RecoveryOutcomeUnknown
+	}
+	instanceInfo, err := r.getExistingInstanceInfo(ctx, token, sprite, backend, instanceID)
 	if err != nil || instanceInfo == nil || instanceInfo.Port < 1 || instanceInfo.Port > 65535 {
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
 	if instanceInfo.SessionID != record.SessionID || instanceInfo.TaskID != record.TaskID {
-		return nil, nil, RecoveryOutcomeUnknown
+		return nil, nil, "", RecoveryOutcomeUnknown
 	}
-	return sprite, instanceInfo, ""
+	return sprite, instanceInfo, backend, ""
 }
 
 func (r *SpritesExecutor) hasSpritesProxy(instanceID string) bool {
@@ -134,9 +147,16 @@ func (r *SpritesExecutor) attachRecoveredSprite(
 	record *models.ExecutorRunning,
 	spriteName string,
 	sprite *spritesapi.Sprite,
+	backend spriteBackend,
 	instanceInfo *agentctl.InstanceInfo,
 ) (*ExecutorInstance, RecoveryCandidateOutcome) {
-	proxy, err := r.createPortForwardingSession(sprite, spriteName, instanceInfo.Port)
+	r.mu.RLock()
+	token := r.tokens[record.AgentExecutionID]
+	r.mu.RUnlock()
+	if token == "" {
+		return nil, RecoveryOutcomeUnknown
+	}
+	proxy, err := r.createPortForwardingSession(ctx, token, sprite, backend, spriteName, instanceInfo.Port)
 	if err != nil {
 		return nil, RecoveryOutcomeUnknown
 	}
@@ -148,7 +168,7 @@ func (r *SpritesExecutor) attachRecoveredSprite(
 	}
 	r.proxies[record.AgentExecutionID] = proxy
 	r.mu.Unlock()
-	instance := r.buildRecoveredSpriteInstance(record, spriteName, proxy.localPort, sprite.Status, sprite.CreatedAt, instanceInfo)
+	instance := r.buildRecoveredSpriteInstance(record, spriteName, backend, proxy.localPort, sprite.Status, sprite.CreatedAt, instanceInfo)
 	instance.DiscardRecovery = func() {
 		r.mu.Lock()
 		if r.proxies[record.AgentExecutionID] == proxy {
@@ -163,6 +183,7 @@ func (r *SpritesExecutor) attachRecoveredSprite(
 func (r *SpritesExecutor) buildRecoveredSpriteInstance(
 	record *models.ExecutorRunning,
 	spriteName string,
+	backend spriteBackend,
 	localPort int,
 	state string,
 	createdAt time.Time,
@@ -170,6 +191,7 @@ func (r *SpritesExecutor) buildRecoveredSpriteInstance(
 ) *ExecutorInstance {
 	metadata := cloneSpriteRecoveryMetadata(record.Metadata)
 	metadata[MetadataKeySpriteName] = spriteName
+	metadata[MetadataKeySpriteBackend] = string(backend)
 	metadata[MetadataKeySpriteState] = strings.TrimSpace(state)
 	metadata[MetadataKeySpriteCreatedAt] = createdAt
 	metadata[MetadataKeyLocalPort] = localPort

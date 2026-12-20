@@ -672,8 +672,6 @@ Copying this entire file is unnecessary and can freeze old defaults in a deploym
 | `features.agentSurvival`         | `KANDEV_FEATURES_AGENT_SURVIVAL`          | off                | Experimental. Lets the `agentctl` control server and its running agents outlive a backend restart or upgrade, for the `local_pc` and worktree executors only. The restarted backend takes the surviving server over and reconnects to the sessions still running on it. **Unavailable on Windows**, where surviving the backend means giving up the Job Object that guarantees agent processes are cleaned up. |
 | `features.reviewWriterExclusion` | `KANDEV_FEATURES_REVIEW_WRITER_EXCLUSION` | off | Experimental. A workflow-step code review skips a reviewer whose profile, or agent and model, wrote the changes, and keeps the configured reviewer order otherwise. If the writer cannot be read or every configured reviewer matches it, the review does not start and the task still enters the step. A manual review an agent starts with `run_code_review_kandev` also skips that agent's own model; if its writer cannot be read, the review does not start. Reviews started from the UI are unchanged. Restart required. |
 | `features.reviewMcpTools` | `KANDEV_FEATURES_REVIEW_MCP_TOOLS` | off | Experimental. Gives Kanban task agents the `run_code_review_kandev`, `set_review_source_kandev`, and `get_code_review_kandev` MCP tools, and enables explicit and saved local Git review sources. See [Review changes in another local worktree](sessions-and-review.md#review-changes-in-another-local-worktree). Restart required. |
-| `features.acpV2` | `KANDEV_FEATURES_ACP_V2` | off | Offers ACP v2 for [eligible local structured ACP task sessions](agents-and-profiles.md#acp-v2-preview), with one fresh v1 fallback when the peer selects the legacy protocol. Restart required. |
-| `features.opencodePlugin`        | `KANDEV_FEATURES_OPENCODE_PLUGIN`         | off                | Supplies the Kandev integration plugin to eligible stable OpenCode v2 2.2.0 or later task launches so native shell terminal outcomes can settle existing jobs; on 2.5.1 and later it also shows attributed native scheduled root runs in the existing conversation. Off in `prod`, `dev`, and `e2e`; restart required. V1, older or unverified versions, startup failures, and conflicting inline configuration keep ordinary ACP behavior. |
 | `features.workspaceCollaboration` | `KANDEV_FEATURES_WORKSPACE_COLLABORATION` | off | Experimental. Narrows verified conversation callers by workspace and independent read, report, prompt, and control grants, intersecting native permissions. Off in `prod`, `dev`, and `e2e`; restart required. With the flag off, native APIs keep their existing behavior and saved grants are retained. |
 | `debug.devMode`                  | `KANDEV_DEBUG_DEV_MODE`                   | off                | High-risk diagnostic endpoints and ACP frame logging.                                                                                                                                                                                                                                                                                                                                                          |
 
@@ -683,6 +681,19 @@ database-backed toggle controls in this section. Use **Settings → System →
 Feature Toggles** for persistent product changes.
 
 UI changes are persisted in the database and require a restart. An explicitly set environment value wins and locks the UI control. Otherwise a database override wins over the embedded profile/default. Resetting a toggle removes its database override.
+
+**Upgrade notice for automatic agent defaults.** ACP v2 negotiation and the
+OpenCode integration plugin now apply automatically to eligible launches in
+every shipped profile. Kandev removes `features.acpV2`,
+`KANDEV_FEATURES_ACP_V2`, `features.opencodePlugin`, and
+`KANDEV_FEATURES_OPENCODE_PLUGIN` from Feature Toggles and ignores those
+settings. Remove both environment variables from deployment files. Kandev keeps
+saved overrides as inert rows and rejects edits to the retired keys. A retained
+ACP v1 or v2 process stays usable without reconnecting. On stable OpenCode
+2.5.1 and later v2 runtimes, the automatic plugin also keeps the composer
+context ring current during long turns and yields to native ACP usage. See
+[Agents and profiles](agents-and-profiles.md#acp-version-negotiation) and
+[OpenCode terminal outcomes](agents-and-profiles.md#opencode-terminal-outcomes).
 
 **Upgrade notice for Background Work.** Kandev now shows supported jobs, output,
 history and provider controls to authorized users in managed sessions. The

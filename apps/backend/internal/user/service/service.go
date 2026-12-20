@@ -27,6 +27,7 @@ var (
 	ErrValidation                    = errors.New("validation error")
 	ErrUserSettingsConflict          = store.ErrUserSettingsRevisionConflict
 	ErrAgentProfileRecentUseConflict = store.ErrAgentProfileRecentUseRevisionConflict
+	ErrRepositoryRecentUseConflict   = store.ErrRepositoryRecentUseRevisionConflict
 )
 
 const (
@@ -37,12 +38,13 @@ const (
 )
 
 type Service struct {
-	sidebarWorkspaceAccess func(context.Context) ([]string, error)
-	repo                   store.Repository
-	recentUseRepo          store.AgentProfileRecentUseRepository
-	eventBus               bus.EventBus
-	logger                 *logger.Logger
-	defaultUser            string
+	sidebarWorkspaceAccess  func(context.Context) ([]string, error)
+	repo                    store.Repository
+	recentUseRepo           store.AgentProfileRecentUseRepository
+	repositoryRecentUseRepo store.RepositoryRecentUseRepository
+	eventBus                bus.EventBus
+	logger                  *logger.Logger
+	defaultUser             string
 }
 
 type TurnChangedFilesPolicyResolutionKind = turnchanges.PolicyResolutionKind
@@ -139,6 +141,7 @@ type UpdateUserSettingsRequest struct {
 	QuickChatTabOrderByWorkspace      *map[string][]string
 	KanbanHiddenStepIDs               *map[string][]string
 	WorkflowIDsWithAutoHideEmptySteps *[]string
+	RepositoryPickerSort              *string
 	KanbanSort                        *string
 	KanbanPriorityFilterTokens        *[]string
 }
@@ -152,17 +155,19 @@ type SystemMetricsDisplaySettingsPatch struct {
 // and logger.
 func NewService(repo store.Repository, eventBus bus.EventBus, log *logger.Logger) *Service {
 	recentUseRepo, _ := repo.(store.AgentProfileRecentUseRepository)
+	repositoryRecentUseRepo, _ := repo.(store.RepositoryRecentUseRepository)
 	if recentUseLogger, ok := repo.(interface {
 		SetAgentProfileRecentUseLogger(*logger.Logger)
 	}); ok {
 		recentUseLogger.SetAgentProfileRecentUseLogger(log.WithFields(zap.String("component", "user-store")))
 	}
 	return &Service{
-		repo:          repo,
-		recentUseRepo: recentUseRepo,
-		eventBus:      eventBus,
-		logger:        log.WithFields(zap.String("component", "user-service")),
-		defaultUser:   store.DefaultUserID,
+		repo:                    repo,
+		recentUseRepo:           recentUseRepo,
+		repositoryRecentUseRepo: repositoryRecentUseRepo,
+		eventBus:                eventBus,
+		logger:                  log.WithFields(zap.String("component", "user-service")),
+		defaultUser:             store.DefaultUserID,
 	}
 }
 
@@ -440,6 +445,24 @@ func (s *Service) RecordTaskCreateLastUsed(ctx context.Context, patch models.Tas
 	return nil
 }
 
+// RecordQuickChatLastUsed persists the successful setup for one workspace.
+func (s *Service) RecordQuickChatLastUsed(ctx context.Context, workspaceID string, value models.QuickChatLastUsed) error {
+	if workspaceID == "" {
+		return fmt.Errorf("workspace id is required for Quick Chat last-used settings")
+	}
+	if value.WorkspaceSources == nil {
+		value.WorkspaceSources = []models.TaskCreateLastUsedSource{}
+	}
+	settings, changed, err := s.repo.UpdateQuickChatLastUsedByWorkspace(ctx, s.settingsUserID(ctx), workspaceID, value)
+	if err != nil {
+		return err
+	}
+	if changed {
+		s.publishUserSettingsEvent(ctx, settings)
+	}
+	return nil
+}
+
 // taskCreateLastUsedPatchEmpty reports whether every field of the patch is
 // unset, i.e. nothing to record.
 func taskCreateLastUsedPatchEmpty(patch models.TaskCreateLastUsed) bool {
@@ -568,6 +591,13 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 			return err
 		}
 		settings.WorkflowIDsWithAutoHideEmptySteps = workflowIDs
+	}
+	if req.RepositoryPickerSort != nil {
+		value := *req.RepositoryPickerSort
+		if models.NormalizeRepositoryPickerSort(value) != value {
+			return errors.New("invalid repository_picker_sort")
+		}
+		settings.RepositoryPickerSort = value
 	}
 	if err := applyKanbanSort(settings, req.KanbanSort); err != nil {
 		return err
@@ -1305,6 +1335,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"sidebar_task_color_automation":            settings.SidebarTaskColorAutomation,
 		"sidebar_task_colors":                      models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		"task_create_last_used":                    settings.TaskCreateLastUsed,
+		"quick_chat_last_used_by_workspace":        settings.QuickChatLastUsedByWorkspace,
 		"jira_saved_views":                         settings.JiraSavedViews,
 		"jira_default_view_id":                     settings.JiraDefaultViewID,
 		"jira_task_presets":                        settings.JiraTaskPresets,
@@ -1331,6 +1362,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"app_status_bar_order":                     settings.AppStatusBarOrder,
 		"kanban_hidden_step_ids":                   settings.KanbanHiddenStepIDs,
 		"workflow_ids_with_auto_hide_empty_steps":  settings.WorkflowIDsWithAutoHideEmptySteps,
+		"repository_picker_sort":                   settings.RepositoryPickerSort,
 		"kanban_sort":                              settings.KanbanSort,
 		"kanban_priority_filter_tokens":            settings.KanbanPriorityFilterTokens,
 		"revision":                                 settings.Revision,

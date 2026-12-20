@@ -14,6 +14,7 @@ const claudePermissionOtherActionType = acpToolCallKindOther
 // against Claude ACP frames. Other providers retain their normal identity path.
 func newClaudeACPDialect() acpDialect {
 	return acpDialect{
+		goalBridge:         verifiedClaudeSuggestionBridgeName,
 		permissionToolName: normalizeClaudePermissionToolName,
 		subagentControl:    claudeSubagentControl,
 	}

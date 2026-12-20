@@ -63,6 +63,7 @@ test.describe("Chat tilde read links", () => {
     await waitForActiveTaskSession(testPage, task.id, task.session_id);
 
     // The link carries the bare home path (selector stripped by splitReadFiles).
+    await session.activeChat().getByTestId("activity-toggle").click();
     const chat = session.activeChat();
     const link = chat.locator(`button[title="${linkPath}"]`);
     await expect(link).toBeVisible({ timeout: 15_000 });

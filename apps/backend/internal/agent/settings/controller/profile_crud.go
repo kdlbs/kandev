@@ -146,6 +146,20 @@ func (c *Controller) AgentProfileExists(ctx context.Context, id string) (bool, e
 	return profile != nil, nil
 }
 
+func (c *Controller) AgentProfileName(ctx context.Context, id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	profile, err := c.repo.GetAgentProfile(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if profile == nil {
+		return "", nil
+	}
+	return profile.Name, nil
+}
+
 func (c *Controller) CreateProfile(ctx context.Context, req CreateProfileRequest) (*dto.AgentProfileDTO, error) {
 	if err := sessioncapacity.ValidateGrade(req.ExecutionGrade); err != nil {
 		return nil, err
@@ -308,8 +322,13 @@ func (c *Controller) createDynamicProfile(
 	}
 	dynamic := &models.DynamicAgentProfile{
 		ProfileID: profile.ID, Version: 1,
-		MidTurnFailoverEnabled: boolValue(req.Dynamic.MidTurnFailoverEnabled),
-		TiersActivation:        tiersActivation,
+		MidTurnFailoverEnabled:      boolValue(req.Dynamic.MidTurnFailoverEnabled),
+		FailedRouteAutoRetryEnabled: boolValue(req.Dynamic.FailedRouteAutoRetryEnabled),
+		FailedRouteAutoRetryMax:     models.DefaultFailedRouteAutoRetryMax,
+		TiersActivation:             tiersActivation,
+	}
+	if req.Dynamic.FailedRouteAutoRetryMax != nil {
+		dynamic.FailedRouteAutoRetryMax = *req.Dynamic.FailedRouteAutoRetryMax
 	}
 	if err := dynamicRepo.CreateDynamicAgentProfile(ctx, dynamic, routes); err != nil {
 		if cleanupErr := c.repo.DeleteAgentProfile(ctx, profile.ID); cleanupErr != nil {
@@ -444,6 +463,10 @@ func validateDynamicAgentProfile(profile *dto.DynamicAgentProfileDTO) error {
 			return err
 		}
 	}
+	if limit := profile.FailedRouteAutoRetryMax; limit != nil && !models.ValidFailedRouteAutoRetryMax(*limit) {
+		return fmt.Errorf("%w: failed_route_auto_retry_max must be between %d and %d",
+			ErrDynamicProfileRule, models.MinFailedRouteAutoRetryMax, models.MaxFailedRouteAutoRetryMax)
+	}
 	return nil
 }
 
@@ -476,6 +499,11 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 		return nil, nil
 	}
 	midTurnFailoverEnabled := profile.MidTurnFailoverEnabled
+	failedRouteAutoRetryEnabled := profile.FailedRouteAutoRetryEnabled
+	failedRouteAutoRetryMax := profile.FailedRouteAutoRetryMax
+	if !models.ValidFailedRouteAutoRetryMax(failedRouteAutoRetryMax) {
+		failedRouteAutoRetryMax = models.DefaultFailedRouteAutoRetryMax
+	}
 	activation := profile.TiersActivation
 	if activation == "" {
 		hasTiers := false
@@ -493,10 +521,12 @@ func dynamicProfileDTO(profile *models.DynamicAgentProfile, routes []models.Dyna
 		activation = models.NormalizeTiersActivation("", hasTiers)
 	}
 	result := &dto.DynamicAgentProfileDTO{
-		Version:                profile.Version,
-		Candidates:             make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
-		MidTurnFailoverEnabled: &midTurnFailoverEnabled,
-		TiersActivation:        activation,
+		Version:                     profile.Version,
+		Candidates:                  make([]dto.DynamicAgentCandidateDTO, 0, len(routes)),
+		MidTurnFailoverEnabled:      &midTurnFailoverEnabled,
+		FailedRouteAutoRetryEnabled: &failedRouteAutoRetryEnabled,
+		FailedRouteAutoRetryMax:     &failedRouteAutoRetryMax,
+		TiersActivation:             activation,
 	}
 	for _, route := range routes {
 		policy, err := decodeDynamicPolicyDocument(route.RulesJSON, route.Position)
@@ -523,19 +553,31 @@ func applyDynamicProfileSettings(
 	dynamic *models.DynamicAgentProfile,
 	request *dto.DynamicAgentProfileDTO,
 ) error {
+	if limit := request.FailedRouteAutoRetryMax; limit != nil && !models.ValidFailedRouteAutoRetryMax(*limit) {
+		return fmt.Errorf("%w: failed_route_auto_retry_max must be between %d and %d",
+			ErrDynamicProfileRule, models.MinFailedRouteAutoRetryMax, models.MaxFailedRouteAutoRetryMax)
+	}
+	dynamic.FailedRouteAutoRetryMax = models.DefaultFailedRouteAutoRetryMax
+	if request.MidTurnFailoverEnabled == nil || request.FailedRouteAutoRetryEnabled == nil ||
+		request.FailedRouteAutoRetryMax == nil {
+		stored, _, err := repo.GetDynamicAgentProfile(ctx, dynamic.ProfileID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && stored != nil && stored.Version == request.Version {
+			dynamic.MidTurnFailoverEnabled = stored.MidTurnFailoverEnabled
+			dynamic.FailedRouteAutoRetryEnabled = stored.FailedRouteAutoRetryEnabled
+			dynamic.FailedRouteAutoRetryMax = stored.FailedRouteAutoRetryMax
+		}
+	}
 	if request.MidTurnFailoverEnabled != nil {
 		dynamic.MidTurnFailoverEnabled = *request.MidTurnFailoverEnabled
-		return nil
 	}
-	stored, _, err := repo.GetDynamicAgentProfile(ctx, dynamic.ProfileID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+	if request.FailedRouteAutoRetryEnabled != nil {
+		dynamic.FailedRouteAutoRetryEnabled = *request.FailedRouteAutoRetryEnabled
 	}
-	if err != nil {
-		return err
-	}
-	if stored != nil && stored.Version == request.Version {
-		dynamic.MidTurnFailoverEnabled = stored.MidTurnFailoverEnabled
+	if request.FailedRouteAutoRetryMax != nil {
+		dynamic.FailedRouteAutoRetryMax = *request.FailedRouteAutoRetryMax
 	}
 	return nil
 }

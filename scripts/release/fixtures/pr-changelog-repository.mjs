@@ -19,12 +19,14 @@ export const composer = new URL("../pr-changelog.mjs", import.meta.url);
 export function fixtureRepository(t) {
   const cwd = mkdtempSync(join(tmpdir(), "kandev-pr-changelog-test-"));
   t.after(() => rmSync(cwd, { force: true, recursive: true }));
-  const run = (binary, args) =>
+  const run = (binary, args, env = {}) =>
     execFileSync(binary, args, {
       cwd,
       env: {
         ...process.env,
+        GITHUB_TOKEN: "",
         PATH: [process.env.PATH, webBin].filter(Boolean).join(delimiter),
+        ...env,
       },
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],

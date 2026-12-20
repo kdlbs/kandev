@@ -73,6 +73,12 @@ type Identity struct {
 	// TokenID is set when the identity came from a personal access token or a
 	// scoped external agent token.
 	TokenID string
+	// CredentialProvenance distinguishes an established local-password session
+	// from SSO, PAT and pre-expansion credentials at sensitive auth boundaries.
+	CredentialProvenance string
+	// MappedOrgAdmin grants only the registered organization scopes. It never
+	// changes Role, workspace access, or instance authority.
+	MappedOrgAdmin bool
 	// OrgID is the caller's tenant. It comes from the user record and from
 	// nowhere else: no route, payload, header or WS frame may name an org, so
 	// the tenant is a total function of the authenticated identity and no

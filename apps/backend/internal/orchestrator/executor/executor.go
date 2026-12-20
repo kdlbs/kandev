@@ -259,13 +259,16 @@ type primarySessionTaskStateStore interface {
 const defaultBaseBranch = "main"
 
 var (
-	ErrNoAgentProfileID        = errors.New("task has no agent_profile_id configured")
-	ErrExecutionNotFound       = errors.New("execution not found")
-	ErrExecutionAlreadyRunning = errors.New("execution already running")
-	ErrNoCloneURL              = errors.New("repository has no clone URL: provider owner and name are required")
-	ErrTaskArchived            = errors.New("task is archived")
-	ErrStaleExecution          = errors.New("stale execution: no live execution in memory")
-	ErrAgentCommandMissing     = errors.New("existing execution has no agent command configured")
+	ErrNoAgentProfileID          = errors.New("task has no agent_profile_id configured")
+	ErrExecutionNotFound         = errors.New("execution not found")
+	ErrSessionDeletionInProgress = errors.New("session deletion in progress")
+	ErrExecutionAlreadyRunning   = errors.New("execution already running")
+	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
+	ErrTaskArchived              = errors.New("task is archived")
+	// ErrTaskCleanupActive is the lifecycle admission sentinel for a durable cleanup conflict.
+	ErrTaskCleanupActive   = lifecycle.ErrTaskCleanupActive
+	ErrStaleExecution      = errors.New("stale execution: no live execution in memory")
+	ErrAgentCommandMissing = errors.New("existing execution has no agent command configured")
 	// ErrExecutorActorUnavailable means executor admission could not establish
 	// the user a resume must launch as, so the resume fails closed instead of
 	// launching without an identity.
@@ -1147,7 +1150,7 @@ type CancelledResumeExecutionCleanupFunc func(
 // ExecutionStopOwnerRegistrationFunc records that an explicit teardown path
 // owns one exact session execution. Registration is advisory: the explicit
 // stop still runs, while orphan cleanup uses the record to avoid duplicating it.
-type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool)
+type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool) func()
 
 // ExecutionReplacementStopOwnerRegistrationFunc requires an exact-execution
 // teardown claim before a profile replacement stops the old execution.
@@ -1377,7 +1380,7 @@ type Executor struct {
 	// Per-session locks to prevent concurrent resume/launch operations on the same session.
 	// This prevents race conditions when the backend restarts and multiple resume requests
 	// arrive simultaneously (e.g., from frontend auto-resume).
-	sessionLocks sync.Map // map[string]*sync.Mutex
+	sessionLocks sync.Map // map[string]*sessionMutex
 
 	// Per-task locks for env persistence — concurrent launches for the same
 	// task race in persistTaskEnvironment (each sees existingEnv == nil and

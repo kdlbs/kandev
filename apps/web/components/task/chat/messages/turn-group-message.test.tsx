@@ -1,7 +1,9 @@
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
-import { TurnGroupMessage } from "./turn-group-message";
+import { ActivityDisclosures } from "./activity-disclosure";
+import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
 
 function toolExecute(
   id: string,
@@ -94,7 +96,7 @@ describe("TurnGroupMessage repeated tool compaction", () => {
     const messages = Array.from({ length: 6 }, (_, i) => toolExecute(`tool-${i + 1}`));
 
     const html = renderToStaticMarkup(
-      <TurnGroupMessage
+      <TurnGroupContent
         group={{
           type: "turn_group",
           id: "turn-group-tool-1",
@@ -103,7 +105,6 @@ describe("TurnGroupMessage repeated tool compaction", () => {
         }}
         sessionId="s1"
         permissionsByToolCallId={new Map()}
-        isLastGroup
         isTurnActive
       />,
     );
@@ -118,7 +119,7 @@ describe("TurnGroupMessage repeated tool compaction", () => {
     );
 
     const html = renderToStaticMarkup(
-      <TurnGroupMessage
+      <TurnGroupContent
         group={{
           type: "turn_group",
           id: "turn-group-output-tool-1",
@@ -127,7 +128,6 @@ describe("TurnGroupMessage repeated tool compaction", () => {
         }}
         sessionId="s1"
         permissionsByToolCallId={new Map()}
-        isLastGroup
         isTurnActive
       />,
     );
@@ -199,8 +199,139 @@ describe("TurnGroupMessage collapsed label", () => {
     expect(renderLabel(3)).not.toContain("subagent");
   });
 
-  it("exposes collapsed and active expansion state on the toggle", () => {
+  it("keeps active tool history collapsed until inspected", () => {
     expect(renderLabel(2)).toContain('aria-expanded="false"');
-    expect(renderLabel(2, true)).toContain('aria-expanded="true"');
+    expect(renderLabel(2, true)).toContain('aria-expanded="false"');
   });
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-001.1 AC-UI-COMPACT-ACTIVITY-001.3
+it("keeps the active title and manual history choice across streamed updates", () => {
+  const call = {
+    ...toolExecute("command"),
+    metadata: {
+      status: "running",
+      normalized: { shell_exec: { command: "sensitive --flag", description: "Checking examples" } },
+    },
+  };
+  const done = toolExecute("second");
+  const renderRun = (messages: Message[], active: boolean) => (
+    <TurnGroupMessage
+      group={{ type: "turn_group", turnId: "turn-1", id: "turn-group-command", messages }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTurnActive={active}
+      isLastGroup
+    />
+  );
+  const view = render(renderRun([call], true));
+  const header = view.getByTestId("activity-toggle");
+  expect(header.textContent).toContain("Checking examples");
+  expect(view.container.textContent).not.toContain("sensitive");
+  fireEvent.click(header);
+  const command = view.getByTestId("tool-execute-command");
+  command.tabIndex = 0;
+  command.focus();
+  view.rerender(renderRun([call, done], true));
+  expect(document.activeElement === command).toBe(true);
+  expect(view.getByTestId("tool-execute-command")).toBe(command);
+  expect(header.textContent).toContain("Checking examples");
+  expect(view.getAllByTestId("activity-command")).toHaveLength(2);
+  view.rerender(renderRun([toolExecute("command"), done], false));
+  expect(header.getAttribute("aria-expanded")).toBe("true");
+  expect(header.textContent).toContain("2 tool calls");
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-001.3
+it("restores an inspected read across parent toggles without carrying it to a new session", () => {
+  const contents = "guide contents";
+  const read: Message = {
+    ...toolExecute("read"),
+    type: "tool_read",
+    metadata: {
+      status: "complete",
+      normalized: {
+        read_file: { file_path: "guide.md", output: { content: contents, line_count: 1 } },
+      },
+    },
+  };
+  const messages = [read];
+  const transcript = (sessionId: string, nested = false) => (
+    <ActivityDisclosures
+      sessionId={sessionId}
+      messages={nested ? [] : messages}
+      nested={nested ? new Map([["parent", messages]]) : undefined}
+    >
+      <TurnGroupMessage
+        group={{ type: "turn_group", turnId: "turn-1", id: "turn-group-read", messages }}
+        sessionId={sessionId}
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>
+  );
+  const view = render(transcript("first"));
+  const toggle = () =>
+    fireEvent.click(view.container.querySelector('[data-testid="activity-toggle"]')!);
+  toggle();
+  fireEvent.click(view.container.querySelector("[data-activity-entry] button")!);
+  expect(view.container.textContent).toContain(contents);
+  toggle();
+  expect(view.container.textContent).not.toContain(contents);
+  view.rerender(transcript("first", true));
+  toggle();
+  expect(view.container.textContent).toContain(contents);
+  view.rerender(transcript("second"));
+  toggle();
+  expect(view.container.textContent).not.toContain(contents);
+});
+
+it("keeps the inspected entry open through a prepend and a split", () => {
+  const calls = ["a", "b", "c"].map((id) => toolExecute(id, {}, id));
+  const older = toolExecute("older");
+  const transcript = (groups: Message[][]) => (
+    <ActivityDisclosures sessionId="s1" messages={groups.flat()}>
+      {groups.map((messages) => (
+        <TurnGroupMessage
+          key={messages[0].id}
+          group={{
+            type: "turn_group",
+            turnId: "turn-1",
+            id: "turn-group-" + messages[0].id,
+            messages,
+          }}
+          sessionId="s1"
+          permissionsByToolCallId={new Map()}
+        />
+      ))}
+    </ActivityDisclosures>
+  );
+  const view = render(transcript([calls]));
+  const headers = () =>
+    Array.from(view.container.querySelectorAll('[data-testid="activity-toggle"]'));
+  fireEvent.click(headers()[0]);
+  fireEvent.click(view.container.querySelector('[data-activity-entry="b"] button')!);
+  view.rerender(transcript([[older, ...calls]]));
+  expect(headers()[0].getAttribute("aria-expanded")).toBe("true");
+  view.rerender(transcript([[older, calls[0]], [calls[1]], [calls[2]]]));
+  expect(headers().map((h) => h.getAttribute("aria-expanded"))).toEqual(["false", "true", "false"]);
+});
+
+it("omits a duration when a wire date would roll over to another month", () => {
+  const message = {
+    ...toolExecute("a"),
+    created_at: "2026-02-30T00:00:00Z",
+    updated_at: "2026-03-02T00:00:02Z",
+  };
+  const row = () => (
+    <TurnGroupMessage
+      group={{ type: "turn_group", turnId: "turn-1", id: "g", messages: [{ ...message }] }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+    />
+  );
+  const view = render(row());
+  expect(view.container.textContent).not.toContain(" · ");
+  message.created_at = "2026-03-02T00:00:00Z";
+  view.rerender(row());
+  expect(view.container.textContent).toContain(" · 2");
 });

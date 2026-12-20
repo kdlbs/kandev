@@ -196,11 +196,6 @@ type Config struct {
 	// attestation, never the existing Claude/Codex observations.
 	AgentBackgroundWorkEnabled bool
 
-	// OpenCodePluginEnabled is the effective integration-plugin value for this
-	// launch, copied from the managed startup contract. An unmanaged/direct
-	// launch resolves it to false and keeps the legacy launch.
-	OpenCodePluginEnabled bool
-
 	// SSHLaunchBinding is the backend-issued owner and generation for a managed
 	// SSH launch attempt. It is copied from the private startup contract and is
 	// nil for every other launch shape. When set, the control server must
@@ -393,10 +388,6 @@ type InstanceConfig struct {
 	// provider background attestation off for this instance.
 	AgentBackgroundWorkEnabled bool
 
-	// OpenCodePluginEnabled carries features.opencodePlugin for this agentctl
-	// process. It is inherited from the private startup contract.
-	OpenCodePluginEnabled bool
-
 	// OpenCodePluginRuntime is the resolved OpenCode family/source/version for
 	// this launch. Nil keeps the integration off.
 	OpenCodePluginRuntime *agentctltypes.OpenCodePluginRuntime
@@ -519,6 +510,10 @@ type InstanceConfig struct {
 	// DurableJournalPath is an optional owner-scoped bbolt path on retained
 	// executor storage. Empty means the instance uses legacy delivery.
 	DurableJournalPath string
+	// DurableJournalInitialize authorizes creating a fresh owner journal when
+	// true or requires an existing journal when false. Nil allows prepared
+	// marker-authorized initialization for legacy callers.
+	DurableJournalInitialize *bool
 
 	// DeliveryStreamID is the generation-scoped durable event stream identity.
 	// It remains stable when agentctl is replaced within the same generation.
@@ -602,7 +597,6 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 	homeDir := resolveHomeDir()
 	agentSurvivalEnabled := false
 	agentBackgroundWorkEnabled := false
-	openCodePluginEnabled := false
 	var sshLaunchBinding *sshlaunch.Binding
 	if startup != nil {
 		idleTimeout = startup.IdleTimeout
@@ -624,7 +618,6 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		// unconditionally rather than guarded by a zero-value check.
 		agentSurvivalEnabled = startup.AgentSurvivalEnabled
 		agentBackgroundWorkEnabled = startup.AgentBackgroundWorkEnabled
-		openCodePluginEnabled = startup.OpenCodePluginEnabled
 		sshLaunchBinding = startup.SSHLaunch
 	}
 
@@ -663,7 +656,6 @@ func load(startup *commonconfig.AgentctlStartupConfig) *Config {
 		DiagnosticLogPath:          resolveDiagnosticLogPath(homeDir),
 		AgentSurvivalEnabled:       agentSurvivalEnabled,
 		AgentBackgroundWorkEnabled: agentBackgroundWorkEnabled,
-		OpenCodePluginEnabled:      openCodePluginEnabled,
 		SSHLaunchBinding:           sshLaunchBinding,
 	}
 
@@ -806,7 +798,6 @@ func (c *Config) NewInstanceConfig(port int, overrides *InstanceOverrides) (*Ins
 		PromptCancelJoinTimeout:    c.PromptCancelJoinTimeout,
 		DetachedEventLimit:         c.DetachedEventLimit,
 		AgentBackgroundWorkEnabled: c.AgentBackgroundWorkEnabled,
-		OpenCodePluginEnabled:      c.OpenCodePluginEnabled,
 		VscodeCommand:              c.VscodeCommand,
 		McpMode:                    "task",
 		AuthToken:                  c.AuthToken,
@@ -966,6 +957,10 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.DurableJournalPath != "" {
 		cfg.DurableJournalPath = overrides.DurableJournalPath
 	}
+	if overrides.DurableJournalInitialize != nil {
+		value := *overrides.DurableJournalInitialize
+		cfg.DurableJournalInitialize = &value
+	}
 	if overrides.DeliveryStreamID != "" {
 		cfg.DeliveryStreamID = overrides.DeliveryStreamID
 	}
@@ -1042,6 +1037,7 @@ type InstanceOverrides struct {
 	WorkspaceExcludedRoots       []string
 	TaskWorkspaceRoot            string
 	DurableJournalPath           string
+	DurableJournalInitialize     *bool
 	DeliveryStreamID             string
 	DeliveryIncarnationID        string
 	DeliveryHarnessGeneration    uint64

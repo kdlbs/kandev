@@ -794,9 +794,11 @@ func (h *Handlers) wsGetTaskSessionStatus(ctx context.Context, msg *ws.Message) 
 }
 
 type wsSessionActionRequest struct {
-	SessionID string `json:"session_id"`
-	Reason    string `json:"reason,omitempty"`
-	Force     bool   `json:"force,omitempty"`
+	SessionID                  string  `json:"session_id"`
+	Reason                     string  `json:"reason,omitempty"`
+	Force                      bool    `json:"force,omitempty"`
+	ExpectedQueueIncarnationID *string `json:"expected_queue_incarnation_id,omitempty"`
+	ExpectedAgentExecutionID   *string `json:"expected_agent_execution_id,omitempty"`
 }
 
 // parseSessionAction parses a session-scoped action request, returning an error message on failure.
@@ -815,32 +817,12 @@ func (h *Handlers) parseSessionAction(msg *ws.Message) (*wsSessionActionRequest,
 
 // wsStopSession stops a session's agent.
 func (h *Handlers) wsStopSession(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	req, errResp := h.parseSessionAction(msg)
-	if errResp != nil {
-		return errResp, nil
-	}
-	reason := req.Reason
-	if reason == "" {
-		reason = "stopped via API"
-	}
-	if err := h.service.StopSession(ctx, req.SessionID, reason, req.Force); err != nil {
-		h.logger.Error("failed to stop session", zap.String("session_id", req.SessionID), zap.Error(err))
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to stop session: "+err.Error(), nil)
-	}
-	return ws.NewResponse(msg.ID, msg.Action, dto.SuccessResponse{Success: true})
+	return h.wsStopSessionConfirmed(ctx, msg)
 }
 
 // wsDeleteSession deletes a session.
 func (h *Handlers) wsDeleteSession(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	req, errResp := h.parseSessionAction(msg)
-	if errResp != nil {
-		return errResp, nil
-	}
-	if err := h.service.DeleteSession(ctx, req.SessionID); err != nil {
-		h.logger.Error("failed to delete session", zap.String("session_id", req.SessionID), zap.Error(err))
-		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to delete session: "+err.Error(), nil)
-	}
-	return ws.NewResponse(msg.ID, msg.Action, dto.SuccessResponse{Success: true})
+	return h.wsDeleteSessionConfirmed(ctx, msg)
 }
 
 // wsSetPrimarySession marks a session as the task's primary session.

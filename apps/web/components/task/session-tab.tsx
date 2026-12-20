@@ -1,6 +1,7 @@
 "use client";
+import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
 import { IconStar } from "@tabler/icons-react";
 import { AgentLogo } from "@/components/agent-logo";
@@ -19,13 +20,14 @@ import { TabRenameInput } from "./tab-rename-input";
 import { useTabMaximizeOnDoubleClick } from "./use-tab-maximize";
 import { SessionTabCloseAction } from "./session-tab-close-action";
 import { clearHiddenSessionPanel, hideSessionPanel } from "./dockview-hidden-session-panels";
-import { useSessionTabDelete } from "./use-session-tab-delete";
+import { useSessionTabDelete, useSessionTabDeleteControls } from "./use-session-tab-delete";
 import { useSessionTabUserActivationIntent } from "./use-session-tab-user-activation";
 import { limitSessionName, useSessionRenameCommitter } from "./use-session-rename";
 import {
   countVisibleSessionPanels,
   shouldShowSessionTabCloseAction,
 } from "./session-tab-visibility";
+import { SessionShutdownFeedback } from "./session-shutdown-feedback";
 
 function useSessionTabState(sessionId: string | undefined) {
   const isPrimary = useAppStore((state) => {
@@ -126,6 +128,11 @@ function useSessionTabActions(
     resume: handleResume,
     restart: handleRestart,
     isRestarting,
+    isPending,
+    isBlocked,
+    shutdownFeedback,
+    retryShutdown: handleRetryShutdown,
+    refreshShutdown: handleRefreshShutdown,
     remove: handleDelete,
   } = useSessionActions({ sessionId, taskId, onDeleted });
   const handleCloseOthers = useCallback(() => {
@@ -141,6 +148,12 @@ function useSessionTabActions(
     handleResume,
     handleRestart,
     isRestarting,
+    isPending,
+    isBlocked,
+    canRefreshShutdown: isSessionShutdownRefreshAvailable(shutdownFeedback),
+    shutdownFeedback,
+    handleRetryShutdown,
+    handleRefreshShutdown,
     handleDelete,
     handleCloseOthers,
     handleHide,
@@ -170,6 +183,9 @@ function SessionTabTriggerContent({
   isDeleting,
   closeBehavior,
   onCloseTab,
+  shutdownFeedback,
+  onRetryShutdown,
+  onRefreshShutdown,
 }: {
   props: IDockviewPanelHeaderProps;
   sessionId: string | undefined;
@@ -183,6 +199,9 @@ function SessionTabTriggerContent({
   isDeleting: boolean;
   closeBehavior: "delete_session" | "hide_panel";
   onCloseTab: () => void;
+  shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
+  onRetryShutdown?: () => void | Promise<unknown>;
+  onRefreshShutdown?: () => void | Promise<unknown>;
 }) {
   return (
     <div className="flex items-center">
@@ -207,6 +226,15 @@ function SessionTabTriggerContent({
           />
         ))}
       <DockviewDefaultTab {...props} hideClose />
+      {shutdownFeedback?.feedback === "inline" && (
+        <SessionShutdownFeedback
+          entry={shutdownFeedback}
+          onRetry={onRetryShutdown}
+          onRefresh={onRefreshShutdown}
+          compact
+          className="ml-2"
+        />
+      )}
       {showDeleteOnClose && (
         <SessionTabCloseAction
           sessionId={sessionId}
@@ -249,22 +277,6 @@ function useSessionTabDialogState(sessionId: string | undefined) {
   };
 }
 
-function useSessionMenuDelete(openMenuDelete: () => void) {
-  const menuDeleteAnchorRef = useRef<HTMLElement>(null);
-  const menuDeleteFocusBoundaryRef = useRef<HTMLElement>(null);
-  const handleMenuDelete = useCallback(
-    (event: Event) => {
-      const anchor = event.currentTarget;
-      if (!(anchor instanceof HTMLElement)) return;
-      menuDeleteAnchorRef.current = anchor;
-      menuDeleteFocusBoundaryRef.current = anchor.closest('[data-slot="context-menu-content"]');
-      openMenuDelete();
-    },
-    [openMenuDelete],
-  );
-  return { menuDeleteAnchorRef, menuDeleteFocusBoundaryRef, handleMenuDelete };
-}
-
 /** Tab body: inline rename input while renaming, normal trigger content otherwise. */
 function SessionTabBody({
   props,
@@ -292,6 +304,9 @@ function SessionTabBody({
   isDeleting: boolean;
   closeBehavior: "delete_session" | "hide_panel";
   onCloseTab: () => void;
+  shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
+  onRetryShutdown?: () => void | Promise<unknown>;
+  onRefreshShutdown?: () => void | Promise<unknown>;
 }) {
   if (isRenaming) {
     return (
@@ -403,11 +418,11 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     sessionCount,
     visibleSessionCount: actions.visibleSessionCount,
     isRestarting: actions.isRestarting,
+    isBlocked: actions.isBlocked,
   });
-  const deleteState = useSessionTabDelete(dialogs.setConfirmDelete, actions.handleDelete);
-  const { handleCloseTab, handleMenuDelete: openMenuDelete, isDeletingFromTab } = deleteState;
-  const { menuDeleteAnchorRef, menuDeleteFocusBoundaryRef, handleMenuDelete } =
-    useSessionMenuDelete(openMenuDelete);
+  const { deleteState, menuDeleteAnchorRef, menuDeleteFocusBoundaryRef, handleMenuDelete } =
+    useSessionTabDeleteControls(dialogs.setConfirmDelete, actions.handleDelete);
+  const { handleCloseTab, isDeletingFromTab } = deleteState;
   const { handlePointerDownCapture, handleKeyDownCapture } = useSessionTabUserActivationIntent(
     sessionId,
     api,
@@ -443,6 +458,9 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
             onCloseTab={
               agentTabCloseBehavior === "hide_panel" ? actions.handleHide : handleCloseTab
             }
+            shutdownFeedback={actions.shutdownFeedback}
+            onRetryShutdown={actions.handleRetryShutdown}
+            onRefreshShutdown={actions.handleRefreshShutdown}
           />
         </ContextMenuTrigger>
         <SessionContextMenuItems

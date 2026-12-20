@@ -619,6 +619,7 @@ export type BackgroundWorkState = {
   loadingBySessionId: Record<string, boolean>;
   readGenerationBySessionId: Record<string, number>;
   nextReadGeneration: number;
+  retiredWorkIdsBySessionId: Record<string, string[]>;
 };
 
 export type BackgroundOutputWindow = {

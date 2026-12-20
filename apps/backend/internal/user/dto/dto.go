@@ -68,6 +68,7 @@ type UserSettingsDTO struct {
 	SidebarTaskColorAutomation        models.SidebarTaskColorAutomation       `json:"sidebar_task_color_automation"`
 	SidebarTaskColors                 map[string]*string                      `json:"sidebar_task_colors"`
 	TaskCreateLastUsed                models.TaskCreateLastUsed               `json:"task_create_last_used"`
+	QuickChatLastUsedByWorkspace      map[string]models.QuickChatLastUsed     `json:"quick_chat_last_used_by_workspace"`
 	JiraSavedViews                    json.RawMessage                         `json:"jira_saved_views,omitempty"`
 	JiraDefaultViewID                 string                                  `json:"jira_default_view_id"`
 	JiraTaskPresets                   json.RawMessage                         `json:"jira_task_presets,omitempty"`
@@ -96,6 +97,7 @@ type UserSettingsDTO struct {
 	QuickChatTabOrderByWorkspace      map[string][]string                     `json:"quick_chat_tab_order_by_workspace"`
 	KanbanHiddenStepIDs               map[string][]string                     `json:"kanban_hidden_step_ids"`
 	WorkflowIDsWithAutoHideEmptySteps []string                                `json:"workflow_ids_with_auto_hide_empty_steps"`
+	RepositoryPickerSort              string                                  `json:"repository_picker_sort"`
 	KanbanSort                        string                                  `json:"kanban_sort"`
 	KanbanPriorityFilterTokens        []string                                `json:"kanban_priority_filter_tokens"`
 	Revision                          int64                                   `json:"revision"`
@@ -130,6 +132,25 @@ func FromAgentProfileRecentUse(record *models.AgentProfileRecentUse) AgentProfil
 		ProfileIDs: append([]string{}, record.ProfileIDs...),
 		Revision:   record.Revision,
 		UpdatedAt:  record.UpdatedAt.Format(time.RFC3339),
+	}
+}
+
+type RepositoryRecentUseDTO struct {
+	WorkspaceID   string   `json:"workspace_id"`
+	RepositoryIDs []string `json:"repository_ids"`
+	Revision      int64    `json:"revision"`
+	UpdatedAt     string   `json:"updated_at"`
+}
+
+func FromRepositoryRecentUse(record *models.RepositoryRecentUse) RepositoryRecentUseDTO {
+	if record == nil {
+		return RepositoryRecentUseDTO{}
+	}
+	return RepositoryRecentUseDTO{
+		WorkspaceID:   record.WorkspaceID,
+		RepositoryIDs: append([]string{}, record.RepositoryIDs...),
+		Revision:      record.Revision,
+		UpdatedAt:     record.UpdatedAt.Format(time.RFC3339),
 	}
 }
 
@@ -223,6 +244,7 @@ type UpdateUserSettingsRequest struct {
 	QuickChatTabOrderByWorkspace      *map[string][]string               `json:"quick_chat_tab_order_by_workspace,omitempty"`
 	KanbanHiddenStepIDs               *map[string][]string               `json:"kanban_hidden_step_ids,omitempty"`
 	WorkflowIDsWithAutoHideEmptySteps *[]string                          `json:"workflow_ids_with_auto_hide_empty_steps,omitempty"`
+	RepositoryPickerSort              *string                            `json:"repository_picker_sort,omitempty"`
 	KanbanSort                        *string                            `json:"kanban_sort,omitempty"`
 	KanbanPriorityFilterTokens        *[]string                          `json:"kanban_priority_filter_tokens,omitempty"`
 }
@@ -352,6 +374,10 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 	if automaticColors.Rules == nil {
 		automaticColors.Rules = []models.SidebarTaskColorRule{}
 	}
+	quickChatLastUsed := settings.QuickChatLastUsedByWorkspace
+	if quickChatLastUsed == nil {
+		quickChatLastUsed = map[string]models.QuickChatLastUsed{}
+	}
 	return UserSettingsDTO{
 		UserID:                            settings.UserID,
 		SidebarLayoutsByWorkspace:         settings.SidebarLayoutsByWorkspace,
@@ -406,6 +432,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		SidebarTaskColorAutomation:        automaticColors,
 		SidebarTaskColors:                 models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		TaskCreateLastUsed:                settings.TaskCreateLastUsed,
+		QuickChatLastUsedByWorkspace:      quickChatLastUsed,
 		JiraSavedViews:                    settings.JiraSavedViews,
 		JiraDefaultViewID:                 settings.JiraDefaultViewID,
 		JiraTaskPresets:                   settings.JiraTaskPresets,
@@ -434,6 +461,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		QuickChatTabOrderByWorkspace:      settings.QuickChatTabOrderByWorkspace,
 		KanbanHiddenStepIDs:               settings.KanbanHiddenStepIDs,
 		WorkflowIDsWithAutoHideEmptySteps: append([]string{}, settings.WorkflowIDsWithAutoHideEmptySteps...),
+		RepositoryPickerSort:              settings.RepositoryPickerSort,
 		KanbanSort:                        settings.KanbanSort,
 		KanbanPriorityFilterTokens:        append([]string{}, settings.KanbanPriorityFilterTokens...),
 		Revision:                          settings.Revision,

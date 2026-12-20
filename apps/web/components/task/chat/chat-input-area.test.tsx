@@ -13,6 +13,11 @@ let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  system: { metrics: null },
+  connection: { status: "connected" },
+  environmentFreshnessBySession: {},
+  environmentApplyPending: {},
+  taskSessions: { items: {} },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },
@@ -66,20 +71,13 @@ vi.mock("@/components/task/chat/queued-ghost-list", () => ({
   }: {
     children: ReactNode;
     renderStatusBar?: (queueChip: ReactNode) => ReactNode;
-  }) =>
-    mockQueuePopulated ? (
-      <>
-        {renderStatusBar?.(null)}
-        <aside>Queued messages</aside>
-        {null}
-        {children}
-      </>
-    ) : (
-      <>
-        {renderStatusBar?.(null)}
-        {children}
-      </>
-    ),
+  }) => (
+    <>
+      {renderStatusBar?.(null)}
+      {mockQueuePopulated && <aside>Queued messages</aside>}
+      {children}
+    </>
+  ),
 }));
 
 vi.mock("./composer-agent-start-hint", () => ({
@@ -140,6 +138,7 @@ vi.mock("@/hooks/domains/session/use-executor-environment-availability", () => (
 
 vi.mock("@/lib/ws/connection", () => ({
   getWebSocketClient: () => ({ send: vi.fn() }),
+  useWebSocketClient: () => ({ subscribeSystemMetrics: () => () => {} }),
 }));
 
 import {

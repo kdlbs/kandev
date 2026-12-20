@@ -1,0 +1,19 @@
+Command: cp reviewer lifecycle_probe.go -> internal/agent/runtime/lifecycle/reviewer_test.go; cp reviewer projection_probe.go -> internal/task/repository/sqlite/reviewer_test.go
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestReviewFallbackChild|TestReviewReverseCollision' -v ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite
+Result: FAIL before correction (both review findings reproduced)
+
+=== RUN   TestReviewFallbackChild
+    reviewer_test.go:16: type=message_chunk parent="launch" append=false text="late child\n"
+    reviewer_test.go:16: type=message_streaming parent="" append=false text="late child\n"
+    reviewer_test.go:16: fallback write lost child ownership
+--- FAIL: TestReviewFallbackChild (0.00s)
+FAIL
+FAIL	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.094s
+=== RUN   TestReviewReverseCollision
+    reviewer_test.go:13: step=0 canonical="shared" turns=1 rows=1 receipt=&{SessionID:review BaseRevision:2 Revision:3 Operations:[{Kind:upsert Entity:message ID:shared SessionID:review TaskID:delivery-fixture-task-review AuthorType:agent PreviousSessionID: Message:0x198329138540 Turn:<nil> HadOutput:<nil> ConfigurationCommandResult:<nil>}] Complete:true}
+    reviewer_test.go:13: step=1 canonical="" turns=2 rows=1 receipt=<nil>
+    reviewer_test.go:14: autonomous root content missing
+--- FAIL: TestReviewReverseCollision (0.17s)
+FAIL
+FAIL	github.com/kandev/kandev/internal/task/repository/sqlite	0.217s
+FAIL

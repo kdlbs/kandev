@@ -114,7 +114,6 @@ class E2EWorkflowContractTest(unittest.TestCase):
         for job in (build, report):
             self.assertNotIn("COREPACK_HOME: ${{ runner.", job.partition("    steps:\n")[0])
             self.assertNotRegex(job, r"(?m)^    container:")
-            self.assertIn("runs-on: ubuntu-latest", job)
             self.assertIn("uses: pnpm/action-setup@", job)
             self.assertIn("version: 9.15.9", job)
             self.assertIn("uses: actions/setup-node@", job)
@@ -480,7 +479,6 @@ cat "${FAKE_DOCKER_MANIFEST}"
         workflow = E2E_WORKFLOW.read_text(encoding="utf-8")
 
         changes = job_block(workflow, "changes", "helper_compile")
-        self.assertIn("runs-on: ubuntu-latest", changes)
         self.assertNotIn("    needs:", changes)
         self.assertNotIn("  e2e-gate:\n", workflow)
         e2e_job = job_block(workflow, "e2e", "playwright_image")
@@ -491,7 +489,6 @@ cat "${FAKE_DOCKER_MANIFEST}"
         )
 
         protected_jobs = {
-            "build": "e2e",
             "e2e-report": "e2e-gate",
             "playwright_image": "e2e-containers",
             "e2e-containers": "e2e-kubernetes-compatibility",

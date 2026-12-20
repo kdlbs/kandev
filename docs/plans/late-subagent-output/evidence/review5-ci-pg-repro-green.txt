@@ -1,0 +1,3 @@
+$ cd apps/backend && go test -trimpath -race -count=200 -run '^TestWorkspaceProfileSlotsNativeSearchAndDataIsolation$' ./internal/backendapp
+ok  	github.com/kandev/kandev/internal/backendapp	81.862s
+exit 0

@@ -656,12 +656,10 @@ type FeaturesConfig struct {
 	// adapter and profile catalogue are composed at startup.
 	CodexAppServer bool `mapstructure:"codex_app_server" json:"codexAppServer"`
 
-	// ACPV2 opts qualified local structured sessions into ACP v2.
-	ACPV2 bool `mapstructure:"acp_v2" json:"acpV2"`
-
-	// OpenCodePlugin supplies the Kandev integration plugin to supported
-	// OpenCode v2 launches. Off in every shipped profile and restart-required.
-	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
+	// UsageHistory enables retained token and cost history: native admission,
+	// preservation, the migration worker, Host reads, and the Token Usage
+	// surface. Erasure and task/session completion remain active when it is off.
+	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 
 	// ReviewWriterExclusion makes a workflow-step code review, and a manual
 	// review an agent starts through MCP, skip a reviewer whose profile, or
@@ -673,11 +671,6 @@ type FeaturesConfig struct {
 	// MCP tools to Kanban task agents and enables explicit and saved local
 	// Git review sources. Off in every embedded profile and restart-required.
 	ReviewMCPTools bool `mapstructure:"review_mcp_tools" json:"reviewMcpTools"`
-
-	// UsageHistory enables retained token and cost history: native admission,
-	// preservation, the migration worker, Host reads, and the Token Usage
-	// surface. Erasure and task/session completion remain active when it is off.
-	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 }
 
 // LoggingConfig holds logging configuration.

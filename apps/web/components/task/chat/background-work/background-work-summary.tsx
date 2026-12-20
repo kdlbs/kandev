@@ -1,12 +1,11 @@
 "use client";
 
-import { IconExternalLink, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { cn } from "@/lib/utils";
-import { workloadKindLabelKey } from "./presentation";
-import { WorkloadStateBadge } from "./workload-state-badge";
+import { workloadDisplayLabel, workloadKindLabelKey } from "./presentation";
 
 type RunningWorkSummaryProps = {
   workloads: WorkloadRunObservation[];
@@ -53,44 +52,51 @@ export function RunningWorkSummary({
         )}
       </div>
       <div className="flex max-h-56 min-w-0 flex-col gap-1.5 overflow-y-auto">
-        {workloads.map((workload) => (
-          <div
-            key={workload.work_id}
-            data-testid={`background-work-summary-item-${workload.work_id}`}
-            className="flex min-w-0 items-center justify-between gap-2 rounded border border-border/60 bg-muted/30 px-2 py-1.5 text-xs"
-          >
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span
-                className="min-w-0 truncate font-medium text-foreground"
-                title={workload.title}
-                data-testid={`background-work-summary-title-${workload.work_id}`}
-              >
-                {workload.title}
-              </span>
-              <span className="truncate text-[10px] text-muted-foreground">
-                {t(workloadKindLabelKey(workload.kind))}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <WorkloadStateBadge workload={workload} />
+        {workloads.map((workload) => {
+          const label = workloadDisplayLabel(workload.title, workload.kind);
+          const displayTitle =
+            label.kind === "text" ? label.text : t(label.key, label.values ?? {});
+          const kind = t(workloadKindLabelKey(workload.kind));
+
+          return (
+            <div
+              key={workload.work_id}
+              data-testid={`background-work-summary-item-${workload.work_id}`}
+            >
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "cursor-pointer px-2 text-[11px]",
-                  drawer ? "min-h-11 min-w-11" : "h-6",
+                  "h-auto min-h-8 w-full min-w-0 cursor-pointer justify-start gap-2 rounded border border-border/60 bg-muted/30 px-2 py-2 text-left text-xs hover:bg-muted/60",
+                  drawer && "min-h-11",
                 )}
                 onClick={() => onOpenWorkload(workload.work_id, workload.title)}
-                aria-label={`${t("task:openBackgroundWork")} ${workload.title}`}
+                aria-label={`${t("task:openBackgroundWork")} ${kind} ${workload.title}`}
+                title={workload.title}
                 data-testid={`background-work-open-button-${workload.work_id}`}
+                data-workload-summary-action="true"
               >
-                {t("task:openBackgroundWork")}
-                <IconExternalLink className="ml-1 h-3 w-3" />
+                <span
+                  className="shrink-0 rounded border border-border/70 bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  {kind}
+                </span>
+                <span
+                  className="min-w-0 flex-1 truncate font-medium text-foreground"
+                  data-testid={`background-work-summary-title-${workload.work_id}`}
+                >
+                  {displayTitle}
+                </span>
+                <IconChevronRight
+                  className="h-4 w-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
               </Button>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="pt-1">
         <Button
