@@ -355,7 +355,7 @@ func buildDatabaseSources(metadata databaseMetadata, stale bool, measuredAt *tim
 	status := "measured"
 	reason := ""
 	if stale {
-		status = "unavailable"
+		status = logicalStatsStateUnavailable
 		reason = "metadata_stale"
 	}
 	databaseSize := metadata.sizeBytes
