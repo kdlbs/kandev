@@ -456,9 +456,7 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) bool {
 		w.recordDropped(dropReasonDuplicate, event.TaskID)
 		w.finishStagedWrite(p)
 	case acceptance != nil && acceptance.Status == models.UsageAcceptanceGap:
-		w.recordStageOutcome("receipt", "gap", acceptance.Reason, event.Transport, event.CorrelationID)
-		eventsGapTotal.Add(usageMetricLabel("reason", acceptance.Reason), 1)
-		w.finishStagedWrite(p)
+		w.recordAcceptedGap(ctx, p, event, acceptance)
 	case acceptance != nil && !acceptance.WasWritten:
 		w.recordStageOutcome("receipt", "duplicate", dropReasonDuplicate, event.Transport, event.CorrelationID)
 		w.recordDropped(dropReasonDuplicate, event.TaskID)
@@ -471,6 +469,17 @@ func (w *Writer) processEvent(ctx context.Context, p *usageEventPayload) bool {
 		w.finishStagedWrite(p)
 	}
 	return true
+}
+
+func (w *Writer) recordAcceptedGap(ctx context.Context, p *usageEventPayload, event *models.TaskUsageEvent, acceptance *models.TaskUsageAcceptance) {
+	w.recordStageOutcome("receipt", "gap", acceptance.Reason, event.Transport, event.CorrelationID)
+	eventsGapTotal.Add(usageMetricLabel("reason", acceptance.Reason), 1)
+	if acceptance.WasWritten {
+		w.recordWritten(event.CostSource, event.Provider)
+		w.publishUsageUpdated(ctx, event)
+		w.offerNotice(event.TaskID, event.SessionID)
+	}
+	w.finishStagedWrite(p)
 }
 
 func (w *Writer) finishStagedWrite(p *usageEventPayload) {

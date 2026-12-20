@@ -110,10 +110,26 @@ export async function routeDatabaseStatsSequence(page: Page) {
   };
 }
 
+export async function openDatabaseDetails(page: Page) {
+  const dialog = page
+    .locator(
+      '[data-testid="database-cleanup-details-dialog"], [data-testid="database-cleanup-details-drawer"]',
+    )
+    .first();
+  if (!(await dialog.isVisible().catch(() => false))) {
+    await page.getByTestId("database-cleanup-details-button").click();
+  }
+  await expect(dialog).toBeVisible({ timeout: 15_000 });
+  return dialog;
+}
+
 export async function expectDatabaseControls(page: Page) {
-  await expect(page.getByTestId("system-db-path")).toHaveText("/tmp/kandev.db");
-  await expect(page.getByText(/\/tmp\/backups/)).toBeVisible();
   await expect(page.getByTestId("system-vacuum-button")).toBeVisible();
   await expect(page.getByTestId("system-optimize-button")).toBeVisible();
   await expect(page.getByTestId("system-factory-reset-button")).toBeVisible();
+  const details = await openDatabaseDetails(page);
+  await expect(details.getByTestId("system-db-driver")).toBeVisible();
+  await expect(details.getByTestId("system-db-path")).toHaveText("/tmp/kandev.db");
+  await expect(details.getByTestId("system-db-wal")).toBeVisible();
+  await expect(details.getByTestId("system-db-schema-version")).toBeVisible();
 }

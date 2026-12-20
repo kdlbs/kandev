@@ -239,10 +239,6 @@ test.describe("owned removal transcript visibility", () => {
           : watcher.waitForEvent("session.removed", {
               where: (payload) => payload.session_id === old.session_id,
             });
-        const promoted = watcher.waitForEvent("task.updated", {
-          where: (payload) =>
-            payload.task_id === task.task_id && payload.primary_session_id === primary.session_id,
-        });
         if (local) {
           await observer.sessionTabBySessionId(old.session_id).click({ button: "right" });
           await testPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
@@ -264,7 +260,10 @@ test.describe("owned removal transcript visibility", () => {
           await desktopTestPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
           await desktopTestPage.getByTestId("session-delete-confirm").click();
         }
-        await Promise.all([removed, promoted, failed.promise]);
+        await Promise.all([removed, failed.promise]);
+        await expect
+          .poll(async () => (await apiClient.getTask(task.task_id)).primary_session_id)
+          .toBe(primary.session_id);
         await dwell(
           testPage,
           500,

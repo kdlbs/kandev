@@ -90,6 +90,13 @@ type DynamicAgentProfileDTO struct {
 	// ActivateTiers is an explicit editor decision to activate dormant or
 	// unreviewed saved tier rules. Omitting it preserves the stored decision.
 	ActivateTiers *bool `json:"activate_tiers,omitempty"`
+	// FailedRouteAutoRetryEnabled and FailedRouteAutoRetryMax are the
+	// profile's opt-in automatic Retry of a route a provider-capacity failure
+	// left in recovery, and its limit (1-3) between successful turns. They
+	// follow the same omit-keeps rule as MidTurnFailoverEnabled; a create that
+	// omits them is off with limit 1.
+	FailedRouteAutoRetryEnabled *bool `json:"failed_route_auto_retry_enabled,omitempty"`
+	FailedRouteAutoRetryMax     *int  `json:"failed_route_auto_retry_max,omitempty"`
 }
 
 // DynamicAgentPolicyDTO is the canonical, versioned policy document persisted

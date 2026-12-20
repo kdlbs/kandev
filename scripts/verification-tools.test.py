@@ -16,7 +16,12 @@ class HostBuild(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="host build ")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for name in (RUNNER, RUNNER.with_name("resource-guard.sh"), RUNNER.with_name("host-build.py")):
+        for name in (
+            RUNNER,
+            RUNNER.with_name("resource-guard.sh"),
+            RUNNER.with_name("host-build.py"),
+            RUNNER.with_name("fixture-selection.cjs"),
+        ):
             if (ROOT / name).exists():
                 self.write(name, (ROOT / name).read_text())
         self.write("pluginsdk/sdk.go")

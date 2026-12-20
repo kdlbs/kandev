@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"go.uber.org/zap"
+
 	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -236,7 +240,38 @@ func (s *Service) PatchWorkspaceProfileSecretBindings(ctx context.Context, works
 	if err != nil {
 		return nil, err
 	}
-	return profileSecretBindingAcknowledgements(written, declarations), nil
+	result := profileSecretBindingAcknowledgements(written, declarations)
+	if len(patches) > 0 {
+		s.publishWorkspaceProfileSecretBindingsChanged(ctx, workspaceID)
+	}
+	return result, nil
+}
+
+func (s *Service) publishWorkspaceProfileSecretBindingsChanged(ctx context.Context, workspaceID string) {
+	if s.eventBus == nil {
+		return
+	}
+	event := bus.NewEvent(events.SecretChanged, "task-service", map[string]interface{}{
+		"workspace_id": workspaceID,
+	})
+	if err := s.eventBus.Publish(context.WithoutCancel(ctx), events.SecretChanged, event); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to publish workspace secret binding change",
+				zap.String("operation", "profile_secret_bindings_patch"),
+				zap.String("failure", profileBindingPublishFailureCategory(err)))
+		}
+	}
+}
+
+func profileBindingPublishFailureCategory(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline_exceeded"
+	default:
+		return "publish_failed"
+	}
 }
 
 func profileSlotSecretUnavailable(err error) bool {

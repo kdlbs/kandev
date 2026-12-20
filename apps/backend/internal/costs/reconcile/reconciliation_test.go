@@ -58,12 +58,12 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 		t.Fatalf("create session: %v", err)
 	}
 	occurred := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	makeEvent := func(id string, cost int64) *models.TaskUsageEvent {
+	makeEvent := func(id, providerTurnID string, cost int64) *models.TaskUsageEvent {
 		cached, out := int64(20), int64(10)
 		return &models.TaskUsageEvent{
 			UsageEventID: id, TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
 			AgentProfileID: "agent-1", AgentType: "opencode-acp", Model: "gpt-5-mini",
-			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-1",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: providerTurnID,
 			ProviderResponseID: "resp-" + id, NativeScope: "direct", MeasurementSource: "response",
 			UsageCompleteness: "exact", UsageSchemaVersion: 1,
 			TokensIn: 100, TokensCachedRead: &cached, TokensCachedWrite: func() *int64 { z := int64(0); return &z }(),
@@ -71,16 +71,19 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 			ContractVersion: 1, OccurredAt: occurred, CreatedAt: occurred,
 		}
 	}
-	if err := taskRepo.CreateTaskUsageEvent(ctx, makeEvent("evt-1", 500)); err != nil {
+	if err := taskRepo.CreateTaskUsageEvent(ctx, makeEvent("evt-1", "native-turn-1", 500)); err != nil {
 		t.Fatalf("seed evt-1: %v", err)
 	}
-	if err := taskRepo.CreateTaskUsageEvent(ctx, makeEvent("evt-2", 111)); err != nil {
+	if err := taskRepo.CreateTaskUsageEvent(ctx, makeEvent("evt-2", "native-turn-2", 111)); err != nil {
 		t.Fatalf("seed evt-2: %v", err)
 	}
 	for _, binding := range []*models.TaskUsageTurnBinding{
 		{BindingID: "binding-1", TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
 			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-1",
 			ProviderResponseID: "resp-evt-1", Model: "gpt-5-mini", Scope: "direct", AgentProfileID: "agent-1"},
+		{BindingID: "binding-2", TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-2",
+			ProviderResponseID: "resp-evt-2", Model: "gpt-5-mini", Scope: "direct", AgentProfileID: "agent-1"},
 		{BindingID: "binding-missing", TaskID: "t1", SessionID: "s1", TurnID: "turn-1",
 			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-missing",
 			ProviderResponseID: "resp-missing", Model: "gpt-5-mini", Scope: "direct", AgentProfileID: "agent-1"},
@@ -122,8 +125,8 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 			"measurement_source": "response", "usage_completeness": "exact",
 			"tokens_in": 100, "tokens_cached_read": 20, "tokens_cached_write": 0,
 			"tokens_out": 10, "cost_subcents": 300, "cost_source": "provider_reported",
-			"derivation": "cumulative", "provider_cumulative_before_subcents": 10000,
-			"provider_cumulative_after_subcents": 10300,
+			"derivation": "cumulative", "provider_cumulative_before_subcents": 10250,
+			"provider_cumulative_after_subcents": 10550,
 			"occurred_at":                        occurred.Format(time.RFC3339Nano), "coverage": "complete",
 		},
 		{
@@ -136,6 +139,9 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 			"tokens_out": 2, "cost_subcents": 250, "cost_source": "provider_reported",
 			"derivation": "cumulative", "provider_cumulative_before_subcents": 10000,
 			"provider_cumulative_after_subcents": 10250,
+			"token_derivation":                   "cumulative",
+			"provider_tokens_before":             map[string]any{"tokens_in": 0, "tokens_cached_read": 0, "tokens_cached_write": 0, "tokens_out": 0},
+			"provider_tokens_after":              map[string]any{"tokens_in": 5, "tokens_cached_read": 0, "tokens_cached_write": 0, "tokens_out": 2},
 			"occurred_at":                        occurred.Add(time.Minute).Format(time.RFC3339Nano), "coverage": "complete",
 		},
 		{
@@ -686,5 +692,24 @@ func TestUsageAuditCursorBindingAndWorkflowOverlay(t *testing.T) {
 	}
 	if restored.CostSubcents != 631 {
 		t.Fatalf("restored task totals cost = %d, want raw 631", restored.CostSubcents)
+	}
+}
+
+func TestIsPostgresDSN(t *testing.T) {
+	tests := []struct {
+		source string
+		want   bool
+	}{
+		{source: "postgres://localhost/example", want: true},
+		{source: "postgresql://localhost/example", want: true},
+		{source: "host=localhost dbname=example", want: true},
+		{source: "  dbname=example host=/var/run/postgresql", want: true},
+		{source: "example.db"},
+		{source: "./fixtures/host=example.db"},
+	}
+	for _, tt := range tests {
+		if got := isPostgresDSN(tt.source); got != tt.want {
+			t.Errorf("isPostgresDSN(%q) = %t, want %t", tt.source, got, tt.want)
+		}
 	}
 }

@@ -174,14 +174,16 @@ export async function createCodexPolicyWarningFixture(
   try {
     await backend.restart({
       KANDEV_MOCK_PROVIDERS: "codex-acp",
-      KANDEV_FEATURES_ACP_V2: "true",
     });
     const { agents } = await apiClient.listAgents();
     const agent = agents.find((candidate) => candidate.name === "codex-acp");
     if (!agent) throw new Error("codex-acp mock provider was not registered");
     const profile = await apiClient.createAgentProfile(agent.id, `Codex policy ${Date.now()}`, {
       model: "mock-fast",
-      env_vars: [{ key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath }],
+      env_vars: [
+        { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
+        { key: "E2E_MOCK_AGENT_ACP_V2", value: "true" },
+      ],
     });
     profileId = profile.id;
     const taskTitle = `Codex policy warning ${Date.now()}`;

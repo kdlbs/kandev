@@ -505,7 +505,7 @@ func TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder(t *testing.T) {
 	}
 }
 
-func TestWriterCounterIdentityGapReceiptsWithoutRow(t *testing.T) {
+func TestWriterCounterIdentityGapPreservesTypedTokens(t *testing.T) {
 	repo, db := openLiveAcceptanceRepo(t)
 	seedLiveAcceptanceScope(t, repo, "task-gap", "session-gap")
 	w := NewWriter(repo, nil, nil)
@@ -518,12 +518,44 @@ func TestWriterCounterIdentityGapReceiptsWithoutRow(t *testing.T) {
 	payload["usage"].(map[string]any)["counter_gap_reason"] = "missing_counter_identity"
 	publishLiveAcceptance(t, eb, "session-gap", payload)
 	w.Stop()
-	var rows int
-	if err := db.Get(&rows, `SELECT COUNT(*) FROM task_usage_events WHERE task_id = 'task-gap'`); err != nil || rows != 0 {
-		t.Fatalf("gap rows = %d err=%v, want 0", rows, err)
+	var got struct {
+		TokensIn     int64  `db:"tokens_in"`
+		CachedRead   int64  `db:"tokens_cached_read"`
+		TokensOut    int64  `db:"tokens_out"`
+		TokensTotal  int64  `db:"tokens_total"`
+		CostSubcents int64  `db:"cost_subcents"`
+		CostSource   string `db:"cost_source"`
 	}
-	var reason string
-	if err := db.Get(&reason, `SELECT reason FROM task_usage_receipts WHERE task_id = 'task-gap' AND status = 'gap' ORDER BY created_at DESC LIMIT 1`); err != nil || reason != "missing_counter_identity" {
-		t.Fatalf("gap reason = %q err=%v", reason, err)
+	if err := db.Get(&got, `SELECT tokens_in, COALESCE(tokens_cached_read,0) AS tokens_cached_read,
+		COALESCE(tokens_out,0) AS tokens_out, tokens_total, cost_subcents, cost_source
+		FROM task_usage_events WHERE task_id = 'task-gap' AND usage_event_id = 'evt-gap'`); err != nil {
+		t.Fatalf("gap token row: %v", err)
+	}
+	if got.TokensIn != 100 || got.CachedRead != 25 || got.TokensOut != 30 || got.TokensTotal != 155 ||
+		got.CostSubcents != 0 || got.CostSource != "unpriced" {
+		t.Fatalf("gap token row = %+v, want typed tokens with unpriced zero cost", got)
+	}
+	var reason, status string
+	if err := db.QueryRow(`SELECT reason, status FROM task_usage_receipts WHERE task_id = 'task-gap' ORDER BY created_at DESC LIMIT 1`).Scan(&reason, &status); err != nil || reason != "missing_counter_identity" || status != "gap" {
+		t.Fatalf("gap receipt reason=%q status=%q err=%v", reason, status, err)
+	}
+	var obligationPayload string
+	if err := db.QueryRow(`SELECT payload FROM task_usage_office_obligations
+		WHERE usage_event_id = 'evt-gap' AND task_id = 'task-gap'`).Scan(&obligationPayload); err != nil {
+		t.Fatalf("gap office obligation: %v", err)
+	}
+	var obligation struct {
+		TokensIn         int64  `json:"tokens_in"`
+		TokensCachedRead int64  `json:"tokens_cached_read"`
+		TokensOut        int64  `json:"tokens_out"`
+		CostSubcents     int64  `json:"cost_subcents"`
+		CostSource       string `json:"cost_source"`
+	}
+	if err := json.Unmarshal([]byte(obligationPayload), &obligation); err != nil {
+		t.Fatalf("decode gap obligation payload: %v", err)
+	}
+	if obligation.TokensIn != 100 || obligation.TokensCachedRead != 25 || obligation.TokensOut != 30 ||
+		obligation.CostSubcents != 0 || obligation.CostSource != "unpriced" {
+		t.Fatalf("gap obligation payload = %+v, want typed tokens with unpriced zero cost", obligation)
 	}
 }

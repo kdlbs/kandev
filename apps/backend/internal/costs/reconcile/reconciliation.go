@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -33,27 +34,31 @@ import (
 )
 
 const (
-	defaultLimit              = 100
-	defaultMaxBytes           = 1 << 20
-	maxLimit                  = 500
-	maxEvidenceLine           = 64 * 1024
-	cursorVersion             = 3
-	entryKindAdd              = "add"
-	entryKindAdjust           = "adjust"
-	entryKindMove             = "move"
-	statusMatch               = "match"
-	statusMismatch            = "mismatch"
-	coverageComplete          = "complete"
-	lookupFailed              = "lookup_failed"
-	missingOwner              = "missing_owner"
-	unverifiedProviderProof   = "unverified_provider_proof"
-	measurementSourceResponse = "response"
-	measurementSourceFallback = "turn_fallback"
-	reasonInaccessibleErased  = "inaccessible_or_erased"
-	reasonIncompleteEvidence  = "incomplete_evidence"
-	driverPostgres            = "pgx"
-	taskIDClause              = " AND task_id = ?"
-	eventTaskID               = " AND e.task_id = ?"
+	defaultLimit                        = 100
+	defaultMaxBytes                     = 1 << 20
+	maxLimit                            = 500
+	maxEvidenceLine                     = 64 * 1024
+	cursorVersion                       = 3
+	entryKindAdd                        = "add"
+	entryKindAdjust                     = "adjust"
+	entryKindMove                       = "move"
+	statusMatch                         = "match"
+	statusMismatch                      = "mismatch"
+	coverageComplete                    = "complete"
+	lookupFailed                        = "lookup_failed"
+	missingOwner                        = "missing_owner"
+	unverifiedProviderProof             = "unverified_provider_proof"
+	unprovedTokenChange                 = "unproved_token_change"
+	measurementSourceResponse           = "response"
+	measurementSourceFallback           = "turn_fallback"
+	reasonInaccessibleErased            = "inaccessible_or_erased"
+	reasonIncompleteEvidence            = "incomplete_evidence"
+	measurementSourceHistoricalBoundary = "historical_boundary"
+	unverifiedLegacyBinding             = "unverified_legacy_binding"
+	unverifiedDestinationBinding        = "unverified_destination_binding"
+	driverPostgres                      = "pgx"
+	taskIDClause                        = " AND task_id = ?"
+	eventTaskID                         = " AND e.task_id = ?"
 )
 
 // Options is the explicit operator scope. Nothing defaults to a running
@@ -86,6 +91,8 @@ type EvidenceItem struct {
 	Provider              string `json:"provider"`
 	ProviderAccountID     string `json:"provider_account_id,omitempty"`
 	ProviderEpoch         string `json:"provider_epoch,omitempty"`
+	UsageBindingID        string `json:"usage_binding_id,omitempty"`
+	CostCurrency          string `json:"cost_currency,omitempty"`
 	Model                 string `json:"model"`
 	ProviderThreadID      string `json:"provider_thread_id"`
 	ProviderTurnID        string `json:"provider_turn_id"`
@@ -116,6 +123,22 @@ type EvidenceItem struct {
 	RateCachedReadPerMillion         *int64 `json:"rate_cached_read_per_million,omitempty"`
 	RateCachedWritePerMillion        *int64 `json:"rate_cached_write_per_million,omitempty"`
 	RateOutputPerMillion             *int64 `json:"rate_output_per_million,omitempty"`
+
+	// Independent token component derivation. A monetary derivation proves
+	// only the cost dimension; changing token components needs this separate
+	// provider cumulative before/after token evidence.
+	TokenDerivation      string           `json:"token_derivation,omitempty"`
+	ProviderTokensBefore *TokenComponents `json:"provider_tokens_before,omitempty"`
+	ProviderTokensAfter  *TokenComponents `json:"provider_tokens_after,omitempty"`
+}
+
+// TokenComponents is the allow-listed provider cumulative token breakdown used
+// by independent token-dimension derivation proofs.
+type TokenComponents struct {
+	TokensIn          int64 `json:"tokens_in"`
+	TokensCachedRead  int64 `json:"tokens_cached_read"`
+	TokensCachedWrite int64 `json:"tokens_cached_write"`
+	TokensOut         int64 `json:"tokens_out"`
 }
 
 // Values is the public before/after component snapshot.
@@ -202,6 +225,7 @@ type auditState struct {
 	prior        map[string]bool
 	filter       evidenceFilter
 	stubs        []cursorProposal
+	claims       []cumulativeClaim
 }
 
 const evidenceBloomBytes = 512
@@ -212,6 +236,17 @@ const evidenceBloomBytes = 512
 type evidenceFilter struct {
 	Keys  [evidenceBloomBytes]byte
 	Pairs [evidenceBloomBytes]byte
+}
+
+// cumulativeClaim records one opaque provider cumulative-money interval so
+// overlapping or duplicate intervals for the same account/thread/epoch/currency
+// can be rejected without retaining raw provider identifiers.
+type cumulativeClaim struct {
+	ScopeHash string `json:"s"`
+	Before    int64  `json:"b"`
+	After     int64  `json:"a"`
+	KeyHash   string `json:"k"`
+	Ref       string `json:"r"`
 }
 
 func bloomIndices(hash [32]byte) [3]uint32 {
@@ -325,10 +360,28 @@ func sqliteScopedDSN(dbPath string, readOnly bool) (string, error) {
 	return "file:" + abs + "?_fk=1&_busy_timeout=5000&_txlock=immediate", nil
 }
 
+// isPostgresDSN recognizes URLs and the keyword/value format used by the backend.
+func isPostgresDSN(source string) bool {
+	source = strings.TrimSpace(source)
+	if strings.HasPrefix(source, "postgres://") || strings.HasPrefix(source, "postgresql://") {
+		return true
+	}
+	key, _, ok := strings.Cut(source, "=")
+	if !ok {
+		return false
+	}
+	switch strings.TrimSpace(key) {
+	case "host", "hostaddr", "port", "user", "password", "dbname", "database", "sslmode", "service":
+		return true
+	default:
+		return false
+	}
+}
+
 func openScoped(ctx context.Context, dbPath string, readOnly bool) (*sqlx.DB, *sqlx.Tx, func(), error) {
 	driver := "sqlite3"
 	dsn := dbPath
-	if strings.HasPrefix(dbPath, "postgres://") || strings.HasPrefix(dbPath, "postgresql://") {
+	if isPostgresDSN(dbPath) {
 		driver = driverPostgres
 	} else {
 		var dsnErr error
@@ -398,6 +451,7 @@ func runAuditOn(ctx context.Context, tx queryExecutor, driver string, opts Optio
 		state.rejected = append(state.rejected, cursor.Rejected...)
 		state.blocked = cursor.Blocked
 		state.blockReasons = append(state.blockReasons, cursor.BlockReasons...)
+		state.claims = append(state.claims, cursor.Claims...)
 	}
 
 	if !evidenceDone {
@@ -440,7 +494,7 @@ func runAuditOn(ctx context.Context, tx queryExecutor, driver string, opts Optio
 			RowAfterID: lastRowID, RowDone: rowDone, EvidenceOffset: evidenceOffset,
 			EvidenceDone: evidenceDone, SeenKeys: state.filter.Keys, SeenPairs: state.filter.Pairs,
 			Proposals: state.stubs, Rejected: state.rejected,
-			Blocked: state.blocked, BlockReasons: state.blockReasons,
+			Blocked: state.blocked, BlockReasons: state.blockReasons, Claims: state.claims,
 		})
 		if err != nil {
 			return err
@@ -655,6 +709,70 @@ func evidenceDigest(item EvidenceItem) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func cumulativeClaimFor(item EvidenceItem, keyHash, ref string) (cumulativeClaim, bool) {
+	if item.Derivation != "cumulative" || item.CostSource != "provider_reported" ||
+		item.Provider == "" ||
+		item.ProviderCumulativeBeforeSubcents == nil || item.ProviderCumulativeAfterSubcents == nil {
+		return cumulativeClaim{}, false
+	}
+	before, after := *item.ProviderCumulativeBeforeSubcents, *item.ProviderCumulativeAfterSubcents
+	if before < 0 || after < before {
+		return cumulativeClaim{}, false
+	}
+	currency := strings.TrimSpace(item.CostCurrency)
+	if currency == "" {
+		currency = "USD"
+	}
+	material := strings.Join([]string{
+		item.Provider, item.ProviderAccountID, item.ProviderEpoch, item.ProviderThreadID, currency,
+	}, "\x00")
+	sum := sha256.Sum256([]byte(material))
+	return cumulativeClaim{
+		ScopeHash: hex.EncodeToString(sum[:12]), Before: before, After: after,
+		KeyHash: keyHash, Ref: ref,
+	}, true
+}
+
+func appendRejectedOnce(state *auditState, ref, reason string) {
+	for _, existing := range state.rejected {
+		if existing.Ref == ref && existing.Reason == reason {
+			return
+		}
+	}
+	state.rejected = append(state.rejected, Rejected{Ref: ref, Reason: reason})
+}
+
+func registerCumulativeClaim(state *auditState, item EvidenceItem, keyHash, ref string) bool {
+	claim, ok := cumulativeClaimFor(item, keyHash, ref)
+	if !ok {
+		return true
+	}
+	for _, previous := range state.claims {
+		if previous.ScopeHash != claim.ScopeHash {
+			continue
+		}
+		if claim.Before < previous.After && previous.Before < claim.After {
+			appendRejectedOnce(state, ref, "overlapping_cumulative_evidence")
+			appendRejectedOnce(state, previous.Ref, "overlapping_cumulative_evidence")
+			filtered := state.stubs[:0]
+			for _, stub := range state.stubs {
+				if stub.KeyHash != previous.KeyHash {
+					filtered = append(filtered, stub)
+				}
+			}
+			state.stubs = filtered
+			state.blocked = true
+			if !slices.Contains(state.blockReasons, "overlapping_cumulative_evidence") {
+				state.blockReasons = append(state.blockReasons, "overlapping_cumulative_evidence")
+			}
+			state.claims = append(state.claims, claim)
+			return false
+		}
+	}
+	state.claims = append(state.claims, claim)
+	return true
+}
+
 // processEvidenceItem validates one manifest record against current ledger
 // state and appends an opaque proposal stub (never raw identifiers) to state.
 //
@@ -718,6 +836,9 @@ func processEvidenceItem(
 			stub.Reason = "proved_evidence_difference"
 			stub.After = values
 		}
+		if !registerCumulativeClaim(state, item, keyHash, ref) {
+			return nil
+		}
 		state.stubs = append(state.stubs, stub)
 		return nil
 	}
@@ -737,6 +858,9 @@ func processEvidenceItem(
 		if entry.TargetEventID == target {
 			return nil
 		}
+	}
+	if !registerCumulativeClaim(state, item, keyHash, ref) {
+		return nil
 	}
 	occurred := parseEvidenceTime(item.OccurredAt)
 	state.stubs = append(state.stubs, cursorProposal{
@@ -834,7 +958,8 @@ func isBlockingEvidenceReason(reason string) bool {
 	case "conflicting_evidence", "malformed_evidence", "ownership_mismatch", "ambiguous_identity",
 		"overlapping_contribution", "conflicting_existing_contribution", "identity_conflict",
 		unverifiedProviderProof, reasonInaccessibleErased, "erased_scope", missingOwner,
-		"invalid_occurred_at", "missing_occurrence", "unproved_move_amount", "missing_pricing_evidence":
+		"invalid_occurred_at", "missing_occurrence", "unproved_move_amount", "missing_pricing_evidence",
+		unprovedTokenChange, "overlapping_cumulative_evidence", "unverified_destination_binding", unverifiedLegacyBinding:
 		return true
 	}
 	return false
@@ -891,30 +1016,8 @@ func validateAdjustEvidence(ctx context.Context, tx queryExecutor, state *auditS
 		return "ownership_mismatch"
 	}
 	if item.TaskID != row.TaskID || item.SessionID != row.SessionID {
-		// Attribution move: source is the existing row, destination must be a
-		// verified task/session in the same workspace.
-		if item.SourceTaskID != "" && item.SourceTaskID != row.TaskID {
-			return "ownership_mismatch"
-		}
-		if item.SourceSessionID != "" && item.SourceSessionID != row.SessionID {
-			return "ownership_mismatch"
-		}
-		destTaskExists, err := taskExistsInWorkspace(ctx, tx, state.workspace, item.TaskID)
-		if err != nil {
-			return lookupFailed
-		}
-		if !destTaskExists {
-			return reasonInaccessibleErased
-		}
-		destOwned, err := sessionOwnedByTask(ctx, tx, state.workspace, item.TaskID, item.SessionID)
-		if err != nil {
-			return lookupFailed
-		}
-		if !destOwned {
-			return "ownership_mismatch"
-		}
-		if state.taskID != "" && row.TaskID != state.taskID {
-			return "ownership_mismatch"
+		if reason := validateEvidenceMove(ctx, tx, state, item, row); reason != "" {
+			return reason
 		}
 	}
 	owned, err := sessionOwnedByTask(ctx, tx, state.workspace, row.TaskID, row.SessionID)
@@ -929,19 +1032,10 @@ func validateAdjustEvidence(ctx context.Context, tx queryExecutor, state *auditS
 		item.Model != "" && item.Model != row.Model {
 		return "ownership_mismatch"
 	}
-	if item.ProviderThreadID != "" && item.ProviderThreadID != row.ProviderThreadID {
-		return "ownership_mismatch"
+	if reason := validateAdjustProviderIdentity(item, row); reason != "" {
+		return reason
 	}
-	if item.ProviderTurnID != "" && item.ProviderTurnID != row.ProviderTurnID {
-		return "ownership_mismatch"
-	}
-	if item.ProviderResponseID != "" && item.ProviderResponseID != row.ProviderResponseID {
-		return "ownership_mismatch"
-	}
-	if (item.NativeScope != "" && item.NativeScope != row.NativeScope) ||
-		(item.MeasurementSource != "" && item.MeasurementSource != row.MeasurementSource) ||
-		(item.UsageCompleteness != "" && item.UsageCompleteness != row.UsageCompleteness) ||
-		(item.PricingCatalogVersion != "" && item.PricingCatalogVersion != row.PricingCatalogVersion) {
+	if item.PricingCatalogVersion != "" && item.PricingCatalogVersion != row.PricingCatalogVersion {
 		return "ownership_mismatch"
 	}
 	if item.CostSource == "" || item.CostSource != row.CostSource {
@@ -954,10 +1048,74 @@ func validateAdjustEvidence(ctx context.Context, tx queryExecutor, state *auditS
 	if !occurred.Equal(row.OccurredAt.UTC()) {
 		return "ownership_mismatch"
 	}
+	if item.UsageBindingID != "" && item.UsageBindingID != row.UsageBindingID {
+		return "ownership_mismatch"
+	}
 	if values == (Values{}) {
 		return reasonIncompleteEvidence
 	}
-	if reason := validateEvidenceProof(ctx, tx, item, row.TaskID, row.SessionID, row.TurnID, values); reason != "" {
+	effective := effectiveValues(state, row)
+	if !tokenValuesEqual(effective, values) || item.TokenDerivation != "" {
+		if reason := validateTokenDerivation(item, values); reason != "" {
+			return reason
+		}
+	}
+	return validateEvidenceProof(ctx, tx, state.workspace, item, row.TaskID, row.SessionID, row.TurnID, values)
+}
+
+func validateAdjustProviderIdentity(item EvidenceItem, row *rawUsageRow) string {
+	if item.MeasurementSource == measurementSourceHistoricalBoundary {
+		// Historical boundaries use the existing execution binding.
+		if item.ProviderThreadID != "" || item.ProviderTurnID != "" || item.ProviderResponseID != "" || item.NativeScope != "" {
+			return unverifiedProviderProof
+		}
+		if row.ProviderResponseID != "" {
+			return "ownership_mismatch"
+		}
+		return ""
+	}
+	if !optionalEvidenceMatches(item.ProviderThreadID, row.ProviderThreadID) ||
+		!optionalEvidenceMatches(item.ProviderTurnID, row.ProviderTurnID) ||
+		!optionalEvidenceMatches(item.ProviderResponseID, row.ProviderResponseID) ||
+		!optionalEvidenceMatches(item.NativeScope, row.NativeScope) ||
+		!optionalEvidenceMatches(item.MeasurementSource, row.MeasurementSource) ||
+		!optionalEvidenceMatches(item.UsageCompleteness, row.UsageCompleteness) {
+		return "ownership_mismatch"
+	}
+	return ""
+}
+
+func optionalEvidenceMatches(reported, stored string) bool {
+	return reported == "" || reported == stored
+}
+
+func validateEvidenceMove(ctx context.Context, tx queryExecutor, state *auditState, item EvidenceItem, row *rawUsageRow) string {
+	// Attribution move: source is the existing row, destination must be a
+	// verified task/session in the same workspace.
+	if item.SourceTaskID != "" && item.SourceTaskID != row.TaskID {
+		return "ownership_mismatch"
+	}
+	if item.SourceSessionID != "" && item.SourceSessionID != row.SessionID {
+		return "ownership_mismatch"
+	}
+	destTaskExists, err := taskExistsInWorkspace(ctx, tx, state.workspace, item.TaskID)
+	if err != nil {
+		return lookupFailed
+	}
+	if !destTaskExists {
+		return reasonInaccessibleErased
+	}
+	destOwned, err := sessionOwnedByTask(ctx, tx, state.workspace, item.TaskID, item.SessionID)
+	if err != nil {
+		return lookupFailed
+	}
+	if !destOwned {
+		return "ownership_mismatch"
+	}
+	if state.taskID != "" && row.TaskID != state.taskID {
+		return "ownership_mismatch"
+	}
+	if reason := validateDestinationTurnBinding(ctx, tx, state.workspace, item, item.TaskID, item.SessionID, item.TurnID); reason != "" {
 		return reason
 	}
 	return ""
@@ -996,17 +1154,11 @@ func validateAddEvidence(ctx context.Context, tx queryExecutor, state *auditStat
 		return "incomplete_coverage"
 	}
 	if item.Provider == "" || item.Model == "" || item.AgentType == "" ||
-		item.ProviderThreadID == "" || item.ProviderTurnID == "" || item.CostSource == "" {
+		item.CostSource == "" {
 		return unverifiedProviderProof
 	}
-	if item.MeasurementSource != measurementSourceResponse && item.MeasurementSource != measurementSourceFallback {
-		return unverifiedProviderProof
-	}
-	if item.MeasurementSource == measurementSourceResponse && item.ProviderResponseID == "" {
-		return unverifiedProviderProof
-	}
-	if item.MeasurementSource == measurementSourceFallback && item.ProviderResponseID != "" {
-		return unverifiedProviderProof
+	if reason := validateAddProviderIdentity(item); reason != "" {
+		return reason
 	}
 	if item.UsageCompleteness != coverageComplete && item.UsageCompleteness != "exact" && item.UsageCompleteness != "estimated" {
 		return reasonIncompleteEvidence
@@ -1028,19 +1180,47 @@ func validateAddEvidence(ctx context.Context, tx queryExecutor, state *auditStat
 	if !ok || values == (Values{}) {
 		return reasonIncompleteEvidence
 	}
-	if reason := validateEvidenceProof(ctx, tx, item, item.TaskID, item.SessionID, item.TurnID, values); reason != "" {
-		return reason
+	if item.TokenDerivation != "" || values.TokensIn != 0 || values.TokensCachedRead != 0 ||
+		values.TokensCachedWrite != 0 || values.TokensOut != 0 {
+		if reason := validateTokenDerivation(item, values); reason != "" {
+			return reason
+		}
 	}
-	return ""
+	return validateEvidenceProof(ctx, tx, state.workspace, item, item.TaskID, item.SessionID, item.TurnID, values)
+}
+
+func validateAddProviderIdentity(item EvidenceItem) string {
+	if item.MeasurementSource == measurementSourceHistoricalBoundary {
+		if item.UsageBindingID == "" {
+			return unverifiedLegacyBinding
+		}
+		if item.ProviderThreadID != "" || item.ProviderTurnID != "" || item.ProviderResponseID != "" || item.NativeScope != "" {
+			return unverifiedProviderProof
+		}
+		return ""
+	}
+	if item.ProviderThreadID == "" || item.ProviderTurnID == "" {
+		return unverifiedProviderProof
+	}
+	switch item.MeasurementSource {
+	case measurementSourceResponse:
+		if item.ProviderResponseID != "" {
+			return ""
+		}
+	case measurementSourceFallback:
+		if item.ProviderResponseID == "" {
+			return ""
+		}
+	}
+	return unverifiedProviderProof
 }
 
 //nolint:cyclop // Provider proof validation checks identity, binding, and derivation in fixed ordered rules.
 func validateEvidenceProof(
-	ctx context.Context, tx queryExecutor, item EvidenceItem,
+	ctx context.Context, tx queryExecutor, workspaceID string, item EvidenceItem,
 	bindTaskID, bindSessionID, bindTurnID string, values Values,
 ) string {
-	if item.Provider == "" || item.Model == "" || item.AgentType == "" ||
-		item.ProviderThreadID == "" || item.ProviderTurnID == "" {
+	if item.Provider == "" || item.Model == "" || item.AgentType == "" {
 		return unverifiedProviderProof
 	}
 	if item.MeasurementSource == measurementSourceResponse && item.ProviderResponseID == "" {
@@ -1049,12 +1229,99 @@ func validateEvidenceProof(
 	if item.MeasurementSource == measurementSourceFallback && item.ProviderResponseID != "" {
 		return unverifiedProviderProof
 	}
-	if item.MeasurementSource != measurementSourceResponse && item.MeasurementSource != measurementSourceFallback {
+	if item.MeasurementSource != measurementSourceResponse && item.MeasurementSource != measurementSourceFallback &&
+		item.MeasurementSource != measurementSourceHistoricalBoundary {
 		return unverifiedProviderProof
 	}
 	if bindTaskID == "" || bindSessionID == "" || bindTurnID == "" {
 		return unverifiedProviderProof
 	}
+	if reason := verifyEvidenceBinding(ctx, tx, workspaceID, item, bindTaskID, bindSessionID, bindTurnID); reason != "" {
+		return reason
+	}
+	if reason := validateEvidenceDerivation(item, values); reason != "" {
+		return reason
+	}
+	return ""
+}
+
+func verifyEvidenceBinding(ctx context.Context, tx queryExecutor, workspaceID string, item EvidenceItem, taskID, sessionID, turnID string) string {
+	if item.MeasurementSource == measurementSourceHistoricalBoundary {
+		if item.ProviderThreadID != "" || item.ProviderTurnID != "" || item.ProviderResponseID != "" || item.NativeScope != "" {
+			return unverifiedProviderProof
+		}
+		return verifyLegacyEvidenceBinding(ctx, tx, workspaceID, item, taskID, sessionID, turnID, unverifiedLegacyBinding)
+	}
+	if item.ProviderThreadID == "" || item.ProviderTurnID == "" {
+		return unverifiedProviderProof
+	}
+	return verifyNativeEvidenceBinding(ctx, tx, item, taskID, sessionID, turnID)
+}
+
+func verifyLegacyEvidenceBinding(ctx context.Context, tx queryExecutor, workspaceID string, item EvidenceItem, taskID, sessionID, turnID, missingReason string) string {
+	if item.UsageBindingID == "" {
+		return missingReason
+	}
+	ok, err := legacyUsageBindingMatches(ctx, tx, workspaceID, taskID, sessionID, turnID, item.UsageBindingID)
+	if err != nil {
+		return lookupFailed
+	}
+	if !ok {
+		return missingReason
+	}
+	return ""
+}
+
+func legacyUsageBindingMatches(ctx context.Context, tx queryExecutor, workspaceID, taskID, sessionID, turnID, usageBindingID string) (bool, error) {
+	if workspaceID == "" || taskID == "" || sessionID == "" || turnID == "" || usageBindingID == "" {
+		return false, nil
+	}
+	var stored string
+	err := tx.GetContext(ctx, &stored, tx.Rebind(`
+		SELECT COALESCE(ts.usage_binding_id, '')
+		  FROM task_session_turns ts
+		  JOIN tasks t ON t.id = ts.task_id
+		 WHERE ts.id = ? AND ts.task_id = ? AND ts.task_session_id = ? AND t.workspace_id = ?`),
+		turnID, taskID, sessionID, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) || isMissingRelation(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	stored = strings.TrimSpace(stored)
+	if stored != "" {
+		return stored == usageBindingID, nil
+	}
+	// Some legacy turns retain only the execution binding row rather than the
+	// turn-side copy. Accept that existing authorized binding when it proves
+	// the same workspace/task/session/turn; never accept a guessed id alone.
+	exists, relErr := relationExists(ctx, tx, "usage_execution_bindings")
+	if relErr != nil || !exists {
+		return false, relErr
+	}
+	var count int
+	if err := tx.GetContext(ctx, &count, tx.Rebind(`
+		SELECT COUNT(*) FROM usage_execution_bindings
+		 WHERE binding_id = ? AND workspace_id = ? AND task_id = ? AND session_id = ? AND turn_id = ?`),
+		usageBindingID, workspaceID, taskID, sessionID, turnID); err != nil {
+		if isMissingRelation(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return count == 1, nil
+}
+
+func validateDestinationTurnBinding(ctx context.Context, tx queryExecutor, workspaceID string, item EvidenceItem, taskID, sessionID, turnID string) string {
+	reason := verifyNativeEvidenceBinding(ctx, tx, item, taskID, sessionID, turnID)
+	if reason != unverifiedProviderProof {
+		return reason
+	}
+	return verifyLegacyEvidenceBinding(ctx, tx, workspaceID, item, taskID, sessionID, turnID, unverifiedDestinationBinding)
+}
+
+func verifyNativeEvidenceBinding(ctx context.Context, tx queryExecutor, item EvidenceItem, taskID, sessionID, turnID string) string {
 	var bindingModel, bindingScope, bindingProfile, bindingResponse string
 	err := tx.QueryRowxContext(ctx, tx.Rebind(`
 		SELECT model, scope, agent_profile_id, provider_response_id
@@ -1062,29 +1329,51 @@ func validateEvidenceProof(
 		 WHERE task_id = ? AND session_id = ? AND turn_id = ?
 		   AND provider_thread_id = ? AND provider_turn_id = ?
 		 ORDER BY created_at ASC, binding_key ASC LIMIT 1`),
-		bindTaskID, bindSessionID, bindTurnID, item.ProviderThreadID, item.ProviderTurnID).
+		taskID, sessionID, turnID, item.ProviderThreadID, item.ProviderTurnID).
 		Scan(&bindingModel, &bindingScope, &bindingProfile, &bindingResponse)
+	if isMissingRelation(err) || errors.Is(err, sql.ErrNoRows) {
+		return unverifiedProviderProof
+	}
 	if err != nil {
-		if isMissingRelation(err) {
-			return unverifiedProviderProof
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			return unverifiedProviderProof
-		}
 		return lookupFailed
 	}
-	if bindingModel != "" && item.Model != "" && bindingModel != item.Model {
+	if !compatibleEvidence(bindingModel, item.Model) ||
+		!compatibleEvidence(bindingScope, item.NativeScope) ||
+		!compatibleEvidence(bindingProfile, item.AgentProfileID) ||
+		!optionalEvidenceMatches(bindingResponse, item.ProviderResponseID) {
 		return "ownership_mismatch"
 	}
-	if bindingScope != "" && item.NativeScope != "" && bindingScope != item.NativeScope {
-		return "ownership_mismatch"
+	return ""
+}
+
+func compatibleEvidence(stored, reported string) bool {
+	return stored == "" || optionalEvidenceMatches(reported, stored)
+}
+
+func tokenValuesEqual(left, right Values) bool {
+	return left.TokensIn == right.TokensIn && left.TokensCachedRead == right.TokensCachedRead &&
+		left.TokensCachedWrite == right.TokensCachedWrite && left.TokensOut == right.TokensOut
+}
+
+func validateTokenDerivation(item EvidenceItem, values Values) string {
+	if item.TokenDerivation != "cumulative" || item.ProviderTokensBefore == nil || item.ProviderTokensAfter == nil {
+		return unprovedTokenChange
 	}
-	if bindingProfile != "" && item.AgentProfileID != "" && bindingProfile != item.AgentProfileID {
-		return "ownership_mismatch"
+	before, after := *item.ProviderTokensBefore, *item.ProviderTokensAfter
+	components := [][2]int64{
+		{before.TokensIn, after.TokensIn}, {before.TokensCachedRead, after.TokensCachedRead},
+		{before.TokensCachedWrite, after.TokensCachedWrite}, {before.TokensOut, after.TokensOut},
 	}
-	_ = bindingResponse
-	if reason := validateEvidenceDerivation(item, values); reason != "" {
-		return reason
+	var deltas [4]int64
+	for index, pair := range components {
+		if pair[0] < 0 || pair[1] < pair[0] {
+			return unprovedTokenChange
+		}
+		deltas[index] = pair[1] - pair[0]
+	}
+	if deltas[0] != values.TokensIn || deltas[1] != values.TokensCachedRead ||
+		deltas[2] != values.TokensCachedWrite || deltas[3] != values.TokensOut {
+		return unprovedTokenChange
 	}
 	return ""
 }
@@ -1158,7 +1447,7 @@ func addValues(a, b Values) Values {
 
 func loadScopedTaskRows(ctx context.Context, tx queryExecutor, workspaceID, taskID string, afterID int64, limit, maxBytes int, state *auditState) ([]rawUsageRow, int64, bool, error) {
 	query := `SELECT e.id, e.usage_event_id, e.task_id, COALESCE(e.session_id, ''), COALESCE(e.turn_id, ''),
-		e.agent_profile_id, e.agent_type, e.model, e.provider,
+		COALESCE(e.usage_binding_id, ''), e.agent_profile_id, e.agent_type, e.model, e.provider,
 		e.provider_thread_id, e.provider_turn_id, e.provider_response_id,
 		e.native_scope, e.measurement_source, e.usage_completeness,
 		COALESCE(e.cost_source, ''), COALESCE(e.pricing_catalog_version, ''),
@@ -1188,7 +1477,7 @@ func loadScopedTaskRows(ctx context.Context, tx queryExecutor, workspaceID, task
 		var row rawUsageRow
 		var id int64
 		if err := rows.Scan(&id, &row.UsageEventID, &row.TaskID, &row.SessionID, &row.TurnID,
-			&row.AgentProfileID, &row.AgentType, &row.Model, &row.Provider,
+			&row.UsageBindingID, &row.AgentProfileID, &row.AgentType, &row.Model, &row.Provider,
 			&row.ProviderThreadID, &row.ProviderTurnID, &row.ProviderResponseID,
 			&row.NativeScope, &row.MeasurementSource, &row.UsageCompleteness,
 			&row.CostSource, &row.PricingCatalogVersion, &row.TokensIn, &row.TokensCachedRead,
@@ -1268,6 +1557,7 @@ func loadPriorCorrections(ctx context.Context, tx queryExecutor, state *auditSta
 type rawUsageRow struct {
 	rowID                 int64
 	UsageEventID          string
+	UsageBindingID        string
 	TaskID                string
 	SessionID             string
 	TurnID                string
@@ -1294,7 +1584,7 @@ type rawUsageRow struct {
 }
 
 const scopedRowSelect = `SELECT e.id, e.usage_event_id, e.task_id, COALESCE(e.session_id, ''), COALESCE(e.turn_id, ''),
-	e.agent_profile_id, e.agent_type, e.model, e.provider,
+	COALESCE(e.usage_binding_id, ''), e.agent_profile_id, e.agent_type, e.model, e.provider,
 	e.provider_thread_id, e.provider_turn_id, e.provider_response_id,
 	e.native_scope, e.measurement_source, e.usage_completeness,
 	COALESCE(e.cost_source, ''), COALESCE(e.pricing_catalog_version, ''),
@@ -1306,7 +1596,7 @@ const scopedRowSelect = `SELECT e.id, e.usage_event_id, e.task_id, COALESCE(e.se
 func scanRawUsageRow(scanner interface{ Scan(...interface{}) error }) (rawUsageRow, error) {
 	var row rawUsageRow
 	err := scanner.Scan(&row.rowID, &row.UsageEventID, &row.TaskID, &row.SessionID, &row.TurnID,
-		&row.AgentProfileID, &row.AgentType, &row.Model, &row.Provider,
+		&row.UsageBindingID, &row.AgentProfileID, &row.AgentType, &row.Model, &row.Provider,
 		&row.ProviderThreadID, &row.ProviderTurnID, &row.ProviderResponseID,
 		&row.NativeScope, &row.MeasurementSource, &row.UsageCompleteness,
 		&row.CostSource, &row.PricingCatalogVersion, &row.TokensIn, &row.TokensCachedRead,
@@ -1969,7 +2259,7 @@ func buildEntry(item EvidenceItem, kind, target string, before, after Values) us
 		TargetEventID: target, Kind: kind, TaskID: item.TaskID, SessionID: item.SessionID,
 		SourceTaskID: item.SourceTaskID, SourceSessionID: item.SourceSessionID, SourceTurnID: item.SourceTurnID,
 		TurnID: item.TurnID, AgentProfileID: item.AgentProfileID, AgentType: item.AgentType,
-		Provider: item.Provider, Model: item.Model, ProviderThreadID: item.ProviderThreadID,
+		Provider: item.Provider, UsageBindingID: item.UsageBindingID, Model: item.Model, ProviderThreadID: item.ProviderThreadID,
 		ProviderTurnID: item.ProviderTurnID, ProviderResponseID: item.ProviderResponseID,
 		NativeScope: item.NativeScope, MeasurementSource: item.MeasurementSource,
 		UsageCompleteness: item.UsageCompleteness, CostSource: item.CostSource,
@@ -2036,6 +2326,7 @@ type auditCursor struct {
 	Rejected       []Rejected               `json:"x,omitempty"`
 	Blocked        bool                     `json:"bl,omitempty"`
 	BlockReasons   []string                 `json:"br,omitempty"`
+	Claims         []cumulativeClaim        `json:"cl,omitempty"`
 }
 
 func (c auditCursor) Filter() evidenceFilter {

@@ -1,0 +1,15 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project chromium tests/chat/session-notice.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+
+Running 3 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-laZKKW/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/chat/session-notice-helpers.ts:246:7 › keeps independent session notices ahead of the reply across reload (15.2s)
+  ✓  2 [chromium] › e2e/tests/chat/session-notice-helpers.ts:21:7 › hides a restored startup model warning before and after reload (22.3s)
+  ✓  3 [chromium] › e2e/tests/chat/session-notice-helpers.ts:85:7 › shows an unresolved startup model warning once across reload (25.1s)
+
+  3 passed (1.2m)

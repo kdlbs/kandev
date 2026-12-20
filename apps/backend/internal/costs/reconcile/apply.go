@@ -261,7 +261,7 @@ func verifyBackup(opts Options) error {
 	if dbInfo, statErr := os.Stat(dbAbs); statErr == nil && os.SameFile(info, dbInfo) {
 		return errors.New("backup must not be the live database file")
 	}
-	if strings.HasPrefix(opts.DBPath, "postgres://") || strings.HasPrefix(opts.DBPath, "postgresql://") {
+	if isPostgresDSN(opts.DBPath) {
 		return nil
 	}
 	header := make([]byte, 16)
@@ -474,13 +474,9 @@ func verifyCorrectionTargetsTx(
 				row.CostSource != entry.CostSource {
 				return errors.New("adjust target attribution changed")
 			}
-			if (entry.ProviderThreadID != "" && entry.ProviderThreadID != row.ProviderThreadID) ||
-				(entry.ProviderTurnID != "" && entry.ProviderTurnID != row.ProviderTurnID) ||
-				(entry.ProviderResponseID != "" && entry.ProviderResponseID != row.ProviderResponseID) ||
-				(entry.NativeScope != "" && entry.NativeScope != row.NativeScope) ||
-				(entry.MeasurementSource != "" && entry.MeasurementSource != row.MeasurementSource) ||
-				(entry.UsageCompleteness != "" && entry.UsageCompleteness != row.UsageCompleteness) {
-				return errors.New("adjust target provider attribution changed")
+			historical := entry.MeasurementSource == measurementSourceHistoricalBoundary
+			if err := verifyAdjustmentBindingTx(ctx, tx, workspaceID, entry, row, historical); err != nil {
+				return err
 			}
 			if !entry.OccurredAt.UTC().Equal(row.OccurredAt.UTC()) {
 				return errors.New("adjust target occurrence changed")
@@ -531,26 +527,27 @@ func verifyCorrectionTargetsTx(
 			} else if erased {
 				return errors.New("scope erasure is in progress")
 			}
+			destProof := EvidenceItem{
+				TaskID: entry.TaskID, SessionID: entry.SessionID, TurnID: entry.TurnID,
+				AgentProfileID: entry.AgentProfileID, Model: entry.Model, NativeScope: entry.NativeScope,
+				ProviderThreadID: entry.ProviderThreadID, ProviderTurnID: entry.ProviderTurnID,
+				ProviderResponseID: entry.ProviderResponseID, UsageBindingID: entry.UsageBindingID,
+			}
+			if reason := validateDestinationTurnBinding(ctx, tx, workspaceID, destProof,
+				entry.TaskID, entry.SessionID, entry.TurnID); reason != "" {
+				return errors.New("move destination lacks verified usage binding: " + reason)
+			}
 		case entryKindAdd:
 			if entry.After == (Values{}) {
 				return errors.New("added contribution is empty")
 			}
 			if entry.Provider == "" || entry.Model == "" || entry.AgentType == "" ||
-				entry.ProviderThreadID == "" || entry.ProviderTurnID == "" ||
-				(entry.MeasurementSource == measurementSourceResponse && entry.ProviderResponseID == "") ||
-				(entry.MeasurementSource == measurementSourceFallback && entry.ProviderResponseID != "") ||
 				entry.CostSource == "" || entry.MeasurementSource == "" || entry.UsageCompleteness == "" {
 				return errors.New("added contribution lacks provider proof")
 			}
-			if entry.MeasurementSource != measurementSourceResponse && entry.MeasurementSource != measurementSourceFallback {
-				return errors.New("added contribution has unsupported measurement source")
-			}
-			bindingOK, err := correctionBindingExists(ctx, tx, entry)
-			if err != nil {
+			historical := entry.MeasurementSource == measurementSourceHistoricalBoundary
+			if err := verifyAddedBindingTx(ctx, tx, workspaceID, entry, historical); err != nil {
 				return err
-			}
-			if !bindingOK {
-				return errors.New("added contribution lacks verified provider turn binding")
 			}
 			exists, err := loadAnyRowByEventID(ctx, tx, entry.TargetEventID)
 			if err != nil {
@@ -559,24 +556,127 @@ func verifyCorrectionTargetsTx(
 			if exists {
 				return errors.New("added contribution target already exists")
 			}
-			rows, err := loadRowsByProviderIdentity(ctx, tx, workspaceID, entry.TaskID,
-				entry.ProviderThreadID, entry.ProviderTurnID, entry.ProviderResponseID)
-			if err != nil {
+			if err := verifyAddedContributionOverlapTx(ctx, tx, workspaceID, entry, historical); err != nil {
 				return err
-			}
-			if len(rows) > 0 {
-				return errors.New("added contribution duplicates an existing provider identity")
-			}
-			overlaps, err := loadRowsByProviderTurn(ctx, tx, workspaceID, entry.TaskID, entry.ProviderThreadID, entry.ProviderTurnID)
-			if err != nil {
-				return err
-			}
-			if len(overlaps) > 0 {
-				return errors.New("added contribution overlaps an existing native turn")
 			}
 		default:
 			return errors.New("unsupported correction kind")
 		}
+	}
+	return nil
+}
+
+func verifyAdjustmentBindingTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry, row *rawUsageRow, historical bool) error {
+	if historical {
+		return verifyHistoricalAdjustmentTx(ctx, tx, workspaceID, entry, row)
+	}
+	if (entry.ProviderThreadID != "" && entry.ProviderThreadID != row.ProviderThreadID) ||
+		(entry.ProviderTurnID != "" && entry.ProviderTurnID != row.ProviderTurnID) ||
+		(entry.ProviderResponseID != "" && entry.ProviderResponseID != row.ProviderResponseID) ||
+		(entry.NativeScope != "" && entry.NativeScope != row.NativeScope) ||
+		(entry.MeasurementSource != "" && entry.MeasurementSource != row.MeasurementSource) ||
+		(entry.UsageCompleteness != "" && entry.UsageCompleteness != row.UsageCompleteness) {
+		return errors.New("adjust target provider attribution changed")
+	}
+	return nil
+}
+
+func verifyHistoricalAdjustmentTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry, row *rawUsageRow) error {
+	if entry.ProviderThreadID != "" || entry.ProviderTurnID != "" ||
+		entry.ProviderResponseID != "" || entry.NativeScope != "" {
+		return errors.New("historical boundary proof invents native attribution")
+	}
+	if row.ProviderResponseID != "" || entry.UsageBindingID == "" ||
+		entry.UsageBindingID != row.UsageBindingID {
+		return errors.New("legacy usage binding changed after review")
+	}
+	ok, err := legacyUsageBindingMatches(ctx, tx, workspaceID,
+		row.TaskID, row.SessionID, row.TurnID, entry.UsageBindingID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("legacy usage binding is no longer verified")
+	}
+	return nil
+}
+
+func verifyAddedBindingTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry, historical bool) error {
+	if historical {
+		return verifyHistoricalAdditionTx(ctx, tx, workspaceID, entry)
+	}
+	if entry.ProviderThreadID == "" || entry.ProviderTurnID == "" ||
+		(entry.MeasurementSource == measurementSourceResponse && entry.ProviderResponseID == "") ||
+		(entry.MeasurementSource == measurementSourceFallback && entry.ProviderResponseID != "") {
+		return errors.New("added contribution lacks provider proof")
+	}
+	if entry.MeasurementSource != measurementSourceResponse && entry.MeasurementSource != measurementSourceFallback {
+		return errors.New("added contribution has unsupported measurement source")
+	}
+	bindingOK, err := correctionBindingExists(ctx, tx, entry)
+	if err != nil {
+		return err
+	}
+	if !bindingOK {
+		return errors.New("added contribution lacks verified provider turn binding")
+	}
+	return nil
+}
+
+func verifyHistoricalAdditionTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry) error {
+	if entry.ProviderThreadID != "" || entry.ProviderTurnID != "" ||
+		entry.ProviderResponseID != "" || entry.NativeScope != "" {
+		return errors.New("historical boundary add invents native attribution")
+	}
+	if entry.UsageBindingID == "" {
+		return errors.New("historical boundary add lacks usage binding")
+	}
+	ok, err := legacyUsageBindingMatches(ctx, tx, workspaceID,
+		entry.TaskID, entry.SessionID, entry.TurnID, entry.UsageBindingID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("historical boundary add usage binding is unverified")
+	}
+	return nil
+}
+
+func verifyAddedContributionOverlapTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry, historical bool) error {
+	if historical {
+		return verifyHistoricalAdditionOverlapTx(ctx, tx, entry)
+	}
+	rows, err := loadRowsByProviderIdentity(ctx, tx, workspaceID, entry.TaskID,
+		entry.ProviderThreadID, entry.ProviderTurnID, entry.ProviderResponseID)
+	if err != nil {
+		return err
+	}
+	if len(rows) > 0 {
+		return errors.New("added contribution duplicates an existing provider identity")
+	}
+	overlaps, err := loadRowsByProviderTurn(ctx, tx, workspaceID, entry.TaskID, entry.ProviderThreadID, entry.ProviderTurnID)
+	if err != nil {
+		return err
+	}
+	if len(overlaps) > 0 {
+		return errors.New("added contribution overlaps an existing native turn")
+	}
+	return nil
+}
+
+func verifyHistoricalAdditionOverlapTx(ctx context.Context, tx *sqlx.Tx, entry usagecorrection.Entry) error {
+	var overlapping int
+	if err := tx.GetContext(ctx, &overlapping, tx.Rebind(`
+		SELECT COUNT(*) FROM task_usage_events
+		 WHERE task_id = ? AND COALESCE(session_id, '') = ? AND COALESCE(turn_id, '') = ?`),
+		entry.TaskID, entry.SessionID, entry.TurnID); err != nil {
+		if isMissingRelation(err) {
+			return errors.New("task usage ledger unavailable")
+		}
+		return err
+	}
+	if overlapping > 0 {
+		return errors.New("historical boundary add overlaps an existing turn contribution")
 	}
 	return nil
 }
@@ -635,6 +735,14 @@ func applyMoveCorrectionTx(
 	return moveRetainedProjectionTx(ctx, tx, driver, workspaceID, entry)
 }
 
+type pendingMovedObligation struct {
+	ObligationID string
+	Payload      string
+	TaskID       string
+	SessionID    string
+	TurnID       string
+}
+
 func moveOfficeCorrectionEventTx(ctx context.Context, tx *sqlx.Tx, workspaceID string, entry usagecorrection.Entry) error {
 	if err := officeCostEventsPresent(ctx, tx); err != nil {
 		if errors.Is(err, errOfficeAbsent) {
@@ -653,21 +761,100 @@ func moveOfficeCorrectionEventTx(ctx context.Context, tx *sqlx.Tx, workspaceID s
 		entry.TaskID, workspaceID); err != nil && !isMissingRelation(err) {
 		return fmt.Errorf("move office cost event: %w", err)
 	}
-	// Pending obligations must project to the repaired owner as well.
+	// Pending obligations must project to the repaired owner as well. Update
+	// the row and its typed payload atomically; a conflicting or unreadable
+	// payload fences the whole correction transaction rather than delivering
+	// stale ownership later.
+	rows, err := tx.QueryxContext(ctx, tx.Rebind(`
+		SELECT obligation_id, payload, task_id, session_id, turn_id
+		  FROM task_usage_office_obligations
+		 WHERE usage_event_id = ? AND task_id = ? AND status = 'pending'`),
+		entry.TargetEventID, entry.SourceTaskID)
+	if err != nil {
+		if isMissingRelation(err) {
+			return nil
+		}
+		return fmt.Errorf("read office obligations for move: %w", err)
+	}
+	var obligations []pendingMovedObligation
+	for rows.Next() {
+		var item pendingMovedObligation
+		if scanErr := rows.Scan(&item.ObligationID, &item.Payload, &item.TaskID, &item.SessionID, &item.TurnID); scanErr != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan office obligation for move: %w", scanErr)
+		}
+		obligations = append(obligations, item)
+	}
+	if rowsErr := rows.Err(); rowsErr != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate office obligations for move: %w", rowsErr)
+	}
+	_ = rows.Close()
+	var destWorkspace string
+	if err := tx.GetContext(ctx, &destWorkspace, tx.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), entry.TaskID); err != nil {
+		if isMissingRelation(err) {
+			return nil
+		}
+		return fmt.Errorf("resolve move destination workspace: %w", err)
+	}
+	for _, item := range obligations {
+		if err := updateMovedOfficeObligationTx(ctx, tx, destWorkspace, entry, item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func updateMovedOfficeObligationTx(ctx context.Context, tx *sqlx.Tx, destWorkspace string, entry usagecorrection.Entry, item pendingMovedObligation) error {
+	encoded, err := movedOfficePayload(entry, item)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE task_usage_office_obligations
-		   SET task_id = ?, session_id = ?, turn_id = ?, workspace_id = COALESCE(NULLIF(?, ''), workspace_id)
-		 WHERE usage_event_id = ? AND task_id = ? AND status = 'pending'`),
-		entry.TaskID, entry.SessionID, entry.TurnID,
-		func() string {
-			var id string
-			_ = tx.GetContext(ctx, &id, tx.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), entry.TaskID)
-			return id
-		}(),
-		entry.TargetEventID, entry.SourceTaskID); err != nil && !isMissingRelation(err) {
+		   SET task_id = ?, session_id = ?, turn_id = ?,
+		       workspace_id = COALESCE(NULLIF(?, ''), workspace_id), payload = ?
+		 WHERE obligation_id = ? AND status = 'pending'`),
+		entry.TaskID, entry.SessionID, entry.TurnID, destWorkspace, string(encoded), item.ObligationID); err != nil {
+		if isMissingRelation(err) {
+			return nil
+		}
 		return fmt.Errorf("move office obligation: %w", err)
 	}
 	return nil
+}
+
+func movedOfficePayload(entry usagecorrection.Entry, item pendingMovedObligation) ([]byte, error) {
+	payload := map[string]any{}
+	if err := json.Unmarshal([]byte(item.Payload), &payload); err != nil || payload == nil {
+		return nil, fmt.Errorf("fence office obligation %s: invalid payload", opaqueRef("obligation", item.ObligationID))
+	}
+	if raw, _ := payload["usage_event_id"].(string); raw != "" && raw != entry.TargetEventID {
+		return nil, fmt.Errorf("fence office obligation %s: usage event mismatch", opaqueRef("obligation", item.ObligationID))
+	}
+	if raw, _ := payload["task_id"].(string); raw != "" && raw != entry.SourceTaskID {
+		return nil, fmt.Errorf("fence office obligation %s: source task mismatch", opaqueRef("obligation", item.ObligationID))
+	}
+	if raw, _ := payload["session_id"].(string); raw != "" && raw != entry.SourceSessionID {
+		return nil, fmt.Errorf("fence office obligation %s: source session mismatch", opaqueRef("obligation", item.ObligationID))
+	}
+	payload["task_id"] = entry.TaskID
+	payload["session_id"] = entry.SessionID
+	payload["turn_id"] = entry.TurnID
+	if entry.AgentProfileID != "" {
+		payload["agent_profile_id"] = entry.AgentProfileID
+	}
+	if entry.Model != "" {
+		payload["model"] = entry.Model
+	}
+	if entry.Provider != "" {
+		payload["provider"] = entry.Provider
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode moved office obligation: %w", err)
+	}
+	return encoded, nil
 }
 
 func correctionBindingExists(ctx context.Context, tx *sqlx.Tx, entry usagecorrection.Entry) (bool, error) {

@@ -38,7 +38,7 @@ test.describe("System Backups page", () => {
     expect(path.isAbsolute(backupDirectory!)).toBe(true);
     expect(backupDirectory).toBe(path.resolve(path.dirname(database.path!), "backups"));
 
-    await testPage.goto("/settings/system/data-storage?tab=database");
+    await testPage.goto("/settings/system/data-storage?tab=backups");
     await expect(
       testPage.getByText(`VACUUM INTO snapshots stored under ${backupDirectory}.`),
     ).toBeVisible();
@@ -47,7 +47,7 @@ test.describe("System Backups page", () => {
   test("explains each backup row action on hover", async ({ testPage }) => {
     test.setTimeout(60_000);
 
-    await testPage.goto("/settings/system/data-storage?tab=database");
+    await testPage.goto("/settings/system/data-storage?tab=backups");
     await testPage.getByTestId("system-backups-create").click();
     await expect(testPage.getByTestId("system-backups-table")).toBeVisible({ timeout: 15_000 });
 
@@ -73,7 +73,7 @@ test.describe("System Backups page", () => {
   }) => {
     test.setTimeout(60_000);
 
-    await testPage.goto("/settings/system/data-storage?tab=database");
+    await testPage.goto("/settings/system/data-storage?tab=backups");
     await expect(testPage.getByTestId("system-page-title")).toHaveText("Data & Logs");
     await expect(testPage.getByTestId("system-backups-card")).toBeVisible();
 
@@ -104,7 +104,7 @@ test.describe("System Backups page", () => {
   }) => {
     test.setTimeout(60_000);
 
-    await testPage.goto("/settings/system/data-storage?tab=database");
+    await testPage.goto("/settings/system/data-storage?tab=backups");
     await expect(testPage.getByTestId("system-backups-card")).toBeVisible();
     await expect
       .poll(
@@ -140,14 +140,16 @@ test.describe("System Backups page", () => {
       .toBe("succeeded");
     expect(createdName).toMatch(/^manual-/);
 
+    await testPage.locator('a[href^="/settings/system/data-storage"]:visible').click();
+    await expect(testPage).toHaveURL(/\/settings\/system\/data-storage/);
     const revalidated = testPage.waitForResponse(
       (response) =>
         response.request().method() === "GET" &&
         new URL(response.url()).pathname.endsWith("/api/v1/system/backups"),
     );
-    await testPage.locator('a[href^="/settings/system/data-storage"]:visible').click();
+    await testPage.getByRole("tab", { name: "Backups", exact: true }).click();
     await revalidated;
-    await expect(testPage).toHaveURL(/\/settings\/system\/data-storage/);
+    await expect(testPage).toHaveURL(/\/settings\/system\/data-storage\?tab=backups/);
     await expect(
       testPage.locator('[data-testid="system-backups-row"]').filter({ hasText: createdName! }),
     ).toBeVisible();

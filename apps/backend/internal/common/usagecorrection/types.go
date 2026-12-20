@@ -28,6 +28,7 @@ type Entry struct {
 	AgentProfileID        string    `json:"agent_profile_id,omitempty"`
 	AgentType             string    `json:"agent_type,omitempty"`
 	Provider              string    `json:"provider,omitempty"`
+	UsageBindingID        string    `json:"usage_binding_id,omitempty"`
 	Model                 string    `json:"model,omitempty"`
 	ProviderThreadID      string    `json:"provider_thread_id,omitempty"`
 	ProviderTurnID        string    `json:"provider_turn_id,omitempty"`

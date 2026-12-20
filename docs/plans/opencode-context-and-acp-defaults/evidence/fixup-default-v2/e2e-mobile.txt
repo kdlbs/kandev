@@ -1,0 +1,50 @@
+Final-tree mobile-chrome Playwright run (fresh rebuild)
+
+M1 command: pnpm exec playwright test --config e2e/playwright.config.ts --project=mobile-chrome --workers=1 tests/chat/mobile-incremental-shell-output.spec.ts tests/chat/mobile-session-configuration-feedback.spec.ts tests/chat/mobile-reset-context-confirmation.spec.ts tests/session/mobile-acp-prompt-error-continuity.spec.ts tests/session/mobile-session-resume-recovery.spec.ts tests/session/mobile-repeated-native-resume.spec.ts tests/git/mobile-diff-refresh-continuity.spec.ts tests/git/mobile-turn-changed-files.spec.ts tests/git/mobile-turn-changes-history-integrity.spec.ts tests/task/mobile-opencode-background-work.spec.ts tests/session/mobile-claude-notification-recovery.spec.ts tests/session/mobile-claude-shell-identity.spec.ts tests/session/mobile-acp-v2-notification-recovery.spec.ts tests/chat/mobile-context-window-source.spec.ts
+
+Running 34 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-Q4b1Yf/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:17:5 › pending context usage is reachable by touch without overflow (6.3s)
+  ✓   2 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:61:5 › context source help is reachable by touch without overflow (5.8s)
+  ✓   3 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:124:5 › context ring keeps touch layout while its arc crosses a color threshold (5.9s)
+  ✓   4 [mobile-chrome] › e2e/tests/chat/mobile-context-window-source.spec.ts:223:5 › ordered context sources stay current during the phone turn and after reload (8.0s)
+  ✓   5 [mobile-chrome] › e2e/tests/chat/mobile-incremental-shell-output.spec.ts:5:7 › phone incremental shell output survives reload and final exit 7 (11.2s)
+  ✓   6 [mobile-chrome] › e2e/tests/chat/mobile-incremental-shell-output.spec.ts:5:7 › phone incremental shell output survives reload and final exit null (10.7s)
+  ✓   7 [mobile-chrome] › e2e/tests/chat/mobile-incremental-shell-output.spec.ts:23:5 › phone cancelled incremental shell output survives reload (10.7s)
+  ✓   8 [mobile-chrome] › e2e/tests/chat/mobile-reset-context-confirmation.spec.ts:11:5 › mobile reset context opens a sheet and preserves composer controls (11.3s)
+  ✓   9 [mobile-chrome] › e2e/tests/chat/mobile-session-configuration-feedback.spec.ts:12:7 › Picker feedback on phone › keeps draft and reading position, and provides a touch-sized dismiss action (13.4s)
+  ✓  10 [mobile-chrome] › e2e/tests/chat/mobile-session-configuration-feedback.spec.ts:128:7 › Picker feedback on phone › shows silent command feedback without replacing the draft or reading position (11.6s)
+  ✓  11 [mobile-chrome] › e2e/tests/chat/mobile-session-configuration-feedback.spec.ts:235:5 › reopening the model sheet keeps the newest mode feedback after a late failure (11.7s)
+  ✓  12 [mobile-chrome] › e2e/tests/git/mobile-diff-refresh-continuity.spec.ts:104:9 › phone Git diff refresh continuity › keeps the full-height drawer readable with pierre-diffs (17.2s)
+  ✓  13 [mobile-chrome] › e2e/tests/git/mobile-diff-refresh-continuity.spec.ts:104:9 › phone Git diff refresh continuity › keeps the full-height drawer readable with monaco (16.0s)
+  ✓  14 [mobile-chrome] › e2e/tests/session/mobile-acp-v2-notification-recovery.spec.ts:24:7 › ACP v2 notification turn recovery (mobile) › v2 unsolicited notification settles once with mobile composer and queued follow-up (28.2s)
+  ✓  15 [mobile-chrome] › e2e/tests/session/mobile-claude-notification-recovery.spec.ts:25:7 › Claude notification turn recovery (mobile) › boundaries, idle fallback and queued follow-up settle once (21.1s)
+  ✓  16 [mobile-chrome] › e2e/tests/session/mobile-claude-shell-identity.spec.ts:20:7 › Claude shell identity reconciliation (mobile) › one job converges across terminal exit, replay launch, reconnect and legacy recovery (16.3s)
+  ✓  17 [mobile-chrome] › e2e/tests/session/mobile-repeated-native-resume.spec.ts:7:7 › mobile: repeated native resume after silent restoration › resolves matching duplicate fences without replaying historical work (20.3s)
+  ✓  18 [mobile-chrome] › e2e/tests/session/mobile-repeated-native-resume.spec.ts:16:7 › mobile: repeated native resume after silent restoration › keeps an independent restriction blocked (26.0s)
+  ✓  19 [mobile-chrome] › e2e/tests/session/mobile-session-resume-recovery.spec.ts:75:9 › mobile: delayed resume cancellation › unaccepted startup cancellation › cancel fences the delayed startup before a touch retry (13.9s)
+  ✓  20 [mobile-chrome] › e2e/tests/session/mobile-session-resume-recovery.spec.ts:144:7 › mobile: delayed resume cancellation › pausing an accepted lazy resume preserves the runtime for later turns (13.6s)
+  ✓  21 [mobile-chrome] › e2e/tests/session/mobile-session-resume-recovery.spec.ts:270:7 › mobile: failed resume recovery › failed saved-session load retains a usable recovery entry (6.1s)
+To file:///tmp/kandev-e2e-0-Q4b1Yf/repos/e2e-remote.git
+ * [new branch]      feature/mobile-worktree-bran-52y -> feature/mobile-worktree-bran-52y
+To file:///tmp/kandev-e2e-0-Q4b1Yf/repos/e2e-remote.git
+ - [deleted]         feature/mobile-worktree-bran-52y
+  ✓  22 [mobile-chrome] › e2e/tests/session/mobile-session-resume-recovery.spec.ts:314:7 › mobile: worktree branch resume recovery › keeps branch recovery touch-safe and reload-stable (11.1s)
+  ✓  23 [mobile-chrome] › e2e/tests/session/mobile-session-resume-recovery.spec.ts:450:7 › mobile: dirty managed clone relocation › moves the dirty worktree through touch confirmation and resumes the session (15.6s)
+  ✓  24 [mobile-chrome] › e2e/tests/task/mobile-opencode-background-work.spec.ts:49:7 › OpenCode background inspection on a phone › independent Panels entry keeps unknown history and the full-height detail honest (11.6s)
+To file:///tmp/kandev-e2e-1-CAj78g/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  25 [mobile-chrome] › e2e/tests/git/mobile-turn-changed-files.spec.ts:21:7 › mobile historical turn changed files › opens the exact captured turn in the full-height diff drawer (15.5s)
+  ✓  26 [mobile-chrome] › e2e/tests/git/mobile-turn-changed-files.spec.ts:121:5 › keeps renamed file paths readable in the phone diff (9.5s)
+  ✓  27 [mobile-chrome] › e2e/tests/git/mobile-turn-changed-files.spec.ts:167:5 › hides an unavailable empty capture after reload (12.6s)
+  ✓  28 [mobile-chrome] › e2e/tests/git/mobile-turn-changes-history-integrity.spec.ts:20:7 › mobile turn change history integrity › opens the corrected historical turn in the phone diff drawer (8.6s)
+  ✓  29 [mobile-chrome] › e2e/tests/git/mobile-turn-changes-history-integrity.spec.ts:86:7 › mobile turn change history integrity › keeps the pseudo-localized phone card and drawer contained (7.1s)
+  ✓  30 [mobile-chrome] › e2e/tests/git/mobile-turn-changes-history-integrity.spec.ts:129:7 › mobile turn change history integrity › hides an unavailable history comparison before and after reload (8.2s)
+  ✓  31 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:47:5 › phone: generic prompt error shows one inline error with a usable composer (6.2s)
+  ✓  32 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:87:5 › phone: Dismiss and continue stacks above dismissal with a reachable target (6.3s)
+  ✓  33 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:128:5 › phone: visible per-row task actions expose Dismiss turn error (6.2s)
+  ✓  34 [mobile-chrome] › e2e/tests/session/mobile-acp-prompt-error-continuity.spec.ts:172:5 › phone: Codex policy warning keeps one accessible link, controls and history (7.3s)
+
+  34 passed (7.2m)

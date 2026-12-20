@@ -57,13 +57,20 @@ func TestUsageRepairRejectsUnprovedAmountAndMovesAttribution(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+		if err := f.taskRepo.UpsertTaskUsageTurnBinding(ctx, &models.TaskUsageTurnBinding{
+			BindingID: "binding-move-dest", TaskID: "t1", SessionID: "s2", TurnID: "turn-1",
+			Provider: "opencode", ProviderThreadID: "thread-1", ProviderTurnID: "native-turn-2",
+			ProviderResponseID: "resp-evt-2", Model: "gpt-5-mini", Scope: "direct", AgentProfileID: "agent-1",
+		}); err != nil {
+			t.Fatal(err)
+		}
 		occurred := f.originalOccurs
 		line, _ := json.Marshal(map[string]any{
 			"id": "move-evt-2", "target_event_id": "evt-2", "workspace_id": "demo", "task_id": "t1",
 			"session_id": "s2", "source_task_id": "t1", "source_session_id": "s1",
 			"turn_id": "turn-1", "agent_profile_id": "agent-1", "agent_type": "opencode-acp",
 			"provider": "opencode", "model": "gpt-5-mini",
-			"provider_thread_id": "thread-1", "provider_turn_id": "native-turn-1",
+			"provider_thread_id": "thread-1", "provider_turn_id": "native-turn-2",
 			"provider_response_id": "resp-evt-2", "native_scope": "direct",
 			"measurement_source": "response", "usage_completeness": "exact",
 			"tokens_in": 100, "tokens_cached_read": 20, "tokens_cached_write": 0,

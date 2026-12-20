@@ -2,10 +2,12 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
 	"testing"
+	"time"
 
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/jmoiron/sqlx"
@@ -16,6 +18,8 @@ import (
 	dbutil "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	officemodels "github.com/kandev/kandev/internal/office/models"
+	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/usage"
@@ -56,11 +60,24 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 			t.Fatalf("subscribe writer: %v", err)
 		}
 	}
+	// Derive the production provider scope from host configuration rather than
+	// assigning adapter-only identity fields directly in the fixture.
+	hostInstallHome := t.TempDir()
+	hostEnv := []string{
+		"HOME=" + t.TempDir(),
+		"OPENCODE_CONFIG_DIR=" + t.TempDir(),
+		"OPENAI_API_KEY=synthetic-opencode-account",
+		"PATH=/usr/bin",
+	}
+	usageAccount, usageEpoch := shared.DeriveUsageIdentity(hostInstallHome, "ws-oc", openCodeAgentID, hostEnv)
+	if usageAccount == "" || usageEpoch == "" {
+		t.Fatal("host configuration produced no provider identity")
+	}
 	newAdapter := func() *Adapter {
 		log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json", OutputPath: "stderr"})
 		return NewAdapter(&shared.Config{
 			AgentID: openCodeAgentID, WorkDir: "/tmp/test",
-			UsageAccountID: "acct-verified-opencode", UsageCounterEpoch: "epoch-1",
+			UsageAccountID: usageAccount, UsageCounterEpoch: usageEpoch,
 		}, log)
 	}
 	startWriter()
@@ -189,6 +206,66 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 	}
 	if highWater != 21332 {
 		t.Fatalf("high water = %d, want 21332", highWater)
+	}
+	// Deliver the accepted obligations through the real Office repository and
+	// compare the independent Office projection with the ledger.
+	officeRepo, err := officesqlite.NewWithDB(db, db, nil)
+	if err != nil {
+		t.Fatalf("init office repo: %v", err)
+	}
+	obligations, err := officeRepo.ListPendingUsageObligations(ctx, "ws-oc", 100)
+	if err != nil || len(obligations) != len(want) {
+		t.Fatalf("pending office obligations = %d err=%v want %d", len(obligations), err, len(want))
+	}
+	for _, obligation := range obligations {
+		var payload sqliterepo.OfficeObligationPayload
+		if err := json.Unmarshal([]byte(obligation.Payload), &payload); err != nil {
+			t.Fatalf("decode obligation payload: %v", err)
+		}
+		occurred, err := time.Parse(time.RFC3339Nano, payload.OccurredAt)
+		if err != nil {
+			t.Fatalf("parse obligation occurrence: %v", err)
+		}
+		usageEventID := payload.UsageEventID
+		turnID := payload.TurnID
+		source := officemodels.CostSource(payload.CostSource)
+		contract := int64(payload.ContractVersion)
+		event := &officemodels.CostEvent{
+			SessionID: payload.SessionID, TaskID: payload.TaskID, AgentProfileID: payload.AgentProfileID,
+			Model: payload.Model, Provider: payload.Provider, TokensIn: payload.TokensIn,
+			TokensCachedIn: payload.TokensCachedRead + payload.TokensCachedWrite,
+			CostSubcents:   payload.CostSubcents, Estimated: payload.Estimated, OccurredAt: occurred,
+			UsageEventID: &usageEventID, CostSource: &source, CostContractVersion: &contract,
+		}
+		if turnID != "" {
+			event.TurnID = &turnID
+		}
+		receiptID, _, err := officeRepo.DeliverUsageObligation(ctx, event)
+		if err != nil {
+			t.Fatalf("deliver obligation: %v", err)
+		}
+		settled, err := officeRepo.SettleUsageObligation(ctx, obligation.ObligationID, receiptID)
+		if err != nil || !settled {
+			t.Fatalf("settle obligation = %v err=%v", settled, err)
+		}
+	}
+	events, err := officeRepo.ListCostEvents(ctx, "ws-oc")
+	if err != nil || len(events) != len(want) {
+		t.Fatalf("office cost events = %d err=%v want %d", len(events), err, len(want))
+	}
+	var officeSum int64
+	for _, event := range events {
+		officeSum += event.CostSubcents
+		if event.UsageEventID == nil || *event.UsageEventID == "" {
+			t.Fatalf("office event lacks accepted usage identity: %#v", event)
+		}
+	}
+	if officeSum != 24749 {
+		t.Fatalf("office cost sum = %d, want 24749", officeSum)
+	}
+	repeat, err := officeRepo.ListPendingUsageObligations(ctx, "ws-oc", 100)
+	if err != nil || len(repeat) != 0 {
+		t.Fatalf("pending after delivery = %d err=%v want 0", len(repeat), err)
 	}
 }
 

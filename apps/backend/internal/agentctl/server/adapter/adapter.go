@@ -350,6 +350,12 @@ type MCPAttachmentEventPersisterSetter interface {
 	SetMCPAttachmentEventPersister(func(AgentEvent) (AgentEvent, error))
 }
 
+// OpenCodePluginContextObserverSetter lets the process manager publish a
+// foreground context binding as soon as the adapter binds or revokes it.
+type OpenCodePluginContextObserverSetter interface {
+	SetOpenCodePluginContextObserver(func())
+}
+
 // McpServerConfig holds configuration for an MCP server.
 type McpServerConfig struct {
 	// Name is the human-readable name of the MCP server

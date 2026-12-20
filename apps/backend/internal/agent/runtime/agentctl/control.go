@@ -78,6 +78,7 @@ type CreateInstanceRequest struct {
 	McpServers                 []McpServerConfig   `json:"mcp_servers,omitempty"`
 	SessionID                  string              `json:"session_id,omitempty"`                    // Task session ID for MCP tool calls
 	TaskID                     string              `json:"task_id,omitempty"`                       // Task ID for MCP plan tool calls (server-side injection)
+	WorkspaceID                string              `json:"workspace_id,omitempty"`                  // Host workspace owner for scoped usage identity
 	DisableAskQuestion         bool                `json:"disable_ask_question,omitempty"`          // Disable ask_user_question MCP tool (TUI agents)
 	PromptSuggestions          bool                `json:"prompt_suggestions,omitempty"`            // Ask native-suggestion agents to emit next-prompt suggestions
 	CopilotNativeSessionEvents bool                `json:"copilot_native_session_events,omitempty"` // Enable Copilot native compaction and attributed usage
@@ -545,11 +546,15 @@ func (c *ControlClient) ReclaimIdleInstanceForOwner(ctx context.Context, instanc
 	if instanceID == "" || sessionID == "" || taskID == "" {
 		return errors.New("idle instance reclaim requires an instance, session, and task identity")
 	}
-	exists, err := c.confirmIdleReclaimOwner(ctx, instanceID, sessionID, taskID)
-	if err != nil || !exists {
-		return err
+	payload, err := json.Marshal(struct {
+		SessionID string `json:"session_id"`
+		TaskID    string `json:"task_id"`
+	}{SessionID: sessionID, TaskID: taskID})
+	if err != nil {
+		return fmt.Errorf("encode idle reclaim owner: %w", err)
 	}
-	return c.stopInstance(ctx, instanceID, true)
+	return c.stopInstanceRequest(ctx, instanceID, http.MethodPost,
+		"/api/v1/instances/"+instanceID+"/reclaim-owner", payload, true)
 }
 
 func (c *ControlClient) confirmIdleReclaimOwner(ctx context.Context, instanceID, sessionID, taskID string) (bool, error) {
@@ -573,9 +578,22 @@ func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idl
 	if idleOnly {
 		method, path = http.MethodPost, path+"/reclaim"
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
+	return c.stopInstanceRequest(ctx, instanceID, method, path, nil, idleOnly)
+}
+
+func (c *ControlClient) stopInstanceRequest(ctx context.Context, instanceID, method, path string, payload []byte, idleOnly bool) error {
+	var req *http.Request
+	var err error
+	if payload == nil {
+		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
+	} else {
+		req, err = http.NewRequestWithContext(ctx, method, c.baseURL+path, bytes.NewReader(payload))
+	}
 	if err != nil {
 		return err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 
 	resp, err := c.httpClient.Do(req)

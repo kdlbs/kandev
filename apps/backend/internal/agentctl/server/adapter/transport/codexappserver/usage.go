@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
@@ -153,10 +154,16 @@ func tokenUsageParamsPresent(params map[string]any) bool {
 }
 
 func usageBreakdownFieldsPresent(raw map[string]any) bool {
-	for _, key := range []string{"inputTokens", "totalTokens"} {
-		if _, ok := raw[key]; !ok {
+	// The protocol defaults the optional cache-write count to zero.
+	for _, key := range []string{
+		"inputTokens", "cachedInputTokens", "outputTokens", "reasoningOutputTokens", "totalTokens",
+	} {
+		if raw[key] == nil {
 			return false
 		}
+	}
+	if cacheWrite, present := raw["cacheWriteInputTokens"]; present && cacheWrite == nil {
+		return false
 	}
 	return true
 }
@@ -253,7 +260,8 @@ func (a *Adapter) handleRawResponseCompleted(params map[string]any) {
 		a.mu.Unlock()
 		return
 	}
-	usage, observation, ok := normalizeRawResponseUsage(*notification.Usage, notification.ThreadID, notification.TurnID, notification.ResponseID, isChild, model)
+	accountID, epoch := a.usageScopeIdentity()
+	usage, observation, ok := normalizeRawResponseUsage(*notification.Usage, notification.ThreadID, notification.TurnID, notification.ResponseID, isChild, model, accountID, epoch)
 	if !ok {
 		// Invalid candidates never latch response mode.
 		a.mu.Unlock()
@@ -297,7 +305,8 @@ func (a *Adapter) emitFallbackCandidates(threadID string, candidates []fallbackC
 		if threadID != rootThreadID && !isChild {
 			continue
 		}
-		usage, observation, ok := normalizeRawResponseUsage(delta, threadID, candidate.turnID, "", isChild, candidate.model)
+		accountID, epoch := a.usageScopeIdentity()
+		usage, observation, ok := normalizeRawResponseUsage(delta, threadID, candidate.turnID, "", isChild, candidate.model, accountID, epoch)
 		if !ok {
 			continue
 		}
@@ -336,7 +345,14 @@ func validTokenUsageBreakdown(raw protocol.TokenUsageBreakdown) bool {
 	return true
 }
 
-func normalizeRawResponseUsage(raw protocol.TokenUsageBreakdown, threadID, turnID, responseID string, child bool, model string) (*streams.PromptUsage, *streams.NativeUsageObservation, bool) {
+func (a *Adapter) usageScopeIdentity() (string, string) {
+	if a == nil || a.cfg == nil {
+		return "", ""
+	}
+	return strings.TrimSpace(a.cfg.UsageAccountID), strings.TrimSpace(a.cfg.UsageCounterEpoch)
+}
+
+func normalizeRawResponseUsage(raw protocol.TokenUsageBreakdown, threadID, turnID, responseID string, child bool, model, accountID, epoch string) (*streams.PromptUsage, *streams.NativeUsageObservation, bool) {
 	if !validTokenUsageBreakdown(raw) {
 		return nil, nil, false
 	}
@@ -363,6 +379,8 @@ func normalizeRawResponseUsage(raw protocol.TokenUsageBreakdown, threadID, turnI
 	observation := &streams.NativeUsageObservation{
 		SchemaVersion:            nativeUsageSchemaVersion,
 		Source:                   "response",
+		ProviderAccountID:        accountID,
+		ProviderEpoch:            epoch,
 		ProviderThreadID:         threadID,
 		ProviderTurnID:           turnID,
 		ProviderResponseID:       responseID,

@@ -142,6 +142,30 @@ func TestExecutorOwnershipSessionRetainsAuthenticatedActor(t *testing.T) {
 	require.Equal(t, "alice", actor)
 }
 
+func TestExecutorOwnershipReadOnlyAdmissionPreservesSessionActor(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := t.Context()
+	executor := &models.Executor{ID: "readonly-executor", Name: "Shared", Type: models.ExecutorTypeLocal, Status: models.ExecutorStatusActive}
+	require.NoError(t, repo.CreateExecutor(ctx, executor))
+	profile := &models.ExecutorProfile{ID: "readonly-profile", ExecutorID: executor.ID, Name: "Shared"}
+	require.NoError(t, repo.CreateExecutorProfile(ctx, profile))
+	seedExecutorSession(t, repo, "readonly-session", executor.ID)
+	_, err := repo.DB().ExecContext(ctx, "UPDATE task_sessions SET executor_actor_user_id = 'launch-actor' WHERE id = 'readonly-session'")
+	require.NoError(t, err)
+	viewer := authn.WithIdentity(ctx, authn.Identity{UserID: "eligible-viewer", Role: authn.RoleMember})
+	_, err = svc.PrepareExecutorAdmission(viewer, "readonly-session", executor.ID, profile.ID)
+	require.NoError(t, err)
+	var actor string
+	require.NoError(t, repo.DB().QueryRowContext(ctx, "SELECT executor_actor_user_id FROM task_sessions WHERE id = 'readonly-session'").Scan(&actor))
+	require.Equal(t, "eligible-viewer", actor)
+	_, err = repo.DB().ExecContext(ctx, "UPDATE task_sessions SET executor_actor_user_id = 'launch-actor' WHERE id = 'readonly-session'")
+	require.NoError(t, err)
+	_, err = svc.PrepareExecutorAdmission(models.WithReadOnlyExecutorAdmission(viewer), "readonly-session", executor.ID, profile.ID)
+	require.NoError(t, err)
+	require.NoError(t, repo.DB().QueryRowContext(ctx, "SELECT executor_actor_user_id FROM task_sessions WHERE id = 'readonly-session'").Scan(&actor))
+	require.Equal(t, "launch-actor", actor, "read-only preview admission must not rewrite session attribution")
+}
+
 func TestExecutorOwnershipMCPDoesNotBorrowWorkspaceOwner(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	seedExecutorSession(t, repo, "mcp-actor", "")

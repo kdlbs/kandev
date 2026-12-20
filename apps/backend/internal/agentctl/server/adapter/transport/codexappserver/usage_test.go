@@ -18,7 +18,7 @@ func TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents(t *testing.T
 		OutputTokens:          200,
 		ReasoningOutputTokens: 80,
 		TotalTokens:           1_200,
-	}, "thread-1", "turn-1", "response-1", false, "gpt-5")
+	}, "thread-1", "turn-1", "response-1", false, "gpt-5", "acct-test", "epoch-test")
 	if !ok {
 		t.Fatal("normalizeRawResponseUsage rejected valid response usage")
 	}
@@ -34,6 +34,9 @@ func TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents(t *testing.T
 	if observation.PriceSuppressed {
 		t.Fatal("zero native cache-write count should not suppress pricing")
 	}
+	if observation.ProviderAccountID != "acct-test" || observation.ProviderEpoch != "epoch-test" {
+		t.Fatalf("native scope = %q/%q, want acct-test/epoch-test", observation.ProviderAccountID, observation.ProviderEpoch)
+	}
 }
 
 func TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing(t *testing.T) {
@@ -44,7 +47,7 @@ func TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing(t *testing.
 		OutputTokens:          20,
 		ReasoningOutputTokens: 5,
 		TotalTokens:           120,
-	}, "thread-1", "turn-1", "response-1", false, "gpt-5")
+	}, "thread-1", "turn-1", "response-1", false, "gpt-5", "acct-test", "epoch-test")
 	if !ok || usage == nil {
 		t.Fatal("normalizeRawResponseUsage rejected valid cache-write usage")
 	}
@@ -60,7 +63,7 @@ func TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts(t *te
 		{InputTokens: -1, OutputTokens: 2},
 	}
 	for _, raw := range cases {
-		if _, _, ok := normalizeRawResponseUsage(raw, "t", "u", "r", false, "m"); ok {
+		if _, _, ok := normalizeRawResponseUsage(raw, "t", "u", "r", false, "m", "acct-test", "epoch-test"); ok {
 			t.Errorf("normalizeRawResponseUsage accepted invalid usage %#v", raw)
 		}
 	}
@@ -76,7 +79,7 @@ func TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount(t *testing.T) {
 			"threadId": "thread-1", "turnId": "native-turn", "responseId": responseID,
 			"usage": map[string]any{
 				"totalTokens": 12, "inputTokens": 10, "cachedInputTokens": 4,
-				"cacheWriteInputTokens": 0, "outputTokens": 2, "reasoningOutputTokens": 1,
+				"outputTokens": 2, "reasoningOutputTokens": 1,
 			},
 		}
 	}
@@ -107,15 +110,9 @@ func TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount(t *testing.T) {
 func TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta(t *testing.T) {
 	a := NewAdapter(nil, nil)
 	a.threadID = "thread-1"
-	a.handleTokenUsageNotification(map[string]any{
-		"threadId": "thread-1", "turnId": "prior-turn",
-		"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 100, "cachedInputTokens": 20, "outputTokens": 30, "totalTokens": 130}},
-	})
+	a.handleTokenUsageNotification(tokenParams("thread-1", "prior-turn", 100, 20, 30, 0))
 	a.beginProviderTurn("thread-1", "new-turn")
-	a.handleTokenUsageNotification(map[string]any{
-		"threadId": "thread-1", "turnId": "new-turn",
-		"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 150, "cachedInputTokens": 30, "outputTokens": 45, "totalTokens": 195}},
-	})
+	a.handleTokenUsageNotification(tokenParams("thread-1", "new-turn", 150, 30, 45, 0))
 	a.finalizeProviderTurn("thread-1", "new-turn")
 	event := <-a.Updates()
 	if event.Type != streams.EventTypeUsageObservation || event.UsageObservation.Source != nativeUsageSourceTurnFallback {
@@ -169,7 +166,10 @@ func TestFallbackUsageRetainsTurnModelAfterSwitch(t *testing.T) {
 		return map[string]any{
 			"threadId": "thread-1", "turnId": turnID,
 			"tokenUsage": map[string]any{
-				"total": map[string]any{"inputTokens": input, "outputTokens": output, "totalTokens": total},
+				"total": map[string]any{
+					"inputTokens": input, "cachedInputTokens": 0, "cacheWriteInputTokens": 0,
+					"outputTokens": output, "reasoningOutputTokens": 0, "totalTokens": total,
+				},
 			},
 		}
 	}
@@ -226,15 +226,9 @@ func TestCounterResetDoesNotCreateSpend(t *testing.T) {
 	defer func() { _ = a.Close() }()
 	a.threadID = "thread-1"
 	a.modelID = "model-1"
-	a.handleTokenUsageNotification(map[string]any{
-		"threadId": "thread-1", "turnId": "prior-turn",
-		"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 100, "outputTokens": 20, "totalTokens": 120}},
-	})
+	a.handleTokenUsageNotification(tokenParams("thread-1", "prior-turn", 100, 0, 20, 0))
 	a.beginProviderTurn("thread-1", "turn-after-reset")
-	a.handleTokenUsageNotification(map[string]any{
-		"threadId": "thread-1", "turnId": "turn-after-reset",
-		"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": 5, "outputTokens": 1, "totalTokens": 6}},
-	})
+	a.handleTokenUsageNotification(tokenParams("thread-1", "turn-after-reset", 5, 0, 1, 0))
 	a.finalizeProviderTurn("thread-1", "turn-after-reset")
 	select {
 	case event := <-a.Updates():
@@ -451,7 +445,7 @@ func TestNativeUsageRecovery(t *testing.T) {
 		usage, observation, ok := normalizeRawResponseUsage(protocol.TokenUsageBreakdown{
 			InputTokens: 21856508, CachedInputTokens: 21622839, OutputTokens: 31950,
 			ReasoningOutputTokens: 1102, TotalTokens: 21888458,
-		}, "thread-1", "turn-1", "response-1", false, "gpt-5")
+		}, "thread-1", "turn-1", "response-1", false, "gpt-5", "acct-test", "epoch-test")
 		if !ok || usage.InputTokens != 233669 || usage.CachedReadTokens != 21622839 ||
 			usage.OutputTokens != 31950 || usage.TotalTokens != 21888458 ||
 			observation.ReasoningOutputTokens == nil || *observation.ReasoningOutputTokens != 1102 {
@@ -465,10 +459,7 @@ func TestNativeUsageLatePredecessorSeedsSuccessorBoundary(t *testing.T) {
 	a.threadID = "s"
 	defer func() { _ = a.Close() }()
 	send := func(turn string, input int) {
-		a.handleTokenUsageNotification(map[string]any{
-			"threadId": "s", "turnId": turn,
-			"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": input, "totalTokens": input}},
-		})
+		a.handleTokenUsageNotification(tokenParams("s", turn, int64(input), 0, 0, 0))
 	}
 	send("old", 100)
 	a.beginProviderTurn("s", "A")
@@ -494,10 +485,7 @@ func TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary(t *testing.T)
 	a.threadID = "s"
 	defer func() { _ = a.Close() }()
 	send := func(turn string, input int) {
-		a.handleTokenUsageNotification(map[string]any{
-			"threadId": "s", "turnId": turn,
-			"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": input, "totalTokens": input}},
-		})
+		a.handleTokenUsageNotification(tokenParams("s", turn, int64(input), 0, 0, 0))
 	}
 	send("old", 100)
 	a.beginProviderTurn("s", "A")
@@ -527,10 +515,7 @@ func TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles(t *testing.T)
 		defer func() { _ = a.Close() }()
 		a.threadID = "s"
 		send := func(turn string, input int) {
-			a.handleTokenUsageNotification(map[string]any{
-				"threadId": "s", "turnId": turn,
-				"tokenUsage": map[string]any{"total": map[string]any{"inputTokens": input, "totalTokens": input}},
-			})
+			a.handleTokenUsageNotification(tokenParams("s", turn, int64(input), 0, 0, 0))
 		}
 		send("old", 100)
 		a.beginProviderTurn("s", "A")

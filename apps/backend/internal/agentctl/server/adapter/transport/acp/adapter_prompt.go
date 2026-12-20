@@ -158,6 +158,10 @@ func (a *Adapter) sendPrompt(
 		turn.configurationCommand = tracker
 		turn.evidenceMu.Unlock()
 	}
+	contextTurnToken := a.beginContextWindowTurn(sessionID, promptGeneration)
+	if contextTurnToken != 0 {
+		defer a.endContextWindowTurn(contextTurnToken)
+	}
 	a.beginPromptTurn(sessionID)
 	// Every prompt-ending path must close the honest inspection window for a
 	// launch whose provider ends delivery with this prompt. Success settles

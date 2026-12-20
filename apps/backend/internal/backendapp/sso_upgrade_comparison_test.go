@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -61,6 +62,30 @@ var ssoCandidateAddedColumns = map[string]map[string]ssoColumnExpectation{
 		"sso_generation":        {Type: "bigint", Nullable: false, Default: "0", HasDefault: true},
 		"credential_provenance": {Type: "text", Nullable: false, Default: "'legacy'", HasDefault: true},
 	},
+}
+
+// These tables are created by the full application startup. The auth-store
+// fault probes run without the task and Office repository migrations.
+var ssoCandidateUsageTables = map[string]bool{
+	"office_usage_delivery_receipts":  true,
+	"task_usage_corrections":          true,
+	"task_usage_counters":             true,
+	"task_usage_native_turn_modes":    true,
+	"task_usage_office_obligations":   true,
+	"task_usage_pending_observations": true,
+	"task_usage_pending_writes":       true,
+	"task_usage_receipts":             true,
+	"task_usage_turn_bindings":        true,
+}
+
+var ssoCandidateUsageColumns = map[string]ssoColumnExpectation{
+	"provider_account_id": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+	"provider_epoch":      {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+}
+
+var ssoRetryProfileColumns = map[string]ssoColumnExpectation{
+	"failed_route_auto_retry_enabled": {Type: "integer", Default: "0", HasDefault: true},
+	"failed_route_auto_retry_max":     {Type: "integer", Default: "1", HasDefault: true},
 }
 
 type ssoColumnExpectation struct {
@@ -135,12 +160,34 @@ func compareSSOUpgradeSnapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
+	fullStartup := expectedRevision == ssoUpgradeControlRevision
+	if fullStartup {
+		expectedTables := make(map[string]bool, len(addedTables)+len(ssoCandidateUsageTables))
+		maps.Copy(expectedTables, addedTables)
+		maps.Copy(expectedTables, ssoCandidateUsageTables)
+		addedTables = expectedTables
+		for table := range ssoCandidateUsageTables {
+			if rows := current.Tables[table].Rows; len(rows) != 0 {
+				return fmt.Errorf("new usage table %s is expected empty, found %d rows", table, len(rows))
+			}
+		}
+	}
 	if err := compareSSOTableSet(expected.Tables, current.Tables, addedTables); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := addedColumns[name]
+		// Full candidate startup adds these columns after the pinned control.
+		// Historical restores and auth-only fault probes keep the old profile schema.
+		if fullStartup {
+			switch name {
+			case "dynamic_agent_profiles":
+				allowedColumns = ssoRetryProfileColumns
+			case "task_usage_events":
+				allowedColumns = ssoCandidateUsageColumns
+			}
+		}
 		if err := compareSSOTableWithAdditions(name, expectedTable, actual, allowedColumns); err != nil {
 			return err
 		}

@@ -31,10 +31,14 @@ type ownerMarker struct {
 // createBundleDir creates an owner-only temporary context directory and a
 // server-owned marker used to authorize the later diagnostic-bundle lease.
 func createBundleDir(owner string) (string, error) {
+	return createBundleDirUnder("", owner)
+}
+
+func createBundleDirUnder(root, owner string) (string, error) {
 	if owner == "" {
 		return "", errors.New("owner is required")
 	}
-	dir, err := os.MkdirTemp("", bundlePrefix+"*")
+	dir, err := os.MkdirTemp(root, bundlePrefix+"*")
 	if err != nil {
 		return "", err
 	}
@@ -59,7 +63,10 @@ func createBundleDirWithRegistry(
 	owner string,
 	registry *tempartifacts.Registry,
 ) (string, error) {
-	dir, err := createBundleDir(owner)
+	if err := registry.ValidateRoot(); err != nil {
+		return "", err
+	}
+	dir, err := createBundleDirUnder(registry.TempRoot(), owner)
 	if err != nil {
 		return "", err
 	}

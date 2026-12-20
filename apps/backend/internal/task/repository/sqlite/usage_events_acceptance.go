@@ -26,6 +26,8 @@ const (
 
 const counterStartResume = "resume"
 
+const costSourceUnpricedRepo = "unpriced"
+
 type usageCounterDecision struct {
 	isCounter    bool
 	counterKey   string
@@ -149,15 +151,7 @@ func (r *Repository) insertUsageEventAndRollupResult(
 		}
 	}
 	if event.CounterGapReason != "" {
-		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, event.CounterGapReason, 0, 0)
-		if err != nil {
-			return nil, err
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-		return &models.TaskUsageAcceptance{ReceiptID: receiptID, Status: models.UsageAcceptanceGap,
-			Reason: event.CounterGapReason, Mode: event.CounterMode, CounterKey: event.CounterKey}, nil
+		return r.acceptCounterGapWithTokensTx(ctx, tx, event)
 	}
 
 	if err := r.admitUsageWriteTx(ctx, tx, event, mismatch); err != nil {
@@ -231,6 +225,78 @@ func (r *Repository) insertUsageEventAndRollupResult(
 		CounterKey: decision.counterKey, AcceptedCost: event.CostSubcents, HighWater: decision.highWater,
 		WasWritten: true, ObligationID: obligationID, CorrelationID: event.CorrelationID,
 	}, nil
+}
+
+// acceptCounterGapWithTokensTx commits a gap receipt for an ambiguous or
+// unverified monetary counter sample while retaining independently measured
+// typed tokens as an unpriced contribution. When no token contribution exists
+// the legacy gap-only behavior is preserved.
+func (r *Repository) acceptCounterGapWithTokensTx(
+	ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent,
+) (*models.TaskUsageAcceptance, error) {
+	if !usageEventHasTokenContribution(event) {
+		receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, event.CounterGapReason, 0, 0)
+		if err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return &models.TaskUsageAcceptance{ReceiptID: receiptID, Status: models.UsageAcceptanceGap,
+			Reason: event.CounterGapReason, Mode: event.CounterMode, CounterKey: event.CounterKey}, nil
+	}
+	gapReason := event.CounterGapReason
+	event.CounterGapReason = ""
+	event.CounterMode = ""
+	event.CounterKey = ""
+	event.CounterCurrency = ""
+	event.CounterEpoch = ""
+	event.CounterStartMode = ""
+	event.CumulativeCostCents = nil
+	event.CostSubcents = 0
+	event.CostSource = costSourceUnpricedRepo
+	if err := r.admitUsageWriteTx(ctx, tx, event, false); err != nil {
+		return nil, err
+	}
+	if err := r.insertUsageEventRowTx(ctx, tx, event); err != nil {
+		return nil, err
+	}
+	if hasRollupFailure(r) {
+		return nil, r.consumeRollupFailure()
+	}
+	if err := r.applyUsageRollupTx(ctx, tx, event); err != nil {
+		return nil, err
+	}
+	if r.usageHistoryRetainer != nil && r.usageHistoryIsEnabled() {
+		if err := r.usageHistoryRetainer.RetainNativeUsageTx(ctx, tx, nativeUsageFromTaskEvent(event)); err != nil {
+			return nil, fmt.Errorf("retain native task usage event: %w", err)
+		}
+	}
+	receiptID, err := r.insertReceiptTxWithCounter(ctx, tx, event, models.UsageAcceptanceGap, gapReason, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	obligationID, err := r.insertOfficeObligationTx(ctx, tx, event, receiptID)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &models.TaskUsageAcceptance{
+		ReceiptID: receiptID, Status: models.UsageAcceptanceGap, Reason: gapReason,
+		WasWritten: true, ObligationID: obligationID, CorrelationID: event.CorrelationID,
+	}, nil
+}
+
+func usageEventHasTokenContribution(event *models.TaskUsageEvent) bool {
+	if event == nil {
+		return false
+	}
+	return event.TokensIn > 0 || event.TokensTotal > 0 || event.TokensCachedRead != nil && *event.TokensCachedRead > 0 ||
+		event.TokensCachedWrite != nil && *event.TokensCachedWrite > 0 ||
+		event.TokensOut != nil && *event.TokensOut > 0 ||
+		event.TokensThought != nil && *event.TokensThought > 0 || event.ReasoningOutputTokens != nil && *event.ReasoningOutputTokens > 0
 }
 
 func (r *Repository) admitUsageWriteTx(ctx context.Context, tx *sqlx.Tx, event *models.TaskUsageEvent, mismatch bool) error {

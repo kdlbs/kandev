@@ -139,6 +139,11 @@ func (m *Manager) reconcileAndMaterializeCursorProjectMCPWithClient(
 	if err := prepCtx.Err(); err != nil {
 		return err
 	}
+	// Superseded inventory must not wait behind a newer native command.
+	// Reconciliation rechecks the generation under the mutation lock.
+	if !cursorProjectMCPPreparationIsCurrent(workspaceKey, generation) {
+		return nil
+	}
 	release, err := acquireCursorMCPWorkspacePreparation(prepCtx, workspaceKey)
 	if err != nil {
 		return err

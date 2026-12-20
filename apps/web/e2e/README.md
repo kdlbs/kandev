@@ -90,13 +90,17 @@ artifact, and each shard validates that immutable identity after download.
 `KANDEV_E2E_BIN` selects a custom backend binary. The setup still checks the
 local mock agent and other required artifacts.
 
-Recovery tests also require `bin/e2e-delivery-fixture`, and Send Now claim-loss
-tests require `bin/e2e-send-now-fixture`. The managed runner builds both with
-`make build-e2e-delivery-fixture build-e2e-send-now-fixture`. CI and Docker runs
-use the compiled
-fixture, so test execution does not require Go. Its test-only source has its own
-freshness check. The fixture fills an isolated, stopped session's retained
-journal to the shipped 256 MiB limit and checks pruning after Retry.
+Recovery tests require `bin/e2e-delivery-fixture`, and Send Now claim-loss tests
+require `bin/e2e-send-now-fixture`. The managed runner resolves exact audited
+spec paths before building and uses the same fixture selection in host builds,
+Docker builds, and global setup. Task creation composition needs neither
+specialized fixture. Unknown paths, globs, and full suites default to both;
+global setup still checks every selected artifact for presence and freshness.
+Direct Playwright runs use the same path audit, while raw runs without an exact
+audited selection keep the full fixture set. Test execution uses the compiled
+fixture and does not require Go. The delivery fixture's test-only source has its
+own freshness check. It fills an isolated, stopped session's retained journal
+to the shipped 256 MiB limit and checks pruning after Retry.
 
 ## Playwright projects
 
