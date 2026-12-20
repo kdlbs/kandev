@@ -675,7 +675,8 @@ func TestStartTurnPersistsImmutableEffectiveRuntimeConfigSnapshot(t *testing.T) 
 	if err := svc.CompleteTurn(ctx, first.ID); err != nil {
 		t.Fatalf("CompleteTurn first: %v", err)
 	}
-	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low"); err != nil {
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
+	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low", owner); err != nil {
 		t.Fatalf("PersistSessionRuntimeConfigOption: %v", err)
 	}
 	second, err := svc.StartTurn(ctx, session.ID)
@@ -790,6 +791,15 @@ func TestStringConfigOptionsCompatibility(t *testing.T) {
 
 func (nilTaskSessionRepo) GetTaskSession(context.Context, string) (*models.TaskSession, error) {
 	return nil, nil
+}
+
+func (nilTaskSessionRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	context.Context,
+	string,
+	models.SessionRuntimeConfigOwner,
+	func(map[string]interface{}),
+) (bool, error) {
+	return false, nil
 }
 
 func (nilTaskSessionRepo) SetSessionMetadataKey(context.Context, string, string, interface{}) error {
@@ -1301,7 +1311,8 @@ func TestPersistSessionRuntimeConfigOptionWritesExplicitOverride(t *testing.T) {
 	if err := repo.CreateTaskSession(ctx, session); err != nil {
 		t.Fatalf("CreateTaskSession: %v", err)
 	}
-	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low"); err != nil {
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
+	if err := svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "reasoning_effort", "low", owner); err != nil {
 		t.Fatalf("PersistSessionRuntimeConfigOption: %v", err)
 	}
 
@@ -1332,17 +1343,18 @@ func TestPersistSessionRuntimeOverridesMergeConcurrentSelections(t *testing.T) {
 	}
 	start := make(chan struct{})
 	errs := make(chan error, 2)
+	owner := runtimeConfigOwnerForTest(t, repo, session.ID)
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		<-start
-		errs <- svc.PersistSessionRuntimeModel(ctx, session.ID, "mock-smart")
+		errs <- svc.PersistSessionRuntimeModel(ctx, session.ID, "mock-smart", owner)
 	}()
 	go func() {
 		defer wg.Done()
 		<-start
-		errs <- svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "effort", "low")
+		errs <- svc.PersistSessionRuntimeConfigOption(ctx, session.ID, "effort", "low", owner)
 	}()
 	close(start)
 	wg.Wait()
@@ -1366,7 +1378,9 @@ func TestPersistSessionRuntimeOverridesMergeConcurrentSelections(t *testing.T) {
 func TestPersistSessionRuntimeModelMissingSessionDoesNotPanic(t *testing.T) {
 	svc := &Service{sessions: nilTaskSessionRepo{}}
 
-	err := svc.PersistSessionRuntimeModel(context.Background(), "missing-session", "gpt-5.3-codex-spark")
+	err := svc.PersistSessionRuntimeModel(
+		context.Background(), "missing-session", "gpt-5.3-codex-spark", models.SessionRuntimeConfigOwner{},
+	)
 
 	if err == nil {
 		t.Fatal("expected missing session error")
@@ -1999,6 +2013,111 @@ func TestGetWorkspaceInfoForSession_MultiRepoReturnsTaskRoot(t *testing.T) {
 	}
 }
 
+func TestGetWorkspaceInfoForAgentProjectWorkerSubset(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	if err := repo.CreateRepository(ctx, &models.Repository{ID: "secondary", WorkspaceID: "ws-1", Name: "secondary", LocalPath: "/source/secondary", DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{ID: "attachment", TaskID: "task-123", RepositoryID: "secondary", BaseBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetAgentProjectPrimaryRepositoryIDResolver(func(context.Context, string, string) (string, error) { return "primary", nil })
+	got, err := svc.resolveAgentProjectPrimaryRepositoryID(ctx, &models.Task{ID: "task-123", WorkspaceID: "ws-1", AgentProjectID: "project", AgentProjectTier: models.AgentProjectTierEconomy})
+	if err != nil || got != "secondary" {
+		t.Fatalf("worker primary = %q, err %v", got, err)
+	}
+}
+
+func TestGetWorkspaceInfoForAgentProjectUsesPrimaryRepoAndContextRoots(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	if _, err := repo.DB().ExecContext(ctx, `INSERT INTO agent_projects (id, workspace_id, name) VALUES (?, ?, ?)`, "project-1", "ws-1", "Project"); err != nil {
+		t.Fatalf("insert agent project: %v", err)
+	}
+	task, err := repo.GetTask(ctx, "task-123")
+	if err != nil {
+		t.Fatalf("GetTask: %v", err)
+	}
+	task.AgentProjectID = "project-1"
+	task.AgentProjectTier = "coordinator"
+	if err := repo.UpdateTask(ctx, task); err != nil {
+		t.Fatalf("UpdateTask: %v", err)
+	}
+	now := time.Now().UTC()
+	for position, item := range []struct{ id, name, source, checkout string }{
+		{"repo-api", "api", "/source/api", "/tasks/project/api"},
+		{"repo-web", "web", "/source/web", "/tasks/project/web"},
+	} {
+		if err := repo.CreateRepository(ctx, &models.Repository{
+			ID: item.id, WorkspaceID: "ws-1", Name: item.name, LocalPath: item.source, DefaultBranch: "main",
+		}); err != nil {
+			t.Fatalf("CreateRepository(%s): %v", item.id, err)
+		}
+		if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
+			ID: "task-repo-" + item.id, TaskID: "task-123", RepositoryID: item.id,
+			BaseBranch: "main", Position: position,
+		}); err != nil {
+			t.Fatalf("CreateTaskRepository(%s): %v", item.id, err)
+		}
+	}
+	if err := repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "session-project", TaskID: "task-123", TaskEnvironmentID: "env-project",
+		State: models.TaskSessionStateCompleted, StartedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("CreateTaskSession: %v", err)
+	}
+	if err := repo.CreateTaskEnvironment(ctx, &models.TaskEnvironment{
+		ID: "env-project", TaskID: "task-123", ExecutorType: "worktree", WorkspacePath: "/tasks/project/web",
+		TaskDirName: "project-task_abc", Status: models.TaskEnvironmentStatusReady,
+		Repos: []*models.TaskEnvironmentRepo{
+			{ID: "env-repo-web", TaskEnvironmentID: "env-project", RepositoryID: "repo-web", WorktreeID: "worktree-web", WorktreePath: "/tasks/project/web", Position: 0, CreatedAt: now},
+			{ID: "env-repo-api", TaskEnvironmentID: "env-project", RepositoryID: "repo-api", WorktreeID: "worktree-api", WorktreePath: "/tasks/project/api", Position: 1, CreatedAt: now},
+		},
+	}); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	svc.SetAgentProjectContextPathResolver(func(projectID string) (string, error) {
+		if projectID != "project-1" {
+			t.Fatalf("context resolver project ID = %q", projectID)
+		}
+		return "/kandev/agent-projects/project-1/context", nil
+	})
+	svc.SetAgentProjectPrimaryRepositoryIDResolver(func(_ context.Context, workspaceID, projectID string) (string, error) {
+		if workspaceID != "ws-1" || projectID != "project-1" {
+			t.Fatalf("primary repository resolver identity = (%q, %q)", workspaceID, projectID)
+		}
+		return "repo-api", nil
+	})
+
+	info, err := svc.GetWorkspaceInfoForSession(ctx, "task-123", "session-project")
+	if err != nil {
+		t.Fatalf("GetWorkspaceInfoForSession: %v", err)
+	}
+	if info.WorkspacePath != "/tasks/project/api" {
+		t.Fatalf("project WorkspacePath = %q, want primary repo worktree", info.WorkspacePath)
+	}
+	if info.ProjectWorkspace == nil || info.ProjectWorkspace.ContextPath != "/kandev/agent-projects/project-1/context" {
+		t.Fatalf("ProjectWorkspace = %#v, want canonical context root", info.ProjectWorkspace)
+	}
+	if info.ProjectWorkspace.PrimaryRepositoryID != "repo-api" {
+		t.Fatalf("primary repository ID = %q, want repo-api", info.ProjectWorkspace.PrimaryRepositoryID)
+	}
+	wantRoots := []string{"/tasks/project/api", "/tasks/project/web"}
+	gotRoots := slices.Clone(info.ProjectWorkspace.RepositoryWorktreePaths)
+	slices.Sort(gotRoots)
+	if !slices.Equal(gotRoots, wantRoots) {
+		t.Fatalf("repository worktree roots = %v, want %v", info.ProjectWorkspace.RepositoryWorktreePaths, wantRoots)
+	}
+	for _, folder := range info.WorkspaceFolders {
+		if folder.Name == "context" {
+			t.Fatal("project context must not be reconciled as a repository folder")
+		}
+	}
+}
+
 // AbandonOpenTurns: turns left open by a previous crash must close with
 // completed_at = started_at so analytics' active_duration_ms doesn't get
 // poisoned with the dead window and the UI's running timer doesn't count
@@ -2199,101 +2318,21 @@ func TestAbandonOpenTurns_IterationCap(t *testing.T) {
 	}
 }
 
-func TestMergeExecutorConfigMetadata(t *testing.T) {
-	// Fixture values — arbitrary test inputs, not real host config.
-	const (
-		execHost   = "ssh.example.com"
-		execUser   = "agent"
-		execFP     = "SHA256:test-fingerprint"
-		liveHost   = "live-host-from-running-record"
-		staleHost  = "stale-host-from-executor"
-		droppedKey = "not_a_persistent_key"
-	)
-
-	// SSH connection keys from the executor record must be projected when absent.
-	info := &lifecycle.WorkspaceInfo{}
+func TestMergeExecutorConfigMetadataOnlyProjectsSharedConnectionAndOptions(t *testing.T) {
+	info := &lifecycle.WorkspaceInfo{Metadata: map[string]interface{}{lifecycle.MetadataKeySSHShell: "zsh"}}
 	mergeExecutorConfigMetadata(info, map[string]string{
-		lifecycle.MetadataKeySSHHost:            execHost,
-		lifecycle.MetadataKeySSHUser:            execUser,
-		lifecycle.MetadataKeySSHHostFingerprint: execFP,
-		droppedKey:                              "dropme",
+		lifecycle.MetadataKeySSHConnectionID:      "shared-connection",
+		lifecycle.MetadataKeySSHShell:             "bash",
+		lifecycle.MetadataKeySSHHost:              "stale.example",
+		lifecycle.MetadataKeySSHHostAlias:         "stale-alias",
+		lifecycle.MetadataKeySSHRemoteAgentctlPID: "9999",
 	})
-	if got := info.Metadata[lifecycle.MetadataKeySSHHost]; got != execHost {
-		t.Fatalf("ssh_host = %v, want %q", got, execHost)
-	}
-	if got := info.Metadata[lifecycle.MetadataKeySSHHostFingerprint]; got != execFP {
-		t.Fatalf("ssh_host_fingerprint = %v, want %q", got, execFP)
-	}
-	if _, ok := info.Metadata[droppedKey]; ok {
-		t.Fatal("non-persistent key should be filtered out")
-	}
-
-	// Existing (live running-record) values must win over executor config.
-	info2 := &lifecycle.WorkspaceInfo{Metadata: map[string]interface{}{
-		lifecycle.MetadataKeySSHHost: liveHost,
-	}}
-	mergeExecutorConfigMetadata(info2, map[string]string{
-		lifecycle.MetadataKeySSHHost: staleHost,
-		lifecycle.MetadataKeySSHUser: execUser,
-	})
-	if got := info2.Metadata[lifecycle.MetadataKeySSHHost]; got != liveHost {
-		t.Fatalf("ssh_host = %v, want %q (existing must win)", got, liveHost)
-	}
-	if got := info2.Metadata[lifecycle.MetadataKeySSHUser]; got != execUser {
-		t.Fatalf("ssh_user = %v, want %q (absent key should be filled)", got, execUser)
-	}
-
-	// Empty config is a no-op.
-	info3 := &lifecycle.WorkspaceInfo{}
-	mergeExecutorConfigMetadata(info3, nil)
-	if len(info3.Metadata) != 0 {
-		t.Fatalf("empty config should not create metadata, got %v", info3.Metadata)
-	}
-
-	// Alias-only executors (host read from ~/.ssh/config) must have their alias
-	// projected — otherwise targetFromMetadata still throws "host (or host_alias)
-	// is required". Regression guard for the FilterPersistentMetadata gap.
-	const execAlias = "my-remote-box"
-	info4 := &lifecycle.WorkspaceInfo{}
-	mergeExecutorConfigMetadata(info4, map[string]string{
-		lifecycle.MetadataKeySSHHostAlias: execAlias,
-		lifecycle.MetadataKeySSHShell:     "zsh",
-	})
-	if got := info4.Metadata[lifecycle.MetadataKeySSHHostAlias]; got != execAlias {
-		t.Fatalf("ssh_host_alias = %v, want %q (alias-only executor must survive)", got, execAlias)
-	}
-	if got := info4.Metadata[lifecycle.MetadataKeySSHShell]; got != "zsh" {
-		t.Fatalf("ssh_shell = %v, want zsh (per-profile key should project)", got)
-	}
-
-	// Session-scoped runtime keys must NEVER be projected from executor config —
-	// projecting a stale one would make restore reattach to a dead remote
-	// agentctl instance instead of creating a fresh one.
-	info5 := &lifecycle.WorkspaceInfo{}
-	mergeExecutorConfigMetadata(info5, map[string]string{
-		lifecycle.MetadataKeySSHHost:               execHost,
-		lifecycle.MetadataKeySSHRemoteAgentctlPort: "40123",
-		lifecycle.MetadataKeySSHRemoteAgentctlPID:  "9999",
-		lifecycle.MetadataKeySSHRemoteSessionDir:   "/home/agent/.kandev/sessions/old",
-	})
-	for _, k := range []string{
-		lifecycle.MetadataKeySSHRemoteAgentctlPort,
-		lifecycle.MetadataKeySSHRemoteAgentctlPID,
-		lifecycle.MetadataKeySSHRemoteSessionDir,
-	} {
-		if _, ok := info5.Metadata[k]; ok {
-			t.Errorf("session-scoped key %q must NOT be projected from executor config", k)
-		}
-	}
-	if got := info5.Metadata[lifecycle.MetadataKeySSHHost]; got != execHost {
-		t.Fatalf("ssh_host = %v, want %q (connection key should still project)", got, execHost)
+	if len(info.Metadata) != 2 || info.Metadata[lifecycle.MetadataKeySSHConnectionID] != "shared-connection" ||
+		info.Metadata[lifecycle.MetadataKeySSHShell] != "zsh" {
+		t.Fatalf("unexpected fallback metadata: %v", info.Metadata)
 	}
 }
 
-// TestGetWorkspaceInfoForSession_SSHConfigProjectedWhenNoRunningRecord exercises
-// the end-to-end fallback: a completed SSH session with no ExecutorRunning
-// record must still surface the executor's ssh_host so a terminal / restore
-// does not fail with "host (or host_alias) is required in executor config".
 func TestGetWorkspaceInfoForSession_SSHConfigProjectedWhenNoRunningRecord(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()
@@ -2301,20 +2340,18 @@ func TestGetWorkspaceInfoForSession_SSHConfigProjectedWhenNoRunningRecord(t *tes
 	setupTestTask(t, repo)
 	now := time.Now().UTC()
 
-	const execHost = "ssh.example.com"
+	const connectionID = "shared-connection"
 	if err := repo.CreateExecutor(ctx, &models.Executor{
-		ID:   "ssh-exec-1",
-		Name: "my-ssh-host",
-		Type: models.ExecutorTypeSSH,
-		Config: map[string]string{
-			lifecycle.MetadataKeySSHHost:            execHost,
-			lifecycle.MetadataKeySSHUser:            "agent",
-			lifecycle.MetadataKeySSHHostFingerprint: "SHA256:test-fingerprint",
-		},
+		ID:        "ssh-exec-1",
+		Name:      "my-ssh-host",
+		Type:      models.ExecutorTypeSSH,
 		CreatedAt: now,
 		UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("failed to create ssh executor: %v", err)
+	}
+	if _, err := repo.DB().ExecContext(ctx, `UPDATE executors SET config=? WHERE id='ssh-exec-1'`, `{"ssh_connection_id":"`+connectionID+`"}`); err != nil {
+		t.Fatal(err)
 	}
 
 	// Completed session pointing at the SSH executor, with NO ExecutorRunning record.
@@ -2339,7 +2376,7 @@ func TestGetWorkspaceInfoForSession_SSHConfigProjectedWhenNoRunningRecord(t *tes
 	if info.ExecutorType != string(models.ExecutorTypeSSH) {
 		t.Fatalf("ExecutorType = %q, want ssh", info.ExecutorType)
 	}
-	if got, _ := info.Metadata[lifecycle.MetadataKeySSHHost].(string); got != execHost {
-		t.Fatalf("ssh_host = %v, want %q (executor config must be projected as fallback)", info.Metadata[lifecycle.MetadataKeySSHHost], execHost)
+	if got := info.Metadata[lifecycle.MetadataKeySSHConnectionID]; got != connectionID {
+		t.Fatalf("connection = %v, want %q", got, connectionID)
 	}
 }

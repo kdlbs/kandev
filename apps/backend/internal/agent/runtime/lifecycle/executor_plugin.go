@@ -299,6 +299,11 @@ func (r *PluginRemoteExecutor) startPluginExecutorAgentctl(ctx context.Context, 
 	fail := func(stage string, err error) (*agentctl.Client, string, error) {
 		return nil, "", r.cleanupAfterPluginExecutorFailure(ctx, launch.request, launch.operationContext, launch.inventory, resource, stage, err)
 	}
+	binding, err := resolvePluginJournalBinding(launch.request, resource)
+	if err != nil {
+		return fail("journal_descriptor", err)
+	}
+	applyPluginJournalMetadata(launch.request, binding)
 	control, token, err := r.newAgentctlControlClient(ctx, r.connectionResolver(launch.operationContext, resource, pluginExecutorRuntimePort), r.logger, launch.nonce)
 	if err != nil {
 		return fail("control_handshake", err)
@@ -321,8 +326,24 @@ func (r *PluginRemoteExecutor) startPluginExecutorAgentctl(ctx context.Context, 
 	return client, token, nil
 }
 
-func createPluginAgentctlInstance(ctx context.Context, control *agentctl.ControlClient, req *ExecutorCreateRequest) (*agentctl.CreateInstanceResponse, error) {
+func pluginAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateInstanceRequest, error) {
 	instanceReq := agentctlInstanceRequest(req, pluginExecutorWorkspacePath)
+	journalPath, err := pluginAgentctlJournalPath(req)
+	if err != nil {
+		return agentctl.CreateInstanceRequest{}, err
+	}
+	instanceReq.DurableJournalPath = journalPath
+	if journalPath != "" {
+		instanceReq.DurableJournalInitialize = boolPtr(true)
+	}
+	return instanceReq, nil
+}
+
+func createPluginAgentctlInstance(ctx context.Context, control *agentctl.ControlClient, req *ExecutorCreateRequest) (*agentctl.CreateInstanceResponse, error) {
+	instanceReq, err := pluginAgentctlCreateRequest(req)
+	if err != nil {
+		return nil, err
+	}
 	created, err := control.CreateInstance(ctx, &instanceReq)
 	if err != nil {
 		return nil, err
@@ -343,6 +364,7 @@ func (r *PluginRemoteExecutor) finishPluginExecutorLaunch(ctx context.Context, l
 	}
 	metadata := clonePluginExecutorMetadata(launch.request.Metadata)
 	metadata[MetadataKeyPluginExecutor] = launch.inventory
+	copyPluginJournalMetadata(metadata, launch.request.Metadata)
 	return &ExecutorInstance{
 		InstanceID: launch.request.InstanceID, TaskID: launch.request.TaskID, SessionID: launch.request.SessionID,
 		RuntimeName: agentruntime.RuntimePluginRemote, Client: client,
@@ -431,24 +453,8 @@ func (r *PluginRemoteExecutor) StopInstance(ctx context.Context, instance *Execu
 }
 
 func (r *PluginRemoteExecutor) RecoverInstances(ctx context.Context, records []*models.ExecutorRunning) ([]*ExecutorInstance, error) {
-	if r.operations == nil || r.profileLoader == nil || r.inventoryStore == nil {
-		return nil, errors.New("plugin executor recovery dependencies are unavailable")
-	}
-	instances := make([]*ExecutorInstance, 0)
-	for _, record := range records {
-		if record == nil || record.Runtime != agentruntime.RuntimePluginRemote {
-			continue
-		}
-		instance, err := r.recoverPluginExecutor(ctx, record)
-		if err != nil {
-			r.logger.Warn("plugin executor recovery deferred", zap.String("session_id", record.SessionID), zap.Error(err))
-			continue
-		}
-		if instance != nil {
-			instances = append(instances, instance)
-		}
-	}
-	return instances, nil
+	instances, _, err := r.RecoverInstancesDetailed(ctx, records)
+	return instances, err
 }
 
 func (r *PluginRemoteExecutor) GetInteractiveRunner() *process.InteractiveRunner { return nil }
@@ -633,8 +639,16 @@ func clonePluginExecutorStringMap(source map[string]string) map[string]string {
 	return cloned
 }
 
+// clonePluginExecutorMetadata copies execution metadata and marks it remote.
+// Plugin executors run agentctl and the workspace inside the provider's runtime,
+// so shells and terminals must route through agentctl rather than the host.
+// Every plugin execution/record metadata map is built through this helper
+// (create, retained attach, recovery, inventory checkpoints), keeping the flag
+// consistent with the other remote executors.
 func clonePluginExecutorMetadata(source map[string]interface{}) map[string]interface{} {
-	return cloneKubernetesMetadata(source)
+	metadata := cloneKubernetesMetadata(source)
+	metadata[MetadataKeyIsRemote] = true
+	return metadata
 }
 
 func (r *PluginRemoteExecutor) recoverOrRetainFailedProvision(

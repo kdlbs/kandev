@@ -7,6 +7,7 @@ import { dwell, watchWs } from "../../helpers/causal-waits";
 import {
   expectLastStoppedSessionRemoval,
   expectLatePromotionAfterRemoval,
+  seedOlderRemovalSibling,
   seedStoppedRemovalTask,
   holdRemovalMembership,
   observeRemovalSelection,
@@ -244,7 +245,7 @@ test.describe("Mobile task unread dot", () => {
       expect(
         (await apiClient.listTaskSessions(seeded.taskId)).sessions.find((item) => item.is_primary)
           ?.id,
-      ).toBe(seeded.siblingSessionId);
+      ).toBe(seeded.failingSessionId);
       await expect
         .poll(async () => (await failingState()).state, { timeout: 60_000 })
         .toBe("FAILED");
@@ -437,6 +438,7 @@ test.describe("Mobile task unread dot", () => {
         .getByRole("button", { name: "Task actions", exact: true })
         .tap();
       await testPage.getByTestId("task-context-move-to").tap();
+      await testPage.getByTestId("task-context-move-step").tap();
       await testPage.getByTestId(`task-context-step-${targetStep.id}`).tap();
       await moveStarted.promise;
       proof.arm();
@@ -547,11 +549,7 @@ test("deletes the displayed session through the phone picker and follows its pro
   seedData,
 }) => {
   const { task, old } = await seedStoppedRemovalTask(apiClient, seedData);
-  const survivor = await apiClient.seedTaskSession(task.task_id, {
-    sessionId: randomUUID(),
-    agentProfileId: seedData.agentProfileId,
-    state: "WAITING_FOR_INPUT",
-  });
+  const survivor = await seedOlderRemovalSibling(apiClient, seedData, task.task_id, old.session_id);
   await apiClient.setPrimarySession(old.session_id);
   const watcher = watchWs(testPage);
   await testPage.goto(`/t/${task.task_id}`);

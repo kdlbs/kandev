@@ -276,6 +276,49 @@ function managedCredentialProcess(
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+async function waitForManagedRelaunch(
+  api: ApiClient,
+  tmpDir: string,
+  sessionId: string,
+  expected: {
+    taskId: string;
+    environmentId: string | null | undefined;
+    previousExecution: string;
+    controller: string;
+    previousChild: string;
+  },
+): Promise<ManagedCredentialProcess> {
+  let freshProcess: ManagedCredentialProcess | undefined;
+  // A workspace read can create an intermediate execution during relaunch.
+  // Match the current session, running executor and child in the same poll.
+  await expect
+    .poll(
+      async () => {
+        const { session } = await api.getTaskSession(sessionId);
+        const execution = session.agent_execution_id;
+        if (!execution || execution === expected.previousExecution) return "fresh execution";
+        const current = managedAgentctlIdentity(tmpDir, sessionId);
+        if (!current || current.executionId !== execution) return "matching running executor";
+        const controller = agentctlProcessForPort(current.agentctlPort);
+        if (!controller) return "agentctl listener";
+        const child = managedCredentialProcess(controller.pid, sessionId);
+        if (!child || child.identity === expected.previousChild) return "fresh mock agent";
+        if (!child.hasLease) return "credential lease";
+        if (!child.hasReissueCapability) return "reissue capability";
+        expect(session.id).toBe(sessionId);
+        expect(session.task_id).toBe(expected.taskId);
+        expect(session.task_environment_id).toBe(expected.environmentId);
+        expect(controller.identity).toBe(expected.controller);
+        freshProcess = child;
+        return "ready";
+      },
+      { timeout: 30_000, message: "waiting for the fresh mock agent and its managed credentials" },
+    )
+    .toBe("ready");
+  if (!freshProcess) throw new Error("fresh managed agentctl child process was not found");
+  return freshProcess;
+}
+
 function latestGitCredentialReissueSignerSource(logPath: string): string | undefined {
   const lines = readFileSync(logPath, "utf8")
     .split("\n")
@@ -566,16 +609,13 @@ test.describe("Agent survival across backend restart", () => {
     test.setTimeout(150_000);
     test.skip(process.platform !== "linux", "requires Linux /proc process environment inspection");
     const releaseSurvival = await backend.useEnv({ KANDEV_FEATURES_AGENT_SURVIVAL: "true" });
-    let releaseReissueDisable = await backend.useEnv({
-      KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE: "true",
-    });
-    let releaseReissueEnabled: () => Promise<void> = async () => {};
     const turn = survivalTurnGate(backend.tmpDir);
     let repositoryId: string | undefined;
     let sessionId: string | undefined;
     let workspaceCredentialsBaseline: WorkspaceGitCredentialsBaseline | undefined;
 
     try {
+      await backend.restart({ KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE: "true" });
       workspaceCredentialsBaseline = await captureWorkspaceGitCredentialsBaseline(
         apiClient,
         seedData.workspaceId,
@@ -653,9 +693,7 @@ test.describe("Agent survival across backend restart", () => {
       if (!leaseOnlyProcess) throw new Error("unique managed agentctl child process was not found");
       expect(leaseOnlyProcess.hasReissueCapability).toBe(false);
 
-      await releaseReissueDisable();
-      releaseReissueDisable = async () => undefined;
-      releaseReissueEnabled = await backend.useEnv({
+      await backend.restart({
         KANDEV_GITHUB_CREDENTIAL_BROKER_DISABLE_REISSUE: "false",
       });
       expect(latestGitCredentialReissueSignerSource(backend.logPath)).toBe("installation");
@@ -689,57 +727,13 @@ test.describe("Agent survival across backend restart", () => {
 
       await session.sessionTabBySessionId(sessionId).click({ button: "right" });
       await testPage.getByRole("menuitem", { name: "Restart session", exact: true }).click();
-      await expect
-        .poll(
-          async () => {
-            const executionId = (await apiClient.getTaskSession(sessionId!)).session
-              .agent_execution_id;
-            return Boolean(executionId) && executionId !== before.agentExecutionId;
-          },
-          {
-            timeout: 30_000,
-            message: "Restart session did not create a populated fresh execution",
-          },
-        )
-        .toBe(true);
-      const relaunchedSession = (await apiClient.getTaskSession(sessionId)).session;
-      expect(relaunchedSession.agent_execution_id).toBeTruthy();
-      expect(relaunchedSession.agent_execution_id).not.toBe(before.agentExecutionId);
-      expect(relaunchedSession.id).toBe(sessionId);
-      expect(relaunchedSession.task_id).toBe(task.id);
-      expect(relaunchedSession.task_environment_id).toBe(before.taskEnvironmentId);
-      const relaunchedAgentctl = managedAgentctlIdentity(backend.tmpDir, sessionId);
-      if (!relaunchedAgentctl)
-        throw new Error("restarted session has no agentctl execution record");
-      expect(relaunchedAgentctl.executionId).toBe(relaunchedSession.agent_execution_id);
-
-      await expect
-        .poll(
-          () => {
-            const current = managedAgentctlIdentity(backend.tmpDir, sessionId!);
-            if (current?.executionId !== relaunchedSession.agent_execution_id) return false;
-            const controller = agentctlProcessForPort(current.agentctlPort);
-            return controller
-              ? (managedCredentialProcess(controller.pid, sessionId!)?.hasReissueCapability ??
-                  false)
-              : false;
-          },
-          {
-            timeout: 15_000,
-            message: "fresh managed agentctl child process was not found",
-          },
-        )
-        .toBe(true);
-      const relaunchedAgentctlProcess = agentctlProcessForPort(relaunchedAgentctl.agentctlPort);
-      if (!relaunchedAgentctlProcess)
-        throw new Error("restarted session agentctl listener process was not found");
-      expect(relaunchedAgentctlProcess.identity).toBe(initialAgentctlProcess.identity);
-      const freshProcess = managedCredentialProcess(relaunchedAgentctlProcess.pid, sessionId);
-      if (!freshProcess)
-        throw new Error("unique fresh managed agentctl child process was not found");
-      expect(freshProcess.identity).not.toBe(leaseOnlyProcess.identity);
-      expect(freshProcess.hasLease).toBe(true);
-      expect(freshProcess.hasReissueCapability).toBe(true);
+      const freshProcess = await waitForManagedRelaunch(apiClient, backend.tmpDir, sessionId, {
+        taskId: task.id,
+        environmentId: before.taskEnvironmentId,
+        previousExecution: initialAgentctl.executionId,
+        controller: initialAgentctlProcess.identity,
+        previousChild: leaseOnlyProcess.identity,
+      });
 
       const reissue = await apiClient.rawRequest("POST", "/api/v1/git/credentials/reissue", {
         reissue_capability: freshProcess.reissueCapability,
@@ -764,8 +758,6 @@ test.describe("Agent survival across backend restart", () => {
         );
       }
       if (repositoryId) await apiClient.deleteRepository(repositoryId).catch(() => undefined);
-      await releaseReissueEnabled();
-      await releaseReissueDisable();
       await releaseSurvival();
     }
   });

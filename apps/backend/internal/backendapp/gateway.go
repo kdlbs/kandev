@@ -142,6 +142,9 @@ func provideGateway(
 			ptyBackend = terminalservice.NewInteractiveRunnerBackend(lifecycleMgr.GetInteractiveRunner())
 		}
 		terminalSvc = terminalservice.New(terminalRepo, ptyBackend, log)
+		if lifecycleMgr != nil {
+			terminalSvc.SetRemoteShellResolver(lifecycleMgr.ExistingTerminalClient)
+		}
 		if taskRepo != nil {
 			terminalSvc.SetTaskEnvironmentReader(taskRepo)
 		}
@@ -202,6 +205,9 @@ func provideGateway(
 
 		workspaceFileHandlers := agenthandlers.NewWorkspaceFileHandlers(lifecycleMgr, log, taskRepo)
 		workspaceFileHandlers.RegisterHandlers(gateway.Dispatcher)
+
+		taskEnvironmentHandlers := agenthandlers.NewTaskEnvironmentHandlers(lifecycleMgr, lifecycleMgr, taskSvc, log)
+		taskEnvironmentHandlers.RegisterHandlers(gateway.Dispatcher)
 
 		shellHandlers := agenthandlers.NewShellHandlers(lifecycleMgr, scriptSvc, log)
 		if terminalSvc != nil {

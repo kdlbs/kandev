@@ -26,7 +26,7 @@ func (r *Repository) validateTaskTransferRejectedKey(ctx context.Context, tx *sq
 		return err
 	}
 	if count != 0 {
-		return fmt.Errorf("%w: caller must use a fresh key after a denied or failed attempt", repoerrors.ErrTaskTransferConflict)
+		return repoerrors.NewTaskTransferConflict(repoerrors.TaskTransferIdempotencyConflict, "caller must use a fresh key after a denied or failed attempt")
 	}
 	return nil
 }
@@ -92,15 +92,27 @@ func (r *Repository) RecordTaskTransferAttempt(
 ) error {
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), taskTransferAuditTimeout)
 	defer cancel()
-	if result != taskTransferResultDenied && result != taskTransferResultConflict && result != taskTransferResultFailed {
-		result = taskTransferResultFailed
+	return r.insertTaskTransferAttempt(auditCtx, r.db, command, result)
+}
+
+// insertTaskTransferAttempt writes one redacted attempt row through the given
+// executor, so a serialized transfer transaction can commit it atomically.
+func (r *Repository) insertTaskTransferAttempt(
+	ctx context.Context,
+	execer sqlx.ExecerContext,
+	command models.TaskTransferCommand,
+	result string,
+) error {
+	// An unknown result is a programming error, never coerced: failed is a durable
+	// Web barrier, so a silent fallback would terminalize a retryable key.
+	if result != models.TaskTransferAuditDenied && result != models.TaskTransferAuditConflict && result != models.TaskTransferAuditFailed {
+		return fmt.Errorf("unknown task transfer audit result %q", result)
 	}
-	stepID := command.DestinationStepID
 	auditID := command.AuditAttemptID
 	if auditID == "" {
 		auditID = uuid.NewString()
 	}
-	_, err := r.db.ExecContext(auditCtx, r.db.Rebind(`
+	_, err := execer.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_transfer_audit
 			(id, operation_id, actor_kind, actor_id, actor_session_id, task_id,
 			 source_workspace_id, source_workflow_id, source_step_id,
@@ -112,7 +124,7 @@ func (r *Repository) RecordTaskTransferAttempt(
 		auditID, uuid.NewString(), command.Actor.Kind, command.Actor.ID, command.Actor.SessionID,
 		command.TaskID, command.ExpectedSourceWorkspaceID, command.ExpectedSourceWorkflowID,
 		command.ExpectedSourceStepID, command.DestinationWorkspaceID, command.DestinationWorkflowID,
-		stepID, command.ExpectedTaskUpdatedAt, command.IdempotencyKey, command.PreservationPolicy,
+		command.DestinationStepID, command.ExpectedTaskUpdatedAt, command.IdempotencyKey, command.PreservationPolicy,
 		result, r.nowUTC())
 	return err
 }

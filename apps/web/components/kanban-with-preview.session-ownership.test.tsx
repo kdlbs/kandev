@@ -418,6 +418,8 @@ it.each([false, true])(
       const navigation = getStore().getState().taskRemoval.navigationRevision;
       act(() => {
         const state = getStore().getState();
+        const read = state.beginTaskOverviewRead();
+        state.finishTaskOverviewRead(read, [state.taskOverview.byId.alpha]);
         const requestId = state.beginWorkflowSessionFocus({
           taskId: "alpha",
           workflowId: "workflow",

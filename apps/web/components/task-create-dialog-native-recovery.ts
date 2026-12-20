@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 import { linkToTask } from "@/lib/links";
 import type { createTask } from "@/lib/api";
 import type { CreateTaskResponse } from "@/lib/types/http";
+import type { TaskSubmitError } from "@/components/task-create-dialog-types";
 import { decodeNativeCreateResponse, type TaskCreationReceipt } from "@/lib/task-creation-receipt";
 import type {
   TaskCreateRecovery,
@@ -45,7 +46,7 @@ async function executeRetry(args: {
   ) => Promise<void>;
   acceptCreatedTask: AcceptCreatedTask;
   errorMessage: (error: unknown) => string;
-  toast: (input: { title: string; description: string; variant?: "error" }) => unknown;
+  reportSubmitError: (error: TaskSubmitError) => void;
 }) {
   const { recovery, generation } = args;
   const current = recovery.getReceipt();
@@ -75,10 +76,9 @@ async function executeRetry(args: {
       generation,
     );
   } else if (result.kind === "rejected" && recovery.isOwnerCurrent(generation)) {
-    args.toast({
+    args.reportSubmitError({
       title: t("task:failedToCreateTask"),
       description: args.errorMessage(result.error),
-      variant: "error",
     });
   }
 }
@@ -93,10 +93,18 @@ export function useNativeSubmission(args: {
   ) => Promise<NativeSendResult>;
   getDraftTitle: () => string;
   errorMessage: (error: unknown) => string;
-  toast: (input: { title: string; description: string; variant?: "error" }) => unknown;
+  reportSubmitError: (error: TaskSubmitError) => void;
+  toast: (input: { title: string; description: string }) => unknown;
 }) {
-  const { recovery, acceptCreatedTask, sendNativeCreate, getDraftTitle, errorMessage, toast } =
-    args;
+  const {
+    recovery,
+    acceptCreatedTask,
+    sendNativeCreate,
+    getDraftTitle,
+    errorMessage,
+    reportSubmitError,
+    toast,
+  } = args;
 
   const applyNativeObservation = useCallback(
     async (
@@ -137,7 +145,7 @@ export function useNativeSubmission(args: {
           applyObservation: applyNativeObservation,
           acceptCreatedTask,
           errorMessage,
-          toast,
+          reportSubmitError,
         });
         return;
       }
@@ -160,8 +168,8 @@ export function useNativeSubmission(args: {
       errorMessage,
       getDraftTitle,
       recovery,
+      reportSubmitError,
       sendNativeCreate,
-      toast,
     ],
   );
 
@@ -183,10 +191,16 @@ export function useRecoveryLookupActions(args: {
     generation: number,
   ) => Promise<void>;
   errorMessage: (error: unknown) => string;
-  toast: (input: { title: string; description: string; variant?: "error" }) => unknown;
+  reportSubmitError: (error: TaskSubmitError) => void;
 }) {
-  const { recovery, acceptCreatedTask, sendNativeCreate, applyObservation, errorMessage, toast } =
-    args;
+  const {
+    recovery,
+    acceptCreatedTask,
+    sendNativeCreate,
+    applyObservation,
+    errorMessage,
+    reportSubmitError,
+  } = args;
 
   const checkStatus = useCallback(async () => {
     const generation = recovery.getGeneration();
@@ -214,12 +228,19 @@ export function useRecoveryLookupActions(args: {
         applyObservation,
         acceptCreatedTask,
         errorMessage,
-        toast,
+        reportSubmitError,
       });
     } finally {
       recovery.endOperation();
     }
-  }, [acceptCreatedTask, applyObservation, errorMessage, recovery, sendNativeCreate, toast]);
+  }, [
+    acceptCreatedTask,
+    applyObservation,
+    errorMessage,
+    recovery,
+    reportSubmitError,
+    sendNativeCreate,
+  ]);
 
   return { checkStatus, retry };
 }

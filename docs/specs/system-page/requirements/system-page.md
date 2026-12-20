@@ -47,6 +47,9 @@ backend log files).
 
 - **AC-SYSTEM-PAGE-SYSTEM-PAGE-001.9:** When a selected SQLite System backup is damaged, truncated, or not a SQLite database, restore shall fail before interrupting database-backed work or replacing the working database. Current data, database files and sidecars, and the live database connection shall remain usable and unchanged by the rejected restore; temporary restore data shall be removed. A valid snapshot shall remain restorable with the existing required-restart outcome.
 
+- **AC-SYSTEM-PAGE-SYSTEM-PAGE-001.10:** After SQLite restore takes the database offline, the operator who started the restore shall be able to check that job's final result after the connection drops. A successful result shall expose the restart action when supported and manual relaunch guidance when unsupported. A temporary connection failure shall leave the result unknown.
+- **AC-SYSTEM-PAGE-SYSTEM-PAGE-001.11:** During restore downtime, recovery access shall be limited to the authorized operator's restore job and its restart action. Other clients and ordinary database-backed requests shall remain subject to the existing access rules.
+
 ## System design
 
 The migrated technical source is split into [part 1](../system-design/system-page-01.md), [part 2](../system-design/system-page-02.md).

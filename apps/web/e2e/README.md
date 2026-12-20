@@ -28,6 +28,11 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task
 On Linux, `--with-deps` also installs Chromium's required system libraries and
 may request administrator privileges.
 
+For ordinary host projects, the managed runner uses the backend's `build-dev`
+target, retaining the native binaries and development Linux helper without
+building every remote platform. Container projects and Docker runner mode retain
+the complete backend build. Delivery, send-now, and plugin fixtures still build.
+
 Run the two test commands sequentially. The managed runner builds the backend,
 Vite assets, and fixture plugin, then starts and cleans up isolated test instances.
 `--host` uses the local toolchain; these two projects do not need Docker or
@@ -395,9 +400,26 @@ pnpm e2e:run --shards 3                        # up to 3 local shards (isolated 
 pnpm e2e:run tests/chat/foo.spec.ts            # extra args pass straight through to Playwright
 pnpm e2e:run --project auth tests/auth/auth-lifecycle.spec.ts
 pnpm e2e:run --host --no-build -- --grep "x"   # force host, skip rebuild, forward flags after --
+pnpm e2e:run --host --reuse-build tests/a.spec.ts tests/b.spec.ts  # group compatible specs
 pnpm e2e:docker                                # force the docker CI image (full isolation from a host dev instance)
 pnpm e2e:clean                                 # remove build/test artifacts, incl. root-owned ones from prior docker runs
 ```
+
+For repeated runs in a trusted, single-writer local checkout, start with
+`--host --reuse-build` and keep that flag on subsequent runs. This requires
+Python 3.9+ and Git. The first run builds missing groups. Later runs compare
+source and artifact hashes for the backend, web bundle and plugin package
+using local receipts under `apps/backend/.build`. Tests always run. Editing
+Playwright specs alone normally reuses builds, though changing the Git revision
+or dirty marker changes the version embedded in the backend. Run without the
+flag after external toolchain, dependency installation or environment changes
+that the checkout cannot capture. CI and container profiles require fresh
+builds. Do not combine checked reuse with `--no-build`.
+
+The managed runner checks the checkout and temporary filesystems before
+building. `KANDEV_E2E_MIN_FREE_MIB` sets the positive free-space floor
+(default 4096 MiB). This is a point-in-time check. It cannot reserve space
+against concurrent tasks. No automatic cleanup runs on low space.
 
 Why a script instead of raw `docker run`: in docker mode it builds the CGO/`fts5` backend on the **host** and runs it in the runtime image — a host glibc that's the same or older than the image's (the usual case; the image tracks recent Ubuntu) is forward-compatible, so no build image is needed. The runner smoke-tests the binary in the image first and only falls back to the build image (`KANDEV_CI_BUILD_IMAGE`, default `…/kandev-ci:build-latest`) if your host glibc is _newer_. It also builds the Vite web assets on the host, points Playwright output at a container-local dir, and cleans up. Run `clean` if a previous bare `docker run` left root-owned files you can't delete.
 

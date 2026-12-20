@@ -433,7 +433,7 @@ func newCoordinatorStopTestService(
 	}
 	exec.SetOnSessionStateTransition(svc.transitionTaskSessionState)
 	exec.SetOnExecutionCleanupClaim(svc.claimForcedExecutionCleanup)
-	exec.SetOnExecutionStopOwnerRegistration(svc.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(svc.registerExecutionStopOwnerWithRollback)
 	return svc
 }
 
@@ -4924,6 +4924,8 @@ type mockAgentMessage struct {
 }
 
 func (m *mockMessageCreator) CreateUserMessage(_ context.Context, taskID, content, sessionID, turnID string, metadata map[string]interface{}) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.userMessageErr != nil {
 		return m.userMessageErr
 	}
@@ -4992,7 +4994,7 @@ func (m *mockMessageCreator) CreateCompletedUserMessageIdempotent(
 	return nil
 }
 
-func (m *mockMessageCreator) CreateAgentMessage(_ context.Context, taskID, content, sessionID, turnID string) error {
+func (m *mockMessageCreator) CreateAgentMessage(_ context.Context, taskID, content, sessionID, turnID, _ string) error {
 	m.agentMessages = append(m.agentMessages, mockAgentMessage{taskID, content, sessionID, turnID})
 	m.agentMessageWrites++
 	return nil
@@ -5151,7 +5153,7 @@ func (m *mockMessageCreator) GetPermissionResolutionAudit(ctx context.Context, t
 	return nil, nil
 }
 
-func (m *mockMessageCreator) CreateAgentMessageStreaming(_ context.Context, _, _, content, _, _ string) error {
+func (m *mockMessageCreator) CreateAgentMessageStreaming(_ context.Context, _, _, content, _, _, _ string) error {
 	m.agentStreamWrites++
 	m.agentStreamTexts = append(m.agentStreamTexts, content)
 	return nil
@@ -5163,7 +5165,7 @@ func (m *mockMessageCreator) AppendAgentMessage(_ context.Context, _, content st
 	return nil
 }
 
-func (m *mockMessageCreator) CreateThinkingMessageStreaming(context.Context, string, string, string, string, string) error {
+func (m *mockMessageCreator) CreateThinkingMessageStreaming(context.Context, string, string, string, string, string, string) error {
 	m.thinkingWrites++
 	return nil
 }

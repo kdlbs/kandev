@@ -76,7 +76,7 @@ closed Zod property schemas. It must not import React components or app state.
 | Text | `text` (1 to 500 code points) | None |
 | Chart | Catalog chart properties, with inline data or a CSV source | None |
 | Metrics | Current `items` property | None |
-| FilePreview | `path`, optional `repo`, `title`, `caption` | None |
+| FilePreview | `path`, optional `repo`, `title`, `caption`, `sandboxUri` | None |
 
 The catalog has no agent-callable actions, functions, styling properties,
 remote resources, forms, or dynamic bindings. Local preview and chart controls
@@ -166,7 +166,9 @@ The TypeScript catalog is the source of component names and property contracts.
 The deterministic generator under `apps/web/scripts/` exports property schemas
 from the catalog components and applies the closed Kandev envelope and literal
 restrictions. Its `spec` declares only `root` and `elements`; library exports
-cannot widen that boundary. It writes the embedded backend schema and examples.
+cannot widen that boundary. It writes the embedded backend schema and a
+separate example fixture for backend tests. The schema omits example payloads
+to reduce the catalog size for agents that load full tool definitions.
 Check artifacts for drift in the frontend build/CI path. `--check` does not write.
 
 Do not change the shared portable-schema contract to accommodate this feature.
@@ -276,10 +278,10 @@ presentation; malformed component failures show the localized unavailable state.
 
 ## Native components and local state
 
-The native Chart component retains direct Recharts axes, grid, and tooltip children, local
-legend filtering, formatting helpers, deferred plot mounting, and motion
-preferences. Library tree composition must not insert wrappers inside the
-Recharts plot's discovery boundary.
+Chart has Recharts axes, grid, tooltip children, legend filtering, formatting
+and motion. Observer batches check every entry; intersection grants persistent
+plot eligibility. First mount waits for a visible tab. Do not wrap Recharts
+children inside its discovery boundary.
 
 Key `FilePreview` by view, session, repository, and path within its registry
 element. Each element owns its preview state. A target change unmounts that
@@ -513,23 +515,21 @@ information. These components have no controls, external links, callbacks,
 animations, polling, or agent-selected styles. Local interactions in existing
 components retain their authorization and identity semantics.
 
-Guidance requires the [Rich Output binding](builtin-mcp-management.md).
+The [Rich Output binding](builtin-mcp-management.md) enables the launch
+instructions and tool discovery. Guide agents to Table for comparisons,
+StatusList for checks, and Callout for findings. Use prose or small Markdown
+tables for simple answers. `lib/rich-output/examples.ts` has a composed report.
+Keep the tool description within 650 runes and each launch entry within 750.
+Generate shape guidance from the catalog with `generate-rich-output-catalog.ts`.
+Keep routing text separate from the generated shapes.
+The generator checks drift and budget. The backend embeds the generated text.
 
-Schema examples in `lib/rich-output/examples.ts` cover inline and CSV Table,
-StatusList and Callout, including a composed report. Descriptions tell agents:
-use Table for multi-row/structured comparisons, StatusList for reported checks,
-and Callout for a main finding, limitation or recommended investigation. Update
-the tool description and both task/Office guidance without exceeding their
-650-/750-rune budgets. Generate compact element/property guidance from the
-catalog schema and validated examples with `generate-rich-output-catalog.ts`;
-embed its checked artifact alongside the schema in the backend. Keep routing
-policy separate from generated shape metadata. Put component-local examples
-on the corresponding schema variants so discovery does not rely solely on
-root examples. Generation must fail on drift or budget overflow, rather than
-silently truncating guidance. Remove the handwritten duplicate shape recipe.
-Prose and small Markdown tables remain available; do not
-require every answer to become a dashboard. Discovery teaches shape and limits;
-user prompts describe the question, not components or JSON.
+For screenshots, tell agents to save the image in the current workspace and
+pass its relative path to `FilePreview`. Give a complete image example in the
+[authoring guide](../../../public/automation-and-mcp.md#native-rich-output).
+Task instructions without the binding show `![Screenshot](previews/view.png)`.
+Both forms use session-authorized file reads. The Markdown URL policy treats
+unmatched `sandbox:` as an unsupported scheme.
 
 Add deterministic integration/E2E evidence for composition, empty states,
 source deletion plus reload, invalid snapshot binding, phone row labels,

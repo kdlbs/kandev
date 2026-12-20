@@ -909,6 +909,40 @@ drained:
 	}
 }
 
+func TestServerRefreshCatalogNotifiesInitializedSessionOnce(t *testing.T) {
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	defer backend.Close()
+
+	s := New(backend, "test-session", "test-task", 10005, log, "", false, ModeTask, []string{"github"})
+	session := &providerRefreshTestSession{
+		id:            "initialized-refresh-catalog",
+		notifications: make(chan mcplib.JSONRPCNotification, 128),
+	}
+	require.NoError(t, s.mcpServer.RegisterSession(context.Background(), session))
+
+	// A reconnect re-emits the same catalog; the notification is the
+	// recovery signal for an opencode client holding a stale empty view.
+	before := len(getRegisteredToolNames(s))
+	s.RefreshCatalog()
+	after := len(getRegisteredToolNames(s))
+
+	require.Equal(t, before, after, "refresh must not change the registered catalog")
+	var notifications []mcplib.JSONRPCNotification
+	for {
+		select {
+		case notification := <-session.notifications:
+			notifications = append(notifications, notification)
+		default:
+			goto drained
+		}
+	}
+
+drained:
+	require.Len(t, notifications, 1, "a refresh must emit one tools/list_changed notification")
+	require.Equal(t, mcplib.MethodNotificationToolsListChanged, notifications[0].Method)
+}
+
 func TestServerSetProvidersAndModeSkipNormalizedNoOps(t *testing.T) {
 	log := newTestLogger(t)
 	backend := NewChannelBackendClient(log)
@@ -1123,10 +1157,10 @@ func TestServerModeConfig_ToolCount(t *testing.T) {
 
 	s := New(backend, "test-session", "test-task", 10005, log, "", false, ModeConfig)
 	tools := getRegisteredToolNames(s)
-	// Config mode includes its existing tools, five compact settings tools, and
-	// the audited cross-workspace transfer tool.
+	// Config mode includes its existing tools, five compact settings tools, the
+	// saved prompt transfer tools, and the audited cross-workspace transfer tool.
 	assert.NotContains(t, tools, "step_complete_kandev", "step_complete_kandev requires a live task session; must NOT register in config mode")
-	assert.Equal(t, 45, len(tools))
+	assert.Equal(t, 47, len(tools))
 }
 
 func TestServerModeConfig_ToolDescriptions(t *testing.T) {
@@ -1277,8 +1311,7 @@ func TestServerModeExternal_RegistersCorrectTools(t *testing.T) {
 	agentProfile := toolInputProperties(t, s, "create_task_kandev")["agent_profile_id"].(map[string]interface{})
 	agentProfileDescription := agentProfile["description"].(string)
 	assert.Contains(t, agentProfileDescription, "current_task")
-	assert.Contains(t, agentProfileDescription, "workspace_default")
-	assert.Contains(t, agentProfileDescription, "workflow profiles")
+	assert.Contains(t, agentProfileDescription, "workspace_default uses workflow then workspace profiles")
 	assert.Contains(t, agentProfileDescription, "parent task profile")
 	assert.Contains(t, agentProfileDescription, "External mode never copies creator-session runtime values")
 
@@ -1300,6 +1333,7 @@ func TestServerModeExternal_RegistersCorrectTools(t *testing.T) {
 	// agent-facing ask_user_question_kandev stays off this surface (spec S3).
 	assert.Contains(t, tools, "list_pending_questions_kandev")
 	assert.Contains(t, tools, "answer_question_kandev")
+
 }
 
 func TestServerModeExternal_ToolCount(t *testing.T) {
@@ -1309,10 +1343,11 @@ func TestServerModeExternal_ToolCount(t *testing.T) {
 
 	s := New(backend, "", "", 0, log, "", true, ModeExternal)
 	tools := getRegisteredToolNames(s)
-	// Baseline 42 tools plus the five compact settings tools, the audited
-	// cross-workspace transfer tool, and generic task update.
+	// Baseline 42 tools plus the five compact settings tools, the saved prompt
+	// transfer tools, the audited cross-workspace transfer tool, generic task
+	// update, and the three external user conversation controls.
 	// add_branch_to_task_kandev is task-mode only — external coding agents have no live session to attach a worktree to.
-	assert.Equal(t, 51, len(tools))
+	assert.Equal(t, 56, len(tools))
 	assert.NotContains(t, tools, "add_branch_to_task_kandev")
 }
 

@@ -38,7 +38,10 @@ test.describe("Mobile task title fields keep the caret at the 60-char cap", () =
     const taskRow = await openSheet(testPage, task.id, LONG_TITLE);
 
     await taskRow.click({ button: "right" });
-    await testPage.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Rename", exact: true })
+      .click();
     const dialog = testPage.getByRole("dialog", { name: "Rename task" });
     await expect(dialog).toBeVisible();
     const input = dialog.getByRole("textbox");
@@ -64,7 +67,10 @@ test.describe("Mobile task title fields keep the caret at the 60-char cap", () =
     const taskRow = await openSheet(testPage, task.id, LONG_TITLE);
 
     await taskRow.click({ button: "right" });
-    await testPage.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Rename", exact: true })
+      .click();
     const dialog = testPage.getByRole("dialog", { name: "Rename task" });
     await expect(dialog).toBeVisible();
     const input = dialog.getByRole("textbox");
@@ -90,7 +96,10 @@ test.describe("Mobile task title fields keep the caret at the 60-char cap", () =
     const taskRow = await openSheet(testPage, task.id, LONG_TITLE);
 
     await taskRow.click({ button: "right" });
-    await testPage.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Edit", exact: true })
+      .click();
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
     const input = dialog.getByTestId("task-title-input");

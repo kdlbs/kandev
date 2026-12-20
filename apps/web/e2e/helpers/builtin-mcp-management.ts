@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { openComposerMCP } from "./mcp-composer";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ApiClient } from "./api-client";
 import type { PrAssetCapture } from "./pr-asset-capture";
 import { waitForFiniteAnimations } from "./animations";
@@ -84,7 +85,7 @@ export async function checkBuiltinWorkspace(page: Page, api: ApiClient, touch: b
     await chooseBuiltin(page, "diagnostics", "On by default", touch);
     await expect(defaultChoice).toBeChecked();
     await page.getByTestId("builtin-mcp-packages").screenshot({
-      path: `../../artifacts/mcp-switches/list-workspace-${touch ? "phone" : "desktop"}.png`,
+      path: test.info().outputPath(`list-workspace-${touch ? "phone" : "desktop"}.png`),
     });
     await activate(save, touch);
     await expect
@@ -114,7 +115,7 @@ export async function checkBuiltinTask(page: Page, api: ApiClient, seed: SeedDat
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 30_000 });
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   const explorer = page.getByTestId("mcp-server-explorer");
   await activate(explorer.getByTestId("mcp-customize-tab"), touch);
   await activate(explorer.getByTestId("builtin-mcp-package-configuration"), touch);
@@ -166,7 +167,7 @@ export async function checkBuiltinTask(page: Page, api: ApiClient, seed: SeedDat
   await page.keyboard.press("Escape");
   await page.reload();
   await session.waitForLoad();
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await activate(page.getByTestId("mcp-customize-tab"), touch);
   await activate(page.getByTestId("builtin-mcp-package-configuration"), touch);
   await expect(page.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");
@@ -183,12 +184,12 @@ async function checkBuiltinTaskReopen(page: Page, api: ApiClient, taskId: string
     packages: { ...current.preferences!.packages, configuration: "off" },
   });
   expect(saved.status).toBe(200);
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await activate(page.getByTestId("mcp-customize-tab"), touch);
   await expect(page.getByTestId("builtin-mcp-choice-configuration")).toContainText("Off");
   await chooseBuiltin(page, "configuration", "On", touch);
   await page.keyboard.press("Escape");
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   await activate(page.getByTestId("mcp-customize-tab"), touch);
   await expect(page.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");
 }
@@ -303,7 +304,7 @@ export async function checkBuiltinCreation(page: Page, api: ApiClient, touch: bo
   await chooseBuiltin(page, "configuration", "On", touch);
   await expect(packages.getByTestId("builtin-mcp-detail")).toHaveCount(0);
   await packages.screenshot({
-    path: `../../artifacts/mcp-switches/list-new-task-${touch ? "phone" : "desktop"}.png`,
+    path: test.info().outputPath(`list-new-task-${touch ? "phone" : "desktop"}.png`),
   });
   await closeCreationMCP(page, options, touch);
   await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), touch);
@@ -342,7 +343,7 @@ export async function checkBuiltinCreation(page: Page, api: ApiClient, touch: bo
     (server: { name: string }) => server.name === "kandev-configuration",
   );
   expect(configuration?.status, JSON.stringify(configuration)).not.toBe("failed");
-  await activate(page.getByTestId("mcp-status-trigger"), touch);
+  await openComposerMCP(page);
   const explorer = page.getByTestId("mcp-server-explorer");
   await expect(explorer.getByTestId("mcp-server-row-kandev-configuration")).toContainText("Active");
   await activate(explorer.getByTestId("mcp-server-row-kandev-configuration"), touch);

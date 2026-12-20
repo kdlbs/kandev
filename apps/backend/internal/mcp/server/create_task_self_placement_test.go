@@ -128,8 +128,9 @@ func TestCreateTaskSelfPlacementToolDescription(t *testing.T) {
 	s := newTaskModeServer(t, &testBackend{}, "child-1")
 	tool := s.mcpServer.ListTools()["create_task_kandev"]
 	require.NotNil(t, tool)
-	assert.Contains(t, tool.Tool.Description, "sibling")
-	assert.Contains(t, tool.Tool.Description, "common parent")
-	assert.Contains(t, tool.Tool.Description, "ordinary messaging")
-	assert.NotContains(t, tool.Tool.Description, "parent_is_self")
+	parent := toolInputProperties(t, s, "create_task_kandev")["parent_id"].(map[string]any)
+	assert.Contains(t, parent["description"], "sibling")
+	assert.Contains(t, parent["description"], "common parent")
+	assert.Contains(t, parent["description"], "The creating session can still send messages")
+	assert.NotContains(t, parent["description"], "parent_is_self")
 }

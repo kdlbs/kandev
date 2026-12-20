@@ -19,7 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
-	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
@@ -28,6 +28,7 @@ import (
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"github.com/kandev/kandev/internal/system/backups"
 	"github.com/kandev/kandev/internal/system/database"
+	"github.com/kandev/kandev/internal/system/dataretention"
 	"github.com/kandev/kandev/internal/system/disk"
 	"github.com/kandev/kandev/internal/system/frontenderrors"
 	"github.com/kandev/kandev/internal/system/info"
@@ -108,6 +109,7 @@ type Service struct {
 	Restart              restart.Manager
 	Storage              *storage.Handler
 	ToolRetention        *toolretention.Service
+	DataRetention        *dataretention.Service
 	AgentRuntimeRecovery AgentRuntimeRecoveryTarget
 	// StorageRuntime owns the scheduler, reconciliation, and durable cleanup worker.
 	StorageRuntime *storage.Runtime
@@ -151,12 +153,19 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	backupsSvc.RetentionSources = wiring.HistoryBackup
 	backupsSvc.PersistenceUnavailable = markPersistenceUnavailable
 	retentionSvc := provideToolRetention(pool, backupsSvc, eventBus, log, wiring)
-	dbSvc.DatabaseQuiesce = retentionQuiesce(retentionSvc, wiring.DatabaseQuiesce)
+	dataRetentionSvc := provideDataRetention(pool, backupsSvc, eventBus, log, wiring)
+	stopRetention := func() {
+		// Both retention workers share maintenance admission, so a destructive
+		// operation must stop both before it takes the writer.
+		retentionSvc.Stop()
+		dataRetentionSvc.Stop()
+	}
+	dbSvc.DatabaseQuiesce = retentionQuiesce(stopRetention, wiring.DatabaseQuiesce)
 	restoreQuiesce := wiring.RestoreQuiesce
 	if restoreQuiesce == nil && wiring.OrchestratorShutdown != nil {
 		restoreQuiesce = func() error { wiring.OrchestratorShutdown(); return nil }
 	}
-	backupsSvc.RestoreQuiesce = retentionQuiesce(retentionSvc, func() error {
+	backupsSvc.RestoreQuiesce = retentionQuiesce(stopRetention, func() error {
 		dbSvc.InvalidateDatabase()
 		if restoreQuiesce != nil {
 			return restoreQuiesce()
@@ -224,6 +233,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		Database:      dbSvc,
 		Backups:       backupsSvc,
 		ToolRetention: retentionSvc,
+		DataRetention: dataRetentionSvc,
 		LogBundles: logbundle.New(logbundle.Config{
 			HomeDir: homeDir, Version: build.Version, Commit: build.Commit,
 			BuildTime: build.BuildTime, Log: log,
@@ -247,15 +257,22 @@ func e2eNPMRegistryURL() string {
 	return strings.TrimSpace(os.Getenv(e2eNPMRegistryURLEnv))
 }
 
+// RegisterRestoreRecoveryRoutes mounts proof-authorized restore operations.
+func (s *Service) RegisterRestoreRecoveryRoutes(router *gin.Engine) {
+	backups.RegisterRecoveryRoutes(router, s.Backups, s.Restart, s.Info.BootID)
+}
+
 // RegisterRoutes mounts every system endpoint under /api/v1/system.
 // The health endpoint is mounted by internal/health.RegisterRoutes,
 // not here, to keep the existing package's surface unchanged.
 func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	g := router.Group("/api/v1/system")
-	// Destructive install-wide mutations require the admin role. With
+	// Destructive install-wide mutations require a real instance/installation
+	// admin role rather than a mapped organization-scoped SSO admin. With
 	// authentication disabled the synthetic single-user identity is an admin,
-	// so behavior is unchanged; with it enabled, members are read-only here.
-	admin := g.Group("", authz.RequireOrgScope(authz.ScopeOrgSettingsManage))
+	// so behavior is unchanged; with it enabled, members and mapped org admins
+	// are read-only here.
+	admin := g.Group("", authn.RequireAdmin())
 	if s.AgentRuntimeRecovery != nil {
 		admin.POST("/agent-runtime/retry", handleAgentRuntimeRetry(s.AgentRuntimeRecovery))
 	}
@@ -279,6 +296,9 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	backups.RegisterRoutes(g, admin, s.Backups)
 	if s.ToolRetention != nil {
 		toolretention.RegisterRoutes(g, admin, s.ToolRetention)
+	}
+	if s.DataRetention != nil {
+		dataretention.RegisterRoutes(g, admin, s.DataRetention, retentionLogger(log))
 	}
 
 	if s.FrontendErrors != nil {
@@ -319,6 +339,9 @@ func (s *Service) StartBackground(ctx context.Context) {
 	if s.ToolRetention != nil {
 		s.ToolRetention.Start(ctx)
 	}
+	if s.DataRetention != nil {
+		s.DataRetention.Start(ctx)
+	}
 	if s.LogBundles != nil {
 		s.LogBundles.Start(ctx)
 	}
@@ -345,6 +368,9 @@ func (s *Service) StopBackground() {
 	if s.ToolRetention != nil {
 		s.ToolRetention.Stop()
 	}
+	if s.DataRetention != nil {
+		s.DataRetention.Stop()
+	}
 	if s.SleepInhibition != nil {
 		s.SleepInhibition.Stop()
 	}
@@ -358,48 +384,94 @@ func (s *Service) StopBackground() {
 
 func provideToolRetention(pool *db.Pool, snapshots *backups.Service, eventBus bus.EventBus, log *logger.Logger, wiring Wiring) *toolretention.Service {
 	return toolretention.New(pool, toolretention.Options{
-		CreateBackup: func(ctx context.Context) (string, error) {
-			receipt, err := snapshots.CreateForRetention(ctx)
-			if err != nil {
-				if log != nil {
-					log.Error("retention backup preparation failed", zap.Error(err))
-				}
-				return "", err
-			}
-			encoded, err := json.Marshal(receipt)
-			return string(encoded), err
-		},
-		VerifyBackup: func(ctx context.Context, raw string) error {
-			var receipt backups.RetentionReceipt
-			if err := json.Unmarshal([]byte(raw), &receipt); err != nil {
-				return err
-			}
-			err := snapshots.VerifyRetentionBackupWithSources(ctx, receipt)
-			if err != nil && log != nil {
-				log.Error("retention backup verification failed", zap.Error(err))
-			}
-			return err
-		},
-		Changed: wiring.ToolPayloadChanged,
-		History: wiring.HistoryCompaction,
-		Report:  func(ctx context.Context, op *toolretention.Operation) { reportToolRetention(ctx, eventBus, log, op) },
-		Log: func(_ context.Context, message string, err error) {
-			if log != nil {
-				log.Error(message, zap.Error(err))
-			}
-		},
+		CreateBackup: retentionBackupCreator(snapshots, log),
+		VerifyBackup: retentionBackupVerifier(snapshots, log),
+		Changed:      wiring.ToolPayloadChanged,
+		History:      wiring.HistoryCompaction,
+		Report:       func(ctx context.Context, op *toolretention.Operation) { reportToolRetention(ctx, eventBus, log, op) },
+		Log:          retentionLogger(log),
 	})
 }
 
-func retentionQuiesce(service *toolretention.Service, next func() error) func() error {
+// provideDataRetention shares the tool payload retention preparation: the same
+// pre-mutation backup and the same receipt verification, so a verified receipt
+// means the same thing whichever policy holds it.
+func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bus.EventBus, log *logger.Logger, wiring Wiring) *dataretention.Service {
+	return dataretention.New(pool, dataretention.Options{
+		CreateBackup: retentionBackupCreator(snapshots, log),
+		VerifyBackup: retentionBackupVerifier(snapshots, log),
+		Changed:      wiring.ToolPayloadChanged,
+		Report:       func(ctx context.Context, op *dataretention.Operation) { reportDataRetention(ctx, eventBus, log, op) },
+		Log:          retentionLogger(log),
+	})
+}
+
+func retentionBackupCreator(snapshots *backups.Service, log *logger.Logger) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		receipt, err := snapshots.CreateForRetention(ctx)
+		if err != nil {
+			if log != nil {
+				log.Error("retention backup preparation failed", zap.Error(err))
+			}
+			return "", err
+		}
+		encoded, err := json.Marshal(receipt)
+		return string(encoded), err
+	}
+}
+
+func retentionBackupVerifier(snapshots *backups.Service, log *logger.Logger) func(context.Context, string) error {
+	return func(ctx context.Context, raw string) error {
+		var receipt backups.RetentionReceipt
+		if err := json.Unmarshal([]byte(raw), &receipt); err != nil {
+			return err
+		}
+		err := snapshots.VerifyRetentionBackupWithSources(ctx, receipt)
+		if err != nil && log != nil {
+			log.Error("retention backup verification failed", zap.Error(err))
+		}
+		return err
+	}
+}
+
+func retentionLogger(log *logger.Logger) func(context.Context, string, error) {
+	return func(_ context.Context, message string, err error) {
+		if log != nil {
+			log.Error(message, zap.Error(err))
+		}
+	}
+}
+
+func retentionQuiesce(stop func(), next func() error) func() error {
 	return func() error {
 		// Stop cancels pending admission before joining the worker. Restore/reset
 		// already owns maintenance admission when this callback runs.
-		service.Stop()
+		stop()
 		if next != nil {
 			return next()
 		}
 		return nil
+	}
+}
+
+func reportDataRetention(ctx context.Context, eventBus bus.EventBus, log *logger.Logger, op *dataretention.Operation) {
+	if eventBus == nil || op == nil {
+		return
+	}
+	state := jobs.State(op.State)
+	switch op.State {
+	case "cancelled":
+		state = jobs.StateCancelled
+	case "partial":
+		state = jobs.StateFailed
+	}
+	job := &jobs.Job{ID: op.ID, Kind: "archived-data-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
+		Result: map[string]interface{}{"state": op.State, "targets": op.Targets, "results": op.Results}}
+	if op.FinishedAt != nil {
+		job.EndedAt = *op.FinishedAt
+	}
+	if err := eventBus.Publish(ctx, events.SystemJobUpdate, bus.NewEvent(events.SystemJobUpdate, "archived-data-retention", job)); err != nil && log != nil {
+		log.Warn("failed to publish archived data retention progress", zap.Error(err))
 	}
 }
 
@@ -409,7 +481,7 @@ func reportToolRetention(ctx context.Context, eventBus bus.EventBus, log *logger
 	}
 	state := jobs.State(op.State)
 	if op.State == "cancelled" {
-		state = jobs.StateFailed
+		state = jobs.StateCancelled
 	}
 	job := &jobs.Job{ID: op.ID, Kind: "tool-payload-retention-" + op.Kind, State: state, StartedAt: op.StartedAt,
 		Result: map[string]interface{}{"scanned": op.Scanned, "eligible_tasks": op.EligibleTasks, "eligible_messages": op.EligibleMessages, "removed_messages": op.RemovedMessages, "payload_bytes": op.PayloadBytes, "state": op.State}}

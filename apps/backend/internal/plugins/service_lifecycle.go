@@ -66,6 +66,15 @@ func (s *Service) DisableWithResult(id string) (DisableResult, error) {
 	if err != nil {
 		return result, err
 	}
+	if rec.IsThemeDistribution() {
+		if rec.Status != StatusDisabled {
+			if err := s.setStatus(id, StatusDisabled); err != nil {
+				return result, err
+			}
+		}
+		result.Disabled = true
+		return result, nil
+	}
 	result.RemoteResourcesMayRemain = len(rec.ExecutorProviders) > 0
 	if len(rec.ExecutorProviders) > 0 {
 		s.closeExecutorProviderAdmission(id)
@@ -139,6 +148,9 @@ const activateStartTimeout = 30 * time.Second
 // to StatusActive. If the spawn fails, it records the failure and transitions
 // the record to StatusError before returning the spawn error.
 func (s *Service) activate(rec *store.Record) error {
+	if rec.IsThemeDistribution() {
+		return s.activateTheme(rec)
+	}
 	s.ownershipMu.Lock()
 	defer s.ownershipMu.Unlock()
 	if err := s.ensureOwnershipAvailable(&rec.Manifest); err != nil {
@@ -147,7 +159,7 @@ func (s *Service) activate(rec *store.Record) error {
 	if s.runtime != nil && !s.runtime.Running(rec.ID) {
 		ctx, cancel := context.WithTimeout(context.Background(), activateStartTimeout)
 		defer cancel()
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {
 				s.log.Warn("plugins: could not persist activation failure",
 					zap.String("plugin_id", rec.ID), zap.Error(setErr))
@@ -183,6 +195,14 @@ func (s *Service) ensureOwnershipAvailable(candidate *manifest.Manifest) error {
 	for _, provider := range candidate.RepositoryProviders {
 		if owner, found := s.registry.activeRepositoryProviderOwner(provider, candidate.ID); found {
 			return fmt.Errorf("plugins: repository provider %q is already owned by active plugin %q", provider, owner)
+		}
+	}
+	for _, provider := range candidate.SourceIssueProviders {
+		if manifest.IsReservedSourceIssueProvider(provider) {
+			return fmt.Errorf("plugins: source issue provider %q is reserved for the native integration", provider)
+		}
+		if owner, found := s.registry.activeSourceIssueProviderOwner(provider, candidate.ID); found {
+			return fmt.Errorf("plugins: source issue provider %q is already owned by active plugin %q", provider, owner)
 		}
 	}
 	for _, source := range candidate.ReferenceSources {
@@ -254,6 +274,12 @@ func (s *Service) setStatusAndDiagnostic(id string, status Status, failure error
 		return err
 	}
 	committed = true
+	if updated.IsThemeDistribution() {
+		if status != StatusActive {
+			s.publishThemes(id, nil)
+		}
+		return nil
+	}
 	if status != StatusActive {
 		grants.revokeInstallation(updated.InstallationID)
 		s.closeExecutorProviderAdmission(id)
@@ -380,6 +406,7 @@ func (s *Service) recordRestartCount(id string) {
 // StatusError rather than aborting the rest of the boot sequence.
 func (s *Service) StartActivePlugins(ctx context.Context) {
 	s.logBootScanResult(s.bootScan(ctx))
+	s.restoreThemes()
 
 	if s.runtime == nil {
 		return
@@ -395,7 +422,7 @@ func (s *Service) StartActivePlugins(ctx context.Context) {
 			}
 			continue
 		}
-		if err := s.runtime.Start(ctx, rec, s.hostForPlugin); err != nil {
+		if err := s.runtime.Start(ctx, rec, s.hostForPluginForProcess); err != nil {
 			s.log.Warn("plugins: failed to spawn active plugin at boot",
 				zap.String("plugin_id", rec.ID), zap.Error(err))
 			if setErr := s.setStatusAndDiagnostic(rec.ID, StatusError, err, true); setErr != nil {

@@ -2083,13 +2083,27 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   border-left: 3px solid color-mix(in oklab, var(--primary) 72%, transparent) !important;
 }
 
-/* The prompt editor uses the dark editor theme in every app theme. A
-   read-only one sits on a lighter dark surface (keeping the theme's text
-   contrast) without a cursor, inside a dashed frame, so it reads as
-   read-only next to an editable one. */
+/* Keep the read-only surface distinct without changing Monaco's token colors. */
+.settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: #f2f2f2;
+}
+
+.dark .settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: #2a2a2a;
+}
+
+:root[data-code-theme]:not([data-code-theme="light"], [data-code-theme="dark"])
+  .settings-prompt-editor[data-read-only="true"] {
+  --prompt-read-only-bg: color-mix(
+    in srgb,
+    var(--theme-editor-background, var(--background)) 94%,
+    var(--theme-editor-foreground, var(--foreground))
+  );
+}
+
 .settings-prompt-editor[data-read-only="true"] .monaco-editor {
-  --vscode-editor-background: #2a2a2a !important;
-  --vscode-editorGutter-background: #2a2a2a !important;
+  --vscode-editor-background: var(--prompt-read-only-bg) !important;
+  --vscode-editorGutter-background: var(--prompt-read-only-bg) !important;
 }
 
 .settings-prompt-editor[data-read-only="true"] .monaco-editor .cursors-layer {
@@ -2176,8 +2190,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     "NerdFontBundledGlyphs", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
 }
 
-/* Shiki code block styling */
-.shiki-code-block pre.shiki {
+/* Keep line wrapping and height stable while syntax highlighting loads. */
+.shiki-code-block pre.shiki,
+pre.shiki-placeholder {
   margin: 0;
   padding: 8px 12px;
   white-space: pre-wrap;
@@ -2187,7 +2202,9 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   background-color: var(--background) !important;
 }
 
-.shiki-code-block pre.shiki code {
+.shiki-code-block pre.shiki code,
+pre.shiki-placeholder code {
+  display: block;
   font-family: var(--font-geist-mono, ui-monospace, monospace);
 }
 
@@ -2297,6 +2314,25 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 }
 .sidebar-fade-in {
   animation: app-sidebar-fade-in 200ms ease-out;
+}
+
+/* Tasks heading running count: only the decorative halo moves. The 6px core
+ * dot stays stationary, and the halo stays inside its 14px slot. */
+@keyframes workspace-running-task-count-halo {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(1.5);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(2.25);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-running-task-count-halo {
+    animation: workspace-running-task-count-halo 2s ease-in-out infinite;
+  }
 }
 
 /* AppSidebar section expand/collapse — a quick height animation that pushes
@@ -2461,4 +2497,38 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
     mask: none;
     border: 2px dashed var(--primary);
   }
+}
+
+/* Transparent insets belong to the button so edge taps hit the same action. */
+@media (width < 48rem) {
+  .phone-action {
+    min-height: max(44px, 2.75rem);
+    min-width: 44px;
+    height: auto;
+    border-block: 0.25rem solid transparent;
+    background-clip: padding-box;
+    border-radius: calc(var(--radius) + 0.25rem);
+  }
+  .phone-action[data-size^="icon"] {
+    width: max(44px, 2.75rem);
+    border-inline: 0.25rem solid transparent;
+  }
+  .phone-action.rounded-full {
+    border-radius: 50%;
+  }
+  .phone-action[data-variant="outline"] {
+    border-inline-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .phone-action:focus-visible {
+    outline: 2px solid var(--ring);
+  }
+}
+
+/* A definite flex basis lets the full-height editor scroll within the
+   remaining space when the phone toolbar adds rows. */
+.composer-editor-field:has(~ .phone-composer-toolbar) {
+  flex-basis: 0px;
+  contain: size;
+  min-height: 3rem;
 }

@@ -259,8 +259,9 @@ export type CumulativeDiff = {
 export type SessionCommitsState = {
   byEnvironmentId: Record<string, SessionCommit[]>;
   loading: Record<string, boolean>;
-  // Stale-while-revalidate signal: bumped by WS handlers (commits_reset /
-  // branch_switched) that previously cleared `byEnvironmentId` outright.
+  // Stale-while-revalidate signal: bumped by WS handlers (commits_reset,
+  // branch_switched, and accepted Git status HEAD reconciliation) that
+  // previously cleared `byEnvironmentId` outright.
   // useSessionCommits watches this counter and refetches without nulling the
   // visible list, so the Changes panel doesn't flicker through its empty
   // state while the refetch is in flight.
@@ -618,6 +619,7 @@ export type BackgroundWorkState = {
   loadingBySessionId: Record<string, boolean>;
   readGenerationBySessionId: Record<string, number>;
   nextReadGeneration: number;
+  retiredWorkIdsBySessionId: Record<string, string[]>;
 };
 
 export type BackgroundOutputWindow = {
@@ -714,6 +716,8 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   // Signal a refetch without clearing the visible list — see
   // SessionCommitsState.refetchTrigger.
   bumpSessionCommitsRefetch: (sessionId: string) => void;
+  /** Same stale-while-revalidate signal for events keyed by task environment. */
+  bumpEnvironmentCommitsRefetch: (environmentId: string) => void;
   /** Bump only the affected repository's checkout generation. */
   bumpSessionGitCheckoutGeneration: (sessionId: string, repositoryName?: string) => void;
   // Available commands actions

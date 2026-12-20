@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sort"
 
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -76,24 +77,75 @@ func quickChatParamsForExisting(task *models.Task, fallbackAgentID, fallbackExec
 	}
 	params.agentProfileID = firstNonEmpty(quickChatTaskAgentProfileID(task), fallbackAgentID)
 	params.executorID = firstNonEmpty(models.StringFromAny(task.Metadata[models.MetaKeyExecutorID]), fallbackExecutorID)
+	params.executorProfileID = models.StringFromAny(task.Metadata[models.MetaKeyExecutorProfileID])
 	params.title = firstNonEmpty(task.Title, "Quick Chat")
+	type positionedSource struct {
+		position int
+		order    int
+		source   service.WorkspaceSourceInput
+	}
+	positioned := make([]positionedSource, 0, len(task.Repositories)+len(task.WorkspaceFolders))
+	order := 0
 	for _, repository := range task.Repositories {
 		if repository == nil {
 			continue
 		}
-		params.repos = append(params.repos, service.TaskRepositoryInput{
-			RepositoryID: repository.RepositoryID,
-			BaseBranch:   repository.BaseBranch,
+		positioned = append(positioned, positionedSource{
+			position: repository.Position,
+			order:    order,
+			source: service.WorkspaceSourceInput{
+				Kind:            service.WorkspaceSourceRepository,
+				CheckoutOptions: models.PublicRepositoryCheckoutOptions(repository.Metadata),
+				RepositoryID:    repository.RepositoryID,
+				BaseBranch:      repository.BaseBranch,
+				CheckoutBranch:  repository.CheckoutBranch,
+				BranchPolicyID:  repository.BranchPolicyID,
+				CheckoutSource:  models.StringFromAny(repository.Metadata["checkout_source"]),
+				ExpectedOrigin:  models.StringFromAny(repository.Metadata["expected_origin"]),
+				DisplayName:     repository.RepositoryID,
+			},
 		})
+		order++
 	}
+	for _, folder := range task.WorkspaceFolders {
+		if folder == nil {
+			continue
+		}
+		positioned = append(positioned, positionedSource{
+			position: folder.Position,
+			order:    order,
+			source: service.WorkspaceSourceInput{
+				Kind:        service.WorkspaceSourceFolder,
+				LocalPath:   folder.LocalPath,
+				DisplayName: folder.DisplayName,
+			},
+		})
+		order++
+	}
+	sort.SliceStable(positioned, func(i, j int) bool {
+		if positioned[i].position != positioned[j].position {
+			return positioned[i].position < positioned[j].position
+		}
+		return positioned[i].order < positioned[j].order
+	})
+	for _, entry := range positioned {
+		params.sources = append(params.sources, entry.source)
+	}
+	params.repos = quickChatRepositoryInputs(params.sources)
 	if len(params.repos) > 0 {
-		params.executorID = models.ExecutorIDWorktree
+		params.executorID = models.StringFromAny(task.Metadata[models.MetaKeyExecutorID])
+		if params.executorID == "" && params.executorProfileID == "" {
+			params.executorID = models.ExecutorIDWorktree
+		}
 	}
 	if params.agentProfileID != "" {
 		params.metadata[models.MetaKeyAgentProfileID] = params.agentProfileID
 	}
 	if params.executorID != "" {
 		params.metadata[models.MetaKeyExecutorID] = params.executorID
+	}
+	if params.executorProfileID != "" {
+		params.metadata[models.MetaKeyExecutorProfileID] = params.executorProfileID
 	}
 	return params
 }
@@ -127,7 +179,7 @@ func (h *TaskHandlers) respondWithFoundQuickChatCreation(
 func (h *TaskHandlers) respondQuickChatCreateError(c *gin.Context, err error) {
 	if status, ok := quickChatCreateHTTPStatus(err); ok {
 		errorBody := taskErrorBody(err)
-		errorBody[errorDetailKeyErrorCode] = "quick_chat_creation_rejected"
+		errorBody[errorDetailKeyErrorCode] = quickChatCreationRejectedCode
 		c.JSON(status, errorBody)
 		return
 	}

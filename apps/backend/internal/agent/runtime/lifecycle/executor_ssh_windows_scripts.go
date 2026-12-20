@@ -40,13 +40,18 @@ $ErrorActionPreference = 'Stop'
 $workspace = {{workspace.path}}
 $repositoryUrl = {{repository.clone_url}}
 $repositoryBranch = {{repository.branch}}
-
+` + sshWindowsObjectFormatHelpers + `
 {{github.auth_setup}}
 {{git.identity_setup}}
 
 [System.IO.Directory]::CreateDirectory($workspace) | Out-Null
 
 if (-not [string]::IsNullOrWhiteSpace($repositoryUrl)) {
+  if ([string]::IsNullOrWhiteSpace($repositoryBranch)) {
+    [Console]::Error.WriteLine('kandev: target repository has no base branch')
+    exit 1
+  }
+  $baseRef = 'refs/heads/' + $repositoryBranch
   Invoke-KandevNative { & git -C $workspace rev-parse --git-dir *>$null }
   if ($LASTEXITCODE -eq 0) {
     $configuredUrl = (Invoke-KandevNative { & git -C $workspace config --get remote.origin.url 2>$null } | Out-String).Trim()
@@ -58,8 +63,16 @@ if (-not [string]::IsNullOrWhiteSpace($repositoryUrl)) {
       exit 1
     }
   } else {
-    & git init -q $workspace
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $requiredFormat = Get-KandevRemoteObjectFormat -Workspace $workspace -Remote $repositoryUrl -Ref $baseRef
+    if ($script:__kProbeStatus -ne 0) {
+      if ($script:__kProbeStatus -eq 2) {
+        [Console]::Error.WriteLine('kandev: target base branch is missing')
+      } else {
+        [Console]::Error.WriteLine('kandev: target base branch is unavailable')
+      }
+      exit 1
+    }
+    Initialize-KandevRepository -Workspace $workspace -Format $requiredFormat
     & git -C $workspace remote add origin $repositoryUrl
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   }
@@ -75,14 +88,9 @@ if (-not [string]::IsNullOrWhiteSpace($repositoryUrl)) {
     [System.IO.File]::AppendAllText($excludeFile, ('/.kandev/' + [Environment]::NewLine))
   }
 
-  if ([string]::IsNullOrWhiteSpace($repositoryBranch)) {
-    [Console]::Error.WriteLine('kandev: target repository has no base branch')
-    exit 1
-  }
   Invoke-KandevNative { & git -C $workspace fetch --no-tags origin ("+refs/heads/" + $repositoryBranch + ":refs/remotes/origin/" + $repositoryBranch) *>$null }
   if ($LASTEXITCODE -ne 0) {
-    [Console]::Error.WriteLine('kandev: target base branch is unavailable')
-    exit 1
+    Write-KandevFetchFailure -Workspace $workspace -Remote 'origin' -Ref $baseRef -Label 'target base branch'
   }
   Invoke-KandevNative { & git -C $workspace rev-parse --verify HEAD *>$null }
   if ($LASTEXITCODE -ne 0) {
@@ -131,7 +139,7 @@ try {
 func isBuiltinPOSIXSSHPrepareScript(script string) bool {
 	trimmed := strings.TrimSpace(script)
 	builtin := strings.TrimSpace(defaultSSHPrepareScript)
-	return trimmed == builtin || strings.TrimSpace(repairLegacyFetchRefspec(trimmed)) == builtin
+	return trimmed == builtin || isLegacySSHPrepareScript(script)
 }
 
 func (r *SSHExecutor) resolveWindowsPrepareScript(req *ExecutorCreateRequest, workspacePath string) (string, error) {

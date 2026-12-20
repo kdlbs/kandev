@@ -9,6 +9,10 @@ Keep scenario delays short. The aliases and their arguments are in `handler.go`.
 positive bare numbers mean seconds. Use a short explicit duration for handler tests.
 The background and async-subagent aliases exercise foreground-yield and detached-work events.
 
+`/e2e:clarification-posted-context` calls `post_message_kandev` and then asks a question. Only Claude ACP
+sessions are offered that tool, so start the backend with `KANDEV_MOCK_PROVIDERS=claude-acp` and run the task
+on a `claude-acp` profile whose model is `mock-fast`. `apps/web/e2e/helpers/posted-context.ts` shows the setup.
+
 ## Errors and recovery fixtures
 
 A registered scenario emits updates; it cannot fail the prompt. To return a real JSON-RPC error,
@@ -27,6 +31,10 @@ The `/prompt-error*` fixtures return generic retained-turn errors. Their optiona
 Set `E2E_MOCK_AGENT_ACP_TRACE_FILE` to record opt-in ACP traces. They include process, connection,
 and session IDs and request types. Prompt blocks record lengths and digests, not raw image or audio bytes.
 Set `E2E_MOCK_AGENT_FAIL_INITIALIZE=true` to fail before a native session exists; remove it before recovery.
+Set `E2E_MOCK_AGENT_INITIALIZE_DELAY` to a positive Go duration to hold a new ACP handshake in
+progress for deterministic startup UI checks. The delay is context-cancellable.
+For a browser-controlled handshake, set `E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE` to a new file path.
+The mock waits for the test to create the file or for the request to be cancelled. This takes precedence over the delay.
 
 The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed

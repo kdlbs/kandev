@@ -51,6 +51,8 @@ class ClaudeCodeReviewWorkflowContractTest(unittest.TestCase):
         self.assertIn("bash .github/scripts/prepare-pr-review.sh", block)
         self.assertIn("CLAUDE_REVIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}", block)
         review = workflow_step(block, "Run Claude Code Review (GITHUB_TOKEN fallback)")
+        self.assertIn("github_token: ${{ secrets.GITHUB_TOKEN }}", review)
+        self.assertNotIn("id-token: write", block)
         self.assertIn("--permission-mode dontAsk", review)
         self.assertIn("Bash(python3 .github/scripts/claude-read-pr-file.py:*)", review)
         self.assertNotIn("Bash(gh pr diff:*)", review)
@@ -285,7 +287,7 @@ class ClaudeCodeReviewWorkflowContractTest(unittest.TestCase):
             "contains(fromJSON(vars.CLAUDE_REVIEW_ALLOWLIST), github.event.pull_request.user.login)",
             label_job,
         )
-        self.assertIn("issues: write", label_job)
+        self.assertNotIn("issues: write", label_job)
         self.assertIn("pull-requests: write", label_job)
         self.assertIn("github.rest.issues.addLabels", label_job)
         self.assertIn(

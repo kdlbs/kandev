@@ -38,6 +38,7 @@ export const ActivityChip = memo(function ActivityChip({
     <div className="w-full" data-testid="activity-chip">
       <button
         type="button"
+        data-testid="activity-chip-toggle"
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
         className="flex items-center gap-2 w-full text-left px-2 py-1.5 -mx-2 rounded hover:bg-muted/30 transition-colors cursor-pointer max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"

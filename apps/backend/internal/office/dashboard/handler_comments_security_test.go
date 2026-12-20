@@ -268,3 +268,15 @@ func TestCreateComment_RejectsAgentAuthorTypeWithoutJWT(t *testing.T) {
 		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestOfficeAgentChatDashboardCommentForbidden(t *testing.T) {
+	f := newCommentSecurityFixture(t)
+	if _, err := f.repo.ExecRaw(t.Context(), `INSERT INTO office_agent_chats (workspace_id, agent_profile_id, task_id) VALUES ('ws','agent','chat')`); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	f.router.ServeHTTP(rec, postCommentReq("chat", "", `{"body":"hello"}`))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+}

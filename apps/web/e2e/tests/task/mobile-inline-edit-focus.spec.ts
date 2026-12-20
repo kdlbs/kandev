@@ -22,7 +22,7 @@ test("phone Rename retains the draft and caret across a browser tab switch", asy
     .getByRole("dialog", { name: "Tasks" })
     .locator(`[data-task-row-id="${task.id}"]`);
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Rename", exact: true }).tap();
+  await testPage.getByRole("button", { name: "Rename", exact: true }).tap();
   const dialog = testPage.getByRole("dialog", { name: "Rename task" });
   const input = dialog.getByRole("textbox");
   await input.fill("Release notes");

@@ -41,6 +41,11 @@ func (c *Controller) DiscoverCopilotPlugins(
 	agentID string,
 	req dto.CopilotPluginDiscoveryRequest,
 ) (*dto.CopilotPluginDiscoveryResponse, error) {
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	agent, err := c.copilotPluginAgent(ctx, agentID)
 	if err != nil {
 		return nil, err
@@ -61,6 +66,11 @@ func (c *Controller) DiscoverCopilotPlugins(
 	profileContext, err := c.resolveProfileProbeContext(
 		ctx, agent.Name, req.AuthorizationScope, req.ProfileID, req.LaunchSettings, nil,
 	)
+	if errors.Is(err, errWorkspaceProfileDiscovery) {
+		unsupported.Status = string(hostutility.StatusNotConfigured)
+		unsupported.Reason = "workspace_credentials_required"
+		return unsupported, nil
+	}
 	if err != nil {
 		return nil, err
 	}

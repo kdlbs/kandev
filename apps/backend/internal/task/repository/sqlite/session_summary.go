@@ -46,6 +46,9 @@ func (r *Repository) BatchGetTaskSessionSummaryObservations(
 			return nil, fmt.Errorf("close task session summaries: %w", closeErr)
 		}
 	}
+	for _, sessions := range result {
+		models.ProjectDefaultSessions(sessions)
+	}
 	return result, nil
 }
 
@@ -100,14 +103,18 @@ func taskSessionSummarySelectCols(driver string) string {
 		agentProfileAgentID string
 		repositoryPath      string
 		lastAgentErrorJSON  string
+		workflowReplacement string
 		modelID             string
 		modelName           string
+		parkingColumn       string
 	)
 	if dialect.IsPostgres(driver) {
 		agentProfileName = "ms.prof ->> 'name'"
 		agentProfileAgentID = "ms.prof ->> 'agent_id'"
 		repositoryPath = "ms.repo ->> 'path'"
 		lastAgentErrorJSON = "mm.meta ->> '" + models.SessionMetaKeyLastAgentError + "'"
+		workflowReplacement = "mm.meta ->> '" + models.SessionMetaKeyWorkflowReplacement + "'"
+		parkingColumn = "mm.meta ->> '" + models.SessionMetaKeyWorkflowParking + "'"
 		modelID, modelName = postgresSessionSummaryModelColumns()
 	} else {
 		metadata := "(CASE WHEN ts.metadata IS NULL OR ts.metadata = 'null' OR ts.metadata = '' THEN '{}' ELSE ts.metadata END)"
@@ -115,6 +122,8 @@ func taskSessionSummarySelectCols(driver string) string {
 		agentProfileAgentID = dialect.JSONExtract(driver, "ts.agent_profile_snapshot", "agent_id")
 		repositoryPath = dialect.JSONExtract(driver, "ts.repository_snapshot", "path")
 		lastAgentErrorJSON = dialect.JSONExtract(driver, metadata, models.SessionMetaKeyLastAgentError)
+		workflowReplacement = dialect.JSONExtract(driver, metadata, models.SessionMetaKeyWorkflowReplacement)
+		parkingColumn = dialect.JSONExtract(driver, metadata, models.SessionMetaKeyWorkflowParking)
 		modelID, modelName = sessionSummaryModelColumns(metadata)
 	}
 	return strings.Join([]string{
@@ -126,10 +135,10 @@ func taskSessionSummarySelectCols(driver string) string {
 		"COALESCE(NULLIF(te.workspace_path, ''), ts.workspace_path)",
 		taskSessionAgentWorkspaceSelect,
 		agentProfileName, agentProfileAgentID,
-		"e.type AS executor_type", "e.name AS executor_name",
+		"e.type AS executor_type", "e.name AS executor_name", "ep.name AS executor_profile_name",
 		repositoryPath,
-		"ts.state", "ts.error_message", lastAgentErrorJSON, modelID, modelName,
-		"ts.started_at", "ts.completed_at", "ts.updated_at", "ts.is_primary", "ts.review_status",
+		"ts.state", "ts.error_message", lastAgentErrorJSON, workflowReplacement, modelID, modelName,
+		selectionHealthColumns(parkingColumn), "ts.started_at", "ts.completed_at", "ts.updated_at", "ts.is_primary", "ts.review_status",
 		"ts.is_passthrough", "ts.task_environment_id", "ts.name", "ts.last_read_message_id", "ts.admitted_execution_grade, ts.admitted_execution_grade_known",
 	}, ", ")
 }
@@ -145,6 +154,7 @@ func taskSessionSummaryFromClause(driver string) string {
 
 func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSummaryObservation, error) {
 	var observation models.TaskSessionSummaryObservation
+	var parking sql.NullString
 	var (
 		queueIncarnationID  sql.NullString
 		agentProfileID      sql.NullString
@@ -163,12 +173,14 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 		agentProfileAgentID sql.NullString
 		executorType        sql.NullString
 		executorName        sql.NullString
+		executorProfileName sql.NullString
 		repositoryPath      sql.NullString
 		state               sql.NullString
 		errorMessage        sql.NullString
 		modelID             sql.NullString
 		modelName           sql.NullString
 		lastAgentErrorJSON  sql.NullString
+		workflowReplacement sql.NullString
 		completedAt         sql.NullTime
 		isPrimary           int
 		reviewStatus        sql.NullString
@@ -183,14 +195,15 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 		&agentProfileID, &executionProfileID, &observation.RouteGeneration,
 		&routeState, &routeReason, &executorID, &executorProfileID,
 		&environmentID, &repositoryID, &baseBranch, &baseCommitSHA, &workspacePath, &agentWorkspacePath,
-		&agentProfileName, &agentProfileAgentID, &executorType, &executorName, &repositoryPath,
-		&state, &errorMessage, &lastAgentErrorJSON, &modelID, &modelName,
-		&observation.StartedAt, &completedAt, &observation.UpdatedAt, &isPrimary,
+		&agentProfileName, &agentProfileAgentID, &executorType, &executorName, &executorProfileName, &repositoryPath,
+		&state, &errorMessage, &lastAgentErrorJSON, &workflowReplacement, &modelID, &modelName,
+		&observation.NeedsRecovery, &parking, &observation.StartedAt, &completedAt, &observation.UpdatedAt, &isPrimary,
 		&reviewStatus, &isPassthrough, &taskEnvironmentID, &name, &lastReadMessageID,
 		&observation.AdmittedExecutionGrade, &observation.AdmittedExecutionGradeKnown,
 	); err != nil {
 		return nil, err
 	}
+	observation.WorkflowParked = validParkingMarker(parking)
 	observation.QueueIncarnationID = sessionSummaryNullableString(queueIncarnationID)
 	observation.AgentProfileID = sessionSummaryNullableString(agentProfileID)
 	observation.ExecutionProfileID = sessionSummaryNullableString(executionProfileID)
@@ -208,6 +221,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	observation.AgentProfileAgentID = sessionSummaryNullableString(agentProfileAgentID)
 	observation.ExecutorType = sessionSummaryNullableString(executorType)
 	observation.ExecutorName = sessionSummaryNullableString(executorName)
+	observation.ExecutorProfileName = sessionSummaryNullableString(executorProfileName)
 	observation.RepositoryPath = sessionSummaryNullableString(repositoryPath)
 	observation.State = models.TaskSessionState(sessionSummaryNullableString(state))
 	observation.ErrorMessage = sessionSummaryNullableString(errorMessage)
@@ -220,7 +234,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	if completedAt.Valid {
 		observation.CompletedAt = &completedAt.Time
 	}
-	metadata, err := sessionSummaryMetadata(lastAgentErrorJSON, modelID.String, modelName.String)
+	metadata, err := sessionSummaryMetadata(lastAgentErrorJSON, workflowReplacement, modelID.String, modelName.String)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +242,7 @@ func scanTaskSessionSummaryObservation(rows *sql.Rows) (*models.TaskSessionSumma
 	return &observation, nil
 }
 
-func sessionSummaryMetadata(lastAgentErrorJSON sql.NullString, modelID, modelName string) (map[string]interface{}, error) {
+func sessionSummaryMetadata(lastAgentErrorJSON, workflowReplacement sql.NullString, modelID, modelName string) (map[string]interface{}, error) {
 	metadata := map[string]interface{}{models.SessionMetaKeyLastAgentError: nil}
 	if lastAgentErrorJSON.Valid && lastAgentErrorJSON.String != "" && lastAgentErrorJSON.String != "null" {
 		var lastAgentError interface{}
@@ -236,6 +250,10 @@ func sessionSummaryMetadata(lastAgentErrorJSON sql.NullString, modelID, modelNam
 			return nil, fmt.Errorf("decode last agent error projection: %w", err)
 		}
 		metadata[models.SessionMetaKeyLastAgentError] = lastAgentError
+	}
+	if workflowReplacement.Valid &&
+		(workflowReplacement.String == "1" || strings.EqualFold(workflowReplacement.String, "true")) {
+		metadata[models.SessionMetaKeyWorkflowReplacement] = true
 	}
 	if label := models.SessionModelLabelMetadata(modelID, modelName); label != nil {
 		metadata[models.SessionMetaKeyACPModelState] = label

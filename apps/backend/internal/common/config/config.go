@@ -55,7 +55,10 @@ type Config struct {
 	Features               FeaturesConfig               `mapstructure:"features"`
 	GitHubCredentialBroker GitHubCredentialBrokerConfig `mapstructure:"githubCredentialBroker"`
 	Executors              ExecutorsConfig              `mapstructure:"executors"`
+	LLMProxy               LLMProxyConfig               `mapstructure:"llmProxy"`
 	Source                 ConfigSource                 `mapstructure:"-" json:"-"`
+
+	legacyDynamicProfileTiers *bool
 }
 
 // NotificationsConfig contains process-wide notification delivery settings.
@@ -93,11 +96,28 @@ type CredentialsConfig struct {
 
 // ExecutorsConfig contains executor-related startup settings.
 type ExecutorsConfig struct {
+	DisabledTypes string `mapstructure:"disabledTypes"`
 	// SSHReachabilityIntervalSeconds is the raw configured value, not yet
 	// clamped into the reachability package's own 15-3600 bound: 0 disables
 	// the poller, and reachability.ClampInterval owns the rest of the
 	// normalization at construction time.
 	SSHReachabilityIntervalSeconds int `mapstructure:"sshReachabilityIntervalSeconds"`
+}
+
+// LLMProxyConfig owns the server-defined gateway route registry. Built-in
+// provider routes are fixed; gateway entries are operator-owned.
+type LLMProxyConfig struct {
+	Gateways []LLMProxyGatewayConfig `mapstructure:"gateways"`
+}
+
+// LLMProxyGatewayConfig describes one trusted gateway route.
+type LLMProxyGatewayConfig struct {
+	ID                      string   `mapstructure:"id"`
+	UpstreamURL             string   `mapstructure:"upstreamUrl"`
+	AllowedAuthKinds        []string `mapstructure:"allowedAuthKinds"`
+	DefaultAuthKind         string   `mapstructure:"defaultAuthKind"`
+	AllowPrivateDestination bool     `mapstructure:"allowPrivateDestination"`
+	PinnedAddresses         []string `mapstructure:"pinnedAddresses"`
 }
 
 // LimitsConfig contains process and protocol capacity limits.
@@ -193,6 +213,16 @@ func expandTilde(p string) string {
 		return p
 	}
 	return filepath.Join(home, p[2:])
+}
+
+// LegacyDynamicProfileTiers returns the retired dynamic-profile-tiers value
+// captured from the selected YAML configuration file, if present. It exists
+// only as one-time migration input for saved tier activation state.
+func (c *Config) LegacyDynamicProfileTiers() (bool, bool) {
+	if c == nil || c.legacyDynamicProfileTiers == nil {
+		return false, false
+	}
+	return *c.legacyDynamicProfileTiers, true
 }
 
 // ResolvedHomeDir returns the Kandev root directory — the parent of data,
@@ -536,12 +566,17 @@ type FeaturesConfig struct {
 	// IntegratedControl gates the cross-workspace navigation and existing-conversation surface.
 	IntegratedControl bool `mapstructure:"integrated_control" json:"integratedControl"`
 
+	SSHConnectionManager bool `mapstructure:"ssh_connection_manager" json:"sshConnectionManager"`
 	// Office gates the autonomous-agent feature: backend service construction,
 	// HTTP/WS route registration, and frontend nav/route visibility.
 	Office bool `mapstructure:"office" json:"office"`
 
 	// WorkspaceCollaboration narrows conversation callers with explicit grants.
 	WorkspaceCollaboration bool `mapstructure:"workspace_collaboration" json:"workspaceCollaboration"`
+
+	// AgentProjects gates the workflow-free project coordinator and worker
+	// lifecycle, project APIs, and its navigation surfaces.
+	AgentProjects bool `mapstructure:"agent_projects" json:"agentProjects"`
 
 	// Auth is the on/off switch for opt-in authentication and per-user
 	// workspaces. When on, every visitor must sign in (the first becomes the
@@ -584,10 +619,7 @@ type FeaturesConfig struct {
 	// can regress without notice.
 	ClaudeMidTurnSteering bool `mapstructure:"claude_mid_turn_steering" json:"claudeMidTurnSteering"`
 
-	// NeedsYouInbox gates the Needs-you Inbox: a workspace-scoped sidebar
-	// destination, independent of Office, listing exactly the answerable
-	// clarification bundles for the active workspace. Off in prod until the
-	// feature is user-ready.
+	// NeedsYouInbox gates the workspace Inbox and unanswered clarifications.
 	NeedsYouInbox bool `mapstructure:"needs_you_inbox" json:"needsYouInbox"`
 
 	// AgentSurvival lets a worktree or local-executor agent session survive a
@@ -627,13 +659,14 @@ type FeaturesConfig struct {
 	// ACPV2 opts qualified local structured sessions into ACP v2.
 	ACPV2 bool `mapstructure:"acp_v2" json:"acpV2"`
 
-	// AgentBackgroundWork enables normalized background work tracking,
-	// interactive controls, and subagent observation.
-	AgentBackgroundWork bool `mapstructure:"agent_background_work" json:"agentBackgroundWork"`
-
 	// OpenCodePlugin supplies the Kandev integration plugin to supported
 	// OpenCode v2 launches. Off in every shipped profile and restart-required.
 	OpenCodePlugin bool `mapstructure:"opencode_plugin" json:"opencodePlugin"`
+
+	// UsageHistory enables retained token and cost history: native admission,
+	// preservation, the migration worker, Host reads, and the Token Usage
+	// surface. Erasure and task/session completion remain active when it is off.
+	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
 }
 
 // LoggingConfig holds logging configuration.
@@ -942,6 +975,7 @@ func loadWithPath(configPath, homeDir string) (*Config, error) {
 		}
 		return nil, fmt.Errorf("error unmarshaling config: %w", err)
 	}
+	cfg.legacyDynamicProfileTiers = legacyDynamicProfileTiersFromYAML(yamlConfig)
 	sources := applyStartupDefaultsAndEnvironment(&cfg, yamlKeys, profileDefaults, envSnapshot)
 	cfg.Server.wildcardDefault = os.Getenv("KANDEV_RUNNING_AS_SERVICE") == "true" ||
 		os.Getenv("KANDEV_INTERNAL_CONTAINER_RUNTIME") == "1"

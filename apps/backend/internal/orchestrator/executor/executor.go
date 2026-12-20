@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/secrets"
@@ -98,6 +99,14 @@ type executorStore interface {
 	ListTaskSessions(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	GetTaskPlan(ctx context.Context, taskID string) (*models.TaskPlan, error)
 }
+
+type AgentProjectContextPathResolver func(context.Context, string) (string, error)
+
+// AgentProjectDelegationPolicyResolver returns the backend-owned enforced
+// delegation policy for a project coordinator launch.
+type AgentProjectDelegationPolicyResolver func(
+	context.Context, string, string, string,
+) (*mcpprofile.ProjectDelegationPolicy, error)
 
 // sessionMetadataKeyStateSetter is an optional repository capability. Legacy
 // test stores can keep their existing metadata API, while the SQL repository
@@ -250,13 +259,14 @@ type primarySessionTaskStateStore interface {
 const defaultBaseBranch = "main"
 
 var (
-	ErrNoAgentProfileID        = errors.New("task has no agent_profile_id configured")
-	ErrExecutionNotFound       = errors.New("execution not found")
-	ErrExecutionAlreadyRunning = errors.New("execution already running")
-	ErrNoCloneURL              = errors.New("repository has no clone URL: provider owner and name are required")
-	ErrTaskArchived            = errors.New("task is archived")
-	ErrStaleExecution          = errors.New("stale execution: no live execution in memory")
-	ErrAgentCommandMissing     = errors.New("existing execution has no agent command configured")
+	ErrNoAgentProfileID          = errors.New("task has no agent_profile_id configured")
+	ErrExecutionNotFound         = errors.New("execution not found")
+	ErrSessionDeletionInProgress = errors.New("session deletion in progress")
+	ErrExecutionAlreadyRunning   = errors.New("execution already running")
+	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
+	ErrTaskArchived              = errors.New("task is archived")
+	ErrStaleExecution            = errors.New("stale execution: no live execution in memory")
+	ErrAgentCommandMissing       = errors.New("existing execution has no agent command configured")
 	// ErrExecutorActorUnavailable means executor admission could not establish
 	// the user a resume must launch as, so the resume fails closed instead of
 	// launching without an identity.
@@ -270,6 +280,11 @@ var (
 	// ownership before deciding whether to force-stop the registered runtime.
 	ErrSessionStateSuperseded   = errors.New("session state superseded by terminal transition")
 	errSessionAdvancedToRunning = ErrSessionAdvancedToRunning
+	// ErrSessionStateChangedBeforeStart means another path moved the session
+	// to a different non-terminal state that owns no agent (CREATED or
+	// WAITING_FOR_INPUT) before this start persisted STARTING. The start did
+	// not run an agent and is not a launch failure.
+	ErrSessionStateChangedBeforeStart = errors.New("session state changed by another path before start persistence")
 	// ErrOrphanRecoveryIncomplete means StopByTaskID stopped every session it
 	// found but could not load at least one registry-only orphan's row, so the
 	// task-scoped stop is not fully confirmed. Callers that already observed a
@@ -635,7 +650,17 @@ type LaunchAgentRequest struct {
 	// every managed runtime value and can perform the final strict resolution.
 	EnvironmentDefinitions        []runtimeenv.Definition
 	EnvironmentResolutionRequired bool
-	ACPSessionID                  string // ACP session ID to resume, if available
+	// StateLayout is the session's pinned native state location. Persist is
+	// invoked before any lifecycle path may create native state.
+	StateLayout        string
+	StateLayoutKnown   bool
+	PersistStateLayout func(context.Context, string) error
+	// DurableStateKeepHashes is the complete authoritative session set for
+	// the physical state root this launch may reconcile. An incomplete read
+	// leaves it nil and skips the sweep.
+	DurableStateKeepHashes   []string
+	DurableStateKeepHashesFn func(context.Context) ([]string, error)
+	ACPSessionID             string // ACP session ID to resume, if available
 	// Durable delivery identity is persisted with the session continuity
 	// record and propagated to agentctl for generation fencing.
 	DeliveryStreamID            string
@@ -648,10 +673,24 @@ type LaunchAgentRequest struct {
 	// BeforeAgentStart runs inside the executor before it starts the harness.
 	// It receives the final prompt after handover context is composed.
 	// The callback is never forwarded into the runtime request.
-	BeforeAgentStart      func(context.Context, string, string) error
-	ModelOverride         string              // If set, use this model instead of the profile's model
-	ExecutorType          string              // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
-	ExecutorConfig        map[string]string   // Executor config (docker_host, git_token, etc.)
+	BeforeAgentStart func(context.Context, string, string) error
+	ModelOverride    string            // If set, use this model instead of the profile's model
+	ExecutorType     string            // Executor type (e.g., "local", "worktree", "local_docker") - determines runtime
+	ExecutorConfig   map[string]string // Executor config (docker_host, git_token, etc.)
+	// ExecutorProfileConfig is the authorized executor profile config.
+	ExecutorProfileConfig map[string]string
+	// ExecutorProfileResolved reports that the config came from an authorized
+	// profile. An empty config is then authoritative.
+	ExecutorProfileResolved bool
+	// ExecutorProfileEnvVars are the authorized executor profile environment
+	// declarations used for managed-intent detection.
+	ExecutorProfileEnvVars []models.ProfileEnvVar
+	// AgentAuthMode is the provisional authentication mode resolved from the
+	// executor type and stored profile config.
+	AgentAuthMode authmode.Mode
+	// AgentAuthModeExplicit distinguishes an explicit managed selection from
+	// the legacy implicit default.
+	AgentAuthModeExplicit bool
 	PreviousExecutionID   string              // Previous execution ID for runtime reconnect
 	McpMode               string              // MCP tool mode: "task" (default), "task-title-pending", "config", "office", or "automation"
 	McpProviders          []string            // Normalized provider capabilities attached to the task
@@ -724,6 +763,7 @@ type LaunchAgentRequest struct {
 	// compatibility with code paths that have not yet been updated.
 	Repositories     []RepoSpec
 	WorkspaceFolders []WorkspaceFolderSpec
+	ProjectWorkspace *ProjectWorkspaceAccess
 
 	// RouteOverride carries a provider-routing override resolved by the
 	// office scheduler. nil when routing is disabled or this is a kanban
@@ -735,6 +775,14 @@ type WorkspaceFolderSpec struct {
 	Name                  string
 	LocalPath             string
 	WorkspaceRelativePath string
+}
+
+// ProjectWorkspaceAccess grants the project context and isolated task
+// repository worktrees to the managed agent runtime.
+type ProjectWorkspaceAccess struct {
+	ContextPath             string
+	Tier                    string
+	RepositoryWorktreePaths []string
 }
 
 // RepoSpec describes one repository for a multi-repo task launch from the
@@ -807,6 +855,10 @@ const McpModeOffice = mcpmode.Office
 // created by a user-configured automation.
 const McpModeAutomation = mcpmode.Automation
 
+const McpModeProjectCoordinator = mcpmode.ProjectCoordinator
+
+const McpModeProjectWorker = mcpmode.ProjectWorker
+
 // McpModeCoordinator selects the fixed six-tool MCP surface for a workspace
 // coordinator's conversation session
 // (docs/specs/coordinator/system-design/copilot.md#principal-and-mode).
@@ -821,6 +873,9 @@ type LaunchOptions struct {
 	OfficeAgentProfileID string
 	CausingRunID         string
 	ExecutorID           string
+	// RequiredSessionState fences a first agent start to the state observed by
+	// its workflow dispatcher. Nil keeps the caller's existing start policy.
+	RequiredSessionState *models.TaskSessionState
 	TurnID               string
 	// DeliverySubmissionID binds a persisted direct first message to the
 	// initial agentctl prompt.
@@ -878,16 +933,21 @@ type RouteOverride struct {
 // preserve the Office-built prompt and configuration that the legacy
 // path receives via StartTaskWithEnv.
 type LaunchContext struct {
-	ExecutorID           string
-	ExecutorProfileID    string
-	Priority             string
-	CausingRunID         string
+	ExecutorID        string
+	ExecutorProfileID string
+	Priority          string
+	CausingRunID      string
+	// SessionPrepared binds the Office run to the prepared task session before
+	// the first prompt can be dispatched.
+	SessionPrepared      func(context.Context, string) error
 	Prompt               string
 	WorkflowStepID       string
 	PlanMode             bool
 	Attachments          []v1.MessageAttachment
 	Env                  map[string]string
 	AdditionalSkillSlugs []string
+	// TargetSessionID pins an Office wake to the exact admitted session.
+	TargetSessionID string
 }
 
 // LaunchAgentResponse contains the result of launching an agent
@@ -1088,7 +1148,7 @@ type CancelledResumeExecutionCleanupFunc func(
 // ExecutionStopOwnerRegistrationFunc records that an explicit teardown path
 // owns one exact session execution. Registration is advisory: the explicit
 // stop still runs, while orphan cleanup uses the record to avoid duplicating it.
-type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool)
+type ExecutionStopOwnerRegistrationFunc func(sessionID, agentExecutionID string, force bool) func()
 
 // ExecutionReplacementStopOwnerRegistrationFunc requires an exact-execution
 // teardown claim before a profile replacement stops the old execution.
@@ -1185,20 +1245,22 @@ type CoordinatorLookup interface {
 
 // Executor manages agent execution for tasks
 type Executor struct {
-	builtinPolicyReader           BuiltinPolicyReader
-	autonomousExecutorContext     func(context.Context, string, string) (context.Context, error)
-	executorAdmission             func(context.Context, string, string, string) (context.Context, error)
-	agentManager                  AgentManagerClient
-	attachmentReader              AttachmentReader
-	repo                          executorStore
-	secretStore                   secrets.SecretStore
-	shellPrefs                    ShellPreferenceProvider
-	managedRuntimeSingleUserOwner func() (string, bool)
-	capabilities                  ExecutorTypeCapabilities
-	gitlabCredentials             GitLabCredentialResolver
-	logger                        *logger.Logger
-	canvasesEnabled               bool
-	workspaceCollaborationEnabled bool
+	builtinPolicyReader                  BuiltinPolicyReader
+	autonomousExecutorContext            func(context.Context, string, string) (context.Context, error)
+	executorAdmission                    func(context.Context, string, string, string) (context.Context, error)
+	agentManager                         AgentManagerClient
+	attachmentReader                     AttachmentReader
+	repo                                 executorStore
+	secretStore                          secrets.SecretStore
+	shellPrefs                           ShellPreferenceProvider
+	managedRuntimeSingleUserOwner        func() (string, bool)
+	capabilities                         ExecutorTypeCapabilities
+	gitlabCredentials                    GitLabCredentialResolver
+	logger                               *logger.Logger
+	canvasesEnabled                      bool
+	workspaceCollaborationEnabled        bool
+	agentProjectContextPathResolver      AgentProjectContextPathResolver
+	agentProjectDelegationPolicyResolver AgentProjectDelegationPolicyResolver
 
 	// coordinators resolves a coordinator conversation task to its
 	// coordinator and reports profile readiness, for the fail-closed
@@ -1211,6 +1273,7 @@ type Executor struct {
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string
 	githubCredentialPolicyResolver TaskGitCredentialPolicyResolver
+	pluginInsecureHTTPPolicy       func(string) bool
 	agentctlBinaryPath             string
 	hostGitHubCredentialProbe      hostGitHubCredentialProbe
 
@@ -1314,7 +1377,7 @@ type Executor struct {
 	// Per-session locks to prevent concurrent resume/launch operations on the same session.
 	// This prevents race conditions when the backend restarts and multiple resume requests
 	// arrive simultaneously (e.g., from frontend auto-resume).
-	sessionLocks sync.Map // map[string]*sync.Mutex
+	sessionLocks sync.Map // map[string]*sessionMutex
 
 	// Per-task locks for env persistence — concurrent launches for the same
 	// task race in persistTaskEnvironment (each sees existingEnv == nil and
@@ -1543,6 +1606,28 @@ func (e *Executor) SetCanvasesEnabled(enabled bool) {
 // the report-only delivery mode. Applied before any new session launch.
 func (e *Executor) SetWorkspaceCollaborationEnabled(enabled bool) {
 	e.workspaceCollaborationEnabled = enabled
+}
+
+func (e *Executor) SetAgentProjectContextPathResolver(resolver AgentProjectContextPathResolver) {
+	e.agentProjectContextPathResolver = resolver
+}
+
+func (e *Executor) SetAgentProjectDelegationPolicyResolver(resolver AgentProjectDelegationPolicyResolver) {
+	e.agentProjectDelegationPolicyResolver = resolver
+}
+
+func (e *Executor) resolveAgentProjectContextPath(ctx context.Context, projectID string) (string, error) {
+	if projectID == "" || e.agentProjectContextPathResolver == nil {
+		return "", fmt.Errorf("agent project context path resolver is unavailable")
+	}
+	path, err := e.agentProjectContextPathResolver(ctx, projectID)
+	if err != nil {
+		return "", fmt.Errorf("resolve agent project context: %w", err)
+	}
+	if path == "" {
+		return "", fmt.Errorf("agent project context path is unavailable")
+	}
+	return path, nil
 }
 
 // SetOnTaskStateChange sets a callback for task state changes.

@@ -205,6 +205,17 @@ function DraggableSortableTaskNode({
       <div
         {...sortableAttributes}
         {...listeners}
+        onMouseDown={(event) => {
+          // A portaled action sheet can bubble here through React's tree.
+          if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+            listeners?.onMouseDown?.(event);
+          }
+        }}
+        onTouchStart={(event) => {
+          if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+            listeners?.onTouchStart?.(event);
+          }
+        }}
         // Strip dnd-kit's default tabIndex={0}: only pointer-based sensors are
         // wired, so keyboard tab stops here lead nowhere. If KeyboardSensor is
         // added later, drop this override.

@@ -49,7 +49,7 @@ type blockerLookup interface {
 //     end-to-end. Blocker access is read-only — canWriteDocuments does
 //     NOT grant write across blocker edges.
 //
-// Workspace mismatch is always denied.
+// Workspace mismatch and Office chat targets are always denied.
 func canReadDocuments(ctx context.Context, repo taskLookup, blockers blockerLookup, currentTaskID, targetTaskID string) (bool, error) {
 	current, target, ok, err := loadAccessPair(ctx, repo, currentTaskID, targetTaskID)
 	if err != nil || !ok {
@@ -96,7 +96,7 @@ func canWriteDocuments(ctx context.Context, repo taskLookup, currentTaskID, targ
 }
 
 // loadAccessPair resolves both tasks and runs the always-required guards:
-// non-empty IDs and matching workspaces. Returns (current, target, true)
+// non-empty IDs, matching workspaces, and a non-chat target. Returns (current, target, true)
 // only when access evaluation should proceed. A not-found task (the
 // repository's ErrTaskNotFound sentinel, which embeds the raw task id)
 // normalizes to a plain deny rather than propagating — callers must not
@@ -122,7 +122,7 @@ func loadAccessPair(ctx context.Context, repo taskLookup, currentTaskID, targetT
 	if current == nil || target == nil {
 		return nil, nil, false, nil
 	}
-	if current.WorkspaceID != target.WorkspaceID {
+	if current.WorkspaceID != target.WorkspaceID || target.Origin == models.TaskOriginOfficeAgentChat {
 		return nil, nil, false, nil
 	}
 	return current, target, true, nil

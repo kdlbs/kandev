@@ -780,7 +780,16 @@ func scanRootForRepos(
 	root string,
 	maxDepth int,
 ) (repositoryDiscoveryScanResult, error) {
-	return scanRootForReposWithWalk(ctx, root, maxDepth, filepath.WalkDir)
+	return scanRootForReposWithExcludedRoots(ctx, root, maxDepth, nil)
+}
+
+func scanRootForReposWithExcludedRoots(
+	ctx context.Context,
+	root string,
+	maxDepth int,
+	excludedRoots []string,
+) (repositoryDiscoveryScanResult, error) {
+	return scanRootForReposWithWalk(ctx, root, maxDepth, filepath.WalkDir, excludedRoots)
 }
 
 func scanRootForReposWithWalk(
@@ -788,22 +797,31 @@ func scanRootForReposWithWalk(
 	root string,
 	maxDepth int,
 	walkDir repositoryDiscoveryWalkDir,
+	excludedRoots ...[]string,
 ) (repositoryDiscoveryScanResult, error) {
 	if _, err := os.Stat(root); err != nil {
 		return repositoryDiscoveryScanResult{}, err
+	}
+	var excluded []string
+	if len(excludedRoots) > 0 {
+		excluded = normalizeRoots(excludedRoots[0])
+	}
+	if pathAtOrInsideAnyRoot(root, excluded) {
+		return repositoryDiscoveryScanResult{repositories: []LocalRepository{}}, nil
 	}
 	repos := make([]LocalRepository, 0)
 	warnings := make([]repositoryDiscoveryScanWarning, 0)
 	warnedPaths := make(map[string]struct{})
 	home, _ := os.UserHomeDir()
 	walker := &repoWalker{
-		root:        root,
-		maxDepth:    maxDepth,
-		libraryRoot: filepath.Join(root, "Library"),
-		cacheRoot:   filepath.Join(root, ".cache"),
-		homeRoot:    home,
-		goos:        runtime.GOOS,
-		ctx:         ctx,
+		root:          root,
+		maxDepth:      maxDepth,
+		libraryRoot:   filepath.Join(root, "Library"),
+		cacheRoot:     filepath.Join(root, ".cache"),
+		homeRoot:      home,
+		goos:          runtime.GOOS,
+		ctx:           ctx,
+		excludedRoots: excluded,
 		onAccessDenied: func(path string, err error) {
 			if _, ok := warnedPaths[path]; ok {
 				return
@@ -840,6 +858,7 @@ type repoWalker struct {
 	homeRoot       string
 	goos           string
 	ctx            context.Context
+	excludedRoots  []string
 	onAccessDenied func(path string, err error)
 }
 
@@ -876,6 +895,9 @@ func (w *repoWalker) visit(path string, d fs.DirEntry, err error) (*LocalReposit
 
 // skipDir returns fs.SkipDir when a directory should not be traversed, or nil to continue.
 func (w *repoWalker) skipDir(path string, d fs.DirEntry) error {
+	if d.IsDir() && pathAtOrInsideAnyRoot(path, w.excludedRoots) {
+		return fs.SkipDir
+	}
 	rel, err := filepath.Rel(w.root, path)
 	if err != nil {
 		return nil
@@ -930,6 +952,9 @@ func shouldSkipMacOSHomeChild(root, path, home, goos string) bool {
 // makeRepo builds a LocalRepository from a .git entry path.
 func (w *repoWalker) makeRepo(path string, d fs.DirEntry) *LocalRepository {
 	repoPath := filepath.Dir(path)
+	if w.isExcludedLinkedWorktree(repoPath, d) {
+		return nil
+	}
 	repo := &LocalRepository{
 		Path: repoPath,
 		Name: filepath.Base(repoPath),
@@ -938,6 +963,44 @@ func (w *repoWalker) makeRepo(path string, d fs.DirEntry) *LocalRepository {
 		repo.DefaultBranch = branch
 	}
 	return repo
+}
+
+func (w *repoWalker) isExcludedLinkedWorktree(repoPath string, gitEntry fs.DirEntry) bool {
+	if gitEntry.IsDir() {
+		return false
+	}
+	return linkedWorktreeGitDirWithinRoots(repoPath, w.excludedRoots)
+}
+
+func linkedWorktreeGitDirWithinRoots(repoPath string, roots []string) bool {
+	gitDir, err := resolveGitDir(repoPath)
+	if err != nil {
+		return false
+	}
+	if resolvedGitDir, err := filepath.EvalSymlinks(gitDir); err == nil {
+		gitDir = resolvedGitDir
+	}
+	return pathAtOrInsideAnyRoot(gitDir, roots)
+}
+
+func isLinkedWorktreeWithinRoots(repoPath string, roots []string) bool {
+	if repoPath == "" || len(roots) == 0 {
+		return false
+	}
+	gitEntry, err := os.Lstat(filepath.Join(repoPath, ".git"))
+	if err != nil || gitEntry.IsDir() {
+		return false
+	}
+	return linkedWorktreeGitDirWithinRoots(repoPath, roots)
+}
+
+func pathAtOrInsideAnyRoot(path string, roots []string) bool {
+	for _, root := range roots {
+		if isWithinRoot(path, root) {
+			return true
+		}
+	}
+	return false
 }
 
 func isPathAllowed(path string, roots []string) bool {
@@ -953,17 +1016,34 @@ func isPathAllowed(path string, roots []string) bool {
 }
 
 func isWithinRoot(path string, root string) bool {
+	for _, candidate := range comparablePathForms(path) {
+		for _, base := range comparablePathForms(root) {
+			if isWithinCleanRoot(candidate, base) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func comparablePathForms(path string) []string {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
-		return false
+		return nil
 	}
-	absRoot, err := filepath.Abs(root)
-	if err != nil {
-		return false
+	cleanPath := filepath.Clean(absPath)
+	forms := []string{cleanPath}
+	if resolvedPath, err := filepath.EvalSymlinks(cleanPath); err == nil {
+		resolvedPath = filepath.Clean(resolvedPath)
+		if resolvedPath != cleanPath {
+			forms = append(forms, resolvedPath)
+		}
 	}
-	absPath = filepath.Clean(absPath)
-	absRoot = filepath.Clean(absRoot)
-	rel, err := filepath.Rel(absRoot, absPath)
+	return forms
+}
+
+func isWithinCleanRoot(path string, root string) bool {
+	rel, err := filepath.Rel(root, path)
 	if err != nil {
 		return false
 	}

@@ -70,6 +70,7 @@ function purgePerSessionRuntime(state: SessionRuntimeSliceState, sessionId: stri
   delete state.backgroundWork.activeWorkIdBySessionId[sessionId];
   delete state.backgroundWork.loadingBySessionId[sessionId];
   delete state.backgroundWork.readGenerationBySessionId[sessionId];
+  delete state.backgroundWork.retiredWorkIdsBySessionId[sessionId];
 }
 
 /** Process status + output for every process owned by the session. */
@@ -173,6 +174,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
     loadingBySessionId: {},
     readGenerationBySessionId: {},
     nextReadGeneration: 1,
+    retiredWorkIdsBySessionId: {},
   },
 };
 
@@ -239,6 +241,11 @@ function buildTerminalShellProcessActions(set: ImmerSet) {
         draft.processes.activeProcessBySessionId[sessionId] = processId;
       }),
   };
+}
+
+function bumpCommitsRefetch(state: SessionRuntimeSliceState, environmentId: string) {
+  const prev = state.sessionCommits.refetchTrigger[environmentId] ?? 0;
+  state.sessionCommits.refetchTrigger[environmentId] = prev + 1;
 }
 
 function buildSessionCommitActions(set: ImmerSet) {
@@ -311,8 +318,13 @@ function buildSessionCommitActions(set: ImmerSet) {
     bumpSessionCommitsRefetch: (sessionId: string) =>
       set((draft) => {
         const envKey = draft.environmentIdBySessionId[sessionId] ?? sessionId;
-        const prev = draft.sessionCommits.refetchTrigger[envKey] ?? 0;
-        draft.sessionCommits.refetchTrigger[envKey] = prev + 1;
+        bumpCommitsRefetch(draft, envKey);
+      }),
+    // Git status events route by task environment, so HEAD reconciliation must
+    // invalidate the environment's commits without a session mapping lookup.
+    bumpEnvironmentCommitsRefetch: (environmentId: string) =>
+      set((draft) => {
+        bumpCommitsRefetch(draft, environmentId);
       }),
   };
 }

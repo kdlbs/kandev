@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 2,
+  "category": "breaking",
+  "summary": "Background Work now shows supported jobs, output and history in managed sessions even if you previously disabled it. Remove KANDEV_FEATURES_AGENT_BACKGROUND_WORK from deployment files. Stay on the previous release if you need the opt-out."
+}

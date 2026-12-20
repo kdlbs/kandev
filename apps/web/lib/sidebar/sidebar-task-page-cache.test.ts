@@ -371,7 +371,9 @@ it("journals admitted sidebar stages without granting authority to cache reuse o
     created_at: "2026-10-22T10:00:00Z",
     updated_at: "2026-10-22T10:00:00Z",
   };
-  store.getState().retainTaskOverviews("sidebar:display", [toKanbanTask(task)]);
+  store
+    .getState()
+    .retainTaskOverviews("sidebar:display", [toKanbanTask(task, { defaultProjection: "full" })]);
   const canonical = store.getState().taskOverview.byId[task.id];
   const pendingMove = store.getState().beginTaskOverviewRead();
   await load(cache, "equal-stage", { ...page(), entries: [{ kind: "task", task }] });

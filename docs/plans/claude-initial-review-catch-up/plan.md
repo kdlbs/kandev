@@ -120,10 +120,12 @@ Implemented on 2026-11-09.
 - Green: `python3 scripts/lint-spec-files.test.py` passed 36 tests and
   `python3 scripts/lint-spec-files.py --all` passed.
 - Green: `git diff --check`.
-- `zizmor .github/workflows` reported the existing repository baseline (238
-  findings, 2 ignored and 226 suppressed). The only finding that names the
-  changed workflow is its pre-existing `dangerous-triggers` warning for the
-  fork `pull_request_target` path. The admission step added no finding.
+
+The history scan follow-up retained bounded date searches and omitted
+`exclude_pull_requests` to preserve PR associations. A read-only check of
+five workflow runs returned four associations without the parameter and none
+with it set to false. All 48 tests passed with
+`node --test .github/scripts/claude-initial-review.test.cjs`.
 
 ## Risks
 

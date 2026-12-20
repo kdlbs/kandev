@@ -226,6 +226,14 @@ func TestClassifyCodexWorkspaceCredits(t *testing.T) {
 	}
 }
 
+func TestClassifyRelativeQuotaNoticeIgnoresProse(t *testing.T) {
+	const prose = "Startup response included a report that another agent reached your current quota for this period."
+	e := Classify(Input{ProviderID: "codex-acp", Phase: PhaseProcessStart, Stderr: prose})
+	if e.Code != CodeUnknownProvider || e.Confidence != ConfLow {
+		t.Fatalf("startup prose = %+v, want unknown provider error", e)
+	}
+}
+
 func TestProviderQuotaNoticeCollisionsAndPrecedence(t *testing.T) {
 	resetInjection()
 	positives := []struct {

@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -205,6 +207,28 @@ func assertManagedDeletionRows(t *testing.T, ctx context.Context, repo *sqlitere
 	require.Equal(t, "accepted transcript", messages[0].Content)
 }
 
+func TestGenericDeleteTaskUsesManagedDeletionAdmissionForRetainedTask(t *testing.T) {
+	conversations, repos, lifecycle, _ := managedDeletionPair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	first := seedManagedDeletionTranscript(t, ctx, conversations[0], repos[0])
+
+	task, err := repos[0].GetTask(ctx, first.TaskID)
+	require.NoError(t, err)
+	require.Equal(t, true, task.Metadata[models.MetaKeyManagedRetained])
+	require.NoError(t, lifecycle.DeleteTask(ctx, first.TaskID))
+
+	_, err = repos[1].GetTask(ctx, first.TaskID)
+	require.Error(t, err)
+	jobs, err := repos[1].ListTaskResourceCleanupJobs(ctx, first.TaskID)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	claim, err := managed.DeletionEnvelope(jobs[0].ResourceSnapshot)
+	require.NoError(t, err)
+	require.NotNil(t, claim)
+	require.Equal(t, managed.DeleteCommitted, claim.Phase)
+}
+
 // @covers AC-PLUGINS-MANAGED-COORDINATION-013.3, AC-PLUGINS-MANAGED-COORDINATION-013.4, AC-PLUGINS-MANAGED-COORDINATION-013.5, AC-PLUGINS-MANAGED-COORDINATION-013.7
 func TestManagedDeletionAdmissionFailureEffects(t *testing.T) {
 	for _, mode := range []string{"admission_rollback", "canvas_abort", "final_rollback", "current_delete", "cancel_before_admission", "cancel_after_admission"} {
@@ -347,7 +371,9 @@ func TestManagedDeletionAdmissionOwnershipRecovery(t *testing.T) {
 					require.True(t, released)
 					assertManagedDeletionRows(t, ctx, repos[1], first)
 				} else {
-					_, err = repos[0].PrepareManagedDeletion(ctx, *claim, fmt.Sprintf(`{"workspace_id":"admission-workspace","sessions":[{"id":%q,"task_id":%q}]}`, first.SessionID, first.TaskID))
+					snapshot := fmt.Sprintf(`{"workspace_id":"admission-workspace","workspace_cleanup":"delete","sessions":[{"id":%q,"task_id":%q}],"progress":"%s"}`,
+						first.SessionID, first.TaskID, strings.Repeat("x", 2048))
+					_, err = repos[0].PrepareManagedDeletion(ctx, *claim, snapshot)
 					require.NoError(t, err)
 					primary, err := repos[0].GetTaskSession(ctx, first.SessionID)
 					require.NoError(t, err)
@@ -355,6 +381,47 @@ func TestManagedDeletionAdmissionOwnershipRecovery(t *testing.T) {
 					_, err = repos[0].FinalizeManagedDeletion(ctx, *claim)
 					require.NoError(t, err)
 					assertManagedDeletionRetirementJob(t, ctx, repos[0], primary)
+					job, err := repos[0].GetTaskResourceCleanupJob(ctx, claim.JobID)
+					require.NoError(t, err)
+					require.NotNil(t, job)
+					started, err := repos[0].StartPreparedTaskResourceCleanupJob(ctx, job.ID)
+					require.NoError(t, err)
+					require.True(t, started)
+					started, err = repos[0].MarkTaskResourceCleanupJobRunning(ctx, job.ID)
+					require.NoError(t, err)
+					require.True(t, started)
+					job, err = repos[0].GetTaskResourceCleanupJob(ctx, job.ID)
+					require.NoError(t, err)
+					completed, err := repos[0].CompleteClaimedTaskResourceCleanupJob(ctx, job.ID, job.Attempts,
+						models.TaskResourceCleanupStateSucceeded, "", nil)
+					require.NoError(t, err)
+					require.True(t, completed)
+					job, err = repos[0].GetTaskResourceCleanupJob(ctx, job.ID)
+					require.NoError(t, err)
+					_, err = repos[0].DB().ExecContext(ctx,
+						`UPDATE task_resource_cleanup_jobs SET completed_at=? WHERE id=?`, "2000-01-01T00:00:00Z", job.ID)
+					require.NoError(t, err)
+					db := sqlx.NewDb(repos[0].DB(), "sqlite3")
+					eligible, err := sqliterepo.SucceededCleanupJobEligible(ctx, db, db.DriverName(), job.ID,
+						time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+					require.NoError(t, err)
+					require.True(t, eligible, "aged succeeded managed deletion should reach retention")
+					var beforeFields map[string]json.RawMessage
+					require.NoError(t, json.Unmarshal([]byte(job.ResourceSnapshot), &beforeFields))
+					reduced, err := models.ReduceCleanupSnapshot(job.ResourceSnapshot, job.ID, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+					require.NoError(t, err)
+					require.Empty(t, reduced.Reason)
+					var afterFields map[string]json.RawMessage
+					require.NoError(t, json.Unmarshal([]byte(reduced.Snapshot), &afterFields))
+					require.Equal(t, string(beforeFields["managed_delete"]), string(afterFields["managed_delete"]))
+					tx, err := db.BeginTxx(ctx, nil)
+					require.NoError(t, err)
+					require.NoError(t, sqliterepo.WriteReducedCleanupSnapshot(ctx, tx, job.ID, job.ResourceSnapshot, reduced.Snapshot))
+					require.NoError(t, tx.Commit())
+					storedClaim, storedJob, err := repos[0].InspectManagedDeletion(ctx, request)
+					require.NoError(t, err)
+					require.Equal(t, managed.DeleteCommitted, storedClaim.Phase)
+					require.Equal(t, models.TaskResourceCleanupStateSucceeded, storedJob.State)
 					events.ClearEvents()
 					replayErr := lifecycle.DeleteManagedConversationTask(ctx, request)
 					var outcome *ManagedDeletionError

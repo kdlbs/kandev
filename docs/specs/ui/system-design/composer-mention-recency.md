@@ -10,8 +10,8 @@ requirements:
 
 ## Purpose and boundaries
 
-This design adds device-local selection recency to the chat composer `@` menu.
-It does not change the candidate sources or their search limits.
+The chat composer `@` menu ranks eligible saved prompts first. It uses
+device-local selection history and text relevance within the result order.
 
 The chat composer receives tasks from the Kanban store, prompts from settings,
 and files from `workspace.files.search`. The UI system ranks these candidates
@@ -25,8 +25,8 @@ after each source returns them.
 
 ## Components and responsibilities
 
-- A new `apps/web/lib/chat-mention-recency.ts` module owns storage parsing,
-  bounded MRU updates, candidate identity, and deterministic ranking.
+- `apps/web/lib/chat-mention-recency.ts` owns storage parsing, bounded MRU
+  updates, candidate identity, and deterministic ranking in `rankMentionItems`.
 - `useMentionItems` in `apps/web/components/task/chat/tiptap-input.tsx` keeps
   candidate loading in its current order. It applies the shared rank after task,
   Plan, prompt, and file candidates are available.
@@ -61,8 +61,8 @@ the path that is necessary to match a later file result.
 
 ## Ranking
 
-The rank function accepts the candidates, query, workspace ID, and normalized
-MRU entries. It uses this sequence:
+The rank function accepts the candidates, query, workspace ID, and MRU entries.
+It uses this sequence:
 
 1. Apply the existing text filter and score to create the baseline rank.
 2. Record the Plan action's index in that baseline rank, then remove the action.
@@ -71,9 +71,17 @@ MRU entries. It uses this sequence:
 5. Use the existing text score after recency.
 6. Use the baseline index as the final stable tie-breaker.
 7. Insert the Plan action at its recorded baseline index.
+8. Move every prompt to the front. Preserve relative order among prompts and
+   among all other rows, including Plan.
 
-If the MRU list is empty, this process returns the exact baseline order. A
-candidate outside the current source results does not enter the menu.
+If the MRU list is empty, apply step 8 directly to the baseline. Apply prompt
+priority to both empty and nonempty queries after filtering. If no prompt
+matches, return the order from the earlier steps. Candidate lookup stays in
+`useMentionItems`, with the existing task and file request ownership checks.
+
+The creation and launch editors use the separate `useInlineMention` path to
+suggest prompts. The shared chat rank applies only to the mixed `TipTapInput`
+picker. The `#` and `/` suggestion plugins use their own ranking.
 
 ## Selection flow
 
@@ -118,8 +126,10 @@ This change does not add a surface, scroll owner, touch control, or breakpoint.
 `PopupMenu` remains the nearest shipped mobile exemplar. Existing viewport
 containment, 44-pixel rows, touch selection, and focus behavior remain valid.
 
-A desktop E2E proves selection, primary recency rank, and reload persistence. A
-phone E2E proves the same rank after touch selection in the existing popup.
+The [implementation plan](../../../plans/prioritize-saved-prompts-in-mentions/plan.md)
+extends the desktop recency test to check prompt priority before selection and
+after reload. It extends the phone recency test to check prompt priority in a
+mixed list and exercise touch selection.
 
 ## Security
 
@@ -129,9 +139,9 @@ titles, queries, or message text.
 
 ## Observability
 
-No production telemetry is added. Unit tests cover storage recovery, scope,
-bounded updates, ranking priority, stable ties, and Plan position. Browser tests
-cover the user-visible desktop and phone flows.
+Unit tests cover storage recovery, scope, bounded updates, prompt priority,
+stable ties, and Plan placement. Browser tests cover the desktop and phone
+flows.
 
 ## Related decisions
 

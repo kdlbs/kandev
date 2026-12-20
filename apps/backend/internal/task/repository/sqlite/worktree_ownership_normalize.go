@@ -47,7 +47,7 @@ type legacyEnv struct {
 	controlPort                                                                     int
 	status, worktreeID, worktreePath, worktreeBranch, workspacePath                 string
 	containerID, containerBootstrapNonceSecretID, containerControlAuthTokenSecretID string
-	sandboxID, taskDirName                                                          string
+	sandboxID, taskDirName, preparationRoot                                         string
 	createdAt, updatedAt                                                            time.Time
 	retiredAt                                                                       *time.Time
 }
@@ -108,7 +108,7 @@ func (c *worktreeCutover) loadLegacyEnvs(tx *sqlx.Tx, columns map[string]bool) e
 			executor_profile_id, control_port, status,
 			%s, %s, %s, COALESCE(workspace_path, ''),
 			COALESCE(container_id, ''), %s, %s, COALESCE(sandbox_id, ''),
-			COALESCE(task_dir_name, ''), created_at, updated_at, %s
+			COALESCE(task_dir_name, ''), created_at, updated_at, %s, %s
 		FROM task_environments`,
 		legacyEnvColumnExpr(columns, "repository_id"),
 		legacyEnvColumnExpr(columns, "worktree_id"),
@@ -116,7 +116,7 @@ func (c *worktreeCutover) loadLegacyEnvs(tx *sqlx.Tx, columns map[string]bool) e
 		legacyEnvColumnExpr(columns, "worktree_branch"),
 		legacyEnvColumnExpr(columns, "container_bootstrap_nonce_secret_id"),
 		legacyEnvColumnExpr(columns, "container_control_auth_token_secret_id"),
-		retiredAtExpr))
+		retiredAtExpr, legacyEnvColumnExpr(columns, "worktree_preparation_root")))
 	if err != nil {
 		return fmt.Errorf("cutover: read legacy environments: %w", err)
 	}
@@ -128,7 +128,7 @@ func (c *worktreeCutover) loadLegacyEnvs(tx *sqlx.Tx, columns map[string]bool) e
 			&env.executorID, &env.executorProfileID, &env.controlPort, &env.status,
 			&env.worktreeID, &env.worktreePath, &env.worktreeBranch, &env.workspacePath,
 			&env.containerID, &env.containerBootstrapNonceSecretID, &env.containerControlAuthTokenSecretID,
-			&env.sandboxID, &env.taskDirName, &env.createdAt, &env.updatedAt, &retiredAt); err != nil {
+			&env.sandboxID, &env.taskDirName, &env.createdAt, &env.updatedAt, &retiredAt, &env.preparationRoot); err != nil {
 			return fmt.Errorf("cutover: scan legacy environment: %w", err)
 		}
 		if retiredAt.Valid {

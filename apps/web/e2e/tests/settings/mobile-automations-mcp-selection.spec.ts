@@ -57,7 +57,7 @@ test("selects and saves every optional package on a phone with reachable control
   await prCapture.screenshot("automation-mcp-phone", {
     caption: "Automation MCP selection on a phone",
   });
-  await section.screenshot({ path: "../../artifacts/mcp-switches/list-automation-phone.png" });
+  await section.screenshot({ path: test.info().outputPath("list-automation-phone.png") });
   await section.getByTestId("automation-mcp-package-configuration").tap();
   const detail = section.getByTestId("automation-mcp-package-detail");
   expect(
@@ -65,7 +65,7 @@ test("selects and saves every optional package on a phone with reachable control
   ).toBeGreaterThanOrEqual(44);
   await detail.evaluate((element) => element.scrollIntoView({ block: "start" }));
   if (prCapture.capturing) await waitForFiniteAnimations(testPage.locator("body"));
-  await detail.screenshot({ path: "../../artifacts/mcp-switches/automation-phone.png" });
+  await detail.screenshot({ path: test.info().outputPath("automation-phone.png") });
   await prCapture.screenshot("automation-mcp-package-detail-phone", {
     caption: "Automation package detail with touch-sized controls",
   });

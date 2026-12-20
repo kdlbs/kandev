@@ -48,6 +48,11 @@ it("animates allowed requests, settles on disable, and stops when hidden", () =>
   hook.rerender(options);
   act(() => hook.result.current.followBottom());
   step();
+  act(() => hook.result.current.pauseForInspection());
+  expect(frames.size).toBe(0);
+  expect(el.scrollTop).toBe(0);
+  act(() => hook.result.current.followBottom());
+  step();
   hook.rerender({ ...options, isVisible: false });
   step();
   expect(frames.size).toBe(0);
@@ -155,4 +160,105 @@ it("only pauses following for input that moves toward earlier transcript content
 
   expect(isNearBottomRef.current).toBe(false);
   unmount();
+});
+
+function createResizeFixture(
+  initial: {
+    blocked?: boolean;
+    nearBottom?: boolean;
+    preserveLatestResponseOnResize?: boolean;
+  } = {},
+) {
+  const el = document.createElement("div");
+  const content = document.createElement("div");
+  content.dataset.chatContent = "";
+  el.append(content);
+  Object.defineProperties(el, {
+    scrollHeight: { configurable: true, value: 1000 },
+    clientHeight: { configurable: true, value: 200 },
+  });
+  const isNearBottomRef = { current: initial.nearBottom ?? true };
+  let blocked = initial.blocked ?? false;
+  const instant = vi.fn((element: HTMLElement) => {
+    element.scrollTop = 800;
+  });
+  const scrollRef = { current: el };
+  const options = {
+    scrollRef,
+    motionEnabled: false,
+    enabled: true,
+    isVisible: true,
+    sessionId: "s",
+    isNearBottomRef,
+    preserveLatestResponseOnResize: initial.preserveLatestResponseOnResize ?? false,
+    isBlocked: () => blocked,
+    instant,
+  };
+  return {
+    el,
+    isNearBottomRef,
+    instant,
+    options,
+    setBlocked: (next: boolean) => {
+      blocked = next;
+    },
+  };
+}
+
+it("drops a queued resize follow when the reader pauses before returning to the bottom", () => {
+  const fixture = createResizeFixture({ nearBottom: false });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  fixture.isNearBottomRef.current = true;
+  hook.rerender(fixture.options);
+  expect(fixture.instant).not.toHaveBeenCalled();
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).toHaveBeenCalledTimes(1);
+  hook.unmount();
+});
+
+it("retains a resize follow while loading blocks following and applies it on release", () => {
+  const fixture = createResizeFixture({ blocked: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  fixture.setBlocked(false);
+  hook.rerender(fixture.options);
+  expect(fixture.instant).toHaveBeenCalledTimes(1);
+  hook.unmount();
+});
+
+it("keeps response position instead of following the bottom during a mobile keyboard resize", () => {
+  const fixture = createResizeFixture({ preserveLatestResponseOnResize: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  hook.unmount();
+});
+
+it("inspection interrupts queued resize follow and releases anchoring at the bottom", () => {
+  const fixture = createResizeFixture({ blocked: true });
+  const hook = renderHook(useChatScrollMotion, { initialProps: fixture.options });
+  act(() => hook.result.current.requestResizeFollow());
+  act(() => hook.result.current.pauseForInspection());
+  expect(fixture.el.style.overflowAnchor).toBe("none");
+  expect(fixture.isNearBottomRef.current).toBe(false);
+  fixture.setBlocked(false);
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  hook.rerender({ ...fixture.options, enabled: false });
+  hook.rerender(fixture.options);
+  act(() => hook.result.current.requestResizeFollow());
+  expect(fixture.instant).not.toHaveBeenCalled();
+  expect(fixture.isNearBottomRef.current).toBe(false);
+  fixture.el.scrollTop = 800;
+  act(() => fixture.el.dispatchEvent(new Event("scroll")));
+  expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
+  expect(fixture.isNearBottomRef.current).toBe(true);
+  act(() => hook.result.current.pauseForInspection());
+  hook.rerender({ ...fixture.options, sessionId: "replacement" });
+  expect(fixture.el.style.getPropertyValue("overflow-anchor")).toBe("");
+  expect(hook.result.current.userReading.current).toBe(false);
 });

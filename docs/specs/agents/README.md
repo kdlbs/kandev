@@ -46,9 +46,11 @@ Kandev host, which retain their own plugin-system ownership.
 
 - [Rich diff preview](requirements/rich-diff-preview.md)
 - [Agent Resume and Runtime Recovery](requirements/agent-resume-runtime-recovery.md)
+- [Agent Resume Archive Recovery](requirements/agent-resume-archive-recovery.md)
 - [Agent Rich Output](requirements/agent-rich-output.md)
 - [Agent Stall Recovery](requirements/agent-stall-recovery.md)
 - [Google Antigravity ACP Agent](requirements/antigravity-acp-agent.md)
+- [FreeHand ACP Agent](requirements/freehand-acp-agent.md)
 - [Agent Install Detection Bounds](requirements/agent-install-detection-bounds.md)
 - [Collapsible Agent Blocks on the Agents Settings Page](requirements/collapsible-agent-blocks.md)
 - [Cursor Subagent Metadata](requirements/cursor-subagent-metadata.md)
@@ -86,12 +88,14 @@ Kandev host, which retain their own plugin-system ownership.
 - [Workspace MCP Configuration](requirements/workspace-mcp-configuration.md)
 - [Plan injection budget](requirements/plan-injection-budget-01.md)
 - [Probe Failure Diagnostics](requirements/probe-failure-diagnostics.md)
+- [Unknown Bootstrap Failure Class](requirements/unknown-bootstrap-failure-class.md)
 
 ### System design
 
 - [Rich diff preview](system-design/rich-diff-preview.md)
 - [Agent Resume and Runtime Recovery](system-design/agent-resume-runtime-recovery.md)
 - [Google Antigravity ACP Agent](system-design/antigravity-acp-agent.md)
+- [FreeHand ACP Agent](system-design/freehand-acp-agent.md)
 - [Agent Install Detection Bounds](system-design/agent-install-detection-bounds.md)
 - [Harness session continuity](system-design/harness-session-continuity.md) (draft)
 - [Injected Skill Naming](system-design/injected-skill-naming.md)

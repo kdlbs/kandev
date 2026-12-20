@@ -596,3 +596,24 @@ describe("buildHostApi — ui", () => {
     expect(host.ui.RichTextReadOnly).toBeDefined();
   });
 });
+
+describe("buildHostApi — public settings row", () => {
+  it("keeps draft and discovery props out of the adapter", () => {
+    const host = buildHostApi("jira", createAppStore());
+    const Row = host.ui.SettingsRow as React.ComponentType<Record<string, unknown>>;
+    const { container } = render(
+      React.createElement(Row, {
+        label: "Label",
+        description: "Help",
+        descriptionId: "help-id",
+        control: React.createElement("input", { "data-testid": "setting-control" }),
+        controlId: "setting-control",
+        discoveryTargetId: "setting-private",
+        isDirty: true,
+      }),
+    );
+
+    expect(container.querySelector("#help-id")?.textContent).toBe("Help");
+    expect(container.querySelector('[data-settings-target="setting-private"]')).toBeNull();
+  });
+});

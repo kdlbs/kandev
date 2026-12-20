@@ -298,19 +298,27 @@ func TestSettledWorkloadIgnoresLateRunningReplay(t *testing.T) {
 	_ = repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: wsID, Title: "Task"})
 	_ = repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID})
 
-	running := streams.WorkloadRunObservation{WorkID: "shell", Kind: streams.WorkloadKindShell, State: streams.RunStateRunning}
+	running := streams.WorkloadRunObservation{
+		WorkID: "shell", Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		Command: "npm run build --watch",
+	}
 	if err := svc.RecordBackgroundWorkloadObservation(ctx, running, taskID, sessionID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SettleOpenBackgroundWorkloads(ctx, sessionID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RecordBackgroundWorkloadObservation(ctx, running, taskID, sessionID); err != nil {
+	update := running
+	update.Command = ""
+	if err := svc.RecordBackgroundWorkloadObservation(ctx, update, taskID, sessionID); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.GetBackgroundWorkload(ctx, sessionID, "shell")
 	if got.State != string(streams.RunStateEnded) {
 		t.Fatalf("late running replay reopened a settled workload: %s", got.State)
+	}
+	if got.Command != running.Command {
+		t.Fatalf("late update lost exact command: %q, want %q", got.Command, running.Command)
 	}
 }
 
@@ -381,4 +389,46 @@ func TestSettledWorkloadAcceptsLateTerminalOutcome(t *testing.T) {
 	if got.State != string(streams.RunStateCompleted) || got.ExitCode == nil || *got.ExitCode != 0 {
 		t.Fatalf("late completion did not replace the settled state: %#v", got)
 	}
+}
+
+func TestTerminalReplayPreservesSettledFinishedAtAndTitle(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+
+	wsID := uuid.New().String()
+	taskID := uuid.New().String()
+	sessionID := uuid.New().String()
+	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: wsID, Name: "Test WS"})
+	_ = repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: wsID, Title: "Task"})
+	_ = repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID})
+
+	started := time.Now().UTC()
+	finished := started.Add(time.Minute)
+	running := streams.WorkloadRunObservation{
+		WorkID: "subagent", Kind: streams.WorkloadKindSubagent, Title: "Task",
+		State: streams.RunStateRunning, StartedAt: &started, Revision: 1,
+	}
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, running, taskID, sessionID))
+
+	completed := running
+	completed.State = streams.RunStateCompleted
+	completed.FinishedAt = &finished
+	completed.Revision = 2
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, completed, taskID, sessionID))
+
+	replayedAt := finished.Add(time.Minute)
+	replay := completed
+	replay.Title = ""
+	replay.FinishedAt = &replayedAt
+	replay.Revision = 3
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, replay, taskID, sessionID))
+
+	got, err := svc.GetBackgroundWorkload(ctx, sessionID, "subagent")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	require.Equal(t, string(streams.RunStateCompleted), got.State)
+	require.NotNil(t, got.FinishedAt)
+	require.True(t, got.FinishedAt.Equal(finished), "terminal replay moved finished_at")
+	require.Equal(t, "Task", got.Title, "terminal replay erased the launch title")
+	require.Equal(t, int64(3), got.Revision)
 }

@@ -230,7 +230,12 @@ func (h *Handlers) httpExecutePrompt(c *gin.Context) {
 	if !ok {
 		return
 	}
-	callID, err := h.controller.CreateCall(ctx, req.UtilityAgentID, req.SessionID, prepared.ResolvedPrompt, prepared.Model, prepared.AgentProfileID, prepared.ExecutionProfileID)
+	// An ordered-tier route already created its native call owner before selection.
+	callID := prepared.CallID
+	var err error
+	if callID == "" {
+		callID, err = h.controller.CreateCall(ctx, req.UtilityAgentID, req.SessionID, prepared.ResolvedPrompt, prepared.Model, prepared.AgentProfileID, prepared.ExecutionProfileID)
+	}
 	if err != nil {
 		h.logger.Error("failed to create call record", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, dto.ExecutePromptResponse{Error: "failed to create call record"})
@@ -257,6 +262,9 @@ func (h *Handlers) preparePromptRequest(c *gin.Context, ctx context.Context, req
 		return nil, false
 	}
 	if prepared.AgentCLI == "" {
+		if prepared.CallID != "" {
+			h.settleFailedCall(ctx, prepared.CallID, lifecycle.ErrInferenceAgentIDRequired, 0)
+		}
 		h.logger.Warn("execute prompt: missing agent_id")
 		c.JSON(http.StatusBadRequest, dto.ExecutePromptResponse{Error: lifecycle.ErrInferenceAgentIDRequired.Error()})
 		return nil, false

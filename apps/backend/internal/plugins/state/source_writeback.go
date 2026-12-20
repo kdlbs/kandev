@@ -5,13 +5,24 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jmoiron/sqlx"
+
+	kandevdb "github.com/kandev/kandev/internal/db"
 )
 
-var ErrSourceWritebackConflict = errors.New("plugin source writeback receipt conflict")
+var (
+	ErrSourceWritebackConflict = errors.New("plugin source writeback receipt conflict")
+	// ErrSourceWritebackTaskStale reports a task version that changed before
+	// the send reservation.
+	ErrSourceWritebackTaskStale = errors.New("plugin source writeback task version changed")
+	// ErrSourceWritebackTaskNotFound reports a missing task at reservation.
+	ErrSourceWritebackTaskNotFound = errors.New("plugin source writeback task was not found")
+)
 
 // SourceWritebackIntent is the immutable identity and payload fence for one
 // provider write. The payload itself is deliberately not persisted.
@@ -122,6 +133,63 @@ func (s *CommandStore) StartSourceWriteback(ctx context.Context, operationID str
 	return receipt, affected == 1, err
 }
 
+// StartSourceWritebackForTask reserves the only provider-send attempt after
+// locking the task row and comparing its current version in the same
+// transaction. A concurrent task update is serialized against this fence on
+// PostgreSQL.
+func (s *CommandStore) StartSourceWritebackForTask(ctx context.Context, operationID, workspaceID, taskID, expectedTaskVersion string) (SourceWritebackReceipt, bool, error) {
+	if strings.TrimSpace(operationID) == "" || strings.TrimSpace(workspaceID) == "" || strings.TrimSpace(taskID) == "" {
+		return SourceWritebackReceipt{}, false, errors.New("plugin source writeback: operation, workspace, and task ids are required")
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return SourceWritebackReceipt{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := kandevdb.LockTaskRowInTx(ctx, tx, s.db.DriverName(), taskID); err != nil {
+		if errors.Is(err, kandevdb.ErrTaskRowNotFound) {
+			return SourceWritebackReceipt{}, false, ErrSourceWritebackTaskNotFound
+		}
+		return SourceWritebackReceipt{}, false, err
+	}
+	if expectedTaskVersion != "" {
+		var updatedAt time.Time
+		err := tx.GetContext(ctx, &updatedAt, tx.Rebind(`
+			SELECT updated_at FROM tasks WHERE id = ? AND workspace_id = ?
+		`), taskID, workspaceID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return SourceWritebackReceipt{}, false, ErrSourceWritebackTaskNotFound
+		}
+		if err != nil {
+			return SourceWritebackReceipt{}, false, err
+		}
+		if updatedAt.UTC().Format(time.RFC3339Nano) != expectedTaskVersion {
+			return SourceWritebackReceipt{}, false, ErrSourceWritebackTaskStale
+		}
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
+		UPDATE plugin_host_source_writeback_receipts
+		SET state = 'sending', updated_at = ?
+		WHERE operation_id = ? AND state = 'prepared'
+	`), now, operationID)
+	if err != nil {
+		return SourceWritebackReceipt{}, false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return SourceWritebackReceipt{}, false, err
+	}
+	receipt, err := getSourceWriteback(ctx, tx, operationID)
+	if err != nil {
+		return SourceWritebackReceipt{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return SourceWritebackReceipt{}, false, err
+	}
+	return receipt, affected == 1, nil
+}
+
 // FinishSourceWriteback stores a final or uncertain provider result. Repeating
 // the same result is safe; a different result cannot overwrite the receipt.
 func (s *CommandStore) FinishSourceWriteback(ctx context.Context, operationID, resultStatus, reason, providerReceiptID string) (SourceWritebackReceipt, error) {
@@ -160,8 +228,12 @@ func (s *CommandStore) GetSourceWriteback(ctx context.Context, operationID strin
 	if strings.TrimSpace(operationID) == "" {
 		return SourceWritebackReceipt{}, errors.New("plugin source writeback: operation id is required")
 	}
+	return getSourceWriteback(ctx, s.ro, operationID)
+}
+
+func getSourceWriteback(ctx context.Context, queryer sqlx.ExtContext, operationID string) (SourceWritebackReceipt, error) {
 	var receipt SourceWritebackReceipt
-	err := s.ro.GetContext(ctx, &receipt, s.ro.Rebind(`
+	err := sqlx.GetContext(ctx, queryer, &receipt, queryer.Rebind(`
 		SELECT operation_id, installation_id, workspace_id, task_id, provider, source_id,
 		receipt_id, operation, expected_source_version, payload_digest, state, result_status,
 			reason, provider_receipt_id, created_at, updated_at
@@ -172,6 +244,10 @@ func (s *CommandStore) GetSourceWriteback(ctx context.Context, operationID strin
 	}
 	return receipt, err
 }
+
+// sourceIssueProviderIDPattern is the provider ID shape a plugin may declare.
+// Registry ownership and manifest validation restrict the actual values.
+var sourceIssueProviderIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 func validateSourceWritebackIntent(input SourceWritebackIntent) error {
 	for name, value := range map[string]string{
@@ -184,10 +260,12 @@ func validateSourceWritebackIntent(input SourceWritebackIntent) error {
 			return fmt.Errorf("plugin source writeback: invalid %s", name)
 		}
 	}
-	if input.Provider != "jira" && input.Provider != "linear" {
+	if !sourceIssueProviderIDPattern.MatchString(input.Provider) {
 		return errors.New("plugin source writeback: unsupported provider")
 	}
-	if input.Operation != "comment" && input.Operation != "transition" {
+	switch input.Operation {
+	case "comment", "transition", "worklog":
+	default:
 		return errors.New("plugin source writeback: unsupported operation")
 	}
 	return nil

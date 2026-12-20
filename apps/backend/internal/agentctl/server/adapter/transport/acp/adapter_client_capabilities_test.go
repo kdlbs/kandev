@@ -48,6 +48,14 @@ func newTestAdapterForAgent(agentID string) *Adapter {
 func handshakeMeta(t *testing.T, agentID string) map[string]any {
 	t.Helper()
 
+	fake := &initCaptureAgent{}
+	a := connectTestAgent(t, agentID, fake)
+	initializeTestAgent(t, a)
+	return fake.captured().ClientCapabilities.Meta
+}
+
+func connectTestAgent(t *testing.T, agentID string, fake acp.Agent) *Adapter {
+	t.Helper()
 	a := newTestAdapterForAgent(agentID)
 	c2aR, c2aW := io.Pipe()
 	a2cR, a2cW := io.Pipe()
@@ -61,8 +69,12 @@ func handshakeMeta(t *testing.T, agentID string) map[string]any {
 	if err := a.Connect(c2aW, a2cR); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	fake := &initCaptureAgent{}
 	acp.NewAgentSideConnection(fake, a2cW, c2aR)
+	return a
+}
+
+func initializeTestAgent(t *testing.T, a *Adapter) {
+	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -70,8 +82,6 @@ func handshakeMeta(t *testing.T, agentID string) map[string]any {
 		t.Fatalf("Initialize: %v", err)
 	}
 	drainEvents(a)
-
-	return fake.captured().ClientCapabilities.Meta
 }
 
 // Cursor decides its model picker mode from this one key, and it decides once
@@ -109,12 +119,12 @@ func TestInitialize_LeavesOtherAgentsHandshakeUnchanged(t *testing.T) {
 }
 
 func TestClientCapabilitiesForAgent(t *testing.T) {
-	cursor := clientCapabilitiesForAgent(acpcompat.CursorAgentID, false, false)
+	cursor := clientCapabilitiesForAgent(acpcompat.CursorAgentID, false, false, false)
 	if cursor.Meta[acpcompat.ParameterizedModelPickerMetaKey] != true {
 		t.Errorf("cursor meta = %v, want %q true", cursor.Meta, acpcompat.ParameterizedModelPickerMetaKey)
 	}
 
-	other := clientCapabilitiesForAgent("claude-acp", false, false)
+	other := clientCapabilitiesForAgent("claude-acp", false, false, false)
 	if _, ok := other.Meta[acpcompat.ParameterizedModelPickerMetaKey]; ok {
 		t.Errorf("non-cursor meta = %v, want no %q", other.Meta, acpcompat.ParameterizedModelPickerMetaKey)
 	}
@@ -131,7 +141,7 @@ func TestClientCapabilitiesForAgent(t *testing.T) {
 // only a Copilot launch that negotiated native events advertises the vendor
 // subscription, and the standard compaction capability stays independent.
 func TestCopilotNativeCapabilitySubscription(t *testing.T) {
-	enabled := clientCapabilitiesForAgent(copilotAgentID, false, true)
+	enabled := clientCapabilitiesForAgent(copilotAgentID, false, true, false)
 	meta, ok := enabled.Meta[copilotCapabilityMetaKey].(map[string]any)
 	if !ok {
 		t.Fatalf("copilot meta = %#v, want %q", enabled.Meta, copilotCapabilityMetaKey)
@@ -157,13 +167,68 @@ func TestCopilotNativeCapabilitySubscription(t *testing.T) {
 		t.Fatal("standard compaction capability must remain advertised")
 	}
 
-	disabled := clientCapabilitiesForAgent(copilotAgentID, false, false)
+	disabled := clientCapabilitiesForAgent(copilotAgentID, false, false, false)
 	if _, exists := disabled.Meta[copilotCapabilityMetaKey]; exists {
 		t.Fatalf("disabled copilot capabilities unexpectedly advertise %q", copilotCapabilityMetaKey)
 	}
 
-	other := clientCapabilitiesForAgent("claude-acp", false, true)
+	other := clientCapabilitiesForAgent("claude-acp", false, true, false)
 	if _, exists := other.Meta[copilotCapabilityMetaKey]; exists {
 		t.Fatalf("non-copilot capabilities unexpectedly advertise %q", copilotCapabilityMetaKey)
+	}
+}
+
+// TestCopilotSkillBudgetCapabilitySubscription pins the separate warning
+// opt-in. The warning event is never advertised without both the native
+// subscription and the backend's ability to persist it.
+func TestCopilotSkillBudgetCapabilitySubscription(t *testing.T) {
+	enabled := clientCapabilitiesForAgent(copilotAgentID, false, true, true)
+	meta, ok := enabled.Meta[copilotCapabilityMetaKey].(map[string]any)
+	if !ok {
+		t.Fatalf("copilot meta = %#v, want %q", enabled.Meta, copilotCapabilityMetaKey)
+	}
+	events, _ := meta["events"].([]string)
+	found := false
+	for _, event := range events {
+		if event == copilotNativeTypeWarning {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("events = %#v, want %q", events, copilotNativeTypeWarning)
+	}
+
+	withoutProjector := clientCapabilitiesForAgent(copilotAgentID, false, true, false)
+	meta, _ = withoutProjector.Meta[copilotCapabilityMetaKey].(map[string]any)
+	events, _ = meta["events"].([]string)
+	for _, event := range events {
+		if event == copilotNativeTypeWarning {
+			t.Fatalf("events = %#v, must not include %q without the opt-in", events, copilotNativeTypeWarning)
+		}
+	}
+
+	withoutNative := clientCapabilitiesForAgent(copilotAgentID, false, false, true)
+	if _, exists := withoutNative.Meta[copilotCapabilityMetaKey]; exists {
+		t.Fatalf("warning opt-in without native events advertised %q", copilotCapabilityMetaKey)
+	}
+}
+
+func TestInitialize_GoalNegotiation(t *testing.T) {
+	for _, id := range []string{codexAgentID, claudeAgentID, grokAgentID, "custom-acp"} {
+		t.Run(id, func(t *testing.T) {
+			meta := handshakeMeta(t, id)
+			if id != codexAgentID && id != claudeAgentID {
+				if _, ok := meta["jetbrains"]; ok {
+					t.Fatalf("unexpected Air negotiation for %s", id)
+				}
+				return
+			}
+			jb, _ := nestedMap(meta, "jetbrains")
+			air, _ := nestedMap(jb, "air")
+			caps, ok := air["capabilities"].([]any)
+			if !ok || len(caps) != 0 || air["version"] != float64(1) {
+				t.Fatalf("expected Air v1 with empty optional capabilities, got %v", meta)
+			}
+		})
 	}
 }

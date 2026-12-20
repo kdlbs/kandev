@@ -1,0 +1,169 @@
+package lifecycle
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/remoteauth"
+	runtimeenv "github.com/kandev/kandev/internal/agent/runtime/environment"
+	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+// LaunchEnvironmentRecordStore persists one launch record per session.
+type LaunchEnvironmentRecordStore interface {
+	PutSessionLaunchEnvironment(ctx context.Context, sessionID, executionID string, record []byte) (bool, error)
+	GetSessionLaunchEnvironment(ctx context.Context, sessionID string) ([]byte, bool, error)
+}
+
+// SetLaunchEnvironmentRecordStore enables per-session launch records.
+func (m *Manager) SetLaunchEnvironmentRecordStore(store LaunchEnvironmentRecordStore) {
+	m.launchEnvironmentStore = store
+}
+
+// newLaunchEnvironmentRecord fingerprints the user-manageable definitions as
+// the reset-needed check collects them: repository bindings and executor
+// profile values from the launch request plus agent profile values, filtered
+// by the launch's provider policy. A failure is logged and leaves the launch
+// unrecorded.
+func (m *Manager) newLaunchEnvironmentRecord(
+	ctx context.Context,
+	executionID string,
+	req *LaunchRequest,
+	profileInfo *AgentProfileInfo,
+	policy *runtimeenv.ProviderPolicy,
+) *runtimeenv.LaunchRecord {
+	if m.launchEnvironmentStore == nil || !shouldCaptureLaunchEnvironmentRecord(req) || executionID == "" {
+		return nil
+	}
+	definitions := append([]runtimeenv.Definition(nil), req.EnvironmentDefinitions...)
+	if profileInfo != nil {
+		appendProfileDefinitions(&definitions, profileInfo.EnvVars, runtimeenv.OriginAgentProfile)
+	}
+	revision, err := m.secretValueRevisions(ctx, definitions)
+	if err != nil {
+		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
+		return nil
+	}
+	record, err := runtimeenv.NewLaunchRecord(definitions, revision, policy)
+	if err != nil {
+		m.logLaunchEnvironmentRecordFailure(req.SessionID, "fingerprint")
+		return nil
+	}
+	record.ExecutionID = executionID
+	record.EnvironmentID = req.TaskEnvironmentID
+	return &record
+}
+
+func shouldCaptureLaunchEnvironmentRecord(req *LaunchRequest) bool {
+	return req != nil && req.SessionID != "" && req.TaskEnvironmentID != "" &&
+		req.ACPSessionID == "" && req.PreviousExecutionID == "" && req.CandidateExecutionID == "" &&
+		req.RecoveryAction == "" && (!req.IsPassthrough || !req.ResumePassthrough)
+}
+
+// secretValueRevisions reads the value revision of every referenced secret
+// without decrypting it. Without a revision reader, secret identities are
+// fingerprinted without value revisions.
+func (m *Manager) secretValueRevisions(ctx context.Context, definitions []runtimeenv.Definition) (runtimeenv.RevisionFunc, error) {
+	reader, ok := m.secretStore.(secrets.ValueRevisionReader)
+	if !ok {
+		return nil, nil
+	}
+	ids := make([]string, 0)
+	seen := make(map[string]struct{})
+	for _, definition := range definitions {
+		if definition.SecretID == "" || !runtimeenv.UserManageableOrigin(definition.Origin) {
+			continue
+		}
+		if _, dup := seen[definition.SecretID]; !dup {
+			seen[definition.SecretID] = struct{}{}
+			ids = append(ids, definition.SecretID)
+		}
+	}
+	revisions, err := reader.ValueRevisions(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read secret value revisions: %w", err)
+	}
+	return func(definition runtimeenv.Definition) string { return revisions[definition.SecretID] }, nil
+}
+
+// persistLaunchEnvironmentRecord stores a registered launch's record. A
+// failed write is logged; the launch proceeds and the session keeps its
+// previous record.
+func (m *Manager) persistLaunchEnvironmentRecord(
+	ctx context.Context,
+	execution *AgentExecution,
+	record *runtimeenv.LaunchRecord,
+) {
+	if execution == nil || record == nil || execution.SessionID == "" || execution.ID == "" ||
+		execution.TaskEnvironmentID == "" || record.ExecutionID != execution.ID ||
+		record.EnvironmentID != execution.TaskEnvironmentID {
+		return
+	}
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "encode")
+		return
+	}
+	_, err = m.launchEnvironmentStore.PutSessionLaunchEnvironment(ctx, execution.SessionID, execution.ID, encoded)
+	if err != nil {
+		m.logLaunchEnvironmentRecordFailure(execution.SessionID, "write")
+	}
+}
+
+func (m *Manager) logLaunchEnvironmentRecordFailure(sessionID, operation string) {
+	if m.logger == nil {
+		return
+	}
+	m.logger.Warn("launch environment record operation failed",
+		zap.String("session_id", sessionID), zap.String("operation", operation))
+}
+
+// readLaunchEnvironmentRecord returns the session's record, or nil when the
+// session has none or it uses another format version.
+func (m *Manager) readLaunchEnvironmentRecord(ctx context.Context, sessionID string) (*runtimeenv.LaunchRecord, error) {
+	if m.launchEnvironmentStore == nil {
+		return nil, nil
+	}
+	encoded, ok, err := m.launchEnvironmentStore.GetSessionLaunchEnvironment(ctx, sessionID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var record runtimeenv.LaunchRecord
+	if err := json.Unmarshal(encoded, &record); err != nil || !record.Valid() {
+		return nil, nil
+	}
+	return &record, nil
+}
+
+// launchProviderPolicy describes the provider-credential filter that
+// strictEnvironmentDefinitions applies to this launch, in the same order of
+// precedence. The proxy policy also covers the keys proxyProfileInfo strips
+// from the agent profile.
+func launchProviderPolicy(req *LaunchRequest, agentConfig agents.Agent) *runtimeenv.ProviderPolicy {
+	switch {
+	case req.LLMProxy != nil:
+		return &runtimeenv.ProviderPolicy{
+			Mode: runtimeenv.ProviderPolicyProxy,
+			Keys: mergeEnvironmentKeys(proxyLaunchStripKeys(req, agentConfig), llmProxyStripKeys(agentConfig, nil)),
+		}
+	case req.AgentAuthMode == authmode.Executor:
+		return &runtimeenv.ProviderPolicy{
+			Mode:     runtimeenv.ProviderPolicyExecutorOwned,
+			Keys:     remoteauth.ProviderEnvKeys(agentConfig),
+			Prefixes: providerEnvKeyPrefixesForAgent(agentConfig, authmode.Executor),
+		}
+	case req.AgentAuthMode == authmode.Managed && models.IsRemoteExecutorType(models.ExecutorType(req.ExecutorType)):
+		return &runtimeenv.ProviderPolicy{
+			Mode: runtimeenv.ProviderPolicyAgentLiteralsFirst,
+			Keys: remoteauth.ProviderEnvKeys(agentConfig),
+		}
+	default:
+		return nil
+	}
+}

@@ -18,6 +18,9 @@ func (e *ProviderError) RoutingInput(phase routingerr.Phase, agentID, message st
 	if e.Valid() {
 		in.HTTPStatus, in.ACPCode = e.HTTPStatus, e.RPCCode
 		in.ErrorKind, in.ProviderCode = e.ErrorKind, e.ProviderCode
+		if in.ErrorKind == routingerr.OpenCodeNativeQuotaErrorKind && e.Source != ProviderErrorSourceNativeRetryExhausted {
+			in.ErrorKind = ""
+		}
 	}
 	return in
 }

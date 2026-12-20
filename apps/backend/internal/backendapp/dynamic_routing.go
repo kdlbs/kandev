@@ -23,8 +23,9 @@ import (
 // full orchestrator.
 // dynamicCandidateSwitchPersister persists a selection that moves the session
 // to a different concrete candidate together with its runtime settings reset.
+// The string is the candidate profile the session ran before the selection.
 type dynamicCandidateSwitchPersister func(
-	context.Context, *models.TaskSession, models.TaskSessionState, time.Time,
+	context.Context, *models.TaskSession, string, models.TaskSessionState, time.Time,
 ) (bool, error)
 
 func dynamicRouteActionHandler(
@@ -141,8 +142,18 @@ func resolveDynamicRouteAction(
 		session.AgentProfileID,
 		session.ExecutionProfileID,
 		request.ExpectedGeneration,
-		string(request.Action),
+		resolverRouteAction(request),
 	)
+}
+
+// resolverRouteAction names the resolver action for a request. The
+// orchestrator's unattended Try next selects like try_next but records its
+// own route reason; every client request keeps its submitted action.
+func resolverRouteAction(request orchestrator.RouteActionRequest) string {
+	if request.Automatic && request.Action == orchestrator.RouteActionTryNext {
+		return agentruntime.RouteActionAutoTryNext
+	}
+	return string(request.Action)
 }
 
 func handleDynamicRouteActionError(
@@ -202,7 +213,7 @@ func persistDynamicRouteSelection(
 		if persistCandidateSwitch == nil {
 			return false, errors.New("dynamic candidate switch persister unavailable")
 		}
-		changed, err = persistCandidateSwitch(ctx, session, expectedState, expectedUpdatedAt)
+		changed, err = persistCandidateSwitch(ctx, session, previousExecutionProfileID, expectedState, expectedUpdatedAt)
 	} else {
 		changed, err = repo.UpdateTaskSessionIfCurrentState(ctx, session, expectedState)
 	}

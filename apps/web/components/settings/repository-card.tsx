@@ -338,7 +338,7 @@ function RepositoryEditView({
   );
 }
 
-function repositorySecretInvalidReason(
+export function repositorySecretInvalidReason(
   t: TFunction,
   validation: ReturnType<typeof validateRepositorySecretBindings>,
 ) {

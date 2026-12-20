@@ -24,20 +24,33 @@ type sshContributionFixture struct {
 // which child processes (including PowerShell on Windows) inherit.
 func newSSHContributionFixture(t *testing.T) sshContributionFixture {
 	t.Helper()
+	return newSSHContributionFixtureWithFormats(t, "", "")
+}
+
+func newSSHContributionFixtureWithFormats(t *testing.T, targetFormat, sourceFormat string) sshContributionFixture {
+	t.Helper()
 	root := t.TempDir()
 	targetBare := filepath.Join(root, "target.git")
 	sourceBare := filepath.Join(root, "source.git")
 	targetSeed := filepath.Join(root, "target-seed")
 	sourceSeed := filepath.Join(root, "source-seed")
 	workspace := filepath.Join(root, "workspace")
-	for _, args := range [][]string{
-		{"init", "--bare", "--initial-branch=main", targetBare},
-		{"init", "--bare", "--initial-branch=main", sourceBare},
-		{"init", "--initial-branch=main", targetSeed},
-		{"init", "--initial-branch=main", sourceSeed},
-	} {
+	initRepository := func(bare bool, format, path string) {
+		args := []string{"init"}
+		if bare {
+			args = append(args, "--bare")
+		}
+		args = append(args, "--initial-branch=main")
+		if format != "" {
+			args = append(args, "--object-format="+format)
+		}
+		args = append(args, path)
 		runSSHContributionGit(t, root, args...)
 	}
+	initRepository(true, targetFormat, targetBare)
+	initRepository(true, sourceFormat, sourceBare)
+	initRepository(false, targetFormat, targetSeed)
+	initRepository(false, sourceFormat, sourceSeed)
 	for _, repo := range []string{targetSeed, sourceSeed} {
 		runSSHContributionGit(t, repo, "config", "user.email", "test@example.com")
 		runSSHContributionGit(t, repo, "config", "user.name", "Test User")
@@ -70,6 +83,7 @@ func newSSHContributionFixture(t *testing.T) sshContributionFixture {
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	writeFixtureFile(t, filepath.Join(workspace, ".kandev", "sessions", "session-1", "session.json"), "{}")
 
 	binding := &models.RemoteContribution{
 		Version:      models.RemoteContributionVersion,

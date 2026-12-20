@@ -27,6 +27,7 @@ var (
 	ErrValidation                    = errors.New("validation error")
 	ErrUserSettingsConflict          = store.ErrUserSettingsRevisionConflict
 	ErrAgentProfileRecentUseConflict = store.ErrAgentProfileRecentUseRevisionConflict
+	ErrRepositoryRecentUseConflict   = store.ErrRepositoryRecentUseRevisionConflict
 )
 
 const (
@@ -37,12 +38,13 @@ const (
 )
 
 type Service struct {
-	sidebarWorkspaceAccess func(context.Context) ([]string, error)
-	repo                   store.Repository
-	recentUseRepo          store.AgentProfileRecentUseRepository
-	eventBus               bus.EventBus
-	logger                 *logger.Logger
-	defaultUser            string
+	sidebarWorkspaceAccess  func(context.Context) ([]string, error)
+	repo                    store.Repository
+	recentUseRepo           store.AgentProfileRecentUseRepository
+	repositoryRecentUseRepo store.RepositoryRecentUseRepository
+	eventBus                bus.EventBus
+	logger                  *logger.Logger
+	defaultUser             string
 }
 
 type TurnChangedFilesPolicyResolutionKind = turnchanges.PolicyResolutionKind
@@ -61,6 +63,7 @@ type TurnChangedFilesCapturePolicy = turnchanges.CapturePolicy
 type UpdateUserSettingsRequest struct {
 	SidebarViewState                  *models.SidebarWorkspacePatch
 	SidebarLayoutState                *models.SidebarLayoutPatch
+	OfficeTaskFilters                 *models.OfficeTaskFiltersPatch
 	WorkspaceID                       *string
 	KanbanViewMode                    *string
 	StartupPage                       *string
@@ -138,6 +141,7 @@ type UpdateUserSettingsRequest struct {
 	QuickChatTabOrderByWorkspace      *map[string][]string
 	KanbanHiddenStepIDs               *map[string][]string
 	WorkflowIDsWithAutoHideEmptySteps *[]string
+	RepositoryPickerSort              *string
 	KanbanSort                        *string
 	KanbanPriorityFilterTokens        *[]string
 }
@@ -151,17 +155,19 @@ type SystemMetricsDisplaySettingsPatch struct {
 // and logger.
 func NewService(repo store.Repository, eventBus bus.EventBus, log *logger.Logger) *Service {
 	recentUseRepo, _ := repo.(store.AgentProfileRecentUseRepository)
+	repositoryRecentUseRepo, _ := repo.(store.RepositoryRecentUseRepository)
 	if recentUseLogger, ok := repo.(interface {
 		SetAgentProfileRecentUseLogger(*logger.Logger)
 	}); ok {
 		recentUseLogger.SetAgentProfileRecentUseLogger(log.WithFields(zap.String("component", "user-store")))
 	}
 	return &Service{
-		repo:          repo,
-		recentUseRepo: recentUseRepo,
-		eventBus:      eventBus,
-		logger:        log.WithFields(zap.String("component", "user-service")),
-		defaultUser:   store.DefaultUserID,
+		repo:                    repo,
+		recentUseRepo:           recentUseRepo,
+		repositoryRecentUseRepo: repositoryRecentUseRepo,
+		eventBus:                eventBus,
+		logger:                  log.WithFields(zap.String("component", "user-service")),
+		defaultUser:             store.DefaultUserID,
 	}
 }
 
@@ -268,10 +274,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 			return nil, err
 		}
 	}
-	if err := s.validateSidebarWorkspacePatch(ctx, req, sidebarWorkspaceIDs); err != nil {
-		return nil, err
-	}
-	if err := s.validateSidebarLayoutPatch(ctx, req, sidebarWorkspaceIDs); err != nil {
+	if err := s.validateWorkspaceSettingsPatches(ctx, req, sidebarWorkspaceIDs); err != nil {
 		return nil, err
 	}
 	if s.sidebarWorkspaceAccess != nil {
@@ -293,6 +296,7 @@ func (s *Service) UpdateUserSettings(ctx context.Context, req *UpdateUserSetting
 		// mutating them in place. In-place mutation would alias before and make
 		// DeepEqual miss the write.
 		before := *settings
+		applyOfficeTaskFiltersPatch(settings, req.OfficeTaskFilters)
 		if err := applySidebarWorkspacePatch(settings, req); err != nil {
 			return false, err
 		}
@@ -441,6 +445,24 @@ func (s *Service) RecordTaskCreateLastUsed(ctx context.Context, patch models.Tas
 	return nil
 }
 
+// RecordQuickChatLastUsed persists the successful setup for one workspace.
+func (s *Service) RecordQuickChatLastUsed(ctx context.Context, workspaceID string, value models.QuickChatLastUsed) error {
+	if workspaceID == "" {
+		return fmt.Errorf("workspace id is required for Quick Chat last-used settings")
+	}
+	if value.WorkspaceSources == nil {
+		value.WorkspaceSources = []models.TaskCreateLastUsedSource{}
+	}
+	settings, changed, err := s.repo.UpdateQuickChatLastUsedByWorkspace(ctx, s.settingsUserID(ctx), workspaceID, value)
+	if err != nil {
+		return err
+	}
+	if changed {
+		s.publishUserSettingsEvent(ctx, settings)
+	}
+	return nil
+}
+
 // taskCreateLastUsedPatchEmpty reports whether every field of the patch is
 // unset, i.e. nothing to record.
 func taskCreateLastUsedPatchEmpty(patch models.TaskCreateLastUsed) bool {
@@ -448,7 +470,8 @@ func taskCreateLastUsedPatchEmpty(patch models.TaskCreateLastUsed) bool {
 		patch.Branch == "" &&
 		patch.AgentProfileID == "" &&
 		patch.ExecutorProfileID == "" &&
-		len(patch.WorkflowIDsByWorkspace) == 0
+		len(patch.WorkflowIDsByWorkspace) == 0 &&
+		len(patch.WorkspaceSourcesByWorkspace) == 0
 }
 
 // applyBasicSettings copies simple (non-validated) fields from req to settings.
@@ -568,6 +591,13 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 			return err
 		}
 		settings.WorkflowIDsWithAutoHideEmptySteps = workflowIDs
+	}
+	if req.RepositoryPickerSort != nil {
+		value := *req.RepositoryPickerSort
+		if models.NormalizeRepositoryPickerSort(value) != value {
+			return errors.New("invalid repository_picker_sort")
+		}
+		settings.RepositoryPickerSort = value
 	}
 	if err := applyKanbanSort(settings, req.KanbanSort); err != nil {
 		return err
@@ -1245,6 +1275,7 @@ func addSidebarWorkspaceState(data map[string]interface{}, settings *models.User
 	if include {
 		data["sidebar_views_by_workspace"] = settings.SidebarViewsByWorkspace
 		data["sidebar_layouts_by_workspace"] = settings.SidebarLayoutsByWorkspace
+		data["office_task_filters_by_workspace"] = settings.OfficeTaskFiltersByWorkspace
 	}
 }
 
@@ -1304,6 +1335,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"sidebar_task_color_automation":            settings.SidebarTaskColorAutomation,
 		"sidebar_task_colors":                      models.CloneSidebarTaskColors(settings.SidebarTaskColors),
 		"task_create_last_used":                    settings.TaskCreateLastUsed,
+		"quick_chat_last_used_by_workspace":        settings.QuickChatLastUsedByWorkspace,
 		"jira_saved_views":                         settings.JiraSavedViews,
 		"jira_default_view_id":                     settings.JiraDefaultViewID,
 		"jira_task_presets":                        settings.JiraTaskPresets,
@@ -1330,6 +1362,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"app_status_bar_order":                     settings.AppStatusBarOrder,
 		"kanban_hidden_step_ids":                   settings.KanbanHiddenStepIDs,
 		"workflow_ids_with_auto_hide_empty_steps":  settings.WorkflowIDsWithAutoHideEmptySteps,
+		"repository_picker_sort":                   settings.RepositoryPickerSort,
 		"kanban_sort":                              settings.KanbanSort,
 		"kanban_priority_filter_tokens":            settings.KanbanPriorityFilterTokens,
 		"revision":                                 settings.Revision,
@@ -1355,7 +1388,8 @@ func (s *Service) emitUserSettingsEvent(ctx context.Context, data map[string]int
 }
 
 // validateKeyboardShortcuts checks the shortcut map shape: each entry must be
-// an object with a non-empty key and boolean-only modifiers.
+// an object with a key and boolean-only modifiers. The empty key unbinds a
+// shortcut, and the Space key is a literal space.
 func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 	for name, raw := range shortcuts {
 		shortcut, ok := raw.(map[string]interface{})
@@ -1363,8 +1397,8 @@ func validateKeyboardShortcuts(shortcuts map[string]interface{}) error {
 			return fmt.Errorf("keyboard_shortcuts.%s must be an object", name)
 		}
 		key, ok := shortcut["key"].(string)
-		if !ok || strings.TrimSpace(key) == "" {
-			return fmt.Errorf("keyboard_shortcuts.%s.key must be a non-empty string", name)
+		if !ok || (key != "" && key != " " && strings.TrimSpace(key) == "") {
+			return fmt.Errorf("keyboard_shortcuts.%s.key must be a valid key string", name)
 		}
 		if modsRaw, exists := shortcut["modifiers"]; exists {
 			mods, ok := modsRaw.(map[string]interface{})

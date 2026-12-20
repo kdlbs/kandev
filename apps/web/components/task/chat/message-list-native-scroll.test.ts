@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { Message } from "@/lib/types/http";
+import type { RenderItem } from "@/hooks/use-processed-messages";
 import {
+  captureVisibleReadingAnchor,
   resolveCompetingInitialScrollOwner,
   shouldPreserveFollowOnScroll,
 } from "./message-list-native-scroll";
@@ -133,5 +136,41 @@ describe("shouldPreserveFollowOnScroll", () => {
         { scrollTop: 1705, scrollHeight: 2218 },
       ),
     ).toBe(true);
+  });
+});
+
+function fixtureRect(top: number, height: number): DOMRect {
+  return {
+    top,
+    bottom: top + height,
+    height,
+    left: 0,
+    right: 200,
+    width: 200,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+describe("captureVisibleReadingAnchor", () => {
+  it("indexes rendered message rows once for long transcripts", () => {
+    const root = document.createElement("div");
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(fixtureRect(0, 400));
+    const rowCount = 40;
+    for (let index = 0; index < rowCount; index += 1) {
+      const row = document.createElement("div");
+      row.id = `msg-step-${index}`;
+      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(fixtureRect(-1200 + index * 40, 40));
+      root.append(row);
+    }
+    const items: RenderItem[] = Array.from({ length: rowCount }, (_, index) => ({
+      type: "message" as const,
+      message: { id: `step-${index}` } as Message,
+    }));
+    const querySpy = vi.spyOn(root, "querySelectorAll");
+    const snapshot = captureVisibleReadingAnchor(root, items, items);
+    expect(snapshot).toEqual({ key: "step-30", offset: 0 });
+    expect(querySpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -28,11 +28,20 @@ import {
   removedTaskRedirectHref,
 } from "@/lib/ws/handlers/task-lifecycle-side-effects";
 import {
+  forgetTaskRunningFlag,
   removeArchivedTaskFromCache,
+  taskRunningFlagChanged,
   updateTaskStatusSummaryInBothKanbans,
 } from "@/lib/ws/handlers/task-status-summary";
 import { taskRemovalOwnsDepartureForTask } from "@/lib/state/task-removal";
+import { publishAgentProjectTaskEvent } from "@/lib/ws/handlers/agent-project-events";
 import { applyTaskOverviewEvent, applyTaskOverviewPatch } from "./task-overview";
+import {
+  admitTaskEvent,
+  invalidateTaskMembership,
+  retireTaskMembership,
+  type MembershipReconcileOutcome,
+} from "./task-transfer";
 import { taskOverviewPatch } from "@/lib/state/slices/task-overview-patch";
 import { followUpdatedTaskPrimary } from "./task-primary-focus";
 import { findTaskInState } from "./task-lookup";
@@ -294,6 +303,22 @@ function removeArchivedTaskSideEffects(store: StoreApi<AppState>, taskId: string
   state.setOfficeRefetchTrigger("tasks");
 }
 
+/** Applies an accepted canonical task row through the ordinary update path. */
+function applyCanonicalTask(store: StoreApi<AppState>, payload: TaskEventPayload): void {
+  handleTaskUpdated(store, { payload } as unknown as TaskUpdatedMessage);
+}
+
+/**
+ * Reconciles one task's active-workspace membership from a canonical read.
+ * Settles after the accepted result (or a superseding one) is applied, and reports
+ * "pending" when a transient read left a retry scheduled.
+ */
+export function reconcileTaskMembership(
+  store: StoreApi<AppState>,
+  taskId: string,
+): Promise<MembershipReconcileOutcome> {
+  return invalidateTaskMembership(store, taskId, applyCanonicalTask);
+}
 function handleTaskUpdated(store: StoreApi<AppState>, message: TaskUpdatedMessage): void {
   // Ephemeral tasks never reach the Kanban board, but quick chats are shared
   // across devices — mirror them into the tab strip before bailing out.
@@ -385,106 +410,189 @@ function handleTaskUpsert(
   );
 }
 
+type TaskDeletedMessage = Parameters<NonNullable<WsHandlers["task.deleted"]>>[0];
+
+function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessage): void {
+  const deletedId = message.payload.task_id;
+  retireTaskMembership(store, deletedId);
+  forgetTaskRunningFlag(store, deletedId);
+  const currentState = store.getState();
+  currentState.cancelWorkflowSessionFocus?.({ taskId: deletedId });
+  removeRecentTask(deletedId);
+  // A quick chat closed on another device must not linger here as a tab
+  // pointing at a task the backend already deleted.
+  store.getState().removeQuickChatSessionsForTask(deletedId);
+
+  const sessionIds = Array.from(
+    new Set([
+      ...(currentState.taskSessionsByTask.itemsByTaskId[deletedId] ?? []).map(
+        (session) => session.id,
+      ),
+      ...Object.values(currentState.taskSessions?.items ?? {})
+        .filter((session) => session.task_id === deletedId)
+        .map((session) => session.id),
+    ]),
+  );
+  const task = currentState.kanban.tasks.find((t) => t.id === deletedId);
+  if (task?.primarySessionId) {
+    const primaryId = toSessionId(task.primarySessionId);
+    if (!sessionIds.includes(primaryId)) {
+      sessionIds.push(primaryId);
+    }
+  }
+  const envIds = Array.from(
+    new Set(
+      sessionIds
+        .map((sid) => currentState.environmentIdBySessionId[sid])
+        .filter((eid): eid is string => Boolean(eid)),
+    ),
+  );
+  cleanupTaskStorage(deletedId, sessionIds, envIds);
+  // Remove the deleted task before the next sidebar preference PATCH.
+  currentState.removeTaskFromSidebarPrefs(deletedId);
+  invalidateTaskSessionMembership(store, deletedId);
+  for (const sid of sessionIds) {
+    retireSessionReads(store, sid);
+    useContextFilesStore.getState().clearSession(sid);
+    currentState.clearQueueStatus?.(sid);
+    currentState.removeTaskSession?.(deletedId, sid, { confirmed: true });
+  }
+
+  const wasActive = currentState.tasks.activeTaskId === deletedId;
+
+  store.setState((state) =>
+    bumpSidebarTaskQueryRevision(
+      clearDeletedTaskWalkthrough(
+        clearRemovedTaskSelection(
+          removeTaskFromBothKanbans(
+            applyTaskOverviewPatch(state, deletedId, null, message.payload.workspace_id),
+            deletedId,
+          ),
+          deletedId,
+        ),
+        deletedId,
+      ),
+      message.payload.workspace_id ??
+        archivedTaskWorkspaceId(state, message.payload) ??
+        state.workspaces?.activeId ??
+        undefined,
+    ),
+  );
+
+  sidebarTaskPageCache(store).removeTasks(new Set([deletedId]));
+
+  // Capture the route match before any redirect mutates the pathname. This
+  // covers a fresh load where the browser is parked on the task's route
+  // but TaskPageContent hasn't hydrated `activeTaskId` yet, so `wasActive`
+  // is still false.
+  const onDeletedRoute =
+    typeof window !== "undefined" &&
+    removedTaskRedirectHref(window.location.pathname, deletedId) !== null;
+
+  // Only react to genuine auto-deletions, which the backend tags with a
+  // reason (e.g. a review task whose PR was approved). User-initiated deletes
+  // carry no reason: their local delete flow (useTaskRemoval) owns
+  // navigation by switching to the next task, so redirecting here would
+  // preempt it and strand the user on the home route. For auto-deletions we
+  // move off the now-dead route (helper is route-guarded) and explain why.
+  if (message.payload.reason && (wasActive || onDeletedRoute)) {
+    redirectAwayFromRemovedTask(deletedId);
+    store.getState().setTaskDeletedNotification({
+      taskId: deletedId,
+      title: message.payload.title,
+      reason: message.payload.reason,
+    });
+  }
+}
+
+function taskCountsVisible(payload: TaskEventPayload): boolean {
+  return (
+    !payload.is_ephemeral &&
+    payload.origin !== "automation_run" &&
+    payload.origin !== "office_agent_chat"
+  );
+}
+
+type TransferTaskPayload = TaskEventPayload & {
+  transfer_operation_id?: string;
+  source_workspace_id?: string;
+};
+
+function taskTransferWorkspaceIds(payload: TaskEventPayload): string[] {
+  const transfer = payload as TransferTaskPayload;
+  if (!transfer.transfer_operation_id) return [];
+  return [transfer.source_workspace_id, payload.workspace_id].filter(
+    (workspaceId): workspaceId is string => Boolean(workspaceId),
+  );
+}
+
+function invalidateTaskTransferCounts(
+  store: StoreApi<AppState>,
+  payload: TaskEventPayload,
+): boolean {
+  const workspaceIds = taskTransferWorkspaceIds(payload);
+  for (const workspaceId of workspaceIds) invalidateRunningTaskCounts(store, workspaceId);
+  return workspaceIds.length > 0;
+}
+
+function taskArchiveChangesRunningCounts(state: AppState, payload: TaskEventPayload): boolean {
+  if (payload.archived_at) return true;
+  const taskId = payload.task_id ?? payload.id;
+  if (!taskId) return false;
+  return hasPayloadField(payload, "archived_at") && Boolean(findArchivedTaskInCache(state, taskId));
+}
+
+function invalidateRunningTaskCounts(store: StoreApi<AppState>, workspaceId?: string): void {
+  store.getState().invalidateWorkspaceRunningTaskCounts?.(workspaceId);
+}
+
 export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
     "task.created": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
+      if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.created", store, message);
+      if (taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
-    "task.updated": (message) => handleTaskUpdated(store, message),
+    "task.updated": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
+      // A transfer reaches destination readers as task.updated, not the
+      // source-only task.deleted marker. Invalidate both sides before
+      // admission can turn the event into a deferred canonical read.
+      invalidateTaskTransferCounts(store, message.payload);
+      const archiveChanged = taskArchiveChangesRunningCounts(store.getState(), message.payload);
+      if (archiveChanged && taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
+      if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
+      handleTaskUpdated(store, message);
+    },
     "task.deleted": (message) => {
-      const deletedId = message.payload.task_id;
-      const currentState = store.getState();
-      currentState.cancelWorkflowSessionFocus?.({ taskId: deletedId });
-      removeRecentTask(deletedId);
-      // A quick chat closed on another device must not linger here as a tab
-      // pointing at a task the backend already deleted.
-      store.getState().removeQuickChatSessionsForTask(deletedId);
-
-      const sessionIds = Array.from(
-        new Set([
-          ...(currentState.taskSessionsByTask.itemsByTaskId[deletedId] ?? []).map(
-            (session) => session.id,
-          ),
-          ...Object.values(currentState.taskSessions?.items ?? {})
-            .filter((session) => session.task_id === deletedId)
-            .map((session) => session.id),
-        ]),
-      );
-      const task = currentState.kanban.tasks.find((t) => t.id === deletedId);
-      if (task?.primarySessionId) {
-        const primaryId = toSessionId(task.primarySessionId);
-        if (!sessionIds.includes(primaryId)) {
-          sessionIds.push(primaryId);
+      publishAgentProjectTaskEvent(message.payload);
+      // A transfer moves the task, it does not delete it: only workspace
+      // membership is reconciled, and task-owned data is kept. The transfer
+      // marker is not part of the shared task payload type.
+      if ("transfer_operation_id" in message.payload && message.payload.transfer_operation_id) {
+        void reconcileTaskMembership(store, message.payload.task_id);
+        if (!invalidateTaskTransferCounts(store, message.payload)) {
+          invalidateRunningTaskCounts(store);
         }
+        return;
       }
-      const envIds = Array.from(
-        new Set(
-          sessionIds
-            .map((sid) => currentState.environmentIdBySessionId[sid])
-            .filter((eid): eid is string => Boolean(eid)),
-        ),
-      );
-      cleanupTaskStorage(deletedId, sessionIds, envIds);
-      // Remove the deleted task before the next sidebar preference PATCH.
-      currentState.removeTaskFromSidebarPrefs(deletedId);
-      invalidateTaskSessionMembership(store, deletedId);
-      for (const sid of sessionIds) {
-        retireSessionReads(store, sid);
-        useContextFilesStore.getState().clearSession(sid);
-        currentState.clearQueueStatus?.(sid);
-        currentState.removeTaskSession?.(deletedId, sid, { confirmed: true });
-      }
-
-      const wasActive = currentState.tasks.activeTaskId === deletedId;
-
-      store.setState((state) =>
-        bumpSidebarTaskQueryRevision(
-          clearDeletedTaskWalkthrough(
-            clearRemovedTaskSelection(
-              removeTaskFromBothKanbans(
-                applyTaskOverviewPatch(state, deletedId, null, message.payload.workspace_id),
-                deletedId,
-              ),
-              deletedId,
-            ),
-            deletedId,
-          ),
-          message.payload.workspace_id ??
-            archivedTaskWorkspaceId(state, message.payload) ??
-            state.workspaces?.activeId ??
-            undefined,
-        ),
-      );
-
-      sidebarTaskPageCache(store).removeTasks(new Set([deletedId]));
-
-      // Capture the route match before any redirect mutates the pathname. This
-      // covers a fresh load where the browser is parked on the task's route
-      // but TaskPageContent hasn't hydrated `activeTaskId` yet, so `wasActive`
-      // is still false.
-      const onDeletedRoute =
-        typeof window !== "undefined" &&
-        removedTaskRedirectHref(window.location.pathname, deletedId) !== null;
-
-      // Only react to genuine auto-deletions, which the backend tags with a
-      // reason (e.g. a review task whose PR was approved). User-initiated deletes
-      // carry no reason: their local delete flow (useTaskRemoval) owns
-      // navigation by switching to the next task, so redirecting here would
-      // preempt it and strand the user on the home route. For auto-deletions we
-      // move off the now-dead route (helper is route-guarded) and explain why.
-      if (message.payload.reason && (wasActive || onDeletedRoute)) {
-        redirectAwayFromRemovedTask(deletedId);
-        store.getState().setTaskDeletedNotification({
-          taskId: deletedId,
-          title: message.payload.title,
-          reason: message.payload.reason,
-        });
+      handleTaskDeleted(store, message);
+      if (taskCountsVisible(message.payload)) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
       }
     },
     "task.state_changed": (message) => {
+      publishAgentProjectTaskEvent(message.payload);
+      if (!admitTaskEvent(store, message.payload, applyCanonicalTask)) return;
       handleTaskUpsert("task.state_changed", store, message);
     },
     "task.status_summary.updated": (message) => {
+      const runningChanged = taskRunningFlagChanged(store, message);
       store.setState((state) =>
         updateTaskStatusSummaryInBothKanbans(
           applyTaskOverviewPatch(
@@ -499,6 +607,9 @@ export function registerTasksHandlers(store: StoreApi<AppState>): WsHandlers {
           message,
         ),
       );
+      if (runningChanged) {
+        invalidateRunningTaskCounts(store, message.payload.workspace_id);
+      }
     },
   };
 }

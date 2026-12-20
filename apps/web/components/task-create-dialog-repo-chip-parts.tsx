@@ -1,5 +1,6 @@
 "use client";
 
+import { useTaskRepositoryOrder } from "./task-repository-order-context";
 import { useMemo, useState } from "react";
 import {
   IconCode,
@@ -226,6 +227,21 @@ function buildDiscoverySettingsAction(onSelect?: () => void): PillAction | undef
   };
 }
 
+function useOrderedRepoOptions(options: PillOption[]) {
+  const [open, onOpenChange] = useState(false);
+  const { order, refresh, sortMenu } = useTaskRepositoryOrder(open);
+  const ranked = useMemo(() => {
+    if (!order) return { options, filter: undefined };
+    const sorted = order.sort(options, ({ label, value }) => ({
+      label,
+      repositoryId: value,
+      localPath: value,
+    }));
+    return { options: sorted, filter: "preserve-order" as const };
+  }, [options, order]);
+  return { ...ranked, onOpenChange, refresh, sortMenu };
+}
+
 export function RepoChipRepositoryPill({
   repoLabel,
   repoTooltip,
@@ -238,6 +254,7 @@ export function RepoChipRepositoryPill({
   onRefreshRepositories,
   repositoriesRefreshing,
   popoverHeader,
+  disabled,
   ariaDescribedBy,
 }: {
   repoLabel: string;
@@ -251,9 +268,11 @@ export function RepoChipRepositoryPill({
   onRefreshRepositories?: () => void;
   repositoriesRefreshing?: boolean;
   popoverHeader?: React.ReactNode;
+  disabled?: boolean;
   ariaDescribedBy?: string;
 }) {
   const { t } = useTranslation();
+  const ranked = useOrderedRepoOptions(repoOptions);
   const createAction = buildCreateRepositoryAction(onCreateRepository);
   const discoveryAction = buildDiscoverySettingsAction(onOpenDiscoverySettings);
   const actions = [createAction, discoveryAction].filter(Boolean) as PillAction[];
@@ -287,14 +306,27 @@ export function RepoChipRepositoryPill({
       value={repoLabel}
       selectedValue={repositoryValue}
       placeholder={t("task:repository")}
-      options={repoOptions}
+      options={ranked.options}
+      onOpenChange={ranked.onOpenChange}
+      searchAction={ranked.sortMenu}
+      filter={ranked.filter}
       onSelect={onRepositoryChange}
+      disabled={disabled}
+      disabledReason={disabled ? t("task:repositoryLocked") : undefined}
       searchPlaceholder={t("task:searchRepositories")}
       emptyMessage={emptyMessage}
       testId="repo-chip-trigger"
       tooltip={repoTooltip}
+      mobileTitle={t("common:repository")}
       actions={actions.length > 0 ? actions : undefined}
-      onRefresh={onRefreshRepositories}
+      onRefresh={
+        onRefreshRepositories
+          ? () => {
+              ranked.refresh();
+              onRefreshRepositories();
+            }
+          : undefined
+      }
       refreshing={repositoriesRefreshing}
       refreshLabel="repositories"
       popoverHeader={popoverHeader}
@@ -345,6 +377,7 @@ export function RepoChipBranchPill({
       emptyMessage={t("task:noBranches")}
       testId="branch-chip-trigger"
       tooltip={computeBranchTooltip(branchIntent)}
+      mobileTitle={t("task:branch")}
       onRefresh={refreshBranches}
       refreshing={branchesLoading}
       filter={scoreBranch}
@@ -360,6 +393,7 @@ export function RepoChipBaseBranchPill({
   defaultBranch,
   hasRepo,
   branchesLoading,
+  branchLocked,
   onSelect,
   refreshBranches,
   ariaDescribedBy,
@@ -369,6 +403,7 @@ export function RepoChipBaseBranchPill({
   defaultBranch: string;
   hasRepo: boolean;
   branchesLoading: boolean;
+  branchLocked?: boolean;
   onSelect: (value: string) => void;
   refreshBranches?: () => void;
   ariaDescribedBy?: string;
@@ -385,12 +420,13 @@ export function RepoChipBaseBranchPill({
       placeholder={valueLabel}
       options={options}
       onSelect={onSelect}
-      disabled={!hasRepo || branchesLoading || options.length === 0}
-      disabledReason={disabledReason}
+      disabled={branchLocked || !hasRepo || branchesLoading || options.length === 0}
+      disabledReason={branchLocked ? t("task:branchLocked") : disabledReason}
       searchPlaceholder={t("task:searchBranches")}
       emptyMessage={t("task:noBranches")}
       testId="repo-chip-base-branch"
       tooltip={t("workspaces:repositorySetsBaseBranchLabel")}
+      mobileTitle={t("task:branch")}
       onRefresh={refreshBranches}
       refreshing={branchesLoading}
       filter={scoreBranch}

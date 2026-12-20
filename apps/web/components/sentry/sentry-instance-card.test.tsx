@@ -1,7 +1,13 @@
+import { StateProvider } from "@/components/state-provider";
+import { useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderUI, screen } from "@testing-library/react";
 import type { SentryConfig } from "@/lib/types/sentry";
 import { SentryInstanceCard } from "./sentry-instance-card";
+
+function render(ui: ReactElement) {
+  return renderUI(ui, { wrapper: StateProvider });
+}
 
 function instance(id: string, name: string): SentryConfig {
   return {
@@ -17,7 +23,12 @@ function instance(id: string, name: string): SentryConfig {
   };
 }
 
+let manage = true;
+vi.mock("@/hooks/domains/workspace/use-workspace-resource-management", () => ({
+  useWorkspaceResourceManagement: () => ({ canManage: () => manage }),
+}));
 afterEach(() => {
+  manage = true;
   cleanup();
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
 });
@@ -91,4 +102,31 @@ describe("SentryInstanceCard", () => {
 
     expect(onDeleteCancel).toHaveBeenCalledWith("instance-2");
   });
+});
+
+it("clears pending deletion across authority loss and recovery", () => {
+  const onDelete = vi.fn();
+  function Harness() {
+    const [pending, setPending] = useState(true);
+    return (
+      <SentryInstanceCard
+        instance={instance("one", "One")}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        isFinePointer
+        confirmingDelete={pending}
+        onDeleteCancel={() => setPending(false)}
+        onDeleteConfirm={onDelete}
+      />
+    );
+  }
+  const view = render(<Harness />);
+  expect(screen.getByTestId("sentry-remove-confirm")).toBeTruthy();
+  manage = false;
+  view.rerender(<Harness />);
+  expect(screen.queryByTestId("sentry-remove-confirm")).toBeNull();
+  manage = true;
+  view.rerender(<Harness />);
+  expect(screen.queryByTestId("sentry-remove-confirm")).toBeNull();
+  expect(onDelete).not.toHaveBeenCalled();
 });

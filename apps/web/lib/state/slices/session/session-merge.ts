@@ -1,4 +1,5 @@
 import { mergeRuntimeStorageHealth } from "@/lib/session-delivery-storage";
+import { mergeRecoverySummary } from "@/lib/session-recovery-summary";
 import type { TaskSession, WorkspaceRecoveryProjection } from "@/lib/types/http";
 import { mergePendingActionProjection } from "./task-session-projection-actions";
 import { getAgentGoal, isAgentGoalSnapshotNewer, mergeAgentGoalMetadata } from "@/lib/agent-goal";
@@ -11,6 +12,8 @@ import {
   mergeCompactionReportingValue,
 } from "@/lib/state/slices/session-runtime/context-window";
 import { parseTurnTimestamp } from "./turn-actions";
+import { mergeCopilotManagedPluginsWarningAt } from "@/lib/copilot-managed-plugins-warning";
+import { mergeSessionNotices } from "@/lib/session-notices";
 
 // i18n-exempt: stable backend failure code, not user-facing copy.
 const DURABLE_DELIVERY_UNCERTAIN = "DURABLE_DELIVERY_UNCERTAIN";
@@ -319,6 +322,25 @@ function mergeAgentWorkspacePath(
   return incoming.agent_workspace_path;
 }
 
+function mergeOptionalSessionProjections(
+  merged: TaskSession,
+  existing: TaskSession,
+  incoming: TaskSession,
+): void {
+  const runtimeStorageHealth = mergeRuntimeStorageHealth(
+    existing.runtime_storage_health,
+    incoming.runtime_storage_health,
+  );
+  if (runtimeStorageHealth) merged.runtime_storage_health = runtimeStorageHealth;
+  else delete merged.runtime_storage_health;
+  const recoverySummary = mergeRecoverySummary(
+    existing.recovery_summary,
+    incoming.recovery_summary,
+  );
+  if (recoverySummary !== undefined) merged.recovery_summary = recoverySummary;
+  else delete merged.recovery_summary;
+}
+
 /** Merge an incoming session update with an existing session, preserving nullable fields. */
 export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): TaskSession {
   const cancellation = mergeCancellationProjection(existing, incoming);
@@ -331,12 +353,7 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
   const pendingAction = mergePendingActionProjection(existing, incoming);
   const attachmentChanged = hasACPAttachmentChanged(existing, incoming);
   const merged = { ...existing, ...incoming };
-  const runtimeStorageHealth = mergeRuntimeStorageHealth(
-    existing.runtime_storage_health,
-    incoming.runtime_storage_health,
-  );
-  if (runtimeStorageHealth) merged.runtime_storage_health = runtimeStorageHealth;
-  else delete merged.runtime_storage_health;
+  mergeOptionalSessionProjections(merged, existing, incoming);
   merged.workspace_recovery = mergeWorkspaceRecoveryProjection(
     existing.workspace_recovery,
     incoming.workspace_recovery,
@@ -383,6 +400,11 @@ export function mergeTaskSession(existing: TaskSession, incoming: TaskSession): 
     repository_id: incoming.repository_id ?? existing.repository_id,
     base_branch: incoming.base_branch ?? existing.base_branch,
     task_environment_id: incoming.task_environment_id ?? existing.task_environment_id,
+    copilot_managed_plugins_warning_at: mergeCopilotManagedPluginsWarningAt(
+      existing.copilot_managed_plugins_warning_at,
+      incoming.copilot_managed_plugins_warning_at,
+    ),
+    session_notices: mergeSessionNotices(existing.session_notices, incoming.session_notices),
   };
 }
 

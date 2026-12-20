@@ -593,6 +593,7 @@ var allGitHubCapabilities = []GitHubAppCapability{
 	CapabilityChecksRead,
 	CapabilityStatusesRead,
 	CapabilityActionsRead,
+	CapabilityActionsWrite,
 	CapabilityBranchProtectionRead,
 	CapabilityMembersRead,
 	CapabilityWorkflowsWrite,

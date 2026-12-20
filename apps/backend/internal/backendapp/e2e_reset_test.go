@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
@@ -229,6 +230,60 @@ func TestE2EResetDeletesWorkspaceGitHubAuthentication(t *testing.T) {
 	}
 	if ws1Secrets != 0 || ws2Secrets != 1 {
 		t.Fatalf("secret counts = ws-1:%d ws-2:%d, want 0 and 1", ws1Secrets, ws2Secrets)
+	}
+}
+
+func TestE2EResetClearsQuickChatLastUsedForWorkspace(t *testing.T) {
+	raw, err := db.OpenSQLite(filepath.Join(t.TempDir(), "e2e-reset-quick-chat.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	database := sqlx.NewDb(raw, "sqlite3")
+	t.Cleanup(func() { _ = database.Close() })
+	if _, err := database.Exec(`
+		CREATE TABLE users (
+			id TEXT PRIMARY KEY,
+			settings TEXT,
+			updated_at TEXT,
+			settings_revision INTEGER NOT NULL DEFAULT 0
+		);
+		INSERT INTO users(id, settings, settings_revision) VALUES (
+			'default-user',
+			'{"unrelated":true,"quick_chat_last_used_by_workspace":{"ws-1":{"agent_profile_id":"agent-1"},"ws-2":{"agent_profile_id":"agent-2"}}}',
+			4
+		);
+	`); err != nil {
+		t.Fatalf("seed database: %v", err)
+	}
+
+	if err := resetQuickChatLastUsedForE2E(context.Background(), database, "ws-1"); err != nil {
+		t.Fatalf("reset Quick Chat last-used setup: %v", err)
+	}
+
+	var rawSettings string
+	var revision int64
+	if err := database.QueryRowx(`SELECT settings, settings_revision FROM users WHERE id = 'default-user'`).Scan(&rawSettings, &revision); err != nil {
+		t.Fatalf("read settings: %v", err)
+	}
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(rawSettings), &settings); err != nil {
+		t.Fatalf("decode settings: %v", err)
+	}
+	var remembered map[string]json.RawMessage
+	if err := json.Unmarshal(settings["quick_chat_last_used_by_workspace"], &remembered); err != nil {
+		t.Fatalf("decode remembered setups: %v", err)
+	}
+	if _, ok := remembered["ws-1"]; ok {
+		t.Fatalf("reset kept ws-1 remembered setup: %s", remembered["ws-1"])
+	}
+	if _, ok := remembered["ws-2"]; !ok {
+		t.Fatal("reset removed another workspace's remembered setup")
+	}
+	if string(settings["unrelated"]) != "true" {
+		t.Fatalf("reset changed unrelated settings: %s", settings["unrelated"])
+	}
+	if revision != 5 {
+		t.Fatalf("settings revision = %d, want 5", revision)
 	}
 }
 

@@ -31,21 +31,12 @@ type SettingsSearchProps = {
 };
 
 /**
- * Where the floating field sits.
- *
- * The bottom offset and the `h-12` height are the config-chat button's own
- * (`bottom-[calc(1.5rem+var(--app-status-bar-height))]`, `h-12`), so the two
- * share a centre line by construction rather than by arithmetic that would
- * drift the moment either moved.
- *
- * The side insets are equal, which keeps the field centred, and each is wide
- * enough to clear that button: it occupies 4.5rem of the right edge, plus a gap.
- * Mirroring it on the left costs width rather than centring — on a phone the
- * field has room to spare, and a centred field that never collides beats a wider
- * offset one.
+ * Where the floating field sits. Configuration Chat now lives in the Settings
+ * header, so the lower corners are free and the field uses the normal page
+ * inset while staying centred and within thumb reach.
  */
 const FLOATING_POSITION =
-  "bottom-[calc(1.5rem+var(--app-status-bar-height))] left-20 right-20 mx-auto h-12 max-w-[26rem]";
+  "bottom-[calc(1.5rem+var(--app-status-bar-height))] left-4 right-4 mx-auto h-12 max-w-[26rem]";
 
 type ResultGroup = {
   id: string;

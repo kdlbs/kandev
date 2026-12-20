@@ -1,7 +1,11 @@
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
-import { expectConflictCornerGeometry } from "../../helpers/pr-badge-geometry";
+import {
+  expectConflictCornerGeometry,
+  expectPRCornerGeometry,
+  expectTopbarPRCornerGeometry,
+} from "../../helpers/pr-badge-geometry";
 import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 
@@ -643,7 +647,7 @@ test.describe("PR status badge", () => {
     const taskRow = sidebar.getByTestId("sidebar-task-item").filter({ hasText: task.title });
     const sidebarIcon = taskRow.getByTestId(`pr-task-icon-${task.id}`);
     const approvalWarning = sidebarIcon.getByTestId("pr-ci-bubble-approval-required");
-    await expect(approvalWarning).toBeVisible();
+    await expectPRCornerGeometry(sidebarIcon, "pr-ci-bubble-approval-required", 14);
     await expect(sidebarIcon).toHaveAttribute("aria-label", /Awaiting maintainer approval/);
     const lightWarningColor = await approvalWarning.evaluate(
       (element) => getComputedStyle(element).color,
@@ -713,6 +717,11 @@ test.describe("PR status badge", () => {
     await session.hoverPRTopbar();
     const notice = session.prTopbarPopover().getByTestId("pr-workflow-attention");
     await expect(notice).toContainText("Awaiting maintainer approval");
+    await expectTopbarPRCornerGeometry(
+      session.prTopbarButton(),
+      "pr-ci-bubble-approval-required",
+      "#143",
+    );
     await expect(notice).toContainText("Run tests");
     await expect(notice.getByTestId("pr-workflow-attention-link")).toHaveAttribute(
       "href",

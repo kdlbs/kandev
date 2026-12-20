@@ -25,9 +25,15 @@ const DRAG_ACTIVATION_DISTANCE = 8;
 const TOUCH_DRAG_DELAY_MS = 250;
 const TOUCH_DRAG_TOLERANCE = 5;
 
-export function SidebarViewChips() {
-  const views = useAppStore((s) => selectSidebarViews(s).views);
-  const activeViewId = useAppStore((s) => selectSidebarViews(s).activeViewId);
+export function SidebarViewChips({
+  workspaceId,
+  onViewSelect,
+}: {
+  workspaceId?: string | null;
+  onViewSelect?: (viewId: string) => void;
+} = {}) {
+  const views = useAppStore((s) => selectSidebarViews(s, workspaceId).views);
+  const activeViewId = useAppStore((s) => selectSidebarViews(s, workspaceId).activeViewId);
   const setActive = useAppStore((s) => s.setSidebarActiveView);
   const reorderViews = useAppStore((s) => s.reorderSidebarViews);
   // Use MouseSensor (not PointerSensor) deliberately: this chip row lives in an
@@ -67,7 +73,10 @@ export function SidebarViewChips() {
               key={view.id}
               view={view}
               active={view.id === activeViewId}
-              onSelect={() => setActive(view.id)}
+              onSelect={() => {
+                onViewSelect?.(view.id);
+                setActive(view.id);
+              }}
             />
           ))}
         </div>
@@ -154,7 +163,7 @@ function SidebarViewChip({
       data-active={active}
       aria-pressed={active}
       className={cn(
-        "flex h-10 shrink-0 cursor-pointer items-center rounded-md border px-2 text-left text-[11px] transition-colors active:cursor-grabbing md:h-6",
+        "phone-action flex h-11 shrink-0 cursor-pointer items-center rounded-md border px-2 text-left text-[11px] transition-colors active:cursor-grabbing md:h-6",
         active
           ? "border-primary/40 bg-primary/10 text-foreground"
           : "border-transparent text-muted-foreground hover:text-foreground",

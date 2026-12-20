@@ -19,6 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testCodexNativeAgentID = "5f0f6b9e-8f4e-4f7a-9e2c-3d1b7a6c8e10"
+
 type forkTestTurnService struct {
 	TurnService
 	turn   *models.Turn
@@ -35,9 +37,11 @@ func (s *forkTestTurnService) GetActiveTurn(context.Context, string) (*models.Tu
 
 type forkTestAgentManager struct {
 	*mockAgentManager
-	forkCalls int
-	forkID    string
-	forkErr   error
+	forkCalls        int
+	forkID           string
+	forkErr          error
+	forkSessionID    string
+	forkProviderTurn string
 }
 
 type failProviderForkMetadataWrite struct {
@@ -54,8 +58,10 @@ func (r *failProviderForkMetadataWrite) SetSessionMetadataKey(ctx context.Contex
 	return r.sessionExecutorStore.SetSessionMetadataKey(ctx, sessionID, key, value)
 }
 
-func (m *forkTestAgentManager) ForkSessionBySessionID(context.Context, string, string) (string, error) {
+func (m *forkTestAgentManager) ForkSessionBySessionID(_ context.Context, sessionID, providerTurnID string) (string, error) {
 	m.forkCalls++
+	m.forkSessionID = sessionID
+	m.forkProviderTurn = providerTurnID
 	return m.forkID, m.forkErr
 }
 
@@ -74,7 +80,10 @@ func newForkTestService(t *testing.T, manager executor.AgentManagerClient, activ
 	require.NoError(t, err)
 	source.State = models.TaskSessionStateWaitingForInput
 	source.AgentProfileID = "profile-codex-native"
-	source.AgentProfileSnapshot = map[string]interface{}{"agent_id": "codex-app-server"}
+	source.AgentProfileSnapshot = map[string]interface{}{
+		"agent_id":   testCodexNativeAgentID,
+		"agent_name": "codex-app-server",
+	}
 	source.ExecutorID = "executor-local"
 	source.ExecutorProfileID = "executor-profile-local"
 	require.NoError(t, repo.UpdateTaskSession(ctx, source))
@@ -214,6 +223,28 @@ func TestForkOwnershipAndIdempotency(t *testing.T) {
 		require.NotContains(t, source.Metadata, models.SessionMetaKeyCodexForkRequestPrefix+requestID)
 	})
 
+	t.Run("codex acp source is rejected before provider fork", func(t *testing.T) {
+		manager := &forkTestAgentManager{mockAgentManager: &mockAgentManager{}, forkID: "fork-thread"}
+		svc, repo, source := newForkTestService(t, manager, nil)
+		source.AgentProfileSnapshot = map[string]interface{}{
+			"agent_id":   testCodexNativeAgentID,
+			"agent_name": "codex-acp",
+		}
+		require.NoError(t, repo.UpdateTaskSession(ctx, source))
+
+		_, err := svc.ForkConversation(ctx, ForkConversationRequest{
+			TaskID: "task-fork", SourceSessionID: "session-fork", TurnID: "turn-fork", RequestID: requestID,
+		})
+		require.ErrorIs(t, err, ErrCodexForkUnsupported)
+		require.Zero(t, manager.forkCalls)
+		stored, err := repo.GetTaskSession(ctx, "session-fork")
+		require.NoError(t, err)
+		require.NotContains(t, stored.Metadata, models.SessionMetaKeyCodexForkRequestPrefix+requestID)
+		all, err := repo.ListTaskSessions(ctx, "task-fork")
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+	})
+
 	t.Run("successful request reuses one persisted destination", func(t *testing.T) {
 		manager := &forkTestAgentManager{mockAgentManager: &mockAgentManager{}, forkID: "fork-thread"}
 		svc, repo, source := newForkTestService(t, manager, nil)
@@ -300,9 +331,12 @@ func TestForkConversationOfficeSourceDoesNotUseLaunchProfilePreview(t *testing.T
 	source := &models.TaskSession{
 		ID: "session-office-fork", TaskID: "t-prepare", AgentProfileID: "agent-ceo",
 		ExecutionProfileID: "agent-ceo", State: models.TaskSessionStateWaitingForInput,
-		AgentProfileSnapshot: map[string]interface{}{"agent_id": "codex-app-server"},
-		Metadata:             map[string]interface{}{"acp_session_id": "source-acp-session"},
-		StartedAt:            now, UpdatedAt: now,
+		AgentProfileSnapshot: map[string]interface{}{
+			"agent_id":   testCodexNativeAgentID,
+			"agent_name": "codex-app-server",
+		},
+		Metadata:  map[string]interface{}{"acp_session_id": "source-acp-session"},
+		StartedAt: now, UpdatedAt: now,
 	}
 	require.NoError(t, sqlRepo.CreateTaskSession(ctx, source))
 

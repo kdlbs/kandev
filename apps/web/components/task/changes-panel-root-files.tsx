@@ -319,9 +319,10 @@ function RootFileActions({
   onMoveFile?: (path: string) => void;
 }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -332,7 +333,11 @@ function RootFileActions({
               ? "size-11"
               : "size-8 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
           )}
-          onClick={(event) => event.stopPropagation()}
+          onPointerDown={touchMode ? (event) => event.preventDefault() : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (touchMode) setOpen((value) => !value);
+          }}
         >
           <IconDots className="size-4" />
         </button>

@@ -119,6 +119,33 @@ describe("workspace source state provider validation", () => {
   });
 });
 
+describe("workspace source state configured GitLab pastes", () => {
+  it("accepts a provider hint from a configured GitLab paste and keeps the chosen branch", () => {
+    const rows = [
+      {
+        key: "gitlab-remote",
+        kind: "repository" as const,
+        sourceType: "remote_repository" as const,
+        remoteUrl: "https://gitlab.example.test:8443/group/subgroup/project",
+        provider: "gitlab",
+        providerOwner: "group/subgroup",
+        providerName: "project",
+        baseBranch: "develop",
+      },
+    ];
+
+    expect(getWorkspaceSourceValidation(rows)).toEqual({});
+    expect(buildWorkspaceSourcesPayload(rows).sources[0]).toEqual({
+      kind: "repository",
+      remote_url: "https://gitlab.example.test:8443/group/subgroup/project",
+      provider: "gitlab",
+      provider_owner: "group/subgroup",
+      provider_name: "project",
+      base_branch: "develop",
+    });
+  });
+});
+
 describe("workspace source state row creation", () => {
   it("does not add folder rows for an executor without folder support", () => {
     expect(addWorkspaceSourceRow([], "folder", "docker")).toEqual([]);

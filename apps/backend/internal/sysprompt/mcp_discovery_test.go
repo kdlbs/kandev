@@ -36,7 +36,7 @@ func TestFormatKandevContext_CanvasGuidanceFollowsCapability(t *testing.T) {
 	assert.Contains(t, withCanvas, "Report publication status, including failures.")
 	assert.Contains(t, withCanvas, "Local files or a successful build do not publish a canvas.")
 	assert.NotContains(t, withCanvas, "Create the draft in Kandev before writing application files.")
-	assert.Contains(t, withCanvas, "discover schema/examples.")
+	assert.Contains(t, withCanvas, "discover schema.")
 	assert.NotContains(t, withCanvas, `"chart_type":"bar"`)
 }
 
@@ -68,13 +68,16 @@ func TestKandevContext_RenderedSizesDeliverRecordedCompaction(t *testing.T) {
 		recordedOrdinaryPromptBytesBeforeCompaction = 4804
 		minimumRenderedReductionBytes               = 400
 		taskReferenceGuidanceBudgetBytes            = 300
+		screenshotGuidanceBudgetBytes               = 120
 	)
 	// This baseline is a recorded rendered prompt from before rich-output
 	// examples moved behind tool discovery. Keep the assertion on rendered
 	// bytes, not the reusable raw template, so interpolation cannot hide prompt
 	// growth or make a prompt-reduction claim from source-file size alone.
-	// Task reference guidance adds a bounded 300-byte allowance to that baseline.
-	require.LessOrEqual(t, len([]byte(ordinary)), recordedOrdinaryPromptBytesBeforeCompaction-minimumRenderedReductionBytes+taskReferenceGuidanceBudgetBytes)
+	// Task reference and screenshot guidance add bounded allowances to that baseline.
+	allowed := recordedOrdinaryPromptBytesBeforeCompaction - minimumRenderedReductionBytes +
+		taskReferenceGuidanceBudgetBytes + screenshotGuidanceBudgetBytes
+	require.LessOrEqual(t, len([]byte(ordinary)), allowed)
 	assert.True(t, utf8.ValidString(ordinary))
 	assert.True(t, utf8.ValidString(canvas))
 	t.Logf("rendered prompt sizes: ordinary=%d bytes, canvas=%d bytes, baseline=%d bytes, reduction=%d bytes",

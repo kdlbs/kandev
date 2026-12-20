@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcutTargets } from "@/lib/keyboard/shortcut-targets";
 import { useEffect } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { isEditableKeydownTarget, matchesShortcut } from "@/lib/keyboard/utils";
@@ -38,6 +39,7 @@ import { isAppSidebarViewport } from "@/hooks/use-responsive-breakpoint";
  * `event.defaultPrevented`.
  */
 export function useAppShortcuts() {
+  const shortcutTargets = useShortcutTargets();
   const appStore = useAppStoreApi();
   const { openMode } = useCommandPanelOpen();
   const pathname = usePathname();
@@ -79,7 +81,6 @@ export function useAppShortcuts() {
 
     // Capture phase so we win the event before focus-trapped surfaces (e.g.
     // xterm.js) can swallow it — mirrors useEditorKeybinds.
-    window.addEventListener("keydown", handler, true);
-    return () => window.removeEventListener("keydown", handler, true);
-  }, [appStore, openMode, pathname]);
+    return shortcutTargets.listen("keydown", handler, true);
+  }, [appStore, openMode, pathname, shortcutTargets]);
 }

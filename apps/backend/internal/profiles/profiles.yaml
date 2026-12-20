@@ -52,12 +52,23 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  KANDEV_FEATURES_SSH_CONNECTION_MANAGER:
+    prod: "true"
+    dev: "true"
+    e2e: "true"
+
   # Office (autonomous agent surface). Off in prod until the feature
   # is user-ready; on in dev/e2e so contributors and tests exercise it.
   KANDEV_FEATURES_OFFICE:
     prod: "false"
     dev:  "true"
     e2e:  "true"
+
+  # Agent Projects use workflow-free tasks and shared host-local context.
+  KANDEV_FEATURES_AGENT_PROJECTS:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
 
   # Opt-in authentication + per-user workspaces. This flag IS the on/off
   # switch: when on, every visitor must sign in (the first becomes admin via
@@ -92,6 +103,14 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Retained token and cost history. Off in production and dev until a real
+  # install exercises the import; on in e2e because the retained usage suites
+  # depend on it.
+  KANDEV_FEATURES_USAGE_HISTORY:
+    prod: "false"
+    dev:  "false"
+    e2e:  "true"
+
   # Native Codex app-server is separate from Codex ACP and remains opt-in.
   KANDEV_FEATURES_CODEX_APP_SERVER:
     prod: "false"
@@ -102,14 +121,6 @@ features:
     prod: "false"
     dev:  "false"
     e2e:  "false"
-
-  # Normalized background work and subagent lifecycle management. Enabled by
-  # default so inspection is standard behavior; the runtime flag remains an
-  # operator off switch that gates the read/action endpoints as well.
-  KANDEV_FEATURES_AGENT_BACKGROUND_WORK:
-    prod: "true"
-    dev:  "true"
-    e2e:  "true"
 
   # Kandev integration plugin for supported OpenCode v2 task launches. Off in
   # every shipped profile until packaged conformance and operator docs exist.
@@ -133,10 +144,8 @@ features:
     dev:  "false"
     e2e:  "false"
 
-  # Needs-you Inbox: a workspace-scoped sidebar destination listing exactly
-  # the answerable clarification bundles for the active workspace. Off in
-  # prod until the feature is user-ready; on in dev/e2e so contributors and
-  # tests exercise it.
+  # Workspace Inbox and unanswered clarifications. Off in prod while
+  # contributors and tests exercise it in dev and e2e.
   KANDEV_FEATURES_NEEDS_YOU_INBOX:
     prod: "false"
     dev:  "true"

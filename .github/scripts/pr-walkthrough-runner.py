@@ -16,7 +16,8 @@ import threading
 import time
 
 
-TOTAL_DEADLINE_SECONDS = 600
+TOTAL_DEADLINE_SECONDS = 1320
+MODEL_DEADLINE_SECONDS = 600
 POLL_INTERVAL_SECONDS = 0.25
 TERM_GRACE_SECONDS = 5
 CLEANUP_TIMEOUT_SECONDS = 10
@@ -74,12 +75,25 @@ UNAVAILABLE_ERROR_PATTERNS = (
     re.compile(r"\bprovider\s+is\s+overloaded\b", re.IGNORECASE),
 )
 LOG_FIELD_RE = re.compile(r'(?:^|\s)([A-Za-z0-9_.-]+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))')
-PROVIDER_ERROR_MARKERS = ("AI_APICallError", "AI_RetryError", "ProviderModelNotFoundError")
+PROVIDER_ERROR_MARKERS = (
+    "AI_APICallError",
+    "AI_RetryError",
+    "ProviderModelNotFoundError",
+    "FreeUsageLimitError",
+)
+PROVIDER_ERROR_DETAIL_RE = re.compile(
+    r"^(?:(?:AI_APICallError|AI_RetryError|ProviderModelNotFoundError):|"
+    r"FreeUsageLimitError(?::|$))"
+)
+FREE_TIER_ERROR_RE = re.compile(
+    r"^(?:AI_APICallError:\s*FreeUsageLimitError\b|FreeUsageLimitError(?::|$))"
+)
 
 
 @dataclass(frozen=True)
 class RunConfig:
     deadline_seconds: float = TOTAL_DEADLINE_SECONDS
+    model_deadline_seconds: float = MODEL_DEADLINE_SECONDS
     poll_interval_seconds: float = POLL_INTERVAL_SECONDS
     term_grace_seconds: float = TERM_GRACE_SECONDS
     cleanup_timeout_seconds: float = CLEANUP_TIMEOUT_SECONDS
@@ -284,6 +298,30 @@ def write_outcome(
         "provider_error": provider_error,
     }
     write_json_atomic(attempt_dir / "outcome.json", outcome)
+
+
+def update_outcome(attempt_dir: Path, **fields: object) -> None:
+    """Keep existing attempt outcome fields and record additional diagnostics."""
+    path = attempt_dir / "outcome.json"
+    try:
+        outcome = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    if not isinstance(outcome, dict):
+        return
+    outcome.update(fields)
+    try:
+        write_json_atomic(path, outcome)
+    except OSError as exc:
+        print(
+            f"could not record walkthrough attempt diagnostics: {exc}",
+            file=sys.stderr,
+        )
+
+
+def mark_model_timeout_rotation(attempt_dir: Path) -> None:
+    """Keep the attempt's exit reason and record why the next model started."""
+    update_outcome(attempt_dir, rotation_reason="model_timeout")
 
 
 def write_discovery_record(
@@ -592,6 +630,20 @@ def log_field(line: str, name: str) -> str | None:
     return None
 
 
+def provider_error_detail(line: str) -> str | None:
+    detail = log_field(line, "error.error")
+    if detail is None:
+        detail = log_field(line, "error")
+    if detail is not None:
+        return detail.strip()
+    stripped = line.lstrip()
+    if stripped.startswith(
+        ("AI_APICallError:", "AI_RetryError:", "ProviderModelNotFoundError:")
+    ):
+        return stripped
+    return None
+
+
 def classify_provider_error(line: str, candidate: Candidate) -> str | None:
     """Return a recoverable model failure category for an attributable log line."""
     is_log_error = "level=ERROR" in line
@@ -614,19 +666,34 @@ def classify_provider_error(line: str, candidate: Candidate) -> str | None:
 
     model = log_field(line, "modelID")
     provider = log_field(line, "providerID")
-    if model is not None:
-        if model not in {candidate.model_name, candidate.model_id}:
-            return None
-        if provider is not None and provider != candidate.provider_id:
-            return None
-    elif candidate.model_id not in line:
+    if provider is not None and provider != candidate.provider_id:
         return None
+    model_matches = model is not None and model in {
+        candidate.model_name,
+        candidate.model_id,
+    }
+    if model is not None and not model_matches:
+        return None
+    if model is None and candidate.model_id not in line:
+        return None
+    provider_matches = provider is not None and provider == candidate.provider_id
 
-    if any(pattern.search(line) for pattern in QUOTA_ERROR_PATTERNS):
+    detail = provider_error_detail(line)
+    if detail is None or not PROVIDER_ERROR_DETAIL_RE.match(detail):
+        return None
+    if (
+        candidate.source == "free"
+        and candidate.provider_id == FREE_MODEL_PROVIDER
+        and provider_matches
+        and model_matches
+        and FREE_TIER_ERROR_RE.match(detail)
+    ):
+        return "free_tier_exhausted"
+    if any(pattern.search(detail) for pattern in QUOTA_ERROR_PATTERNS):
         return "model_quota"
-    if any(pattern.search(line) for pattern in RATE_LIMIT_ERROR_PATTERNS):
+    if any(pattern.search(detail) for pattern in RATE_LIMIT_ERROR_PATTERNS):
         return "model_rate_limit"
-    if any(pattern.search(line) for pattern in UNAVAILABLE_ERROR_PATTERNS):
+    if any(pattern.search(detail) for pattern in UNAVAILABLE_ERROR_PATTERNS):
         return "model_unavailable"
     return None
 
@@ -670,7 +737,8 @@ def supervise_process(
     *,
     candidate: Candidate,
     cwd: Path,
-    deadline: float,
+    model_deadline: float,
+    total_deadline: float,
     cancel_event: threading.Event,
     config: RunConfig,
     stderr_path: Path,
@@ -683,7 +751,7 @@ def supervise_process(
         if cancel_event.is_set():
             stop_reason = "cancellation"
             break
-        if time.monotonic() >= deadline:
+        if time.monotonic() >= total_deadline:
             stop_reason = "deadline"
             break
 
@@ -711,8 +779,15 @@ def supervise_process(
             stop_reason = failure
             provider_error = failure
             break
+        if time.monotonic() >= model_deadline:
+            stop_reason = "model_timeout"
+            break
         cancel_event.wait(
-            min(config.poll_interval_seconds, max(0, deadline - time.monotonic()))
+            min(
+                config.poll_interval_seconds,
+                max(0, model_deadline - time.monotonic()),
+                max(0, total_deadline - time.monotonic()),
+            )
         )
 
     if cancel_event.is_set() and stop_reason != "render_complete":
@@ -723,6 +798,23 @@ def supervise_process(
     if process.poll() is not None:
         raw_exit_status = process.returncode
     return stop_reason, raw_exit_status, provider_error, not cleanup_ok
+
+
+def rotate_after_model_timeout(candidate: Candidate) -> bool:
+    """Report a model timeout and return whether another free model may start."""
+    if candidate.source != "free":
+        print(
+            f"walkthrough model {candidate.model_id} reached its model time limit; "
+            "the Go fallback is not retried after a timeout",
+            file=sys.stderr,
+        )
+        return False
+    print(
+        f"walkthrough model {candidate.model_id} reached its time limit; "
+        "trying the next model",
+        file=sys.stderr,
+    )
+    return True
 
 
 def run_agent(
@@ -800,7 +892,24 @@ def run_agent(
 
     attempt_number = 0
     incomplete_retries = 0
-    for candidate in candidates:
+    pending_retry = False
+    free_timeout_seen = False
+    skip_remaining_free = False
+    for candidate_index, candidate in enumerate(candidates):
+        if skip_remaining_free and candidate.source == "free":
+            continue
+        if candidate.source == "go" and free_timeout_seen:
+            print(
+                "walkthrough free model timeout prevents the Go fallback; "
+                "the Go attempt requires a recognized provider error from every free model",
+                file=sys.stderr,
+            )
+            return 1
+        model_deadline = min(
+            deadline,
+            time.monotonic() + config.model_deadline_seconds,
+        )
+        candidate_attempt_dir: Path | None = None
         while True:
             if cancel_event.is_set():
                 print("walkthrough generation cancelled before an attempt", file=sys.stderr)
@@ -808,9 +917,21 @@ def run_agent(
             if time.monotonic() >= deadline:
                 print("walkthrough generation deadline reached before an attempt", file=sys.stderr)
                 return 1
+            if time.monotonic() >= model_deadline:
+                pending_retry = False
+                if candidate_attempt_dir is not None:
+                    mark_model_timeout_rotation(candidate_attempt_dir)
+                if not rotate_after_model_timeout(candidate):
+                    return 1
+                free_timeout_seen = True
+                break
+            if pending_retry:
+                incomplete_retries += 1
+                pending_retry = False
 
             attempt_number += 1
             attempt_dir = cwd / WORK_DIR / f"attempt-{attempt_number}"
+            candidate_attempt_dir = attempt_dir
             if attempt_dir.exists():
                 shutil.rmtree(attempt_dir)
             attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -856,7 +977,8 @@ def run_agent(
                             process,
                             candidate=candidate,
                             cwd=cwd,
-                            deadline=deadline,
+                            model_deadline=model_deadline,
+                            total_deadline=deadline,
                             cancel_event=cancel_event,
                             config=config,
                             stderr_path=stderr_path,
@@ -869,9 +991,11 @@ def run_agent(
                         if stop_reason in {
                             "render_complete",
                             "incomplete_zero_exit",
+                            "model_timeout",
                             "model_quota",
                             "model_rate_limit",
                             "model_unavailable",
+                            "free_tier_exhausted",
                         }:
                             stop_reason = "cleanup_failure"
             except OSError as exc:
@@ -915,6 +1039,39 @@ def run_agent(
                     file=sys.stderr,
                 )
                 return 1
+            if stop_reason == "model_timeout":
+                if not rotate_after_model_timeout(candidate):
+                    return 1
+                free_timeout_seen = True
+                break
+            if stop_reason == "free_tier_exhausted":
+                remaining_free = [
+                    later
+                    for later in candidates[candidate_index + 1 :]
+                    if later.source == "free"
+                ]
+                update_outcome(
+                    attempt_dir,
+                    provider_error_scope="free_tier",
+                    skipped_free_models=len(remaining_free),
+                )
+                go_follows = any(
+                    later.source == "go"
+                    for later in candidates[candidate_index + 1 :]
+                )
+                followup = (
+                    "; trying the Go fallback"
+                    if go_follows and not free_timeout_seen
+                    else ""
+                )
+                print(
+                    f"walkthrough free tier exhausted by {candidate.model_id}; "
+                    f"skipping {len(remaining_free)} remaining free model(s)"
+                    f"{followup}",
+                    file=sys.stderr,
+                )
+                skip_remaining_free = True
+                break
             if stop_reason in {"model_quota", "model_rate_limit", "model_unavailable"}:
                 print(
                     f"walkthrough model {candidate.model_id} failed with {stop_reason}; "
@@ -937,7 +1094,7 @@ def run_agent(
                     file=sys.stderr,
                 )
                 return 1
-            incomplete_retries += 1
+            pending_retry = True
 
     print("walkthrough generation exhausted every eligible model", file=sys.stderr)
     return 1
@@ -1004,8 +1161,9 @@ def write_step_summary(cwd: Path, env: dict[str, str], result: int) -> None:
         stop_reason = outcome.get("stop_reason")
         if stop_reason not in {
             "render_complete", "incomplete_zero_exit", "unexpected_exit",
-            "deadline", "cancellation", "launch_failure", "cleanup_failure",
-            "model_quota", "model_rate_limit", "model_unavailable",
+            "deadline", "model_timeout", "cancellation", "launch_failure",
+            "cleanup_failure", "model_quota", "model_rate_limit",
+            "model_unavailable", "free_tier_exhausted",
         }:
             stop_reason = "unknown"
         model = outcome.get("model")
@@ -1025,10 +1183,35 @@ def write_step_summary(cwd: Path, env: dict[str, str], result: int) -> None:
             verification_text = "not run"
         attempt_elapsed = outcome.get("elapsed_seconds")
         duration = attempt_elapsed if isinstance(attempt_elapsed, (int, float)) else 0
+        rotation_note = ""
+        if outcome.get("rotation_reason") == "model_timeout":
+            rotation_note = " (rotated after model timeout)"
+        skipped_free = outcome.get("skipped_free_models")
+        if (
+            outcome.get("provider_error_scope") == "free_tier"
+            and type(skipped_free) is int
+            and skipped_free >= 0
+        ):
+            rotation_note = (
+                f" (free tier exhausted; skipped {skipped_free} free model(s))"
+            )
         lines.append(
             f"Attempt {index}: {model_text}, {stop_reason}, {duration:.2f}s, exit {exit_text}, "
-            f"verification {verification_text}"
+            f"verification {verification_text}{rotation_note}"
         )
+    free_model_timeout = any(
+        outcome.get("rotation_reason") == "model_timeout"
+        or (
+            outcome.get("stop_reason") == "model_timeout"
+            and outcome.get("model_source") == "free"
+        )
+        for outcome in outcomes
+    )
+    go_attempted = any(outcome.get("model_source") == "go" for outcome in outcomes)
+    if result != 0 and free_model_timeout and not go_attempted and isinstance(discovery, dict):
+        go_fallback = discovery.get("go_fallback")
+        if isinstance(go_fallback, dict) and go_fallback.get("credential_available") is True:
+            lines.append("Go fallback: blocked by a free-model timeout")
     if result == 0 and outcomes:
         selected = outcomes[-1].get("model")
         if isinstance(selected, str) and selected:

@@ -156,6 +156,7 @@ test.describe("Pause → resume recovery", () => {
     testPage,
     apiClient,
     seedData,
+    backend,
   }) => {
     test.setTimeout(90_000);
 
@@ -187,6 +188,10 @@ test.describe("Pause → resume recovery", () => {
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
     await expect(testPage.getByTestId("queue-chip")).toBeVisible({ timeout: 10_000 });
 
+    await backend.restart();
+    await testPage.reload();
+    await session.waitForLoad();
+
     // Cancel projects the durable queue policy as OFF. Enabling Auto-run
     // resumes queue processing and delivers the parked input.
     await testPage.getByTestId("queue-chip").click();
@@ -195,6 +200,10 @@ test.describe("Pause → resume recovery", () => {
     await autoRun.click();
     await expect(testPage.getByTestId("queue-chip")).not.toBeVisible({ timeout: 30_000 });
     await session.expectChatResponseVisible("simple mock response", 1, { timeout: 30_000 });
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await expect(
+      session.activeChat().getByText("simple mock response", { exact: false }),
+    ).toHaveCount(2);
     await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
   });
 

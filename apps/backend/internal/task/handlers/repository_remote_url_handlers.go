@@ -74,7 +74,7 @@ func (h *RepositoryHandlers) writeRepositoryMutationError(c *gin.Context, err er
 	case errors.Is(err, service.ErrRepositoryReadOnly):
 		c.JSON(http.StatusConflict, gin.H{"error": workspaceReadOnlyMsg})
 	case errors.Is(err, repoerrors.ErrTaskVersionConflict):
-		c.JSON(http.StatusConflict, gin.H{"error": "repository changed while validating the clone URL"})
+		c.JSON(http.StatusConflict, gin.H{"error": "repository changed since it was read", errorDetailKeyErrorCode: repositoryVersionConflictCode})
 	case errors.Is(err, service.ErrInvalidRepositorySettings):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid repository settings", errorDetailKeyErrorCode: "repository_selection_invalid"})
 	default:
@@ -84,7 +84,7 @@ func (h *RepositoryHandlers) writeRepositoryMutationError(c *gin.Context, err er
 
 func (h *RepositoryHandlers) repositoryMutationWSError(msg *ws.Message, err error) (*ws.Message, error) {
 	if code, ok := repositorySelectionWSCode(err); ok {
-		return ws.NewError(msg.ID, msg.Action, code, "Repository could not be verified", nil)
+		return ws.NewError(msg.ID, msg.Action, code, err.Error(), taskErrorDetails(err))
 	}
 	switch {
 	case errors.Is(err, service.ErrRepositoryReadOnly):
@@ -100,3 +100,7 @@ func (h *RepositoryHandlers) repositoryMutationWSError(msg *ws.Message, err erro
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to update repository", nil)
 	}
 }
+
+// repositoryVersionConflictCode marks a repository update rejected because the
+// repository changed after the caller read it.
+const repositoryVersionConflictCode = "repository_version_conflict"

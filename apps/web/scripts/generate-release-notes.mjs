@@ -12,6 +12,8 @@ import { execSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { splitChangelogSection } from "./changelog-section.mjs";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(__dirname, "..");
 const REPO_ROOT = join(WEB_ROOT, "..", "..");
@@ -52,7 +54,7 @@ function extractVersionNotes(changelog, version) {
   const body = nextHeading === -1 ? rest : rest.slice(0, nextHeading);
   const notes = body.trim();
 
-  return { date, notes };
+  return { date, ...splitChangelogSection(notes) };
 }
 
 function findLatestVersionInChangelog(changelog) {
@@ -61,7 +63,7 @@ function findLatestVersionInChangelog(changelog) {
   while ((match = headerPattern.exec(changelog)) !== null) {
     const version = match[1];
     const extracted = extractVersionNotes(changelog, version);
-    if (extracted && extracted.notes) {
+    if (extracted && (extracted.notes || extracted.commits)) {
       return { version, ...extracted };
     }
   }
@@ -88,18 +90,11 @@ function main() {
   }
 
   const extracted = extractVersionNotes(changelog, version);
-  if (!extracted || !extracted.notes) {
+  if (!extracted) {
     // Current version has no changelog entry yet — fall back to the most recent released version
     const latest = findLatestVersionInChangelog(changelog);
     if (latest) {
-      writeFileSync(
-        OUTPUT_FILE,
-        JSON.stringify(
-          { version: latest.version, date: latest.date, notes: latest.notes },
-          null,
-          2,
-        ) + "\n",
-      );
+      writeFileSync(OUTPUT_FILE, JSON.stringify(latest, null, 2) + "\n");
       console.log(
         `[release-notes] version ${version} not in CHANGELOG.md — fell back to ${latest.version}`,
       );
@@ -112,7 +107,7 @@ function main() {
     return;
   }
 
-  const result = { version, date: extracted.date, notes: extracted.notes };
+  const result = { version, ...extracted };
   writeFileSync(OUTPUT_FILE, JSON.stringify(result, null, 2) + "\n");
   console.log(`[release-notes] extracted notes for v${version}`);
 }

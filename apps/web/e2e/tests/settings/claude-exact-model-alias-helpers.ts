@@ -97,12 +97,7 @@ export async function verifyClaudeExactModelAliasConflict(
     }
     if (mobile) {
       const viewport = page.viewportSize()!;
-      await expect
-        .poll(async () => {
-          const bounds = await errorToast.boundingBox();
-          return bounds !== null && bounds.x + bounds.width <= viewport.width;
-        })
-        .toBe(true);
+      await waitForFiniteAnimations(errorToast);
       await assertNoDocumentHorizontalOverflow(page, "Claude alias conflict save toast");
       const toastBounds = await errorToast.boundingBox();
       expect(toastBounds).not.toBeNull();

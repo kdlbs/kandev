@@ -1,5 +1,7 @@
 "use client";
 
+import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
+
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
@@ -61,7 +63,16 @@ const createDraftProfile = (
   return {
     id: toAgentProfileId(`draft-${generateUUID()}`),
     kind,
-    dynamic: kind === "dynamic" ? { version: 1, candidates: [] } : undefined,
+    dynamic:
+      kind === "dynamic"
+        ? {
+            version: 1,
+            candidates: [],
+            midTurnFailoverEnabled: false,
+            failedRouteAutoRetryEnabled: false,
+            failedRouteAutoRetryMax: 1,
+          }
+        : undefined,
     agentId,
     name: "",
     agentDisplayName,
@@ -360,7 +371,11 @@ function AgentSetupForm({
   const { t } = useTranslation();
   const router = useRouter();
   const availableAgents = useAvailableAgents().items;
-  const { items: secrets } = useSecrets();
+  const {
+    items: secrets,
+    loading: secretsLoading,
+    failed: secretsFailed,
+  } = useSecrets("global", undefined, undefined, true);
   const { getAgentProfilesVersion, upsertAgent } = useAgentCreationStoreSync();
 
   const {
@@ -427,6 +442,7 @@ function AgentSetupForm({
         onDelete={canManage ? handleDeleteAgent : undefined}
       />
       <Separator />
+      <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
       <ProfilesCard
         displayName={displayName}
         isCreateMode={isCreateMode}

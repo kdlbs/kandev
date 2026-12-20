@@ -70,12 +70,7 @@ func (r *SSHExecutor) prepareSSHRecovery(
 
 	recoveryCtx, cancel := context.WithTimeout(ctx, sshAgentctlHealthTimeout)
 	defer cancel()
-	target, err := r.targetFromMetadata(record.Metadata)
-	if err != nil {
-		r.logger.Debug("ssh recovery cannot resolve saved target", zap.String("session_id", record.SessionID), zap.Error(err))
-		return nil, nil, RecoveryOutcomeUnknown
-	}
-	client, err := dialSSH(recoveryCtx, target)
+	target, client, _, err := r.dialSession(recoveryCtx, record.SessionID, cloneSSHMetadata(record.Metadata), false)
 	if err != nil {
 		r.logger.Debug("ssh recovery cannot connect to saved target", zap.String("session_id", record.SessionID), zap.Error(err))
 		return nil, nil, RecoveryOutcomeUnknown
@@ -94,6 +89,13 @@ func (r *SSHExecutor) prepareSSHRecovery(
 		_ = runtimeTunnel.Close()
 		_ = r.closeSSHClient(client)
 	}()
+
+	platform := sshPlatformFromMetadata(record.Metadata, identity.taskDir, identity.sessionDir)
+	if err := verifySSHJournalBinding(recoveryCtx, client, record.Metadata, identity.taskDir, platform); err != nil {
+		r.logger.Debug("ssh recovery rejected retained journal storage",
+			zap.String("session_id", record.SessionID), zap.Error(err))
+		return nil, nil, RecoveryOutcomeUnknown
+	}
 
 	if identity.launchReceipt != nil {
 		// The legacy verifier checks the command and pidfile only. A recycled
@@ -369,12 +371,14 @@ func sshAgentctlBoundAddress(line string) (string, error) {
 
 func sshRecoveryRequest(record *models.ExecutorRunning, identity sshRecoveryProcessIdentity) *ExecutorCreateRequest {
 	return &ExecutorCreateRequest{
-		InstanceID: identity.backendID,
-		TaskID:     record.TaskID,
-		SessionID:  record.SessionID,
-		AuthToken:  identity.authToken,
-		Metadata:   cloneSSHMetadata(record.Metadata),
-		Env:        make(map[string]string),
+		InstanceID:            identity.backendID,
+		TaskID:                record.TaskID,
+		SessionID:             record.SessionID,
+		TaskEnvironmentID:     getMetadataString(record.Metadata, MetadataKeyTaskEnvironmentID),
+		DurableJournalOwnerID: getMetadataString(record.Metadata, MetadataKeyDurableJournalOwnerID),
+		AuthToken:             identity.authToken,
+		Metadata:              cloneSSHMetadata(record.Metadata),
+		Env:                   make(map[string]string),
 	}
 }
 
@@ -390,6 +394,7 @@ func (r *SSHExecutor) preparedSSHRecoveryState(
 	controlPort int,
 ) (*ExecutorInstance, *sshSessionState) {
 	metadata := cloneSSHMetadata(req.Metadata)
+	copySSHJournalMetadata(metadata, req.Metadata)
 	platform := sshPlatformFromMetadata(metadata, identity.taskDir, identity.sessionDir)
 	metadata[MetadataKeySSHLocalForwardPort] = strconv.Itoa(forwarder.LocalPort())
 	metadata[MetadataKeySSHRemoteControlPort] = strconv.Itoa(controlPort)

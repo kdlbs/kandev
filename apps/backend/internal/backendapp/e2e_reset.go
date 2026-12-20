@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
@@ -285,6 +286,11 @@ func handleE2EReset(
 		}
 
 		ctx := c.Request.Context()
+		if err := resetQuickChatLastUsedForE2E(ctx, repo.DBX(), workspaceID); err != nil {
+			log.Error("e2e reset: Quick Chat setup cleanup failed", zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{errKey: "Quick Chat setup cleanup failed"})
+			return
+		}
 
 		// Capture every task before deleting review watches or automations. Those
 		// owners delete their tasks as part of their own cleanup, so a later task
@@ -517,6 +523,11 @@ func handleE2EReset(
 		if err := waitForE2ETaskCleanup(ctx, repo.DB(), deletedTaskIDs); err != nil {
 			log.Error("e2e reset: task cleanup did not finish", zap.Error(err))
 			c.JSON(http.StatusInternalServerError, gin.H{errKey: err.Error()})
+			return
+		}
+		if err := repo.ResetWorkspaceUsageHistory(ctx, workspaceID); err != nil {
+			log.Error("e2e reset: retained usage cleanup failed", zap.Error(err))
+			c.JSON(http.StatusInternalServerError, gin.H{errKey: "retained usage cleanup failed"})
 			return
 		}
 
@@ -850,6 +861,26 @@ func deleteGitHubAuthForReset(ctx context.Context, database *sql.DB, workspaceID
 		return err
 	}
 	return tx.Commit()
+}
+
+// Reset backend-owned workspace setup along with the rest of the test workspace.
+func resetQuickChatLastUsedForE2E(ctx context.Context, database *sqlx.DB, workspaceID string) error {
+	jsonPath := fmt.Sprintf(
+		`$.quick_chat_last_used_by_workspace."%s"`,
+		strings.ReplaceAll(workspaceID, `"`, `\"`),
+	)
+	_, err := database.ExecContext(ctx, database.Rebind(`
+		UPDATE users
+		SET settings = json_remove(
+			CASE WHEN json_valid(settings) = 1 THEN settings ELSE '{}' END,
+			?
+		), updated_at = ?, settings_revision = settings_revision + 1
+		WHERE id = ? AND json_type(
+			CASE WHEN json_valid(settings) = 1 THEN settings ELSE '{}' END,
+			?
+		) IS NOT NULL
+	`), jsonPath, time.Now().UTC(), github.DefaultUserID, jsonPath)
+	return err
 }
 
 func deleteAutomationsForReset(

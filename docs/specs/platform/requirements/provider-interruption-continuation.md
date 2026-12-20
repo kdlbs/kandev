@@ -2,7 +2,7 @@
 status: active
 system: platform
 created: 2026-10-02
-updated: 2026-11-26
+updated: 2026-11-30
 owners:
   - Kandev
 ---
@@ -218,13 +218,11 @@ continuing, exhausted, or deliberately unavailable.
   changes shall be announced without stealing focus or announcing every
   countdown tick. All product copy shall be localized.
 - **AC-PLATFORM-INTERRUPTION-CONTINUATION-003.5:** When activity from the
-  accepted continuation confirms that the agent resumed work, the current notice
-  shall change to neutral recovery information before turn completion.
-  It shall remove the active failure heading, warning icon, warning colors,
-  countdown, and attempt counter. The notice shall retain a visible Cancel action
-  for the continued turn. The original failure shall remain available as diagnostic
-  history. This presentation change shall preserve the episode budget and dispatch
-  ownership defined by `002.1` and `002.2`.
+  accepted continuation confirms that the agent resumed work, Chat shall dismiss
+  the recovery notice and its Cancel action before the turn ends. The active turn
+  shall use the normal running indicator and the composer's Cancel agent control.
+  Dismissal shall preserve the failure diagnostics, retry budget, and dispatch and
+  cancellation behavior defined by `002.1` and `002.2`.
 - **AC-PLATFORM-INTERRUPTION-CONTINUATION-003.6:** A running session state or
   accepted continuation alone shall not establish resumed activity.
   At least one non-empty assistant or reasoning output, or attributable foreground
@@ -232,12 +230,12 @@ continuing, exhausted, or deliberately unavailable.
   Previous executions, previous prompts, historical output, provider diagnostics,
   and background or nested work shall not clear a current recovery warning.
   Ambiguous activity shall retain the existing feedback until valid evidence arrives.
-- **AC-PLATFORM-INTERRUPTION-CONTINUATION-003.7:** Reload, another viewer, and
-  desktop or phone Chat shall show the same confirmed recovery presentation.
-  A subsequent interruption in the episode shall show its current failure and
-  remaining attempts. Delayed activity from an earlier attempt shall not downgrade
-  that new warning. Existing terminal cleanup shall remove the neutral notice
-  as well as the actionable warning.
+- **AC-PLATFORM-INTERRUPTION-CONTINUATION-003.7:** Live updates, reload, and
+  another viewer shall apply the same dismissal rule in desktop and phone Chat.
+  If a subsequent interruption enters recovery, Chat shall show its current failure
+  and remaining attempts. Activity from an earlier attempt shall leave the new
+  warning visible until confirmation for the current continuation or recovery
+  settlement.
 
 ## Out of scope
 
@@ -259,4 +257,5 @@ continuing, exhausted, or deliberately unavailable.
 
 - [Pending-tool continuation package](../../../plans/cursor-pending-tool-continuation/plan.md)
 - [Resumed activity feedback package](../../../plans/continuation-resumed-feedback/plan.md)
+- [Confirmed continuation notice dismissal package](../../../plans/continuation-notice-dismissal/plan.md)
 - [Cursor prompt-stream loss package](../../../plans/cursor-prompt-stream-closed/plan.md)

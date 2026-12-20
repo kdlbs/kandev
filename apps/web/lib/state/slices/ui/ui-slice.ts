@@ -14,6 +14,7 @@ import {
   setStoredAutoScrollTop,
 } from "@/lib/local-storage";
 import { buildDismissedAgentErrors } from "./dismissed-agent-errors-actions";
+import { buildEnvironmentApplyActions } from "./environment-apply-actions";
 import {
   DEFAULT_SECTION_EXPANDED,
   buildAppSidebarActions,
@@ -130,7 +131,7 @@ export const defaultUIState: UISliceState = {
   },
   rightPanel: { activeTabBySessionId: {} },
   diffs: { files: [] },
-  connection: { status: "disconnected", error: null, issueSeverity: "none" },
+  connection: { status: "disconnected", error: null, issueSeverity: "none", generation: 0 },
   mobileKanban: {
     activeStepIdByWorkflowId: {},
     isMenuOpen: false,
@@ -208,6 +209,8 @@ export const defaultUIState: UISliceState = {
   },
   acknowledgedAgentErrors: {},
   dismissedAgentErrors: {},
+  environmentApplyPending: {},
+  environmentFreshnessBySession: {},
 };
 
 type ImmerSet = Parameters<typeof createUISlice>[0];
@@ -452,6 +455,7 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
   ...buildCollapsedSubtaskActions(set, get),
   ...buildSystemHealthActions(set),
   ...buildDismissedAgentErrors(set),
+  ...buildEnvironmentApplyActions(set),
   ...buildNotificationActions(set),
   ...buildQuickTerminalActions(set),
   ...buildQuickChatActions(set, get),
@@ -467,6 +471,7 @@ export const createUISlice: SliceCreator<UISlice> = (set, get) => ({
     set((draft) => {
       draft.connection.status = status;
       draft.connection.error = error ?? null;
+      draft.connection.generation = (draft.connection.generation ?? 0) + 1;
     }),
   setConnectionIssueSeverity: (severity) =>
     set((draft) => {

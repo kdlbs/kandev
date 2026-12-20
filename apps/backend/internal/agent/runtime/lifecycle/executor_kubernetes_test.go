@@ -235,7 +235,8 @@ func TestKubernetesCreateInstanceReconnectsExactPodWithFreshForward(t *testing.T
 	require.Equal(t, created.AuthToken, reconnected.AuthToken)
 	require.Equal(t, created.Metadata[MetadataKeyKubernetesPodUID], reconnected.Metadata[MetadataKeyKubernetesPodUID])
 	require.Equal(t, created.InstanceID, reconnected.Metadata[MetadataKeyKubernetesAgentctlInstanceID])
-	require.Empty(t, reconnectExecs.requests)
+	requireOnlyKubernetesAuthMarkerProbe(t, reconnectExecs)
+	requireKubernetesRecoveryDidNotRestoreAuthVolume(t, reconnectExecs)
 	require.Len(t, resources.createdPods, 1)
 	require.Len(t, resources.createdPVCs, 0)
 	require.Equal(t, []uint16{uint16(kubeexecutor.DefaultAgentctlPort), 41001}, reconnectForwards.remotePorts())
@@ -260,6 +261,7 @@ func TestKubernetesCreateInstanceRehandshakesAfterMainContainerRestart(t *testin
 	restartedControl := &builtinMCPInstanceRecoveryControl{
 		expectedToken: "initial-token", replacementToken: "rotated-token",
 		createPort: 41002, getStatusCode: http.StatusUnauthorized,
+		getStatusCodeAfterHandshake: http.StatusNotFound,
 	}
 	restartedControlServer := httptest.NewServer(restartedControl)
 	t.Cleanup(restartedControlServer.Close)
@@ -279,13 +281,20 @@ func TestKubernetesCreateInstanceRehandshakesAfterMainContainerRestart(t *testin
 	require.Equal(t, "rotated-token", reconnected.AuthToken)
 	require.Equal(t, "41002", reconnected.Metadata[MetadataKeyKubernetesAgentctlRemotePort])
 	require.Equal(t, created.InstanceID, reconnected.Metadata[MetadataKeyKubernetesAgentctlInstanceID])
-	require.Equal(t, 0, restartedControl.getRequests, "a restarted main container should bypass stale InstanceInfo auth")
+	require.Equal(t, 2, restartedControl.getRequests, "reconnect checks the old token before using the nonce, then confirms the helper is missing")
 	require.Equal(t, 1, restartedControl.handshakes)
 	require.Equal(t, 1, restartedControl.creates)
 	require.Equal(t, []uint16{uint16(kubeexecutor.DefaultAgentctlPort), 41002}, forwards.remotePorts())
 	require.True(t, forwards.sessions[0].isClosed(), "the temporary control forward must close")
 	require.False(t, forwards.sessions[1].isClosed(), "the rotated instance forward must remain live")
-	require.Empty(t, execs.requests, "a container restart reuses Pod-scoped bootstrap files")
+	// The disk-backed runtime volume survives, but the memory-backed auth volume
+	// is re-created empty and must be restored before agentctl can start.
+	requireKubernetesRestoredAuthEnv(t, execs, created.BootstrapNonce)
+	for _, recorded := range execs.requests {
+		command := strings.Join(recorded.request.Command, " ")
+		require.NotContains(t, command, kubernetesAgentctlPath, "a container restart reuses the Pod runtime binary")
+		require.NotContains(t, command, kubernetesPreparePath, "a container restart must not re-run preparation")
+	}
 }
 
 func TestKubernetesCreateInstanceUsesCurrentConnectionConfigOnReconnect(t *testing.T) {
@@ -487,7 +496,9 @@ func TestKubernetesCreateInstanceRebuildsLostPodAgainstVerifiedManagedPVC(t *tes
 	require.Equal(t, "pvc-uid", reconnected.Metadata[MetadataKeyKubernetesPVCUID])
 	require.Len(t, resources.createdPVCs, 1, "resume must reuse the recorded PVC")
 	require.Len(t, resources.createdPods, 2)
-	require.Len(t, reconnectExecs.requests, 5, "replacement Pod needs full bootstrap materialization")
+	require.Len(t, reconnectExecs.requests, 6, "replacement Pod needs full bootstrap materialization and a private HOME")
+	requireKubernetesRestoredAuthEnv(t, reconnectExecs, created.BootstrapNonce)
+	requireKubernetesRestoredAuthHome(t, reconnectExecs)
 }
 
 func TestKubernetesStopInstancePreservesOrdinaryStopAndForceCleansManagedResources(t *testing.T) {

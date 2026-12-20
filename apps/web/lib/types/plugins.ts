@@ -9,6 +9,10 @@
 import type { BackendMessage } from "./backend-message";
 
 export type PluginBackendMessageMap = {
+  "plugin.themes_changed": BackendMessage<
+    "plugin.themes_changed",
+    { boot_id: string; revision: number }
+  >;
   "plugin.sidebar-grouping.updated": BackendMessage<
     "plugin.sidebar-grouping.updated",
     {
@@ -97,6 +101,8 @@ export interface PluginUISection {
  * /api/plugins/{id}/bundle regardless of that path.
  */
 export interface PluginRecord {
+  installation_id?: string;
+  distribution?: { schema_version: number; kind: "theme" | "canvas" };
   id: string;
   api_version: number;
   version: string;
@@ -114,6 +120,8 @@ export interface PluginRecord {
   capabilities: PluginCapabilities;
   /** Manifest-owned repository providers, serialized by the plugin API. */
   repository_providers?: string[];
+  /** Manifest-owned source-issue tracker providers, serialized by the plugin API. */
+  source_issue_providers?: string[];
   webhooks?: PluginWebhook[];
   sidebar_groupings?: PluginSidebarGrouping[];
   config_schema?: Record<string, unknown>;
@@ -121,8 +129,6 @@ export interface PluginRecord {
   status: PluginStatus;
   /** Absolute path the package was extracted to: ~/.kandev/plugins/<id>/<version>/ */
   install_path: string;
-  /** false when checksums.txt.sig was missing/unverifiable at install time. */
-  signed: boolean;
   installed_at: string;
   /** Crash-restart attempts since install (health-check backoff counter). */
   restart_count: number;
@@ -139,6 +145,12 @@ export interface PluginRecord {
    * (`auto_update`, omitempty), so an absent field decodes as "inherit".
    */
   auto_update?: boolean | null;
+  /**
+   * Admin-managed plain-HTTP repository transport opt-in for this plugin's
+   * providers while the plugin is active. Absent/false keeps this plugin's
+   * repository clone URLs HTTPS-only; other plugins keep their own policy.
+   */
+  allow_insecure_http?: boolean;
 }
 
 /**
@@ -256,7 +268,7 @@ export interface MarketplacePermissions {
 export interface MarketplaceEntry {
   file_extensions?: string[];
   id: string;
-  kind?: "plugin" | "canvas";
+  kind?: "plugin" | "canvas" | "theme";
   name: string;
   description: string;
   author: string;
@@ -270,6 +282,7 @@ export interface MarketplaceEntry {
   package_url: string;
   package_sha256: string;
   previews?: MarketplacePreview[];
+  changelog?: unknown;
   permissions?: MarketplacePermissions;
   /** Null when the registry couldn't read the repo's star count. */
   stars: number | null;
@@ -302,6 +315,7 @@ export interface MarketplaceSource {
 export interface MarketplaceCatalog {
   plugins: MarketplaceEntry[];
   canvases?: MarketplaceEntry[];
+  themes?: MarketplaceEntry[];
   sources: MarketplaceSource[];
 }
 

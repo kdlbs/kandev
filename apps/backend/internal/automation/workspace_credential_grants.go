@@ -109,17 +109,54 @@ func (s *Service) resolveGrantableWorkspaceCredential(
 	if !binding.UpdatedAt.Equal(req.ExpectedBindingUpdatedAt) {
 		return taskmodels.RepositorySecretBinding{}, nil, ErrCredentialSettingsConflict
 	}
-	secret, err := s.credentialSecretStore.GetForWorkspace(ctx, binding.SecretID, a.WorkspaceID)
+	secret, err := s.getWorkspaceCredentialSecret(ctx, binding.SecretID, a.WorkspaceID)
 	if err != nil {
 		return taskmodels.RepositorySecretBinding{}, nil, workspaceGrantSecretReadError(err)
 	}
 	if !workspaceSecretOwnedBy(secret, ownerID, a.WorkspaceID) {
 		return taskmodels.RepositorySecretBinding{}, nil, ErrWorkspaceCredentialGrantDenied
 	}
-	if _, err := s.credentialSecretStore.RevealForWorkspace(ctx, secret.ID, a.WorkspaceID); err != nil {
+	if _, err := s.revealWorkspaceCredentialSecret(ctx, secret, a.WorkspaceID); err != nil {
 		return taskmodels.RepositorySecretBinding{}, nil, workspaceGrantSecretReadError(err)
 	}
 	return binding, secret, nil
+}
+
+// getWorkspaceCredentialSecret resolves a personal Workspace secret owned by
+// the caller or a workspace-owned Shared secret in the same workspace.
+func (s *Service) getWorkspaceCredentialSecret(ctx context.Context, id, workspaceID string) (*secrets.Secret, error) {
+	secret, err := s.credentialSecretStore.GetForWorkspace(ctx, id, workspaceID)
+	if err == nil {
+		return secret, nil
+	}
+	if !errors.Is(err, secrets.ErrNotFound) {
+		return nil, err
+	}
+	reader, ok := s.credentialSecretStore.(interface {
+		GetShared(context.Context, string, string) (*secrets.Secret, error)
+	})
+	if !ok {
+		return nil, err
+	}
+	return reader.GetShared(ctx, id, workspaceID)
+}
+
+// revealWorkspaceCredentialSecret decrypts a personal or Shared Workspace
+// secret after the caller has resolved its authority.
+func (s *Service) revealWorkspaceCredentialSecret(ctx context.Context, secret *secrets.Secret, workspaceID string) (string, error) {
+	if secret == nil {
+		return "", secrets.ErrNotFound
+	}
+	if secret.OwnerKind == secrets.OwnerKindWorkspace {
+		reader, ok := s.credentialSecretStore.(interface {
+			RevealShared(context.Context, string, string) (string, error)
+		})
+		if !ok {
+			return "", ErrCredentialStorageUnavailable
+		}
+		return reader.RevealShared(ctx, secret.ID, workspaceID)
+	}
+	return s.credentialSecretStore.RevealForWorkspace(ctx, secret.ID, workspaceID)
 }
 
 func workspaceGrantSecretReadError(err error) error {
@@ -130,8 +167,15 @@ func workspaceGrantSecretReadError(err error) error {
 }
 
 func workspaceSecretOwnedBy(secret *secrets.Secret, ownerID, workspaceID string) bool {
-	return secret != nil && secret.Scope == secrets.ScopeWorkspace && secret.WorkspaceID == workspaceID &&
-		secret.OwnerUserID == ownerID
+	if secret == nil || secret.Scope != secrets.ScopeWorkspace || secret.WorkspaceID != workspaceID {
+		return false
+	}
+	// A workspace-owned Shared secret belongs to the workspace. The caller has
+	// already passed the manager check; the creator id is diagnostics only.
+	if secret.OwnerKind == secrets.OwnerKindWorkspace {
+		return true
+	}
+	return secret.OwnerUserID == ownerID
 }
 
 func (s *Service) RevokeWorkspaceSecret(
@@ -177,7 +221,34 @@ func (s *Service) ResolveAutomationCredentialBindingValue(
 	if selected == nil || !workspaceCredentialChoiceGranted(*selected) {
 		return "", credentialUnavailable(key)
 	}
-	return s.resolveWorkspaceCredentialChoiceValue(ctx, a, *selected)
+	value, err := s.resolveWorkspaceCredentialChoiceValue(ctx, a, *selected)
+	if err != nil {
+		return "", err
+	}
+	if err := s.recordGrantedSharedSecretUse(ctx, a, taskID, runID, key, selected.SecretID); err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+// recordGrantedSharedSecretUse writes the usage record that authorizes later
+// prompt and shell admission to the granted run. A recorder failure fails the
+// launch before the value is returned.
+func (s *Service) recordGrantedSharedSecretUse(
+	ctx context.Context,
+	a *Automation,
+	taskID, runID, key, secretID string,
+) error {
+	if s.sharedSecretUseRecorder == nil {
+		return ErrCredentialStorageUnavailable
+	}
+	err := s.sharedSecretUseRecorder(ctx, secrets.WorkspaceSecretUse{
+		TaskID: taskID, AutomationRunID: runID, EnvKey: key, ActorUserID: a.CreatedByUserID,
+	}, secretID, a.WorkspaceID)
+	if err != nil {
+		return ErrCredentialStorageUnavailable
+	}
+	return nil
 }
 
 func protectedCredentialRunMatches(a *Automation, run *AutomationRun, automationID, taskID string) bool {
@@ -384,11 +455,11 @@ func (s *Service) resolveCurrentWorkspaceCredential(
 	a *Automation,
 	choice AutomationCredentialChoice,
 ) (string, error) {
-	ownerCtx, _, err := s.currentWorkspaceCredentialSecret(ctx, a, choice)
+	ownerCtx, secret, err := s.currentWorkspaceCredentialSecret(ctx, a, choice)
 	if err != nil {
 		return "", err
 	}
-	value, err := s.credentialSecretStore.RevealForWorkspace(ownerCtx, choice.SecretID, a.WorkspaceID)
+	value, err := s.revealWorkspaceCredentialSecret(ownerCtx, secret, a.WorkspaceID)
 	if err != nil {
 		if errors.Is(err, secrets.ErrNotFound) {
 			return "", ErrCredentialChoiceUnavailable
@@ -472,7 +543,7 @@ func (s *Service) currentWorkspaceCredentialSecretRecord(
 	choice AutomationCredentialChoice,
 	ownerID string,
 ) (*secrets.Secret, error) {
-	secret, err := s.credentialSecretStore.GetForWorkspace(ownerCtx, choice.SecretID, a.WorkspaceID)
+	secret, err := s.getWorkspaceCredentialSecret(ownerCtx, choice.SecretID, a.WorkspaceID)
 	if err != nil {
 		if errors.Is(err, secrets.ErrNotFound) {
 			return nil, ErrCredentialChoiceUnavailable

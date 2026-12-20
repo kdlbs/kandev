@@ -11,7 +11,43 @@ const (
 	SessionMetaKeyAgentDeliveryRecovery     = "agent_delivery_recovery"
 	SessionMetaKeyRecoveryNoticePending     = "session_recovery_notice_pending"
 	SessionMetaKeyDeliveryPromptTurnBinding = "delivery_prompt_turn_binding"
+	// SessionMetaKeyRemoteResourceAbsent records the agent execution whose
+	// remote resource absence was positively confirmed by recovery. The value
+	// is the execution ID; a successor execution never inherits the marker.
+	SessionMetaKeyRemoteResourceAbsent = "remote_resource_absent"
+	// SessionMetaKeyOfflineBudgetPause records the durable terminal outcome
+	// written when the offline budget cancels a turn. A later normal terminal
+	// clears it.
+	SessionMetaKeyOfflineBudgetPause = "offline_budget_pause"
 )
+
+// OfflineBudgetPause identifies the stamped offline-budget terminal for one
+// session. It is persisted only after the matching paused status record exists.
+type OfflineBudgetPause struct {
+	Episode   string    `json:"episode"`
+	DecidedAt time.Time `json:"decided_at"`
+}
+
+// LoadOfflineBudgetPause decodes the persisted pause marker, tolerating the
+// generic map shapes produced by metadata JSON hydration.
+func LoadOfflineBudgetPause(metadata map[string]interface{}) (OfflineBudgetPause, bool) {
+	if metadata == nil {
+		return OfflineBudgetPause{}, false
+	}
+	raw, ok := metadata[SessionMetaKeyOfflineBudgetPause]
+	if !ok || raw == nil {
+		return OfflineBudgetPause{}, false
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return OfflineBudgetPause{}, false
+	}
+	var pause OfflineBudgetPause
+	if err := json.Unmarshal(encoded, &pause); err != nil || pause.Episode == "" || pause.DecidedAt.IsZero() {
+		return OfflineBudgetPause{}, false
+	}
+	return pause, true
+}
 
 const (
 	AgentDeliveryRecoveryReconnecting = "reconnecting"
@@ -194,23 +230,27 @@ func LoadAgentDeliveryPromptTurnBinding(metadata map[string]interface{}) (AgentD
 // HarnessSessionGeneration identifies one native conversation within a
 // durable Kandev session incarnation.
 type HarnessSessionGeneration struct {
-	SessionID             string    `json:"session_id"`
-	IncarnationID         string    `json:"incarnation_id"`
-	Generation            int64     `json:"generation"`
-	PredecessorGeneration int64     `json:"predecessor_generation,omitempty"`
-	NativeSessionID       string    `json:"native_session_id"`
-	AgentType             string    `json:"agent_type"`
-	AdapterVersion        string    `json:"adapter_version,omitempty"`
-	OriginalWorkspace     string    `json:"original_workspace,omitempty"`
-	CurrentWorkspace      string    `json:"current_workspace,omitempty"`
-	NativeStateReference  string    `json:"native_state_reference,omitempty"`
-	CreationReason        string    `json:"creation_reason"`
-	CreatedAt             time.Time `json:"created_at"`
-	CommittedAt           time.Time `json:"committed_at"`
+	SessionID                     string    `json:"session_id"`
+	IncarnationID                 string    `json:"incarnation_id"`
+	Generation                    int64     `json:"generation"`
+	PredecessorGeneration         int64     `json:"predecessor_generation,omitempty"`
+	NativeSessionID               string    `json:"native_session_id"`
+	AgentType                     string    `json:"agent_type"`
+	AdapterVersion                string    `json:"adapter_version,omitempty"`
+	OriginalWorkspace             string    `json:"original_workspace,omitempty"`
+	CurrentWorkspace              string    `json:"current_workspace,omitempty"`
+	NativeStateReference          string    `json:"native_state_reference,omitempty"`
+	HistoryContinuationSnapshotID string    `json:"history_continuation_snapshot_id,omitempty"`
+	CreationReason                string    `json:"creation_reason"`
+	CreatedAt                     time.Time `json:"created_at"`
+	CommittedAt                   time.Time `json:"committed_at"`
 }
 
 // HarnessNativeRebind moves the current generation and its resume token from
 // one native conversation to the next after an in-place context reset.
+// ExpectedResumeToken is the independently verified executor token from before
+// the reset. It defaults to PreviousNativeSessionID when a caller only has the
+// committed generation identity.
 type HarnessNativeRebind struct {
 	SessionID               string
 	IncarnationID           string
@@ -218,6 +258,7 @@ type HarnessNativeRebind struct {
 	TaskID                  string
 	ExecutionID             string
 	PreviousNativeSessionID string
+	ExpectedResumeToken     string
 	NativeSessionID         string
 }
 
@@ -289,6 +330,8 @@ type ContinuationSnapshot struct {
 	Status           string     `json:"status"`
 	CreatedAt        time.Time  `json:"created_at"`
 	ResolvedAt       *time.Time `json:"resolved_at,omitempty"`
+	// Nil denotes a snapshot created before block authorization was recorded.
+	AuthorizedBlocks []*SessionRecoveryBlock `json:"authorized_blocks,omitempty"`
 }
 
 // SessionRecoveryBlock prevents automatic work admission while a session
@@ -320,6 +363,11 @@ const (
 
 	RecoveryBlockOpen     = "open"
 	RecoveryBlockResolved = "resolved"
+
+	// RecoveryBlockActionTaskArchived marks a bookkeeping closure of an
+	// archived task's recovery fence. It is not a delivery outcome or a
+	// recovery authorization.
+	RecoveryBlockActionTaskArchived = "task_archived"
 )
 
 // InterruptedContinuationCommit binds a verified native restore to its admitted instruction.
@@ -330,4 +378,31 @@ type InterruptedContinuationCommit struct {
 	BlockID              string
 	SnapshotID           string
 	ContentHash          string
+}
+
+// WorkspaceRecoveryBlockSummary is one open session recovery block that is
+// waiting on an operator decision, as listed read-only across a workspace.
+// Only blocks of the session's current incarnation and generation are
+// listed, matching what the task chat card projects.
+type WorkspaceRecoveryBlockSummary struct {
+	BlockID           string
+	SessionID         string
+	SessionState      string
+	TaskID            string
+	TaskTitle         string
+	Reason            string
+	ConsumerReference string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// ListWorkspaceRecoveryBlocksOptions bounds and paginates one workspace read.
+type ListWorkspaceRecoveryBlocksOptions struct {
+	WorkspaceID string
+	// CursorCreatedAt and CursorBlockID identify the last row from the prior
+	// page. An empty CursorBlockID means the first page.
+	CursorCreatedAt time.Time
+	CursorBlockID   string
+	// Limit is the page size resolved by the caller. It must be at least one.
+	Limit int
 }

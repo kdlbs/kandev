@@ -2,7 +2,7 @@
 status: current
 system: platform
 created: 2026-10-29
-updated: 2026-11-05
+updated: 2026-12-18
 requirements:
   - REQ-PLATFORM-TURN-CONTINUITY-001
   - REQ-PLATFORM-TURN-CONTINUITY-002
@@ -124,6 +124,9 @@ Persist one sanitized failed-turn status entry with `failure_scope=turn`, `runti
 After durable settlement, expose `WAITING_FOR_INPUT` without a blocking session error.
 
 The existing prompt settlement fence prevents successor admission before persistence finishes.
+Every orchestrator owner that durably settles a retained failure acknowledges the fence for that exact execution and generation.
+This includes failures delegated to the general failure owner, such as saved-history continuation, dynamic-route, automation, and Office failures.
+A delegated owner releases the fence only after its durable settlement reports success.
 Keep failed or uncertain managed-input outcomes, delivery identity, and success-workflow suppression.
 Runtime preservation does not report success, consume queued work as successful completion, or authorize original-prompt replay.
 
@@ -403,3 +406,7 @@ Include queued-before-failure automatic drain, queue edits, fresh Send now/steer
 Include two sessions: a late acknowledgement of one error must preserve a newer sibling failure.
 An active sibling and genuine recovery error must remain independent of turn attention.
 Phone proof uses the visible task menu and inline Dismiss with touch input and measured targets.
+
+## Codex warning (005.13 and 005.14)
+
+Before Chat grouping, pair only adjacent same-session, same-turn agent text and retained codex-acp turn error with the exact generic ACP v2 foreground failure. Match the entire known policy notice including its fixed URL after trimming. Render once via ActionMessage with warning tone, accessible text, safe link and existing actions. Keep original IDs and records. Recompute on paging and reload. Leave uncertain pairs unchanged. Text never controls recovery. Test near matches and both layouts.

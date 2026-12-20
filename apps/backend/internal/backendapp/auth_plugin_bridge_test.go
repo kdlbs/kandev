@@ -21,3 +21,9 @@ func TestPluginSSOBridgeSessionCookieName(t *testing.T) {
 		t.Fatalf("SessionCookieName() = %q, want the auth service's cookie name %q", got, want)
 	}
 }
+
+// TestSSOUpgradeCompatibility runs ten isolated engine and authentication
+// combinations with KANDEV_TEST_POSTGRES_DSN and KANDEV_SSO_UPGRADE_PRIOR_SOURCE.
+func TestSSOUpgradeCompatibility(t *testing.T) {
+	testSSOUpgradeCompatibility(t)
+}

@@ -14,6 +14,7 @@ import {
   holdInitialMembership,
   holdInitialTaskIdentity,
   REMOVAL_PRIMARY_TEXT,
+  seedOlderRemovalSibling,
   seedRemovalChoiceTask,
 } from "../../helpers/session-removal";
 import { waitForActiveTaskSession, waitForTaskSessionsSettled } from "../../helpers/session-store";
@@ -54,11 +55,7 @@ test("follows a stopped primary deleted from another client without reloading", 
     completedAt: new Date().toISOString(),
     errorMessage: "Stored failure before removal",
   });
-  const next = await apiClient.seedTaskSession(task.task_id, {
-    sessionId: randomUUID(),
-    agentProfileId: seedData.agentProfileId,
-    state: "WAITING_FOR_INPUT",
-  });
+  const next = await seedOlderRemovalSibling(apiClient, seedData, task.task_id, old.session_id);
   await apiClient.seedSessionMessage(old.session_id, {
     type: "error",
     content: "Stored failure before removal",
@@ -96,7 +93,7 @@ test("follows a stopped primary deleted from another client without reloading", 
   expect(await testPage.evaluate(() => performance.timeOrigin)).toBe(documentStart);
 });
 
-test("follows removal after a failed resume has already lost primary", async ({
+test("follows removal of the primary after a failed resume", async ({
   testPage,
   desktopTestPage,
   apiClient,
@@ -121,7 +118,7 @@ test("follows removal after a failed resume has already lost primary", async ({
     await expect(observer.activeChat()).toHaveAttribute("data-session-id", seeded.failingSessionId);
     await expect(observer.activeChat().getByTestId("session-recovery-card")).toBeVisible();
     const before = (await apiClient.listTaskSessions(seeded.taskId)).sessions;
-    expect(before.find((row) => row.is_primary)?.id).toBe(seeded.siblingSessionId);
+    expect(before.find((row) => row.is_primary)?.id).toBe(seeded.failingSessionId);
     expect(before.find((row) => row.id === seeded.failingSessionId)?.state).toBe("FAILED");
     const documentStart = await testPage.evaluate(() => performance.timeOrigin);
 
@@ -214,6 +211,7 @@ test.describe("owned removal transcript visibility", () => {
       const watcher = watchWs(testPage);
       const traffic = observeReadTraffic(testPage);
       await testPage.goto(`/t/${task.task_id}`);
+      await observer.waitForLoad();
       await expect(observer.activeChat()).toHaveAttribute("data-session-id", old.session_id);
       await waitForTaskSessionsSettled(testPage, task.task_id);
       const tail = await newestStoredMessageId(apiClient, primary.session_id);
@@ -283,6 +281,8 @@ test.describe("owned removal transcript visibility", () => {
         expect((await sessionReadState(apiClient, primary.session_id)).cursor).toBeNull();
         fresh = true;
         await testPage.bringToFront();
+        // Headless Chromium can activate a tab without emitting the window focus event.
+        await testPage.evaluate(() => window.dispatchEvent(new Event("focus")));
         await waitForActiveTaskSession(testPage, task.task_id, primary.session_id);
         await expect(observer.activeChat()).toHaveAttribute("data-session-id", primary.session_id);
         await expect
@@ -937,11 +937,12 @@ test.describe("owned removal transcript visibility", () => {
         seedData,
         restore,
       );
-      const different = await apiClient.seedTaskSession(task.task_id, {
-        sessionId: randomUUID(),
-        agentProfileId: seedData.agentProfileId,
-        state: "WAITING_FOR_INPUT",
-      });
+      const different = await seedOlderRemovalSibling(
+        apiClient,
+        seedData,
+        task.task_id,
+        old.session_id,
+      );
       await apiClient.setPrimarySession(old.session_id);
       const proof = await holdRemovalMembership(testPage, task.task_id, old.session_id);
       const watcher = watchWs(testPage);

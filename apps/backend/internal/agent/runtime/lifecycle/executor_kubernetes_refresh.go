@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	kubeexecutor "github.com/kandev/kandev/internal/agent/kubernetes"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -85,12 +85,35 @@ func (r *KubernetesExecutor) RefreshRemoteInstance(
 	}, nil
 }
 
+const kubernetesCachedProbeLimit = remoteStatusAttemptTimeout / 2
+
 type kubernetesRefreshInspection struct {
 	recorded  kubernetesRecordedState
 	identity  kubeexecutor.ResourceIdentity
 	pod       *corev1.Pod
 	restarts  int32
 	restarted bool
+}
+
+// probeKubernetesCachedClient bounds the single cached health probe so a
+// stalled tunnel leaves the attempt enough time for verified reattachment.
+func probeKubernetesCachedClient(ctx context.Context, client *agentctl.Client) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	probeCtx, cancelProbe := context.WithTimeout(ctx, kubernetesCachedProbeTimeout(ctx))
+	defer cancelProbe()
+	return client.Health(probeCtx)
+}
+
+func kubernetesCachedProbeTimeout(ctx context.Context) time.Duration {
+	timeout := kubernetesCachedProbeLimit
+	if deadline, ok := ctx.Deadline(); ok {
+		if halfRemaining := time.Until(deadline) / 2; halfRemaining < timeout {
+			timeout = halfRemaining
+		}
+	}
+	return timeout
 }
 
 func (r *KubernetesExecutor) currentKubernetesSession(instanceID string) *kubernetesSession {
@@ -109,28 +132,34 @@ func (r *KubernetesExecutor) inspectKubernetesRefresh(
 	if err != nil {
 		return kubernetesRefreshInspection{}, false, err
 	}
-	pod, err := freshRuntime.resources.GetPod(ctx, recorded.namespace, recorded.podName)
+	pod, err := currentKubernetesControlPod(ctx, freshRuntime, instance.Metadata, recorded, identity)
 	if err != nil {
-		if apierrors.IsNotFound(err) {
+		if errors.Is(err, errKubernetesControlPodMissing) {
 			return kubernetesRefreshInspection{recorded: recorded, identity: identity}, false, nil
 		}
 		return kubernetesRefreshInspection{}, false, fmt.Errorf(
 			"kubernetes lifecycle: inspect active Pod for refresh: %w", err,
 		)
 	}
-	if err := verifyRecordedPod(pod, recorded.namespace, recorded.podName, recorded.podUID, identity); err != nil {
-		return kubernetesRefreshInspection{}, false, err
-	}
 	if err := verifyKubernetesRecordedPVC(ctx, freshRuntime.resources, recorded, identity); err != nil {
 		return kubernetesRefreshInspection{}, false, err
 	}
 	restarts := kubernetesMainContainerRestartCount(pod, recorded.mainContainer)
 	restarted := restarts != current.restartCount
+	if !restarted {
+		restarted = r.kubernetesWorkerWaitingForAuthVolume(ctx, freshRuntime, pod, recorded.mainContainer)
+	}
 	inspection := kubernetesRefreshInspection{
 		recorded: recorded, identity: identity, pod: pod, restarts: restarts, restarted: restarted,
 	}
-	if !restarted && current.client.Health(ctx) == nil {
-		return inspection, false, nil
+	if !restarted {
+		healthErr := probeKubernetesCachedClient(ctx, current.client)
+		if healthErr == nil {
+			return inspection, false, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return kubernetesRefreshInspection{}, false, err
+		}
 	}
 	if restarted && instance.BootstrapNonce == "" {
 		return kubernetesRefreshInspection{}, false, errors.New(
@@ -204,11 +233,11 @@ func (r *KubernetesExecutor) connectKubernetesRefresh(
 	inspection kubernetesRefreshInspection,
 ) (*agentctl.Client, kubeexecutor.PortForwardSession, string, int, error) {
 	if getMetadataBool(req.Metadata, metadataKubernetesTaskOwned) {
-		return r.connectSharedKubernetesAgentctl(ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID)
+		return r.connectSharedKubernetesAgentctl(ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID, inspection.restarted)
 	}
 	if inspection.restarted {
 		return r.connectRestartedKubernetesAgentctl(
-			ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID,
+			ctx, freshRuntime, req, inspection.pod, inspection.recorded.agentctlInstanceID, true,
 		)
 	}
 	client, forward, err := r.reattachKubernetesAgentctl(

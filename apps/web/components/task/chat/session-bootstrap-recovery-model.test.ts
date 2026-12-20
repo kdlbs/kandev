@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
 import type { ManualSessionRecoveryFailure } from "@/hooks/domains/session/use-session-recovery-actions";
+import { formatSessionErrorDetails } from "@/lib/session-error-details";
+import { readLastAgentError } from "@/lib/session-last-agent-error";
 import { buildRecoveryCardModel } from "./session-bootstrap-recovery-model";
 
 const translate = ((key: string) => key) as unknown as TFunction;
@@ -232,6 +234,34 @@ describe("buildRecoveryCardModel", () => {
     expect(model.causes).toHaveLength(2);
     expect(model.primaryCause?.requested_model).toBe("model-a");
   });
+});
+
+// @covers AC-AGENTS-UNKNOWN-BOOTSTRAP-CLASS-001.3
+it("shows a persisted unknown bootstrap class in active technical details", () => {
+  const stored = readLastAgentError({
+    last_agent_error: {
+      message: "The agent could not start.",
+      phase: "bootstrap",
+      causes: [
+        {
+          operation: "start",
+          code: "unknown",
+          reason: "remote_initial_prompt_uncertain",
+        },
+      ],
+    },
+  });
+  const model = buildRecoveryCardModel({
+    error: error(stored?.causes ?? []),
+    manualFailure: null,
+    manualError: null,
+    recoveryNotice: null,
+    translate,
+  });
+  const details = formatSessionErrorDetails("", model.detailFields);
+
+  expect(details).toContain("remote_initial_prompt_uncertain");
+  expect(details).not.toContain("cause=remote_initial_prompt_uncertain");
 });
 
 it("lets a successful manual restore supersede an earlier automatic failure", () => {

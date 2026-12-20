@@ -11,6 +11,7 @@ import {
 import { Card, CardContent } from "@kandev/ui/card";
 import { Spinner } from "@kandev/ui/spinner";
 import { fetchGitHubStats } from "@/lib/api/domains/github-api";
+import type { StatsRange } from "@/lib/api/domains/stats-api";
 import type { PRStats } from "@/lib/types/github";
 import { useTranslation } from "react-i18next";
 
@@ -61,13 +62,13 @@ function statsReducer(state: StatsState, action: StatsAction): StatsState {
   }
 }
 
-function usePRStats(workspaceId: string | null) {
+function usePRStats(workspaceId: string, range?: StatsRange) {
   const [state, dispatch] = useReducer(statsReducer, { stats: null, loading: true });
 
   useEffect(() => {
     let cancelled = false;
     dispatch({ type: "fetch" });
-    fetchGitHubStats(workspaceId ? { workspace_id: workspaceId } : {}, { cache: "no-store" })
+    fetchGitHubStats({ workspace_id: workspaceId, range }, { cache: "no-store" })
       .then((data) => {
         if (!cancelled) dispatch({ type: "done", stats: data });
       })
@@ -77,7 +78,7 @@ function usePRStats(workspaceId: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, range]);
 
   return state;
 }
@@ -152,9 +153,9 @@ function PRsByDayChart({ prsByDay }: { prsByDay: PRStats["prs_by_day"] }) {
   );
 }
 
-export function PRStatsPanel({ workspaceId }: { workspaceId: string | null }) {
+export function PRStatsPanel({ workspaceId, range }: { workspaceId: string; range?: StatsRange }) {
   const { t } = useTranslation();
-  const { stats, loading } = usePRStats(workspaceId);
+  const { stats, loading } = usePRStats(workspaceId, range);
 
   if (loading) {
     return (

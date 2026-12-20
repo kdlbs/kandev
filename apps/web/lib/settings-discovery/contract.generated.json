@@ -326,6 +326,21 @@
           "settings_href": "/settings/agents"
         },
         {
+          "key": "agent_profile.removed_workspace_secret_slot_ids",
+          "field_path": "removed_workspace_secret_slot_ids",
+          "label": "removed_workspace_secret_slot_ids",
+          "description": "Update-only explicit removal intent for saved workspace env slots omitted from env_vars.",
+          "json_type": "array",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "agent-settings",
+          "writable": true,
+          "validator": "agent-settings.profile",
+          "authority": "org.config.manage",
+          "change_timing": "future_sessions",
+          "settings_href": "/settings/agents"
+        },
+        {
           "key": "agent_profile.env_vars",
           "field_path": "env_vars",
           "label": "env_vars",
@@ -378,6 +393,36 @@
           "label": "provider_base_url",
           "description": "OpenAI-compatible provider base URL.",
           "json_type": "string",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "agent-settings",
+          "writable": true,
+          "validator": "agent-settings.profile",
+          "authority": "org.config.manage",
+          "change_timing": "future_sessions",
+          "settings_href": "/settings/agents"
+        },
+        {
+          "key": "agent_profile.provider_api_key_workspace_slot_id",
+          "field_path": "provider_api_key_workspace_slot_id",
+          "label": "provider_api_key_workspace_slot_id",
+          "description": "Server-owned workspace provider input identity; writes may only retain the current identity.",
+          "json_type": "string",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "agent-settings",
+          "writable": true,
+          "validator": "agent-settings.profile",
+          "authority": "org.config.manage",
+          "change_timing": "future_sessions",
+          "settings_href": "/settings/agents"
+        },
+        {
+          "key": "agent_profile.provider_api_key_workspace_provided",
+          "field_path": "provider_api_key_workspace_provided",
+          "label": "provider_api_key_workspace_provided",
+          "description": "Explicit workspace provider-key source intent; not persisted.",
+          "json_type": "boolean",
           "support": "supported",
           "classification": "writable",
           "owner": "agent-settings",
@@ -591,7 +636,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -605,7 +650,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -619,7 +664,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -633,7 +678,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -647,7 +692,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -661,7 +706,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -675,7 +720,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -689,7 +734,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -703,7 +748,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -717,7 +762,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -731,7 +776,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -745,7 +790,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -759,7 +804,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -773,7 +818,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         }
       ],
@@ -781,7 +826,7 @@
         {
           "name": "update",
           "binding": "automations.automation.update",
-          "authority": "workspace.manage"
+          "authority": "workspace.configure"
         }
       ],
       "settings_href": "/settings"
@@ -810,7 +855,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation_trigger",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "sensitive": true,
           "settings_href": "/settings"
         },
@@ -825,7 +870,7 @@
           "owner": "automations",
           "writable": true,
           "validator": "automations.automation_trigger",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         }
       ],
@@ -833,7 +878,7 @@
         {
           "name": "update",
           "binding": "automations.automation_trigger.update",
-          "authority": "workspace.manage"
+          "authority": "workspace.configure"
         }
       ],
       "settings_href": "/settings"
@@ -1304,7 +1349,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1318,7 +1363,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1332,7 +1377,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1346,7 +1391,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1360,7 +1405,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1374,7 +1419,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1388,7 +1433,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1402,7 +1447,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1416,7 +1461,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1430,7 +1475,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1444,7 +1489,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -1452,7 +1497,7 @@
         {
           "name": "update",
           "binding": "github.github_issue_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -1482,7 +1527,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1496,7 +1541,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1510,7 +1555,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1524,7 +1569,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1538,7 +1583,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1552,7 +1597,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1566,7 +1611,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1580,7 +1625,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1594,7 +1639,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1608,7 +1653,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1622,7 +1667,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -1630,7 +1675,7 @@
         {
           "name": "update",
           "binding": "github.github_review_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -1658,7 +1703,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1672,7 +1717,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1686,7 +1731,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1700,7 +1745,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1714,7 +1759,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1728,7 +1773,7 @@
           "owner": "github",
           "writable": true,
           "validator": "github.github_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -1736,7 +1781,7 @@
         {
           "name": "update",
           "binding": "github.github_settings.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -1766,7 +1811,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1780,7 +1825,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1794,7 +1839,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1808,7 +1853,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1822,7 +1867,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1836,7 +1881,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1850,7 +1895,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1864,7 +1909,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1879,7 +1924,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1893,7 +1938,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1907,7 +1952,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1921,7 +1966,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -1929,7 +1974,7 @@
         {
           "name": "update",
           "binding": "gitlab.gitlab_issue_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -1959,7 +2004,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1973,7 +2018,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -1987,7 +2032,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2001,7 +2046,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2015,7 +2060,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2029,7 +2074,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2043,7 +2088,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2057,7 +2102,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2072,7 +2117,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2086,7 +2131,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2100,7 +2145,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2114,7 +2159,7 @@
           "owner": "gitlab",
           "writable": true,
           "validator": "gitlab.gitlab_review_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -2122,7 +2167,7 @@
         {
           "name": "update",
           "binding": "gitlab.gitlab_review_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -2224,7 +2269,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2238,7 +2283,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2252,7 +2297,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2266,7 +2311,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2280,7 +2325,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2294,7 +2339,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2308,7 +2353,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2322,7 +2367,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2336,7 +2381,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2351,7 +2396,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2365,7 +2410,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -2373,7 +2418,7 @@
         {
           "name": "update",
           "binding": "jira.jira_issue_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -2401,7 +2446,7 @@
           "owner": "jira",
           "writable": true,
           "validator": "jira.jira_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2459,7 +2504,7 @@
         {
           "name": "update",
           "binding": "jira.jira_settings.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -2489,7 +2534,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2503,7 +2548,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2517,7 +2562,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2531,7 +2576,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2545,7 +2590,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2559,7 +2604,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2573,7 +2618,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2587,7 +2632,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2601,7 +2646,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2616,7 +2661,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2630,7 +2675,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2644,7 +2689,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -2652,7 +2697,7 @@
         {
           "name": "update",
           "binding": "linear.linear_issue_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -2680,7 +2725,7 @@
           "owner": "linear",
           "writable": true,
           "validator": "linear.linear_settings",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -2718,7 +2763,7 @@
         {
           "name": "update",
           "binding": "linear.linear_settings.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -2890,7 +2935,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2904,7 +2949,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2918,7 +2963,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2932,7 +2977,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2946,7 +2991,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2960,7 +3005,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2974,7 +3019,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -2988,7 +3033,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3002,7 +3047,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3016,7 +3061,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3030,7 +3075,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3044,7 +3089,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3058,7 +3103,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3072,7 +3117,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3086,7 +3131,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3100,7 +3145,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3114,7 +3159,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3128,7 +3173,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3142,7 +3187,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "sensitive": true,
           "settings_href": "/settings"
         }
@@ -3151,7 +3196,7 @@
         {
           "name": "update",
           "binding": "workspace.repository.update",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "options": {
             "additionalProperties": false,
             "properties": {
@@ -3190,7 +3235,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository_script",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3204,7 +3249,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository_script",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3225,7 +3270,7 @@
         {
           "name": "update",
           "binding": "workspace.repository_script.update",
-          "authority": "workspace.manage"
+          "authority": "repository.manage"
         }
       ],
       "settings_href": "/settings"
@@ -3254,7 +3299,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository_set",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3268,7 +3313,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository_set",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         },
         {
@@ -3282,7 +3327,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.repository_set",
-          "authority": "workspace.manage",
+          "authority": "repository.manage",
           "settings_href": "/settings"
         }
       ],
@@ -3290,7 +3335,7 @@
         {
           "name": "update",
           "binding": "workspace.repository_set.update",
-          "authority": "workspace.manage"
+          "authority": "repository.manage"
         }
       ],
       "settings_href": "/settings"
@@ -3357,7 +3402,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_instance",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3395,7 +3440,7 @@
         {
           "name": "update",
           "binding": "sentry.sentry_instance.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -3425,7 +3470,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3439,7 +3484,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3453,7 +3498,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3467,7 +3512,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3481,7 +3526,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3495,7 +3540,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3509,7 +3554,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3523,7 +3568,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3537,7 +3582,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3552,7 +3597,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         },
         {
@@ -3566,7 +3611,7 @@
           "owner": "sentry",
           "writable": true,
           "validator": "sentry.sentry_issue_watch",
-          "authority": "workspace.manage",
+          "authority": "team.config.manage",
           "settings_href": "/settings"
         }
       ],
@@ -3574,7 +3619,7 @@
         {
           "name": "update",
           "binding": "sentry.sentry_issue_watch.update",
-          "authority": "workspace.manage"
+          "authority": "team.config.manage"
         }
       ],
       "settings_href": "/settings"
@@ -5213,6 +5258,21 @@
           "settings_href": "/settings/preferences"
         },
         {
+          "key": "user_settings.repository_picker_sort",
+          "field_path": "repository_picker_sort",
+          "label": "repository order",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "string",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "change_timing": "future_views",
+          "settings_href": "/settings/preferences"
+        },
+        {
           "key": "user_settings.kanban_sort",
           "field_path": "kanban_sort",
           "label": "kanban board sort",
@@ -5410,7 +5470,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5424,7 +5484,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5438,7 +5498,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5452,7 +5512,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         }
       ],
@@ -5460,7 +5520,7 @@
         {
           "name": "update",
           "binding": "workflow.workflow.update",
-          "authority": "workspace.manage"
+          "authority": "workspace.configure"
         }
       ],
       "settings_href": "/settings"
@@ -5489,7 +5549,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5516,7 +5576,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5530,7 +5590,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5544,7 +5604,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings",
           "schema": {
             "additionalProperties": false,
@@ -5772,7 +5832,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5786,7 +5846,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5800,7 +5860,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5814,7 +5874,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5828,7 +5888,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5842,7 +5902,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5856,7 +5916,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5870,7 +5930,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5884,7 +5944,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5898,7 +5958,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5912,7 +5972,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5926,7 +5986,7 @@
           "owner": "workflow",
           "writable": true,
           "validator": "workflow.workflow_step",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         }
       ],
@@ -5934,7 +5994,7 @@
         {
           "name": "update",
           "binding": "workflow.workflow_step.update",
-          "authority": "workspace.manage"
+          "authority": "workspace.configure"
         }
       ],
       "settings_href": "/settings"
@@ -5962,7 +6022,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.workspace",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5976,7 +6036,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.workspace",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -5990,7 +6050,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.workspace",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -6004,7 +6064,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.workspace",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -6018,7 +6078,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.workspace",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         },
         {
@@ -6032,7 +6092,7 @@
           "owner": "workspace",
           "writable": true,
           "validator": "workspace.workspace",
-          "authority": "workspace.manage",
+          "authority": "workspace.configure",
           "settings_href": "/settings"
         }
       ],
@@ -6040,7 +6100,7 @@
         {
           "name": "update",
           "binding": "workspace.workspace.update",
-          "authority": "workspace.manage"
+          "authority": "workspace.configure"
         }
       ],
       "settings_href": "/settings"
@@ -6069,8 +6129,11 @@
       "model",
       "name",
       "provider_api_key_secret_id",
+      "provider_api_key_workspace_provided",
+      "provider_api_key_workspace_slot_id",
       "provider_base_url",
       "provider_kind",
+      "removed_workspace_secret_slot_ids",
       "require_exact_model"
     ],
     "user_settings": [
@@ -6114,6 +6177,7 @@
       "quick_chat_tab_order_by_workspace",
       "release_notes_last_seen_version",
       "repository_ids",
+      "repository_picker_sort",
       "resolve_session_hostnames",
       "review_auto_mark_on_scroll",
       "saved_layouts",

@@ -88,6 +88,32 @@ func TestWorkspaceRootFilesRouteReturnsUnsupportedForGitRoot(t *testing.T) {
 	}
 }
 
+func TestWorkspaceRoutesExcludeEnvFilesAndRetainGenericFiles(t *testing.T) {
+	server := newWorkspaceRootFilesServer(t, t.TempDir())
+	routes := make(map[string]struct{})
+	for _, route := range server.router.Routes() {
+		routes[route.Method+" "+route.Path] = struct{}{}
+	}
+
+	workspacePrefix := "/api/v1/workspace/"
+	for _, route := range []string{
+		"GET " + workspacePrefix + "env" + "-files",
+		"POST " + workspacePrefix + "env" + "-files/edit",
+	} {
+		if _, ok := routes[route]; ok {
+			t.Errorf("dedicated env-file route %q is still registered", route)
+		}
+	}
+	for _, route := range []string{
+		"GET /api/v1/workspace/tree",
+		"GET /api/v1/workspace/file/content",
+	} {
+		if _, ok := routes[route]; !ok {
+			t.Errorf("generic workspace file route %q is missing", route)
+		}
+	}
+}
+
 func newWorkspaceRootFilesServer(t *testing.T, root string) *Server {
 	t.Helper()
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error"})

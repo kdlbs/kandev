@@ -1,0 +1,11 @@
+Command: (cd apps/web && CAPTURE_PR_ASSETS=true pnpm e2e:run --host --shards 1 --project mobile-chrome tests/auth/mobile-api-token-repeat.spec.ts tests/auth/mobile-external-agent-access.spec.ts tests/auth/mobile-external-management.spec.ts)
+Exit: 0
+
+Running 3 tests using 1 worker
+
+Owned fixture root: /tmp/kandev-e2e-0-sIgs36
+  ✓  1 [mobile-chrome] › e2e/tests/auth/mobile-api-token-repeat.spec.ts:20:7 › repeat API token creation on phone › creates a second token after closing the first result (12.5s)
+  ✓  2 [mobile-chrome] › e2e/tests/auth/mobile-external-agent-access.spec.ts:24:7 › external agent access on phone › uses the drawer flow and keeps the primary action touch-sized (8.3s)
+  ✓  3 [mobile-chrome] › e2e/tests/auth/mobile-external-management.spec.ts:24:7 › external management token settings on phone › uses the inset drawer, creates a token, manages a task, and revokes it (8.7s)
+
+  3 passed (42.5s)

@@ -22,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/scriptengine"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // validSlugRe matches slugs that are safe for use in shell commands and file paths.
@@ -268,6 +269,9 @@ func (r *SpritesExecutor) runPrepareScript(
 	r.logger.Debug("running prepare script")
 	cmd := sprite.CommandContext(stepCtx, "bash", "-c", script)
 	cmd.Env = r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig)
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) {
+		cmd.Env = append(cmd.Env, "AGENTCTL_AUTH_TOKEN="+getMetadataString(req.Metadata, MetadataKeySpritesControlToken))
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -378,7 +382,22 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 			injectGitHubTokenIntoCloneURL,
 		))
 
-	return resolver.Resolve(script), nil
+	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) &&
+		getMetadataString(req.Metadata, MetadataKeySpritesControlToken) == "" {
+		token, err := generateBootstrapNonce()
+		if err != nil {
+			return "", err
+		}
+		if req.Metadata == nil {
+			req.Metadata = map[string]interface{}{}
+		}
+		req.Metadata[MetadataKeySpritesControlToken] = token
+	}
+	resolved := resolver.Resolve(script)
+	if exports := spritesDurableStateEnv(req); exports != "" {
+		resolved = exports + "\n" + resolved
+	}
+	return resolved, nil
 }
 
 // collectAgentInstallScripts extracts agent IDs from the executor profile metadata
@@ -438,12 +457,26 @@ func extractAgentID(methodID string) string {
 
 // createAgentInstance creates a per-instance server on the agentctl control server
 // running inside the sprite. Returns the port of the per-instance server.
+func spritesAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateInstanceRequest, error) {
+	instanceReq := agentctlInstanceRequest(req, spritesWorkspacePath)
+	journalPath, err := spritesAgentctlJournalPath(req)
+	if err != nil {
+		return agentctl.CreateInstanceRequest{}, err
+	}
+	instanceReq.DurableJournalPath = journalPath
+	instanceReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
+	return instanceReq, nil
+}
+
 func (r *SpritesExecutor) createAgentInstance(
 	ctx context.Context,
 	sprite *sprites.Sprite,
 	req *ExecutorCreateRequest,
 ) (*agentctl.CreateInstanceResponse, error) {
-	instanceReq := agentctlInstanceRequest(req, spritesWorkspacePath)
+	instanceReq, err := spritesAgentctlCreateRequest(req)
+	if err != nil {
+		return nil, err
+	}
 	reqJSON, err := json.Marshal(instanceReq)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal instance request: %w", err)
@@ -483,7 +516,7 @@ func (r *SpritesExecutor) createAgentInstance(
 }
 
 func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) agentctl.CreateInstanceRequest {
-	return agentctl.CreateInstanceRequest{
+	request := agentctl.CreateInstanceRequest{
 		ID:                    req.InstanceID,
 		ScopedMCPRoutes:       true,
 		WorkspacePath:         workspacePath,
@@ -500,6 +533,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		McpMode:                    req.McpMode,
 		PromptSuggestions:          req.PromptSuggestions,
 		CopilotNativeSessionEvents: req.CopilotNativeSessionEvents,
+		SessionNotices:             req.SessionNotices,
 		McpProviders:               req.McpProviders,
 		McpProfile:                 req.McpProfile,
 		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
@@ -517,6 +551,8 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		Env:                        selectedCheckoutAgentEnv(req.Env, req.Metadata),
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
+	applyAgentAuthPolicyToCreateRequest(&request, req)
+	return request
 }
 
 type spriteReconnectInstanceControl interface {
@@ -638,6 +674,12 @@ func (r *SpritesExecutor) getExistingInstanceInfo(
 	return &info, nil
 }
 
+const (
+	spriteAgentStatusReady   = "ready"
+	spriteAgentStatusRunning = "running"
+	spriteAgentStatusStopped = "stopped"
+)
+
 // isAgentSubprocessRunning checks whether the agent subprocess (e.g., Claude Code)
 // is still alive inside an existing agentctl instance by querying the status endpoint.
 func (r *SpritesExecutor) isAgentSubprocessRunning(
@@ -645,28 +687,35 @@ func (r *SpritesExecutor) isAgentSubprocessRunning(
 	sprite *sprites.Sprite,
 	instancePort int,
 ) bool {
+	status, err := spriteAgentSubprocessStatus(ctx, sprite, instancePort)
+	if err != nil {
+		return false
+	}
+	alive := status == spriteAgentStatusRunning || status == spriteAgentStatusReady
+	r.logger.Debug("checked agent subprocess status",
+		zap.Int("instance_port", instancePort),
+		zap.String("agent_status", status),
+		zap.Bool("alive", alive))
+	return alive
+}
+
+func spriteAgentSubprocessStatus(ctx context.Context, sprite *sprites.Sprite, instancePort int) (string, error) {
 	statusCmd := fmt.Sprintf("curl -sf http://localhost:%d/api/v1/status", instancePort)
 	stepCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	out, err := sprite.CommandContext(stepCtx, "sh", "-c", statusCmd).Output()
 	if err != nil {
-		return false
+		return "", err
 	}
 
 	var status struct {
 		AgentStatus string `json:"agent_status"`
 	}
-	if json.Unmarshal(out, &status) != nil {
-		return false
+	if err := json.Unmarshal(out, &status); err != nil {
+		return "", err
 	}
-
-	alive := status.AgentStatus == "running" || status.AgentStatus == "ready"
-	r.logger.Debug("checked agent subprocess status",
-		zap.Int("instance_port", instancePort),
-		zap.String("agent_status", status.AgentStatus),
-		zap.Bool("alive", alive))
-	return alive
+	return status.AgentStatus, nil
 }
 
 func agentTypeFromReq(req *ExecutorCreateRequest) string {

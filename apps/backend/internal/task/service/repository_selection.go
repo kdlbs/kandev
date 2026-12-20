@@ -31,13 +31,14 @@ type RepositorySelectionDiscoveryResult struct {
 type RepositorySelectionErrorCode string
 
 const (
-	RepositorySelectionErrorInvalid     RepositorySelectionErrorCode = "repository_selection_invalid"
-	RepositorySelectionErrorNotFound    RepositorySelectionErrorCode = "repository_selection_not_found"
-	RepositorySelectionErrorUnavailable RepositorySelectionErrorCode = "repository_selection_unavailable"
+	RepositorySelectionErrorInvalid      RepositorySelectionErrorCode = "repository_selection_invalid"
+	RepositorySelectionErrorNotFound     RepositorySelectionErrorCode = "repository_selection_not_found"
+	RepositorySelectionErrorInsecureHTTP RepositorySelectionErrorCode = "repository_selection_insecure_http"
+	RepositorySelectionErrorUnavailable  RepositorySelectionErrorCode = "repository_selection_unavailable"
 )
 
 // RepositorySelectionError is safe to expose to task transports. Its Error
-// method is bounded and never includes plugin response data.
+// method is bounded and never includes untrusted provider response data.
 type RepositorySelectionError struct {
 	Code  RepositorySelectionErrorCode
 	cause error
@@ -49,6 +50,8 @@ func (e *RepositorySelectionError) Error() string {
 		return "The selected repository could not be verified."
 	case RepositorySelectionErrorNotFound:
 		return "The selected repository was not found."
+	case RepositorySelectionErrorInsecureHTTP:
+		return "The selected repository requires HTTPS unless insecure HTTP is enabled for its plugin."
 	case RepositorySelectionErrorUnavailable:
 		return "The repository provider is unavailable. Check the connection and try again."
 	default:
@@ -78,7 +81,11 @@ func (s *Service) preflightRepositoryInputs(
 	ctx context.Context, workspaceID string, inputs []TaskRepositoryInput,
 ) error {
 	for index, input := range inputs {
-		resolved, err := s.preflightRepositoryInput(ctx, workspaceID, input)
+		resolved, err := s.resolveRemoteOriginInput(ctx, workspaceID, input)
+		if err != nil {
+			return err
+		}
+		resolved, err = s.preflightRepositoryInput(ctx, workspaceID, resolved)
 		if err != nil {
 			return err
 		}
@@ -116,7 +123,7 @@ func (s *Service) preflightRepositoryInput(
 	if err != nil {
 		return TaskRepositoryInput{}, normalizeRepositorySelectionError(err)
 	}
-	resolved, err = trustResolvedRepositorySelection(input, resolved)
+	resolved, err = trustResolvedRepositorySelection(input, resolved, s.allowsInsecureHTTPForProvider(resolved.Provider))
 	if err != nil {
 		return TaskRepositoryInput{}, err
 	}
@@ -146,7 +153,7 @@ func repositorySelectionNeedsInspection(input TaskRepositoryInput) (bool, error)
 }
 
 func trustResolvedRepositorySelection(
-	requested, resolved TaskRepositoryInput,
+	requested, resolved TaskRepositoryInput, allowInsecureHTTP bool,
 ) (TaskRepositoryInput, error) {
 	if resolved.RepositoryID != "" || !resolved.TrustedProviderDescriptor {
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
@@ -160,8 +167,15 @@ func trustResolvedRepositorySelection(
 	if hint := strings.TrimSpace(requested.ProviderRepoID); hint != "" && hint != strings.TrimSpace(resolved.ProviderRepoID) {
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
 	}
-	if err := validateTrustedRemoteRepository(resolved); err != nil || strings.TrimSpace(resolved.DefaultBranch) == "" {
+	if err := validateTrustedRemoteRepository(resolved, allowInsecureHTTP); err != nil {
+		var selectionErr *RepositorySelectionError
+		if errors.As(err, &selectionErr) {
+			return TaskRepositoryInput{}, selectionErr
+		}
 		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, err)
+	}
+	if strings.TrimSpace(resolved.DefaultBranch) == "" {
+		return TaskRepositoryInput{}, NewRepositorySelectionError(RepositorySelectionErrorInvalid, nil)
 	}
 	// Branches and policy selectors belong to the task request. The resolver
 	// may only replace provider identity and the exact clone URL.
@@ -179,6 +193,31 @@ func trustResolvedRepositorySelection(
 	resolved.GitHubURL = ""
 	resolved.LocalPath = ""
 	return resolved, nil
+}
+
+func repositorySelectionHintsMatch(requested, resolved TaskRepositoryInput) bool {
+	provider := strings.TrimSpace(requested.Provider)
+	if hint := strings.TrimSpace(requested.ProviderHost); hint != "" &&
+		normalizeProviderHost(provider, hint) != normalizeProviderHost(provider, resolved.ProviderHost) {
+		return false
+	}
+	if hint := strings.TrimSpace(requested.ProviderOwner); hint != "" && !providerValueMatches(provider, hint, resolved.ProviderOwner) {
+		return false
+	}
+	if hint := strings.TrimSpace(requested.ProviderName); hint != "" && !providerValueMatches(provider, hint, resolved.ProviderName) {
+		return false
+	}
+	if hint := strings.TrimSpace(requested.DefaultBranch); hint != "" && hint != strings.TrimSpace(resolved.DefaultBranch) {
+		return false
+	}
+	return true
+}
+
+func providerValueMatches(provider, left, right string) bool {
+	if strings.EqualFold(provider, providerGitHub) {
+		return strings.EqualFold(left, right)
+	}
+	return left == right
 }
 
 func normalizeRepositorySelectionError(err error) error {

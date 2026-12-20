@@ -1,3 +1,4 @@
+import { openMobileTaskViews } from "../../helpers/mobile-task-views";
 // Routing: /t/{taskId}. File starts with "mobile-" so it runs on the
 // mobile-chrome Playwright project (Pixel 5 emulation) — see
 // mobile-file-viewer.spec.ts's header for the convention.
@@ -10,6 +11,9 @@ import { expect, test } from "../../fixtures/test-base";
 import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
 import { SessionPage } from "../../pages/session-page";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
+import { seedWorkspaceMove } from "../../helpers/workspace-move";
+
+const WORKSPACE_PANEL_ID = "workspace-scope";
 
 test.describe("Mobile plugin task panel", () => {
   test.afterEach(async ({ apiClient }) => {
@@ -47,7 +51,7 @@ test.describe("Mobile plugin task panel", () => {
     await session.waitForLoad();
 
     // Mobile groups all plugin panels behind one bounded bottom-nav action.
-    const panelsNavButton = testPage.getByRole("button", { name: "Panels", exact: true });
+    const panelsNavButton = testPage.getByRole("button", { name: "Views", exact: true });
     await expect(panelsNavButton).toBeVisible({ timeout: 15_000 });
     expect((await panelsNavButton.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await panelsNavButton.tap();
@@ -100,13 +104,79 @@ test.describe("Mobile plugin task panel", () => {
       testPage.getByTestId("mobile-plugin-panel-option-kandev-plugin-e2e-notes"),
     ).toHaveCount(0);
     await expect(testPage.getByTestId("mobile-prompt-history-option")).toHaveCount(0);
-    await testPage.getByRole("dialog", { name: "Panels", exact: true }).press("Escape");
-    await expect(testPage.getByRole("button", { name: "Chat", exact: true })).toHaveClass(
-      /text-primary/,
-    );
+    await testPage.getByRole("dialog", { name: "Task views", exact: true }).press("Escape");
+    await expect(
+      (await openMobileTaskViews(testPage)).getByRole("button", { name: "Chat", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+    await testPage.keyboard.press("Escape");
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+  });
+
+  test("workspace-scoped panel follows the task workspace on the phone (AC23)", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+
+    await installFixturePlugin(testPage);
+    const fixture = await seedWorkspaceMove(apiClient, seedData, "Phone plugin workspace move");
+    const sourceTask = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone plugin panel source task",
+      seedData.agentProfileId,
+      {
+        workflow_id: fixture.sourceWorkflow.id,
+        workflow_step_id: fixture.sourceStep.id,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    const destinationTask = await apiClient.createTask(
+      fixture.destination.id,
+      "Phone plugin panel destination task",
+      {
+        workflow_id: fixture.destinationWorkflow.id,
+        workflow_step_id: fixture.destinationStep.id,
+      },
+    );
+    await testPage.addInitScript((workspaceId) => {
+      (window as unknown as { __e2eTaskPanelWorkspaces: string[] }).__e2eTaskPanelWorkspaces = [
+        workspaceId,
+      ];
+    }, seedData.workspaceId);
+
+    await testPage.goto(`/t/${sourceTask.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+
+    const panelsNavButton = testPage.getByRole("button", { name: "Views", exact: true });
+    await expect(panelsNavButton).toBeVisible({ timeout: 15_000 });
+    await panelsNavButton.tap();
+    const scopedOption = testPage.getByTestId(
+      `mobile-plugin-panel-option-${PLUGIN_ID}-${WORKSPACE_PANEL_ID}`,
+    );
+    await expect(scopedOption).toBeVisible({ timeout: 10_000 });
+    expect(Math.round((await scopedOption.boundingBox())?.height ?? 0)).toBeGreaterThanOrEqual(44);
+    await scopedOption.tap();
+
+    const scopedPanel = testPage.getByTestId("e2e-workspace-scope-panel");
+    await expect(scopedPanel).toBeVisible({ timeout: 10_000 });
+    await expect(scopedPanel).toHaveAttribute("data-workspace-id", seedData.workspaceId);
+    await expect(scopedPanel).toHaveAttribute("data-presentation", "mobile");
+
+    await testPage.goto(`/t/${destinationTask.id}`);
+    await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible({ timeout: 15_000 });
+    await expect(panelsNavButton).toBeVisible({ timeout: 15_000 });
+    await panelsNavButton.tap();
+    await expect(
+      testPage.getByTestId(`mobile-plugin-panel-option-${PLUGIN_ID}-${WORKSPACE_PANEL_ID}`),
+    ).toHaveCount(0);
+    // The default Notes panel has no predicate and remains reachable.
+    const notesOption = testPage.getByTestId("mobile-plugin-panel-option-kandev-plugin-e2e-notes");
+    await expect(notesOption).toBeVisible();
+    expect(Math.round((await notesOption.boundingBox())?.height ?? 0)).toBeGreaterThanOrEqual(44);
   });
 
   test("passes mobile presentation to the kanban plugin action", async ({

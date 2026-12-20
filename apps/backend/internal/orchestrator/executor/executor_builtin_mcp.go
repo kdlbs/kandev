@@ -20,17 +20,17 @@ func (e *Executor) SetBuiltinPolicyReader(reader BuiltinPolicyReader) { e.builti
 func (e *Executor) PrepareTaskSessionMCPProfile(ctx context.Context, taskID string, session *models.TaskSession, title bool) (p.Context, error) {
 	if session != nil {
 		if prepared := preparedMCPLaunchProfile(ctx, taskID, session.ID); prepared != nil {
-			return *prepared, nil
+			return reconcilePostMessageCapability(*prepared, session), nil
 		}
 	}
-	profile, err := e.resolveTaskSessionMCPProfile(ctx, taskID, session, title)
+	profile, err := e.resolveSessionMCPProfile(ctx, taskID, session, title)
 	if err != nil || e.builtinPolicyReader == nil {
 		return profile, err
 	}
 	switch profile.Surface {
 	case p.SurfaceAutomation:
 		return e.prepareAutomationMCPProfile(ctx, taskID, session, profile)
-	case p.SurfaceExternal, p.SurfaceCoordinator, p.SurfaceManagedConversation:
+	case p.SurfaceExternal, p.SurfaceCoordinator, p.SurfaceProjectCoordinator, p.SurfaceProjectWorker, p.SurfaceManagedConversation:
 		return profile, nil
 	}
 	if session == nil || session.TaskID != taskID || session.ID == "" {
@@ -69,7 +69,7 @@ func (e *Executor) launchMCPProfile(ctx context.Context, taskID string, session 
 	if startAgent {
 		return e.PrepareTaskSessionMCPProfile(ctx, taskID, session, true)
 	}
-	return e.resolveTaskSessionMCPProfile(ctx, taskID, session, false)
+	return e.resolveSessionMCPProfile(ctx, taskID, session, false)
 }
 
 // prepareExistingWorkspaceBuiltin binds the admitted package snapshot before an

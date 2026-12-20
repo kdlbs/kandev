@@ -49,7 +49,7 @@ func TestTurnChangeSummaryRetryTerminates(t *testing.T) {
 					manager.wg.Wait()
 				}()
 
-				manager.scheduleTurnChangeSummary(&AgentExecution{ID: "summary-execution"}, TurnChangeTerminal{})
+				manager.scheduleTurnChangeSummary(&AgentExecution{ID: "summary-execution"}, TurnChangeTerminal{}, 0)
 				// Virtual time checks permanent failures and recovery after extended outages.
 				time.Sleep(time.Minute)
 				synctest.Wait()
@@ -90,6 +90,31 @@ func TestTurnChangeSummaryBeforeTeardownDoesNotRetryPermanentFailure(t *testing.
 	}
 }
 
+func TestInlineSummaryAttemptCountsTowardRetryDelay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log, err := logger.NewFromZap(zap.NewNop())
+		require.NoError(t, err)
+		handler := &summaryRetryHandler{results: []error{errors.New("summary temporarily unavailable"), nil}}
+		manager := &Manager{stopCh: make(chan struct{}), logger: log, turnChangeCaptureHandler: handler}
+		defer func() {
+			close(manager.stopCh)
+			manager.wg.Wait()
+		}()
+
+		manager.processTurnChangeSummaryBeforeTeardown(&AgentExecution{ID: "inline-summary-retry"}, TurnChangeTerminal{})
+		synctest.Wait()
+		require.Equal(t, 1, summaryRetryAttempts(handler), "the inline call is the first attempt")
+
+		time.Sleep(turnChangeRetryInitialDelay - time.Millisecond)
+		synctest.Wait()
+		require.Equal(t, 1, summaryRetryAttempts(handler), "the second attempt must wait 250 ms")
+
+		time.Sleep(time.Millisecond)
+		synctest.Wait()
+		require.Equal(t, 2, summaryRetryAttempts(handler))
+	})
+}
+
 func TestTurnChangeSummaryRetryStopsOnShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		core, logs := observer.New(zap.WarnLevel)
@@ -97,7 +122,7 @@ func TestTurnChangeSummaryRetryStopsOnShutdown(t *testing.T) {
 		require.NoError(t, err)
 		handler := &summaryRetryHandler{entered: make(chan struct{})}
 		manager := &Manager{stopCh: make(chan struct{}), logger: log, turnChangeCaptureHandler: handler}
-		manager.scheduleTurnChangeSummary(&AgentExecution{ID: "shutdown-summary"}, TurnChangeTerminal{})
+		manager.scheduleTurnChangeSummary(&AgentExecution{ID: "shutdown-summary"}, TurnChangeTerminal{}, 0)
 		<-handler.entered
 		close(manager.stopCh)
 		manager.wg.Wait()
@@ -110,6 +135,12 @@ type summaryRetryHandler struct {
 	attempts int
 	results  []error
 	entered  chan struct{}
+}
+
+func summaryRetryAttempts(handler *summaryRetryHandler) int {
+	handler.mu.Lock()
+	defer handler.mu.Unlock()
+	return handler.attempts
 }
 
 func (*summaryRetryHandler) AdmitTurnChanges(context.Context, TurnChangeAdmission, TurnChangeCheckpointClient) error {

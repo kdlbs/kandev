@@ -185,8 +185,8 @@ func TestTransferTaskAuditsValidationAndTransactionFailuresAfterCancellation(t *
 			command := taskTransferCommand(task)
 			command.DestinationWorkflowID = ""
 			return command
-		}, result: taskTransferResultConflict},
-		{name: "transaction failure", command: taskTransferCommand, result: taskTransferResultFailed},
+		}, result: models.TaskTransferAuditConflict},
+		{name: "transaction failure", command: taskTransferCommand, result: models.TaskTransferAuditFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,6 +205,28 @@ func TestTransferTaskAuditsValidationAndTransactionFailuresAfterCancellation(t *
 				t.Fatalf("audit rows = %d, want 1", audits)
 			}
 		})
+	}
+}
+
+func TestDurableTransferInterruptionLeavesKeyRetryable(t *testing.T) {
+	repo, task := seedTaskTransferFixture(t)
+	command := taskTransferCommand(task)
+	command.DurableRejection = true
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := repo.TransferTask(ctx, command); err == nil {
+		t.Fatal("TransferTask unexpectedly succeeded")
+	}
+	var barriers int
+	if err := repo.db.Get(&barriers, `SELECT COUNT(*) FROM task_transfer_audit
+		WHERE task_id = ? AND result = ?`, task.ID, models.TaskTransferAuditFailed); err != nil {
+		t.Fatalf("read barrier rows: %v", err)
+	}
+	if barriers != 0 {
+		t.Fatalf("failed barrier rows = %d, want 0", barriers)
+	}
+	if _, err := repo.TransferTask(context.Background(), command); err != nil {
+		t.Fatalf("exact retry after interruption: %v", err)
 	}
 }
 
@@ -256,6 +278,9 @@ func TestTransferTaskConflictsLeavePlacementUntouched(t *testing.T) {
 		}},
 		{name: "different semantic lane", mutate: func(c *models.TaskTransferCommand) {
 			c.DestinationStepID = "step-destination-blocked"
+		}, setup: func(t *testing.T, repo *Repository) {
+			mustExecTransferTest(t, repo, `UPDATE workflow_steps SET prompt = ? WHERE id = ?`,
+				"different instructions", "step-destination-blocked")
 		}},
 		{name: "incompatible destination label", setup: func(t *testing.T, repo *Repository) {
 			mustExecTransferTest(t, repo, `CREATE TABLE office_labels (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, name TEXT NOT NULL)`)

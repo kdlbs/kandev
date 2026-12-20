@@ -1,15 +1,15 @@
 ---
 name: pr
-description: Create a PR from a committed and pushed branch after task-defined checks pass. Ready PRs continue to fixup in the primary conversation.
+description: Create a PR from a committed and pushed branch after task-defined checks pass. Ready PRs continue to fixup in the same conversation.
 ---
 
 # PR
 
 ## Planner Entry
 
-Create the PR directly in the primary conversation after commit, task-defined
-checks, and push. Ready PR monitoring and remediation continue through
-`/pr-fixup` in the same conversation.
+Use the assigned delivery session or the primary conversation by default.
+Create the PR after commit, task-defined checks and push. Continue ready
+PR monitoring and remediation through `/pr-fixup` in the same conversation.
 
 > **Host detection:** This skill works on GitHub, GitLab, and Azure Repos. Detect the host before publication by inspecting `git remote get-url origin`:
 > - URL contains `dev.azure.com`, `visualstudio.com`, or `ssh.dev.azure.com` → use the **Azure Repos flow** below.
@@ -32,7 +32,9 @@ checks, and push. Ready PR monitoring and remediation continue through
 - Default (no flag) — create as ready-for-review and continue with `/pr-fixup` in the same conversation.
 
 **Publishing-state precedence:** explicit user state (`--draft` or an explicit
-ready-for-review request) wins. If the `github:yeet` plugin is explicitly
+ready-for-review request) wins. When a workflow explicitly calls for a
+pre-review draft, use `--draft` without reconfirmation and leave promotion
+to the assigned delivery step. If the `github:yeet` plugin is explicitly
 selected, follow its draft default only when the user did not request either
 state; otherwise `/pr` defaults to ready-for-review. Always report the result.
 
@@ -132,6 +134,8 @@ explicitly requests task tracking.
    with `gh pr view <number> --json url,state,headRefName,baseRefName,headRefOid`.
    Verify it is open and its head/base match the intended branch and target
    before reporting the URL.
+
+   For every new or existing Kandev PR, [evaluate release highlights](references/release-highlights.md) and commit a note for standout changes before handoff.
 
 6. **If ready (not draft):** For GitHub, do not begin `/pr-fixup` until any
 required screenshot embedding in step 7 is complete.
@@ -470,15 +474,16 @@ esac
 PROJECT="${PROJECT_PATH%.git}"                     # team/repo
 SOURCE_BRANCH="$(git branch --show-current)"
 PROJECT_ENC="$(printf '%s' "$PROJECT" | jq -sRr @uri)"
-# Default branch via the GitLab API itself, not glab (avoids version drift
-# on glab's flag surface). Fall back to "main" only if the lookup fails.
+# Reuse an existing MR. For creation set DRAFT from the authorized publication mode.
+TITLE="type: description"
+case "${DRAFT:?Set true or false}" in true) TITLE="Draft: $TITLE";; false) ;; *) exit 1;; esac
 TARGET_BRANCH="$(curl --fail -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   "$HOST/api/v4/projects/$PROJECT_ENC" | jq -r '.default_branch // "main"')"
 
 PAYLOAD="$(jq -n \
   --arg source "$SOURCE_BRANCH" \
   --arg target "$TARGET_BRANCH" \
-  --arg title "type: description" \
+  --arg title "$TITLE" \
   --arg description "$(cat <<'EOF'
 <filled template>
 EOF
@@ -489,7 +494,7 @@ curl --fail -X POST \
   -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   -H "Content-Type: application/json" \
   --data "$PAYLOAD" \
-  "$HOST/api/v4/projects/$PROJECT_ENC/merge_requests"
+  "$HOST/api/v4/projects/$PROJECT_ENC/merge_requests" | jq -e --argjson draft "$DRAFT" 'select(.draft == $draft)'
 ```
 
 To address review comments on a GitLab MR, use the **discussions** API rather than individual review comments — discussions are GitLab's threading primitive. List with `GET /projects/:id/merge_requests/:iid/discussions`, reply with `POST /projects/:id/merge_requests/:iid/discussions/:discussion_id/notes`, and resolve a thread with `PUT /projects/:id/merge_requests/:iid/discussions/:discussion_id?resolved=true`. The `glab` equivalent for replies is `glab mr note create --reply <discussion_id>` — bare `glab mr note` opens a new thread instead of replying to an existing one.

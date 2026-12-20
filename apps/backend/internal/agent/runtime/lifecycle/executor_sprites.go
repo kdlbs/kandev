@@ -199,8 +199,9 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	sprite, err := r.stepCreateSprite(launchCtx, client, spriteName, reconnect, report)
 	if err != nil {
 		if reconnect && errors.Is(err, spritesutil.ErrSpriteNotFound) {
-			if req.WorkspaceReuseRequired {
-				return nil, fmt.Errorf("%w: existing Sprite workspace is unavailable", models.ErrWorkspaceReuseUnsafe)
+			if !spritesMayAutoProvisionFreshOnMissing(req) {
+				return nil, fmt.Errorf("%w: %w: existing Sprite workspace is unavailable",
+					models.ErrWorkspaceReuseUnsafe, spritesutil.ErrSpriteNotFound)
 			}
 			oldName := spriteName
 			spriteName = r.fallbackToFreshSandbox(req, progressPlan, report, oldName)
@@ -215,6 +216,10 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 			return nil, err
 		}
+	}
+	if err := r.prepareSpritesDeliveryJournal(launchCtx, sprite, req, reconnect); err != nil {
+		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		return nil, err
 	}
 	if err := r.preflightGitHubCredentialBroker(launchCtx, sprite, req); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
@@ -231,11 +236,18 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	launchCtx, launchCancel = withLaunchPhaseTimeout(baseCtx)
 	defer launchCancel()
 
+	if err := r.prepareSpritesStateLayout(launchCtx, sprite, req, reconnect); err != nil {
+		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		return nil, err
+	}
+
 	// Step 4: Wait for agentctl health
 	if err := r.stepWaitHealthy(launchCtx, sprite, report); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 		return nil, err
 	}
+
+	r.reconcileSpritesDurableState(launchCtx, sprite, req)
 
 	// Step 5: Create or reuse agent instance
 	instanceResponse, reusingExisting, err := r.stepEnsureAgentInstance(launchCtx, sprite, req, reconnect, report)
@@ -441,6 +453,11 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 		step.Output = output
 		report(spriteStepUploadCredentials, step)
 	}); err != nil {
+		if errors.Is(err, ErrSelectedAuthUnavailable) {
+			completeStepError(&step, err.Error())
+			report(spriteStepUploadCredentials, step)
+			return err
+		}
 		r.logger.Warn("failed to upload credentials (non-fatal)", zap.Error(err))
 		completeStepSkipped(&step)
 	} else {
@@ -533,6 +550,11 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 	}
 	if instanceResponse == nil {
+		if err := r.reclaimPreviousSpriteJournalOwner(ctx, sprite, req); err != nil {
+			completeStepError(&step, err.Error())
+			report(spriteStepAgentInstance, step)
+			return nil, false, err
+		}
 		response, err := r.createAgentInstance(ctx, sprite, req)
 		if err != nil {
 			completeStepError(&step, err.Error())
@@ -580,6 +602,14 @@ func (r *SpritesExecutor) buildInstanceResult(
 	if response != nil && response.ID != "" {
 		helperID = response.ID
 	}
+	metadata := spritesJournalMetadataForInstance(map[string]interface{}{
+		MetadataKeySpriteName:           spriteName,
+		MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),
+		MetadataKeySpriteCreatedAt:      sprite.CreatedAt,
+		MetadataKeyLocalPort:            localPort,
+		MetadataKeyReuseExistingProcess: reusingExisting,
+		MetadataKeyIsRemote:             true,
+	}, req.Metadata)
 	return &ExecutorInstance{
 		InstanceID:  req.InstanceID,
 		TaskID:      req.TaskID,
@@ -590,14 +620,7 @@ func (r *SpritesExecutor) buildInstanceResult(
 			agentctl.WithSessionID(req.SessionID),
 			agentctl.WithBuiltinMCPScopedRoutes(response != nil && response.ScopedMCPRoutes)),
 		WorkspacePath: spritesWorkspacePath,
-		Metadata: map[string]interface{}{
-			MetadataKeySpriteName:           spriteName,
-			MetadataKeySpriteState:          strings.TrimSpace(sprite.Status),
-			MetadataKeySpriteCreatedAt:      sprite.CreatedAt,
-			MetadataKeyLocalPort:            localPort,
-			MetadataKeyReuseExistingProcess: reusingExisting,
-			MetadataKeyIsRemote:             true,
-		},
+		Metadata:      metadata,
 	}
 }
 

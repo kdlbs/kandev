@@ -11,9 +11,12 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/routingpolicy"
 	settings "github.com/kandev/kandev/internal/agent/settings/models"
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
+	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,16 +29,37 @@ func TestDynamicRouteActionCandidateSwitchConflictRequiresRecovery(t *testing.T)
 			resolver := newDynamicRouteActionConflictResolver(t, profiles, repo)
 
 			launcherCalls := 0
-			launcher := func(context.Context, string) error {
+			launcher := func(launchCtx context.Context, sessionID string) error {
 				launcherCalls++
+				if scenario == "successful_launch" {
+					persisted, err := repo.GetTaskSession(launchCtx, sessionID)
+					require.NoError(t, err)
+					effective, _ := models.LoadEffectiveSessionRuntimeConfig(persisted)
+					require.Equal(t, "plan", effective.Mode,
+						"the successor profile mode must win before launch: metadata=%#v effective=%+v",
+						persisted.Metadata, effective)
+					require.Equal(t, "model-a", effective.Model, "the explicit model override survives the switch")
+					require.Equal(t, "high", effective.ConfigOptions["effort"], "explicit ACP options survive the switch")
+				}
 				return nil
 			}
+			log := logger.Default()
+			taskSvc := taskservice.NewService(taskservice.Repos{Tasks: repo, Sessions: repo}, nil, log, taskservice.RepositoryDiscoveryConfig{})
+			eventBus := bus.NewMemoryEventBus(log)
+			orchestratorSvc := orchestrator.NewService(
+				orchestrator.DefaultServiceConfig(), eventBus, nil,
+				&taskRepositoryAdapter{repo: repo, svc: taskSvc}, repo, nil, nil, nil, log,
+			)
+			t.Cleanup(func() { _ = orchestratorSvc.Stop() })
+			orchestratorSvc.SetProfileExecutionResolver(resolver)
 			persister := func(
 				ctx context.Context,
 				session *models.TaskSession,
+				previousProfileID string,
 				expectedState models.TaskSessionState,
 				expectedUpdatedAt time.Time,
 			) (bool, error) {
+				require.Equal(t, "concrete-profile", previousProfileID, "the persister must receive the prior concrete profile")
 				route, err := repo.LoadRouteState(ctx, session.ID)
 				require.NoError(t, err)
 				require.NotNil(t, route)
@@ -53,8 +77,8 @@ func TestDynamicRouteActionCandidateSwitchConflictRequiresRecovery(t *testing.T)
 					latest.State = models.TaskSessionStateCancelled
 					require.NoError(t, repo.UpdateTaskSession(ctx, latest))
 				}
-				return repo.UpdateTaskSessionIfCurrentSnapshot(
-					ctx, session, expectedState, expectedUpdatedAt, session.Metadata,
+				return orchestratorSvc.PersistDynamicCandidateSwitch(
+					ctx, session, previousProfileID, expectedState, expectedUpdatedAt,
 				)
 			}
 
@@ -103,7 +127,7 @@ func seedDynamicRouteActionConflictFixture(
 	t.Helper()
 	ctx := context.Background()
 	require.NoError(t, profiles.CreateAgentProfile(ctx, &settings.AgentProfile{
-		ID: "candidate-b", AgentID: "concrete-agent", Name: "Second", Enabled: true,
+		ID: "candidate-b", AgentID: "next-agent", Name: "Second", Enabled: true,
 	}))
 	dynamicProfiles := profiles.(settingsstore.DynamicProfileRepository)
 	policyJSON, err := json.Marshal(routingpolicy.DefaultDocument())
@@ -128,6 +152,13 @@ func seedDynamicRouteActionConflictFixture(
 	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
 		ID: "session-conflict", TaskID: "task-conflict", State: models.TaskSessionStateWaitingForInput,
 		AgentProfileID: "profile-dynamic", ExecutionProfileID: "concrete-profile", RouteGeneration: 1,
+		AgentProfileSnapshot: map[string]interface{}{"mode": "plan"},
+		Metadata: map[string]interface{}{
+			models.SessionMetaKeySessionMode: "build",
+			models.SessionMetaKeyRuntimeConfigOverrides: models.SessionRuntimeConfig{
+				Mode: "build", Model: "model-a", ConfigOptions: map[string]string{"effort": "high"},
+			},
+		},
 		StartedAt: now, UpdatedAt: now,
 	}))
 	require.NoError(t, repo.SaveRouteState(ctx, dynamicruntime.RouteState{

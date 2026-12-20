@@ -7,6 +7,8 @@ import type { KanbanState } from "@/lib/state/slices/kanban/types";
 import { reconcileTaskOverviewRead } from "@/lib/state/slices/task-overview-merge";
 import { getWorkflowSnapshotReads } from "@/lib/state/workflow-snapshot-reads";
 import { raceSharedRead } from "@/lib/state/shared-resource-reads";
+import type { AppState } from "@/lib/state/store";
+import { reconcileTaskMembership } from "@/lib/ws/handlers/tasks";
 
 type KanbanTask = KanbanState["tasks"][number];
 
@@ -88,6 +90,23 @@ function preserveLiveParkedFields(snapshotTasks: KanbanTask[], currentTasks: Kan
   });
 }
 
+/**
+ * A complete workflow listing proves only that a row left this workflow, not
+ * the workspace, so each omitted resident is confirmed by a canonical read.
+ */
+function omittedBoardResidents(
+  state: AppState,
+  workflowId: string,
+  listed: KanbanTask[],
+): string[] {
+  const listedIds = new Set(listed.map((task) => task.id));
+  const before = [
+    ...(state.kanbanMulti?.snapshots[workflowId]?.tasks ?? []),
+    ...(state.kanban.workflowId === workflowId ? state.kanban.tasks : []),
+  ];
+  return [...new Set(before.map((task) => task.id))].filter((id) => !listedIds.has(id));
+}
+
 function reconcileFetchedOverview(
   store: ReturnType<typeof useAppStoreApi>,
   nextState: ReturnType<typeof snapshotToState>,
@@ -121,6 +140,22 @@ function reconcileFetchedOverview(
   };
   state.finishTaskOverviewRead(readId, incoming);
   return true;
+}
+
+/** Keeps live-only task fields that changed while the snapshot read was in flight. */
+function preserveLiveTaskFields(
+  snapshotTasks: KanbanTask[],
+  fetchedAtStartTasks: KanbanTask[],
+  currentTasks: KanbanTask[],
+) {
+  return preserveLiveParkedFields(
+    preserveLiveWorkspaceOrphaned(
+      preserveLiveAutoStartFailed(snapshotTasks, fetchedAtStartTasks, currentTasks),
+      fetchedAtStartTasks,
+      currentTasks,
+    ),
+    currentTasks,
+  );
 }
 
 export function useWorkflowSnapshot(
@@ -176,23 +211,18 @@ export function useWorkflowSnapshot(
         }
         const nextState = snapshotToState(snapshot);
         if (nextState.kanban) {
-          const currentTasks = store.getState().kanban.tasks;
-          const fetchedAtStartTasks = existing.tasks;
-          nextState.kanban.tasks = preserveLiveParkedFields(
-            preserveLiveWorkspaceOrphaned(
-              preserveLiveAutoStartFailed(
-                nextState.kanban.tasks,
-                fetchedAtStartTasks,
-                currentTasks,
-              ),
-              fetchedAtStartTasks,
-              currentTasks,
-            ),
-            currentTasks,
+          nextState.kanban.tasks = preserveLiveTaskFields(
+            nextState.kanban.tasks,
+            existing.tasks,
+            store.getState().kanban.tasks,
           );
           if (!reconcileFetchedOverview(store, nextState, overviewRead, snapshot)) return;
         }
+        const omitted = nextState.kanban
+          ? omittedBoardResidents(store.getState(), workflowId, nextState.kanban.tasks)
+          : [];
         store.getState().hydrate(nextState);
+        for (const taskId of omitted) void reconcileTaskMembership(store, taskId);
       })
       .catch((error) => {
         // Suppress superseded-fetch noise; retry happens on WS reconnect.

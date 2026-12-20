@@ -1,9 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ReactElement, ReactNode } from "react";
+import { Children, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MobileRemoteExecutorIndicator, SessionMobileTopBar } from "./session-mobile-top-bar";
 
-const mocks = vi.hoisted(() => ({ pluginActions: undefined as unknown }));
+const mocks = vi.hoisted(() => ({
+  compact: false,
+  pluginActions: undefined as unknown,
+  taskActions: undefined as unknown,
+}));
 
 vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
   useSessionGitStatus: () => null,
@@ -11,13 +15,24 @@ vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
 vi.mock("@/hooks/domains/session/use-session-commits", () => ({
   useSessionCommits: () => ({ commits: [] }),
 }));
-vi.mock("@/components/gitlab/mr-topbar-button", () => ({ MRTopbarButton: () => null }));
-vi.mock("@/components/task/port-forward-dialog", () => ({ PortForwardButton: () => null }));
+vi.mock("@/components/gitlab/mr-topbar-button", () => ({
+  MRTopbarButton: () => <button data-testid="mr-topbar-button" />,
+  MRTaskLinkDialog: () => null,
+}));
+vi.mock("@/components/task/port-forward-dialog", () => ({
+  PortForwardButton: () => <button data-testid="port-forward-button" />,
+}));
+vi.mock("@/components/task/task-unarchive-button", () => ({
+  TaskUnarchiveButton: () => <button data-testid="task-unarchive-button" />,
+}));
 vi.mock("@/components/task/executor-settings-button", () => ({
   ExecutorSettingsButton: () => <button data-testid="executor-settings-button" />,
 }));
 vi.mock("@/components/task/remote-cloud-tooltip", () => ({
   RemoteCloudTooltip: () => <div data-testid="remote-cloud-tooltip" />,
+}));
+vi.mock("./use-mobile-top-bar-overflow", () => ({
+  useMobileTopBarOverflow: () => ({ identityRef: { current: null }, compact: mocks.compact }),
 }));
 vi.mock("@/components/task/task-top-bar-plugin-actions", () => ({
   TaskTopBarPluginActions: ({ presentation }: { presentation?: string }) => (
@@ -26,29 +41,51 @@ vi.mock("@/components/task/task-top-bar-plugin-actions", () => ({
   useHasTaskTopBarPluginActions: () => true,
 }));
 vi.mock("@/components/navigation/app-nav-sheet", () => ({
-  AppNavSheet: ({ pluginActions }: { pluginActions?: ReactNode }) => {
+  AppNavSheet: ({
+    pluginActions,
+    taskActions,
+  }: {
+    pluginActions?: ReactNode;
+    taskActions?: ReactNode | ((close: () => void) => ReactNode);
+  }) => {
     mocks.pluginActions = pluginActions;
+    mocks.taskActions = taskActions;
     return <button aria-label="Open navigation menu" />;
   },
 }));
 afterEach(() => {
   cleanup();
+  mocks.compact = false;
   mocks.pluginActions = undefined;
+  mocks.taskActions = undefined;
 });
 
-describe("phone task navigation controls", () => {
-  it("uses the environment drawer for plugin remote executors", () => {
-    render(
-      <MobileRemoteExecutorIndicator
-        taskId="task-1"
-        sessionId="session-1"
-        remoteExecutorType="plugin_remote"
-      />,
-    );
+function overflowTaskActions(): ReactElement | undefined {
+  const renderTaskActions = mocks.taskActions as (close: () => void) => ReactNode;
+  const fragment = renderTaskActions(() => {}) as ReactElement<{ children: ReactNode }>;
+  return Children.toArray(fragment.props.children).find(
+    (child) =>
+      (child as ReactElement<Record<string, unknown>>).props?.["data-testid"] ===
+      "mobile-topbar-overflow-actions",
+  ) as ReactElement | undefined;
+}
 
-    expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
-    expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
-  });
+describe("phone task navigation controls", () => {
+  it.each(["local_docker", "remote_docker", "sprites", "ssh", "k8s", "plugin_remote"])(
+    "uses the environment drawer for %s",
+    (remoteExecutorType) => {
+      render(
+        <MobileRemoteExecutorIndicator
+          taskId="task-1"
+          sessionId="session-1"
+          remoteExecutorType={remoteExecutorType}
+        />,
+      );
+
+      expect(screen.getByTestId("executor-settings-button")).toBeTruthy();
+      expect(screen.queryByTestId("remote-cloud-tooltip")).toBeNull();
+    },
+  );
 
   // @covers AC-UI-MOBILE-MENU-002.1, AC-UI-MOBILE-MENU-002.3
   it("opens task switching from the title and exposes its expanded state", () => {
@@ -87,6 +124,49 @@ describe("phone task navigation controls", () => {
     expect(onTaskPickerClick).not.toHaveBeenCalled();
   });
 
+  it("moves optional header actions into navigation when the title controls are squeezed", () => {
+    const props = {
+      taskId: "task-1",
+      workspaceId: "workspace-1",
+      sessionId: "session-1",
+      taskTitle: "Fix checkout",
+      onTaskPickerClick: vi.fn(),
+      taskPickerOpen: false,
+    };
+    const view = render(<SessionMobileTopBar {...props} />);
+    expect(screen.getByTestId("mr-topbar-button")).toBeTruthy();
+    expect(screen.getByTestId("port-forward-button")).toBeTruthy();
+
+    mocks.compact = true;
+    view.rerender(<SessionMobileTopBar {...props} taskTitle="Fix checkout again" />);
+
+    expect(screen.getByTestId("mobile-task-identity").closest("header")?.dataset.compact).toBe(
+      "true",
+    );
+    expect(screen.queryByTestId("mr-topbar-button")).toBeNull();
+    expect(screen.queryByTestId("port-forward-button")).toBeNull();
+
+    expect(overflowTaskActions()).toBeTruthy();
+  });
+
+  it("keeps the MR control in navigation for archived compact headers", () => {
+    mocks.compact = true;
+    render(
+      <SessionMobileTopBar
+        taskId="task-1"
+        workspaceId="workspace-1"
+        sessionId="session-1"
+        taskTitle="Archived task"
+        isArchived
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+    expect(overflowTaskActions()).toBeTruthy();
+  });
+});
+
+describe("phone session plugin navigation", () => {
   // @covers AC-UI-MOBILE-TASK-CHROME-001.7
   it("moves session plugin actions out of the fixed header and into mobile navigation", () => {
     render(

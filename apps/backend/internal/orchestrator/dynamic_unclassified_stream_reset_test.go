@@ -510,7 +510,9 @@ func TestCompletedGenerationOwnsStreakResetAfterStreamEvidenceRetires(t *testing
 		wantWrites        int
 	}{
 		{name: "stream complete before lifecycle completion", streamFirst: true, managerOwnsPrompt: true, wantReads: 1, wantWrites: 1},
-		{name: "lifecycle completion before stream complete", managerOwnsPrompt: true, wantReads: 1, wantWrites: 1},
+		// With ordered tiers enabled by default, completion also evaluates the
+		// tier selection chain before clearing the unclassified streak.
+		{name: "lifecycle completion before stream complete", managerOwnsPrompt: true, wantReads: 2, wantWrites: 1},
 		{name: "stale generation", streamFirst: true, managerOwnsPrompt: false, wantReads: 0, wantWrites: 0},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -726,10 +728,10 @@ type streamingIdentityRecorder struct {
 
 func (r *streamingIdentityRecorder) CreateAgentMessageStreaming(
 	ctx context.Context,
-	messageID, taskID, content, sessionID, turnID string,
+	messageID, taskID, content, sessionID, turnID, parentToolCallID string,
 ) error {
 	r.createdIDs = append(r.createdIDs, messageID)
-	return r.MessageCreator.CreateAgentMessageStreaming(ctx, messageID, taskID, content, sessionID, turnID)
+	return r.MessageCreator.CreateAgentMessageStreaming(ctx, messageID, taskID, content, sessionID, turnID, parentToolCallID)
 }
 
 func (r *streamingIdentityRecorder) AppendAgentMessage(

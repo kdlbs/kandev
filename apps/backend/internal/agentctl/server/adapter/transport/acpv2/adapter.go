@@ -10,6 +10,7 @@ import (
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"go.uber.org/zap"
@@ -32,28 +33,31 @@ type Adapter struct {
 	projectMu sync.Mutex
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
-	commands          chan struct{}
-	mu                sync.Mutex
-	client            *wire.ClientSideConnection
-	info              *wire.InitializeResponse
-	session           wire.SessionID
-	attach            *sessionAttachment
-	state             projection
-	blocked           bool
-	turn              *promptTurn
-	settings          []streams.ConfigOption
-	settingsComplete  bool
-	verifiedOptionIDs []string
-	revision          uint64
-	approval          types.PermissionHandler
-	input             types.UserInputRequestHandler
+	commands           chan struct{}
+	mu                 sync.Mutex
+	client             *wire.ClientSideConnection
+	info               *wire.InitializeResponse
+	session            wire.SessionID
+	attach             *sessionAttachment
+	state              projection
+	blocked            bool
+	turn               *promptTurn
+	settings           []streams.ConfigOption
+	settingsComplete   bool
+	verifiedOptionIDs  []string
+	revision           uint64
+	approval           types.PermissionHandler
+	input              types.UserInputRequestHandler
+	scheduledOwnership *shared.ScheduledTurnOwnership
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Adapter{
 		cfg: cfg, log: log, ctx: ctx, cancel: cancel,
-		commands: make(chan struct{}, 1), updates: make(chan streams.AgentEvent, 128),
+		commands:           make(chan struct{}, 1),
+		updates:            make(chan streams.AgentEvent, 128),
+		scheduledOwnership: shared.NewScheduledTurnOwnership(),
 	}
 }
 
@@ -70,7 +74,10 @@ func (a *Adapter) Connect(stdin io.Writer, stdout io.Reader) error {
 		SessionUpdate:     a.handleUpdate,
 		RequestPermission: a.requestPermission,
 		CreateElicitation: a.createElicitation,
-	}, stdin, stdout, acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity))
+	}, stdin, stdout,
+		acp.WithMaxQueuedNotifications(a.cfg.NotificationQueueCapacity),
+		acp.WithMaxQueuedNotificationBytes(deliverylimits.ACPNotificationQueueBytes),
+	)
 	return nil
 }
 
@@ -227,6 +234,8 @@ func (a *Adapter) project(update func(*eventBatch)) {
 	if turn := batch.settled; turn != nil {
 		a.mu.Lock()
 		a.turn = nil
+		a.state.unsolicitedRunning = false
+		a.state.unsolicitedActivity = false
 		close(turn.done)
 		a.mu.Unlock()
 	}
@@ -246,6 +255,9 @@ func (a *Adapter) emit(event streams.AgentEvent) {
 
 func (a *Adapter) Close() error {
 	a.closing.Do(func() {
+		if a.scheduledOwnership != nil {
+			a.scheduledOwnership.Close()
+		}
 		a.cancel()
 		a.emitMu.Lock()
 		defer a.emitMu.Unlock()

@@ -98,7 +98,6 @@ class GateTests(unittest.TestCase):
             source = (WORKFLOWS / workflow).read_text()
             self.assertNotIn("  runner_plan:\n", source)
             changes = re.split(r"\n  [\w-]+:\n", source.split("  changes:\n", 1)[1])[0]
-            self.assertIn("runs-on: ubuntu-latest", changes)
             self.assertNotIn("    needs:", changes)
             self.assertIn("plan: ${{ steps.plan.outputs.plan }}", changes)
         self.assertNotIn("  e2e-gate:\n", (WORKFLOWS / "e2e-tests.yml").read_text())

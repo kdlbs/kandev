@@ -261,27 +261,34 @@ type RelatedTasks struct {
 // than reaching into the repos directly so document writes still go
 // through DocumentService and emit the same revision/event side effects.
 type HandoffService struct {
-	tasks                  repository.TaskRepository
-	docs                   *DocumentService
-	docsRepo               repository.DocumentRepository
-	blockers               BlockerRepository
-	wsGroups               WorkspaceGroupRepo
-	sessions               SessionWorktreeReader
-	cleaner                WorkspaceCleaner
-	runCanceller           RunCanceller
-	gitArchiveCapture      GitArchiveCapture
-	eventPublisher         TaskEventPublisher
-	vacancyReconciler      VacatedStepReconciler
-	resourceCleaner        TaskResourceCleaner
-	taskAccessCheck        func(ctx context.Context, taskID string) error
-	comments               CommentReader
-	sessionCeilingReleaser SessionCeilingReleaser
-	logger                 *logger.Logger
-	parentLock             parentMutex
-	archiveCascadeLock     sync.Map
-	partialArchiveMu       sync.Mutex
-	partialArchiveIDs      map[string]string
-	workspaceGroupLock     parentMutex
+	tasks                   repository.TaskRepository
+	docs                    *DocumentService
+	docsRepo                repository.DocumentRepository
+	blockers                BlockerRepository
+	wsGroups                WorkspaceGroupRepo
+	sessions                SessionWorktreeReader
+	cleaner                 WorkspaceCleaner
+	runCanceller            RunCanceller
+	gitArchiveCapture       GitArchiveCapture
+	eventPublisher          TaskEventPublisher
+	vacancyReconciler       VacatedStepReconciler
+	resourceCleaner         TaskResourceCleaner
+	taskAccessCheck         func(ctx context.Context, taskID string) error
+	agentProjectActionCheck func(ctx context.Context, projectID, taskID string) error
+	comments                CommentReader
+	sessionCeilingReleaser  SessionCeilingReleaser
+	logger                  *logger.Logger
+	parentLock              parentMutex
+	archiveCascadeLock      sync.Map
+	partialArchiveMu        sync.Mutex
+	partialArchiveIDs       map[string]string
+	workspaceGroupLock      parentMutex
+}
+
+// SetAgentProjectActionAuthorizer wires project membership checks for the
+// explicit project-level task lifecycle APIs.
+func (s *HandoffService) SetAgentProjectActionAuthorizer(check func(context.Context, string, string) error) {
+	s.agentProjectActionCheck = check
 }
 
 // TaskEventPublisher abstracts the side-effect of broadcasting task
@@ -298,6 +305,9 @@ type HandoffService struct {
 type TaskEventPublisher interface {
 	PublishTaskUpdated(ctx context.Context, task *models.Task, oldWorkflowIDs ...string)
 	PublishTaskDeleted(ctx context.Context, task *models.Task)
+}
+type TaskUpdatedEventPublisherWithExtra interface {
+	PublishTaskUpdatedWithExtra(ctx context.Context, task *models.Task, extra map[string]interface{})
 }
 type dependencyChangePublisher interface {
 	PublishDependencyChange(context.Context, ...string)
@@ -317,8 +327,33 @@ type cascadeArchiveTaskRepository interface {
 	ArchiveTaskIfActiveWithVacatedStep(ctx context.Context, id, cascadeID string) (string, bool, error)
 }
 
+type workspaceCascadeArchiveTaskRepository interface {
+	ArchiveTaskIfActiveWithVacatedStepInWorkspace(
+		ctx context.Context, id, cascadeID, expectedWorkspaceID string,
+	) (string, bool, error)
+}
+
+type versionedWorkspaceCascadeArchiveTaskRepository interface {
+	ArchiveTaskIfActiveWithVacatedStepInWorkspaceAndVersion(
+		ctx context.Context, id, cascadeID, expectedWorkspaceID, expectedWorkflowID string,
+		expectedUpdatedAt time.Time,
+	) (string, bool, error)
+}
+
 type cascadeDeleteTaskRepository interface {
 	DeleteTaskWithVacatedStep(ctx context.Context, id string) (string, error)
+}
+
+type workspaceCascadeDeleteTaskRepository interface {
+	DeleteTaskWithVacatedStepInWorkspace(ctx context.Context, id, expectedWorkspaceID string) (string, error)
+}
+
+type workspaceCascadeUnarchiveTaskRepository interface {
+	UnarchiveTaskByCascadeInWorkspace(ctx context.Context, id, cascadeID, expectedWorkspaceID string) (bool, error)
+}
+
+type workspaceManualUnarchiveTaskRepository interface {
+	UnarchiveTaskInWorkspace(ctx context.Context, id, expectedWorkspaceID string) (bool, error)
 }
 
 // taskSessionCancellationPublisher is the optional event side effect paired
@@ -792,6 +827,10 @@ func (s *HandoffService) ListDocumentsForCaller(ctx context.Context, currentTask
 	if !ok {
 		return nil, ErrAccessDenied
 	}
+	return s.listDocumentHeads(ctx, targetTaskID)
+}
+
+func (s *HandoffService) listDocumentHeads(ctx context.Context, targetTaskID string) ([]*models.TaskDocument, error) {
 	docs, err := s.docs.ListDocuments(ctx, targetTaskID)
 	if err != nil {
 		return nil, err

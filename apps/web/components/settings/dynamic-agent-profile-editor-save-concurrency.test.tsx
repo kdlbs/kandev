@@ -389,6 +389,25 @@ describe(SUITE_NAME, () => {
     expect(h.editor.name).toBe(EDITED_NAME);
     expect(h.editor.hasExternalConflict).toBe(true);
   });
+
+  it("settles a save when its new routing version arrives over WebSocket first", async () => {
+    const h = mountEditor();
+    const { saving } = await h.beginSave();
+    const wire = dynamicWire();
+    const response = {
+      ...wire,
+      name: EDITED_NAME,
+      updated_at: responseRevision,
+      dynamic: { ...wire.dynamic!, version: 2 },
+    };
+    h.event(PROFILE_UPDATED, response);
+
+    await h.finishSave(saving, response);
+
+    expect(h.editor.hasExternalConflict).toBe(false);
+    expect(h.coordinator.hasDirty).toBe(false);
+    expect(profileState(h, TARGET).profile?.dynamic?.version).toBe(2);
+  });
 });
 
 describe(SUITE_NAME, () => {
@@ -425,7 +444,12 @@ describe(SUITE_NAME, () => {
     expect(JSON.parse(String(options?.init?.body))).toEqual({
       name: EDITED_NAME,
       enabled: true,
-      dynamic: dynamicWire().dynamic,
+      dynamic: {
+        ...dynamicWire().dynamic,
+        midturn_failover_enabled: false,
+        failed_route_auto_retry_enabled: false,
+        failed_route_auto_retry_max: 1,
+      },
     });
     const result = await h.finishSave(saving);
     expect(result.canLeave).toBe(true);
@@ -516,5 +540,45 @@ describe(SUITE_NAME, () => {
     });
     expect(patchCalls()).toHaveLength(0);
     expect(h.store.getState().settingsAgents.items).toBe(agents);
+  });
+});
+
+describe(SUITE_NAME, () => {
+  it("preserves raw retry edits across save settlement", async () => {
+    const h = mountEditor();
+    act(() => h.editor.updateFailedRouteAutoRetry({ enabled: true, max: "2" }));
+    const { saving } = await h.beginSave();
+    act(() => h.editor.updateFailedRouteAutoRetry({ max: "2.0" }));
+    const wire = dynamicWire();
+    const response = {
+      ...wire,
+      name: EDITED_NAME,
+      updated_at: responseRevision,
+      dynamic: {
+        ...wire.dynamic!,
+        version: 2,
+        failed_route_auto_retry_enabled: true,
+        failed_route_auto_retry_max: 2,
+      },
+    };
+    await h.finishSave(saving, response);
+    expect(h.editor.failedRouteAutoRetry.max).toBe("2.0");
+    expect(h.editor.failedRouteAutoRetryMaxValid).toBe(false);
+
+    act(() => h.editor.updateFailedRouteAutoRetry({ max: "3" }));
+    vi.mocked(fetchJson).mockResolvedValueOnce({
+      ...response,
+      updated_at: liveRevision,
+      dynamic: { ...response.dynamic, version: 3, failed_route_auto_retry_max: 3 },
+    });
+    await act(async () => {
+      await h.coordinator.saveAll();
+    });
+    expect(patchCalls()).toHaveLength(2);
+    expect(JSON.parse(String(patchCalls()[1][1]?.init?.body)).dynamic).toMatchObject({
+      version: 2,
+      failed_route_auto_retry_max: 3,
+    });
+    expect(h.coordinator.hasDirty).toBe(false);
   });
 });

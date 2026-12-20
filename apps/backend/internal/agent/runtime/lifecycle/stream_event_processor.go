@@ -263,7 +263,9 @@ func compatibleCanonicalBatch(previous, next preparedAgentEvent, execution *Agen
 	if previous.durableEvent == nil || next.durableEvent == nil {
 		return false
 	}
-	if previous.event.Type != next.event.Type {
+	if previous.event.Type != next.event.Type ||
+		previous.event.ParentToolCallID != next.event.ParentToolCallID ||
+		previous.event.TurnID != next.event.TurnID {
 		return false
 	}
 	return canonicalAgentMessageID(execution, previous.event) == canonicalAgentMessageID(execution, next.event)
@@ -284,7 +286,7 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		return nil
 	}
 	if prepared.durableEvent != nil && prepared.durableEvent.Terminal {
-		if err := sm.projectDurableAgentDeliveryEventWithEffect(
+		if _, err := sm.projectDurableAgentDeliveryEventWithEffect(
 			ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
 		); err != nil {
 			return fmt.Errorf("project durable terminal agent event: %w", err)
@@ -297,6 +299,14 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		}
 		return nil
 	}
+	if streams.IsSessionNoticeEvent(prepared.event.Type) {
+		if projector, ok := delivery.(sessionNoticeProjector); ok && prepared.durableEvent != nil {
+			return sm.processSessionNotice(ctx, execution, client, projector, prepared)
+		}
+		if prepared.event.Type == streams.EventTypeSessionNotice {
+			return fmt.Errorf("session notice requires durable projection: %w", ErrDeliveryRecoveryBlocked)
+		}
+	}
 	event, canonicalProjected, notify, err := sm.projectCanonicalAgentEvent(
 		ctx, execution, prepared.event, prepared.durableEvent, delivery, client,
 		!prepared.skipAcknowledgement,
@@ -304,16 +314,63 @@ func (sm *StreamManager) processPreparedAgentEvent(
 	if err != nil {
 		return fmt.Errorf("canonical agent event projection: %w", err)
 	}
+	if prepared.durableEvent == nil || canonicalProjected {
+		if notify && !prepared.skipCallback {
+			sm.notifyAgentEvent(execution, event, startupGeneration)
+		}
+		return nil
+	}
+	if event.Type == streams.EventTypeCopilotManagedPluginsWarning {
+		return sm.processCopilotManagedPluginsWarning(
+			ctx, execution, client, delivery, prepared, event, notify, startupGeneration,
+		)
+	}
+	// Ordinary events keep callback-before-projection ordering so recovery can
+	// replay a callback that was never persisted by its owner.
 	if notify && !prepared.skipCallback {
 		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
-	if prepared.durableEvent == nil || canonicalProjected {
-		return nil
-	}
-	if err := sm.projectDurableAgentDeliveryEventWithEffect(
+	if _, err := sm.projectDurableAgentDeliveryEventWithEffect(
 		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
 	); err != nil {
 		return fmt.Errorf("project durable agent event: %w", err)
+	}
+	if !prepared.skipAcknowledgement {
+		sm.scheduleDurableDeliveryAck(execution, client, event)
+	}
+	return nil
+}
+
+func (sm *StreamManager) processCopilotManagedPluginsWarning(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	delivery AgentDeliveryRepository,
+	prepared preparedAgentEvent,
+	event agentctl.AgentEvent,
+	notify bool,
+	startupGeneration uint64,
+) error {
+	projection, err := sm.projectCopilotManagedPluginsWarningEventWithEffect(
+		ctx, prepared.durableEvent, delivery, prepared.deliveryEffect,
+	)
+	if err != nil {
+		return fmt.Errorf("project Copilot managed plugin warning: %w", err)
+	}
+	if projection.FirstRecorded {
+		if event.Data == nil {
+			event.Data = make(map[string]any)
+		}
+		event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirst] = true
+		if !projection.CommittedAt.IsZero() {
+			event.Data[streams.AgentEventDataCopilotManagedPluginsWarningFirstAt] =
+				projection.CommittedAt.UTC().Format(time.RFC3339Nano)
+		}
+	}
+	event.PromptGeneration = 0
+	event.DeliverySubmissionID = ""
+	if notify && !prepared.skipCallback {
+		sm.notifyAgentEvent(execution, event, startupGeneration)
 	}
 	if !prepared.skipAcknowledgement {
 		sm.scheduleDurableDeliveryAck(execution, client, event)

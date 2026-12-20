@@ -205,6 +205,32 @@ func TestGetAgentSummary_LatestRunCard(t *testing.T) {
 	}
 }
 
+func TestGetAgentSummary_LatestRunExcludesPrivateAgentChat(t *testing.T) {
+	deps := newTestDeps(t)
+	now := time.Now().UTC()
+	insertTestTask(t, deps.db, "task-summary-public", "ws-summary", "Public task", "TODO", 2)
+	insertTestTask(t, deps.db, "task-summary-private", "ws-summary", "Private chat", "IN_PROGRESS", 2)
+	if _, err := deps.db.Exec(`UPDATE tasks SET origin='office_agent_chat' WHERE id='task-summary-private'`); err != nil {
+		t.Fatalf("mark private task: %v", err)
+	}
+	seedSummaryRun(t, deps.db, "run-summary-public", summaryFixtureAgent, "finished", "task-summary-public", now.Add(-time.Hour))
+	seedSummaryRun(t, deps.db, "run-summary-private", summaryFixtureAgent, "finished", "task-summary-private", now)
+	if _, err := deps.db.Exec(`UPDATE runs SET output_summary='private conversation reply' WHERE id='run-summary-private'`); err != nil {
+		t.Fatalf("seed private output summary: %v", err)
+	}
+	if _, err := deps.db.Exec(`UPDATE runs SET output_summary='public task summary' WHERE id='run-summary-public'`); err != nil {
+		t.Fatalf("seed public output summary: %v", err)
+	}
+
+	resp := fetchAgentSummary(t, deps, summaryFixtureAgent, 14)
+	if resp.LatestRun == nil || resp.LatestRun.RunID != "run-summary-public" {
+		t.Fatalf("latest run = %+v, want the latest non-chat run", resp.LatestRun)
+	}
+	if resp.LatestRun.Summary != "public task summary" {
+		t.Fatalf("summary = %q, want public task summary", resp.LatestRun.Summary)
+	}
+}
+
 // TestGetAgentSummary_RunActivityBuckets seeds 3 succeeded + 1 failed
 // run across 2 days and pins the per-day stacked counts.
 func TestGetAgentSummary_RunActivityBuckets(t *testing.T) {

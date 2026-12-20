@@ -39,6 +39,10 @@ canvas instances use task or workspace scope and the human review described in
 3. Let the installer verify package integrity before it extracts or spawns the plugin; review the install result before enabling it.
 4. Disable or uninstall a plugin when it is no longer trusted or needed.
 
+For color themes, open **Settings > Plugins > Themes**. Select **Install**
+or **Remove** on a card, then choose your colors in
+[Appearance](appearance.md#browse-and-manage-themes).
+
 ## How it works
 
 ![Plugin runtime lifecycle: Kandev installs, verifies, extracts, and supervises a plugin subprocess; bus events and external webhooks reach it, it calls the Host API, and the SPA can optionally load its native UI bundle.](../screenshots/plugin-architecture.svg)
@@ -139,15 +143,12 @@ Either path runs the same pipeline:
 
 1. Verify `checksums.txt` covers every other file in the tarball and every
    hash matches (always enforced).
-2. Check for `checksums.txt.sig`. Signature verification is not currently
-   wired up, so every package, signed or not, installs and is reported
-   as unsigned today (see "Signed vs. unsigned packages" below).
-3. Parse and validate `manifest.yaml` **before any code runs**: schema, `id`
+2. Parse and validate `manifest.yaml` **before any code runs**: schema, `id`
    pattern, the `categories` and UI-surface enums, and that
    `runtime.executables` contains an entry for the host's OS/arch.
-4. Extract to `~/.kandev/plugins/<id>/<version>/` and record the installation
+3. Extract to `~/.kandev/plugins/<id>/<version>/` and record the installation
    in `~/.kandev/plugins/<id>.yml`.
-5. Spawn the platform-matched binary and complete the go-plugin handshake.
+4. Spawn the platform-matched binary and complete the go-plugin handshake.
    Status is `registered` while this is pending, `active` once the
    handshake succeeds, or `error` if spawn/handshake fails (the operator can
    retry via **Enable**). The record keeps a bounded, single-line diagnostic
@@ -155,7 +156,7 @@ Either path runs the same pipeline:
    Before persistence, credential-like values such as PATs, bearer tokens,
    labeled secrets/API keys, and the host home path are redacted; plugin stdout
    is not stored verbatim.
-6. Once the new version is confirmed running, delete the plugin's older
+5. Once the new version is confirmed running, delete the plugin's older
    extracted versions, keeping the version now running plus the one it
    replaced as a rollback target (see "Version retention on disk"). This step
    is skipped entirely when the install or the spawn fails, and a deletion that
@@ -169,10 +170,9 @@ A successful install that failed to spawn returns HTTP 201 with a
 just not yet running.
 
 Once installed, the plugin appears in the list with its category, a status
-badge (`active`), a signing badge (`unsigned` today), and **Disable** and
-**Uninstall** actions. Selecting the row anywhere opens that plugin's own
-settings page; a `Setup required` badge marks a plugin whose manifest declares
-a required setting that has no value yet.
+badge (`active`), and **Disable** and **Uninstall** actions. Selecting the row
+anywhere opens that plugin's own settings page; a `Setup required` badge marks
+a plugin whose manifest declares a required setting that has no value yet.
 
 The Installed tab also gives you an overview of automatic updates, installed
 versions, available updates, and per-plugin controls. **Install plugin** sits
@@ -243,37 +243,52 @@ and `PATCH /api/plugins/{id}`). Fields marked `secret: true` or
 cleartext to the operator UI. Reads show a masked placeholder, and
 resubmitting the form unchanged leaves the stored secret alone. The plugin
 process itself receives the real values via the `GetConfig` Host RPC.
+Expand **Advanced** when the plugin groups optional installation fields there.
 Saving config **restarts the running plugin** so it re-reads its config.
 `<id>.config.yml` on disk is written with mode `0600` and may hold vault
 references rather than cleartext for secret fields.
 
-![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, signing status, and capabilities.](../screenshots/plugin-settings-page.png)
+![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, declared author, and capabilities.](../screenshots/plugin-settings-page.png)
 
-A plugin can also render its own UI inline on this page, at the top, above the
-settings form, via the `plugin-settings` slot, for example a live
-integration-health card ("CLI installed ✅ v0.45.2", "API token ✅
-authenticated"). This is owner-scoped, so a plugin's card only ever appears on
-its own settings page. See [supported named
+A plugin can also render its own UI inline on this page. Personal preferences
+use the member-visible `plugin-personal-settings` slot, which appears before
+shortcuts and installation settings; administrator controls and package health
+use the legacy `plugin-settings` slot above the form. Both are owner-scoped, so
+a plugin's card only ever appears on its own settings page. See [supported named
 slots](plugins-authoring.md#supported-named-slots) in the authoring guide.
 
+For an active plugin that provides workspace integration settings, choose
+**Open workspace connection** to open its form in your current workspace.
+
+### Repository transport
+
+Plugin repository clone URLs require HTTPS by default. Kandev rejects plain
+HTTP unless an administrator enables **Allow insecure HTTP clone URLs** for the
+plugin at **Settings > Plugins > `<plugin>`**. The switch is
+administrator-only, defaults off, and appears only for installed plugins that
+declare `repository_providers`.
+
+When enabled, Kandev accepts `http://` repository hosts and clone URLs from
+that plugin only when both are credential-free, contain no query or fragment,
+and share the same exact `scheme://host[:port]` origin. HTTPS stays required
+for other plugins and for built-in providers.
+
+Disabling the switch fails closed immediately. Kandev revokes the plugin's
+active HTTP Git credential leases, and later HTTP clones, refreshes, and
+credential requests are rejected. Repositories already using HTTPS are
+unaffected, and saved repository metadata is not deleted.
+
+**Security warning:** Git credentials and access tokens travel in cleartext
+over HTTP. Use a TLS reverse proxy for production.
+
 <details>
-<summary>Package signing, storage, and security details</summary>
-
-## Signed vs. unsigned packages
-
-Every package's `checksums.txt` is verified at install time: this integrity
-gate is always enforced. Signing (`checksums.txt.sig`, an ed25519 signature
-over `checksums.txt`) is a separate, optional layer, and its verification
-hook is not currently wired up in the shipped product: no signature is
-cryptographically checked today, so every install, signed tarball or not,
-is currently treated and reported as unsigned. A signed package installs
-identically to an unsigned one; signing is not required in v1.
+<summary>Storage and security details</summary>
 
 ## On-disk layout
 
 ```
 ~/.kandev/plugins/
-├── <id>.yml                    # registration record (signed, status, install_path, last_error, last_error_at, ...)
+├── <id>.yml                    # registration record (status, install_path, last_error, last_error_at, ...)
 ├── <id>.config.yml             # operator-editable config (PATCH /api/plugins/{id})
 └── <id>/
     ├── <version>/              # extracted package (InstallPath)
@@ -286,9 +301,9 @@ identically to an unsigned one; signing is not required in v1.
 </details>
 
 Each `<id>.yml` registration record stores the installed package metadata and
-host-managed runtime fields, including `signed`, `last_error`, and
-`last_error_at`. The diagnostic fields are empty until a runtime failure is
-recorded and are cleared after successful recovery.
+host-managed runtime fields, including `last_error` and `last_error_at`. The
+diagnostic fields are empty until a runtime failure is recorded and are cleared
+after successful recovery.
 
 ### Version retention on disk
 
@@ -342,8 +357,8 @@ disk on its first restart after upgrading to this version.
   host DOM access. Kandev protocol routes still expose only the reviewed
   capabilities and exact HTTPS network origins declared for the canvas. There
   is no injected JavaScript API. See [Security and trust](security.md#isolated-web-applications).
-- **Package integrity is always checked; signing is optional.** See
-  "Signed vs. unsigned packages" above.
+- **Package integrity is always checked.** Kandev verifies the SHA-256
+  checksums in `checksums.txt` before installing a package.
 - **Curated marketplace, no auto-install.** The [Plugin
   marketplace](plugins-marketplace.md) adds one-click install from a catalog,
   but the official source is PR-curated (a plugin appears only after a
@@ -381,3 +396,9 @@ Use a host release that includes the contract before installing a published view
 
 File viewers also render rich-output `FilePreview` cards in chat through the
 same registration and permission checks. See the [authoring guide](plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.
+
+## Data-only themes
+
+Theme packages use `distribution.kind: theme` and declare palette variants,
+without a runtime or executable contributions. See [Theme package reference](themes-authoring.md)
+and [Appearance and themes](appearance.md) for the format and import flow.

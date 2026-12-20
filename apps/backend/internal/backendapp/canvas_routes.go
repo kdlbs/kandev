@@ -254,7 +254,7 @@ func (s *canvasEditService) launchEditSession(ctx context.Context, task *models.
 		return nil, newCanvasEditError(http.StatusInternalServerError, "source_materialization_failed", "canvas source could not be materialized", err)
 	}
 	prompt := canvasEditPrompt(*item, promptSourceRoot(item.ID), requestedPrompt)
-	if _, err := s.launcher.PromptTask(ctx, task.ID, launchResponse.SessionID, prompt, "", false, nil, false); err != nil {
+	if _, err := s.launcher.PromptTask(ctx, task.ID, launchResponse.SessionID, prompt, "", false, nil, true); err != nil {
 		return nil, newCanvasEditError(http.StatusInternalServerError, "prompt_dispatch_failed", "canvas edit instructions could not be sent", err)
 	}
 	return launchResponse, nil

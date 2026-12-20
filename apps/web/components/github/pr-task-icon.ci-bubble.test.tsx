@@ -19,6 +19,10 @@ const ATTENTION_BUBBLE = "pr-ci-bubble-attention";
 const APPROVAL_BUBBLE = "pr-ci-bubble-approval-required";
 const CONFLICT = "pr-merge-conflict-warning";
 const OBSERVED_AT = "2026-11-10T12:00:00Z";
+const HEAD_SHA = "head-a";
+const ARIA_LABEL = "aria-label";
+const DATA_COMBINED = "data-combined";
+const PROGRESS_RING = "pr-ci-progress-ring";
 
 vi.mock("@/lib/api/domains/github-api", () => ({
   listTaskPRs: listTaskPRsMock,
@@ -63,7 +67,7 @@ function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
     closed_at: null,
     last_synced_at: null,
     updated_at: "",
-    head_sha: "head-a",
+    head_sha: HEAD_SHA,
     ...overrides,
   };
 }
@@ -79,7 +83,7 @@ function renderPR(pr: TaskPR, prInfo?: TaskPRInfo) {
 function attention(state: "approval_required" | "action_required", stale = false) {
   return {
     state,
-    head_sha: "head-a",
+    head_sha: HEAD_SHA,
     observed_at: OBSERVED_AT,
     stale,
     runs: [],
@@ -94,6 +98,17 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("PRTaskIcon CI bubble", () => {
+  it.each([2, 10])("keeps %i PRs accessible in a compact glyph", (count) => {
+    renderWithStore(
+      undefined,
+      <PRTaskIcon taskId={TASK_ID} prInfo={{ number: 42, state: "open", count }} />,
+    );
+    const icon = screen.getByTestId(ICON_TEST_ID);
+    expect(icon.getAttribute(ARIA_LABEL)).toContain(`${count} pull request statuses`);
+    expect(icon.textContent).toBe(count === 2 ? "2" : "");
+    expect(icon.querySelector('[aria-hidden="true"]')?.textContent).toBe(icon.textContent);
+  });
+
   it("keeps a draft glyph muted while showing a failure bubble", () => {
     const icon = renderPR(makePR({ mergeable_state: "draft", checks_state: "failure" }));
     expect(icon.className).toContain("text-muted-foreground");
@@ -112,7 +127,7 @@ describe("PRTaskIcon CI bubble", () => {
     renderPR(
       makePR({
         checks_state: "",
-        check_summary: { head_sha: "head-a", observed: 3, skipped: 3 },
+        check_summary: { head_sha: HEAD_SHA, observed: 3, skipped: 3 },
       }),
     );
     expect(screen.queryByTestId(FAILED_BUBBLE)).toBeNull();
@@ -170,8 +185,8 @@ describe("PRTaskIcon CI bubble", () => {
     expect(screen.getByTestId("pr-task-automation-auto-fix")).not.toBeNull();
     expect(screen.getByTestId("pr-task-automation-auto-merge")).not.toBeNull();
     const icon = screen.getByTestId(ICON_TEST_ID);
-    expect(icon.getAttribute("aria-label")).toContain("Checks failed");
-    expect(icon.getAttribute("aria-label")).toContain("Conflicts");
+    expect(icon.getAttribute(ARIA_LABEL)).toContain("Checks failed");
+    expect(icon.getAttribute(ARIA_LABEL)).toContain("Conflicts");
   });
 });
 
@@ -286,5 +301,93 @@ describe("PRTaskIcon compact CI disclosure freshness", () => {
       />,
     );
     expect(screen.getByTestId(FAILED_BUBBLE)).not.toBeNull();
+  });
+});
+
+describe("PRTaskIcon combined corner progress", () => {
+  const pendingDisplay = {
+    head_sha: HEAD_SHA,
+    observed: 2,
+    skipped: 0,
+    display: { state: "pending" as const, observed_at: OBSERVED_AT },
+  };
+  const successDisplay = {
+    head_sha: HEAD_SHA,
+    observed: 2,
+    skipped: 0,
+    display: { state: "success" as const, observed_at: OBSERVED_AT },
+  };
+
+  it("combines approval and running checks on the same head", () => {
+    const icon = renderPR(
+      makePR({
+        checks_state: "success",
+        check_summary: pendingDisplay,
+        workflow_attention: attention("approval_required"),
+        review_state: "pending",
+        pending_review_count: 1,
+      }),
+    );
+    const badge = screen.getByTestId(APPROVAL_BUBBLE);
+    expect(badge.getAttribute(DATA_COMBINED)).toBe("true");
+    expect(screen.getByTestId(PROGRESS_RING)).not.toBeNull();
+    expect(icon.getAttribute(ARIA_LABEL)).toContain("Checks running");
+    expect(icon.getAttribute(ARIA_LABEL)).toContain("Awaiting maintainer approval");
+  });
+
+  it("clears only progress when the same head finishes", () => {
+    const icon = renderPR(
+      makePR({
+        checks_state: "success",
+        check_summary: successDisplay,
+        workflow_attention: attention("approval_required"),
+      }),
+    );
+    expect(screen.getByTestId(APPROVAL_BUBBLE).getAttribute(DATA_COMBINED)).toBeNull();
+    expect(screen.queryByTestId(PROGRESS_RING)).toBeNull();
+    expect(icon.getAttribute(ARIA_LABEL)).toContain("Awaiting maintainer approval");
+  });
+
+  it("shows conflict progress from the conflict PR itself", () => {
+    renderPR(
+      makePR({
+        has_merge_conflicts: true,
+        mergeable_state: "dirty",
+        checks_state: "success",
+        check_summary: pendingDisplay,
+      }),
+    );
+    const badge = screen.getByTestId(CONFLICT);
+    expect(badge.getAttribute(DATA_COMBINED)).toBe("true");
+    expect(screen.getByTestId(PROGRESS_RING)).not.toBeNull();
+  });
+
+  it("does not borrow a sibling's progress for the conflict corner", () => {
+    renderWithStore(
+      {
+        taskPRs: {
+          byTaskId: {
+            [TASK_ID]: [
+              makePR({
+                id: "conflict",
+                pr_number: 42,
+                has_merge_conflicts: true,
+                mergeable_state: "dirty",
+                checks_state: "success",
+              }),
+              makePR({
+                id: "running",
+                pr_number: 43,
+                checks_state: "success",
+                check_summary: pendingDisplay,
+              }),
+            ],
+          },
+        },
+      },
+      <PRTaskIcon taskId={TASK_ID} />,
+    );
+    expect(screen.getByTestId(CONFLICT).getAttribute(DATA_COMBINED)).toBeNull();
+    expect(screen.queryByTestId(PROGRESS_RING)).toBeNull();
   });
 });

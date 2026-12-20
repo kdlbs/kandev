@@ -7,7 +7,6 @@ import (
 
 const (
 	sshRemoteWindowsAgentctlPath = "~/.kandev/bin/agentctl.exe"
-	sshRemoteWindowsAgentctlSha  = "~/.kandev/bin/agentctl.exe.sha256"
 	MetadataKeySSHRemotePlatform = "ssh_remote_platform"
 	defaultWindowsLoginShell     = "powershell"
 	windowsPowerShellCoreBinary  = "pwsh"
@@ -194,10 +193,24 @@ func sshRemoteAgentctlBinaryPath(platform SSHRemotePlatform) string {
 	return sshRemoteAgentctlPath
 }
 
-func sshRemoteAgentctlSha256Path(platform SSHRemotePlatform) string {
-	if isWindowsRemotePlatform(platform) {
-		return sshRemoteWindowsAgentctlSha
+func versionedWindowsAgentctlPath(remoteBin, digest string) (string, bool) {
+	digest = strings.ToLower(strings.TrimSpace(digest))
+	if len(digest) != 64 {
+		return "", false
 	}
+	for _, char := range digest {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			return "", false
+		}
+	}
+	separator := strings.LastIndexAny(remoteBin, `\\/`)
+	if separator < 0 || separator == len(remoteBin)-1 {
+		return "", false
+	}
+	return joinWindowsRemotePath(remoteBin[:separator], digest, remoteBin[separator+1:]), true
+}
+
+func sshRemoteAgentctlSha256Path() string {
 	return sshRemoteAgentctlSha256
 }
 

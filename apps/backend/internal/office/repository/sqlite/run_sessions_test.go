@@ -42,6 +42,47 @@ func TestRunSessionSchemaExists(t *testing.T) {
 	}
 }
 
+func TestListAdmittedRunSessionsReturnsOnlyLiveCapacityIdentity(t *testing.T) {
+	repo, db := newTestRepoWithDB(t)
+	ctx := context.Background()
+	seedAgentProfile(t, db, "agent-capacity", "workspace-capacity")
+	for _, row := range []struct {
+		id      string
+		attempt int
+		state   models.RunSessionState
+	}{
+		{id: "session-preparing", attempt: 1, state: models.RunSessionStatePreparing},
+		{id: "session-running", attempt: 2, state: models.RunSessionStateRunning},
+		{id: "session-finished", attempt: 3, state: models.RunSessionStateFinished},
+	} {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO office_run_sessions (
+				id, workspace_id, agent_profile_id, run_id, attempt, state, created_at
+			) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		`, row.id, "workspace-capacity", "agent-capacity", "run-capacity", row.attempt, row.state); err != nil {
+			t.Fatalf("insert %s session: %v", row.state, err)
+		}
+	}
+
+	sessions, err := repo.ListAdmittedRunSessions(ctx)
+	if err != nil {
+		t.Fatalf("ListAdmittedRunSessions: %v", err)
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("sessions = %+v, want only preparing and running attempts", sessions)
+	}
+	got := map[string]string{}
+	for _, session := range sessions {
+		got[session.ID] = session.AgentProfileID
+	}
+	if got["session-preparing"] != "agent-capacity" || got["session-running"] != "agent-capacity" {
+		t.Fatalf("capacity identities = %v, want both live sessions for agent-capacity", got)
+	}
+	if _, exists := got["session-finished"]; exists {
+		t.Fatalf("finished session appeared in capacity identities: %v", got)
+	}
+}
+
 // AC-OFFICE-TASKLESS-001.1/.2: a duplicate reservation loses without
 // replacing the predecessor, while a new attempt gets a fresh identity.
 func TestRunSessionReservationCAS(t *testing.T) {

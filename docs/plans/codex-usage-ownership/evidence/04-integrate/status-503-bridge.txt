@@ -1,0 +1,7 @@
+Sanitized installed control diagnostic, candidate package SHA-256 `d9e196b8bd5b9c4be9f645bd8ef5a28747c269d5bd85d0f6248c120bfff56932`.
+
+After the ownership generation sealed with a durable receipt and all 1,725 claims staged, the first `historical-import-status` request returned HTTP 503. The next request about one second later returned HTTP 200 with importer status `running`; publication had committed and the published scope generation advanced to 1. That diagnostic stopped before the import completed.
+
+The status authorization path validated the snapshot through the writer pool while publication held the writer transaction. The Host added a read-only existing-snapshot validation path. The plugin also fails closed on a sealed-only receipt and acknowledges success only for an exact committed receipt.
+
+Sanitized private diagnostic: `/tmp/session-cost-qa.iD5UGr/evidence/final-installed-attempt-03/installed-failure-diagnosis.json`. A later candidate completed the control import; its separate final installed result is pending. No source IDs or transcript content were retained here.

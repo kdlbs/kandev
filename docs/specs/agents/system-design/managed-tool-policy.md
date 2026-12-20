@@ -59,6 +59,16 @@ resume, tool dispatch, and recovery all enforce the policy. Reject unsupported
 profile/executor combinations before creating an execution. Share this result with
 capability discovery and the profile selector. Do not silently choose another agent.
 
+The capability is `RuntimeConfig.SupportsManagedToolPolicy` on the concrete
+agent. Managed conversation admission checks it before the launch check does:
+`EnsureManaged` and managed input admission resolve the conversation's agent
+profile to its concrete agent and reject it with the typed reason
+`agent_unsupported_for_managed_conversation` when the flag is false. A dynamic
+(routing) profile is rejected, because routing could select another provider.
+The launch-time check stays as the final guard for recovery and races. While no
+adapter advertises the capability, every managed conversation is rejected at
+admission, and the public plugin guide states this.
+
 Mint a new execution generation for each actual launch. Rotate it on resume or
 recovery that replaces the execution. Persist intended policy but validate authority
 again before applying it. Reject old process calls after replacement, stop, claim

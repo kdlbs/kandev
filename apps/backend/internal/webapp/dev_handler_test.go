@@ -19,7 +19,7 @@ func TestDevHandlerInjectsBootPayloadIntoViteIndexForSPARoutes(t *testing.T) {
 	}))
 	t.Cleanup(vite.Close)
 
-	handler, err := NewDevHandler(vite.URL, WithPayloadBuilder(func(_ *http.Request, route RouteClassification) BootPayload {
+	handler, err := NewDevHandler(vite.URL, WithPayloadBuilder(func(_ *http.Request, route RouteClassification, _ BootPayloadOptions) BootPayload {
 		payload := NewBootPayload(route, RuntimeConfig{APIPrefix: "/api/v1", WebSocketPath: "/ws"}, nil)
 		payload.RouteData = map[string]any{"from": "go"}
 		return payload
@@ -46,8 +46,8 @@ func TestDevHandlerInjectsBootPayloadIntoViteIndexForSPARoutes(t *testing.T) {
 	if !strings.Contains(body, `"from":"go"`) {
 		t.Fatalf("body missing route data: %s", body)
 	}
-	if got := resp.Header().Get("Cache-Control"); got != "no-store" {
-		t.Fatalf("Cache-Control = %q, want no-store", got)
+	if got := resp.Header().Get("Cache-Control"); got != "no-store, no-transform" {
+		t.Fatalf("Cache-Control = %q, want no-store, no-transform", got)
 	}
 }
 

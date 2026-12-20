@@ -17,6 +17,8 @@ import (
 
 const ManagedToolPolicyMetadataKey = "kandev.managed_tool_policy"
 
+const ProjectDelegationMetadataKey = "kandev.project_delegation"
+
 // SurfaceMetadataKey records the typed MCP surface that controls launch policy
 // across backend recovery.
 const SurfaceMetadataKey = "kandev.mcp_profile_surface"
@@ -29,10 +31,123 @@ const (
 	SurfaceConfiguration       Surface = "configuration"
 	SurfaceExternal            Surface = "external"
 	SurfaceAutomation          Surface = "automation"
+	SurfaceCoordinator         Surface = "coordinator"
+	SurfaceProjectCoordinator  Surface = "project-coordinator"
+	SurfaceProjectWorker       Surface = "project-worker"
 	SurfaceManagedConversation Surface = "managed-conversation"
-	// SurfaceCoordinator is the copilot's conversation MCP surface.
-	SurfaceCoordinator Surface = "coordinator"
 )
+
+// ProjectDelegationPolicy is the backend-owned enforced delegation contract for
+// one project coordinator launch. It is present only when the project's
+// delegation mode is enforced and the selected coordinator route is verified.
+type ProjectDelegationPolicy struct {
+	Enforced     bool     `json:"enforced"`
+	AllowedTools []string `json:"allowed_tools,omitempty"`
+}
+
+// Validate fails closed unless the policy names a nonempty subset of the
+// verified project-coordinator MCP catalog.
+func (p ProjectDelegationPolicy) Validate() error {
+	if !p.Enforced {
+		return nil
+	}
+	if len(p.AllowedTools) == 0 {
+		return errors.New("enforced project delegation requires verified project tools")
+	}
+	seen := make(map[string]struct{}, len(p.AllowedTools))
+	for _, name := range p.AllowedTools {
+		if !IsProjectCoordinatorToolName(name) {
+			return fmt.Errorf("enforced project delegation contains unverified tool %q", name)
+		}
+		if _, ok := seen[name]; ok {
+			return fmt.Errorf("enforced project delegation duplicates tool %q", name)
+		}
+		seen[name] = struct{}{}
+	}
+	return nil
+}
+
+// Allows reports whether a tool belongs to the verified enforced catalog.
+func (p ProjectDelegationPolicy) Allows(name string) bool {
+	if !p.Enforced {
+		return false
+	}
+	return slices.Contains(p.AllowedTools, name)
+}
+
+var projectCoordinatorToolNames = []string{
+	"accept_agent_project_worker_kandev",
+	"ask_user_question_kandev",
+	"cancel_agent_project_cleanup_kandev",
+	"create_agent_project_worker_kandev",
+	"get_agent_project_kandev",
+	"list_agent_project_workers_kandev",
+	"message_agent_project_worker_kandev",
+	"read_agent_project_notes_kandev",
+	"retry_agent_project_cleanup_kandev",
+	"revise_agent_project_worker_kandev",
+	"stop_agent_project_worker_kandev",
+	"write_agent_project_notes_kandev",
+}
+
+// ProjectCoordinatorToolNames returns the exact verified Agent Project
+// coordinator MCP catalog used by enforced delegation.
+func ProjectCoordinatorToolNames() []string {
+	return slices.Clone(projectCoordinatorToolNames)
+}
+
+// IsProjectCoordinatorToolName reports whether name is in the verified catalog.
+func IsProjectCoordinatorToolName(name string) bool {
+	return slices.Contains(projectCoordinatorToolNames, name)
+}
+
+func marshalProjectDelegationPolicy(policy ProjectDelegationPolicy) (string, error) {
+	if err := policy.Validate(); err != nil {
+		return "", err
+	}
+	canonical := policy
+	canonical.AllowedTools = slices.Clone(policy.AllowedTools)
+	slices.Sort(canonical.AllowedTools)
+	encoded, err := json.Marshal(canonical)
+	if err != nil {
+		return "", err
+	}
+	return string(encoded), nil
+}
+
+// MarshalProjectDelegationPolicy returns the canonical JSON persisted with a
+// launch and revalidated on recovery.
+func MarshalProjectDelegationPolicy(policy ProjectDelegationPolicy) (string, error) {
+	return marshalProjectDelegationPolicy(policy)
+}
+
+// ParseProjectDelegationPolicyMetadata rejects malformed persisted policy
+// instead of silently treating a launch as unrestricted.
+func ParseProjectDelegationPolicyMetadata(value any) (*ProjectDelegationPolicy, error) {
+	var encoded []byte
+	switch typed := value.(type) {
+	case string:
+		encoded = []byte(typed)
+	case map[string]any:
+		var err error
+		encoded, err = json.Marshal(typed)
+		if err != nil {
+			return nil, errors.New("project delegation policy metadata is invalid")
+		}
+	default:
+		return nil, errors.New("project delegation policy metadata is missing")
+	}
+	var policy ProjectDelegationPolicy
+	if err := json.Unmarshal(encoded, &policy); err != nil {
+		return nil, errors.New("project delegation policy metadata is invalid")
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	policy.AllowedTools = slices.Clone(policy.AllowedTools)
+	slices.Sort(policy.AllowedTools)
+	return &policy, nil
+}
 
 type Capability string
 
@@ -43,6 +158,9 @@ const (
 	CapabilityGitHubPR       Capability = "github-pr"
 	CapabilityGitLabMR       Capability = "gitlab-mr"
 	CapabilityCanvas         Capability = "canvas-authoring"
+	// CapabilityPostMessage exposes post_message_kandev. Only Claude ACP
+	// sessions that also have CapabilityUserQuestion receive it.
+	CapabilityPostMessage Capability = "post-message"
 	// CapabilityWorkspaceCollaborationReport exposes the report-only delivery
 	// mode on the task message tool while collaboration enforcement is enabled.
 	CapabilityWorkspaceCollaborationReport Capability = "workspace-collaboration-report"
@@ -58,8 +176,9 @@ type Context struct {
 	ManagedToolPolicy *ManagedToolPolicy `json:"managed_tool_policy,omitempty"`
 	// CoordinatorToolPolicy is the tool list bound to a coordinator
 	// conversation; nil for every other surface.
-	CoordinatorToolPolicy *CoordinatorToolPolicy `json:"coordinator_tool_policy,omitempty"`
-	BuiltinPackages       *BuiltinManifest       `json:"builtin_packages,omitempty"`
+	CoordinatorToolPolicy *CoordinatorToolPolicy   `json:"coordinator_tool_policy,omitempty"`
+	ProjectDelegation     *ProjectDelegationPolicy `json:"project_delegation,omitempty"`
+	BuiltinPackages       *BuiltinManifest         `json:"builtin_packages,omitempty"`
 }
 
 // ManagedToolPolicy is the backend-resolved authority for one retained plugin
@@ -195,6 +314,12 @@ func Normalize(c Context) Context {
 		policy.PluginTools = slices.Clone(c.CoordinatorToolPolicy.PluginTools)
 		normalized.CoordinatorToolPolicy = &policy
 	}
+	if c.ProjectDelegation != nil {
+		policy := *c.ProjectDelegation
+		policy.AllowedTools = slices.Clone(c.ProjectDelegation.AllowedTools)
+		slices.Sort(policy.AllowedTools)
+		normalized.ProjectDelegation = &policy
+	}
 	return normalized
 }
 
@@ -258,18 +383,31 @@ func Legacy(mode string, disableAskQuestion bool, providers []string) Context {
 		surface = SurfaceAutomation
 	case mcpmode.Coordinator:
 		surface = SurfaceCoordinator
+	case mcpmode.ProjectCoordinator:
+		surface = SurfaceProjectCoordinator
+	case mcpmode.ProjectWorker:
+		surface = SurfaceProjectWorker
 	case mcpmode.TaskTitlePending:
 		capabilities = append(capabilities, CapabilityTaskTitle)
 	}
-	if !disableAskQuestion && surface != SurfaceExternal && surface != SurfaceAutomation && surface != SurfaceCoordinator {
-		capabilities = append(capabilities, CapabilityUserQuestion)
+	switch surface {
+	case SurfaceProjectCoordinator:
+		if !disableAskQuestion {
+			capabilities = append(capabilities, CapabilityUserQuestion)
+		}
+	case SurfaceProjectWorker:
+		capabilities = append(capabilities, CapabilityParentQuestion)
+	default:
+		if !disableAskQuestion && surface != SurfaceExternal && surface != SurfaceAutomation && surface != SurfaceCoordinator {
+			capabilities = append(capabilities, CapabilityUserQuestion)
+		}
 	}
 	return New(surface, capabilities, providers)
 }
 
 func normalizeSurface(surface Surface) Surface {
 	switch surface {
-	case SurfaceKanbanTask, SurfaceOfficeTask, SurfaceConfiguration, SurfaceExternal, SurfaceAutomation, SurfaceManagedConversation, SurfaceCoordinator:
+	case SurfaceKanbanTask, SurfaceOfficeTask, SurfaceConfiguration, SurfaceExternal, SurfaceAutomation, SurfaceCoordinator, SurfaceProjectCoordinator, SurfaceProjectWorker, SurfaceManagedConversation:
 		return surface
 	default:
 		return SurfaceKanbanTask

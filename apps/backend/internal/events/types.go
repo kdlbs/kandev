@@ -134,6 +134,9 @@ const (
 	// capacity observation. It is independent of journal writes and transcript
 	// persistence.
 	TaskSessionRuntimeStorageChanged = "task_session.runtime_storage_changed"
+	// TaskSessionRecoverySummaryChanged carries the revisioned remote recovery
+	// projection for one authorized session.
+	TaskSessionRecoverySummaryChanged = "task_session.recovery_summary_changed"
 
 	// TaskSessionReadCursorChanged carries a session's persisted read cursor
 	// (last_read_message_id and its created_at) after a write. The task
@@ -179,6 +182,11 @@ const (
 	TurnCompleted = "turn.completed"
 	TurnRemoved   = "turn.removed"
 )
+
+// SecretChanged is published after a secret write through the secrets API.
+// Its payload holds secret_id, workspace_id (Workspace secrets), and
+// actor_user_id; never a name, value, or policy.
+const SecretChanged = "secret.changed"
 
 // Event types for repositories
 const (
@@ -236,6 +244,7 @@ const (
 const (
 	UserSettingsUpdated              = "user.settings.updated"
 	UserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
+	UserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
 	AuthSessionHostnameResolved      = "auth.session.hostname.resolved"
 )
 
@@ -366,8 +375,12 @@ const (
 	SessionInfoUpdated                  = "session_info.updated"                    // ACP session info received
 	SessionPromptSuggestionUpdated      = "session_prompt_suggestion.updated"       // Native next-prompt suggestion received
 	SessionMCPStatusUpdated             = "session_mcp_status.updated"              // MCP attachment evidence changed
-	BackgroundWorkUpdated               = "background_work.updated"                 // Background workload updated
-	BackgroundWorkOutput                = "background_work.output"                  // Background workload output streamed
+	// SessionCopilotManagedPluginsWarning announces the first committed Copilot
+	// managed-plugin refresh warning. It never creates a turn or unread activity.
+	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
+	SessionNoticeChanged                = "session.notice_changed"
+	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
+	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
 )
 
 // Event types for session todos (ACP plan entries)
@@ -578,6 +591,26 @@ func BuildSessionLaunchWarningWildcardSubject() string {
 	return SessionLaunchWarning + ".*"
 }
 
+// BuildSessionCopilotManagedPluginsWarningSubject creates a session-scoped
+// subject for the first committed Copilot managed-plugin refresh warning.
+func BuildSessionCopilotManagedPluginsWarningSubject(sessionID string) string {
+	return SessionCopilotManagedPluginsWarning + "." + sessionID
+}
+
+// BuildSessionCopilotManagedPluginsWarningWildcardSubject subscribes to all
+// Copilot managed-plugin refresh warning publications.
+func BuildSessionCopilotManagedPluginsWarningWildcardSubject() string {
+	return SessionCopilotManagedPluginsWarning + ".*"
+}
+
+func BuildSessionNoticeSubject(sessionID string) string {
+	return SessionNoticeChanged + "." + sessionID
+}
+
+func BuildSessionNoticeWildcardSubject() string {
+	return SessionNoticeChanged + ".*"
+}
+
 // BuildAgentCapabilitiesWildcardSubject creates a wildcard subscription for all agent capabilities events
 func BuildAgentCapabilitiesWildcardSubject() string {
 	return AgentCapabilitiesUpdated + ".*"
@@ -687,6 +720,16 @@ func BuildSessionRuntimeStorageWildcardSubject() string {
 	return TaskSessionRuntimeStorageChanged + ".*"
 }
 
+// BuildSessionRecoverySummarySubject creates one session's recovery summary subject.
+func BuildSessionRecoverySummarySubject(sessionID string) string {
+	return TaskSessionRecoverySummaryChanged + "." + sessionID
+}
+
+// BuildSessionRecoverySummaryWildcardSubject subscribes to every recovery summary event.
+func BuildSessionRecoverySummaryWildcardSubject() string {
+	return TaskSessionRecoverySummaryChanged + ".*"
+}
+
 // BuildSessionPromptUsageSubject creates a prompt usage subject for a specific session
 func BuildSessionPromptUsageSubject(sessionID string) string {
 	return SessionPromptUsageUpdated + "." + sessionID
@@ -734,6 +777,7 @@ const (
 	OfficeCostRecorded       = "office.cost.recorded"
 	OfficeRunQueued          = "office.run.queued"
 	OfficeRunProcessed       = "office.run.processed"
+	OfficeTurnSettled        = "office.turn_settled" // A completed Office turn finished its runtime teardown.
 	// OfficeRunEventAppended is published after a row lands in
 	// office_run_events. Subjects are namespaced by run id so the
 	// gateway only delivers events for runs the client cares about.

@@ -11,6 +11,7 @@ import {
 } from "@/lib/state/slices/comments";
 import type { TaskPR } from "@/lib/types/github";
 import { isPRAwaitingReview, isPRWaitingOnBranchProtection } from "./pr-task-icon";
+import { getDisplayChecksState } from "./pr-ci-state";
 import { PRMergeabilityNotice, buildConflictResolutionMessage } from "./pr-mergeability-notice";
 import { hasActiveMergeQueueEntry, PRMergeQueueStatus } from "./pr-merge-queue-status";
 import { useTranslation } from "react-i18next";
@@ -124,7 +125,8 @@ export function blockedReason(
   }
   // Only "failure"/"pending" indicate an actual check problem; "" means no CI
   // is configured (or it hasn't loaded), which isn't a status-check block.
-  if (pr.checks_state === "failure" || pr.checks_state === "pending") {
+  const checksState = getDisplayChecksState(pr);
+  if (checksState === "failure" || checksState === "pending") {
     return t("github:blockedStatusCheck");
   }
   return t("github:blockedGeneric");

@@ -66,6 +66,19 @@ func TestSSHWindowsPathClassificationAndCleaning(t *testing.T) {
 	}
 }
 
+func TestVersionedWindowsAgentctlPath(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	got, ok := versionedWindowsAgentctlPath(`/C:/Users/Kandev/.kandev/bin/agentctl.exe`, digest)
+	if !ok || got != `C:\Users\Kandev\.kandev\bin\`+digest+`\agentctl.exe` {
+		t.Fatalf("versionedWindowsAgentctlPath = (%q, %v)", got, ok)
+	}
+	for _, invalid := range []string{"", "not-a-digest", strings.Repeat("g", 64)} {
+		if got, ok := versionedWindowsAgentctlPath(`C:\Users\Kandev\bin\agentctl.exe`, invalid); ok {
+			t.Errorf("versionedWindowsAgentctlPath accepted digest %q as %q", invalid, got)
+		}
+	}
+}
+
 func TestSSHWindowsPathComparisonsAndDriveRoots(t *testing.T) {
 	winPlatform := SSHRemotePlatform{GOOS: "windows", GOARCH: "amd64"}
 	if !sshRemotePathsEqual(`c:/users/kandev user/.kandev/tasks/task-1/`, `C:\Users\Kandev User\.kandev\tasks\task-1`, winPlatform) {

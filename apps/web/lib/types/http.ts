@@ -21,8 +21,15 @@ import type { OnEnterActionType, StepEvents } from "./workflow-actions";
 import type { EntityReference } from "./entity-reference";
 import type { TaskStatusSummary } from "./task-status-summary";
 import type { AgentGoalReconciliation } from "@/lib/agent-goal";
+export type {
+  AgentProject,
+  AgentProjectContextEntry,
+  AgentProjectContextFile,
+  AgentProjectTaskSummary,
+} from "./http-agent-projects";
 
 export type { TaskStatusSummary } from "./task-status-summary";
+export type { RepositoryRecentUseApiRecord } from "./http-repository-recent-use";
 export type * from "./http-mcp";
 
 export type { ExecutorProvider, ExecutorProviderCapabilities, ExecutorType } from "./executor";
@@ -301,6 +308,13 @@ export type Workflow = {
    */
   source?: string;
   source_path?: string;
+  /**
+   * Workflow-scoped opt-in that starts GitHub Actions runs for linked public
+   * fork PRs when GitHub requires maintainer approval.
+   */
+  auto_approve_fork_ci?: boolean;
+  /** Client-only marker: the switch was changed in this draft. */
+  auto_approve_fork_ci_touched?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -372,6 +386,12 @@ export type Repository = {
   provider_name: string;
   /** Canonical credential-free clone URL for provider-backed repositories. */
   remote_url?: string;
+  /** Latest task use within this workspace, when one has been recorded. */
+  last_used_at?: string;
+  /** Backend-owned checkout excluded from local picker choices. */
+  managed_clone?: boolean;
+  /** Backend-owned task worktree excluded from local picker choices. */
+  task_worktree?: boolean;
   default_branch: string;
   scripts?: RepositoryScript[];
   worktree_branch_prefix: string;
@@ -484,6 +504,10 @@ export type Task = ActiveSubagentCountFields & {
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
   identifier?: string;
   description: string;
+  /** Bounded list projection marker. Absent on canonical single-task reads. */
+  projection?: "summary" | "full";
+  /** True when a summary description was truncated at the 512-rune cap. */
+  description_truncated?: boolean;
   /** True when the task was created in autopilot mode. Immutable after creation. */
   autopilot?: boolean;
   state: TaskState;
@@ -551,6 +575,9 @@ export type Task = ActiveSubagentCountFields & {
   // Office extensions (mirror TaskDTO Go fields). Empty/undefined for kanban-origin tasks.
   origin?: TaskOrigin;
   project_id?: string;
+  /** Workspace-level Agent Project identity. Independent of Office project_id. */
+  agent_project_id?: string;
+  agent_project_tier?: "coordinator" | "economy" | "frontier";
   // Backend-computed "owned by office" flag: true when project_id is set
   // OR workflow_id matches the workspace's office_workflow_id. See
   // isFromOfficeProjection in the Go task repo for the canonical rule.
@@ -743,6 +770,55 @@ export type RuntimeStorageFailure = {
   event_bytes?: number;
 };
 
+export type WorkspaceLifetime = "resource" | "persistent_volume" | "ephemeral" | "unknown";
+export type OutputRecovery = "journaled" | "limited" | "unavailable" | "unknown";
+export type OfflineCancellationSupport = "supported" | "unsupported" | "unknown";
+export type RecoveryConnection =
+  | "connected"
+  | "disconnected"
+  | "preparing"
+  | "reconnecting"
+  | "catching_up"
+  | "stopped"
+  | "unknown";
+export type RecoveryHistoryIntegrity = "verified" | "incomplete" | "unverified" | "unknown";
+export type RecoveryTurnDisposition =
+  | "running"
+  | "completed"
+  | "paused"
+  | "failed"
+  | "stopped"
+  | "unknown";
+export type RecoverySafeAction = "none" | "resume" | "start_fresh" | "storage";
+
+/** Preflight expectations derived from an authorized executor profile. */
+export type RecoveryEstimate = {
+  workspace_lifetime: WorkspaceLifetime;
+  output_recovery: OutputRecovery;
+  offline_budget_minutes?: number | null;
+  offline_cancellation: OfflineCancellationSupport;
+};
+
+/** Revisioned per-session recovery facts. Higher generation supersedes older revisions. */
+export type RecoverySummary = {
+  task_id: string;
+  session_id: string;
+  generation: number;
+  revision: number;
+  launch_attempt_id?: string;
+  workspace_lifetime: WorkspaceLifetime;
+  output_recovery: OutputRecovery;
+  offline_budget_minutes?: number | null;
+  offline_cancellation: OfflineCancellationSupport;
+  connection: RecoveryConnection;
+  last_confirmed_sync_at?: string | null;
+  history_integrity: RecoveryHistoryIntegrity;
+  turn_disposition: RecoveryTurnDisposition;
+  safe_action: RecoverySafeAction;
+  workspace_lost?: boolean;
+  send_blocked?: boolean;
+};
+
 /** Runtime-only advisory storage state owned by the lifecycle observation. */
 export type RuntimeStorageHealth = {
   state: "warning" | "normal" | "unavailable";
@@ -768,7 +844,19 @@ export type RuntimeStorageHealth = {
   epoch: number;
 };
 
+export type SessionNotice = {
+  key: string;
+  first_at: string;
+  revision: number;
+  agent_type: string;
+  severity: "info" | "warning" | "error";
+  condition?: string;
+  title?: string;
+  description?: string;
+};
+
 export type TaskSession = ActiveSubagentCountFields & {
+  default_session_id?: string;
   id: SessionId;
   task_id: TaskId;
   /** Immutable queue ownership identity; changes when a textual session ID is recreated. */
@@ -804,6 +892,10 @@ export type TaskSession = ActiveSubagentCountFields & {
    */
   execution_runtime?: string | null;
   executor_id?: string;
+  executor_name?: string;
+  executor_profile_name?: string;
+  /** Executor profile selected for this session; empty for legacy sessions. */
+  executor_profile_id?: string;
   environment_id?: string;
   /** Current backend agent process execution identity for this session. */
   agent_execution_id?: string;
@@ -834,6 +926,8 @@ export type TaskSession = ActiveSubagentCountFields & {
   cancellation_revision?: number;
   /** Live advisory capacity; omitted by older backends and healthy peers. */
   runtime_storage_health?: RuntimeStorageHealth | null;
+  /** Revisioned remote recovery projection; omitted by older backends. */
+  recovery_summary?: RecoverySummary | null | undefined;
   /** Fine-grained busy substate; background may outlive the foreground turn (ADR-0049). */
   foreground_activity?: ForegroundActivity | null;
   /**
@@ -883,6 +977,9 @@ export type TaskSession = ActiveSubagentCountFields & {
   // Slack-style read cursor: the id of the newest message the frontend has
   // marked as read. Used to position the unread ("New") divider.
   last_read_message_id?: string;
+  /** First committed Copilot managed-plugin refresh warning. Omitted when absent. */
+  copilot_managed_plugins_warning_at?: string;
+  session_notices?: SessionNotice[];
 };
 
 export type {
@@ -973,6 +1070,46 @@ export type UserResponse = {
   settings: UserSettings;
 };
 
+/**
+ * Body of `POST /api/v1/tasks/:id/transfer`. `expected_task_updated_at` is the
+ * exact server string (nanosecond precision); never round-trip it through Date.
+ */
+export type TaskTransferRequest = {
+  expected_source_workspace_id: string;
+  expected_source_workflow_id: string;
+  expected_source_workflow_step_id: string;
+  expected_task_updated_at: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  idempotency_key: string;
+};
+
+/**
+ * Response of `GET /api/v1/tasks/:id/transfer-compatibility`: per destination
+ * workflow that has steps, the step IDs whose saved settings match the task's
+ * current step. Advisory; the transfer revalidates at commit.
+ */
+export type TaskTransferCompatibility = {
+  compatible_step_ids_by_workflow: Record<string, string[]>;
+};
+
+/** The committed operation result; not necessarily the task's latest placement. */
+export type TaskTransferReceipt = {
+  operation_id: string;
+  task_id: string;
+  source_workspace_id: string;
+  source_workflow_id: string;
+  source_workflow_step_id: string;
+  destination_workspace_id: string;
+  destination_workflow_id: string;
+  destination_workflow_step_id: string;
+  destination_workflow_step_name: string;
+  idempotency_key: string;
+  preservation_policy: string;
+  transferred_at: string;
+};
+
 export type WorkflowSnapshot = {
   workflow: Workflow;
   steps: WorkflowStepDTO[];
@@ -1007,10 +1144,11 @@ export type ListTasksResponse = {
 };
 
 export type SidebarTaskQuery = {
+  query?: string;
   filters: Array<{
     dimension: string;
     op: string;
-    value: string | string[] | boolean;
+    value: string | string[] | boolean | boolean[];
   }>;
   sort: {
     key: string;
@@ -1171,6 +1309,8 @@ export type Executor = {
 
 export type ProfileEnvVar = {
   key: string;
+  workspace_secret_slot_id?: string;
+  workspace_provided?: boolean;
   value?: string;
   secret_id?: string;
 };
@@ -1186,6 +1326,7 @@ export type ExecutorProfile = {
   config?: Record<string, string>;
   secret_fields?: Record<string, boolean>;
   provider?: ExecutorProvider;
+  recovery_estimate?: RecoveryEstimate | null;
   prepare_script: string;
   cleanup_script: string;
   env_vars?: ProfileEnvVar[];
@@ -1313,6 +1454,7 @@ export type WorkflowExportData = {
 
 export type AgentProfilePortable = {
   agent_name: string;
+  profile_name?: string;
   model?: string;
   mode?: string;
   config_options?: Record<string, string>;
@@ -1414,3 +1556,4 @@ export function stepHasOnEnterAction(
 ): boolean {
   return step.events?.on_enter?.some((a) => a.type === actionType) ?? false;
 }
+export * from "./http-usage-history";

@@ -756,6 +756,8 @@ func dockerSummaryMap(summary dockerstore.Analysis) map[string]any {
 		"unused_image_bytes": summary.UnusedImageBytes, "warnings": summary.Warnings,
 		"managed_container_count": summary.ManagedContainerCount,
 		"managed_container_bytes": summary.ManagedContainerBytes,
+		"managed_volume_count":    summary.ManagedVolumeCount,
+		"managed_volume_bytes":    summary.ManagedVolumeBytes,
 	}
 }
 
@@ -975,6 +977,19 @@ func (p goCacheCleanupProvider) CleanupExplicitWithSettings(
 ) (map[string]any, error) {
 	result, err := p.provider.CleanupExplicitWithSettings(ctx, settings)
 	return toMap(result), err
+}
+
+func (p goCacheCleanupProvider) CleanupContinuationWithSettings(
+	ctx context.Context,
+	settings storagepkg.StorageMaintenanceSettings,
+	token string,
+) (map[string]any, bool, error) {
+	result, applied, err := p.provider.CleanupContinuationWithSettings(ctx, settings, token)
+	return toMap(result), applied, err
+}
+
+func (p goCacheCleanupProvider) ContinuationStatus() (string, uint64, bool) {
+	return p.provider.ContinuationStatus()
 }
 
 func (p namedCleanupProvider) Name() string { return p.name }

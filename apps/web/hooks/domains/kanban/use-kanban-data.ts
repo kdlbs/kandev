@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useUserDisplaySettings } from "@/hooks/use-user-display-settings";
 import { filterTasksByRepositories, taskMatchesRepositorySearch } from "@/lib/kanban/filters";
+import { descriptionSearchPreview } from "@/lib/kanban/task-projections";
 import type { WorkflowStep } from "@/components/kanban-column";
 
 type KanbanDataOptions = {
@@ -69,6 +70,8 @@ export function useKanbanData({
         workflowStepId: task.workflowStepId,
         state: task.state,
         description: task.description,
+        projection: task.projection,
+        descriptionTruncated: task.descriptionTruncated,
         position: task.position,
         repositoryId: task.repositoryId,
         repositories: task.repositories,
@@ -96,9 +99,9 @@ export function useKanbanData({
     const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]));
     const query = searchQuery.toLowerCase();
     return visibleTasks.filter((task) => {
-      // Match task title or description
+      // Match task title or the deterministic 512-rune description prefix.
       if (task.title.toLowerCase().includes(query)) return true;
-      if (task.description?.toLowerCase().includes(query)) return true;
+      if (descriptionSearchPreview(task.description).toLowerCase().includes(query)) return true;
 
       // Match repository name/path
       return taskMatchesRepositorySearch(task, query, repositoriesById);

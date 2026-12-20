@@ -278,6 +278,9 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 	if err := recoveryclaim.EnsureAvailableTx(ctx, s.db, tx, envID); err != nil {
 		return err
 	}
+	if err := s.checkWorktreePreparationAdmission(ctx, tx, wt); err != nil {
+		return err
+	}
 
 	if err := checkCreateIdentity(ctx, tx, wt); err != nil {
 		return err
@@ -324,6 +327,22 @@ func (s *SQLiteStore) CreateWorktree(ctx context.Context, wt *Worktree) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *SQLiteStore) checkWorktreePreparationAdmission(ctx context.Context, tx *sqlx.Tx, wt *Worktree) error {
+	var permitted bool
+	err := tx.QueryRowContext(ctx, s.db.Rebind(`
+		SELECT retired_at IS NULL AND (worktree_preparation_root IS NULL
+		  OR (status = 'creating' AND COALESCE(materialization_session_id, '') = ?))
+		FROM task_environments WHERE id = ?
+	`), wt.SessionID, wt.TaskEnvironmentID).Scan(&permitted)
+	if err != nil {
+		return err
+	}
+	if !permitted {
+		return fmt.Errorf("%w: %w", models.ErrWorkspaceReuseUnsafe, errWorktreePreparationRetained)
+	}
+	return nil
 }
 
 // CompareAndSwapWorktree atomically retargets the exact environment/repository
@@ -456,14 +475,16 @@ func (s *SQLiteStore) GetWorktreeByID(ctx context.Context, id string) (*Worktree
 }
 
 // ReadRecoverySelectionSnapshot reads the selected session, environment, and
-// complete active repository inventory in one statement snapshot.
+// complete active repository inventory in one statement snapshot. An absent
+// prospective session retains the expected task identity, which can differ
+// from the environment owner for an inherited workspace.
 func (s *SQLiteStore) ReadRecoverySelectionSnapshot(
 	ctx context.Context,
 	expected models.WorkspaceRecoverySelectionSnapshot,
 ) (models.WorkspaceRecoverySelectionSnapshot, error) {
 	rows, err := s.ro.QueryContext(ctx, s.ro.Rebind(`
 		SELECT
-			COALESCE(s.task_id, te.task_id), COALESCE(s.id, ?),
+			COALESCE(s.task_id, ?), COALESCE(s.id, ?),
 			CASE WHEN s.id IS NULL THEN ? ELSE COALESCE(s.task_environment_id, '') END,
 			CASE WHEN s.id IS NULL THEN 0 ELSE 1 END,
 			te.id, te.task_id, te.ownership_generation,
@@ -494,7 +515,7 @@ func (s *SQLiteStore) ReadRecoverySelectionSnapshot(
 		LEFT JOIN repositories r ON r.id = ter.repository_id
 		WHERE te.id = ?
 		ORDER BY COALESCE(ter.id, '')
-	`), expected.SessionID, expected.SessionTaskEnvironmentID, expected.SessionID, StatusActive, expected.TaskEnvironmentID)
+	`), expected.TaskID, expected.SessionID, expected.SessionTaskEnvironmentID, expected.SessionID, StatusActive, expected.TaskEnvironmentID)
 	if err != nil {
 		return models.WorkspaceRecoverySelectionSnapshot{}, err
 	}

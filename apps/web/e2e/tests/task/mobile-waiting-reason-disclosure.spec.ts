@@ -34,7 +34,7 @@ async function installQuotaWaitSummary(page: import("@playwright/test").Page, ta
     { taskId, summary: WAIT_SUMMARY },
   );
 
-  await page.route("**/api/v1/workspaces/*/sidebar/query", async (route) => {
+  await page.route("**/api/v1/workspaces/*/sidebar/query*", async (route) => {
     const response = await route.fetch();
     const pageData = (await response.json()) as SidebarTaskPageResponse;
     for (const entry of pageData.entries) {

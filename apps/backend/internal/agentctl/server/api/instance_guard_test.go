@@ -107,3 +107,27 @@ func TestInstanceIDGuard_TrimsWhitespace(t *testing.T) {
 		t.Fatalf("expected 200 after trim, got %d", w.Code)
 	}
 }
+
+func TestExactInstanceRequestRequiresPositiveMatchingHeader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name   string
+		header string
+		want   bool
+	}{
+		{name: "matching", header: "instance-1", want: true},
+		{name: "missing", header: "", want: false},
+		{name: "mismatch", header: "instance-2", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/start", nil)
+			if tc.header != "" {
+				ctx.Request.Header.Set(InstanceIDHeader, tc.header)
+			}
+			if got := exactInstanceRequest(ctx, "instance-1"); got != tc.want {
+				t.Fatalf("exactInstanceRequest() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

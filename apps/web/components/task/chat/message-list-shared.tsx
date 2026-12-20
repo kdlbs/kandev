@@ -31,10 +31,13 @@ import {
   isStoredUserPrompt,
 } from "@/lib/session-last-prompt";
 import { TASK_DESCRIPTION_SYNTHETIC_ID } from "@/hooks/initial-prompt-preview";
+import type { ScrollToMessageOptions } from "./message-list-types";
 
 export type MessageListProps = {
   items: RenderItem[];
   messages: Message[];
+  /** Transient user content admitted before its persisted message is available. */
+  pendingOpeningMessage?: ReactNode;
   /** Action messages rendered after the env prep error status in the footer. */
   footerActionMessages?: Message[];
   permissionsByToolCallId: Map<string, Message>;
@@ -45,6 +48,8 @@ export type MessageListProps = {
   messagesLoading: boolean;
   /** Latest-session history is still reconciling while cached rows remain visible. */
   historyRefreshPending?: boolean;
+  /** Undefined when the caller has no cached transcript or uses inline feedback. */
+  cachedHistoryRefreshPending?: boolean;
   historyStatus?: MessageHistoryStatus;
   historyError?: unknown;
   onRetryHistory?: () => void;
@@ -77,7 +82,9 @@ export type MessageListProps = {
    * becomes fully visible again (`false`). */
   onFirstMessageHiddenChange?: (isHidden: boolean) => void;
   /** Called when transcript rows extend below the current viewport. */
-  onLatestVisibilityChange?: (isVisible: boolean) => void;
+  onLatestVisibilityChange?: (isVisible: boolean, source: TranscriptVisibilityUpdateSource) => void;
+  /** Preserve the latest response's reading position while mobile composer space is reserved. */
+  preserveLatestResponseOnResize?: boolean;
   /** Rendered as the first child inside the scroll container, sticky at its
    * top — the desktop-only, opt-in anchored last-prompt bar. `null`/`undefined`
    * when the setting is off or on mobile. */
@@ -103,10 +110,7 @@ export type MessageListProps = {
  * to an arbitrary message (e.g. the last
  * prompt) from outside the list — from the composer's scroll-up button. */
 export type MessageListHandle = {
-  scrollToMessage: (
-    messageId: string,
-    options?: { align?: "start" | "center"; behavior?: "smooth" | "auto" },
-  ) => boolean;
+  scrollToMessage: (messageId: string, options?: ScrollToMessageOptions) => boolean;
   /** Navigates to the newest rendered transcript content and takes focus. */
   scrollToLatest: () => boolean;
   /** Claims transcript position before async older-page navigation starts. */
@@ -262,6 +266,8 @@ export function shouldAutoScrollToBottom(params: {
  * intersection remains). The two-pixel tolerance avoids flickering at
  * fractional layout boundaries while scrolling settles. */
 export type LastPromptEdge = "above" | "below" | "visible";
+
+export type TranscriptVisibilityUpdateSource = "initial" | "scroll" | "resize";
 
 /** Classifies the last prompt's position relative to the transcript viewport:
  * fully `"above"` it (scrolled past), fully `"below"` it (not yet reached),

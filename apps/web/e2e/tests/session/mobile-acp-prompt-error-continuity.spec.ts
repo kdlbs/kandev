@@ -2,11 +2,15 @@ import { test, expect, type Page } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
+  CODEX_POLICY_WARNING_NOTICE_MISMATCH,
+  createCodexPolicyWarningFixture,
   createPromptErrorFixture,
+  expectCodexPolicyWarning,
   expectPromptErrorRow,
   GENERIC_PROMPT_ERROR,
   promptEventCount,
   waitForAgentResponseAfter,
+  waitForCodexPolicyWarningTurn,
   waitForPromptError,
   waitForUserContinueMessages,
 } from "../../helpers/acp-prompt-error-continuity";
@@ -144,7 +148,7 @@ test("phone: visible per-row task actions expose Dismiss turn error", async ({
     await trigger.tap();
     const dismiss = testPage.getByTestId("task-context-dismiss-turn-error");
     await expect(dismiss).toBeVisible();
-    const menu = testPage.locator('[data-slot="context-menu-content"]').filter({ has: dismiss });
+    const menu = testPage.getByTestId("sidebar-task-action-sheet").filter({ has: dismiss });
     await expect(menu).toBeVisible();
     await waitForFiniteAnimations(menu);
     const box = await dismiss.boundingBox();
@@ -160,6 +164,71 @@ test("phone: visible per-row task actions expose Dismiss turn error", async ({
     await expect(errorRow).toBeVisible();
     await expect(errorRow.getByTestId("turn-error-dismiss-button")).toHaveCount(0);
     expect(promptEventCount(fixture.tracePath)).toBe(1);
+  } finally {
+    await fixture.dispose();
+  }
+});
+
+test("phone: Codex policy warning keeps one accessible link, controls and history", async ({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+  prCapture,
+}) => {
+  test.setTimeout(240_000);
+  const fixture = await createCodexPolicyWarningFixture(backend, apiClient, seedData);
+  try {
+    const session = new SessionPage(testPage);
+    await testPage.goto(`/t/${fixture.taskId}`);
+    await session.waitForLoad();
+    await waitForCodexPolicyWarningTurn(apiClient, fixture.sessionId);
+
+    const warning = await expectCodexPolicyWarning(session);
+    await assertNoDocumentHorizontalOverflow(testPage);
+    const dismiss = warning.getByTestId("turn-error-dismiss-button");
+    await expect(dismiss).toBeVisible();
+    const box = await dismiss.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await warning.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("phone-current", {
+      caption: "Phone Codex policy warning shows one explanation, safe link and 44px controls.",
+    });
+    await dismiss.tap();
+    await expect(dismiss).toHaveCount(0);
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText(
+      "This content was flagged for possible cybersecurity risk.",
+    );
+
+    await testPage.reload();
+    await session.waitForLoad();
+    const reloaded = session.activeChat().getByTestId("codex-policy-warning");
+    await expect(reloaded).toHaveCount(1, { timeout: 30_000 });
+    await expect(reloaded.getByTestId("turn-error-dismiss-button")).toHaveCount(0);
+    await expect(reloaded).toContainText(
+      "This content was flagged for possible cybersecurity risk.",
+    );
+    await reloaded.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("phone-history", {
+      caption: "Reloaded phone history keeps the acknowledged explanation without live controls.",
+    });
+
+    await session.sendMessageViaButton("/e2e:codex-policy-warning-mismatch");
+    await waitForCodexPolicyWarningTurn(apiClient, fixture.sessionId, 2);
+    const mismatchMessage = session.activeChat().getByText(CODEX_POLICY_WARNING_NOTICE_MISMATCH, {
+      exact: true,
+    });
+    await expect(mismatchMessage).toBeVisible({ timeout: 30_000 });
+    await expect(session.activeChat().getByTestId("codex-policy-warning")).toHaveCount(1);
+    await expect(session.activeChat().getByTestId("session-recovery-action-message")).toHaveCount(
+      2,
+    );
+    await assertNoDocumentHorizontalOverflow(testPage);
+    await mismatchMessage.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("phone-fallback", {
+      caption: "Phone keeps the original mismatch notice and generic failure rows.",
+    });
   } finally {
     await fixture.dispose();
   }

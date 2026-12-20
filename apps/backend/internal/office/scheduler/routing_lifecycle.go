@@ -294,6 +294,9 @@ func (ss *SchedulerService) runProberAndApply(
 		ProviderID:  providerID,
 		WorkspaceID: workspaceID,
 	})
+	if probeErr != nil && probeErr.ProbeDenied != nil {
+		return probeErr.ProbeDenied
+	}
 	if probeErr == nil {
 		if err := ss.repo.MarkProviderHealthy(ctx,
 			workspaceID, providerID, sqliterepo.HealthScopeProvider, ""); err != nil {

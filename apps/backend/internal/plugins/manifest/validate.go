@@ -31,6 +31,7 @@ var validCategories = map[string]bool{
 	"tools":      true,
 	"analytics":  true,
 	"canvas":     true,
+	"theme":      true,
 }
 
 // validUISurfaces are the allowed values for UIPage.Surface.
@@ -131,7 +132,7 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateRuntimeType()...)
 	if m.IsManaged() {
 		errs = append(errs, m.validateManagedRuntime()...)
-	} else {
+	} else if !m.IsThemeDistribution() {
 		errs = append(errs, m.validateEndpoints()...)
 	}
 	errs = append(errs, m.validateCategories()...)
@@ -141,6 +142,7 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateFileViewers()...)
 	errs = append(errs, m.validateWebApps()...)
 	errs = append(errs, m.validateUIKeybindings()...)
+	errs = append(errs, m.validateAuthContract()...)
 	errs = append(errs, m.validateWebhooks()...)
 	errs = append(errs, m.validateActions()...)
 	errs = append(errs, m.validateNotificationFormatters()...)
@@ -149,9 +151,13 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateCapabilityMinimumVersions()...)
 	errs = append(errs, m.validateRepositoryProviders()...)
 	errs = append(errs, m.validateExecutorProviders()...)
+	errs = append(errs, m.validateSourceIssueProviders()...)
 	errs = append(errs, m.validateReferenceSources()...)
 	errs = append(errs, m.validateAgentTools()...)
 	errs = append(errs, m.validateDistribution()...)
+	if len(m.Themes) > 0 && !m.IsThemeDistribution() {
+		errs = append(errs, errors.New("themes require distribution.kind theme"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -720,6 +726,23 @@ func parseKeybindingCombo(combo string) error {
 	return nil
 }
 
+func (m *Manifest) validateAuthContract() []error {
+	if m.AuthContract == 0 {
+		return nil
+	}
+	if m.AuthContract != AuthContractV2 {
+		return []error{fmt.Errorf("auth_contract %d is unsupported; omit it for legacy auth or set %d", m.AuthContract, AuthContractV2)}
+	}
+	var errs []error
+	if !m.Capabilities.Auth {
+		errs = append(errs, fmt.Errorf("auth_contract %d requires capabilities.auth", AuthContractV2))
+	}
+	if !m.IsManaged() {
+		errs = append(errs, fmt.Errorf("auth_contract %d requires runtime.type binary", AuthContractV2))
+	}
+	return errs
+}
+
 // validateWebhooks checks for duplicate webhook keys.
 func (m *Manifest) validateWebhooks() []error {
 	seen := make(map[string]bool, len(m.Webhooks))
@@ -774,8 +797,18 @@ func (m *Manifest) validateActions() []error {
 		if action.MaxBodyBytes <= 0 || action.MaxBodyBytes > MaxActionBodyBytes {
 			errs = append(errs, fmt.Errorf("action %q max_body_bytes must be between 1 and %d", action.Key, MaxActionBodyBytes))
 		}
+		if action.LiveUsageSource {
+			errs = append(errs, m.validateLiveUsageAction(action)...)
+		}
 	}
 	return errs
+}
+
+func (m *Manifest) validateLiveUsageAction(action Action) []error {
+	if action.ResourceScope == ActionScopeTask && m.CanRead("session_usage") {
+		return nil
+	}
+	return []error{fmt.Errorf("action %q live_usage_source requires task scope and api_read: session_usage", action.Key)}
 }
 
 func (m *Manifest) validateRepositoryProviders() []error {

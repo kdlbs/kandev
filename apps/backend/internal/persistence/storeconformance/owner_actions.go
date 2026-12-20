@@ -69,6 +69,7 @@ type queueAdmissionStore interface {
 		int,
 		*messagequeue.AdmissionPolicy,
 		*messagequeue.WorkflowEntryIdentity,
+		[]string,
 	) (*messagequeue.QueuedMessage, bool, error)
 	LookupQueueAdmission(
 		context.Context,
@@ -89,6 +90,7 @@ func buildOwnerBehaviors() map[string]ownerBehavior {
 				updateMethod: "UpdateWorkspace", deleteMethod: "DeleteWorkspace",
 			}),
 			taskAction(),
+			profileBindingAction(),
 		}},
 		"workflow": {actions: []apiAction{
 			standardAction(reflectedSpec{
@@ -165,7 +167,8 @@ func buildOwnerBehaviors() map[string]ownerBehavior {
 	behaviors["quick-terminal"] = ownerBehavior{actions: []apiAction{quickTerminalAction()}}
 	behaviors["runtime-flags"] = ownerBehavior{actions: []apiAction{runtimeFlagsAction()}}
 	behaviors["auth"] = ownerBehavior{actions: []apiAction{authIdentityAction()}}
-	behaviors["secrets"] = ownerBehavior{actions: []apiAction{secretAction()}}
+	behaviors["ssh-connections"] = ownerBehavior{actions: []apiAction{sshConnectionAction()}}
+	behaviors["secrets"] = ownerBehavior{actions: []apiAction{secretAction(), orgSecretAction()}}
 	behaviors["system-settings"] = ownerBehavior{actions: []apiAction{systemSettingsAction()}}
 	behaviors["auth-hostnames"] = ownerBehavior{actions: []apiAction{hostnameAction()}}
 	behaviors["organizations"] = ownerBehavior{actions: []apiAction{organizationAction()}}
@@ -182,6 +185,7 @@ func buildOwnerBehaviors() map[string]ownerBehavior {
 	behaviors["plugin-instance-state"] = ownerBehavior{actions: []apiAction{pluginInstanceStateAction()}}
 	behaviors["plugin-user-state"] = ownerBehavior{actions: []apiAction{pluginUserStateAction()}}
 	behaviors["plugin-command-receipts"] = ownerBehavior{actions: []apiAction{pluginIdentityLinkAction()}}
+	behaviors["plugin-source-issue-links"] = ownerBehavior{actions: []apiAction{pluginSourceIssueLinkAction()}}
 	behaviors["canvas"] = ownerBehavior{actions: []apiAction{canvasAction()}}
 	behaviors["github"] = ownerBehavior{actions: []apiAction{githubAction()}}
 	behaviors["gitlab"] = ownerBehavior{actions: []apiAction{gitlabAction()}}
@@ -1244,7 +1248,7 @@ func messageQueueAction() apiAction {
 			Content: "admitted", Model: "model", QueuedBy: "conformance",
 			Metadata: map[string]interface{}{},
 		}
-		admitted, replay, err := admissions.AdmitQueueMessage(s.Context, identity, admissionID, candidate, nil, 10, nil, nil)
+		admitted, replay, err := admissions.AdmitQueueMessage(s.Context, identity, admissionID, candidate, nil, 10, nil, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("admit identified queue message: %w", err)
 		}
@@ -2911,7 +2915,7 @@ func workflowSyncAction() apiAction {
 		if err != nil {
 			return nil, err
 		}
-		if err := store.(*workflowsync.Store).RecordSyncStatus(s.Context, id, enabled, "", nil, "hash", time.Now().UTC(), authcircuit.State{}); err != nil {
+		if err := store.(*workflowsync.Store).RecordSyncStatus(s.Context, id, enabled, "", nil, nil, "hash", time.Now().UTC(), authcircuit.State{}); err != nil {
 			return nil, err
 		}
 		return readConfig(s, store.(*workflowsync.Store), id)

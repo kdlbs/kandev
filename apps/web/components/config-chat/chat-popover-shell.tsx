@@ -9,6 +9,11 @@ type ChatPopoverShellProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
+  /**
+   * Optional positioning anchor. The phone Settings header keeps the trigger
+   * in the top bar while the panel still opens from the lower corner.
+   */
+  anchor?: ReactNode;
   icon: ReactNode;
   title: string;
   closeLabel: string;
@@ -34,6 +39,7 @@ export function ChatPopoverShell({
   open,
   onOpenChange,
   trigger,
+  anchor,
   icon,
   title,
   closeLabel,
@@ -47,6 +53,7 @@ export function ChatPopoverShell({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       {trigger}
+      {anchor}
       <PopoverContent
         side="top"
         align="end"

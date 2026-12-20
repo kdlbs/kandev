@@ -111,12 +111,32 @@ func isUniqueViolation(err error) bool {
 
 // Get returns one organization by ID.
 func (s *Store) Get(ctx context.Context, id string) (*Org, error) {
-	row := s.ro.QueryRowContext(ctx, s.ro.Rebind(`SELECT `+orgColumns+` FROM orgs WHERE id = ?`), id)
+	row := db.QueryerFor(ctx, s.ro).QueryRowContext(ctx, s.ro.Rebind(`SELECT `+orgColumns+` FROM orgs WHERE id = ?`), id)
 	o, err := scanOrg(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrOrgNotFound
 	}
 	return o, err
+}
+
+// ActiveInAuthTransaction locks and reads the selected tenant in the same
+// transaction that issues SSO credentials, so suspension cannot race admission.
+func ActiveInAuthTransaction(ctx context.Context, tx *sqlx.Tx, id string) (bool, error) {
+	if strings.TrimSpace(id) == "" {
+		return false, nil
+	}
+	query := `SELECT status FROM orgs WHERE id = ?`
+	if dialect.IsPostgres(tx.DriverName()) {
+		query += ` FOR UPDATE`
+	}
+	var status string
+	if err := tx.GetContext(ctx, &status, tx.Rebind(query), id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return NormalizeStatus(status) == StatusActive, nil
 }
 
 // List returns every organization, default first then by name.

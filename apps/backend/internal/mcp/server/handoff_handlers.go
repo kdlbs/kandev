@@ -41,7 +41,7 @@ func (s *Server) registerTaskDocumentTools() {
 			mcp.WithDescription(
 				`List documents for a task (key + title + author + size; no content).
 Allowed for the current task itself, the current task's ancestors/descendants in the same workspace,
-and siblings sharing a non-empty parent. Returns access_denied for unrelated tasks.`,
+and siblings sharing a non-empty parent. In a project chat, assigned cards and cards covered by a project access grant are also readable.`,
 			),
 			mcp.WithString("task_id", mcp.Required(), mcp.Description("Target task to list documents for.")),
 		),
@@ -50,8 +50,7 @@ and siblings sharing a non-empty parent. Returns access_denied for unrelated tas
 	s.mcpServer.AddTool(
 		mcp.NewTool("get_task_document_kandev",
 			mcp.WithDescription(
-				`Fetch a single task document (with content). Same access rules as list_task_documents_kandev:
-self, ancestors, descendants in the same workspace, or siblings with a shared non-empty parent.`,
+				`Fetch a single task document (with content). Uses the same access rules as list_task_documents_kandev.`,
 			),
 			mcp.WithString("task_id", mcp.Required(), mcp.Description("Target task that owns the document.")),
 			mcp.WithString("document_key", mcp.Required(), mcp.Description("Document key (e.g. 'spec', 'plan', 'notes').")),

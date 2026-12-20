@@ -28,6 +28,7 @@ import { ContextZone } from "@/components/task/chat/context-items/context-zone";
 import { AgentTurnPanel } from "./components/agent-turn-panel";
 import { RunErrorEntry } from "./components/run-error-entry";
 import { UserCommentRunBadge } from "./components/user-comment-run-badge";
+import { CommentRunActivityRow } from "./components/comment-run-activity-row";
 import { buildCommentTurnContext, type CommentTurnContext } from "./turn-context";
 import { groupSessionsForTimeline, groupSortKey, type SessionGroup } from "./session-groups";
 import { synchronizeInputValue } from "./synchronize-input-value";
@@ -114,7 +115,10 @@ function shouldShowCommentRunBadge(
   hasLaterAgentReply?: boolean,
 ): comment is TaskComment & { runStatus: NonNullable<TaskComment["runStatus"]> } {
   return Boolean(
-    !isAgent && comment.runStatus && comment.runStatus !== "finished" && !hasLaterAgentReply,
+    !isAgent &&
+    comment.runStatus &&
+    comment.runStatus !== "finished" &&
+    (comment.runStatus === "claimed" || !hasLaterAgentReply),
   );
 }
 
@@ -187,6 +191,7 @@ function CommentEntry({
   taskWorkspaceId,
   turn,
   hasLaterAgentReply,
+  observeRun,
 }: {
   comment: TaskComment;
   taskId: string;
@@ -194,6 +199,7 @@ function CommentEntry({
   taskWorkspaceId: string;
   turn?: CommentTurnContext;
   hasLaterAgentReply?: boolean;
+  observeRun: boolean;
 }) {
   const { t } = useTranslation();
   const isAgent = comment.authorType === "agent";
@@ -236,7 +242,16 @@ function CommentEntry({
         </div>
         {shouldShowCommentRunBadge(comment, isAgent, hasLaterAgentReply) && (
           <div className="mt-1.5">
-            <UserCommentRunBadge status={comment.runStatus} errorMessage={comment.runError} />
+            {observeRun && comment.runId && comment.runAgentId ? (
+              <CommentRunActivityRow
+                key={comment.runId}
+                agentId={comment.runAgentId}
+                runId={comment.runId}
+                status={comment.runStatus}
+              />
+            ) : (
+              <UserCommentRunBadge status={comment.runStatus} errorMessage={comment.runError} />
+            )}
           </div>
         )}
         {comment.toolCalls && comment.toolCalls.length > 0 && (
@@ -649,6 +664,14 @@ function ChatEntries({
   entries: ChatEntry[];
   readOnly: boolean;
 }) {
+  const observedComment = entries.findLast(
+    (entry) =>
+      entry.kind === "comment" &&
+      entry.data.authorType === "user" &&
+      entry.data.runStatus === "claimed" &&
+      entry.data.runId &&
+      entry.data.runAgentId,
+  );
   return (
     <>
       {entries.map((entry) => {
@@ -662,6 +685,7 @@ function ChatEntries({
               taskWorkspaceId={workspaceId}
               turn={entry.turn}
               hasLaterAgentReply={entry.hasLaterAgentReply}
+              observeRun={entry === observedComment}
             />
           );
         }

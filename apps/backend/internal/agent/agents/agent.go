@@ -65,6 +65,12 @@ type Agent interface {
 	InstallScript() string
 }
 
+// ProjectWorkspaceDirectoriesAgent marks ACP agents that accept additional
+// server-granted project workspace roots for new and restored sessions.
+type ProjectWorkspaceDirectoriesAgent interface {
+	SupportsProjectWorkspaceDirectories() bool
+}
+
 // VirtualAgent marks an agent family that is visible to settings and profile
 // configuration but cannot launch an inference process itself.
 type VirtualAgent interface {
@@ -116,6 +122,17 @@ type StoredProfilePreserver interface {
 func IsVirtualAgent(agent Agent) bool {
 	virtual, ok := agent.(VirtualAgent)
 	return ok && virtual.IsVirtual()
+}
+
+// ProviderQualifiedModelAgent is an optional capability for harnesses whose
+// model selector names the inference provider as the text before the first
+// "/". The provider qualifies credential-circuit keys so profiles that share
+// the harness and its credentials but select different providers do not share
+// provider health.
+type ProviderQualifiedModelAgent interface {
+	// ModelProvider returns the normalized provider segment of model, or ""
+	// when the selector carries no provider segment.
+	ModelProvider(model string) string
 }
 
 // InferenceAgent is an optional capability marker for agents that support
@@ -299,8 +316,13 @@ type CommandOptions struct {
 	// install-wide OpenCode choice into command construction.
 	ManagedRuntimeFamily managedruntime.OpenCodeFamily
 	ManagedRuntimeSource managedruntime.OpenCodeSource
-	// NativeRuntimeVersion is the observed version of a native OpenCode binary.
+	// NativeRuntimeVersion is the version used to build a native OpenCode
+	// command. A tolerated probe failure may substitute the selected version.
 	NativeRuntimeVersion string
+	// NativeRuntimeVersionEvidence is set only when the native binary version
+	// was actually observed. Plugin eligibility uses this field, never the
+	// command fallback.
+	NativeRuntimeVersionEvidence string
 }
 
 // PassthroughOptions are passed to BuildPassthroughCommand.

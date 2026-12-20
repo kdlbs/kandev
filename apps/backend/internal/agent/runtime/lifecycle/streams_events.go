@@ -244,6 +244,17 @@ func (sm *StreamManager) projectCanonicalAgentEvent(
 		return event, false, false, err
 	}
 	notify := true
+	if projectionResult.Unresolved {
+		event.CanonicalMessageID = ""
+		event.CanonicalMessageBaseID = ""
+		event.CanonicalMessageAppend = false
+		event.CanonicalProjection = true
+		event.CanonicalConversationReceipt = receipt
+		if scheduleAcknowledgement {
+			sm.scheduleDurableDeliveryAck(execution, client, event)
+		}
+		return event, true, false, nil
+	}
 	if event.Type == streams.EventTypeShellOutputUpdate || canonicalShellStartEvent(event) {
 		event, err = committedShellProjectionEvent(ctx, delivery, event, durableEvent.SessionID)
 		if err != nil {
@@ -490,7 +501,7 @@ func (sm *StreamManager) notifyCanonicalAgentEventBatch(
 			compactionReporting = &value
 		}
 		sm.scheduleDurableDeliveryAck(execution, client, event)
-		if item.skipCallback || !canonicalProjectionShouldNotify(event, projectionResults[i]) {
+		if item.skipCallback || projectionResults[i].Unresolved || !canonicalProjectionShouldNotify(event, projectionResults[i]) {
 			continue
 		}
 		if !notify {

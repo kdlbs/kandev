@@ -11,7 +11,7 @@ import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
 
-const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture";
+const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
 const UNSENT_DRAFT = "keep this draft while I inspect the jobs";
 
@@ -61,6 +61,41 @@ test.describe("OpenCode background inspection on a phone", () => {
         workflow_step_id: seedData.startStepId,
       },
     );
+    let sessionId = task.session_id ?? "";
+    if (!sessionId) {
+      await expect
+        .poll(
+          async () => {
+            const { sessions } = await apiClient.listTaskSessions(task.id);
+            sessionId = sessions[0]?.id ?? "";
+            return sessionId;
+          },
+          { message: "session row should be created", timeout: 30_000 },
+        )
+        .not.toBe("");
+    }
+
+    // Phone coverage exercises the page's initial workload snapshot. Wait for
+    // the three unknown observations to be durable before navigation so the
+    // one-time list fetch cannot race their commit.
+    await expect
+      .poll(
+        async () => {
+          const response = await apiClient.rawRequest(
+            "GET",
+            `/api/v1/task-sessions/${sessionId}/background-work`,
+          );
+          if (!response.ok) return [];
+          const { workloads } = (await response.json()) as {
+            workloads: Array<{ work_id: string; state: string }>;
+          };
+          return SHELL_IDS.map(
+            (workId) => workloads.find((workload) => workload.work_id === workId)?.state ?? "",
+          );
+        },
+        { message: "OpenCode should persist all three unknown jobs", timeout: 30_000 },
+      )
+      .toEqual(SHELL_IDS.map(() => "unknown"));
 
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
@@ -75,6 +110,29 @@ test.describe("OpenCode background inspection on a phone", () => {
         { message: "the foreground turn should settle", timeout: 30_000 },
       )
       .toBe("WAITING_FOR_INPUT");
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          const sessionId = sessions[0]?.id ?? "";
+          if (!sessionId) {
+            return 0;
+          }
+          const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
+          return workloads.length;
+        },
+        { message: "automatic launches should enter history", timeout: 30_000 },
+      )
+      .toBe(SHELL_IDS.length);
+    await expect
+      .poll(
+        async () => {
+          const { sessions } = await apiClient.listTaskSessions(task.id);
+          return sessions[0]?.state ?? "";
+        },
+        { message: "the automatic turn should return to input", timeout: 30_000 },
+      )
+      .toBe("WAITING_FOR_INPUT");
 
     const editor = await session.fillMessage(UNSENT_DRAFT);
 
@@ -82,7 +140,7 @@ test.describe("OpenCode background inspection on a phone", () => {
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
     await expect(testPage.getByTestId("background-work-history-chip")).toHaveCount(0);
 
-    await testPage.getByTestId("mobile-session-nav-panels").tap();
+    await testPage.getByTestId("mobile-task-views-trigger").tap();
     await testPage.getByTestId("mobile-background-work-open").tap();
 
     const panel = testPage.getByTestId("background-work-mobile-panel");
@@ -99,19 +157,6 @@ test.describe("OpenCode background inspection on a phone", () => {
     // Resolve one job as failed with a real exit code and retained output. The
     // legacy OpenCode producer never delivers this, and the phone detail must
     // show the same retained outcome as desktop.
-    let sessionId = task.session_id ?? "";
-    if (!sessionId) {
-      await expect
-        .poll(
-          async () => {
-            const { sessions } = await apiClient.listTaskSessions(task.id);
-            sessionId = sessions[0]?.id ?? "";
-            return sessionId;
-          },
-          { message: "session row should be created", timeout: 30_000 },
-        )
-        .not.toBe("");
-    }
     await apiClient.recordBackgroundWorkload(sessionId, {
       work_id: SHELL_IDS[2],
       run_id: SHELL_IDS[2],
@@ -168,6 +213,6 @@ test.describe("OpenCode background inspection on a phone", () => {
     await testPage.getByTestId("background-work-overview-close").tap();
     await expect(panel).toHaveCount(0);
     await expect(editor).toHaveText(UNSENT_DRAFT);
-    await expect(testPage.getByTestId("mobile-session-nav-panels")).toBeFocused();
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeFocused();
   });
 });

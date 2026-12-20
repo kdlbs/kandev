@@ -11,9 +11,11 @@ import { t } from "@/lib/i18n";
 export type KandevRestartPhase = "idle" | "starting" | "restarting" | "done" | "error";
 
 const POLL_INTERVAL_MS = 2000;
+const UNCONFIRMED_RESTART_TIMEOUT_MS = 180_000;
 
 type UseKandevRestartArgs = {
   onComplete?: () => void;
+  recovery?: { bootID: string; restart: () => Promise<unknown> };
 };
 
 export type KandevRestartController = {
@@ -26,10 +28,12 @@ export type KandevRestartController = {
 
 export function useKandevRestart({
   onComplete,
+  recovery,
 }: UseKandevRestartArgs = {}): KandevRestartController {
   const [phase, setPhase] = useState<KandevRestartPhase>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [previousBootID, setPreviousBootID] = useState<string | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const activeRef = useRef(false);
   const ownerReleaseRef = useRef<(() => void) | null>(null);
 
@@ -57,16 +61,27 @@ export function useKandevRestart({
     claimReloadOwnership();
     activeRef.current = true;
     setErrorMessage(null);
+    setUnconfirmed(false);
     setPhase("starting");
     try {
-      const before = await fetchSystemInfo({ cache: "no-store" });
-      setPreviousBootID(before.boot_id);
-      await requestRestart();
+      if (recovery) {
+        setPreviousBootID(recovery.bootID);
+        await recovery.restart();
+      } else {
+        const before = await fetchSystemInfo({ cache: "no-store" });
+        setPreviousBootID(before.boot_id);
+        await requestRestart();
+      }
       setPhase("restarting");
     } catch (e) {
+      if (recovery && e instanceof TypeError) {
+        setUnconfirmed(true);
+        setPhase("restarting");
+        return;
+      }
       fail(e instanceof Error ? e.message : t("system:restartStartFailed"));
     }
-  }, [claimReloadOwnership, fail]);
+  }, [claimReloadOwnership, fail, recovery]);
 
   const dismiss = useCallback(() => {
     activeRef.current = false;
@@ -100,11 +115,15 @@ export function useKandevRestart({
 
     void tick();
     const interval = setInterval(() => void tick(), POLL_INTERVAL_MS);
+    const deadline = unconfirmed
+      ? setTimeout(() => fail(t("system:restartStartFailed")), UNCONFIRMED_RESTART_TIMEOUT_MS)
+      : undefined;
     return () => {
       cancelled = true;
       clearInterval(interval);
+      clearTimeout(deadline);
     };
-  }, [phase, previousBootID, onComplete, fail]);
+  }, [phase, previousBootID, onComplete, fail, unconfirmed]);
 
   return {
     phase,

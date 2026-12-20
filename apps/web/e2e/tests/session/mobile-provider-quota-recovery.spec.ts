@@ -81,8 +81,16 @@ test("keeps OpenCode quota recovery touch-safe on mobile", async ({
     .getByTestId("sidebar-task-item")
     .filter({ hasText: "OpenCode quota recovery" });
   await taskRow.getByRole("button", { name: "Task actions" }).click();
-  await expect(testPage.getByRole("menuitem", { name: "Archive", exact: true })).toBeVisible();
-  await expect(testPage.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+  await expect(
+    testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Archive", exact: true }),
+  ).toBeVisible();
+  await expect(
+    testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: "Delete", exact: true }),
+  ).toBeVisible();
   await testPage.keyboard.press("Escape");
   await taskRow.tap();
   await expect(menuScope).not.toBeVisible();

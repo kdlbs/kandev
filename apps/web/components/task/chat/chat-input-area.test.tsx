@@ -13,6 +13,9 @@ let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
 const mockState = {
+  environmentFreshnessBySession: {},
+  environmentApplyPending: {},
+  taskSessions: { items: {} },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },

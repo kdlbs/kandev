@@ -11,6 +11,7 @@ import {
   hasRegisteredRepositoryProviderCandidate,
   inspectRegisteredRepositoryURL,
 } from "@/lib/plugins/repository-provider-url-resolution";
+import { configuredGitLabOrigin, matchGitLabProjectURL } from "@/lib/utils/gitlab-repo-url";
 
 /**
  * Per-URL branches loader for GitHub remote-repo URLs. Lifted from the single-
@@ -173,7 +174,8 @@ function invalidateRegistryCache(refs: Refs, setState: SetState): void {
 
 function useBranchWorkspaceScope(
   workspaceId: string | null,
-  host: string | undefined,
+  githubHost: string | undefined,
+  gitlabHost: string | undefined,
   refs: Refs,
   setState: SetState,
 ) {
@@ -181,7 +183,23 @@ function useBranchWorkspaceScope(
     refs.workspaceIdRef.current = workspaceId;
     refs.workspaceEpochRef.current += 1;
     invalidateRegistryCache(refs, setState);
-  }, [host, refs, setState, workspaceId]);
+  }, [githubHost, gitlabHost, refs, setState, workspaceId]);
+}
+
+function useURLStateAccessors(state: Record<string, URLState>) {
+  const branches = useCallback(
+    (rawUrl: string): Branch[] => state[rawUrl.trim()]?.branches ?? EMPTY,
+    [state],
+  );
+  const loading = useCallback(
+    (rawUrl: string): boolean => Boolean(state[rawUrl.trim()]?.loading),
+    [state],
+  );
+  const error = useCallback(
+    (rawUrl: string): Error | undefined => state[rawUrl.trim()]?.error,
+    [state],
+  );
+  return { branches, loading, error };
 }
 
 export function useBranchesByURL(workspaceId: string | null = null): UseBranchesByURLResult {
@@ -190,6 +208,10 @@ export function useBranchesByURL(workspaceId: string | null = null): UseBranches
       ? state.githubStatus.byWorkspaceId[workspaceId]?.status?.automation?.github_host
       : undefined,
   );
+  const gitlabStatus = useAppStore((state) =>
+    workspaceId ? state.gitlabStatus.byWorkspaceId[workspaceId]?.data : undefined,
+  );
+  const configuredGitLabHost = configuredGitLabOrigin(gitlabStatus);
   const registryVersion = usePluginRegistry().getVersion();
   const registryVersionRef = useRef(registryVersion);
   const [state, setState] = useState<Record<string, URLState>>({});
@@ -236,7 +258,13 @@ export function useBranchesByURL(workspaceId: string | null = null): UseBranches
     };
   }, []);
 
-  useBranchWorkspaceScope(workspaceId, configuredHost, refsRef.current, setState);
+  useBranchWorkspaceScope(
+    workspaceId,
+    configuredHost,
+    configuredGitLabHost,
+    refsRef.current,
+    setState,
+  );
 
   const ensure = useCallback(
     (rawUrl: string) => {
@@ -254,7 +282,7 @@ export function useBranchesByURL(workspaceId: string | null = null): UseBranches
       // the item number. Using the repo-only parser here used to reject PR URLs
       // outright, leaving the branch picker permanently empty when the user
       // pasted a PR link into the Remote tab.
-      const request = branchRequestForURL(url, workspaceId, configuredHost);
+      const request = branchRequestForURL(url, workspaceId, configuredHost, configuredGitLabHost);
       if (!request) {
         loadedRef.current.add(url);
         setState((prev) => ({ ...prev, [url]: { branches: [], loading: false } }));
@@ -267,7 +295,7 @@ export function useBranchesByURL(workspaceId: string | null = null): UseBranches
         .catch((error) => handleFailure(refs, setState, url, requestIdentity, error))
         .finally(() => finalizeRequest(refs, url, requestIdentity));
     },
-    [configuredHost, registryVersion, workspaceId],
+    [configuredGitLabHost, configuredHost, registryVersion, workspaceId],
   );
 
   const clear = useCallback((rawUrl: string) => {
@@ -289,18 +317,7 @@ export function useBranchesByURL(workspaceId: string | null = null): UseBranches
     });
   }, []);
 
-  const branches = useCallback(
-    (rawUrl: string): Branch[] => state[rawUrl.trim()]?.branches ?? EMPTY,
-    [state],
-  );
-  const loading = useCallback(
-    (rawUrl: string): boolean => Boolean(state[rawUrl.trim()]?.loading),
-    [state],
-  );
-  const error = useCallback(
-    (rawUrl: string): Error | undefined => state[rawUrl.trim()]?.error,
-    [state],
-  );
+  const { branches, loading, error } = useURLStateAccessors(state);
 
   return { branches, loading, error, ensure, clear };
 }
@@ -311,17 +328,19 @@ function branchRequestForURL(
   rawURL: string,
   workspaceId: string | null,
   expectedHost?: string,
+  expectedGitLabHost?: string,
 ): BranchRequest | null {
   if (hasRegisteredRepositoryProviderCandidate(rawURL)) {
-    return registeredProviderBranchRequest(rawURL, workspaceId, expectedHost);
+    return registeredProviderBranchRequest(rawURL, workspaceId, expectedHost, expectedGitLabHost);
   }
-  return builtInBranchRequestForURL(rawURL, workspaceId, expectedHost);
+  return builtInBranchRequestForURL(rawURL, workspaceId, expectedHost, expectedGitLabHost);
 }
 
 function builtInBranchRequestForURL(
   rawURL: string,
   workspaceId: string | null,
   expectedHost?: string,
+  expectedGitLabHost?: string,
 ): BranchRequest | null {
   const github = parseGitHubAnyUrl(rawURL, expectedHost);
   if (github) {
@@ -329,6 +348,15 @@ function builtInBranchRequestForURL(
     return (signal) =>
       fetchRepoBranches(workspaceId, github.owner, github.repo, {
         expectedHost: github.host ?? "github.com",
+        init: { signal },
+      });
+  }
+  const gitlab = matchGitLabProjectURL(rawURL, expectedGitLabHost);
+  if (gitlab) {
+    if (!workspaceId) return null;
+    return (signal) =>
+      listProjectBranches(workspaceId, gitlab.projectPath, {
+        expectedHost: gitlab.origin,
         init: { signal },
       });
   }
@@ -349,12 +377,18 @@ function registeredProviderBranchRequest(
   url: string,
   workspaceId: string | null,
   expectedHost?: string,
+  expectedGitLabHost?: string,
 ): BranchRequest | null {
   if (!workspaceId) return null;
   return async (signal) => {
     const match = await inspectRegisteredRepositoryURL({ workspaceId, url, signal });
     if (!match) {
-      const fallback = builtInBranchRequestForURL(url, workspaceId, expectedHost);
+      const fallback = builtInBranchRequestForURL(
+        url,
+        workspaceId,
+        expectedHost,
+        expectedGitLabHost,
+      );
       return fallback ? fallback(signal) : { branches: [] };
     }
     const entries = await match.provider.listBranches({

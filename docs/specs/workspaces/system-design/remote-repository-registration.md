@@ -1,7 +1,7 @@
 ---
 status: current
 system: workspaces
-updated: 2026-11-08
+updated: 2026-12-19
 requirements:
   - REQ-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001
   - REQ-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-002
@@ -35,6 +35,7 @@ system keeps the shared settings page chrome.
 | `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.6` | [Failure and recovery](#failure-and-recovery) |
 | `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.7` | [Security](#security) |
 | `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.8` | [Responsive composition](#responsive-composition) |
+| `AC-WORKSPACES-REMOTE-REPOSITORY-REGISTRATION-001.9` | [Responsive composition](#responsive-composition) |
 
 ## Components and responsibilities
 
@@ -53,10 +54,10 @@ system keeps the shared settings page chrome.
   owns the remote dialog and submits through
   `registerRemoteRepositoryAction`. It composes the existing `RemoteRepoChip`
   with `useRemoteRepositories` and `useBranchesByURL`, so provider coverage is
-  identical to the New Task Remote tab.
+  identical to the New Task remote row picker.
 - `workspace-remote-repository-registration.ts` builds the request body from
-  a picker row: GitHub and pasted URLs send the bare locator; other providers
-  also send the picker's descriptor hints.
+  a picker row. It sends the locator and any selected base branch. Rows with
+  a provider other than GitHub also send the available provider hints.
 
 ## Data and contracts
 
@@ -105,24 +106,34 @@ remote item opens `AddRemoteRepositoryDialog`.
 ### Remote dialog
 
 The form that owns the picker mounts only while the dialog is open, so
-provider catalogs are requested when the user opens the dialog, not on every
-settings page visit. The form holds one `TaskRemoteRepoRow`. Picker selection
-fills the row's URL, provider hints, and default branch; a pasted URL fills
-only the URL and is inspected through `usePRInfoByURL(workspaceId)`, the same
-inspection task creation uses: when a registered plugin provider claims the
-URL, its inspection descriptor (clone URL, provider identity, default branch)
-replaces the bare URL on the row before submission is allowed. A pasted row
-does not expose list-derived branch defaults until that inspection descriptor
-has been applied; a user-selected branch is preserved. Branch loading
-uses `useBranchesByURL(workspaceId)`, which already routes plugin providers
-through their `repositories.branches` action. Confirmation is enabled only
-with a non-empty URL. Pasted URLs require inspection to settle without error;
-picker rows already carry complete metadata and remain savable when optional
-browser lookups fail. Branch enumeration errors never block registration. A plain
-built-in repository URL settles without fetching PR or issue metadata. On success
-the page inserts the returned repository into the saved baseline and the
-rendered list; a repository the page already lists keeps its loaded entry and
-scripts, since the registration response carries no scripts.
+the dialog requests provider catalogs on open. The form holds one
+`TaskRemoteRepoRow`. Catalog selection fills the URL, provider hints, and
+default branch. Pasted rows use the same `usePRInfoByURL(workspaceId)`
+inspection as New Task. If a registered plugin claims the URL, its descriptor
+supplies the clone URL, provider identity, and default branch. The form waits
+for that descriptor before offering list-derived branch defaults. It preserves
+the user's branch choice.
+
+`useRemoteRepositories` and `useBranchesByURL` use the selected workspace's
+GitLab connection status to recognize a pasted self-managed project URL. Both
+match the repository locator against the configured scheme, host, and port.
+`RemoteRepoChip` supplies a `gitlab` hint for a configured match when neither
+the existing GitHub parser nor a registered plugin candidate applies.
+Pastes with a competing candidate follow the existing inspection and server
+admission rules. The locator and the hint travel through the existing row and
+request shapes. The server verifies the locator against the workspace connection.
+
+`useBranchesByURL` uses the full GitLab project path, the workspace ID, and the
+matching origin as `expected_host` on the existing GitLab project branches route.
+The branch cache tracks the workspace and its provider origins. Plugin branch
+lookups use their `repositories.branches` action.
+
+The confirm action requires a nonempty URL. For a pasted URL, inspection must
+settle successfully. A plain built-in repository URL settles without PR or
+issue metadata. Branch enumeration errors allow registration to proceed.
+On success the page inserts the returned repository into the saved baseline
+and the shown list. An already listed repository keeps its loaded entry and
+scripts because the response carries no scripts.
 
 ## Control flow
 
@@ -141,6 +152,7 @@ scripts, since the registration response carries no scripts.
 | --- | --- |
 | Missing `remote_url` | `400`, no write |
 | Unsupported host with no plugin provider, malformed URL, provider mismatch | `400` with `error_code: repository_selection_invalid`, no write |
+| Valid credential-free HTTP plugin descriptor while `allow_insecure_http` is disabled | `400` with `error_code: repository_selection_insecure_http`, no write |
 | Plugin inspection reports not found | `404` with `repository_selection_not_found` |
 | Plugin unavailable or inspection error | `503` with `repository_selection_unavailable` |
 | Unknown workspace | `404` |
@@ -196,7 +208,18 @@ service, and the read-only workspace check runs before the service call.
 The menu is the shared Radix `DropdownMenu`, which renders as an inset bottom
 sheet below 640px; items carry 44px coarse-pointer minimum height. The dialog
 reuses `RemoteRepoChip`, whose picker and branch pill already carry the phone
-sizing used by the New Task Remote tab.
+sizing used by the New Task remote row picker.
+
+On desktop, `AddRemoteRepositoryDialog` passes its mounted `DialogContent`
+element through `TaskCreateDialogPopoverContainerProvider` around the form.
+This keeps the repository popover inside the modal scroll boundary while the
+background remains locked. `RemoteRepoPill` bounds the popover by the space
+Radix reports on the chosen side. The panel can shrink so that `PickerList`
+scrolls while search and any provider tabs remain visible. Arrow navigation
+uses native focus scrolling. The results viewport and keyboard navigation are shared with the
+[mixed Add picker](../../tasks/system-design/mixed-repository-selection.md#picker).
+Touch selection keeps the existing
+`MobilePickerSheet` and the same selection handler.
 
 ## Observability
 
@@ -309,14 +332,14 @@ that requested identity and keeps the original row fence for concurrency. A loca
 with no provider identity retains its existing metadata-only `remote_url` behavior and
 does not claim provider verification.
 The existing active manifest owner, descriptor checks, generation checks, size limits, and deadline remain mandatory.
-Persist a plugin's exact verified HTTPS clone URL. Never synthesize its path from owner/name.
+Persist a plugin's exact verified clone URL (HTTPS by default, or exact-origin HTTP only when `allow_insecure_http` is enabled for the active owning plugin per [opt-in HTTP repository transport](../../plugins/system-design/repository-provider-task-creation.md#opt-in-http-repository-transport)). Never synthesize its path from owner/name.
 
 | Saved provider / shape | Supported replacement and identity proof | Refusal |
 | --- | --- | --- |
 | GitHub public or configured Enterprise | HTTPS or conventional SCP; exact saved host and owner/name under existing provider comparison rules | Unknown host, changed owner/name, extra URL resource path, credentials |
 | GitLab public or configured self-managed | HTTPS, or conventional SCP for a matching default-port HTTPS origin; full saved namespace/name | Missing connection, changed port/host, truncated namespace, ambiguous origin |
 | Azure DevOps | Verified HTTPS clone form only when saved scope or parseable old locator proves organization/project/repository | Incomplete organization evidence or unknown saved host; no organization guessing |
-| Active plugin, scoped or unscoped | Owning provider inspection; exact saved identity tuple; exact returned HTTPS clone URL, including context root | Inactive/unavailable owner, missing immutable ID, changed descriptor identity, cross-context URL |
+| Active plugin, scoped or unscoped | Owning provider inspection; exact saved identity tuple; exact returned HTTPS clone URL (or matching saved HTTP origin when the plugin has `allow_insecure_http` enabled), including context root | Inactive/unavailable owner, missing immutable ID, changed descriptor identity, scheme downgrade, cross-context URL |
 | Local source with complete saved provider identity | Same provider rules; keep source type and local path | Unlinked local source, unknown provider host, or conflicting identity |
 
 Missing `provider_host` remains unknown identity, including legacy rows.
@@ -333,9 +356,9 @@ This keeps compact MCP and internal adapters from bypassing HTTP/WS read-only gu
 Preview requires mutation authority because it inspects a proposed managed write; ordinary read-only inspection keeps existing read authority.
 Keep PAT, in-session MCP owner identity, and synthetic-auth-disabled behavior intact.
 
-Map malformed, credentialed, identity-mismatched, and unknown-identity inputs to `repository_selection_invalid` (HTTP 400).
+Map malformed, credentialed, identity-mismatched, and unknown-identity inputs to `repository_selection_invalid` (HTTP 400), and map valid HTTP plugin descriptors rejected solely because `allow_insecure_http` is disabled to `repository_selection_insecure_http` (HTTP 400).
 Use existing plugin not-found/unavailable codes (404/503), service version conflict (409), and read-only conflict (409).
-WS and MCP retain their transport envelopes and equivalent domain categories.
+WS and MCP retain their transport envelopes and equivalent domain categories (including `details.error_code` on WS validation errors).
 Messages and new logs must not echo proposed or invalid saved URLs, provider raw errors, or credentials.
 
 ### Repair persistence
@@ -391,6 +414,8 @@ Do not substitute a decoder-only test or a fake service for this route evidence.
 
 ## Implementation plans
 
+- [Workspace picker scrolling](../../../plans/workspace-picker-scroll/plan.md)
 - [Settings remote registration](../../../plans/settings-remote-repository/plan.md)
 - [Shared provider-neutral admission](../../../plans/office-project-self-managed-gitlab/plan.md)
 - [Git repository locator repair](../../../plans/git-repository-locator-repair/plan.md)
+- [Self-managed GitLab URL paste repair](../../../plans/self-managed-gitlab-repository-paste/plan.md)

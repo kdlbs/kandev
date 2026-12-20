@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/system/storage"
@@ -235,15 +236,8 @@ func TestCleanupContinuesThresholdScanAcrossBoundedPasses(t *testing.T) {
 	for pass := 0; pass < 8; pass++ {
 		result, err := cleanup()
 		reclaimed += result.ReclaimedBytes
-		if result.BytesBefore <= 5 {
-			if result.ReclaimedBytes != 0 {
-				t.Fatalf("pass %d reclaimed bytes before crossing threshold: %#v", pass+1, result)
-			}
-			for _, path := range files {
-				if _, statErr := os.Stat(path); statErr != nil {
-					t.Fatalf("pass %d deleted %s before crossing threshold: %v", pass+1, path, statErr)
-				}
-			}
+		if result.ReclaimedBytes > 0 && result.BytesBefore <= 5 {
+			t.Fatalf("pass %d reclaimed bytes before crossing threshold: %#v", pass+1, result)
 		}
 		if !result.Partial && err == nil {
 			completed = true
@@ -253,8 +247,17 @@ func TestCleanupContinuesThresholdScanAcrossBoundedPasses(t *testing.T) {
 	if !completed {
 		t.Fatal("cleanup did not complete within eight bounded passes")
 	}
-	if reclaimed != 6 {
-		t.Fatalf("reclaimed bytes = %d, want 6", reclaimed)
+	if reclaimed != 4 {
+		t.Fatalf("reclaimed bytes = %d, want 4 toward the 75 percent goal", reclaimed)
+	}
+	remaining := 0
+	for _, path := range files {
+		if _, err := os.Stat(path); err == nil {
+			remaining++
+		}
+	}
+	if remaining != 1 {
+		t.Fatalf("remaining files = %d, want one whole file kept at the target", remaining)
 	}
 }
 
@@ -297,10 +300,18 @@ func newManagedCacheForCleanupTest(t *testing.T, maxBytes int64) (*Provider, str
 
 func writeCleanupFixture(t *testing.T, path, contents string) {
 	t.Helper()
+	writeCleanupFixtureAt(t, path, contents, time.Now().Add(-2*time.Hour))
+}
+
+func writeCleanupFixtureAt(t *testing.T, path, contents string, modified time.Time) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, modified, modified); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -153,6 +153,7 @@ test.describe("Unread divider", () => {
     await expect(session.activeChat().getByTestId("unread-divider")).toHaveCount(0);
   });
 
+  // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20
   test("scrolls straight to the New divider on visit start when it's outside the initial viewport, instead of jumping to the newest message", async ({
     testPage,
     apiClient,

@@ -5,10 +5,12 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { ClarificationDraftProvider } from "./chat/clarification-draft-context";
 import dynamic from "@/lib/routing/client-dynamic";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { useRouter } from "@/lib/routing/client-router";
+import { useRouter, useTaskViewActivation } from "@/lib/routing/client-router";
 import { canvasHref, type Canvas } from "@/lib/api/domains/canvas-api";
 import { TaskSheetSelectionProvider } from "./mobile/task-sheet-selection-context";
 import { ResponsiveTaskPicker } from "./mobile/responsive-task-picker";
+import { TaskPanelLayoutProvider } from "./task-panel-context";
+import { hasTaskCloudDisclosure, TaskCloudAvailabilityProvider } from "./task-cloud-availability";
 import { SessionMobileLayout, SessionTabletLayout } from "./mobile";
 import type { Repository, RepositoryScript } from "@/lib/types/http";
 import type { Terminal } from "@/hooks/domains/session/use-terminals";
@@ -74,21 +76,27 @@ export const TaskLayout = memo(function TaskLayout(props: TaskLayoutProps) {
     [props.taskId, props.sessionlessChatContent],
   );
   return (
-    <TaskSheetSelectionProvider workspaceId={props.workspaceId}>
-      <ClarificationDraftProvider taskId={props.taskId ?? null}>
-        <SessionlessChatContentContext.Provider value={chatContent}>
-          <ResponsiveTaskLayout {...props} />
-        </SessionlessChatContentContext.Provider>
-      </ClarificationDraftProvider>
-      {props.taskId && (
-        <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
-      )}
-      <ResponsiveTaskPicker
-        key={pickerWorkspaceId}
-        workspaceId={props.workspaceId}
-        workflowId={props.workflowId}
-      />
-    </TaskSheetSelectionProvider>
+    <TaskCloudAvailabilityProvider
+      available={!props.isArchived && hasTaskCloudDisclosure(props.remoteExecutorType)}
+    >
+      <TaskPanelLayoutProvider taskId={props.taskId ?? null} workspaceId={props.workspaceId}>
+        <TaskSheetSelectionProvider workspaceId={props.workspaceId}>
+          <ClarificationDraftProvider taskId={props.taskId ?? null}>
+            <SessionlessChatContentContext.Provider value={chatContent}>
+              <ResponsiveTaskLayout {...props} />
+            </SessionlessChatContentContext.Provider>
+          </ClarificationDraftProvider>
+          {props.taskId && (
+            <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
+          )}
+          <ResponsiveTaskPicker
+            key={pickerWorkspaceId}
+            workspaceId={props.workspaceId}
+            workflowId={props.workflowId}
+          />
+        </TaskSheetSelectionProvider>
+      </TaskPanelLayoutProvider>
+    </TaskCloudAvailabilityProvider>
   );
 });
 
@@ -123,11 +131,13 @@ const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
   const { isMobile, usesDesktopWorkbench, isFullDesktop } = useResponsiveBreakpoint();
   const launchErrorContext = useTaskLaunchErrorContext();
   const hasSharedTaskError = Boolean(statusSummaryTaskError(launchErrorContext?.statusSummary));
+  const viewActivation = useTaskViewActivation(taskId, workspaceId);
   useTaskCanvasLifecycleActivation({
     taskId,
     workspaceId,
     sessionId,
     isMobile,
+    skipAutomaticPresentation: isMobile && viewActivation !== null,
     taskCanvases,
     taskCanvasesStatus,
   });
@@ -140,6 +150,7 @@ const ResponsiveTaskLayout = memo(function ResponsiveTaskLayout({
   if (isMobile) {
     return (
       <SessionMobileLayout
+        viewActivation={viewActivation}
         workspaceId={workspaceId}
         workflowId={workflowId}
         sessionId={sessionId}

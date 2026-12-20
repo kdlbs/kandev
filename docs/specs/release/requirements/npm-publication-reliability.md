@@ -69,6 +69,10 @@ This document adds delivery requirements without changing that contract.
   For a registry delay, direct the maintainer to retry the same release.
   For a rejected upload, identify the publisher configuration and how to retry the signed release after correction.
   Give a separate recovery reason when the attempt history cannot be established.
+- **AC-RELEASE-NPM-PUBLICATION-002.6:** When a GitHub CLI evidence-read command fails, the error shall name the failed read and its HTTP status, timeout, or transport failure.
+  HTTP 429 and HTTP 403 with an explicit rate-limit signal shall use transient retry guidance; other HTTP 4xx responses shall use helper or permission repair guidance.
+  The error shall distinguish command failures from missing, expired, malformed, or conflicting evidence and exclude response bodies, credentials, and signed download URLs.
+  A read failure while verifying the retained intent before npm starts shall direct the maintainer to a new same-tag backfill because that path can retain a `never_started` attempt.
 
 ### REQ-RELEASE-NPM-PUBLICATION-003: Early Stable authentication checks
 
@@ -106,14 +110,31 @@ This document adds delivery requirements without changing that contract.
   Retain the upload outcome when the command returns.
   Treat interruption before the outcome is available as uncertain.
 - **AC-RELEASE-NPM-PUBLICATION-004.2:** A rerun or Stable backfill with an accepted or uncertain attempt shall resume registry observation for the recorded version.
+  An `already_public` attempt shall also resume observation.
   After it verifies the public archive against the signed receipt, it shall finish channel promotion and both public consumer checks.
   Each recovery execution shall leave the release incomplete if it cannot verify the version.
 - **AC-RELEASE-NPM-PUBLICATION-004.3:** A fresh upload shall require confirmed public absence and trusted history for that signed candidate.
   An earlier attempt closes that authorization unless trusted evidence proves that npm rejected it or the upload never started.
+  A new backfill may authorize an upload only when every retained attempt is `rejected` or `never_started`.
+  A missing result artifact with a skipped publish step shall prove `never_started`.
   A new backfill may retry a confirmed rejection after the maintainer corrects the publisher configuration.
 - **AC-RELEASE-NPM-PUBLICATION-004.4:** Retain attempt evidence for at least 30 days.
   For an absent version, missing, expired, conflicting, or unreadable history shall leave upload authorization unresolved.
   Published versions from before attempt recording shall qualify for recovery when they match the signed archive and pass public verification.
+
+### REQ-RELEASE-NPM-PUBLICATION-005: Early attempt-evidence round trip
+
+**Intent:** A broken attempt-evidence read shall stop a normal Stable release before the host tag and channel publication.
+
+#### Acceptance criteria
+
+- **AC-RELEASE-NPM-PUBLICATION-005.1:** Before normal Stable preparation, the release shall retain a probe artifact and read it back through the SDK publisher's artifact lookup and download path.
+  The check shall verify the artifact ID, size, digest, and single archive entry.
+- **AC-RELEASE-NPM-PUBLICATION-005.2:** A failed probe shall block release branch creation, PR creation, host tagging, builds, and publication.
+  Its error shall satisfy `AC-RELEASE-NPM-PUBLICATION-002.6`.
+- **AC-RELEASE-NPM-PUBLICATION-005.3:** The probe shall use the same mode rules as `AC-RELEASE-NPM-PUBLICATION-003.3`.
+- **AC-RELEASE-NPM-PUBLICATION-005.4:** The probe shall contain only fixed public run identity.
+  Its name shall never match SDK attempt evidence, so it cannot affect upload authorization.
 
 ## Out of scope
 
@@ -131,3 +152,4 @@ This document adds delivery requirements without changing that contract.
 - [Preflight response diagnostics repair](../../../plans/npm-preflight-response-diagnostics/plan.md).
 - [Creation metadata compatibility repair](../../../plans/npm-preflight-created-metadata/plan.md).
 - [Exchange response contract repair](../../../plans/npm-preflight-exchange-contract/plan.md).
+- [SDK attempt-evidence download repair](../../../plans/sdk-evidence-download-repair/plan.md).

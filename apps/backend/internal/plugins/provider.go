@@ -156,7 +156,7 @@ func initializeRequiredStores(dbPool *db.Pool) (*state.Store, *state.CommandStor
 		err := errors.New("database pool is unavailable")
 		for _, id := range []string{
 			"plugin-instances", "plugin-marketplace", "plugin-settings", "plugin-command-receipts",
-			"plugin-state", "plugin-instance-state", "plugin-user-state",
+			"plugin-source-issue-links", "plugin-state", "plugin-instance-state", "plugin-user-state",
 		} {
 			storeErrors[id] = err
 		}
@@ -166,6 +166,7 @@ func initializeRequiredStores(dbPool *db.Pool) (*state.Store, *state.CommandStor
 	recordStoreError(storeErrors, "plugin-state", err)
 	commandStore, err := state.NewCommandStore(dbPool)
 	recordStoreError(storeErrors, "plugin-command-receipts", err)
+	recordStoreError(storeErrors, "plugin-source-issue-links", err)
 	userStateStore, err := state.NewUserStore(dbPool)
 	recordStoreError(storeErrors, "plugin-user-state", err)
 	instanceStore, err := instances.NewStore(dbPool)

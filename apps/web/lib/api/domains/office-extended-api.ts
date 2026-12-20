@@ -370,6 +370,7 @@ export type TaskCommentResponse = {
   // Optional — populated by the comments API for user comments whose
   // comment_created subscriber queued a task_comment run.
   runId?: string;
+  runAgentId?: string;
   runStatus?: "queued" | "claimed" | "finished" | "failed" | "cancelled";
   runError?: string;
 };
@@ -383,7 +384,13 @@ export function listComments(taskId: string, options?: ApiRequestOptions) {
 
 export function createComment(
   taskId: string,
-  data: { body: string; author_type?: string },
+  data: {
+    body: string;
+    author_type?: string;
+    client_submission_id?: string;
+    expected_assignee_agent_profile_id?: string;
+    session_id?: string;
+  },
   options?: ApiRequestOptions,
 ) {
   return fetchJson<{ comment: TaskCommentResponse }>(`${BASE}/tasks/${taskId}/comments`, {

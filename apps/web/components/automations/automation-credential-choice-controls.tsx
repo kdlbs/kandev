@@ -147,6 +147,9 @@ function WorkspaceCredentialRow({
     case "stale":
       status = t("automations:credentialWorkspaceStale");
       break;
+    case "shared_available":
+      status = t("automations:credentialWorkspaceSharedAvailable");
+      break;
     default:
       status = t("automations:credentialWorkspaceApprovalNeeded");
   }

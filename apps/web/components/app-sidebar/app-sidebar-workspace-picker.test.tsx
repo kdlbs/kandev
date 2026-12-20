@@ -50,21 +50,37 @@ vi.mock("@kandev/ui/dropdown-menu", () => ({
 
 const WORKSPACE_TRIGGER = "sidebar-workspace-trigger";
 const DEFAULT_WORKSPACE_NAME = "Default Workspace";
+const OFFICE_WORKSPACE_NAME = "Office Workspace";
+const ALTERNATE_WORKSPACE_NAME = "Alternate Workspace";
+const KANBAN_OVERVIEW_LABEL = "Kanban overview";
+const OVERVIEW_ITEM = "workspace-picker-workspace-overview";
+const INTEGRATED_CONTROL_ITEM = "workspace-picker-integrated-control";
 const KANBAN_WORKSPACE_HOME = "/?home=overview&workspaceId=w1";
+
+function defaultWorkspaceItems() {
+  return [
+    { id: "w1", name: DEFAULT_WORKSPACE_NAME, office_workflow_id: "" },
+    { id: "w2", name: OFFICE_WORKSPACE_NAME, office_workflow_id: "wf-office" },
+    { id: "w3", name: ALTERNATE_WORKSPACE_NAME, office_workflow_id: "" },
+  ];
+}
 
 const storeState = {
   features: { office: false, integratedControl: false },
   userSettings: { startupPage: "task_overview" as StartupPage },
   workspaces: {
-    items: [
-      { id: "w1", name: DEFAULT_WORKSPACE_NAME, office_workflow_id: "" },
-      { id: "w2", name: "Office Workspace", office_workflow_id: "wf-office" },
-      { id: "w3", name: "Alternate Workspace", office_workflow_id: "" },
-    ],
+    items: defaultWorkspaceItems(),
     activeId: "w1",
   },
   setActiveWorkspace: vi.fn(),
   resetKanbanWorkspaceContext: vi.fn(),
+  adjustWorkspacePickerSurfaceCount: vi.fn(),
+  workspaceRunningTaskCounts: {
+    byWorkspaceId: {} as Record<
+      string,
+      { status: "ready" | "unavailable"; runningTasks: number | null }
+    >,
+  },
 };
 const KANBAN_WORKSPACE_ITEM = "sidebar-workspace-item-w1";
 const OFFICE_WORKSPACE_ITEM = "sidebar-workspace-item-w2";
@@ -80,8 +96,10 @@ function resetWorkspaceSelectTest() {
   storeState.features.integratedControl = false;
   storeState.features.office = false;
   storeState.userSettings.startupPage = "task_overview";
+  storeState.workspaces.items = defaultWorkspaceItems();
   storeState.workspaces.activeId = "w1";
   storeState.resetKanbanWorkspaceContext = vi.fn();
+  storeState.workspaceRunningTaskCounts.byWorkspaceId = {};
   storeState.setActiveWorkspace = vi.fn(() => {
     storeState.resetKanbanWorkspaceContext();
   });
@@ -99,6 +117,7 @@ function resetWorkspaceSelectTest() {
 function cleanupWorkspaceSelectTest() {
   storeState.features.integratedControl = false;
   navigationMock.pathname = "/";
+  storeState.workspaces.items = defaultWorkspaceItems();
   clearNavigationBlockerForTests();
   if (cookieDescriptor) {
     Object.defineProperty(document, "cookie", cookieDescriptor);
@@ -119,6 +138,7 @@ describe("AppSidebarWorkspacePicker — Add workspace routing", () => {
     storeState.userSettings.startupPage = "task_overview";
     storeState.workspaces.activeId = "w1";
     storeState.setActiveWorkspace = vi.fn();
+    storeState.workspaceRunningTaskCounts.byWorkspaceId = {};
   });
 
   afterEach(() => {
@@ -140,7 +160,7 @@ describe("AppSidebarWorkspacePicker — Add workspace routing", () => {
 
     fireEvent.click(screen.getByText("New kanban workspace"));
 
-    expect(navigationMock.push).toHaveBeenCalledWith("/settings/workspaces");
+    expect(navigationMock.push).toHaveBeenCalledWith("/settings/workspaces?new=1");
   });
 
   it("keeps the legacy add-workspace route when the office feature is disabled", () => {
@@ -290,6 +310,34 @@ describe("AppSidebarWorkspacePicker — active workspace display and routing", (
     expect(screen.getByTestId(OFFICE_WORKSPACE_ITEM).textContent).toContain("Office");
   });
 
+  it("shows each workspace running count after its type badge", () => {
+    storeState.workspaces.activeId = "w1";
+    storeState.workspaceRunningTaskCounts.byWorkspaceId = {
+      w1: { status: "ready", runningTasks: 0 },
+      w2: { status: "ready", runningTasks: 2 },
+    };
+    render(<AppSidebarWorkspacePicker />);
+
+    const activeRow = screen.getByTestId(KANBAN_WORKSPACE_ITEM);
+    const officeRow = screen.getByTestId(OFFICE_WORKSPACE_ITEM);
+    expect(screen.getByTestId("workspace-running-task-count-w1").textContent).toContain("0");
+    expect(screen.getByTestId("workspace-running-task-count-w2").textContent).toContain("2");
+    const activeText = activeRow.textContent ?? "";
+    expect(activeText.indexOf("Kanban")).toBeLessThan(activeText.lastIndexOf("0"));
+    expect((officeRow.textContent ?? "").indexOf("Office")).toBeLessThan(
+      (officeRow.textContent ?? "").lastIndexOf("2"),
+    );
+  });
+
+  it("uses a placeholder for an unavailable running count", () => {
+    storeState.workspaceRunningTaskCounts.byWorkspaceId = {
+      w1: { status: "unavailable", runningTasks: null },
+    };
+    render(<AppSidebarWorkspacePicker />);
+
+    expect(screen.getByTestId("workspace-running-task-count-w1").textContent).toContain("\u2013");
+  });
+
   it("marks the active workspace with the Active badge between its name and its type", () => {
     storeState.workspaces.activeId = "w1";
     render(<AppSidebarWorkspacePicker />);
@@ -406,19 +454,68 @@ describe("AppSidebarWorkspacePicker — controlled open state", () => {
   });
 });
 
-describe("AppSidebarWorkspacePicker — integrated control admission", () => {
+describe("AppSidebarWorkspacePicker — Kanban overview admission", () => {
   beforeEach(resetWorkspaceSelectTest);
   afterEach(cleanupWorkspaceSelectTest);
+
+  it("offers Kanban overview with two Kanban workspaces even when Integrated control is off", () => {
+    render(<AppSidebarWorkspacePicker />);
+
+    expect(screen.getByTestId(OVERVIEW_ITEM).textContent).toContain(KANBAN_OVERVIEW_LABEL);
+    expect(screen.queryByTestId(INTEGRATED_CONTROL_ITEM)).toBeNull();
+  });
+
+  it.each([
+    [
+      "no readable Kanban workspace",
+      [{ id: "w2", name: OFFICE_WORKSPACE_NAME, office_workflow_id: "wf-office" }],
+    ],
+    [
+      "one Kanban workspace and one Office workspace",
+      [
+        { id: "w1", name: DEFAULT_WORKSPACE_NAME, office_workflow_id: "" },
+        { id: "w2", name: OFFICE_WORKSPACE_NAME, office_workflow_id: "wf-office" },
+      ],
+    ],
+  ])("hides Kanban overview with %s", (_label, items) => {
+    storeState.workspaces.items = items;
+    render(<AppSidebarWorkspacePicker />);
+
+    expect(screen.queryByTestId(OVERVIEW_ITEM)).toBeNull();
+  });
+
+  it("offers Kanban overview and keeps Integrated control behind its own flag", () => {
+    storeState.features.integratedControl = true;
+    storeState.workspaces.items = [
+      { id: "w1", name: DEFAULT_WORKSPACE_NAME, office_workflow_id: "" },
+      { id: "w2", name: OFFICE_WORKSPACE_NAME, office_workflow_id: "wf-office" },
+      { id: "w3", name: "Alternate Workspace", office_workflow_id: "" },
+    ];
+    render(<AppSidebarWorkspacePicker />);
+
+    expect(screen.getByTestId(OVERVIEW_ITEM)).toBeTruthy();
+    expect(screen.getByTestId(INTEGRATED_CONTROL_ITEM)).toBeTruthy();
+  });
 
   it("keeps ordinary active-workspace behavior on a control URL when the flag is off", () => {
     navigationMock.pathname = "/control/overview";
     render(<AppSidebarWorkspacePicker />);
 
-    expect(screen.queryByTestId("workspace-picker-integrated-control")).toBeNull();
+    expect(screen.queryByTestId(INTEGRATED_CONTROL_ITEM)).toBeNull();
     expect(screen.getByTestId(WORKSPACE_TRIGGER).textContent).toContain(DEFAULT_WORKSPACE_NAME);
     fireEvent.click(screen.getByTestId(KANBAN_WORKSPACE_ITEM));
     expect(storeState.setActiveWorkspace).not.toHaveBeenCalled();
     expect(navigationMock.push).not.toHaveBeenCalled();
+  });
+
+  it("titles the picker as Kanban overview on its deep link with Integrated control off", () => {
+    navigationMock.pathname = "/control/workspace-overview";
+    render(<AppSidebarWorkspacePicker />);
+
+    expect(screen.getByTestId(WORKSPACE_TRIGGER).textContent).toContain(KANBAN_OVERVIEW_LABEL);
+    fireEvent.click(screen.getByTestId(KANBAN_WORKSPACE_ITEM));
+    expect(storeState.setActiveWorkspace).toHaveBeenCalledWith("w1");
+    expect(navigationMock.push).toHaveBeenCalledWith(KANBAN_WORKSPACE_HOME);
   });
 
   it("enters opted-in control without changing the ordinary active workspace", () => {
@@ -426,7 +523,7 @@ describe("AppSidebarWorkspacePicker — integrated control admission", () => {
     const onActionComplete = vi.fn();
     render(<AppSidebarWorkspacePicker onActionComplete={onActionComplete} />);
 
-    fireEvent.click(screen.getByTestId("workspace-picker-integrated-control"));
+    fireEvent.click(screen.getByTestId(INTEGRATED_CONTROL_ITEM));
     expect(navigationMock.push).toHaveBeenCalledExactlyOnceWith("/control");
     expect(storeState.setActiveWorkspace).not.toHaveBeenCalled();
     expect(storeState.resetKanbanWorkspaceContext).not.toHaveBeenCalled();

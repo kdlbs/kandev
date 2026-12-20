@@ -133,9 +133,9 @@ test.describe("Task MCP selection on mobile", () => {
     const advancedTrigger = advanced.getByTestId("task-create-advanced-settings-trigger");
     await expect(advancedTrigger).toHaveAttribute("aria-expanded", "false");
     await expect(dialog.getByTestId("task-create-mcp-selection")).toHaveCount(0);
-    const triggerBox = await advancedTrigger.boundingBox();
-    expect(triggerBox).not.toBeNull();
-    expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
+    await expect
+      .poll(async () => (await advancedTrigger.boundingBox())?.height ?? 0, { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(44);
     await advancedTrigger.tap();
 
     await expect(advancedTrigger).toHaveAttribute("aria-expanded", "true");
@@ -281,6 +281,8 @@ test.describe("Task MCP selection on mobile", () => {
     await session.waitForChatIdle({ timeout: 30_000 });
 
     await expect(testPage.getByTestId("task-session-mcp-settings")).toHaveCount(0);
+    const more = testPage.getByTestId("phone-composer-more");
+    await more.tap();
     const sessionTrigger = testPage.getByTestId("mcp-status-trigger");
     const triggerBox = await sessionTrigger.boundingBox();
     expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
@@ -325,7 +327,7 @@ test.describe("Task MCP selection on mobile", () => {
     await expect(checkbox).toBeChecked();
     await close.click();
     await expect(drawer).toHaveCount(0);
-    await expect(sessionTrigger).toBeFocused();
+    await expect(more).toBeFocused();
     await expect(testPage.getByTestId("mcp-selection-marker")).toHaveCount(0);
     await openMCPComposerCustomization(testPage);
     await expect(search).toHaveValue("Mobile session");

@@ -45,6 +45,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Standalone control-server single driver and unowned lifetime](requirements/standalone-control-server-single-driver.md)
 - [Executor-Profile Environment Precedence](requirements/executor-profile-env-precedence.md)
 - [Port collision and backend ownership safety](requirements/port-collision-safety.md)
+- [SSH connection manager](requirements/ssh-connection-manager.md)
 - [SSH Executor](requirements/ssh-executor.md)
 - [SSH Executor Windows Remote Hosts](requirements/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](requirements/remote-task-directory-reclamation.md)
@@ -72,6 +73,7 @@ from actual execution, including retained workers and authorized Stop.
 - [Executor-Profile Environment Precedence System Design Part 3](system-design/executor-profile-env-precedence-03.md)
 - [Executor-Profile Environment Precedence System Design Part 4](system-design/executor-profile-env-precedence-04.md)
 - [Executor-Profile Environment Precedence System Design Part 5](system-design/executor-profile-env-precedence-05.md)
+- [SSH connection manager](system-design/ssh-connection-manager.md)
 - [SSH Executor](system-design/ssh-executor.md)
 - [SSH Executor Windows Remote Hosts](system-design/ssh-windows-remote.md)
 - [Remote SSH task-directory reclamation](system-design/remote-task-directory-reclamation.md)
@@ -125,3 +127,5 @@ and [design](system-design/proxy-control-credential-containment.md).
 
 - [Requirements](requirements/docker-storage-bounds.md)
 - [System design](system-design/docker-storage-bounds.md)
+
+Control-plane execution admission has [requirements](requirements/control-plane-execution.md) and a [system design](system-design/control-plane-execution.md).

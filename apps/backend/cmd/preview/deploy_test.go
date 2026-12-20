@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -161,6 +162,83 @@ func TestDeployArtifactsRejectsMissingArtifactWhenBuildDisabled(t *testing.T) {
 	}
 	if deployed {
 		t.Fatal("deployArtifactsWithHooks() deployed a missing artifact")
+	}
+}
+
+func TestPreviewSpriteDeploymentCleanupWarningKeepsReadyURL(t *testing.T) {
+	const previewURL = "https://preview.example"
+	cleanupErr := errors.New("control plane unavailable")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var warning bytes.Buffer
+	var cleanupCtxErr error
+	got, err := finishPreviewDeploymentCleanup(ctx, previewURL, nil, func(cleanupCtx context.Context) error {
+		cleanupCtxErr = cleanupCtx.Err()
+		if _, ok := cleanupCtx.Deadline(); !ok {
+			t.Error("cleanup context has no deadline")
+		}
+		return cleanupErr
+	}, &warning)
+	if err != nil {
+		t.Fatalf("finishPreviewDeploymentCleanup() error = %v, want warning only", err)
+	}
+	if cleanupCtxErr != nil {
+		t.Fatalf("cleanup context err = %v, want independent context", cleanupCtxErr)
+	}
+	if got != previewURL {
+		t.Fatalf("finishPreviewDeploymentCleanup() URL = %q, want %q", got, previewURL)
+	}
+	if !strings.Contains(warning.String(), "warning: clean staged preview bundle: control plane unavailable") {
+		t.Fatalf("cleanup warning = %q, want cleanup failure warning", warning.String())
+	}
+}
+
+func TestPreviewSpriteDeploymentCleanupFailureJoinsDeploymentError(t *testing.T) {
+	deployErr := errors.New("extract bundle: permission denied")
+	cleanupErr := errors.New("control plane unavailable")
+	var warning bytes.Buffer
+	got, err := finishPreviewDeploymentCleanup(context.Background(), "", deployErr, func(context.Context) error {
+		return cleanupErr
+	}, &warning)
+	if got != "" {
+		t.Fatalf("finishPreviewDeploymentCleanup() URL = %q, want empty on deployment failure", got)
+	}
+	if !errors.Is(err, deployErr) || !errors.Is(err, cleanupErr) {
+		t.Fatalf("finishPreviewDeploymentCleanup() error = %v, want deployment and cleanup errors", err)
+	}
+	if warning.Len() != 0 {
+		t.Fatalf("cleanup warning = %q, want no warning when deployment failed", warning.String())
+	}
+}
+
+func TestCompletePreviewDeploymentWithholdsURLOnReadinessFailure(t *testing.T) {
+	readyErr := errors.New("entry module: status 403")
+	got, err := completePreviewDeployment(context.Background(), "https://preview.example", func(context.Context, string) error {
+		return readyErr
+	})
+	if !errors.Is(err, readyErr) {
+		t.Fatalf("completePreviewDeployment() error = %v, want readiness failure", err)
+	}
+	if got != "" {
+		t.Fatalf("completePreviewDeployment() URL = %q, want empty on failure", got)
+	}
+}
+
+func TestCompletePreviewDeploymentReturnsURLOnReadinessSuccess(t *testing.T) {
+	const previewURL = "https://preview.example"
+	checked := ""
+	got, err := completePreviewDeployment(context.Background(), previewURL, func(_ context.Context, url string) error {
+		checked = url
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("completePreviewDeployment() error = %v", err)
+	}
+	if got != previewURL {
+		t.Fatalf("completePreviewDeployment() URL = %q, want %q", got, previewURL)
+	}
+	if checked != previewURL {
+		t.Fatalf("readiness checked %q, want %q", checked, previewURL)
 	}
 }
 

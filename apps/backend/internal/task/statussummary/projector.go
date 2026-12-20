@@ -254,27 +254,33 @@ type pendingRequestIdentity struct {
 }
 
 type pullRequestObservation struct {
-	state                    string
-	owner                    string
-	repo                     string
-	number                   int
-	url                      string
-	reviewState              string
-	checksState              string
-	mergeableState           string
-	hasMergeConflicts        *bool
-	mergeQueueState          string
-	unresolvedReviewCount    int
-	pendingReviewCount       int
-	requiredReviews          int
-	checksTotal              int
-	checksPassing            int
-	autoFixEnabled           bool
-	autoMergeEnabled         bool
-	headSHA                  string
-	workflowAttentionState   string
-	workflowAttentionHeadSHA string
-	workflowAttentionStale   bool
+	state                     string
+	isDraft                   *bool
+	owner                     string
+	repo                      string
+	number                    int
+	url                       string
+	reviewState               string
+	checksState               string
+	checkDisplayState         string
+	checkDisplayAuthoritative bool
+	checkDisplayActive        bool
+	mergeableState            string
+	hasMergeConflicts         *bool
+	mergeQueueState           string
+	unresolvedReviewCount     int
+	reviewCount               int
+	pendingReviewCount        int
+	requiredReviews           int
+	requiredReviewsUnmet      *bool
+	checksTotal               int
+	checksPassing             int
+	autoFixEnabled            bool
+	autoMergeEnabled          bool
+	headSHA                   string
+	workflowAttentionState    string
+	workflowAttentionHeadSHA  string
+	workflowAttentionStale    bool
 }
 
 func NewProjector(cfg ProjectorConfig) *Projector {

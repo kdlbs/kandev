@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -27,6 +28,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"permission-flow":                      scenarioPermissionFlow,
 	toolKeyError:                           scenarioError,
 	"subagent":                             scenarioSubagent,
+	"late-subagent":                        scenarioLateSubagent,
 	"subagent-resume-setup":                scenarioSubagentResumeSetup,
 	"subagent-resume":                      scenarioSubagentResume,
 	"all-tools":                            scenarioAllTools,
@@ -47,6 +49,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"clarification-context-paragraphs":     scenarioClarificationContextParagraphs,
 	"clarification-multi":                  scenarioClarificationMulti,
 	"clarification-timeout":                scenarioClarificationTimeout,
+	"clarification-posted-context":         scenarioClarificationPostedContext,
 	"multi-permission":                     scenarioMultiPermission,
 	"kandev-mcp-permission":                scenarioKandevMCPPermission,
 	"subagent-controls":                    scenarioSubagentControls,
@@ -59,11 +62,14 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"symlink-file-setup":                   scenarioSymlinkFileSetup,
 	"markdown-table":                       scenarioMarkdownTable,
 	"empty-turn":                           scenarioEmptyTurn,
+	"content-filter":                       scenarioContentFilter,
 	"push-current-branch":                  scenarioPushCurrentBranch,
 	"steer-fold-setup":                     scenarioSteerFoldSetup,
 	"steer-defer-setup":                    scenarioSteerDeferSetup,
 	"saved-prompt-delivery":                scenarioSavedPromptDelivery,
 	"response-retry":                       scenarioResponseRetry,
+	"goal-codex":                           scenarioGoalCodex,
+	"goal-claude":                          scenarioGoalClaude,
 	"goal-active":                          scenarioGoalActive,
 	"goal-complete":                        scenarioGoalComplete,
 	"goal-clear":                           scenarioGoalClear,
@@ -84,6 +90,8 @@ var scenarioRegistry = map[string]func(e *emitter){
 	liveRepositoryAttachmentScenarioPrefix: scenarioLiveRepositoryAttachment,
 	"agent-worktree-unreported":            scenarioAgentWorktreeUnreported,
 	"agent-worktree-reported":              scenarioAgentWorktreeReported,
+	"agent-project-create-worker":          scenarioAgentProjectCreateWorker,
+	"agent-project-worker-report":          scenarioAgentProjectWorkerReport,
 }
 
 // steerSetupHoldMillis is how long steer-fold-setup and steer-defer-setup
@@ -135,6 +143,51 @@ func scenarioEmptyTurn(e *emitter) {
 	fixedDelay(3000)
 }
 
+// contentFilterScenarioName is the fixture scenario that supplies explicit
+// structured content-filter evidence on its prompt response.
+const contentFilterScenarioName = "content-filter"
+
+// scenarioContentFilter emits no content and no tool calls, like an empty turn.
+// Prompt() attaches the mock-only filter marker to the response.
+func scenarioContentFilter(e *emitter) {
+	_ = e
+	fixedDelay(3000)
+}
+
+// plainScenarioPrompt recognizes an ordinary prompt that starts with a bare
+// e2e scenario name (no leading slash), so browser tests can exercise a normal
+// message without the slash-command hint path. It returns the equivalent
+// slash command, including any scenario arguments.
+func plainScenarioPrompt(prompt string) (string, bool) {
+	trimmed := strings.TrimSpace(prompt)
+	rest, found := strings.CutPrefix(trimmed, "e2e:")
+	if !found {
+		return "", false
+	}
+	scenario, args, _ := strings.Cut(rest, " ")
+	scenario = strings.TrimSpace(scenario)
+	if _, registered := scenarioRegistry[scenario]; !registered {
+		return "", false
+	}
+	command := "/e2e:" + scenario
+	if args = strings.TrimSpace(args); args != "" {
+		command += " " + args
+	}
+	return command, true
+}
+
+// isContentFilterFixturePrompt reports whether this prompt should attach the
+// explicit mock content-filter marker to its terminal response.
+func isContentFilterFixturePrompt(prompt string) bool {
+	trimmed := strings.TrimSpace(prompt)
+	command := trimmed
+	if normalized, ok := plainScenarioPrompt(trimmed); ok {
+		command = normalized
+	}
+	fields := strings.Fields(command)
+	return len(fields) > 0 && fields[0] == "/e2e:"+contentFilterScenarioName
+}
+
 // scenarioSavedPromptDelivery emits the fixed response used by the Quick Chat
 // saved-prompt E2E test. The handler routes here only after it finds the exact
 // directive inside a backend-generated expansion block.
@@ -146,6 +199,51 @@ func scenarioSavedPromptDelivery(e *emitter) {
 // status-less tool update for an already finished tool.
 func scenarioAsyncFollowup(e *emitter) {
 	emitAsyncFollowup(e, "")
+}
+
+func scenarioAgentProjectCreateWorker(e *emitter) {
+	const toolName = "create_agent_project_worker_kandev"
+	args := map[string]any{
+		"tier":   "economy",
+		"title":  "Worker created by the coordinator",
+		"prompt": `e2e:message("Project worker completed.")`,
+	}
+	toolID := nextToolID()
+	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	result, err := e.callMCPToolCtx(e.ctx, "kandev", toolName, args)
+	if err != nil {
+		e.completeTool(toolID, map[string]any{toolKeyError: err.Error()})
+		e.text("The project worker could not be created.")
+		return
+	}
+	e.completeTool(toolID, map[string]any{toolKeyResult: result})
+	var created struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal([]byte(result), &created) != nil || created.ID == "" {
+		e.text("The project worker could not be created: " + strings.TrimSpace(result))
+		return
+	}
+	e.text("The project worker was created.")
+}
+
+func scenarioAgentProjectWorkerReport(e *emitter) {
+	const toolName = "report_agent_project_worker_kandev"
+	args := map[string]any{
+		"submission_id": "e2e-worker-report-v1",
+		"summary":       "The project worker report is ready for review.",
+		"artifacts":     []string{"src/worker-result.ts"},
+	}
+	toolID := nextToolID()
+	e.startTool(toolID, toolName, acp.ToolKindOther, args)
+	result, err := e.callMCPToolCtx(e.ctx, "kandev", toolName, args)
+	if err != nil {
+		e.completeTool(toolID, map[string]any{toolKeyError: err.Error()})
+		e.text("The project worker report could not be submitted.")
+		return
+	}
+	e.completeTool(toolID, map[string]any{toolKeyResult: result})
+	e.text("The project worker report was submitted.")
 }
 
 // emitPredefinedScenario dispatches to a named e2e scenario.
@@ -340,6 +438,55 @@ func scenarioSubagent(e *emitter) {
 
 	fixedDelay(50)
 	e.text("Subagent scenario complete.")
+}
+
+const mockLateSubagentSignalEnv = "E2E_MOCK_AGENT_LATE_SUBAGENT_SIGNAL_FILE"
+
+// scenarioLateSubagent settles the parent response while the subagent card is
+// already terminal. Nested child activity and a repeated terminal launch update
+// are released only by the test-owned signal file after root settlement.
+func scenarioLateSubagent(e *emitter) {
+	taskToolID := nextToolID()
+	fixedDelay(50)
+	e.launchAsyncSubagentTool(
+		taskToolID,
+		"Late subagent exploration",
+		"Explore after the parent response settles",
+		"general-purpose",
+	)
+	e.foregroundIdle()
+	e.text("The parent response finished while the subagent continued.")
+
+	signalFile := strings.TrimSpace(os.Getenv(mockLateSubagentSignalEnv))
+	if signalFile == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	release := func() {}
+	if e.registerDetachedWork != nil {
+		release = e.registerDetachedWork(e.sid, cancel)
+	}
+	childToolID := nextToolID()
+	go func() {
+		defer release()
+		defer cancel()
+		if !waitClaudeMonitorLifecycleSignal(ctx, signalFile, "release-late-child") {
+			return
+		}
+		background := &emitter{ctx: context.Background(), conn: e.conn, sid: e.sid}
+		background.startChildTool(childToolID, taskToolID, "Late child marker", acp.ToolKindExecute,
+			map[string]any{"command": "echo late-child-marker"})
+		fixedDelay(50)
+		background.completeChildTool(childToolID, taskToolID, map[string]any{"output": "late child marker output"})
+		fixedDelay(50)
+		background.completeSubagentTool(taskToolID, "Late subagent completed", subagentResult{
+			agentID:      "agent_e2e_late",
+			subagentType: "general-purpose",
+			durationMs:   2200,
+			totalTokens:  9987,
+			toolUseCount: 3,
+		})
+	}()
 }
 
 func scenarioSubagentControls(e *emitter) {

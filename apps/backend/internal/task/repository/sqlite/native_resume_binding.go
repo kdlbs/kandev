@@ -34,6 +34,9 @@ func (r *Repository) ResolveSessionRecoveryBlockWithNativeEvidence(ctx context.C
 		r.logNativeResumeResolutionRefusal(proof, id, nativeResumeResolutionSnapshot)
 		return false, nil
 	}
+	if proof.ACPFirst {
+		return r.resolveACPFirstSessionRecoveryBlock(ctx, id, proof, completedAt)
+	}
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -140,6 +143,17 @@ func (r *Repository) VerifyResolvedSessionRecoveryBlockWithNativeEvidence(ctx co
 	defer func() { _ = tx.Rollback() }()
 	if err := r.lockNativeResumeProofTx(ctx, tx, proof); err != nil {
 		return false, err
+	}
+	if proof.ACPFirst {
+		valid, err := r.verifyACPFirstSnapshotTx(ctx, tx, proof)
+		if err != nil || !valid {
+			return false, err
+		}
+		resolved, err := r.nativeResumeACPFirstIncidentAlreadyResolvedTx(ctx, tx, id, proof)
+		if err != nil || !resolved {
+			return false, err
+		}
+		return true, tx.Commit()
 	}
 	valid, err := r.verifyNativeResumeSnapshotTx(ctx, tx, proof)
 	if err != nil || !valid {

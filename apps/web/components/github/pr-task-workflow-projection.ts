@@ -1,9 +1,21 @@
-import type { useTranslation } from "react-i18next";
 import type { PRCIState, TaskPR } from "@/lib/types/github";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import type { TaskPRInfo } from "./pr-task-automation";
 import { derivePRTaskStatusSummary } from "./pr-task-status-summary";
-import { aggregatePRCIState } from "./pr-ci-state";
+import { aggregatePRCIState, getCheckDisplayObservation } from "./pr-ci-state";
+import { getTaskPRWorkflowAttention, isWorkflowApprovalRequired } from "./pr-workflow-attention";
+import {
+  compactProgressIdentity,
+  compactProgressRowMissing,
+  getProjectedPRRepository,
+} from "./pr-task-pr-compact";
+
+export {
+  getCompactPRStatusAccessibleLabels,
+  getCompactStaleWorkflowPRs,
+  getProjectedPRRepository,
+  getTaskPRIconCorner,
+} from "./pr-task-pr-compact";
 
 export type PRTaskStatusSummaryData = ReturnType<typeof derivePRTaskStatusSummary>;
 export type ProjectedPRTaskStatusSummary = Omit<PRTaskStatusSummaryData, "number"> & {
@@ -22,96 +34,19 @@ type DisclosureEntry = {
   summary: ProjectedPRTaskStatusSummary;
 };
 
-function compactPRLifecycleLabel(
-  state: string,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (state.toLowerCase()) {
-    case "merged":
-      return t("github:merged");
-    case "closed":
-      return t("github:closed");
-    case "draft":
-      return t("github:draft");
-    case "open":
-      return t("common:open");
-    default:
-      return null;
-  }
-}
-
-function compactPRAggregateLabel(
-  state: string | undefined,
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (state?.toLowerCase()) {
-    case "failure":
-      return t("github:needsAttention");
-    case "pending":
-      return t("common:pending");
-    case "awaiting_review":
-      return t("github:pendingReview");
-    case "blocked":
-      return t("github:blocked");
-    case "ready":
-      return null;
-    case "queued":
-      return t("github:mergeQueueStateQueued");
-    case "passing":
-      return t("github:checksPassed");
-    case "draft":
-      return t("github:draft");
-    case "merged":
-      return t("github:merged");
-    case "closed":
-      return t("github:closed");
-    default:
-      return null;
-  }
-}
-
-function compactCIAccessibleLabel(
-  state: TaskPRInfo["ciState"],
-  t: ReturnType<typeof useTranslation>["t"],
-): string | null {
-  switch (state) {
-    case "failed":
-      return t("github:checksFailed");
-    case "approval_required":
-      return t("github:workflowAwaitingApproval");
-    case "attention":
-      return t("github:workflowNeedsAttention");
-    case "in_progress":
-      return t("github:checksRunning");
-    default:
-      return null;
-  }
-}
-
-export function getCompactPRStatusAccessibleLabels(
-  prInfo: TaskPRInfo,
-  t: ReturnType<typeof useTranslation>["t"],
-): string[] {
-  return [
-    compactPRLifecycleLabel(prInfo.state, t),
-    compactPRAggregateLabel(prInfo.aggregateState, t),
-    prInfo.workflowApprovalRequired ? t("github:workflowAwaitingApproval") : null,
-    compactCIAccessibleLabel(prInfo.ciState, t),
-  ]
-    .filter((label): label is string => label !== null)
-    .filter((label, index, labels) => labels.indexOf(label) === index);
-}
-
 function compactSummaryIsNewerThanFullPRs(prs: TaskPR[], prInfo: TaskPRInfo): boolean {
   const summaryUpdatedAt = parseStrictRfc3339Timestamp(prInfo.statusSummaryUpdatedAt);
   if (summaryUpdatedAt === null) return false;
-  const fullPRFreshness = prs.map((pr) => {
+  return prs.every((pr) => {
     const syncedAt = parseStrictRfc3339Timestamp(pr.last_synced_at ?? undefined);
-    if (syncedAt === null) return null;
+    if (syncedAt === null || summaryUpdatedAt <= syncedAt) return false;
     const attentionAt = parseStrictRfc3339Timestamp(pr.workflow_attention?.observed_at);
-    return attentionAt !== null && attentionAt > syncedAt ? attentionAt : syncedAt;
+    const displayAt = parseStrictRfc3339Timestamp(getCheckDisplayObservation(pr)?.observed_at);
+    return (
+      (attentionAt === null || summaryUpdatedAt > attentionAt) &&
+      (displayAt === null || summaryUpdatedAt > displayAt)
+    );
   });
-  return fullPRFreshness.every((updatedAt) => updatedAt !== null && summaryUpdatedAt > updatedAt);
 }
 
 export function compactWorkflowApprovalIsNewerThanFullPRs(
@@ -174,6 +109,15 @@ export function getCompactWorkflowStatusSummaries(
       addRow(prInfo.ciPRNumber ?? prInfo.number, prInfo.ciRepository, ciRow);
     }
   }
+  if (compactProgressRowMissing(prInfo)) {
+    const identity = compactProgressIdentity(prInfo);
+    addRow(identity.number, identity.repository, {
+      kind: "ci",
+      id: "ci-state",
+      status: "in_progress",
+      tone: "warning",
+    });
+  }
   if (prInfo.hasMergeConflicts === true) {
     addRow(prInfo.mergeConflictPRNumber ?? prInfo.number, prInfo.mergeConflictRepository, {
       kind: "merge",
@@ -195,11 +139,39 @@ function compactApprovalRowAlreadyAdded(prInfo: TaskPRInfo, ciRow: ProjectedSumm
   );
 }
 
+function appendCompactProgressRow(entries: ProjectedDisclosureEntry[], prInfo: TaskPRInfo) {
+  if (!compactProgressRowMissing(prInfo)) return;
+  const identity = compactProgressIdentity(prInfo);
+  const match = findProjectedSummary(
+    entries,
+    identity.number,
+    normalizeRepositoryName(identity.repository),
+  );
+  const target: ProjectedDisclosureEntry = match ?? {
+    number: identity.number,
+    title: "",
+    rows: [],
+    repository: identity.repository,
+  };
+  if (!match) entries.push(target);
+  const hasProgressRow = target.rows.some(
+    (row) => row.status === "in_progress" || row.status === "failed_in_progress",
+  );
+  if (hasProgressRow) return;
+  // Running activity supersedes stale success metadata, but an independent
+  // failure on this PR remains a separate current condition.
+  target.rows = target.rows.filter(
+    (row) => row.kind !== "ci" || (row.status !== "passed" && row.status !== "all_skipped"),
+  );
+  target.rows.push({ kind: "ci", id: "ci-state", status: "in_progress", tone: "warning" });
+}
+
 type ProjectedSummaryRow = ProjectedPRTaskStatusSummary["rows"][number];
 
 const CHECK_OUTCOME_STATUSES = new Set<ProjectedSummaryRow["status"]>([
   "passed",
   "failed",
+  "failed_in_progress",
   "in_progress",
   "checks_not_successful",
   "all_skipped",
@@ -231,32 +203,12 @@ function supersededWorkflowRow(row: ProjectedSummaryRow, ciState: TaskPRInfo["ci
   return false;
 }
 
-function siblingRuledOutStatuses(
-  ciState: TaskPRInfo["ciState"],
-): Set<ProjectedSummaryRow["status"]> {
-  switch (ciState) {
-    case "none":
-      return new Set([...CHECK_OUTCOME_STATUSES, "awaiting_approval", "workflow_attention"]);
-    case "in_progress":
-      return new Set([
-        "failed",
-        "checks_not_successful",
-        "awaiting_approval",
-        "workflow_attention",
-      ]);
-    case "approval_required":
-      return new Set(["failed"]);
-    case "attention":
-      return new Set(["failed", "awaiting_approval"]);
-    default:
-      return new Set();
-  }
-}
-
 function compactCIRow(prInfo: TaskPRInfo): ProjectedSummaryRow | null {
   switch (prInfo.ciState) {
     case "failed":
       return { kind: "ci", id: "ci-state", status: "failed", tone: "danger" };
+    case "failed_in_progress":
+      return { kind: "ci", id: "ci-state", status: "failed_in_progress", tone: "danger" };
     case "approval_required":
       return {
         kind: "ci",
@@ -310,8 +262,13 @@ export function applyCompactCIDisclosure(
     repository: prs[index] ? taskPRRepository(prs[index]) : undefined,
   }));
   if (prInfo.ciState === "none") {
-    for (const entry of entries) {
-      entry.rows = entry.rows.filter(
+    const winner = findProjectedSummary(
+      entries,
+      prInfo.number,
+      normalizeRepositoryName(getProjectedPRRepository(prInfo, prInfo.number)),
+    );
+    if (winner) {
+      winner.rows = winner.rows.filter(
         (row) =>
           !isCheckOutcomeRow(row) &&
           !(
@@ -320,6 +277,7 @@ export function applyCompactCIDisclosure(
           ),
       );
     }
+    appendCompactProgressRow(entries, prInfo);
     return stripDisclosureRepositories(entries);
   }
   const row = compactCIRow(prInfo);
@@ -327,21 +285,12 @@ export function applyCompactCIDisclosure(
   const selectedNumber = prInfo.ciPRNumber ?? prInfo.number;
   const selectedRepository = normalizeRepositoryName(prInfo.ciRepository);
   const match = findProjectedSummary(entries, selectedNumber, selectedRepository);
-  const siblingStatuses = siblingRuledOutStatuses(prInfo.ciState);
-  for (const entry of entries) {
-    if (entry === match) continue;
-    entry.rows = entry.rows.filter(
-      (existing) => !(existing.kind === "ci" && siblingStatuses.has(existing.status)),
-    );
-  }
-  const target: ProjectedDisclosureEntry =
-    match ??
-    ({
-      number: selectedNumber,
-      title: "",
-      rows: [],
-      repository: prInfo.ciRepository,
-    } satisfies ProjectedDisclosureEntry);
+  const target: ProjectedDisclosureEntry = match ?? {
+    number: selectedNumber,
+    title: "",
+    rows: [],
+    repository: prInfo.ciRepository,
+  };
   if (!match) entries.push(target);
   target.rows = target.rows.filter(
     (existing) => !isCheckOutcomeRow(existing) && !supersededWorkflowRow(existing, prInfo.ciState),
@@ -350,6 +299,7 @@ export function applyCompactCIDisclosure(
     prInfo.ciState === "attention" &&
     target.rows.some((existing) => existing.id === WORKFLOW_ATTENTION_ROW_ID)
   ) {
+    appendCompactProgressRow(entries, prInfo);
     return stripDisclosureRepositories(entries);
   }
   const rowWithIdentity = prInfo.ciRepository
@@ -362,6 +312,7 @@ export function applyCompactCIDisclosure(
       }
     : row;
   target.rows.push(rowWithIdentity);
+  appendCompactProgressRow(entries, prInfo);
   return stripDisclosureRepositories(entries);
 }
 
@@ -444,29 +395,40 @@ function cachedPRSummary(
   };
 }
 
-/** Keep full PR identity while applying the newer negative approval and conflict projection. */
-export function getNegativeWorkflowApprovalDisclosure(
-  prs: TaskPR[],
-  fullSummaries: PRTaskStatusSummaryData[],
-  prInfo: TaskPRInfo,
-  compactSummaries = getCompactWorkflowStatusSummaries(prInfo),
-): NegativeWorkflowApprovalDisclosure {
-  const entries: DisclosureEntry[] = prs.map((pr, index) => {
-    const summary = cachedPRSummary(pr, fullSummaries[index]);
-    return {
-      pr,
-      repository: taskPRRepository(pr),
-      summary: {
-        ...summary,
-        rows: summary.rows.filter(
-          (row) => !(row.id === WORKFLOW_ATTENTION_ROW_ID && row.status === "awaiting_approval"),
-        ),
-      },
+function clearCompactApprovalRow(entries: DisclosureEntry[], prInfo: TaskPRInfo) {
+  const approvalNumber = prInfo.workflowApprovalPRNumber ?? prInfo.number;
+  const approvalEntry = findDisclosureEntry(
+    entries,
+    approvalNumber,
+    getProjectedPRRepository(prInfo, approvalNumber),
+  );
+  if (!approvalEntry) return;
+  approvalEntry.summary = {
+    ...approvalEntry.summary,
+    rows: approvalEntry.summary.rows.filter(
+      (row) => !(row.id === WORKFLOW_ATTENTION_ROW_ID && row.status === "awaiting_approval"),
+    ),
+  };
+}
+
+function clearStaleSiblingApprovalRows(entries: DisclosureEntry[]) {
+  for (const entry of entries) {
+    const attention = entry.pr ? getTaskPRWorkflowAttention(entry.pr) : null;
+    if (!attention?.stale || !isWorkflowApprovalRequired(attention)) continue;
+    entry.summary = {
+      ...entry.summary,
+      rows: entry.summary.rows.filter(
+        (row) => !(row.id === WORKFLOW_ATTENTION_ROW_ID && row.status === "awaiting_approval"),
+      ),
     };
-  });
+  }
+}
 
-  const terminalState = compactTerminalStateRow(prInfo.state);
-
+function applyCompactConflictRows(
+  entries: DisclosureEntry[],
+  compactSummaries: ProjectedPRTaskStatusSummary[],
+  prInfo: TaskPRInfo,
+) {
   for (const compactSummary of compactSummaries) {
     const conflictRows = compactSummary.rows.filter((row) => row.id === "merge-conflict");
     if (conflictRows.length === 0) continue;
@@ -475,7 +437,6 @@ export function getNegativeWorkflowApprovalDisclosure(
       getConflictProjectionRepository(prInfo, compactSummary.number) ??
       getProjectedPRRepository(prInfo, compactSummary.number);
     const matchingEntry = findDisclosureEntry(entries, compactSummary.number, repository);
-
     if (matchingEntry) {
       matchingEntry.summary = {
         ...matchingEntry.summary,
@@ -492,36 +453,63 @@ export function getNegativeWorkflowApprovalDisclosure(
       summary: { ...compactSummary, rows: conflictRows },
     });
   }
+}
 
-  if (prInfo.hasMergeConflicts === false) {
-    const conflictNumber = prInfo.mergeConflictPRNumber ?? prInfo.number;
-    const conflictEntry = findDisclosureEntry(
-      entries,
-      conflictNumber,
-      getConflictProjectionRepository(prInfo, conflictNumber),
-    );
-    if (conflictEntry) {
-      conflictEntry.summary = {
-        ...conflictEntry.summary,
-        rows: conflictEntry.summary.rows.filter(
-          (row) => !(row.kind === "merge" && row.status === "conflicts"),
-        ),
-      };
-    }
-  }
+function clearExplicitlyResolvedCompactConflict(entries: DisclosureEntry[], prInfo: TaskPRInfo) {
+  if (prInfo.hasMergeConflicts !== false) return;
+  const conflictNumber = prInfo.mergeConflictPRNumber ?? prInfo.number;
+  const conflictEntry = findDisclosureEntry(
+    entries,
+    conflictNumber,
+    getConflictProjectionRepository(prInfo, conflictNumber),
+  );
+  if (!conflictEntry) return;
+  conflictEntry.summary = {
+    ...conflictEntry.summary,
+    rows: conflictEntry.summary.rows.filter(
+      (row) => !(row.kind === "merge" && row.status === "conflicts"),
+    ),
+  };
+}
 
-  const terminalEntry = terminalState
-    ? findDisclosureEntry(entries, prInfo.number, getTerminalProjectionRepository(prInfo))
-    : undefined;
-  if (terminalState && terminalEntry) {
-    terminalEntry.summary = {
-      ...terminalEntry.summary,
-      rows: [
-        terminalState,
-        ...terminalEntry.summary.rows.filter((row) => row.kind !== "state" && row.kind !== "merge"),
-      ],
+function applyCompactTerminalState(entries: DisclosureEntry[], prInfo: TaskPRInfo) {
+  const terminalState = compactTerminalStateRow(prInfo.state);
+  if (!terminalState) return;
+  const terminalEntry = findDisclosureEntry(
+    entries,
+    prInfo.number,
+    getTerminalProjectionRepository(prInfo),
+  );
+  if (!terminalEntry) return;
+  terminalEntry.summary = {
+    ...terminalEntry.summary,
+    rows: [
+      terminalState,
+      ...terminalEntry.summary.rows.filter((row) => row.kind !== "state" && row.kind !== "merge"),
+    ],
+  };
+}
+
+/** Keep full PR identity while applying the newer negative approval and conflict projection. */
+export function getNegativeWorkflowApprovalDisclosure(
+  prs: TaskPR[],
+  fullSummaries: PRTaskStatusSummaryData[],
+  prInfo: TaskPRInfo,
+  compactSummaries = getCompactWorkflowStatusSummaries(prInfo),
+): NegativeWorkflowApprovalDisclosure {
+  const entries: DisclosureEntry[] = prs.map((pr, index) => {
+    const summary = cachedPRSummary(pr, fullSummaries[index]);
+    return {
+      pr,
+      repository: taskPRRepository(pr),
+      summary,
     };
-  }
+  });
+  clearCompactApprovalRow(entries, prInfo);
+  clearStaleSiblingApprovalRows(entries);
+  applyCompactConflictRows(entries, compactSummaries, prInfo);
+  clearExplicitlyResolvedCompactConflict(entries, prInfo);
+  applyCompactTerminalState(entries, prInfo);
 
   const summaries = entries.map(({ summary }) => summary);
   const onlyEntry = entries.length === 1 ? entries[0] : undefined;
@@ -537,33 +525,6 @@ export function getNegativeWorkflowApprovalDisclosure(
         }
       : {}),
   };
-}
-
-export function getCompactStaleWorkflowPRs(prInfo: TaskPRInfo) {
-  if (prInfo.workflowApprovalRequired !== true || !prInfo.workflowApprovalStale) return [];
-  return [
-    {
-      number: prInfo.workflowApprovalPRNumber ?? prInfo.number,
-      repository: prInfo.workflowApprovalRepository,
-    },
-  ];
-}
-
-export function getProjectedPRRepository(prInfo: TaskPRInfo | undefined, number: number) {
-  if (!prInfo) return undefined;
-  if (
-    prInfo.workflowApprovalRequired === true &&
-    (prInfo.workflowApprovalPRNumber ?? prInfo.number) === number
-  ) {
-    return prInfo.workflowApprovalRepository;
-  }
-  if (
-    prInfo.hasMergeConflicts === true &&
-    (prInfo.mergeConflictPRNumber ?? prInfo.number) === number
-  ) {
-    return prInfo.mergeConflictRepository;
-  }
-  return undefined;
 }
 
 export function getTaskPRIconCIState(

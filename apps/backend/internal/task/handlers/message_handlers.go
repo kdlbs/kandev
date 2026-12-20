@@ -120,6 +120,10 @@ type taskCanvasGuidanceResolver interface {
 	TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error)
 }
 
+type taskPostMessageGuidanceResolver interface {
+	TaskSessionPostMessageGuidance(ctx context.Context, taskID, sessionID string) (bool, error)
+}
+
 type taskWorktreeAdoptionGuidanceResolver interface {
 	WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error)
 }
@@ -279,7 +283,11 @@ func (h *MessageHandlers) injectMessageContext(
 	)
 	if task.IsFromOffice {
 		return sysprompt.InjectOfficeContextWithPackages(
-			req.TaskID, req.TaskSessionID, content, requiresSignal, req.builtinPackages,
+			req.TaskID, req.TaskSessionID, content, sysprompt.OfficeContextOptions{
+				RequiresCompletionSignal: requiresSignal,
+				IncludePostMessageTool:   h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
+				BuiltinPackages:          req.builtinPackages,
+			},
 			referenceContext, trustedPromptContext, pullRequestTargetContext,
 		)
 	}
@@ -291,15 +299,17 @@ func (h *MessageHandlers) injectMessageContext(
 	}
 	includeWorktreeAdoption, _ := h.resolveWorktreeAdoptionGuidance(ctx, req.TaskID, req.TaskSessionID)
 	return sysprompt.InjectKandevContextWithOptions(req.TaskID, req.TaskSessionID, content, sysprompt.KandevContextOptions{
-		BuiltinPackages:                req.builtinPackages,
-		RequiresCompletionSignal:       requiresSignal,
-		IncludeCoordinatorTaskControls: !configMode,
-		IncludeTaskTitleTool:           !configMode && titleOwner,
-		IncludeCanvasGuidance:          includeCanvasGuidance,
-		IncludeWorktreeAdoption:        includeWorktreeAdoption,
-		Autopilot:                      task.Autopilot,
-		IncludeUserQuestionTool:        !task.Autopilot && !sessionResp.Session.IsPassthrough,
-		IncludeParentQuestionTool:      task.Autopilot && task.ParentID != "",
+		BuiltinPackages:                  req.builtinPackages,
+		RequiresCompletionSignal:         requiresSignal,
+		IncludeCoordinatorTaskControls:   !configMode,
+		IncludeTaskTitleTool:             !configMode && titleOwner,
+		IncludeCanvasGuidance:            includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !configMode,
+		IncludeWorktreeAdoption:          includeWorktreeAdoption,
+		Autopilot:                        task.Autopilot,
+		IncludeUserQuestionTool:          !task.Autopilot && !sessionResp.Session.IsPassthrough,
+		IncludeParentQuestionTool:        task.Autopilot && task.ParentID != "",
+		IncludePostMessageTool:           h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
 	}, referenceContext, trustedPromptContext, pullRequestTargetContext)
 }
 
@@ -312,6 +322,22 @@ func (h *MessageHandlers) resolveCanvasGuidance(
 		return false, nil
 	}
 	return resolver.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
+}
+
+func (h *MessageHandlers) resolvePostMessageGuidance(ctx context.Context, taskID, sessionID string) bool {
+	resolver, ok := h.orchestrator.(taskPostMessageGuidanceResolver)
+	if !ok {
+		return false
+	}
+	enabled, err := resolver.TaskSessionPostMessageGuidance(ctx, taskID, sessionID)
+	if err != nil {
+		h.logger.Warn("failed to resolve post-message prompt capability; omitting optional guidance",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return false
+	}
+	return enabled
 }
 
 func (h *MessageHandlers) resolveWorktreeAdoptionGuidance(
@@ -780,7 +806,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 	// a mismatched request compose one task's brief for another task's session.
 	if err := h.service.AuthorizeTaskSessionPromptAccess(admissionCtx, req.TaskID, req.TaskSessionID); err != nil {
 		if service.IsForbidden(err) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "Cannot send messages to this session", nil)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "Cannot send messages to this session", map[string]interface{}{"code": "message_not_accepted"})
 		}
 		if errors.Is(err, repoerrors.ErrTaskNotFound) || errors.Is(err, sql.ErrNoRows) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
@@ -1020,6 +1046,9 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		)
 		req.canvasGuidanceResolved = canvasGuidanceResolved
 		req.includeCanvasGuidance = includeCanvasGuidance
+	}
+	if err := h.service.AdmitProjectWorkerChat(admissionCtx, req.TaskID); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, err.Error(), nil)
 	}
 	initialBriefRequest := req
 	initialTaskBrief := h.prepareInitialTaskBriefCandidate(
@@ -1564,6 +1593,10 @@ func validateAddMessageRequest(req wsAddMessageRequest) string {
 	}
 	if len(req.ClientMessageID) > 128 {
 		return "client_message_id is too long"
+	}
+	if strings.HasPrefix(req.ClientMessageID, models.WorkflowReviewNoChangesMessageIDPrefix) ||
+		strings.HasPrefix(req.ClientMessageID, models.WorkflowReplacementAttachFailedMessageIDPrefix) {
+		return "client_message_id uses a reserved prefix"
 	}
 	if (len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0) && req.ClientMessageID == "" {
 		return "client_message_id is required with task feedback"

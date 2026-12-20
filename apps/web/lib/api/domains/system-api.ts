@@ -108,18 +108,50 @@ export function createBackup(options?: ApiRequestOptions): Promise<JobAcceptResp
   });
 }
 
+export interface RestoreAcceptance extends JobAcceptResponse {
+  recovery_proof?: string;
+}
+
+export interface RestoreRecoveryStatus {
+  job: import("@/lib/types/system").SystemJob;
+  boot_id: string;
+  restart_supported: boolean;
+}
+
 export function restoreBackup(
   name: string,
   confirm: string,
   options?: ApiRequestOptions,
-): Promise<JobAcceptResponse> {
-  return fetchJson<JobAcceptResponse>(
+): Promise<RestoreAcceptance> {
+  return fetchJson<RestoreAcceptance>(
     `${SYSTEM_BASE}/backups/${encodeURIComponent(name)}/restore`,
     {
       ...options,
       init: { method: "POST", body: JSON.stringify({ confirm }), ...(options?.init ?? {}) },
     },
   );
+}
+
+function restoreRecoveryOptions(proof: string): ApiRequestOptions {
+  return {
+    cache: "no-store",
+    init: { headers: { "X-Kandev-Restore-Recovery": proof }, redirect: "error" },
+  };
+}
+
+export function fetchRestoreRecovery(id: string, proof: string): Promise<RestoreRecoveryStatus> {
+  return fetchJson(
+    `${SYSTEM_BASE}/restore-recovery/${encodeURIComponent(id)}`,
+    restoreRecoveryOptions(proof),
+  );
+}
+
+export function restartAfterRestore(id: string, proof: string): Promise<RestartResponse> {
+  const options = restoreRecoveryOptions(proof);
+  return fetchJson(`${SYSTEM_BASE}/restore-recovery/${encodeURIComponent(id)}/restart`, {
+    ...options,
+    init: { ...options.init, method: "POST" },
+  });
 }
 
 export function deleteBackup(name: string, options?: ApiRequestOptions): Promise<void> {
@@ -357,18 +389,26 @@ export function analyzeStorage(options?: ApiRequestOptions): Promise<JobAcceptRe
   });
 }
 
+function normalizeStorageResourceSelection(resources: string[]): string[] {
+  return Array.from(new Set(resources.map((resource) => resource.trim()).filter(Boolean)));
+}
+
 export function runStorageMaintenance(
-  resources?: string[],
+  resources: string[],
   force = false,
   options?: ApiRequestOptions,
 ): Promise<JobAcceptResponse> {
+  const selected = normalizeStorageResourceSelection(resources);
+  if (selected.length === 0) {
+    return Promise.reject(new Error("storage cleanup requires a selected resource"));
+  }
   return fetchJson<JobAcceptResponse>(`${SYSTEM_BASE}/storage/run`, {
     ...options,
     init: {
       ...(options?.init ?? {}),
       method: "POST",
       body: JSON.stringify({
-        ...(resources?.length ? { resources } : {}),
+        resources: selected,
         ...(force ? { force: true } : {}),
       }),
     },

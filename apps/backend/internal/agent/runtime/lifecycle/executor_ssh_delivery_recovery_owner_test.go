@@ -46,7 +46,7 @@ func TestSSHDeliveryRecoveryTrackedOwnerMismatchIsBlocked(t *testing.T) {
 	mgr := newTestManager(t)
 	mgr.executorRegistry = NewExecutorRegistry(newTestLogger())
 	mgr.executorRegistry.Register(rt)
-	mgr.secretStore = &mockSecretStore{store: map[string]string{"test-auth": "refreshed-auth-token"}}
+	mgr.secretStore = &mockSecretStore{store: map[string]string{kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind): "refreshed-auth-token"}}
 	mgr.SetExecutorRunningWriter(&captureExecutorRunningWriter{prior: record})
 	execution := &AgentExecution{ID: record.AgentExecutionID, TaskID: record.TaskID, SessionID: record.SessionID,
 		RuntimeName: record.Runtime, WorkspacePath: "/remote/task", agentctl: instance.Client,
@@ -54,7 +54,7 @@ func TestSSHDeliveryRecoveryTrackedOwnerMismatchIsBlocked(t *testing.T) {
 		DeliveryStreamID: "stream-ssh", promptGeneration: 1}
 	execution.metadata = cloneSSHMetadata(instance.Metadata)
 	execution.metadata[MetadataKeySSHRemoteAgentctlPID] = "9999"
-	execution.setMetadataValue(MetadataKeyAuthTokenSecret, "test-auth")
+	execution.setMetadataValue(MetadataKeyAuthTokenSecret, kubernetesRuntimeSecretID(record.AgentExecutionID, runtimeAuthKind))
 	execution.setDeliverySubmissionID("prompt-ssh")
 	require.NoError(t, mgr.executionStore.Add(execution))
 

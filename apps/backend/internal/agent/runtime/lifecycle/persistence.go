@@ -85,6 +85,15 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 	if metadata == nil {
 		metadata = make(map[string]interface{})
 	}
+	if execution.DeliveryStreamID != "" {
+		metadata[MetadataKeyDeliveryStreamID] = execution.DeliveryStreamID
+	}
+	if execution.DeliveryIncarnationID != "" {
+		metadata[MetadataKeyDeliveryIncarnationID] = execution.DeliveryIncarnationID
+	}
+	if execution.DeliveryHarnessGeneration != 0 {
+		metadata[MetadataKeyDeliveryHarnessGeneration] = execution.DeliveryHarnessGeneration
+	}
 	delete(metadata, idleActivityMetadataKey)
 	if !activityAt.IsZero() {
 		metadata[idleActivityMetadataKey] = map[string]interface{}{
@@ -162,7 +171,7 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 		}
 		for k, v := range prior.Metadata {
 			if k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey ||
-				k == MetadataKeySSHLaunchReceipt {
+				k == MetadataKeySSHLaunchReceipt || IsRuntimeSecretMetadataKey(k) {
 				// Current execution metadata owns claim state. Copying an absent
 				// claim or clock from a prior row would undo its removal. The SSH
 				// launch receipt is the same shape of fact: a replacement launch

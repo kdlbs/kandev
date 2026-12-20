@@ -52,12 +52,68 @@ func (r *sessionMCPResolverFake) Resolve(context.Context, mcpconfig.ResolutionCo
 	return &mcpconfig.EffectiveMCPResolution{Servers: []mcpconfig.ResolvedServer{}}, nil
 }
 
+// blockingSessionMCPResolver blocks the first resolution (the background MCP
+// operation) until release closes. Later resolutions return a distinct setup so
+// a reset replacement's own acceptance is distinguishable from stale work.
+type blockingSessionMCPResolver struct {
+	entered     chan struct{}
+	release     chan struct{}
+	enteredOnce sync.Once
+	mu          sync.Mutex
+	calls       int
+}
+
+func (r *blockingSessionMCPResolver) Resolve(ctx context.Context, _ mcpconfig.ResolutionContext, _ mcpconfig.Policy) (*mcpconfig.EffectiveMCPResolution, error) {
+	r.mu.Lock()
+	call := r.calls
+	r.calls++
+	r.mu.Unlock()
+	if call == 0 {
+		r.enteredOnce.Do(func() { close(r.entered) })
+		select {
+		case <-r.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	definitionID := "fresh"
+	if call == 0 {
+		definitionID = "stale"
+	}
+	return &mcpconfig.EffectiveMCPResolution{
+		DesiredRevision: 2,
+		Setup: &mcpconfig.MCPSetupSnapshot{Version: 1, Servers: []mcpconfig.MCPSetupServer{{
+			DefinitionID: definitionID, Revision: 1, Enabled: true, DisplayName: definitionID, RuntimeName: definitionID,
+		}}},
+		Servers: []mcpconfig.ResolvedServer{{
+			Name: definitionID, DefinitionID: definitionID, DefinitionRevision: 1,
+		}},
+	}, nil
+}
+
 func newSessionMCPExecution(client *agentctl.Client) *AgentExecution {
-	return &AgentExecution{
+	execution := &AgentExecution{
 		ID: "execution-1", TaskID: "task-1", SessionID: "session-1",
 		WorkspaceID: "workspace-1", AgentProfileID: "profile-1",
-		ACPSessionID: "acp-session-1", WorkspacePath: "/workspace",
-		Status: v1.AgentStatusReady, agentctl: client,
+		WorkspacePath: "/workspace",
+		Status:        v1.AgentStatusReady, agentctl: client,
+	}
+	execution.setACPSessionID("acp-session-1")
+	return execution
+}
+
+func TestFailedSessionMCPCredentialStoresOnlySafeInputContext(t *testing.T) {
+	mgr := newTestManager(t)
+	repo := newSessionMCPStateFake()
+	repo.state["session-1"] = mcpconfig.SessionMCPSelectionState{DesiredRevision: 2, AppliedRevision: 1}
+	mgr.SetMCPSelectionStateRepository(repo)
+	err := mgr.saveFailedSessionMCP(context.Background(), "session-1", 2, &mcpconfig.MCPSecretResolutionError{RuntimeName: "portal", InputName: "Authorization"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, _ := repo.GetMCPSelectionState(context.Background(), "session-1")
+	if state.FailureCode != "secret_resolution_failed" || state.FailureSummary != `{"runtime_name":"portal","input_name":"Authorization"}` || state.AppliedRevision != 1 {
+		t.Fatalf("unexpected credential failure state: %#v", state)
 	}
 }
 
@@ -283,6 +339,191 @@ func TestApplyPendingSessionMCPFailurePreservesAppliedRevision(t *testing.T) {
 	}
 }
 
+type observedSessionMCPAction struct {
+	action, sessionID string
+}
+
+type sessionMCPActionRecorder struct {
+	mu      sync.Mutex
+	actions []observedSessionMCPAction
+}
+
+func (r *sessionMCPActionRecorder) observe(msg ws.Message) {
+	switch msg.Action {
+	case "agent.session.reset":
+		r.append(observedSessionMCPAction{action: msg.Action})
+	case "agent.session.resume", "agent.session.load":
+		var request struct {
+			SessionID string `json:"session_id"`
+		}
+		if json.Unmarshal(msg.Payload, &request) != nil {
+			return
+		}
+		r.append(observedSessionMCPAction{action: msg.Action, sessionID: request.SessionID})
+	}
+}
+
+func (r *sessionMCPActionRecorder) append(action observedSessionMCPAction) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.actions = append(r.actions, action)
+}
+
+func (r *sessionMCPActionRecorder) snapshot() []observedSessionMCPAction {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]observedSessionMCPAction(nil), r.actions...)
+}
+
+func newBlockedSessionMCPResetFixture(t *testing.T, client *agentctl.Client) (*Manager, *blockingSessionMCPResolver, *sessionMCPStateFake, *AgentExecution) {
+	t.Helper()
+	mgr := newTestManager(t)
+	resolver := &blockingSessionMCPResolver{entered: make(chan struct{}), release: make(chan struct{})}
+	mgr.mcpResolver = resolver
+	// Keep the reset runtime configuration empty so the test stays focused on
+	// the MCP session identity and acceptance path.
+	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{ProfileID: "profile-1", AgentName: "auggie"}}
+	stateRepo := newSessionMCPStateFake()
+	stateRepo.state["session-1"] = mcpconfig.SessionMCPSelectionState{
+		DesiredRevision: 2, AppliedRevision: 1, ApplyState: mcpconfig.SessionMCPApplyStatePendingIdle,
+	}
+	mgr.SetMCPSelectionStateRepository(stateRepo)
+	execution := newSessionMCPExecution(client)
+	execution.promptDoneCh = make(chan PromptCompletionSignal, 1)
+	if err := mgr.executionStore.Add(execution); err != nil {
+		t.Fatal(err)
+	}
+	return mgr, resolver, stateRepo, execution
+}
+
+func TestApplyPendingSessionMCPDoesNotPublishStaleIdentityAcrossReset(t *testing.T) {
+	recorder := &sessionMCPActionRecorder{}
+	client, _, cleanup := newSessionMCPClientWithHooks(t, true, true, true, nil, recorder.observe)
+	defer cleanup()
+	mgr, resolver, stateRepo, execution := newBlockedSessionMCPResetFixture(t, client)
+
+	backgroundDone := make(chan error, 1)
+	go func() { backgroundDone <- mgr.applyPendingSessionMCP(context.Background(), execution.SessionID) }()
+	select {
+	case <-resolver.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background MCP reconfiguration did not reach resolution")
+	}
+	resetCtx, cancelReset := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancelReset()
+	resetDone := make(chan error, 1)
+	go func() { resetDone <- mgr.ResetAgentContext(resetCtx, execution.ID) }()
+
+	reset := awaitBlockedSessionMCPReset(t, execution, resetDone)
+	close(resolver.release)
+	backgroundErr := awaitSessionMCPOperation(t, backgroundDone, "background MCP reconfiguration")
+	if !reset.finished {
+		reset.err = awaitSessionMCPOperation(t, resetDone, "queued in-place reset")
+	}
+	if backgroundErr != nil {
+		t.Fatalf("applyPendingSessionMCP: %v", backgroundErr)
+	}
+	if reset.err != nil {
+		t.Fatalf("ResetAgentContext: %v", reset.err)
+	}
+	assertNoStaleSessionMCPAfterReset(
+		t, recorder.snapshot(), execution, stateRepo, reset.replacementPublishedWhileBlocked,
+	)
+}
+
+type blockedSessionMCPResetResult struct {
+	err                              error
+	finished                         bool
+	replacementPublishedWhileBlocked bool
+}
+
+func awaitBlockedSessionMCPReset(
+	t *testing.T,
+	execution *AgentExecution,
+	resetDone <-chan error,
+) blockedSessionMCPResetResult {
+	t.Helper()
+	var result blockedSessionMCPResetResult
+	deadline := time.NewTimer(time.Second)
+	poll := time.NewTicker(5 * time.Millisecond)
+	defer deadline.Stop()
+	defer poll.Stop()
+	for waiting := true; waiting; {
+		select {
+		case result.err = <-resetDone:
+			result.finished = true
+			waiting = false
+		case <-poll.C:
+			if execution.ACPSessionID() == "acp-session-2" {
+				result.replacementPublishedWhileBlocked = true
+				waiting = false
+			}
+		case <-deadline.C:
+			waiting = false
+		}
+	}
+	return result
+}
+
+func awaitSessionMCPOperation(t *testing.T, done <-chan error, label string) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s did not complete", label)
+		return nil
+	}
+}
+
+func assertNoStaleSessionMCPAfterReset(
+	t *testing.T,
+	actions []observedSessionMCPAction,
+	execution *AgentExecution,
+	stateRepo *sessionMCPStateFake,
+	replacementPublishedWhileBlocked bool,
+) {
+	t.Helper()
+	resetSeen := false
+	staleUseSeen := false
+	for _, action := range actions {
+		if action.action == "agent.session.reset" {
+			resetSeen = true
+			continue
+		}
+		if action.action != "agent.session.resume" && action.action != "agent.session.load" {
+			continue
+		}
+		if action.sessionID != "acp-session-1" {
+			continue
+		}
+		staleUseSeen = true
+		if resetSeen {
+			t.Errorf("stale ACP session %q used by %s after reset", action.sessionID, action.action)
+		}
+	}
+	if !staleUseSeen {
+		t.Error("background MCP reconfiguration did not use the original session")
+	}
+	if !resetSeen {
+		t.Error("test did not observe an in-place reset")
+	}
+	if replacementPublishedWhileBlocked {
+		t.Error("in-place reset published a replacement while background MCP reconfiguration held the old identity")
+	}
+	if got := execution.ACPSessionID(); got != "acp-session-2" {
+		t.Errorf("live ACP session = %q, want acp-session-2", got)
+	}
+	state, err := stateRepo.GetMCPSelectionState(context.Background(), execution.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.AcceptedSetup == nil || len(state.AcceptedSetup.Servers) != 1 ||
+		state.AcceptedSetup.Servers[0].DefinitionID != "fresh" || state.AttachmentAttemptID != "attempt-reset" {
+		t.Errorf("stale setup was accepted after reset: %#v", state)
+	}
+}
+
 func newSessionMCPClient(t *testing.T, failResume, supportsResume, supportsLoad bool, beforeSession ...func()) (*agentctl.Client, <-chan string, func()) {
 	var beforeRequest func(string)
 	if len(beforeSession) > 0 {
@@ -342,6 +583,10 @@ func newSessionMCPClientWithHooks(t *testing.T, failResume, supportsResume, supp
 			case "agent.session.load":
 				response, _ = ws.NewResponse(msg.ID, msg.Action, map[string]any{
 					"success": true, "attachment_attempt_id": "attempt-load",
+				})
+			case "agent.session.reset":
+				response, _ = ws.NewResponse(msg.ID, msg.Action, map[string]any{
+					"success": true, "session_id": "acp-session-2", "attachment_attempt_id": "attempt-reset",
 				})
 			case "agent.session.set_mode":
 				var request struct {

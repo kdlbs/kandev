@@ -12,6 +12,28 @@ useRegularMode();
 
 type RepositoryRecord = { id: string; local_path: string; default_branch: string };
 
+async function restoreSingleRepositoryLastUsed(
+  apiClient: ApiClient,
+  workspaceId: string,
+  repositoryId: string,
+): Promise<void> {
+  await apiClient.saveUserSettings({
+    workspace_id: workspaceId,
+    task_create_last_used: {
+      workspace_sources_by_workspace: {
+        [workspaceId]: [
+          {
+            kind: "repository",
+            repository_id: repositoryId,
+            base_branch: "main",
+            checkout_branch: "main",
+          },
+        ],
+      },
+    },
+  });
+}
+
 async function persistedRepository(
   apiClient: ApiClient,
   workspaceId: string,
@@ -34,12 +56,20 @@ async function openCreateTask(page: Page): Promise<void> {
 }
 
 async function openCreationDrawer(page: Page): Promise<Locator> {
-  const trigger = page.getByTestId("repo-chip-trigger");
+  const sheet = page.getByTestId("mobile-repository-sheet-content");
+  if (!(await sheet.isVisible().catch(() => false))) {
+    await page.getByTestId("mobile-repository-manager").tap();
+    await expect(sheet).toBeVisible();
+  }
+  const trigger = page.getByTestId("repo-chip-trigger").first();
+  await expect(trigger).toBeVisible();
   await trigger.click();
   const search = page.getByPlaceholder("Search repositories...");
+  const sort = page.getByRole("button", { name: "Repository order", exact: true });
   const refresh = page.getByTestId("repo-refresh-button");
   const action = page.getByTestId("create-local-repository-button");
   await expect(search).toBeVisible();
+  await expect(sort).toBeVisible();
   await expect(refresh).toBeVisible();
   await expect(action).toBeVisible();
   const searchControl = search.locator("..");
@@ -48,15 +78,21 @@ async function openCreationDrawer(page: Page): Promise<Locator> {
   await expect
     .poll(
       async () => {
-        const [searchControlBox, refreshBox, actionBox] = await Promise.all([
+        const [searchControlBox, sortBox, refreshBox, actionBox] = await Promise.all([
           searchControl.boundingBox(),
+          sort.boundingBox(),
           refresh.boundingBox(),
           action.boundingBox(),
         ]);
-        if (!searchControlBox || !refreshBox || !actionBox) return false;
-        const refreshGap = refreshBox.x - (searchControlBox.x + searchControlBox.width);
+        if (!searchControlBox || !sortBox || !refreshBox || !actionBox) return false;
+        const sortGap = sortBox.x - (searchControlBox.x + searchControlBox.width);
+        const refreshGap = refreshBox.x - (sortBox.x + sortBox.width);
         const validLayout =
-          searchControlBox.width > refreshBox.width + actionBox.width &&
+          searchControlBox.width > sortBox.width + refreshBox.width + actionBox.width &&
+          sortGap >= 0 &&
+          sortGap <= 8 &&
+          sortBox.width >= 44 &&
+          sortBox.height >= 44 &&
           refreshGap >= 0 &&
           refreshGap <= 8 &&
           refreshBox.height >= 44 &&
@@ -66,20 +102,7 @@ async function openCreationDrawer(page: Page): Promise<Locator> {
           stableLayoutReads = 0;
           return false;
         }
-        const layoutKey = [
-          searchControlBox.x,
-          searchControlBox.y,
-          searchControlBox.width,
-          searchControlBox.height,
-          refreshBox.x,
-          refreshBox.y,
-          refreshBox.width,
-          refreshBox.height,
-          actionBox.x,
-          actionBox.y,
-          actionBox.width,
-          actionBox.height,
-        ].join(":");
+        const layoutKey = JSON.stringify([searchControlBox, sortBox, refreshBox, actionBox]);
         stableLayoutReads = layoutKey === previousLayoutKey ? stableLayoutReads + 1 : 1;
         previousLayoutKey = layoutKey;
         return stableLayoutReads >= 2;
@@ -93,6 +116,7 @@ async function openCreationDrawer(page: Page): Promise<Locator> {
   await action.click();
   const drawer = page.getByTestId("create-local-repository-drawer");
   await expect(drawer).toBeVisible();
+  await expect(page.getByTestId("mobile-repository-sheet-content")).toBeVisible();
   return drawer;
 }
 
@@ -215,6 +239,7 @@ test.describe("Create task with a new local repository on mobile", () => {
       "a direct local executor profile is required by the fixture",
     ).toBeDefined();
 
+    await restoreSingleRepositoryLastUsed(apiClient, seedData.workspaceId, seedData.repositoryId);
     await openCreateTask(testPage);
     await testPage.getByTestId("task-title-input").fill("Mobile task on a new repository");
     await testPage.getByTestId("task-description-input").fill("/e2e:simple-message");
@@ -223,7 +248,8 @@ test.describe("Create task with a new local repository on mobile", () => {
     await testPage.getByRole("textbox", { name: "Repository name" }).fill("dismissed-name");
     await testPage.keyboard.press("Escape");
     await expect(drawer).not.toBeVisible();
-    await expect(testPage.getByTestId("repo-chip-trigger")).toBeFocused();
+    await expect(testPage.getByTestId("mobile-repository-sheet-content")).toBeVisible();
+    await expect(testPage.getByTestId("repo-chip-trigger").first()).toBeFocused();
     expect(fs.existsSync(path.join(backend.tmpDir, "dismissed-name"))).toBe(false);
     await expect(testPage.getByTestId("task-title-input")).toHaveValue(
       "Mobile task on a new repository",
@@ -244,7 +270,9 @@ test.describe("Create task with a new local repository on mobile", () => {
     await drawer.getByRole("button", { name: "Create repository" }).click();
     await expect(drawer).not.toBeVisible();
 
-    await expect(testPage.getByTestId("repo-chip-trigger")).toContainText(repositoryName);
+    await expect(
+      testPage.getByTestId("repo-chip-trigger").filter({ hasText: repositoryName }),
+    ).toBeVisible();
     const branchSelector = testPage.getByTestId("branch-chip-trigger").first();
     await expect(branchSelector).toBeEnabled({ timeout: 10_000 });
     await branchSelector.tap();
@@ -252,6 +280,7 @@ test.describe("Create task with a new local repository on mobile", () => {
     await expect(mainOption).toBeVisible();
     await mainOption.tap();
     await expect(branchSelector).toContainText("main");
+    await testPage.getByTestId("mobile-repository-done").tap();
     await expect(testPage.getByTestId("executor-profile-selector")).toContainText(
       directExecutor!.name,
     );

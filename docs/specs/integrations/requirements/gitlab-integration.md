@@ -2,7 +2,7 @@
 status: active
 system: integrations
 created: 2026-05-04
-updated: 2026-10-22
+updated: 2026-10-27
 owners:
   - tbd
 ---
@@ -31,18 +31,11 @@ Teams whose code lives on GitLab cannot complete the same task, review, and auto
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.8:** Users can browse and search merge requests and issues, then launch a task from either row with the same configurable action presets used by GitHub.
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.9:** When the selected workspace changes during merge-request or issue browsing, the result page shall reset to page 1 of the new workspace. A populated first page shall remain reachable even when the new workspace has fewer pages than the previous workspace. Ordinary page navigation and unchanged search inputs within the same workspace shall preserve the selected page. Existing preset, custom-query, and result-kind changes shall continue to reset the page; workspace switching shall retain current-workspace result visibility, latest-request response handling, and the existing disabled, refresh, empty, and failure behavior.
 
-Criterion .9 is the pagination clarification delivered by the
-[workspace-pagination package](../../../plans/gitlab-workspace-pagination/plan.md).
-Its local implementation and behavioral verification are complete; hosted
-review, CI, and merge remain pending. Unrelated criteria retain their lifecycle.
+Delivered in the [workspace-pagination package](../../../plans/gitlab-workspace-pagination/plan.md).
 
 #### Discussion reply drafts
 
-The following clarification extends the existing GitLab review contract.
-Local implementation and targeted checks are complete in the
-[reply-draft package](../../../plans/gitlab-reply-draft-preservation/plan.md).
-Hosted review, CI and merge remain pending; unrelated criteria retain their
-existing lifecycle.
+The [reply-draft package](../../../plans/gitlab-reply-draft-preservation/plan.md) records implementation and verification.
 
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.11:** When a user submits a nonblank discussion reply, only the trimmed text captured at submission shall be sent to that discussion. Empty or whitespace-only input shall not be submitted. The textarea shall remain editable while the reply is pending, with submission unavailable during the pending action.
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.12:** When the reply succeeds, the textarea shall clear only if its current exact text equals the raw text captured at submission. A different current value shall be preserved exactly, including whitespace-only differences and an intentional clear. Text edited and then restored exactly to the submitted raw value is eligible to clear.
@@ -56,17 +49,9 @@ copy, other review actions, or provider APIs.
 
 #### Pipeline job summary classification
 
-This clarification of the existing GitLab CI summary contract is locally
-implemented and verified in the
-[optional-manual classification package](../../../plans/gitlab-optional-manual-ci/plan.md).
-Hosted CI, review and merge remain pending; the existing requirement and
-unrelated criteria retain their lifecycle. Integrations owns the provider semantics across the
-status API, feedback, cached MR summaries, and desktop/phone disclosures.
+The [optional-manual classification package](../../../plans/gitlab-optional-manual-ci/plan.md) records implementation and verification.
 
-The existing `passed` bucket means accepted for pipeline progress. It includes
-skipped jobs and allowed failures, so it does not assert that every job ran or
-that every test succeeded. An optional manual job has raw status `manual` and
-`allow_failure=true`; a blocking manual job has `allow_failure=false`.
+An optional manual job has raw status `manual` and `allow_failure=true`; a blocking manual job has `allow_failure=false`.
 
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.16:** When an untriggered optional manual job is included in a pipeline's job list, Kandev shall count it in the existing accepted/pass bucket and retain it in the total. A successful test plus one optional manual deployment shall report 2/2 through status and feedback summaries, cached MR summaries after their next ordinary refresh, and the first-party live and fallback CI displays on desktop and phone.
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.17:** Job and stage summaries shall agree for mixed states. A stage shall be accepted only when every included job is in the accepted/pass bucket. At least one non-allowed failed or canceled job shall keep the stage failed; otherwise at least one in-progress job shall keep it in progress, even alongside optional manual jobs. Whole-pipeline counts shall retain every job and the separate accepted, in-progress, and failed totals where exposed.
@@ -79,9 +64,7 @@ providers, new copy, and layout or touch-interaction changes.
 
 #### Watch dialog ownership
 
-Integrations owns the create/edit lifetime of GitLab review and issue watches,
-including the same behavior on desktop and phone. Implementation and evidence
-belong to the [watch-dialog package](../../../plans/gitlab-watch-dialog-ownership/plan.md).
+The [watch-dialog package](../../../plans/gitlab-watch-dialog-ownership/plan.md) records implementation and verification.
 
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.20:** Closing a pending create or update shall remain available. Its eventual result shall apply to the originally submitted workspace, kind, watch and normalized payload, with the existing accepted store publication and truthful success or failure feedback.
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.21:** After closing, reopening or replacing a watch dialog, an earlier submission shall not dismiss the current dialog, change its raw draft or focus/caret, publish an inline error there, or release its pending Save state. This applies to the same watch, another watch, create mode, another kind or workspace, and unmount/remount.
@@ -94,10 +77,7 @@ ownership, new polling or API contracts, and changes to other integrations.
 
 #### Merge API source-head compatibility
 
-The existing merge action and auto-merge shall work with GitLab instances or
-groups that require a commit SHA on the merge API. The
-[repair plan](../../../plans/gitlab-required-merge-sha/plan.md) records the
-implementation and verification; unrelated criteria retain their lifecycle.
+The [repair plan](../../../plans/gitlab-required-merge-sha/plan.md) records implementation and verification.
 
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.24:** When a valid merge is requested through the existing action or automation, Kandev shall bind the merge to the current source-head SHA obtained for that same merge request and workspace connection, including when GitLab requires the SHA. Hosts that do not require it shall remain supported.
 - **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.25:** When the source head changes between the read and merge, the provider's mismatch shall remain a failure; Kandev shall not automatically retry that merge with the newer head. Obtaining a current head does not assert that a user reviewed it.
@@ -144,6 +124,11 @@ transient.
 This addition excludes GitHub pull requests, source-branch removal settings, a
 mergeable-status gate for non-draft MRs, auto-merge changes beyond the backend
 guard, and Mark as ready in the popover or phone drawer.
+
+#### Task repository selection and branches
+
+- **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.36:** Creating a task from a self-managed GitLab HTTP(S) repository URL shall accept the selected workspace's configured origin, including its scheme and port. Missing, unavailable, or mismatched connection metadata shall fail without persisting a task or repository. Existing public GitLab and server-verified contribution behavior shall remain supported.
+- **AC-INTEGRATIONS-GITLAB-INTEGRATION-001.37:** Listing branches for a saved GitLab repository shall use the selected workspace's GitLab connection and the repository's full namespace and name, without requiring a repository-provider plugin. Missing or mismatched stored origins and unconfigured workspaces shall fail without falling back to another connection.
 
 ## System design
 

@@ -90,6 +90,10 @@ The active recovery request replaces warning with spinner.
 Accepted live status clears the matching warning without hiding another repository's failure.
 Do not translate raw Git output or expose it in the tooltip.
 Continue to suppress `EmptyChangesPanel` until `membershipReady` is true.
+Complete empty membership can show the empty state while Git details remain pending.
+Keep the toolbar spinner active until those details become ready or unavailable.
+Snapshot-level pending details also cover branch divergence counts, so the refresh
+coordinator schedules its cached replay when the file map is empty.
 
 `FileRowStats` omits the pending detail label and unknown counts without a retained display value.
 Keep file status icons and unavailable detail labels.

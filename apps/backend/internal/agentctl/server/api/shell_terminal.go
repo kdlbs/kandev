@@ -2,21 +2,19 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/agentctl/server/shell"
+	"github.com/kandev/kandev/internal/agentctl/types"
 	"go.uber.org/zap"
 )
 
 // shellTerminalStartRequest is the request body for POST /shell/terminal/start.
-type shellTerminalStartRequest struct {
-	TerminalID string `json:"terminal_id"`
-	Cols       int    `json:"cols"`
-	Rows       int    `json:"rows"`
-}
+type shellTerminalStartRequest = types.ShellTerminalStartRequest
 
 // handleShellTerminalStart creates a new per-terminal shell session.
 func (s *Server) handleShellTerminalStart(c *gin.Context) {
@@ -30,7 +28,7 @@ func (s *Server) handleShellTerminalStart(c *gin.Context) {
 		return
 	}
 
-	cfg := shell.DefaultConfig(s.cfg.WorkDir)
+	cfg := shell.DefaultConfig("")
 	if req.Cols > 0 {
 		cfg.Cols = req.Cols
 	}
@@ -38,7 +36,12 @@ func (s *Server) handleShellTerminalStart(c *gin.Context) {
 		cfg.Rows = req.Rows
 	}
 
-	if _, err := s.procMgr.StartTerminalShell(req.TerminalID, cfg); err != nil {
+	result, err := s.procMgr.StartTerminalShell(cfg, req)
+	if errors.Is(err, shell.ErrTerminalNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "terminal not found"})
+		return
+	}
+	if err != nil {
 		s.logger.Error("failed to start terminal shell",
 			zap.String("terminal_id", req.TerminalID),
 			zap.Error(err))
@@ -46,7 +49,16 @@ func (s *Server) handleShellTerminalStart(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "started", "terminal_id": req.TerminalID})
+	response := gin.H{"status": "started", "terminal_id": req.TerminalID}
+	if req.Scope.EnvironmentID != "" || req.InitialCommand != "" || req.WorkingDir != "" {
+		response["created"] = result.Created
+		response["initial_command_sent"] = result.InitialCommandSent
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+func (s *Server) handleShellTerminalList(c *gin.Context) {
+	c.JSON(http.StatusOK, s.procMgr.ShellManager().States())
 }
 
 // handleShellTerminalStreamWS is a binary WebSocket endpoint for per-terminal shell I/O.
@@ -183,7 +195,13 @@ func (s *Server) handleShellTerminalBuffer(c *gin.Context) {
 func (s *Server) handleShellTerminalStop(c *gin.Context) {
 	terminalID := c.Param("id")
 	mgr := s.procMgr.ShellManager()
-	if err := mgr.Stop(terminalID); err != nil {
+	scope := types.ShellTerminalScope{TaskID: c.Query("task_id"), EnvironmentID: c.Query("environment_id")}
+	err := mgr.Stop(terminalID, scope)
+	if errors.Is(err, shell.ErrTerminalNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "terminal not found"})
+		return
+	}
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}

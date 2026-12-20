@@ -31,7 +31,7 @@ const (
 // default and bounds mirror internal/db's factory contract.
 const (
 	sqliteReaderConnsKey     = "database.sqliteReaderConns"
-	sqliteReaderConnsDefault = 4
+	sqliteReaderConnsDefault = 8
 	sqliteReaderConnsMinimum = 1
 	sqliteReaderConnsMaximum = 64
 )
@@ -827,4 +827,18 @@ func decodeConfig(v *viper.Viper, cfg *Config) error {
 		mapstructure.StringToTimeDurationHookFunc(),
 		mapstructure.StringToSliceHookFunc(","),
 	)))
+}
+
+const legacyDynamicProfileTiersYAMLKey = "features.dynamic_profile_tiers"
+
+func legacyDynamicProfileTiersFromYAML(yamlConfig map[string]interface{}) *bool {
+	raw, found := selectedYAMLValue(yamlConfig, legacyDynamicProfileTiersYAMLKey)
+	if !found {
+		return nil
+	}
+	parsed, err := strconv.ParseBool(strings.TrimSpace(fmt.Sprint(raw)))
+	if err != nil {
+		return nil
+	}
+	return &parsed
 }

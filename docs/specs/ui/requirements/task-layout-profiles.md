@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-07-19
-updated: 2026-10-11
+updated: 2026-12-08
 owners:
   - kandev
 ---
@@ -37,6 +37,7 @@ own registration, availability, and runtime lifecycle.
 - **AC-UI-TASK-LAYOUT-PROFILES-001.9:** When a saved profile is the effective desktop default, Kandev shall preserve its split proportions in fresh task environments and Reset Layout.
 - **AC-UI-TASK-LAYOUT-PROFILES-001.10:** When the workbench size differs from the saved profile, Kandev shall scale its proportions and apply the desktop safety caps.
 - **AC-UI-TASK-LAYOUT-PROFILES-001.11:** When a meaningful Git or commit update arrives, Kandev activates Changes only in the desktop Default layout's top-right group. That group must contain exactly the Files and Changes tabs. All other layouts and group contents keep the selected tab active.
+- **AC-UI-TASK-LAYOUT-PROFILES-001.12:** After visiting a task in a different or unavailable environment, returning to the original desktop task shall restore its prior split structure and the placement of its still available tabs. Split proportions shall survive the return and reload at the same workbench size. This also applies when the destination's session or environment becomes available after task selection.
 
 ### REQ-UI-TASK-LAYOUT-PROFILES-002: Plugin Panels in Reusable Profiles
 
@@ -104,6 +105,8 @@ task first or losing saved placement when plugin availability changes.
 
 ## Implementation plans
 
+- [Dockview task layout handoff](../../../plans/dockview-task-layout-handoff/plan.md)
+  covers layout preservation while the destination task loads.
 - [Plugin task layout profiles](../../../plans/plugin-task-layout-profiles/plan.md)
   delivers the draft extension.
 - [Original layout profiles](../../../plans/task-layout-profiles/plan.md) and

@@ -86,8 +86,12 @@ Record destructive operations, new required columns, defaults for existing rows,
 ### Breaking behavior
 
 Compare successful base behavior with head behavior for existing users and callers.
+Trace upgrades with existing data and settings. Check the supported interfaces and integrations the PR touches.
 Include stricter validation, removed fallback, changed permissions, incompatible defaults, and new required configuration.
-Do not limit this section to removed APIs or major version changes.
+
+- **Yes (`changed`).** An existing user or caller can lose supported behavior or need to act to keep it. State the affected group and the conditions that trigger the break. Put the highest-impact case first because it appears in the summary.
+- **No (`none`).** The evidence shows that the affected existing workflows and upgrade paths stay compatible. Use `note` to name the checks that support this answer when useful.
+- **Unknown (`unknown`).** Missing evidence can change the answer. Explain the gap in `note`.
 
 Illustrative row, only when the inspected PR proves this change:
 
@@ -106,7 +110,8 @@ If compatibility cannot be established, report the uncertainty instead of invent
 
 ## Validation
 
-Verify that impact appears before architecture and code.
+Verify that the compatibility answer appears near the top and links to the impact assessment or the breaking changes table.
+Verify that the full impact assessment appears after the visual explanation and before the code.
 Check that unchanged categories have no empty detail tables.
 Read the page at desktop and phone widths. Phone tables must show labeled cards with all fields and source links.
 Verify breaking alerts in both themes and MCP counts against the registration diff.

@@ -6,6 +6,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/config"
 )
 
@@ -34,6 +37,40 @@ func (m *memoryStore) DeleteOverride(_ context.Context, key string) error {
 	return nil
 }
 
+func (m *memoryStore) ApplyOverrides(_ context.Context, set map[string]bool, remove []string) error {
+	if m.values == nil {
+		m.values = map[string]bool{}
+	}
+	for key, value := range set {
+		m.values[key] = value
+	}
+	for _, key := range remove {
+		delete(m.values, key)
+	}
+	return nil
+}
+
+func (m *memoryStore) SetOverrideValidated(
+	_ context.Context, key string, value *bool, validate func(map[string]bool) error,
+) error {
+	proposed := make(map[string]bool, len(m.values)+1)
+	for k, v := range m.values {
+		proposed[k] = v
+	}
+	if value == nil {
+		delete(proposed, key)
+	} else {
+		proposed[key] = *value
+	}
+	if validate != nil {
+		if err := validate(proposed); err != nil {
+			return err
+		}
+	}
+	m.values = proposed
+	return nil
+}
+
 func TestServiceOverrideWinsOverProfileDefault(t *testing.T) {
 	svc := NewService(&memoryStore{values: map[string]bool{"features.office": true}}, Options{
 		DefaultValues: map[string]bool{"features.office": false},
@@ -53,6 +90,63 @@ func TestServiceOverrideWinsOverProfileDefault(t *testing.T) {
 	}
 	if !office.RequiresRestartToApply {
 		t.Fatal("RequiresRestartToApply = false, want true")
+	}
+}
+
+func TestServiceSetOverrideRequiresLocalSSOAuthorityForAuthBoundaries(t *testing.T) {
+	store := &memoryStore{values: map[string]bool{"features.auth": true, "features.multiTenancy": false}}
+	svc := NewService(store, Options{})
+	svc.SetSSOControlGuard(func(context.Context, authn.Identity) (bool, bool, error) {
+		return true, false, nil
+	})
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{
+		UserID: "mapped-admin", Role: authn.RoleAdmin, MappedOrgAdmin: true,
+	})
+	for _, key := range []string{"features.auth", "features.multiTenancy"} {
+		value := false
+		if _, _, err := svc.SetOverride(ctx, key, &value); err != ErrSSOControlDenied {
+			t.Errorf("SetOverride(%q) = %v, want ErrSSOControlDenied", key, err)
+		}
+	}
+	if !store.values["features.auth"] || store.values["features.multiTenancy"] {
+		t.Fatalf("denied auth-boundary override changed persisted state: %v", store.values)
+	}
+}
+
+func TestServiceSetOverrideUsesTransactionalSSOControlGuard(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	if err := store.SetOverride(ctx, "features.auth", true); err != nil {
+		t.Fatalf("seed features.auth: %v", err)
+	}
+	svc := NewService(store, Options{})
+	nonTxCalls := 0
+	svc.SetSSOControlGuard(func(context.Context, authn.Identity) (bool, bool, error) {
+		nonTxCalls++
+		return true, true, nil
+	})
+	txCalls := 0
+	svc.SetSSOControlTxGuard(func(_ context.Context, tx *sqlx.Tx, _ authn.Identity) (bool, bool, error) {
+		if tx == nil {
+			t.Fatal("expected active writer transaction in SSO control tx guard")
+		}
+		txCalls++
+		return true, false, nil
+	})
+	authCtx := authn.WithIdentity(ctx, authn.Identity{UserID: "operator-1", Role: authn.RoleAdmin})
+	disable := false
+	if _, _, err := svc.SetOverride(authCtx, "features.auth", &disable); !errors.Is(err, ErrSSOControlDenied) {
+		t.Fatalf("SetOverride with denied tx guard = %v, want ErrSSOControlDenied", err)
+	}
+	if txCalls != 1 || nonTxCalls != 0 {
+		t.Fatalf("guard calls tx=%d nonTx=%d, want 1/0", txCalls, nonTxCalls)
+	}
+	overrides, err := store.ListOverrides(ctx)
+	if err != nil {
+		t.Fatalf("ListOverrides: %v", err)
+	}
+	if !overrides["features.auth"] {
+		t.Fatalf("denied transactional override changed features.auth: %v", overrides)
 	}
 }
 
@@ -169,7 +263,7 @@ func TestServiceNilStoreFailsFast(t *testing.T) {
 	if _, err := svc.ListStates(context.Background()); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("ListStates error = %v, want %v", err, ErrStoreUnset)
 	}
-	if _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
+	if _, _, err := svc.SetOverride(context.Background(), "features.office", nil); !errors.Is(err, ErrStoreUnset) {
 		t.Fatalf("SetOverride error = %v, want %v", err, ErrStoreUnset)
 	}
 }

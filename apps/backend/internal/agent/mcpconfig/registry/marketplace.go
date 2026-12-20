@@ -135,6 +135,7 @@ func definitionInputForChoice(entry Entry, choice Choice, request InstallRequest
 		bindings = append(bindings, mcpconfig.MCPSecretBinding{InputName: binding.InputName, SecretID: binding.SecretID})
 	}
 	input := mcpconfig.CreateDefinitionInput{
+		TeamManaged: request.TeamManaged,
 		WorkspaceID: request.WorkspaceID, RuntimeName: runtimeName, DisplayName: displayName,
 		Description: entry.Description, Source: mcpconfig.DefinitionSourceRegistry,
 		SourceIdentity: entry.Identity(), SecretBindings: bindings,
@@ -152,7 +153,6 @@ func definitionInputForChoice(entry Entry, choice Choice, request InstallRequest
 		input.Configuration.PackageName = choice.Identifier
 		input.Configuration.PackageVersion = choice.Version
 		input.Configuration.PackageRegistry = choice.RegistryBaseURL
-		input.Configuration.PackageExecutable = choice.RuntimeHint
 		input.Configuration.PackageRuntimeArguments = argumentValues(choice.RuntimeArguments)
 		input.Configuration.PackageArguments = argumentValues(choice.PackageArguments)
 		applyRegistryInputs(&input.Configuration, choice.EnvironmentVariables, choice.Headers)

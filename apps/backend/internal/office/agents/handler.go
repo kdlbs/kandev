@@ -194,7 +194,11 @@ func (h *Handler) createAgent(c *gin.Context) {
 	}
 	if err := h.svc.CreateAgentInstanceWithCaller(c.Request.Context(), agent, agentCallerFromCtx(c), req.Reason); err != nil {
 		if code := agentValidationErrorCode(err); code != "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": code})
+			status := http.StatusBadRequest
+			if errors.Is(err, ErrAgentCEOAlreadyExists) {
+				status = http.StatusConflict
+			}
+			c.JSON(status, gin.H{"error": err.Error(), "code": code})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -235,6 +239,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 			return
 		}
 	}
+	var expectedPermissions *string
+	if req.Permissions != nil {
+		current := agent.Permissions
+		expectedPermissions = &current
+	}
 	if req.Routing != nil {
 		if err := h.applyRoutingOverride(c, agent, *req.Routing); err != nil {
 			return
@@ -247,7 +256,11 @@ func (h *Handler) updateAgent(c *gin.Context) {
 		}
 	}
 	applyAgentUpdates(agent, req)
-	if err := h.svc.UpdateAgentInstance(ctx, agent); err != nil {
+	if err := h.svc.UpdateAgentInstancePatch(ctx, agent, expectedPermissions); err != nil {
+		if errors.Is(err, ErrAgentPermissionsChanged) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		if code := agentValidationErrorCode(err); code != "" {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "code": code})
 			return
@@ -361,6 +374,8 @@ func agentValidationErrorCode(err error) string {
 	switch {
 	case errors.Is(err, ErrAgentNameAlreadyExists):
 		return "agent_name_already_exists"
+	case errors.Is(err, ErrAgentCEOAlreadyExists):
+		return "agent_ceo_already_exists"
 	case errors.Is(err, ErrAgentCEOReportsTo):
 		return "agent_ceo_reports_to"
 	case errors.Is(err, ErrAgentReportsToInvalid):
@@ -638,11 +653,15 @@ func checkAgentPermission(c *gin.Context, permKey string) error {
 }
 
 // checkNoEscalation verifies an agent caller is not granting permissions it
-// does not itself hold. No-op for UI requests or empty permission strings.
+// does not itself hold. Only applies to agent requests.
 func checkNoEscalation(c *gin.Context, permsJSON string) error {
 	caller := agentCallerFromCtx(c)
-	if caller == nil || permsJSON == "" || permsJSON == "{}" {
-		return nil
+	if caller == nil {
+		_, err := shared.ParsePermissionOverrides(permsJSON)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		}
+		return err
 	}
 	callerPerms := shared.ResolvePermissions(shared.AgentRole(caller.Role), caller.Permissions)
 	if err := shared.ValidateNoEscalation(callerPerms, permsJSON); err != nil {

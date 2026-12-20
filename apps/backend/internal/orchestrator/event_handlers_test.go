@@ -58,6 +58,14 @@ func newMockStepGetter() *mockStepGetter {
 	}
 }
 
+func newQueueTestStepGetter(stepIDs ...string) *mockStepGetter {
+	getter := newMockStepGetter()
+	for _, id := range stepIDs {
+		getter.steps[id] = &wfmodels.WorkflowStep{ID: id, WorkflowID: "wf1"}
+	}
+	return getter
+}
+
 func (m *mockStepGetter) GetStep(ctx context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
 	m.getStepMu.Lock()
 	m.getStepCalls++
@@ -279,6 +287,10 @@ type mockAgentManager struct {
 	getCumulativeDiffFunc func(ctx context.Context, sessionID, baseCommit string) (*client.CumulativeDiffResult, error)
 	getGitStatusFunc      func(ctx context.Context, sessionID string) (*client.GitStatusResult, error)
 	getGitStatusFreshFunc func(ctx context.Context, sessionID string) (*client.GitStatusResult, error)
+	// pinArchiveGitObservation lets archive tests opt into a pinned checkout
+	// observation for overlapping cumulative diff and detailed status reads.
+	pinArchiveGitObservation     bool
+	pinArchiveGitObservationFunc func(sessionID, taskEnvironmentID string) (ArchiveGitObservation, func(), bool)
 	// isAgentRunningFn, when non-nil, overrides isAgentRunning for
 	// IsAgentRunningForSession. Lets tests model state changes mid-sequence
 	// (e.g. stream disconnect between PromptAgent call and queue write).
@@ -297,6 +309,8 @@ type mockAgentManager struct {
 	resolveProfileErr               error
 	restartProcessCalls             []string // tracks execution IDs passed to RestartAgentProcess
 	restartProcessErr               error
+	rejectCopilotGrantCalls         []string
+	hasCopilotGrant                 bool
 	promptErr                       error
 	promptResult                    *executor.PromptResult
 	promptAcceptedOnError           bool
@@ -471,6 +485,13 @@ func (m *mockAgentManager) ValidateExecutorRuntime(string) error  { return nil }
 func (m *mockAgentManager) ValidateExecutionRuntime(context.Context, string, string, string) error {
 	return nil
 }
+
+func (m *mockAgentManager) RejectCopilotAppGrant(_ context.Context, executionID string) error {
+	m.rejectCopilotGrantCalls = append(m.rejectCopilotGrantCalls, executionID)
+	return nil
+}
+
+func (m *mockAgentManager) HasCopilotAppGrant(string) bool { return m.hasCopilotGrant }
 
 func (m *mockAgentManager) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 	if m.launchAgentFunc != nil {
@@ -906,7 +927,7 @@ func (m *mockAgentManager) GetExecutionIDForSession(ctx context.Context, session
 			return running.AgentExecutionID, nil
 		}
 	}
-	return "", fmt.Errorf("no execution found")
+	return "", fmt.Errorf("%w: %s", lifecycle.ErrNoExecutionForSession, sessionID)
 }
 
 func (m *mockAgentManager) ListExecutionsForTask(taskID string) []lifecycle.ExecutionReference {
@@ -933,6 +954,41 @@ func (m *mockAgentManager) GetGitLog(ctx context.Context, sessionID, baseCommit 
 func (m *mockAgentManager) GetCumulativeDiff(ctx context.Context, sessionID, baseCommit string) (*client.CumulativeDiffResult, error) {
 	if m.getCumulativeDiffFunc != nil {
 		return m.getCumulativeDiffFunc(ctx, sessionID, baseCommit)
+	}
+	return nil, nil
+}
+
+func (m *mockAgentManager) PinArchiveGitObservation(
+	sessionID, taskEnvironmentID string,
+) (ArchiveGitObservation, func(), bool) {
+	if m.pinArchiveGitObservationFunc != nil {
+		return m.pinArchiveGitObservationFunc(sessionID, taskEnvironmentID)
+	}
+	if !m.pinArchiveGitObservation {
+		return nil, nil, false
+	}
+	return &mockArchiveGitObservation{manager: m, sessionID: sessionID}, func() {}, true
+}
+
+type mockArchiveGitObservation struct {
+	manager   *mockAgentManager
+	sessionID string
+}
+
+func (o *mockArchiveGitObservation) GetCumulativeDiff(
+	ctx context.Context, baseCommit string,
+) (*client.CumulativeDiffResult, error) {
+	if o.manager.getCumulativeDiffFunc != nil {
+		return o.manager.getCumulativeDiffFunc(ctx, o.sessionID, baseCommit)
+	}
+	return nil, nil
+}
+
+func (o *mockArchiveGitObservation) GetGitStatusWithDetails(
+	ctx context.Context,
+) (*client.GitStatusResult, error) {
+	if o.manager.getGitStatusFreshFunc != nil {
+		return o.manager.getGitStatusFreshFunc(ctx, o.sessionID)
 	}
 	return nil, nil
 }
@@ -970,7 +1026,7 @@ func testLogger() *logger.Logger {
 }
 
 func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.Repository {
-	return messagequeue.NewMemoryRepositoryWithAuthority(
+	return messagequeue.NewMemoryRepositoryWithSessionStateAuthority(
 		func(ctx context.Context, taskID, sessionID string) (messagequeue.QueueSessionIdentity, error) {
 			session, err := repo.GetTaskSession(ctx, sessionID)
 			if err != nil {
@@ -984,6 +1040,16 @@ func newAuthoritativeMemoryRepository(repo *sqliterepo.Repository) messagequeue.
 				SessionID:            sessionID,
 				SessionIncarnationID: session.QueueIncarnationID,
 			}, nil
+		},
+		func(ctx context.Context, taskID, sessionID string) (string, error) {
+			session, err := repo.GetTaskSession(ctx, sessionID)
+			if err != nil {
+				return "", err
+			}
+			if session.TaskID != taskID {
+				return "", messagequeue.ErrSessionIdentityMismatch
+			}
+			return string(session.State), nil
 		},
 	)
 }
@@ -1004,7 +1070,7 @@ var orchestratorTestSQLiteTemplate = testutil.NewSQLiteTemplate(func(database *s
 })
 
 // setupTestRepo creates a separate disk-backed SQLite repository for testing.
-func setupTestRepo(t *testing.T) *sqliterepo.Repository {
+func setupTestRepo(t testing.TB) *sqliterepo.Repository {
 	t.Helper()
 	database, _ := orchestratorTestSQLiteTemplate.Open(t)
 	return sqliterepo.NewWithInitializedDB(database, database, nil)
@@ -1030,7 +1096,7 @@ func seedExecutorRow(t *testing.T, repo *sqliterepo.Repository, id string, execu
 }
 
 // seedSession creates a task, workspace, workflow and session in the repo for testing.
-func seedSession(t *testing.T, repo *sqliterepo.Repository, taskID, sessionID, workflowStepID string, queueIncarnationID ...string) {
+func seedSession(t testing.TB, repo *sqliterepo.Repository, taskID, sessionID, workflowStepID string, queueIncarnationID ...string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -1758,7 +1824,7 @@ func TestExecuteQueuedMessage_RequeuesTransientPromptFailure(t *testing.T) {
 		isAgentRunning: true,
 		promptErr:      errors.New("agent stream disconnected: read tcp [::1]:56463->[::1]:10002: use of closed network connection"),
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc := createTestServiceWithAgent(repo, newQueueTestStepGetter("step1"), taskRepo, agentMgr)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages

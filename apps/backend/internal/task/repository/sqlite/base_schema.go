@@ -25,6 +25,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 	steps := []func() error{
 		r.initDesktopDiscoverySchema,
 		r.initCoreSchema,
+		r.initProfileSecretBindingsSchema,
 		r.initBuiltinMCPPreferencesSchema,
 		r.initRepositorySetsSchema,
 		r.initRepositoryBranchPoliciesSchema,
@@ -35,6 +36,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initMessageShellOutputSchema,
 		r.initSessionContinuitySchema,
 		r.initSessionCompactionsSchema,
+		r.initSessionLaunchEnvironmentSchema,
 		r.initAgentDeliverySchema,
 		r.initTurnChangesSchema,
 		r.initDynamicRoutingSchema,
@@ -56,6 +58,8 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.ensureDefaultWorkspace,
 		r.ensureDefaultExecutorsAndEnvironments,
 		func() error { return r.runMigrations(ctx) },
+		r.initAgentProjectWorkerSchema,
+		r.initSessionNoticeSchema,
 		r.initWorkspaceCollaborationSchema,
 		r.hideBuiltinWorkflows,
 		r.healBuiltinWorkflowStepFlags,
@@ -391,6 +395,8 @@ const taskResourceCleanupSchemaDDL = `
 		ON task_resource_cleanup_jobs(task_id);
 	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_due
 		ON task_resource_cleanup_jobs(state, next_attempt_at, created_at);
+	CREATE INDEX IF NOT EXISTS idx_task_resource_cleanup_jobs_state_id
+		ON task_resource_cleanup_jobs(state, id);
 `
 
 func (r *Repository) initTaskResourceCleanupSchema() error {
@@ -620,6 +626,29 @@ const infraSchemaDDL = `
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL
 	);
+
+	CREATE TABLE IF NOT EXISTS agent_projects (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL,
+		name TEXT NOT NULL,
+		repository_ids TEXT NOT NULL DEFAULT '[]',
+		primary_repository_id TEXT NOT NULL DEFAULT '',
+		coordinator_profile_id TEXT NOT NULL DEFAULT '',
+		economy_profile_id TEXT NOT NULL DEFAULT '',
+		frontier_profile_id TEXT NOT NULL DEFAULT '',
+		executor_profile_id TEXT NOT NULL DEFAULT '',
+		main_task_id TEXT NOT NULL DEFAULT '',
+		request_key TEXT NOT NULL DEFAULT '',
+		revision BIGINT NOT NULL DEFAULT 1,
+		archived_at TIMESTAMP,
+		created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_projects_request_key
+		ON agent_projects(workspace_id, request_key) WHERE request_key != '';
+	CREATE INDEX IF NOT EXISTS idx_agent_projects_workspace
+		ON agent_projects(workspace_id, archived_at, updated_at);
 
 	CREATE TABLE IF NOT EXISTS workspace_members (
 		workspace_id TEXT NOT NULL,
@@ -1352,6 +1381,7 @@ func (r *Repository) initMessageTurnSchema() error {
 		completed_at TIMESTAMP,
 		execution_profile_id TEXT NOT NULL DEFAULT '',
 		route_generation BIGINT NOT NULL DEFAULT 0,
+		usage_binding_id TEXT NOT NULL DEFAULT '',
 		metadata TEXT DEFAULT '{}',
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL,
@@ -1425,6 +1455,7 @@ const sessionWorktreeSchemaDDL = `
 		route_state TEXT NOT NULL DEFAULT '',
 		route_reason TEXT NOT NULL DEFAULT '',
 		downstream_acp_session_id TEXT NOT NULL DEFAULT '',
+		state_layout TEXT,
 		executor_id TEXT DEFAULT '',
 		executor_profile_id TEXT DEFAULT '',
 		environment_id TEXT DEFAULT '',
@@ -1443,12 +1474,14 @@ const sessionWorktreeSchemaDDL = `
 		is_primary INTEGER DEFAULT 0,
 		is_passthrough INTEGER DEFAULT 0,
 		review_status TEXT DEFAULT '',
+		copilot_managed_plugins_warning_at TIMESTAMP,
 		base_commit_sha TEXT DEFAULT '',
 		task_environment_id TEXT DEFAULT '',
 		cost_subcents INTEGER NOT NULL DEFAULT 0,
 		tokens_in INTEGER NOT NULL DEFAULT 0,
 		tokens_cached_in BIGINT NOT NULL DEFAULT 0,
 		tokens_out INTEGER NOT NULL DEFAULT 0,
+		usage_execution_binding_id TEXT NOT NULL DEFAULT '',
 		FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 	);
 
@@ -1466,6 +1499,7 @@ const sessionWorktreeSchemaDDL = `
 		control_port INTEGER DEFAULT 0,
 		status TEXT NOT NULL DEFAULT 'creating',
 		materialization_session_id TEXT DEFAULT '',
+		worktree_preparation_root TEXT,
 		workspace_path TEXT DEFAULT '',
 		workspace_layout TEXT NOT NULL DEFAULT '',
 		container_id TEXT DEFAULT '',

@@ -1,10 +1,12 @@
 import type {
   RepositoryDeletedPayload,
+  RepositoryUpdatedPayload,
   RepositorySetPayload,
   RepositoryBranchPolicyPayload,
 } from "./repository-events";
 export type {
   RepositoryDeletedPayload,
+  RepositoryUpdatedPayload,
   RepositorySetPayload,
   RepositoryBranchPolicyPayload,
 } from "./repository-events";
@@ -15,6 +17,9 @@ import type {
 } from "./task-plan-events";
 import type { CaptureRequest } from "@/lib/logger/capture";
 import type { AgentUpdateJob } from "@/lib/api/domains/agent-update-api";
+import type { WorkflowPayload } from "./workflow-payload";
+
+export type { WorkflowPayload } from "./workflow-payload";
 
 export const SYSTEM_AGENT_RUNTIME_STATUS_CHANGED = "system.agent_runtime.status_changed" as const;
 
@@ -42,7 +47,6 @@ import type {
   StepEvents,
   TaskState,
   ToolStatus,
-  UserSettings,
   WorkflowProfileSessionStartPolicy,
   WorkflowProfileSessionEndPolicy,
   WorkspacePayload,
@@ -59,7 +63,6 @@ import type {
 import type { TaskMR, TaskMRDeletedEvent, TaskMRAutomationOptions } from "@/lib/types/gitlab";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
-import type { AgentProfileRecentUseApiRecord } from "@/lib/types/http-agent-profile-recent-use";
 import type { SystemMetricsSnapshot, StorageAnalysisUpdatedPayload } from "./system";
 import type { AgentRuntimeAvailability } from "./agent-runtime";
 import type {
@@ -68,7 +71,6 @@ import type {
   PrepareProgressPayload,
   PrepareCompletedPayload,
   LaunchWarningPayload,
-  EnvironmentPayload,
 } from "./executor-payloads";
 
 export type KanbanUpdatePayload = {
@@ -111,6 +113,8 @@ export type TaskEventPayload = Pick<import("./http").Task, "flag_note"> & {
   workflow_id: string;
   old_workflow_id?: string | null;
   workflow_step_id: string;
+  agent_project_id?: string;
+  agent_project_tier?: "coordinator" | "economy" | "frontier";
   title: string;
   description?: string;
   state?: TaskState;
@@ -161,12 +165,10 @@ export type TaskEventPayload = Pick<import("./http").Task, "flag_note"> & {
   created_at?: string;
   labels?: string | string[] | null;
   is_ephemeral: boolean;
-  /** Task origin (e.g. "manual", "automation_run"). */
-  origin?: string;
+  origin?: string; // Task origin (e.g. "manual", "automation_run").
   parent_id?: string | null;
   metadata?: Record<string, unknown> | null;
-  /** Deletion reason on task.deleted (e.g. "pr_approved_by_user"). Absent otherwise. */
-  reason?: string;
+  reason?: string; // Deletion reason on task.deleted (e.g. "pr_approved_by_user").
   status_summary?: TaskStatusSummary | null;
 };
 
@@ -276,22 +278,6 @@ export type RuntimeUpdateSummaryMember = {
 
 export type { WorkspacePayload } from "./http";
 
-export type WorkflowPayload = {
-  id: string;
-  workspace_id: string;
-  name: string;
-  description?: string;
-  prompt?: string;
-  agent_profile_id?: string;
-  source?: string;
-  source_path?: string;
-  hidden?: boolean;
-  /** Phase 2 (ADR-0004) UX hint — frontend-only. */
-  style?: "kanban" | "office" | "custom";
-  created_at?: string;
-  updated_at?: string;
-};
-
 export type StepPayload = {
   id: string;
   workflow_id: string;
@@ -393,18 +379,10 @@ export type AgentProfileDeletedPayload = {
 
 export type AgentProfileChangedPayload = {
   profile: AgentProfilePayload;
-  /** Sessionless-inference capability for profile events received before agent hydration. */
-  inference_capable?: boolean;
+  inference_capable?: boolean; // Sessionless-inference before agent hydration.
 };
 
-export type UserSettingsUpdatedPayload = Omit<
-  Partial<UserSettings>,
-  "user_id" | "workspace_id" | "repository_ids"
-> & {
-  user_id: string;
-  workspace_id: string;
-  repository_ids: string[];
-};
+export type { UserSettingsUpdatedPayload } from "./user-events";
 
 export type SessionHostnameResolvedPayload = {
   ip: string;
@@ -437,6 +415,12 @@ export type TaskStatusSummaryUpdatedPayload = {
   status_summary: TaskStatusSummary;
 };
 
+export type AgentProjectChangedPayload = {
+  workspace_id: string;
+  project_id: string;
+  worker_task_id?: string;
+};
+
 export type CanvasLifecyclePayload = {
   type?: string;
   title?: string;
@@ -455,7 +439,9 @@ export type BackendMessageMap = SessionBackendMessageMap &
   OfficeBackendMessageMap &
   import("@/lib/types/http").WalkthroughBackendMessageMap &
   import("@/lib/types/review").ReviewBackendMessageMap &
-  import("./plugins").PluginBackendMessageMap & {
+  import("./plugins").PluginBackendMessageMap &
+  import("./task-environment-events").TaskEnvironmentBackendMessageMap &
+  import("./user-events").UserBackendMessageMap & {
     "prompts.changed": BackendMessage<"prompts.changed", Record<string, never>>;
     "kanban.update": BackendMessage<"kanban.update", KanbanUpdatePayload>;
     "task.reordered": BackendMessage<"task.reordered", TaskReorderedPayload>;
@@ -467,6 +453,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
       "task.status_summary.updated",
       TaskStatusSummaryUpdatedPayload
     >;
+    "agent_project.changed": BackendMessage<"agent_project.changed", AgentProjectChangedPayload>;
     "task.plan.created": BackendMessage<"task.plan.created", TaskPlanEventPayload>;
     "task.plan.updated": BackendMessage<"task.plan.updated", TaskPlanEventPayload>;
     "task.plan.deleted": BackendMessage<"task.plan.deleted", TaskPlanEventPayload>;
@@ -524,6 +511,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "repository_set.created": BackendMessage<"repository_set.created", RepositorySetPayload>;
     "repository_set.updated": BackendMessage<"repository_set.updated", RepositorySetPayload>;
     "repository_set.deleted": BackendMessage<"repository_set.deleted", RepositorySetPayload>;
+    "repository.updated": BackendMessage<"repository.updated", RepositoryUpdatedPayload>;
     "repository.deleted": BackendMessage<"repository.deleted", RepositoryDeletedPayload>;
     "repository_branch_policy.created": BackendMessage<
       "repository_branch_policy.created",
@@ -581,18 +569,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
       SSHReachabilityRecord
     >;
     "session.launch.warning": BackendMessage<"session.launch.warning", LaunchWarningPayload>;
-    "environment.created": BackendMessage<"environment.created", EnvironmentPayload>;
-    "environment.updated": BackendMessage<"environment.updated", EnvironmentPayload>;
-    "environment.deleted": BackendMessage<"environment.deleted", EnvironmentPayload>;
     "agent.profile.deleted": BackendMessage<"agent.profile.deleted", AgentProfileDeletedPayload>;
     "agent.profile.created": BackendMessage<"agent.profile.created", AgentProfileChangedPayload>;
     "agent.profile.updated": BackendMessage<"agent.profile.updated", AgentProfileChangedPayload>;
     "agent.profiles.reordered": BackendMessage<"agent.profiles.reordered", ProfileOrderPayload>;
-    "user.settings.updated": BackendMessage<"user.settings.updated", UserSettingsUpdatedPayload>;
-    "user.agent_profile_recent_use.updated": BackendMessage<
-      "user.agent_profile_recent_use.updated",
-      AgentProfileRecentUseApiRecord
-    >;
     "auth.session.hostname.resolved": BackendMessage<
       "auth.session.hostname.resolved",
       SessionHostnameResolvedPayload
@@ -601,6 +581,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "secrets.created": BackendMessage<"secrets.created", SecretListItem>;
     "secrets.updated": BackendMessage<"secrets.updated", SecretListItem>;
     "secrets.deleted": BackendMessage<"secrets.deleted", { id: string }>;
+    "secret.changed": BackendMessage<
+      "secret.changed",
+      { secret_id: string; workspace_id?: string }
+    >;
 
     "github.task_pr.updated": BackendMessage<"github.task_pr.updated", TaskPR>;
     "github.task_pr.deleted": BackendMessage<"github.task_pr.deleted", TaskPRDeletedEvent>;

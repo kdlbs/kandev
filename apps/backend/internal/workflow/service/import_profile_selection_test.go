@@ -59,14 +59,87 @@ func TestImportReviewUsesOnlyOptionAwareLookup(t *testing.T) {
 	svc.SetAgentProfileLookup(func(profile *models.AgentProfilePortable, _ string) models.ProfileMatch {
 		require.NotNil(t, profile.ConfigOptions)
 		require.Equal(t, "low", (*profile.ConfigOptions)["reasoning_effort"])
+		require.Equal(t, "Review Route", profile.ProfileName)
 		return models.ProfileMatch{ID: "review-profile"}
 	})
 	step := models.StepPortable{Name: "Review", Position: 0, Events: models.StepEvents{OnEnter: []models.OnEnterAction{{
 		Type:   models.OnEnterRunCodeReview,
-		Config: map[string]interface{}{models.ReviewAgentProfilePortableKey: map[string]interface{}{"agent_name": "Codex", "config_options": map[string]interface{}{"reasoning_effort": "low"}}},
+		Config: map[string]interface{}{models.ReviewAgentProfilePortableKey: map[string]interface{}{"agent_name": "Dynamic", "profile_name": "Review Route", "config_options": map[string]interface{}{"reasoning_effort": "low"}}},
 	}}}}
 	converted := svc.stepFromPortable("workflow", step, map[int]string{0: "step"}, "")
 	require.Equal(t, "review-profile", converted.Events.OnEnter[0].Config[models.ReviewAgentProfileConfigKey])
+}
+
+// @covers AC-TASKS-PORTABLE-PROFILE-001.5
+// @covers AC-TASKS-PORTABLE-PROFILE-001.10
+func TestImportProfileBindingComparesProfileName(t *testing.T) {
+	a := &models.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Planning Route"}
+	b := &models.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Coding Route"}
+	assert.False(t, samePortableProfile(a, b))
+	b.ProfileName = "Planning Route"
+	assert.True(t, samePortableProfile(a, b))
+	b.ProfileName = "planning route"
+	assert.False(t, samePortableProfile(a, b))
+	a.ProfileName = ""
+	b.ProfileName = ""
+	assert.True(t, samePortableProfile(a, b))
+}
+
+// @covers AC-TASKS-PORTABLE-PROFILE-001.9
+func TestImportPreviewPassesProfileNameToLookup(t *testing.T) {
+	svc, _, provider := setupTestServiceWithProvider(t)
+	updatedAt := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	svc.SetImportProfileCatalog(&importProfileCatalogFixture{profiles: []ImportProfileCandidate{
+		{ID: "planning", Name: "Planning Route", AgentName: "Dynamic", UpdatedAt: updatedAt},
+	}})
+	svc.SetAgentProfileLookup(func(profile *models.AgentProfilePortable, _ string) models.ProfileMatch {
+		require.Equal(t, "Planning Route", profile.ProfileName)
+		return models.ProfileMatch{ID: "planning"}
+	})
+	preview, err := svc.PreviewImportWorkflows(context.Background(), "ws-1", &models.WorkflowExport{
+		Version: models.ProfileOptionsExportVersion,
+		Type:    models.ExportType,
+		Workflows: []models.WorkflowPortable{{
+			Name: "Named",
+			Steps: []models.StepPortable{{
+				Name:         "Build",
+				Position:     0,
+				AgentProfile: &models.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Planning Route", ConfigOptions: &map[string]string{}},
+			}},
+		}},
+	})
+	require.NoError(t, err)
+	require.Len(t, preview.Steps, 1)
+	require.NotNil(t, preview.Steps[0].MatchedProfile)
+	assert.Equal(t, "planning", preview.Steps[0].MatchedProfile.ID)
+	assert.Empty(t, provider.workflows)
+}
+
+// @covers AC-TASKS-PORTABLE-PROFILE-001.9
+func TestRawImportPassesProfileNameToLookup(t *testing.T) {
+	svc, _, _ := setupTestServiceWithProvider(t)
+	svc.SetAgentProfileLookup(func(profile *models.AgentProfilePortable, _ string) models.ProfileMatch {
+		require.Equal(t, "Planning Route", profile.ProfileName)
+		return models.ProfileMatch{ID: "named-profile"}
+	})
+	export := &models.WorkflowExport{
+		Version: models.ExportVersion,
+		Type:    models.ExportType,
+		Workflows: []models.WorkflowPortable{{
+			Name: "Flow",
+			Steps: []models.StepPortable{{
+				Name:         "Work",
+				Position:     0,
+				AgentProfile: &models.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Planning Route"},
+			}},
+		}},
+	}
+	result, err := svc.ImportWorkflows(context.Background(), "ws-1", export)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Flow"}, result.Created)
+	steps, err := svc.repo.ListStepsByWorkflow(context.Background(), "imported-Flow")
+	require.NoError(t, err)
+	require.Equal(t, "named-profile", steps[0].AgentProfileID)
 }
 
 func (f *importProfileCatalogFixture) ListEligibleProfiles(context.Context) ([]ImportProfileCandidate, error) {

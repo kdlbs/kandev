@@ -34,6 +34,29 @@ describe("taskPRInfoFromSummary workflow approval", () => {
 });
 
 describe("taskPRInfoFromSummary CI state", () => {
+  it("maps sibling conflict disclosure independently from the winner conflict", () => {
+    const summary = JSON.parse(
+      '{"pull_request":{"number":5953,"state":"open","has_merge_conflicts":false,"has_any_merge_conflicts":true}}',
+    ) as TaskStatusSummary;
+
+    const info = taskPRInfoFromSummary(summary);
+    expect(info?.hasMergeConflicts).toBeUndefined();
+    expect(info?.hasAnyMergeConflicts).toBe(true);
+  });
+
+  it("maps activity on the same compact failure and clears it on a replacement", () => {
+    const mixed = JSON.parse(
+      '{"pull_request":{"number":42,"ci_state":"failed","ci_has_active_checks":true,"corner_has_progress":true,"corner_has_failure":true}}',
+    ) as TaskStatusSummary;
+    expect(taskPRInfoFromSummary(mixed)?.cornerHasFailure).toBe(true);
+    expect(taskPRInfoFromSummary(mixed)?.ciState).toBe("failed_in_progress");
+    const cleared = JSON.parse(
+      '{"pull_request":{"number":42,"ci_state":"failed"}}',
+    ) as TaskStatusSummary;
+    expect(taskPRInfoFromSummary(cleared)?.cornerHasFailure).toBeUndefined();
+    expect(taskPRInfoFromSummary(cleared)?.ciState).toBe("failed");
+  });
+
   it("maps explicit CI state with its representative identity", () => {
     const summary = JSON.parse(
       '{"updated_at":"2026-11-10T12:00:00Z","pull_request":{"number":42,"state":"open","ci_state":"failed","ci_pr_number":43,"ci_repository":"acme/widget","ci_stale":true}}',
@@ -46,6 +69,18 @@ describe("taskPRInfoFromSummary CI state", () => {
       ciStale: true,
       statusSummaryUpdatedAt: "2026-11-10T12:00:00Z",
     });
+  });
+
+  it("maps an optional corner progress flag and clears it on omission", () => {
+    const combined = JSON.parse(
+      '{"pull_request":{"number":42,"state":"open","ci_state":"approval_required","corner_has_progress":true}}',
+    ) as TaskStatusSummary;
+    const cleared = JSON.parse(
+      '{"pull_request":{"number":42,"state":"open","ci_state":"approval_required"}}',
+    ) as TaskStatusSummary;
+
+    expect(taskPRInfoFromSummary(combined)?.cornerHasProgress).toBe(true);
+    expect(taskPRInfoFromSummary(cleared)?.cornerHasProgress).toBeUndefined();
   });
 
   it("keeps an explicit none distinct from legacy omission", () => {

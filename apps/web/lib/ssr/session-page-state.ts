@@ -1,5 +1,6 @@
 import { buildSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 import { resolveTaskRoute } from "@/lib/routing/resolve-task-route";
+import { resolveDefaultSessionId } from "@/lib/session/default-session";
 import {
   listWorkflowSteps,
   fetchTask,
@@ -101,6 +102,7 @@ type BuildSessionPageStateParams = {
   workflowSteps?: Awaited<ReturnType<typeof listWorkflowSteps>>;
   agents?: Awaited<ReturnType<typeof listAgents>>;
   repositories?: Awaited<ReturnType<typeof listRepositories>>["repositories"];
+  repositoryInventoryRevision?: number;
   allSessions: TaskSession[];
   // Full session payload (with agent_profile_snapshot) for the active sessionId,
   // when available. The list endpoint returns lightweight summaries without the
@@ -139,7 +141,7 @@ function buildSessionPageState(p: BuildSessionPageStateParams) {
       kanban: {
         workflowId: task.workflow_id ?? "",
         steps: value.steps.map(workflowStepToState),
-        tasks: [toKanbanTask(task)],
+        tasks: [toKanbanTask(task, { defaultProjection: "full" })],
         isLoading: false,
         taskCoverage: {
           workspace_id: task.workspace_id,
@@ -188,6 +190,9 @@ function buildResourceState(p: BuildSessionPageStateParams) {
         itemsByWorkspaceId: { [task.workspace_id]: value },
         loadingByWorkspaceId: { [task.workspace_id]: false },
         loadedByWorkspaceId: { [task.workspace_id]: true },
+        ...(p.repositoryInventoryRevision === undefined
+          ? {}
+          : { revisionByWorkspaceId: { [task.workspace_id]: p.repositoryInventoryRevision } }),
       },
     })),
     ...(repositories
@@ -392,7 +397,10 @@ function resolveTaskSessionId(
     : undefined;
   return (
     requestedSession?.id ??
-    (membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id) ??
+    resolveDefaultSessionId(
+      ownedSessions,
+      membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id,
+    ) ??
     ownedSessions[0]?.id ??
     null
   );
@@ -524,7 +532,7 @@ async function fetchTaskDataOnly(
   const allSessions = allSessionsResponse.sessions ?? [];
   const workflowStepsValue = optionalValue(workflowSteps);
   const agentsValue = optionalValue(agents);
-  const repositories = optionalValue(repositoriesResponse)?.repositories;
+  const { repositories, revision } = optionalValue(repositoriesResponse) ?? {};
   const workspaces = optionalValue(workspacesResponse)?.workspaces;
   const workflows = optionalValue(workflowsResponse)?.workflows;
 
@@ -534,6 +542,7 @@ async function fetchTaskDataOnly(
     workflowSteps: workflowStepsValue,
     agents: agentsValue,
     repositories,
+    repositoryInventoryRevision: store ? revision : undefined,
     allSessions,
     activeSession: null,
     workspaces,
@@ -613,7 +622,7 @@ async function fetchSessionDataFromTask(
   const allSessions = allSessionsResponse.sessions ?? [];
   const workflowStepsValue = optionalValue(workflowSteps);
   const agentsValue = optionalValue(agents);
-  const repositories = optionalValue(repositoriesResponse)?.repositories;
+  const { repositories, revision } = optionalValue(repositoriesResponse) ?? {};
   const workspaces = optionalValue(workspacesResponse)?.workspaces;
   const workflows = optionalValue(workflowsResponse)?.workflows;
   const terminals = optionalValue(terminalsResponse) ?? [];
@@ -634,6 +643,7 @@ async function fetchSessionDataFromTask(
     workflowSteps: workflowStepsValue,
     agents: agentsValue,
     repositories,
+    repositoryInventoryRevision: store ? revision : undefined,
     allSessions,
     activeSession,
     workspaces,

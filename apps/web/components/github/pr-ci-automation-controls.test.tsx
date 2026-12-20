@@ -78,9 +78,46 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+function renderExpanded() {
+  render(<PRCIAutomationControls pr={pr} />);
+  fireEvent.click(screen.getByTestId("pr-ci-automation-trigger"));
+}
+
 describe("PRCIAutomationControls retry actions", () => {
-  it("rearms only a typed auto-merge error for the exact linked PR", () => {
+  it("summarizes the enabled switches and errors in the collapsed row", () => {
+    hookMocks.options = {
+      ...makeOptions("auto_merge"),
+      pr_states: [],
+      pr_options: [
+        {
+          task_id: "task-1",
+          repository_id: "repo-1",
+          pr_number: 42,
+          auto_fix_enabled: false,
+          auto_merge_enabled: true,
+          prompt_on_review_requested: false,
+          prompt_on_merged: false,
+          prompt_on_closed: false,
+          created_at: "",
+          updated_at: "",
+        },
+      ],
+    };
     render(<PRCIAutomationControls pr={pr} />);
+
+    expect(screen.getByTestId("pr-ci-automation-summary").textContent).toContain("1 enabled");
+    expect(screen.getByTestId("pr-ci-automation-trigger").getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+
+    cleanup();
+    hookMocks.options = makeOptions("auto_merge");
+    render(<PRCIAutomationControls pr={pr} />);
+    expect(screen.getByTestId("pr-ci-automation-summary").textContent).toContain("Needs attention");
+  });
+
+  it("rearms only a typed auto-merge error for the exact linked PR", () => {
+    renderExpanded();
 
     const action = screen.getByRole("button", { name: "Retry" });
     expect(action.className).toContain("h-11");
@@ -92,7 +129,7 @@ describe("PRCIAutomationControls retry actions", () => {
 
   it("refreshes state for a stored error that is not an auto-merge failure", () => {
     hookMocks.options = makeOptions("auto_fix");
-    render(<PRCIAutomationControls pr={pr} />);
+    renderExpanded();
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
 
@@ -103,7 +140,7 @@ describe("PRCIAutomationControls retry actions", () => {
   it("refreshes state after a load error and never rearms merge", () => {
     hookMocks.options = null;
     hookMocks.error = "backend unavailable";
-    render(<PRCIAutomationControls pr={pr} />);
+    renderExpanded();
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
 

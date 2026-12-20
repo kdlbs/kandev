@@ -37,8 +37,9 @@ sentence, and Kandev already receives it as the normalized shell output:
   moved to the background (ID: <id>). Output is being written to: <path>`.
 
 Official `@agentclientprotocol/claude-agent-acp` 0.109.0 streams this file only
-to ACP v2 clients (`background-output.js`) or AIR `asyncTasks` clients. Kandev
-is an ACP v1, non-AIR client, so the bridge never forwards it. The rejected
+to ACP v2 clients (`background-output.js`) or AIR `asyncTasks` clients. The
+[goal extension](goal-visibility.md#current-bridge-negotiation) leaves
+`asyncTasks` disabled on v1, so that path still needs the file reader. The rejected
 [async-task decision](../../../decisions/2026-11-01-claude-async-task-lifecycle-capability.md)
 still applies. The bridge's own `asyncTaskOutputFilePath` extracts the path from
 the same Bash result text, so this design uses no less stable evidence than the
@@ -49,7 +50,9 @@ bridge does.
 Kandev tails a file only when every condition holds:
 
 1. The adapter is Claude, `backgroundWorkEnabled` is on, and the connected
-   bridge passes `verifiedClaudeTerminalBridge`. Only these shells get a
+   bridge passes `verifiedClaudeTerminalBridge` (the version floor in the
+   [termination design](claude-background-shell-terminal-evidence.md#recognition-boundary)).
+   Only these shells get a
    workload ID and a terminal exit that stops reading.
 2. The launch output contains `Output is being written to: <path>`. Read to the
    first line break, then end the path at the first
@@ -143,7 +146,8 @@ the phone detail. No web or locale change is required.
   foreign-session, wrong-shape, and non-regular paths.
 - Adapter: a verified 0.109.0 launch fixture with a real temp file advertises
   stream output, sends ordered chunks, and sends the final chunk before the
-  terminal observation.
+  terminal observation. The same fixture streams for a runtime-updated release
+  above the managed pin (0.113.0).
 - Unit: emit progress without a newline, cap a large growth between polls,
   carry a split UTF-8 rune to the next poll, and keep offsets consistent after
   JSON replaces malformed UTF-8.

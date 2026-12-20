@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -532,5 +536,53 @@ func TestHTTP_TriggerIssueWatch_AmbiguousUnboundIs4xx(t *testing.T) {
 	resp := do(router, http.MethodPost, "/api/v1/sentry/watches/issue/"+w.ID+"/trigger?workspace_id=ws-1", "")
 	if resp.Code < 400 || resp.Code >= 500 {
 		t.Fatalf("expected 4xx for ambiguous unbound-watch trigger, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestHTTPPrivateCopyErrorsPreserveAuthorizationStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want int
+	}{{"protected-source", http.StatusForbidden}, {"missing-target", http.StatusNotFound}, {"storage-failure", http.StatusInternalServerError}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl, router, _ := newTestController(t)
+			seedInstance(t, ctrl, "source", "Protected", "central-token")
+			if tc.name == "protected-source" {
+				ctrl.service.SetWorkspaceDecisionAuthorizer(func(context.Context, string) (authz.Decision, error) {
+					return authz.Decision{Scopes: authz.WorkspaceScopes(authz.WorkspaceRoleMaintainer)}, nil
+				})
+			} else {
+				ctrl.service.SetWorkspaceAuthorizer(func(_ context.Context, workspace string) error {
+					if workspace != "target" {
+						return nil
+					}
+					if tc.name == "missing-target" {
+						return repoerrors.ErrWorkspaceNotFound
+					}
+					return errors.New("storage unavailable")
+				})
+			}
+			response := do(router, http.MethodPost, "/api/v1/sentry/config/copy?workspace_id=source", `{"targetWorkspaceId":"target"}`)
+			if response.Code != tc.want {
+				t.Fatalf("status=%d want=%d body=%s", response.Code, tc.want, response.Body.String())
+			}
+			copied, err := ctrl.service.store.ListInstances(t.Context(), "target")
+			if err != nil || len(copied) != 0 {
+				t.Fatalf("copy effects=%v error=%v", copied, err)
+			}
+		})
+	}
+}
+
+func TestInstanceErrorDistinguishesWorkspaceLossFromStorageFailure(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{{repoerrors.ErrWorkspaceNotFound, http.StatusNotFound}, {workspacescope.ErrManagementForbidden, http.StatusForbidden}, {errors.New("storage unavailable"), http.StatusInternalServerError}} {
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		controller, _, _ := newTestController(t)
+		controller.writeInstanceError(ctx, tc.err)
+		require.Equal(t, tc.status, recorder.Code)
 	}
 }

@@ -4,6 +4,11 @@ package manifest
 // values. Registry callers can mutate the result without changing stored state.
 func (m Manifest) Clone() Manifest {
 	clone := m
+	clone.Themes = append([]ThemeContribution(nil), m.Themes...)
+	if m.Distribution != nil {
+		distribution := *m.Distribution
+		clone.Distribution = &distribution
+	}
 	clone.Categories = cloneStrings(m.Categories)
 	clone.Webhooks = cloneWebhooks(m.Webhooks)
 	clone.Actions = cloneActions(m.Actions)
@@ -15,6 +20,7 @@ func (m Manifest) Clone() Manifest {
 	clone.SidebarGroupings = append([]SidebarGrouping(nil), m.SidebarGroupings...)
 	clone.RepositoryProviders = cloneStrings(m.RepositoryProviders)
 	clone.ExecutorProviders = cloneExecutorProviders(m.ExecutorProviders)
+	clone.SourceIssueProviders = cloneStrings(m.SourceIssueProviders)
 	clone.ReferenceSources = cloneReferenceSources(m.ReferenceSources)
 	clone.AuthProviders = cloneAuthProviders(m.AuthProviders)
 	clone.ConfigSchema = cloneMap(m.ConfigSchema)

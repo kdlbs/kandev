@@ -128,35 +128,35 @@ test.describe("Mobile menu backdrops", () => {
     const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: task.title });
     const actions = row.getByRole("button", { name: "Task actions" });
     await actions.tap();
-    const rootMenu = testPage.locator('[data-slot="context-menu-content"][data-state="open"]');
-    await expectMobileMenuBackdrop(rootMenu);
-    await expectMenuBackdropCount(testPage, 1);
+    const rootMenu = testPage.getByTestId("sidebar-task-action-sheet");
+    const overlays = testPage.locator('[data-slot="drawer-overlay"]:visible');
+    await expect(rootMenu).toBeVisible();
+    await expect(overlays).toHaveCount(2);
 
     const priority = rootMenu.getByTestId("task-context-priority");
     await priority.tap();
-    const low = testPage.getByTestId("task-context-priority-low");
+    const low = rootMenu.getByTestId("task-context-priority-low");
     await expectReachableMenuItem(low);
-    await expectMenuBackdropCount(testPage, 1);
+    await expect(overlays).toHaveCount(2);
     await prCapture.screenshot("nested-task-menu", {
-      caption: "A task priority submenu retains one menu backdrop above the task drawer",
+      caption: "Priority choices retain the same action sheet and backdrop",
     });
-    await low.press("ArrowLeft");
+    await testPage.keyboard.press("Escape");
     await expect(low).toBeHidden();
     await expect(rootMenu).toBeVisible();
-    await expectMenuBackdropCount(testPage, 1);
+    await expect(overlays).toHaveCount(2);
     await priority.tap();
     await low.tap();
     await expect.poll(async () => (await apiClient.getTask(task.id)).priority).toBe("low");
-    await expectMenuBackdropCount(testPage, 0);
+    await expect(rootMenu).toBeHidden();
     await expect(drawer).toBeVisible();
-    await expect(testPage.locator('[data-slot="drawer-overlay"]:visible')).toHaveCount(1);
+    await expect(overlays).toHaveCount(1);
     await assertNoDocumentHorizontalOverflow(testPage);
     await actions.tap();
-    await expectMobileMenuBackdrop(rootMenu);
     await priority.tap();
     await expect(low).toBeVisible();
-    await testPage.keyboard.press("Escape");
-    await expectMenuBackdropCount(testPage, 0);
+    await rootMenu.getByRole("button", { name: "Close" }).tap();
+    await expect(overlays).toHaveCount(1);
     await expect(drawer).toBeVisible();
   });
 

@@ -419,8 +419,7 @@ func setupScriptEnvironment(env map[string]string) map[string]string {
 func isManagedSetupScriptGitHelper(index int, entries []gitconfigenv.Entry) bool {
 	entry := entries[index]
 	key, value := entry.Key, entry.Value
-	normalizedKey := strings.ToLower(strings.TrimSpace(key))
-	if !strings.HasPrefix(normalizedKey, "credential.https://") || !strings.HasSuffix(normalizedKey, ".helper") {
+	if !isCredentialHelperConfigKey(key) {
 		return false
 	}
 	if value == "" && index+1 < len(entries) && entries[index+1].Key == key {

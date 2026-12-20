@@ -102,8 +102,9 @@ export async function expectTabletDraftDuringRestore(context: Context, screensho
         );
         await expect(editor).toHaveCount(1);
         await editor.click({ timeout: 10_000 });
+        await expect(editor).toContainText("original live file");
         await page.keyboard.press("ControlOrMeta+End");
-        await page.keyboard.type("\nowned unsaved draft");
+        await page.keyboard.insertText("\nowned unsaved draft");
         const live = page.getByRole("tab", { name: /tablet-draft\.txt/ });
         await expect(live).toContainText("*");
         const tail = await api.seedSessionMessage(sessionId, {

@@ -32,7 +32,7 @@ func TestSilentRestoreStreamRetryReplaysOnlyIntactSetup(t *testing.T) {
 	for _, scenario := range []string{"intact", "pruned", "acknowledged", "foreign native", "foreign generation", "uninitialized", "submission"} {
 		t.Run(scenario, func(t *testing.T) {
 			e, g := silentRestoreDeliveryOwner()
-			e.ACPSessionID = e.RequiredNativeConversationID
+			e.setACPSessionID(e.RequiredNativeConversationID)
 			e.setSessionInitialized(true)
 			status := silentRestoreSetupDescriptor(e)
 			switch scenario {
@@ -70,7 +70,8 @@ func TestSilentRestoreStreamRetryRecoversExactInitializedCandidate(t *testing.T)
 			defer client.Close()
 			mgr := newTestManager(t)
 			e, g := silentRestoreDeliveryOwner()
-			e.agentctl, e.ACPSessionID, e.Status = client, e.RequiredNativeConversationID, v1.AgentStatusReady
+			e.agentctl, e.Status = client, v1.AgentStatusReady
+			e.setACPSessionID(e.RequiredNativeConversationID)
 			e.setSessionInitialized(true)
 			mock.deliveryStatus = silentRestoreSetupDescriptor(e)
 			mgr.SetAgentDeliveryRepository(&adoptionDeliveryRepository{generation: g})
@@ -78,7 +79,7 @@ func TestSilentRestoreStreamRetryRecoversExactInitializedCandidate(t *testing.T)
 			owner, cancelOwner := context.WithCancel(t.Context())
 			e.bindSuccessorGenerationOwner(owner, &LaunchRequest{RequiredNativeConversationID: e.RequiredNativeConversationID})
 			cancelOwner()
-			executionID, nativeID := e.ID, e.ACPSessionID
+			executionID, nativeID := e.ID, e.ACPSessionID()
 			switch scenario {
 			case "different execution":
 				executionID = "replacement"

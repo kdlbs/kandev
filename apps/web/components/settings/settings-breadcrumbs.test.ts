@@ -67,6 +67,14 @@ function hrefs(pathname: string): Array<string | undefined> {
 }
 
 describe("settings breadcrumb chain", () => {
+  it("localizes the managed SSH page title", () => {
+    expect(chain("/settings/executors/ssh-connections")).toEqual([
+      SETTINGS,
+      EXECUTORS,
+      "settings:sshManager.title",
+    ]);
+  });
+
   it("gives the settings index no parents", () => {
     const crumbs = resolveSettingsBreadcrumbs(SETTINGS_HREF, t, values());
     expect(crumbs.parents).toEqual([]);
@@ -98,6 +106,11 @@ describe("settings breadcrumb: workspaces", () => {
   it("keeps the workspace parent and translated MCP title on the server catalog", () => {
     const path = `${WS_HREF}/mcp-servers`;
     expect(chain(path)).toEqual([SETTINGS, WORKSPACES, WS_NAME, "settings:mcpServers"]);
+    expect(resolveSettingsBreadcrumbs(path, t, values()).titleFromUrlSegment).toBe(false);
+  });
+  it("keeps workspace context and a translated title for profile credentials", () => {
+    const path = `${WS_HREF}/profile-credentials`;
+    expect(chain(path)).toEqual([SETTINGS, WORKSPACES, WS_NAME, "workspaces:profileCredentials"]);
     expect(resolveSettingsBreadcrumbs(path, t, values()).titleFromUrlSegment).toBe(false);
   });
   it("titles the workspace page with its name and links the list", () => {
@@ -187,6 +200,11 @@ describe("settings breadcrumb: executors", () => {
   // Both spellings are live: `/executors` is the page listing every profile,
   // `/executor/<id>` an executor's own page. Neither had any crumb chain.
   it("puts every executor route under the Executors page", () => {
+    expect(chain(`${EXECUTORS_HREF}/executor-policy`)).toEqual([
+      SETTINGS,
+      EXECUTORS,
+      "system:executorPolicyTitle",
+    ]);
     expect(chain(`${EXECUTORS_HREF}/exec-profile-1`)).toEqual([SETTINGS, EXECUTORS, PROFILE_NAME]);
     expect(chain(`${EXECUTORS_HREF}/ssh/exec-1`)).toEqual([SETTINGS, EXECUTORS, EXECUTOR_NAME]);
     expect(chain(`${EXECUTORS_HREF}/k8s/exec-1`)).toEqual([SETTINGS, EXECUTORS, EXECUTOR_NAME]);

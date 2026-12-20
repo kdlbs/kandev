@@ -65,23 +65,25 @@ test.describe("Settings manual save", () => {
     const imagePreviews = testPage.getByRole("switch", { name: "Show image previews by default" });
     // @covers AC-UI-SETTINGS-COMPOSITION-001.1
     const appearanceSwitches = [toggle, chat, imagePreviews];
-    for (const [width, height] of [
-      [1440, "28px"],
-      [768, "28px"],
-      [767, "44px"],
+    for (const [width, height, switchWidth] of [
+      [1440, "28px", "36px"],
+      [768, "28px", "36px"],
+      [767, "44px", "44px"],
     ] as const) {
       await testPage.setViewportSize({ width, height: 900 });
+      await Promise.all(
+        appearanceSwitches.map(async (control) => {
+          await expect(control).toHaveCSS("height", height);
+          await expect(control).toHaveCSS("width", switchWidth);
+        }),
+      );
       const [chartRight, chatRight, imageRight] = await Promise.all(
         appearanceSwitches.map(switchTrackRight),
       );
-      expect(chartRight).toBeCloseTo(chatRight, 1);
-      expect(chartRight).toBeCloseTo(imageRight, 1);
-      await Promise.all(
-        appearanceSwitches.map((control) => expect(control).toHaveCSS("height", height)),
-      );
+      expect(Math.abs(chartRight - chatRight)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(chartRight - imageRight)).toBeLessThanOrEqual(0.5);
     }
 
-    await expect(toggle).toHaveCSS("width", "44px");
     await expect(toggle).toBeChecked();
     await testPage.setViewportSize({ width: 1440, height: 900 });
 

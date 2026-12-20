@@ -110,7 +110,7 @@ export function RoutineRow({
     <div>
       <div
         data-testid={`routine-row-${routine.id}`}
-        className="flex items-start gap-3 px-4 py-2.5 hover:bg-accent/50 transition-colors cursor-pointer"
+        className="flex flex-col gap-3 px-4 py-2.5 hover:bg-accent/50 transition-colors cursor-pointer sm:flex-row sm:items-start"
         onClick={() => onClick(routine.id)}
       >
         <IconChevronDown
@@ -119,7 +119,7 @@ export function RoutineRow({
         <div className="flex min-w-0 flex-1 flex-col">
           <Link
             href={`/office/routines/${routine.id}`}
-            className="block truncate text-sm font-medium cursor-pointer hover:underline"
+            className="block break-words text-sm font-medium cursor-pointer hover:underline sm:truncate"
             onClick={(e) => e.stopPropagation()}
           >
             {routine.name}
@@ -127,7 +127,7 @@ export function RoutineRow({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-muted-foreground">
             {assignee && <span>{assignee.name}</span>}
             {cronTrigger?.cronExpression && (
-              <span className="font-mono">{cronTrigger.cronExpression}</span>
+              <span className="break-all font-mono">{cronTrigger.cronExpression}</span>
             )}
             {nextFire && <span>{t("office:nextIn", { when: nextFire })}</span>}
             <span>{routine.lastRunAt ? timeAgo(routine.lastRunAt) : t("office:neverRun")}</span>
@@ -148,7 +148,8 @@ export function RoutineRow({
               onToggle(routine.id, checked);
             }}
             onClick={(e) => e.stopPropagation()}
-            className="cursor-pointer"
+            className="cursor-pointer max-md:min-h-11 max-md:min-w-11"
+            aria-label={t("office:toggleRoutine", { name: routine.name })}
           />
           <Tooltip>
             <TooltipTrigger asChild>
@@ -156,11 +157,12 @@ export function RoutineRow({
                 asChild
                 variant="ghost"
                 size="icon"
-                className="cursor-pointer"
+                className="cursor-pointer max-md:min-h-11 max-md:min-w-11"
                 onClick={(e) => e.stopPropagation()}
+                aria-label={t("office:editRoutine")}
               >
                 <Link href={`/office/routines/${routine.id}`}>
-                  <IconPencil className="h-4 w-4" />
+                  <IconPencil className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
             </TooltipTrigger>
@@ -189,10 +191,11 @@ function RoutineActions({ onRunNow, onDelete }: { onRunNow: () => void; onDelete
             <Button
               variant="ghost"
               size="icon"
-              className="cursor-pointer"
+              className="cursor-pointer max-md:min-h-11 max-md:min-w-11"
               onClick={(e) => e.stopPropagation()}
+              aria-label={t("office:actions")}
             >
-              <IconDots className="h-4 w-4" />
+              <IconDots className="h-4 w-4" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

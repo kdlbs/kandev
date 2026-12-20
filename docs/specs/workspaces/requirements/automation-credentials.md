@@ -74,6 +74,7 @@ See [repository secrets](repository-secrets.md) for the existing environment bin
 #### Acceptance criteria
 
 - **AC-WORKSPACES-AUTOMATION-CREDENTIALS-003.1:** The current workspace owner can grant use of a repository's bound Workspace secret to a saved automation when they also own that secret.
+  [Shared secrets](shared-secrets.md) extend this to a secret that the workspace owns.
   Each Workspace grant shall identify the automation's creator and the repository binding.
 - **AC-WORKSPACES-AUTOMATION-CREDENTIALS-003.2:** When the approved automation runs with an active grant, it shall resolve that secret for the approved field.
   Another automation with the same repository shall require its own authority.
@@ -98,5 +99,6 @@ Managed conversation delivery with its ordinary configuration uses its existing 
 ## Out of scope
 
 - Repository-wide grants that apply to several automations, and Workspace grants on profile fields.
+  [Shared secrets](shared-secrets.md) give role-based use to every automation instead.
 - Credential overrides for normal task starts, dynamic agent profiles, provider API-key fields, and managed conversations.
 - Changes to provider sign-in, OS-level isolation, or the secret value that an active process already received.

@@ -27,7 +27,11 @@ import (
 // Auth modes:
 //
 //   - api_token (Cloud-only): Basic auth with {email}:{token} minted at
-//     id.atlassian.com.
+//     id.atlassian.com. Classic tokens (ATATT…) call the site URL directly;
+//     scoped tokens (ATSTT…, including service-account tokens) resolve the
+//     cloud ID from `<site>/_edge/tenant_info` and call
+//     `https://api.atlassian.com/ex/jira/<cloudId>`. Surrounding whitespace
+//     on the stored secret is trimmed before authentication.
 //   - pat (Server-only): Personal Access Token sent as `Authorization: Bearer`.
 //   - session_cookie (Cloud-only): the secret is the JWT value of
 //     `cloud.session.token` (password accounts) or `tenant.session.token`
@@ -49,6 +53,18 @@ type CloudClient struct {
 	instanceType string
 	apiBase      string // "/rest/api/3" for cloud, "/rest/api/2" for server.
 	maxBodySize  int64
+	// scoped is true for Cloud api_token connections whose token is an
+	// Atlassian scoped API token (ATSTT prefix). Those tokens only
+	// authenticate against the API gateway, not the site URL.
+	scoped bool
+	// gatewayBaseURL is the Atlassian API gateway origin. Defaults to
+	// atlassianAPIGateway; tests override it with a local httptest server.
+	gatewayBaseURL string
+	// scopedMu guards scopedBaseURL and scopedInflight, the cached gateway
+	// base and any in-progress cloud ID resolution.
+	scopedMu       sync.Mutex
+	scopedBaseURL  string
+	scopedInflight chan struct{}
 	// refresher enables on-demand token refresh for OAuth. When non-nil and a
 	// request gets 401, the client refreshes the access token and retries once.
 	refresher TokenRefresher
@@ -92,6 +108,7 @@ func NewCloudClient(cfg *JiraConfig, secret string) *CloudClient {
 	if instance == InstanceTypeServer {
 		apiBase = "/rest/api/2"
 	}
+	secret = strings.TrimSpace(secret)
 	return &CloudClient{
 		http: &http.Client{
 			Timeout: 30 * time.Second,
@@ -105,18 +122,115 @@ func NewCloudClient(cfg *JiraConfig, secret string) *CloudClient {
 				return http.ErrUseLastResponse
 			},
 		},
-		siteURL:      site,
-		email:        cfg.Email,
-		secret:       secret,
-		authMethod:   cfg.AuthMethod,
-		instanceType: instance,
-		apiBase:      apiBase,
-		maxBodySize:  4 << 20, // 4 MB — Jira payloads are small by design.
+		siteURL:        site,
+		email:          cfg.Email,
+		secret:         secret,
+		authMethod:     cfg.AuthMethod,
+		instanceType:   instance,
+		apiBase:        apiBase,
+		maxBodySize:    4 << 20, // 4 MB — Jira payloads are small by design.
+		scoped:         instance == InstanceTypeCloud && cfg.AuthMethod == AuthMethodAPIToken && strings.HasPrefix(secret, scopedAPITokenPrefix),
+		gatewayBaseURL: atlassianAPIGateway,
 	}
 }
 
 // authorize applies the client's auth strategy to a request.
-const userAgent = "kandev/1.0 (+https://github.com/kdlbs/kandev)"
+const (
+	userAgent             = "kandev/1.0 (+https://github.com/kdlbs/kandev)"
+	scopedAPITokenPrefix  = "ATSTT"
+	atlassianAPIGateway   = "https://api.atlassian.com"
+	tenantInfoPath        = "/_edge/tenant_info"
+	maxErrorDiagnosticLen = 500
+)
+
+// requestBaseURL returns the base URL for REST requests. Classic tokens,
+// PATs, session cookies, and OAuth use the configured site URL. Scoped
+// api_token connections resolve the site's cloud ID once and route through
+// https://api.atlassian.com/ex/jira/<cloudId>.
+func (c *CloudClient) requestBaseURL(ctx context.Context) (string, error) {
+	if !c.scoped {
+		return c.siteURL, nil
+	}
+	for {
+		c.scopedMu.Lock()
+		if c.scopedBaseURL != "" {
+			base := c.scopedBaseURL
+			c.scopedMu.Unlock()
+			return base, nil
+		}
+		if done := c.scopedInflight; done != nil {
+			c.scopedMu.Unlock()
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-done:
+				continue
+			}
+		}
+		done := make(chan struct{})
+		c.scopedInflight = done
+		c.scopedMu.Unlock()
+
+		base, err := c.resolveScopedBaseURL(ctx)
+
+		c.scopedMu.Lock()
+		if err == nil {
+			c.scopedBaseURL = base
+		}
+		c.scopedInflight = nil
+		close(done)
+		c.scopedMu.Unlock()
+
+		if err != nil {
+			return "", err
+		}
+		return base, nil
+	}
+}
+
+func (c *CloudClient) resolveScopedBaseURL(ctx context.Context) (string, error) {
+	siteURL, err := url.Parse(c.siteURL)
+	if err != nil {
+		return "", errors.New("resolve Jira cloud id: invalid site URL")
+	}
+	if siteURL.User != nil {
+		siteURL.User = nil
+		return "", fmt.Errorf("resolve Jira cloud id for %s: site URL must not contain credentials", siteURL)
+	}
+	diagnosticSiteURL := siteURL.String()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.siteURL+tenantInfoPath, nil)
+	if err != nil {
+		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", diagnosticSiteURL, err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", diagnosticSiteURL, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBodySize))
+	if err != nil {
+		return "", fmt.Errorf("resolve Jira cloud id for %s: %w", diagnosticSiteURL, err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body := strings.TrimSpace(string(raw))
+		if len(body) > maxErrorDiagnosticLen {
+			body = body[:maxErrorDiagnosticLen] + "…"
+		}
+		return "", fmt.Errorf("resolve Jira cloud id for %s: status %d: %s", diagnosticSiteURL, resp.StatusCode, body)
+	}
+	var tenant struct {
+		CloudID string `json:"cloudId"`
+	}
+	if err := json.Unmarshal(raw, &tenant); err != nil {
+		return "", fmt.Errorf("resolve Jira cloud id for %s: invalid response: %w", diagnosticSiteURL, err)
+	}
+	if strings.TrimSpace(tenant.CloudID) == "" {
+		return "", fmt.Errorf("resolve Jira cloud id for %s: response is missing cloudId", diagnosticSiteURL)
+	}
+	return c.gatewayBaseURL + "/ex/jira/" + url.PathEscape(tenant.CloudID), nil
+}
 
 func (c *CloudClient) authorize(req *http.Request) {
 	req.Header.Set("Accept", "application/json")
@@ -195,7 +309,11 @@ func (c *CloudClient) doOnce(ctx context.Context, method, path string, body inte
 		}
 		reqBody = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.siteURL+path, reqBody)
+	base, err := c.requestBaseURL(ctx)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, reqBody)
 	if err != nil {
 		return err
 	}
@@ -454,6 +572,42 @@ func (c *CloudClient) AddComment(ctx context.Context, ticketKey, text string) (s
 	return response.ID, nil
 }
 
+// AddWorklog records work against one issue and returns the Jira worklog ID.
+// Cloud REST v3 requires Atlassian Document Format for the optional comment;
+// Server/Data Center REST v2 accepts a plain string. The started value uses
+// Jira's millisecond timestamp format, and adjustEstimate=leave preserves the
+// issue's remaining estimate.
+func (c *CloudClient) AddWorklog(ctx context.Context, ticketKey string, timeSpentSeconds int32, started time.Time, comment string) (string, error) {
+	body := map[string]interface{}{
+		"timeSpentSeconds": timeSpentSeconds,
+		"started":          started.UTC().Format("2006-01-02T15:04:05.000-0700"),
+	}
+	if strings.TrimSpace(comment) != "" {
+		if strings.HasSuffix(c.apiBase, "/3") {
+			body["comment"] = map[string]interface{}{
+				"type": "doc", "version": 1,
+				"content": []interface{}{map[string]interface{}{
+					"type":    "paragraph",
+					"content": []interface{}{map[string]interface{}{"type": "text", "text": comment}},
+				}},
+			}
+		} else {
+			body["comment"] = comment
+		}
+	}
+	var response struct {
+		ID string `json:"id"`
+	}
+	path := c.apiBase + "/issue/" + url.PathEscape(ticketKey) + "/worklog?adjustEstimate=leave"
+	if err := c.do(ctx, http.MethodPost, path, body, &response); err != nil {
+		return "", err
+	}
+	if response.ID == "" {
+		return "", ErrWorklogReceiptMissing
+	}
+	return response.ID, nil
+}
+
 // ListProjects lists Server/DC projects from the project array endpoint.
 // Cloud uses the project search endpoint and requests one page of 200 projects.
 func (c *CloudClient) ListProjects(ctx context.Context) ([]JiraProject, error) {
@@ -580,10 +734,10 @@ func (c *CloudClient) SearchTicketsForWatch(ctx context.Context, jql, pageToken 
 
 func (c *CloudClient) searchTickets(ctx context.Context, jql, pageToken string, maxResults int, fields []string) (*SearchResult, error) {
 	if maxResults <= 0 {
-		maxResults = 25
+		maxResults = searchDefaultMaxResults
 	}
-	if maxResults > 100 {
-		maxResults = 100
+	if maxResults > searchMaxResults {
+		maxResults = searchMaxResults
 	}
 	if c.instanceType == InstanceTypeServer {
 		return c.searchTicketsServer(ctx, jql, pageToken, maxResults, fields)

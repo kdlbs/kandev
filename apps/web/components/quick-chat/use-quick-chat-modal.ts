@@ -5,11 +5,10 @@ import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
-import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { persistQuickChatRename } from "@/lib/quick-chat/rename";
 import { registerQuickChatCloseHandler } from "./quick-chat-focus";
-import type { QuickChatOpeningPayload, QuickChatSessionKind } from "@/lib/state/slices/ui/types";
+import type { QuickChatSessionKind } from "@/lib/state/slices/ui/types";
 import { useQuickChatCloseActions, resolveQuickChatTaskId } from "./use-quick-chat-close-actions";
 import { useQuickChatTabOrder } from "./use-quick-chat-tab-order";
 import { useAgentSelection } from "./use-quick-chat-agent-selection";
@@ -242,13 +241,9 @@ export function useQuickChatModal(
   const sessions = tabOrder.sessions;
   const terminalTabs = tabOrder.terminalTabs;
   const [setupKey, setSetupKey] = useState(0);
-  const {
-    pendingAgentId,
-    setupError,
-    reportSetupError,
-    reset,
-    handleSelectAgent: doSelectAgent,
-  } = useAgentSelection(workspaceId, store);
+  const userId = useAppStore((state) => state.auth?.user?.id ?? "local");
+  const { pendingAgentId, setupError, reportSetupError, reset, handleSelectAgent } =
+    useAgentSelection(workspaceId, store, userId);
   const resetPendingStarts = useCallback(() => {
     reset();
     onSupersedeConfigStart();
@@ -269,17 +264,6 @@ export function useQuickChatModal(
     tabActions.handleOpenChange(false);
   }, [onDiscardSetupDraft, tabActions.handleOpenChange]);
   useEffect(() => registerQuickChatCloseHandler(closeFromLauncher), [closeFromLauncher]);
-
-  const handleSelectAgent = useCallback(
-    (
-      agentId: string,
-      repositories: QuickChatRepositoryInput[] = [],
-      openingPayload?: QuickChatOpeningPayload,
-      creationId?: string,
-      onFailure?: (error: unknown) => void,
-    ) => doSelectAgent(agentId, repositories, openingPayload, creationId, onFailure),
-    [doSelectAgent],
-  );
 
   return {
     isOpen: store.isOpen,

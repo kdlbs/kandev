@@ -3,7 +3,12 @@ import { test } from "node:test";
 
 import { startCore } from "../src/core/core.ts";
 import { ShellOutcomesBehavior } from "../src/behaviors/shell-outcomes.ts";
-import { makeContext, makeEventSource, startFakeBridge } from "./helpers/bridge.mjs";
+import {
+  makeContext,
+  makeDeferredEventSource,
+  makeEventSource,
+  startFakeBridge,
+} from "./helpers/bridge.mjs";
 
 function claim() {
   return {
@@ -66,7 +71,7 @@ test("cleanup stops the subscription and no later fact is delivered", async () =
   await bridge.close();
 });
 
-test("only negotiated behaviors start", async () => {
+test("no negotiated behaviors leave the plugin unavailable", async () => {
   const bridge = await startFakeBridge({ behaviorVersions: {} });
   const events = makeEventSource();
   const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
@@ -80,11 +85,11 @@ test("only negotiated behaviors start", async () => {
     },
     configure() {},
   };
-  const cleanup = await startCore(context, [testBehavior]);
   try {
+    await assert.rejects(() => startCore(context, [testBehavior]), /no_negotiated_behaviors/);
     assert.equal(started, false);
+    assert.equal(bridge.state.activations, 0);
   } finally {
-    await cleanup();
     await bridge.close();
   }
 });
@@ -98,6 +103,183 @@ test("a malformed bootstrap file fails before any request", async () => {
   await chmod(bridge.bootstrapFile, 0o644);
   await assert.rejects(() => startCore(context, [new ShellOutcomesBehavior()]), /bootstrap/);
   await bridge.close();
+});
+
+test("a subscription setup failure rejects startup before hello", async () => {
+  const bridge = await startFakeBridge();
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: () => {
+      throw new Error("subscribe failed");
+    },
+  });
+  try {
+    await assert.rejects(
+      () => startCore(context, [new ShellOutcomesBehavior()]),
+      /subscribe failed/,
+    );
+    assert.equal(bridge.state.hellos.length, 0);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test("an immediately failed first read rejects startup before hello", async () => {
+  const bridge = await startFakeBridge();
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: () => ({
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            return Promise.reject(new Error("first read failed"));
+          },
+        };
+      },
+    }),
+  });
+  try {
+    await assert.rejects(
+      () => startCore(context, [new ShellOutcomesBehavior()]),
+      /first read failed/,
+    );
+    assert.equal(bridge.state.hellos.length, 0);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test("an immediately closed subscription rejects startup before hello", async () => {
+  const bridge = await startFakeBridge();
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: () => ({
+      [Symbol.asyncIterator]() {
+        return {
+          next() {
+            return Promise.resolve({ value: undefined, done: true });
+          },
+        };
+      },
+    }),
+  });
+  try {
+    await assert.rejects(
+      () => startCore(context, [new ShellOutcomesBehavior()]),
+      /closed during startup/,
+    );
+    assert.equal(bridge.state.hellos.length, 0);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test("a first-read rejection during hello cancels activation and config startup", async () => {
+  let releaseHello;
+  const holdHello = new Promise((resolve) => {
+    releaseHello = resolve;
+  });
+  const bridge = await startFakeBridge({ holdHello });
+  const events = makeDeferredEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  const startup = startCore(context, [new ShellOutcomesBehavior()]);
+  try {
+    await until(() => bridge.state.hellos.length === 1);
+    events.reject(new Error("subscription failed during hello"));
+    await assert.rejects(startup, /subscription failed during hello/);
+    assert.equal(bridge.state.activations, 0);
+    assert.equal(bridge.state.configPolls.length, 0);
+  } finally {
+    releaseHello();
+    await bridge.close();
+  }
+});
+
+test("a first-read closure during hello cancels activation and config startup", async () => {
+  let releaseHello;
+  const holdHello = new Promise((resolve) => {
+    releaseHello = resolve;
+  });
+  const bridge = await startFakeBridge({ holdHello });
+  const events = makeDeferredEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  const startup = startCore(context, [new ShellOutcomesBehavior()]);
+  try {
+    await until(() => bridge.state.hellos.length === 1);
+    events.close();
+    await assert.rejects(startup, /native subscription closed/);
+    assert.equal(bridge.state.activations, 0);
+    assert.equal(bridge.state.configPolls.length, 0);
+  } finally {
+    releaseHello();
+    await bridge.close();
+  }
+});
+
+test("activation failure disposes behaviors that already started", async () => {
+  const bridge = await startFakeBridge({ failActivate: true });
+  const events = makeEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  let disposed = false;
+  const behavior = {
+    id: "shell-outcomes",
+    version: 1,
+    eventTypes: ["shell.exited"],
+    start() {},
+    configure() {},
+    observationKey() {
+      return "test:key";
+    },
+    dispose() {
+      disposed = true;
+    },
+  };
+  try {
+    await assert.rejects(() => startCore(context, [behavior]), /host returned HTTP 503/);
+    assert.equal(bridge.state.activations, 1);
+    assert.equal(bridge.state.configPolls.length, 0);
+    assert.equal(disposed, true);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test("hello reports the selected launch version", async () => {
+  const bridge = await startFakeBridge({ claims: [claim()] });
+  const events = makeEventSource();
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: events.stream,
+    version: "2.4.2",
+  });
+  const cleanup = await startCore(context, [new ShellOutcomesBehavior()]);
+  try {
+    assert.equal(bridge.state.hellos[0].runtime.version, "2.4.2");
+    assert.equal(bridge.state.activations, 1);
+  } finally {
+    await cleanup();
+    await bridge.close();
+  }
+});
+
+test("a behavior version mismatch leaves the behavior inactive", async () => {
+  const bridge = await startFakeBridge({ behaviorVersions: { "shell-outcomes": 2 } });
+  const events = makeEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  try {
+    await assert.rejects(
+      () => startCore(context, [new ShellOutcomesBehavior()]),
+      /no_negotiated_behaviors/,
+    );
+    const requested = bridge.state.hellos[0].behaviors.find(
+      (behavior) => behavior.id === "shell-outcomes",
+    );
+    assert.equal(requested.version, 1);
+    assert.equal(bridge.state.activations, 0);
+    assert.equal(bridge.state.events.length, 0);
+  } finally {
+    await bridge.close();
+  }
 });
 
 async function until(predicate, timeoutMs = 3000) {

@@ -149,7 +149,10 @@ describe("useEnsureDefaultTerminalOrdinary selection", () => {
     const { panel } = renderWithSeed({ panelTerminalId: SHELL_DEFAULT });
 
     await waitFor(() => expect(createUserShell).toHaveBeenCalledTimes(1));
-    expect(createUserShell).toHaveBeenCalledWith(ENV_ID, { taskId: TASK_ID });
+    expect(createUserShell).toHaveBeenCalledWith(ENV_ID, {
+      taskId: TASK_ID,
+      activateWorkspace: false,
+    });
     await waitFor(() =>
       expect(panel?.api.updateParameters).toHaveBeenCalledWith({
         terminalId: SHELL_CREATED,

@@ -91,7 +91,7 @@ func TestRebindWorkspaceForSessionRestoresRootsAfterRebindFailure(t *testing.T) 
 
 	mgr, execution := workspaceSourceTestManager(t, server.URL, []string{"/old"})
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp"
+	execution.setACPSessionID("acp")
 	if err := mgr.RebindWorkspaceForSession(context.Background(), execution.SessionID, "/new-workspace", []string{"/attached"}); err == nil {
 		t.Fatal("RebindWorkspaceForSession unexpectedly succeeded")
 	}
@@ -110,15 +110,15 @@ func TestRebindWorkspaceForSessionWaitsForRestartedAdapterBeforeLoadingSession(t
 	t.Cleanup(server.Close)
 	t.Cleanup(server.closeConnections)
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	if err := mgr.RebindWorkspaceForSession(context.Background(), execution.SessionID, "/new-workspace", []string{"/attached"}); err != nil {
 		t.Fatalf("RebindWorkspaceForSession: %v", err)
 	}
 	if loads := server.loads(); len(loads) != 1 || loads[0] != "acp-existing" {
 		t.Fatalf("loaded ACP sessions = %v, want [acp-existing]", loads)
 	}
-	if execution.ACPSessionID != "acp-existing" {
-		t.Fatalf("ACP session ID = %q, want existing ID", execution.ACPSessionID)
+	if execution.ACPSessionID() != "acp-existing" {
+		t.Fatalf("ACP session ID = %q, want existing ID", execution.ACPSessionID())
 	}
 	if server.statusCalls() < 2 {
 		t.Fatalf("status calls = %d, want readiness polling before load", server.statusCalls())
@@ -136,7 +136,7 @@ func TestRebindWorkspaceForSessionIgnoresLateDisconnectFromStoppedProcess(t *tes
 	eventBus := &MockEventBusWithTracking{}
 	mgr.eventPublisher = NewEventPublisher(eventBus, newTestLogger())
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	execution.setSessionInitialized(true)
 	execution.promptGeneration = 1
 	oldGeneration := execution.beginStartupAttempt()
@@ -196,7 +196,7 @@ func TestRebindWorkspaceForSessionStopFailureKeepsCurrentProcessGeneration(t *te
 
 	mgr, execution := workspaceSourceTestManager(t, server.URL, []string{"/old"})
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	startupGeneration := execution.beginStartupAttempt()
 
 	if err := mgr.RebindWorkspaceForSession(context.Background(), execution.SessionID, "/new-workspace"); err == nil {
@@ -234,7 +234,7 @@ func TestRebindWorkspaceForSessionStopFailureSurfacesObservedDisconnect(t *testi
 	eventBus := &MockEventBusWithTracking{}
 	mgr.eventPublisher = NewEventPublisher(eventBus, newTestLogger())
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	execution.setSessionInitialized(true)
 	execution.promptGeneration = 1
 	startupGeneration := execution.beginStartupAttempt()
@@ -278,7 +278,7 @@ func TestRebindWorkspaceForSessionRequiresExplicitRecoveryWhenProviderCannotChan
 	mgr.historyManager = history
 	execution.AgentID = "opencode-acp"
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	execution.historyEnabled = true
 	if err := history.AppendUserMessage(execution.SessionID, "earlier request"); err != nil {
 		t.Fatal(err)
@@ -295,8 +295,8 @@ func TestRebindWorkspaceForSessionRequiresExplicitRecoveryWhenProviderCannotChan
 	if loads := server.loads(); len(loads) != 0 {
 		t.Fatalf("loaded ACP sessions = %v, want none", loads)
 	}
-	if execution.ACPSessionID != "acp-existing" {
-		t.Fatalf("ACP session ID = %q, want existing ID", execution.ACPSessionID)
+	if execution.ACPSessionID() != "acp-existing" {
+		t.Fatalf("ACP session ID = %q, want existing ID", execution.ACPSessionID())
 	}
 	if actions := server.actions(); len(actions) != 0 {
 		t.Fatalf("ACP actions = %v, want no mutation before explicit recovery", actions)
@@ -315,15 +315,15 @@ func TestRebindWorkspaceForSessionPreservesNativeSessionWithStrictModelPolicy(t 
 
 	execution.AgentID = "claude-acp"
 	execution.Status = v1.AgentStatusReady
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	execution.SetModelState(&CachedModelState{CurrentModelID: "exact-model"})
 
 	err := mgr.RebindWorkspaceForSession(context.Background(), execution.SessionID, "/new-workspace")
 	if err != nil {
 		t.Fatalf("RebindWorkspaceForSession: %v", err)
 	}
-	if execution.ACPSessionID != "acp-existing" {
-		t.Fatalf("ACP session ID = %q, want existing ID", execution.ACPSessionID)
+	if execution.ACPSessionID() != "acp-existing" {
+		t.Fatalf("ACP session ID = %q, want existing ID", execution.ACPSessionID())
 	}
 	if model := execution.GetModelState(); model == nil || model.CurrentModelID != "exact-model" {
 		t.Fatalf("model state after native restore = %#v, want exact-model", model)
@@ -347,7 +347,7 @@ func TestRebindWorkspaceForSessionReadinessTimeoutRollsBack(t *testing.T) {
 
 	execution.Status = v1.AgentStatusReady
 	execution.WorkspacePath = "/old-workspace"
-	execution.ACPSessionID = "acp-existing"
+	execution.setACPSessionID("acp-existing")
 	if err := mgr.RebindWorkspaceForSession(context.Background(), execution.SessionID, "/new-workspace", []string{"/attached"}); err == nil {
 		t.Fatal("RebindWorkspaceForSession unexpectedly succeeded")
 	}

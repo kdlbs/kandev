@@ -1,9 +1,16 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/kandev/kandev/internal/auth"
+	"github.com/kandev/kandev/internal/auth/store"
 )
 
 // --- personal access tokens (self-service) ---
@@ -30,6 +37,85 @@ func (h *Handlers) mintToken(c *gin.Context) {
 	}
 	// The raw token is returned exactly once; only its hash is stored.
 	c.JSON(http.StatusCreated, gin.H{"token": token, "record": record})
+}
+
+type mintExternalAgentTokenRequest struct {
+	Name             string                             `json:"name"`
+	WorkspaceID      *string                            `json:"workspace_id"`
+	WorkspaceScope   *store.ExternalAgentWorkspaceScope `json:"workspace_scope"`
+	Access           string                             `json:"access"`
+	ManagementGrants []string                           `json:"management_grants"`
+	TTLHours         *int                               `json:"ttl_hours"`
+}
+
+func (h *Handlers) mintExternalAgentToken(c *gin.Context) {
+	identity, ok := requireIdentity(c)
+	if !ok {
+		return
+	}
+	// Delegating workspace access to a new external agent credential is an
+	// account-level action. Require the live browser session that the account page uses, so
+	// a personal access token cannot mint a second, longer-lived credential
+	// outside the browser.
+	if identity.SessionID == "" || identity.TokenID != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "browser session required"})
+		return
+	}
+	var req mintExternalAgentTokenRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body"})
+		return
+	}
+	if req.WorkspaceID != nil && req.WorkspaceScope != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "use one workspace scope"})
+		return
+	}
+	record, token, err := h.issueExternalAgentToken(c.Request.Context(), identity.UserID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, auth.ErrExternalAgentWorkspaceForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		case errors.Is(err, auth.ErrExternalAgentWorkspaceNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, auth.ErrExternalAgentAccessInvalid), errors.Is(err, auth.ErrExternalAgentGrantInvalid),
+			errors.Is(err, auth.ErrExternalAgentTokenTTLInvalid):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, auth.ErrValidation):
+			message := "name and workspace_id are required"
+			if req.WorkspaceScope != nil {
+				message = "name is required"
+			}
+			c.JSON(http.StatusBadRequest, gin.H{"error": message})
+		default:
+			h.writeAuthError(c, err)
+		}
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"token": token, "record": record})
+}
+
+func (h *Handlers) issueExternalAgentToken(
+	ctx context.Context, userID string, req mintExternalAgentTokenRequest,
+) (*store.APIToken, string, error) {
+	switch {
+	case req.WorkspaceScope != nil:
+		grant := store.ExternalAgentGrant{
+			WorkspaceScope: *req.WorkspaceScope, Access: req.Access, ManagementGrants: req.ManagementGrants,
+		}
+		return h.svc.MintExternalAgentTokenWithGrant(ctx, userID, req.Name, grant, req.TTLHours)
+	case req.WorkspaceID == nil:
+		return nil, "", auth.ErrValidation
+	case len(req.ManagementGrants) > 0:
+		return nil, "", auth.ErrExternalAgentGrantInvalid
+	default:
+		return h.svc.MintExternalAgentToken(ctx, userID, req.Name, *req.WorkspaceID, req.Access, req.TTLHours)
+	}
 }
 
 func (h *Handlers) listTokens(c *gin.Context) {
@@ -87,7 +173,7 @@ func (h *Handlers) createInvite(c *gin.Context) {
 func (h *Handlers) listInvites(c *gin.Context) {
 	invites, err := h.svc.ListInvites(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list invites"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"invites": invites})
@@ -95,7 +181,7 @@ func (h *Handlers) listInvites(c *gin.Context) {
 
 func (h *Handlers) deleteInvite(c *gin.Context) {
 	if err := h.svc.DeleteInvite(c.Request.Context(), c.Param("id")); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete invite"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -158,7 +244,7 @@ func (h *Handlers) createUser(c *gin.Context) {
 func (h *Handlers) listUsers(c *gin.Context) {
 	users, err := h.svc.ListUsers(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list users"})
+		h.writeAuthError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"users": users})

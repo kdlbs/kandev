@@ -55,9 +55,11 @@ data rather than the largest burst ever seen.
   file left on disk shall be no larger than that limit. Between resets, the
   WAL can grow beyond the limit; the limit shall not reject or delay writes and
   shall not change the checkpoint schedule, journal mode, or synchronous mode.
-- **AC-PLATFORM-SQLITE-FILE-HYGIENE-001.3:** Read-only SQLite connections and
-  PostgreSQL connections shall keep their current settings. A build without
-  cgo shall still compile.
+- **AC-PLATFORM-SQLITE-FILE-HYGIENE-001.3:** Read-only SQLite connections shall
+  keep the default `journal_size_limit` and shall not add WAL or durability
+  pragmas; connection-local memory pragmas for SQLite connections are owned by
+  `REQ-PLATFORM-SQLITE-READER-POOL-002`. PostgreSQL connections shall keep
+  their current settings. A build without cgo shall still compile.
 
 ### REQ-PLATFORM-SQLITE-FILE-HYGIENE-002: Reclaim abandoned boot backup staging
 

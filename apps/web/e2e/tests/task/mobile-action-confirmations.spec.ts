@@ -148,7 +148,10 @@ for (const presentation of presentations) {
       .getByTestId("sidebar-task-item")
       .filter({ hasText: target.title });
     await row.locator("button.mobile-task-actions-button").tap();
-    await testPage.getByRole("menuitem", { name: presentation.archive, exact: true }).tap();
+    await testPage
+      .getByTestId("sidebar-task-action-sheet")
+      .getByRole("button", { name: presentation.archive, exact: true })
+      .tap();
     const confirmation = testPage.getByTestId("mobile-action-confirmation");
     const drawer = testPage.getByRole("dialog").filter({ has: confirmation });
     await expect(confirmation).toContainText(target.title);
@@ -233,7 +236,10 @@ test("archive is a step in the Tasks drawer and Cancel restores the scrolled lis
   const scrollTop = await list.evaluate((element) => element.scrollTop);
   const originalHeight = (await sheet.boundingBox())!.height;
   await row.getByRole("button", { name: "Task actions" }).tap();
-  await testPage.getByRole("menuitem", { name: "Archive", exact: true }).tap();
+  await testPage
+    .getByTestId("sidebar-task-action-sheet")
+    .getByRole("button", { name: "Archive", exact: true })
+    .tap();
   const confirmation = testPage.getByRole("dialog", { name: "Archive task?", exact: true });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toHaveAttribute("id", sheetId!);

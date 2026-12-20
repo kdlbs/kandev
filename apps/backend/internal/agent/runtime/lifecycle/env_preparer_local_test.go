@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 )
 
@@ -60,8 +61,14 @@ func TestLocalPreparer_ReuseRequiredValidatesRepositoryIdentity(t *testing.T) {
 	if err == nil {
 		t.Fatal("Prepare() error = nil, want reuse identity rejection")
 	}
+	if !errors.Is(err, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Prepare() error = %v, want permanent reuse refusal", err)
+	}
 	if result == nil || result.Success {
 		t.Fatalf("Prepare() result = %#v, want failed result", result)
+	}
+	if !errors.Is(result.Error, worktree.ErrReuseWorktreeUnavailable) || !errors.Is(result.Error, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Prepare() result error = %v, want permanent reuse refusal", result.Error)
 	}
 
 	result, err = preparer.Prepare(context.Background(), &EnvPrepareRequest{
@@ -75,6 +82,46 @@ func TestLocalPreparer_ReuseRequiredValidatesRepositoryIdentity(t *testing.T) {
 	}
 	if result == nil || !result.Success {
 		t.Fatalf("Prepare() matching reuse result = %#v, want success", result)
+	}
+}
+
+func TestValidateLocalRepositoryWorkspaceKeepsInspectionFailuresRetryable(t *testing.T) {
+	repositoryPath := initGitRepo(t)
+	missingPath := filepath.Join(t.TempDir(), "missing-workspace")
+	err := validateLocalRepositoryWorkspace(context.Background(), missingPath, repositoryPath)
+	if !errors.Is(err, os.ErrNotExist) || !errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
+		t.Fatalf("missing workspace error = %v, want filesystem and reuse identities", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("missing workspace inspection error = %v, want retryable refusal", err)
+	}
+
+	nonGitWorkspace := t.TempDir()
+	err = validateLocalRepositoryWorkspace(context.Background(), nonGitWorkspace, repositoryPath)
+	if err == nil || !errors.Is(err, worktree.ErrReuseWorktreeUnavailable) {
+		t.Fatalf("Git inspection error = %v, want reuse inspection failure", err)
+	}
+	if errors.Is(err, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Git inspection error = %v, want retryable refusal", err)
+	}
+}
+
+func TestLocalPreparer_ReuseRequiredPreservesTemporaryWorkspaceInspectionFailure(t *testing.T) {
+	preparer := NewLocalPreparer(newTestLocalLogger())
+	missingPath := filepath.Join(t.TempDir(), "missing-workspace")
+	result, err := preparer.Prepare(context.Background(), &EnvPrepareRequest{
+		WorkspacePath:          missingPath,
+		WorkspaceReuseRequired: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Prepare() error = %v, want result-based failure", err)
+	}
+	if result == nil || result.Success || !errors.Is(result.Error, os.ErrNotExist) ||
+		!errors.Is(result.Error, worktree.ErrReuseWorktreeUnavailable) {
+		t.Fatalf("Prepare() result error = %v, want filesystem and reuse identities", result)
+	}
+	if errors.Is(result.Error, taskmodels.ErrWorkspaceReusePermanent) {
+		t.Fatalf("Prepare() result error = %v, want retryable inspection failure", result.Error)
 	}
 }
 

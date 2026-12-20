@@ -1,3 +1,5 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
+import { routeCommitSpacingSource } from "./commit-spacing-source";
 import { test, expect } from "../../fixtures/test-base";
 import {
   GitHelper,
@@ -57,12 +59,13 @@ test.describe("Large Changes virtualization", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
+    const history = await routeCommitSpacingSource(testPage);
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.waitForChatIdle();
     await session.clickTab("Changes");
-    await seedCommitSpacingHistory(testPage);
+    await seedCommitSpacingHistory(testPage, history);
     await refreshSpacingAndExpectAnchor(testPage);
     await prCapture.screenshot("changelist-spacing-desktop", {
       caption: "Commit history retains compact, contiguous rows after measurement refresh",
@@ -127,10 +130,7 @@ test.describe("Large Changes virtualization", () => {
         for (const width of [1280, 767]) {
           await testPage.setViewportSize({ width, height: 900 });
           if (width < 768) {
-            await testPage
-              .getByRole("navigation")
-              .getByRole("button", { name: /Changes$/ })
-              .click();
+            await switchMobileTaskView(testPage, /Changes$/);
             await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
             await scrollChangesToStart(testPage, firstFile);
           } else {

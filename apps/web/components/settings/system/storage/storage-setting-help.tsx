@@ -21,10 +21,12 @@ export function StorageSettingHelp({
   label,
   children,
   testId,
+  compact = false,
 }: {
   label: string;
   children: string;
   testId?: string;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const usesTouchDrawer = useTouchDrawer();
@@ -42,7 +44,11 @@ export function StorageSettingHelp({
       type="button"
       variant="ghost"
       size="icon-sm"
-      className="size-11 shrink-0 cursor-help text-muted-foreground sm:size-7"
+      className={
+        compact
+          ? "relative size-7 shrink-0 cursor-help text-muted-foreground after:absolute after:-inset-2 after:content-['']"
+          : "size-11 shrink-0 cursor-help text-muted-foreground sm:size-7"
+      }
       data-testid={testId}
       aria-label={t("system:storageMoreInformationAbout", { label })}
       aria-haspopup={usesTouchDrawer ? "dialog" : undefined}

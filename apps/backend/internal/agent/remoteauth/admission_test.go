@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/executors/authmode"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -472,4 +473,93 @@ func TestRemoteAuthAdmissionRejectsConflictingBindings(t *testing.T) {
 	require.NotContains(t, err.Error(), firstID)
 	require.NotContains(t, err.Error(), secondID)
 	require.NotContains(t, strings.ToLower(err.Error()), "sk-ant")
+}
+
+func TestProxyBindingAdmissionIsTheCredentialRoute(t *testing.T) {
+	store := newAdmissionSecretStore(t)
+	ctx := admissionTestActor()
+	secretID := createAdmissionSecret(t, store, ctx, secrets.ScopeGlobal, "sk-proxy-only")
+	config := map[string]string{
+		"auth_mode":               "managed",
+		LLMProxyBindingsConfigKey: `{"omp-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"` + secretID + `"}]}}`,
+	}
+	err := ValidateCredentialAdmission(ctx, AdmissionInput{
+		AgentID:        "omp-acp",
+		ExecutorConfig: config,
+		AuthMode:       authmode.Managed,
+		Catalog:        Catalog{},
+		SecretStore:    store,
+	})
+	require.NoError(t, err)
+}
+
+func TestProxyBindingAdmissionTreatsEmptyAuthModeAsManaged(t *testing.T) {
+	store := newAdmissionSecretStore(t)
+	ctx := admissionTestActor()
+	secretID := createAdmissionSecret(t, store, ctx, secrets.ScopeGlobal, "sk-proxy-only")
+	config := map[string]string{
+		"auth_mode":               "managed",
+		LLMProxyBindingsConfigKey: `{"omp-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"` + secretID + `"}]}}`,
+	}
+	require.NoError(t, ValidateCredentialAdmission(ctx, AdmissionInput{
+		AgentID:        "omp-acp",
+		ExecutorConfig: config,
+		Catalog:        Catalog{},
+		SecretStore:    store,
+	}))
+}
+
+func TestProxyBindingAdmissionRejectsExecutorMode(t *testing.T) {
+	store := newAdmissionSecretStore(t)
+	ctx := admissionTestActor()
+	secretID := createAdmissionSecret(t, store, ctx, secrets.ScopeGlobal, "sk-proxy-only")
+	config := map[string]string{
+		"auth_mode":               "managed",
+		LLMProxyBindingsConfigKey: `{"omp-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"` + secretID + `"}]}}`,
+	}
+	err := ValidateCredentialAdmission(ctx, AdmissionInput{
+		AgentID:        "omp-acp",
+		ExecutorConfig: config,
+		AuthMode:       authmode.Executor,
+		Catalog:        Catalog{},
+		SecretStore:    store,
+	})
+	require.ErrorIs(t, err, ErrAdmissionRefused)
+	require.Contains(t, err.Error(), "managed authentication")
+}
+
+func TestProxyBindingAdmissionRejectsUnavailableHandle(t *testing.T) {
+	store := newAdmissionSecretStore(t)
+	ctx := admissionTestActor()
+	config := map[string]string{
+		"auth_mode":               "managed",
+		LLMProxyBindingsConfigKey: `{"codex-acp":{"mode":"a2","credentials":[{"route_id":"/openai","auth_kind":"authorization_bearer","handle_id":"missing","workspace_id":"workspace-1"}]}}`,
+	}
+	err := ValidateCredentialAdmission(ctx, AdmissionInput{
+		AgentID:        "codex-acp",
+		ExecutorConfig: config,
+		AuthMode:       authmode.Managed,
+		WorkspaceID:    "workspace-1",
+		Catalog:        Catalog{},
+		SecretStore:    store,
+	})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "handle")
+}
+
+func TestProxyBindingOrdinarySecretAdmissionWithoutHTTPIdentity(t *testing.T) {
+	store := newAdmissionSecretStore(t)
+	ctx := context.Background()
+	secretID := createAdmissionSecret(t, store, ctx, secrets.ScopeGlobal, "sk-proxy-only")
+	config := map[string]string{
+		"auth_mode":               "managed",
+		LLMProxyBindingsConfigKey: `{"codex-acp":{"mode":"a1_static","credentials":[{"route_id":"/openai","secret_id":"` + secretID + `"}]}}`,
+	}
+	require.NoError(t, ValidateCredentialAdmission(ctx, AdmissionInput{
+		AgentID:        "codex-acp",
+		ExecutorConfig: config,
+		AuthMode:       authmode.Managed,
+		Catalog:        Catalog{},
+		SecretStore:    store,
+	}))
 }

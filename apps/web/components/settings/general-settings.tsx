@@ -1,4 +1,5 @@
 "use client";
+import { ThemeSettingsCard } from "./theme-settings-card";
 import { ImagePreviewDefaultsSettings } from "./image-preview-defaults-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +18,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { settingsControlClassName } from "@/components/settings/settings-control";
 import { SettingsRow } from "@/components/settings/settings-group";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { KeyboardShortcutsCard } from "@/components/settings/keyboard-shortcuts-card";
@@ -58,43 +58,6 @@ import {
   type AppearanceState,
 } from "@/components/settings/appearance-settings-state";
 import { useChatInputSettingsDraft } from "./use-chat-input-settings-draft";
-
-function ThemeSettingsCard({
-  theme,
-  isDirty,
-  onChange,
-}: {
-  theme: Theme;
-  isDirty: boolean;
-  onChange: (theme: Theme) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsRow
-      isDirty={isDirty}
-      discoveryTargetId={GENERAL_SETTINGS_TARGETS.colorTheme}
-      data-testid="theme-settings-card"
-      label={t("settings:colorTheme")}
-      controlId="theme"
-      control={
-        <Select value={theme} onValueChange={(value) => onChange(value as Theme)}>
-          <SelectTrigger
-            id="theme"
-            className={settingsControlClassName()}
-            data-settings-dirty={isDirty}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="system">{t("common:system")}</SelectItem>
-            <SelectItem value="light">{t("settings:light")}</SelectItem>
-            <SelectItem value="dark">{t("settings:dark")}</SelectItem>
-          </SelectContent>
-        </Select>
-      }
-    />
-  );
-}
 
 function ChatSubmitKeyCard({
   value,
@@ -217,6 +180,7 @@ function AppearanceThemeSection({
       icon={<IconPalette className="h-5 w-5" />}
       title={t("settings:appearance")}
       description={t("settings:customizeHowTheApplicationLooks")}
+      showHeader={false}
     >
       <ThemeSettingsCard theme={theme} isDirty={isThemeDirty} onChange={onThemeChange} />
       <RichOutputMotionSettingsCard
@@ -277,33 +241,28 @@ export function TaskActionsSettings() {
   );
 }
 
-/**
- * Register the Appearance page with the shared save coordinator.
- *
- * Split out of `AppearanceSettings` for length. It is also where the page's two
- * kinds of setting meet: the account-level ones go out in one
- * `updateUserSettings` call, while the theme and the settings menu shape are
- * per-device and commit through their own preview/commit/restore pairs — one
- * Save changes control over both.
- */
+type AppearanceSaveProps = {
+  draft: AppearanceState;
+  draftRef: { current: AppearanceState };
+  editedDuringSaveRef: { current: Set<keyof AppearanceState> | null };
+  saved: AppearanceState;
+  savedRef: { current: AppearanceState };
+  setSaved: (next: AppearanceState) => void;
+  setDraft: (next: AppearanceState) => void;
+};
+
 function useAppearanceSaveContributor({
   draft,
   draftRef,
   editedDuringSaveRef,
   saved,
+  savedRef,
   setSaved,
   setDraft,
-}: {
-  draft: AppearanceState;
-  draftRef: { current: AppearanceState };
-  editedDuringSaveRef: { current: Set<keyof AppearanceState> | null };
-  saved: AppearanceState;
-  setSaved: (next: AppearanceState) => void;
-  setDraft: (next: AppearanceState) => void;
-}) {
+}: AppearanceSaveProps) {
   const setUserSettings = useAppStore((state) => state.setUserSettings);
   const storeApi = useAppStoreApi();
-  const { previewTheme, commitTheme, restoreTheme } = useTheme();
+  const { previewTheme, commitTheme, restoreTheme, captureThemeSaveGuard } = useTheme();
   const previewMenuMode = useAppStore((state) => state.previewSettingsMenuMode);
   const commitMenuMode = useAppStore((state) => state.commitSettingsMenuMode);
   const restoreMenuMode = useAppStore((state) => state.restoreSettingsMenuMode);
@@ -326,20 +285,23 @@ function useAppearanceSaveContributor({
     isDirty: revision !== appearanceRevision(saved),
     save: async () => {
       const submitted = draft;
+      const canCommitTheme = submitted.theme !== saved.theme ? captureThemeSaveGuard() : null;
       const patch = buildAppearanceUserSettingsPatch(submitted, saved);
       const settingsAtSubmit = storeApi.getState().userSettings;
       const editedDuringSave = new Set<keyof AppearanceState>();
       editedDuringSaveRef.current = editedDuringSave;
       try {
         const response = Object.keys(patch).length > 0 ? await updateUserSettings(patch) : null;
-        commitTheme(submitted.theme);
+        let confirmedTheme = savedRef.current.theme;
+        if (canCommitTheme?.()) {
+          commitTheme(submitted.theme);
+          confirmedTheme = submitted.theme;
+          if (draftRef.current.theme !== submitted.theme) previewTheme(draftRef.current.theme);
+        }
         commitMenuMode(submitted.settingsMenuMode);
         commitRichOutputAnimations(submitted.richOutputAnimationsEnabled);
         commitChatAnimations(submitted.chatAnimationsEnabled);
         // Keep edits made during the save visible over the submitted baseline.
-        if (draftRef.current.theme !== submitted.theme) {
-          previewTheme(draftRef.current.theme);
-        }
         if (draftRef.current.settingsMenuMode !== submitted.settingsMenuMode) {
           previewMenuMode(draftRef.current.settingsMenuMode);
         }
@@ -362,7 +324,7 @@ function useAppearanceSaveContributor({
             ? mapUserSettingsResponse(response, latestUserSettings)
             : latestUserSettings;
         const confirmed = createAppearanceSavedState(
-          submitted.theme,
+          confirmedTheme,
           submitted.settingsMenuMode,
           submitted.richOutputAnimationsEnabled,
           nextUserSettings,
@@ -499,8 +461,11 @@ export function AppearanceSettings() {
 
   useEffect(() => {
     const previousSaved = savedRef.current;
+    if (previousSaved.theme !== savedTheme && draftRef.current.theme === previousSaved.theme) {
+      editedDuringSaveRef.current?.delete("theme");
+    }
     const nextSaved = createAppearanceSavedState(
-      previousSaved.theme,
+      savedTheme,
       previousSaved.settingsMenuMode,
       previousSaved.richOutputAnimationsEnabled,
       userSettings,
@@ -515,13 +480,14 @@ export function AppearanceSettings() {
       ),
     );
     setSaved(nextSaved);
-  }, [userSettings]);
+  }, [userSettings, savedTheme]);
 
   useAppearanceSaveContributor({
     draft,
     draftRef,
     editedDuringSaveRef,
     saved,
+    savedRef,
     setSaved,
     setDraft,
   });

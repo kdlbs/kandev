@@ -32,7 +32,7 @@ func (s *stubWorktreeRecovery) RecoverBranchStatus(_ context.Context, wt *worktr
 	return s.statuses[wt.Branch]
 }
 
-// stubTaskRepoRepo overrides just the two methods RecoverTaskBranches uses.
+// stubTaskRepoRepo supplies repository reads used by branch recovery and task events.
 type stubTaskRepoRepo struct {
 	repository.TaskRepoRepository
 	repos   []*models.TaskRepository
@@ -41,6 +41,22 @@ type stubTaskRepoRepo struct {
 
 func (s *stubTaskRepoRepo) ListTaskRepositories(context.Context, string) ([]*models.TaskRepository, error) {
 	return s.repos, nil
+}
+func (s *stubTaskRepoRepo) ListTaskRepositoriesByTaskIDs(
+	_ context.Context,
+	taskIDs []string,
+) (map[string][]*models.TaskRepository, error) {
+	requested := make(map[string]struct{}, len(taskIDs))
+	for _, taskID := range taskIDs {
+		requested[taskID] = struct{}{}
+	}
+	grouped := make(map[string][]*models.TaskRepository)
+	for _, repo := range s.repos {
+		if _, ok := requested[repo.TaskID]; ok {
+			grouped[repo.TaskID] = append(grouped[repo.TaskID], repo)
+		}
+	}
+	return grouped, nil
 }
 func (s *stubTaskRepoRepo) UpdateTaskRepository(_ context.Context, tr *models.TaskRepository) error {
 	s.updated = append(s.updated, tr)

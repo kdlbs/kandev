@@ -323,6 +323,61 @@ func TestPrepareSessionForExistingEnvironmentRejectsIncompleteWorkspaceInventory
 	}
 }
 
+func TestPrepareSessionWorkflowReplacement(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepository()
+	repo.taskEnvironments["environment-ready"] = &models.TaskEnvironment{
+		ID: "environment-ready", Status: models.TaskEnvironmentStatusReady,
+	}
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	task := &v1.Task{
+		ID:          "task-workflow",
+		WorkspaceID: "workspace-workflow",
+		Metadata:    map[string]interface{}{"workflow_replacement": true},
+	}
+
+	ordinaryID, err := exec.PrepareSession(ctx, task, "profile-a", "executor-123", "", "step-source")
+	require.NoError(t, err)
+	ordinary, err := repo.GetTaskSession(ctx, ordinaryID)
+	require.NoError(t, err)
+	require.NotContains(t, ordinary.Metadata, "workflow_replacement")
+	require.NotContains(t, ordinary.ToAPI()["metadata"].(map[string]interface{}), "workflow_replacement")
+
+	replacementID, err := exec.PrepareSessionForExistingEnvironment(
+		ctx, task, "profile-b", "executor-123", "", "step-destination", "environment-ready",
+	)
+	require.NoError(t, err)
+	replacement, err := repo.GetTaskSession(ctx, replacementID)
+	require.NoError(t, err)
+	require.Equal(t, true, replacement.Metadata["workflow_replacement"])
+	replacementAPI, ok := replacement.ToAPI()["metadata"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, true, replacementAPI["workflow_replacement"])
+
+	route := &models.WorkflowSessionRoute{
+		OperationID:       "operation-1",
+		DestinationStepID: "step-destination",
+		EntryIdentity:     "entry:1",
+		SourceSessionID:   ordinaryID,
+		TargetKind:        "profile",
+		AgentProfileID:    "profile-b",
+	}
+	routeID, err := exec.PrepareSessionForExistingEnvironmentWithWorkflowRoute(
+		ctx, task, "profile-b", "executor-123", "", "step-destination", "environment-ready", route,
+	)
+	require.NoError(t, err)
+	routed, err := repo.GetTaskSession(ctx, routeID)
+	require.NoError(t, err)
+	require.Equal(t, true, routed.Metadata["workflow_replacement"])
+	routedAPI, ok := routed.ToAPI()["metadata"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, true, routedAPI["workflow_replacement"])
+
+	reused, err := repo.GetTaskSession(ctx, ordinaryID)
+	require.NoError(t, err)
+	require.NotContains(t, reused.Metadata, "workflow_replacement")
+}
+
 func TestPrepareSessionSnapshotsProfileRuntimeConfig(t *testing.T) {
 	repo := newMockRepository()
 	agentManager := &mockAgentManager{
@@ -3795,7 +3850,7 @@ func TestPersistLaunchState_PrepareOnlyCannotOverwriteCoordinatorCancellation(t 
 	repo.sessions[stale.ID] = &cancelled
 
 	err := executor.persistLaunchState(
-		context.Background(), stale.TaskID, stale.ID, stale, &LaunchAgentResponse{}, false, now,
+		context.Background(), stale.TaskID, stale.ID, stale, &LaunchAgentResponse{}, false, stale.State, now,
 	)
 	if !errors.Is(err, ErrSessionStateSuperseded) {
 		t.Fatalf("persistLaunchState error = %v, want ErrSessionStateSuperseded", err)

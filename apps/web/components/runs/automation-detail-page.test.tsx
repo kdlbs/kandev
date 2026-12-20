@@ -482,7 +482,7 @@ describe("AutomationDetailPage sessionless credential failures", () => {
 
     expect(await screen.findByTestId(ACTIVITY)).toBeTruthy();
     expect(screen.getByTestId("automation-credential-error")).toBeTruthy();
-    expect(screen.getByTestId("automation-run-read-restricted")).toBeTruthy();
+    expect(screen.queryByTestId("automation-run-read-restricted")).toBeNull();
     expect(screen.queryByTestId(TRANSCRIPT)).toBeNull();
     expect(screen.queryByTestId(STOP_RUN)).toBeNull();
   });

@@ -48,6 +48,18 @@ func (e *fakeEpisode) Archive(_ context.Context, id string) error {
 	return nil
 }
 
+func (e *fakeEpisode) archivedIDs() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.archived...)
+}
+
+func (e *fakeEpisode) promptedMessage() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.message
+}
+
 type fakeReplay struct {
 	mu    sync.Mutex
 	calls []replay.Request
@@ -207,8 +219,8 @@ func TestTick_RunsOneDreamToPartialReport(t *testing.T) {
 	// The next tick archives the episode task once and starts no second dream (24h spacing).
 	f.sch.Tick(context.Background(), f.coord.ID)
 	f.sch.Tick(context.Background(), f.coord.ID)
-	if len(f.ep.archived) != 1 || f.ep.archived[0] != "task-1" {
-		t.Fatalf("archived = %v", f.ep.archived)
+	if archived := f.ep.archivedIDs(); len(archived) != 1 || archived[0] != "task-1" {
+		t.Fatalf("archived = %v", archived)
 	}
 	if rows := f.dreams(); len(rows) != 1 {
 		t.Fatalf("dreams = %d, want 1", len(rows))
@@ -292,8 +304,8 @@ func TestStopCoordinator_FailsRowAsPausedAndCancels(t *testing.T) {
 	}
 	// Cleanup archives the episode of the stopped row, paused or not.
 	f.sch.Tick(context.Background(), f.coord.ID)
-	if len(f.ep.archived) != 1 {
-		t.Fatalf("archived = %v", f.ep.archived)
+	if archived := f.ep.archivedIDs(); len(archived) != 1 {
+		t.Fatalf("archived = %v", archived)
 	}
 }
 
@@ -312,8 +324,8 @@ func TestTick_ExpiredLeaseBecomesLeaseLostAndIsCleanedUp(t *testing.T) {
 	if err != nil || got.Status != coordinator.DreamFailed || got.Reason != ReasonLeaseLost {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	if len(f.ep.archived) != 1 || f.ep.archived[0] != "task-old" {
-		t.Fatalf("archived = %v (a task id with no session id archives the task only)", f.ep.archived)
+	if archived := f.ep.archivedIDs(); len(archived) != 1 || archived[0] != "task-old" {
+		t.Fatalf("archived = %v (a task id with no session id archives the task only)", archived)
 	}
 }
 

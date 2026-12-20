@@ -84,6 +84,7 @@ func (e *statusValidationTestError) IsTaskStatusValidationError() {}
 
 type handlerTaskCreator struct {
 	calls          int
+	createErr      error
 	rootWorkspaces []string
 	rootProjects   []string
 	assignees      []string
@@ -121,6 +122,9 @@ func (r *handlerTaskCreator) CreateOfficeTaskAsAgent(
 	relations shared.AgentTaskRelations,
 ) (string, error) {
 	r.calls++
+	if r.createErr != nil {
+		return "", r.createErr
+	}
 	r.relations = append(r.relations, relations)
 	r.rootWorkspaces = append(r.rootWorkspaces, workspaceID)
 	r.rootProjects = append(r.rootProjects, projectID)
@@ -139,6 +143,9 @@ func (r *handlerTaskCreator) CreateOfficeSubtaskAsAgent(
 	relations shared.AgentTaskRelations,
 ) (string, error) {
 	r.calls++
+	if r.createErr != nil {
+		return "", r.createErr
+	}
 	r.relations = append(r.relations, relations)
 	r.assignees = append(r.assignees, assigneeAgentID)
 	return "task-created", nil
@@ -223,7 +230,8 @@ func TestRuntimeHandler_WriteAndReadMemoryUsesRuntimeNamespace(t *testing.T) {
 
 func TestRuntimeHandler_CreateAgentBindsSnakeCasePayload(t *testing.T) {
 	h := newRuntimeHandlerHarness(t, Capabilities{
-		CanCreateAgents: true,
+		CanCreateAgents:     true,
+		CanUpdateTaskStatus: true,
 	}.WithTaskScope("task-1"))
 
 	resp := h.request(t, http.MethodPost, "/runtime/agents", map[string]interface{}{

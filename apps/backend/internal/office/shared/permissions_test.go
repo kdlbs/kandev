@@ -147,8 +147,8 @@ func TestNoEscalation_EmptyRequest(t *testing.T) {
 
 func TestAllPermissionKeys(t *testing.T) {
 	keys := shared.AllPermissionKeys()
-	if len(keys) != 8 {
-		t.Errorf("expected 8 permission keys, got %d", len(keys))
+	if len(keys) != 9 {
+		t.Errorf("expected 9 permission keys, got %d", len(keys))
 	}
 }
 
@@ -185,6 +185,27 @@ func TestResolvePermissions_NewRoles(t *testing.T) {
 		}
 		if shared.HasPermission(perms, shared.PermCanCreateAgents) != tc.wantCreateAgent {
 			t.Errorf("role %s: can_create_agents = %v, want %v", tc.role, !tc.wantCreateAgent, tc.wantCreateAgent)
+		}
+	}
+}
+
+func TestNoEscalation_TaskUpdateOffCannotGrantStatusOnly(t *testing.T) {
+	off := map[string]interface{}{shared.PermCanUpdateTasks: false}
+	for _, request := range []string{"", "{}", `{"can_update_tasks":true}`} {
+		if err := shared.ValidateNoEscalation(off, request); err == nil {
+			t.Fatalf("accepted permission grant %q while Off", request)
+		}
+	}
+}
+
+func TestNoEscalation_TaskUpdateRequiresBooleanOverride(t *testing.T) {
+	for _, value := range []any{false, true, 0, nil} {
+		caller := map[string]any{shared.PermCanUpdateTasks: value}
+		if err := shared.ValidateNoEscalation(caller, `{"can_update_tasks":0}`); err == nil {
+			t.Errorf("accepted numeric override for %v", value)
+		}
+		if err := shared.ValidateNoEscalation(caller, "{}"); (err == nil) != (value == true) {
+			t.Errorf("status-only grant for %v: %v", value, err)
 		}
 	}
 }

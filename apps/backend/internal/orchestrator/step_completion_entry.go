@@ -41,12 +41,22 @@ func completionSignalMatchesGuard(ctx context.Context, signal models.PendingStep
 	if expected, guarded := models.WorkflowStepTransitionGuardFromContext(ctx, taskID, stepID); guarded && !signal.MatchesWorkflowEntry(stepID, expected) {
 		return false
 	}
+	if guard.ExpectedTurnID != "" && signal.SourceTurnID != guard.ExpectedTurnID {
+		return false
+	}
 	return guard.SignalID == "" || signal.SignalID == guard.SignalID
 }
 
 func (s *Service) withStepCompletionEntryGuard(ctx context.Context, taskID string, session *models.TaskSession, step *wfmodels.WorkflowStep, cause turnCompletionCause) context.Context {
 	if cause == turnCompletionCauseUserCancellation || !step.AutoAdvanceRequiresSignal {
 		return ctx
+	}
+	if authorization, ok := nativeAsyncStepCompletionAuthorizationFromContext(ctx); ok &&
+		authorization.taskID == taskID && authorization.stepID == step.ID {
+		return models.WithWorkflowStepCompletionSignalAndTurnGuard(
+			ctx, taskID, step.ID, authorization.entryID, authorization.sessionID,
+			authorization.signalID, authorization.closedTurnID,
+		)
 	}
 	signal, ok := models.LoadPendingStepSignal(session.Metadata)
 	if !ok {

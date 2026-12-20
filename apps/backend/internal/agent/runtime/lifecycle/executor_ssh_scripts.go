@@ -67,7 +67,7 @@ func (r *SSHExecutor) resolvePrepareScript(req *ExecutorCreateRequest, workspace
 		return "", fmt.Errorf("ssh: prepare request is required")
 	}
 	script := strings.TrimSpace(getMetadataString(req.Metadata, MetadataKeySetupScript))
-	if script == "" {
+	if script == "" || isLegacySSHPrepareScript(script) {
 		script = DefaultPrepareScript(executorTypeSSH)
 	} else {
 		script = repairLegacyFetchRefspec(script)

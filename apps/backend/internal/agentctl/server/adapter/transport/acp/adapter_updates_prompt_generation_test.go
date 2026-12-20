@@ -19,7 +19,7 @@ func TestQueuedACPContentKeepsGenerationAfterPromptEnds(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(`{"sessionId":"s1","update":{"sessionUpdate":"`+kind+`","content":{"type":"text","text":"buffered output"}}}`), &notification))
 			a.mu.Lock()
 			_, turn := a.registerPromptTurn(t.Context(), 42)
-			a.enqueueACPUpdate(notification)
+			enqueueTestUpdate(a, notification)
 			a.clearPromptTurn(turn)
 			a.mu.Unlock()
 			require.True(t, a.syncNotifQueue())
@@ -54,7 +54,7 @@ func TestEnqueueACPUpdateSnapshotsPromptGenerationBeforeWorkerConversion(t *test
 	// prompt-turn lock, not the adapter state lock.
 	a.mu.Lock()
 	_, oldTurn := a.registerPromptTurn(context.Background(), 42)
-	a.enqueueACPUpdate(notification)
+	enqueueTestUpdate(a, notification)
 	a.clearPromptTurn(oldTurn)
 	_, replacementTurn := a.registerPromptTurn(context.Background(), 99)
 	a.mu.Unlock()

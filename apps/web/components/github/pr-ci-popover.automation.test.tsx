@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { StateProvider } from "@/components/state-provider";
@@ -53,12 +52,13 @@ import { PRCIPopover } from "./pr-ci-popover";
 import { MultiPRCIPopover } from "./multi-pr-ci-popover";
 
 const AUTO_FIX_LABEL = "Auto-fix CI and address comments";
+const AUTOMATION_TRIGGER = "pr-ci-automation-trigger";
+const ARIA_EXPANDED = "aria-expanded";
 const AUTO_MERGE_LABEL = "Auto-merge or requeue when ready";
 const MERGED_PROMPT_LABEL = "PR merged";
 const CLOSED_PROMPT_LABEL = "PR closed without merging";
 const REVIEW_REQUEST_PROMPT_LABEL = "Your review is requested";
 const REVIEW_FOLLOW_UP_TRIGGER = "ci-review-follow-up-trigger";
-const REMOVE_FIRST_PR_LABEL = "Remove r #1 from task";
 const BACKEND_UNAVAILABLE = "backend unavailable";
 
 // The five automation switches are per-PR; pr_options defaults to one entry
@@ -134,8 +134,8 @@ function makePR(overrides: Partial<TaskPR> = {}): TaskPR {
   };
 }
 
-function renderPopover(pr: TaskPR = makePR()) {
-  return render(
+function renderPopover(pr: TaskPR = makePR(), expanded = true) {
+  const result = render(
     <TooltipProvider>
       <StateProvider>
         <ToastProvider>
@@ -144,6 +144,8 @@ function renderPopover(pr: TaskPR = makePR()) {
       </StateProvider>
     </TooltipProvider>,
   );
+  if (expanded) fireEvent.click(screen.getByTestId(AUTOMATION_TRIGGER));
+  return result;
 }
 
 function makePROption(prNumber: number, enabled: boolean) {
@@ -180,6 +182,20 @@ describe("PRCIPopover automation toggles", () => {
     cleanup();
   });
 
+  it("opens with one collapsed Automation row that summarizes enabled state", () => {
+    renderPopover(makePR(), false);
+
+    const trigger = screen.getByTestId(AUTOMATION_TRIGGER);
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("false");
+    expect(screen.getByTestId("pr-ci-automation-summary").textContent).toContain("None enabled");
+    expect(screen.queryByLabelText(AUTO_FIX_LABEL)).toBeNull();
+    expect(screen.queryByTestId("ci-fork-approval-policy")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("true");
+    expect(screen.getByLabelText(AUTO_FIX_LABEL)).not.toBeNull();
+  });
+
   it("renders explanatory info and toggles task automation options", async () => {
     renderPopover();
 
@@ -208,7 +224,7 @@ describe("PRCIPopover automation toggles", () => {
     renderPopover();
     const trigger = screen.getByTestId(REVIEW_FOLLOW_UP_TRIGGER);
 
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("false");
     expect(screen.getByLabelText(AUTO_FIX_LABEL)).not.toBeNull();
     expect(screen.getByLabelText(AUTO_MERGE_LABEL)).not.toBeNull();
     expect(screen.queryByLabelText(REVIEW_REQUEST_PROMPT_LABEL)).toBeNull();
@@ -216,7 +232,7 @@ describe("PRCIPopover automation toggles", () => {
     expect(screen.queryByLabelText(CLOSED_PROMPT_LABEL)).toBeNull();
 
     fireEvent.click(trigger);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute(ARIA_EXPANDED)).toBe("true");
     expect(screen.getByLabelText(REVIEW_REQUEST_PROMPT_LABEL)).not.toBeNull();
     expect(screen.getByLabelText(MERGED_PROMPT_LABEL)).not.toBeNull();
     expect(screen.getByLabelText(CLOSED_PROMPT_LABEL)).not.toBeNull();
@@ -243,7 +259,7 @@ describe("PRCIPopover automation toggles", () => {
     hookMocks.options = makeOptions({ prompt_on_merged: true });
     renderPopover();
 
-    expect(screen.getByTestId(REVIEW_FOLLOW_UP_TRIGGER).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId(REVIEW_FOLLOW_UP_TRIGGER).getAttribute(ARIA_EXPANDED)).toBe("true");
     expect(screen.getByLabelText(MERGED_PROMPT_LABEL)).not.toBeNull();
   });
 
@@ -385,6 +401,7 @@ describe("PRCIPopover linked PR status", () => {
     expect(screen.queryByText("Open PR details")).toBeNull();
     expect(screen.queryByLabelText("View all checks on GitHub")).toBeNull();
     expect(screen.getByLabelText("Open PR")).not.toBeNull();
+    expect(screen.queryByTestId(/pr-popover-remove-/)).toBeNull();
   });
 
   it("opens the in-app detail panel from the selected multi-PR title", () => {
@@ -438,121 +455,31 @@ describe("PRCIPopover linked PR status", () => {
     ];
 
     // PR #1's tab is selected by default (worst status) — its switches are on.
+    fireEvent.click(screen.getByTestId(AUTOMATION_TRIGGER));
     expect(checkedState()).toEqual(["true", "true"]);
 
-    // Switching to PR #2's tab shows its own, independently off, state.
+    // Switching to PR #2's tab shows its own, independently off, state, and
+    // the disclosure starts collapsed for the new PR.
     fireEvent.click(screen.getByTestId("pr-popover-tab-o-r-2"));
+    expect(screen.getByTestId(AUTOMATION_TRIGGER).getAttribute(ARIA_EXPANDED)).toBe("false");
+    fireEvent.click(screen.getByTestId(AUTOMATION_TRIGGER));
     expect(checkedState()).toEqual(["false", "false"]);
   });
 });
 
-describe("MultiPRCIPopover unlink", () => {
-  beforeEach(() => {
-    resetHookMocks();
-  });
-
+describe("PRCIPopover fork CI policy", () => {
   afterEach(() => {
     cleanup();
   });
 
-  it("unlinks one multi-PR tab while keeping its sibling visible", async () => {
-    const onCollapseFocus = vi.fn();
-    function RemovablePopover() {
-      const [prs, setPrs] = useState([
-        makePR({ id: "a", pr_number: 1, pr_title: "First PR" }),
-        makePR({ id: "b", pr_number: 2, pr_title: "Second PR", checks_state: "success" }),
-      ]);
-      return (
-        <MultiPRCIPopover
-          prs={prs}
-          enabled={true}
-          onRemovePR={async (pr) =>
-            setPrs((current) => current.filter((item) => item.id !== pr.id))
-          }
-          onCollapseFocus={onCollapseFocus}
-        />
-      );
-    }
+  it("shows the effective fork CI policy and its source workflow", () => {
+    hookMocks.options = makeOptions({
+      fork_ci_approval: { enabled: true, workflow_id: "wf-1", workflow_name: "PR Review" },
+    });
+    renderPopover();
 
-    render(
-      <TooltipProvider>
-        <StateProvider>
-          <ToastProvider>
-            <RemovablePopover />
-          </ToastProvider>
-        </StateProvider>
-      </TooltipProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL }));
-
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: REMOVE_FIRST_PR_LABEL })).toBeNull(),
-    );
-    expect(screen.getByRole("tab", { name: "r #2" }).textContent).toBe("r #2");
-    expect(onCollapseFocus).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }));
-  });
-
-  it("keeps a failed unlink tab and reports the error", async () => {
-    const onRemovePR = vi.fn().mockRejectedValue(new Error(BACKEND_UNAVAILABLE));
-    render(
-      <TooltipProvider>
-        <StateProvider>
-          <ToastProvider>
-            <MultiPRCIPopover
-              prs={[makePR({ id: "a", pr_number: 1 }), makePR({ id: "b", pr_number: 2 })]}
-              enabled={true}
-              onRemovePR={onRemovePR}
-            />
-          </ToastProvider>
-        </StateProvider>
-      </TooltipProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL }));
-
-    await waitFor(() =>
-      expect(screen.getByTestId("toast-message").textContent).toContain(BACKEND_UNAVAILABLE),
-    );
-    expect(screen.getByRole("button", { name: REMOVE_FIRST_PR_LABEL })).not.toBeNull();
-    expect(onRemovePR).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
-  });
-
-  it("focuses the next adjacent tab when a selected tab is removed from a larger set", async () => {
-    function RemovablePopover() {
-      const [prs, setPrs] = useState([
-        makePR({ id: "a", pr_number: 1, pr_title: "First PR", checks_state: "success" }),
-        makePR({ id: "b", pr_number: 2, pr_title: "Second PR" }),
-        makePR({ id: "c", pr_number: 3, pr_title: "Third PR", checks_state: "success" }),
-      ]);
-      return (
-        <MultiPRCIPopover
-          prs={prs}
-          enabled={true}
-          onRemovePR={async (pr) =>
-            setPrs((current) => current.filter((item) => item.id !== pr.id))
-          }
-        />
-      );
-    }
-
-    render(
-      <TooltipProvider>
-        <StateProvider>
-          <ToastProvider>
-            <RemovablePopover />
-          </ToastProvider>
-        </StateProvider>
-      </TooltipProvider>,
-    );
-
-    expect(screen.getByRole("tab", { name: "r #2" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Remove r #2 from task" }));
-
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "r #2" })).toBeNull());
-    const nextTab = screen.getByRole("tab", { name: "r #3" });
-    expect(nextTab.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(nextTab);
+    expect(screen.getByTestId("ci-fork-approval-policy").textContent).toContain("On via PR Review");
+    expect(screen.getByTestId("pr-ci-automation-summary").textContent).toContain("1 enabled");
   });
 });
 

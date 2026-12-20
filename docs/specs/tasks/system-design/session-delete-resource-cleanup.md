@@ -23,7 +23,7 @@ This design preserves the technical source detail for `REQ-TASKS-SESSION-DELETE-
 ## Runtime quiescence
 
 `orchestrator.Service.DeleteSession` calls `quiesceSessionExecutionBeforeDeletion` before removing the session row.
-Quiescence captures the session's execution ID and stops that exact execution with the `session deleted` reason and force enabled.
+Quiescence captures the session's execution ID and stops that exact execution with the `session removed` reason and force enabled. This reason preserves shared compute and native agent state until the database delete commits; exact state removal is a post-commit operation.
 A confirmed absent runtime permits deletion.
 A transport error or deadline retains the session and its activity for retry.
 The executor's compatibility error prefix alone does not prove runtime absence.

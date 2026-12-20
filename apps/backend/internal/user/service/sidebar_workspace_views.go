@@ -98,6 +98,12 @@ func projectSidebarWorkspaces(settings *models.UserSettings, ids []string) *mode
 		copy.SidebarViewsByWorkspace[id] = normalizeSidebarWorkspace(settings.SidebarViewsByWorkspace[id])
 	}
 	copy.SidebarLayoutsByWorkspace = projectSidebarLayouts(settings, ids)
+	copy.OfficeTaskFiltersByWorkspace = make(map[string]models.OfficeTaskFilters)
+	for _, id := range ids {
+		if filters, exists := settings.OfficeTaskFiltersByWorkspace[id]; exists {
+			copy.OfficeTaskFiltersByWorkspace[id] = filters
+		}
+	}
 	return &copy
 }
 
@@ -105,6 +111,7 @@ func withoutSidebarWorkspaceState(settings *models.UserSettings) *models.UserSet
 	copy := *settings
 	copy.SidebarViewsByWorkspace = nil
 	copy.SidebarLayoutsByWorkspace = nil
+	copy.OfficeTaskFiltersByWorkspace = nil
 	return &copy
 }
 

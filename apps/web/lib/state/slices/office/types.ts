@@ -45,6 +45,9 @@ export type Skill = {
   content?: string;
   fileInventory?: string[];
   createdByAgentProfileId?: string;
+  // Gate for agent-authored changes: pending proposals are not injected into
+  // agent sessions until a human approves them.
+  approvalState?: "pending" | "approved" | "rejected";
   // True iff this row was upserted by the kandev startup system-skill
   // sync. UI hides edit/delete affordances and surfaces a `System`
   // badge.
@@ -353,7 +356,6 @@ export type TaskViewMode = "list" | "board";
 
 export type TasksState = {
   items: OfficeTask[];
-  filters: TaskFilterState;
   viewMode: TaskViewMode;
   sortField: TaskSortField;
   sortDir: TaskSortDir;
@@ -520,7 +522,7 @@ export type PermissionMeta = {
   key: string;
   label: string;
   description: string;
-  type: "bool" | "int";
+  type: "bool" | "int" | "task_update";
 };
 
 export type OfficeMeta = {
@@ -630,6 +632,7 @@ export type OfficeSliceState = {
     agentProfilesByWorkspaceId: Record<string, AgentProfile[]>;
     skills: Skill[];
     projectsByWorkspaceId: Record<string, Project[]>;
+    projectSavesInProgressByWorkspaceId: Record<string, Record<string, true>>;
     approvals: Approval[];
     activity: ActivityEntry[];
     costSummary: CostSummary | null;
@@ -669,6 +672,8 @@ export type OfficeSliceActions = {
   setProjects: (workspaceId: string, projects: Project[]) => void;
   addProject: (workspaceId: string, project: Project) => void;
   updateProject: (workspaceId: string, id: string, patch: Partial<Project>) => void;
+  beginProjectSave: (workspaceId: string, id: string) => boolean;
+  finishProjectSave: (workspaceId: string, id: string) => void;
   removeProject: (workspaceId: string, id: string) => void;
   setApprovals: (approvals: Approval[]) => void;
   setActivity: (entries: ActivityEntry[]) => void;
@@ -682,7 +687,6 @@ export type OfficeSliceActions = {
   setTasks: (tasks: OfficeTask[]) => void;
   appendTasks: (tasks: OfficeTask[]) => void;
   patchTaskInStore: (taskId: string, patch: Partial<OfficeTask>) => void;
-  setTaskFilters: (filters: Partial<TaskFilterState>) => void;
   setTaskViewMode: (mode: TaskViewMode) => void;
   setTaskSortField: (field: TaskSortField) => void;
   setTaskSortDir: (dir: TaskSortDir) => void;

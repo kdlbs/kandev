@@ -631,9 +631,9 @@ export const backendFixture = base.extend<object, { backend: BackendContext }>({
 //     ambiguous. The caller restores one canonical PATH after sanitizing.
 //   - Service-install markers — a host's managed service identity must not make
 //     the source-built e2e backend appear eligible for managed updates.
-//   - Remote helper paths — container-backed tests must exercise the standard
-//     package cache path, never an inherited helper override.
-function sanitizeInheritedEnv(env: Record<string, string>): Record<string, string> {
+//   - Remote helper paths and bundle directory — native backends resolve the
+//     built helpers, and compact fixtures set their own bundle directory.
+export function sanitizeInheritedEnv(env: Record<string, string>): Record<string, string> {
   const cleaned = { ...env };
   delete cleaned.GH_TOKEN;
   delete cleaned.GITHUB_TOKEN;
@@ -642,6 +642,7 @@ function sanitizeInheritedEnv(env: Record<string, string>): Record<string, strin
     "KANDEV_SERVICE_MODE",
     "KANDEV_SERVICE_MANAGER",
     "KANDEV_INSTALL_KIND",
+    "KANDEV_BUNDLE_DIR",
     "KANDEV_SERVICE_METADATA",
   ]) {
     delete cleaned[key];

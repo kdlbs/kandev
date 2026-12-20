@@ -239,6 +239,8 @@ type Service struct {
 	credentialSecretStore        CredentialSecretStore
 	credentialOwnerContext       CredentialOwnerContext
 	credentialCreatorAccess      CredentialCreatorAccess
+	sharedSecretEligibility      SharedSecretEligibility
+	sharedSecretUseRecorder      SharedSecretUseRecorder
 
 	// taskOriginLookup resolves a task's workspace and whether it is a hidden
 	// automation run. It is used by the merged-PR subscriber and by cleanup so

@@ -1,0 +1,345 @@
+"use client";
+
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { useMemo, useState } from "react";
+import { IconCode, IconFolder, IconPlus, IconStack2 } from "@tabler/icons-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { useTranslation } from "react-i18next";
+
+import { FolderPicker } from "@/components/folder-picker";
+import { cn } from "@/lib/utils";
+import {
+  RepositoryPicker,
+  type LocalRepositoryChoice,
+} from "@/components/task-create-dialog-repository-picker";
+import { SaveRepositorySetDialog } from "@/components/task-create-dialog-repository-sets-save";
+import { applyRepositorySet } from "@/components/task-create-dialog-repository-sets";
+import type { TaskRepositorySetsConfig, TaskRepoRow } from "@/components/task-create-dialog-types";
+import type { LocalRepository, Repository, RepositorySet } from "@/lib/types/http";
+import type {
+  RemoteRepository,
+  UseRemoteRepositoriesResult,
+} from "@/hooks/domains/integrations/use-remote-repositories";
+import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
+
+type WorkspaceSourceMenuView = "repository" | "folder" | "set";
+
+export type WorkspaceSourceMenuProps = {
+  repositories: Repository[];
+  discoveredRepositories: LocalRepository[];
+  selectedLocalRows?: TaskRepoRow[];
+  accessible: UseRemoteRepositoriesResult;
+  workspaceId: string | null;
+  remoteOriginMode?: boolean;
+  selectionsCount?: number;
+  repositoryLocked?: boolean;
+  folderAvailable: boolean;
+  folderDisabledReason?: string;
+  repositorySets?: TaskRepositorySetsConfig;
+  onSelectLocal: (choice: LocalRepositoryChoice) => void;
+  onSelectRemote: (repository: RemoteRepository) => void;
+  onPasteRemote: (url: string) => void;
+  onSelectFolder: (path: string) => void;
+  onCreateRepository?: () => void;
+  onOpenRepositoryPicker?: () => void;
+  onRefreshRepositories?: () => void;
+  repositoriesRefreshing?: boolean;
+  repositoryCreationOpen?: boolean;
+};
+
+export function DesktopWorkspaceSourceMenu(props: WorkspaceSourceMenuProps) {
+  const { t } = useTranslation();
+  const portalContainer = useTaskCreateDialogPopoverContainer();
+  const [open, setOpen] = useState(false);
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      props.onOpenRepositoryPicker?.();
+      props.onRefreshRepositories?.();
+    }
+    setOpen(next);
+  };
+  return (
+    <Popover open={open} onOpenChange={changeOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={sourceMenuLabel(t, props.selectionsCount ?? 0)}
+          data-testid="add-repository"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-7 sm:text-[11px]"
+        >
+          <IconPlus className="size-3.5" aria-hidden="true" />
+          <span>{sourceMenuLabel(t, props.selectionsCount ?? 0)}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-[506px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto max-w-[calc(100vw-2rem)] p-0"
+        data-testid="workspace-source-menu"
+        portalContainer={portalContainer}
+        onEscapeKeyDown={(event) => {
+          if (props.repositoryCreationOpen) event.preventDefault();
+        }}
+        onPointerDownOutside={
+          props.repositoryCreationOpen ? (event) => event.preventDefault() : undefined
+        }
+      >
+        {open && <WorkspaceSourceMenuContent {...props} onClose={() => setOpen(false)} />}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function WorkspaceSourceMenuContent(
+  props: WorkspaceSourceMenuProps & { onClose: () => void; fillHeight?: boolean },
+) {
+  const { t } = useTranslation();
+  const fillHeight = props.fillHeight === true;
+  const tabs = [
+    { value: "repository", label: t("workspaces:repositories"), Icon: IconCode },
+    { value: "folder", label: t("common:folders"), Icon: IconFolder },
+    { value: "set", label: t("task:repositorySetsTrigger"), Icon: IconStack2 },
+  ] as const;
+  const reason = props.folderAvailable
+    ? undefined
+    : (props.folderDisabledReason ?? t("task:addFolderExecutorUnknown"));
+  return (
+    <Tabs
+      defaultValue="repository"
+      className={cn("min-h-0 min-w-0 gap-0", fillHeight && "flex-1")}
+      activationMode="manual"
+    >
+      <TabsList
+        aria-label={t("task:addToWorkspace")}
+        data-testid="workspace-source-menu-options"
+        className="w-full shrink-0 rounded-none border-b bg-transparent p-1.5 max-md:py-0 [@media(pointer:coarse)]:py-0 group-data-horizontal/tabs:h-auto"
+      >
+        {tabs.map(({ value, label, Icon }) => (
+          <TabsTrigger
+            key={value}
+            value={value}
+            disabled={value === "folder" && !props.folderAvailable}
+            className="min-h-11 min-w-0 cursor-pointer sm:min-h-7 [@media(pointer:coarse)]:!min-h-11 data-[state=active]:bg-muted"
+            data-testid={`workspace-source-menu-${value}`}
+          >
+            <Icon className="hidden size-4 sm:block" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {reason && <p className="px-3 pt-2 text-xs text-muted-foreground">{reason}</p>}
+      {tabs.map(({ value }) => (
+        <TabsContent
+          key={value}
+          value={value}
+          className={cn(
+            "min-w-0",
+            value === "repository" && "flex min-h-0 flex-col",
+            fillHeight && value === "repository" && "flex-1",
+          )}
+          data-testid={`workspace-source-view-${value}`}
+        >
+          <SourceViewBody {...props} view={value} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+function SourceViewBody({
+  view,
+  onClose,
+  ...props
+}: Omit<WorkspaceSourceMenuProps, "selectionsCount" | "repositoryLocked"> & {
+  view: WorkspaceSourceMenuView;
+  onClose: () => void;
+  repositoryLocked?: boolean;
+  fillHeight?: boolean;
+}) {
+  const { t } = useTranslation();
+  if (view === "repository") {
+    return (
+      <RepositoryPicker
+        repositories={props.repositories}
+        discoveredRepositories={props.discoveredRepositories}
+        selectedLocalRows={props.selectedLocalRows}
+        accessible={props.accessible}
+        workspaceId={props.workspaceId}
+        remoteOriginMode={props.remoteOriginMode}
+        fillHeight={props.fillHeight}
+        combinedSources
+        onSelectLocal={(choice) => {
+          props.onSelectLocal(choice);
+          onClose();
+        }}
+        onSelectRemote={(repository) => {
+          props.onSelectRemote(repository);
+          onClose();
+        }}
+        onPasteRemote={(url) => {
+          props.onPasteRemote(url);
+          onClose();
+        }}
+        onRefresh={() => refreshRepositories(props)}
+        refreshing={props.repositoriesRefreshing}
+        onCreateRepository={
+          props.onCreateRepository
+            ? () => {
+                props.onCreateRepository?.();
+                onClose();
+              }
+            : undefined
+        }
+      />
+    );
+  }
+  if (view === "folder") {
+    return (
+      <FolderPicker
+        value=""
+        autoOpen
+        allowScratch={false}
+        placeholder={t("task:folderPathPlaceholder")}
+        onChange={(path) => {
+          if (path) props.onSelectFolder(path);
+          onClose();
+        }}
+      />
+    );
+  }
+  if (!props.repositorySets) return <EmptySourceView />;
+  return <RepositorySetPickerView config={props.repositorySets} onApply={onClose} />;
+}
+
+function EmptySourceView() {
+  const { t } = useTranslation();
+  return <p className="p-4 text-sm text-muted-foreground">{t("task:repositorySetsUnavailable")}</p>;
+}
+
+export function RepositorySetPickerView({
+  config,
+  onApply,
+}: {
+  config: TaskRepositorySetsConfig;
+  onApply: () => void;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const matches = config.sets.filter((set) =>
+    set.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <div
+      className="flex max-h-[min(360px,calc(100vh-16rem))] flex-col overflow-y-auto p-1"
+      data-testid="workspace-source-set-picker"
+    >
+      {config.sets.length > 0 && (
+        <input
+          autoFocus
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={t("task:searchRepositorySets")}
+          placeholder={t("task:searchRepositorySets")}
+          className={controlSizingClassName(
+            "standard",
+            "m-1 shrink-0 rounded-md border border-border/60 bg-muted/30 px-2 text-xs",
+          )}
+        />
+      )}
+      {matches.length === 0 ? (
+        <p className="p-3 text-xs text-muted-foreground">
+          {config.sets.length ? t("task:noResultsFound") : t("task:repositorySetsEmpty")}
+        </p>
+      ) : (
+        matches.map((set) => (
+          <RepositorySetOption key={set.id} set={set} config={config} onApply={onApply} />
+        ))
+      )}
+      {config.save ? (
+        <button
+          type="button"
+          className="mt-1 min-h-11 rounded-md border-t border-border px-3 py-2 text-left text-xs font-medium hover:bg-muted sm:min-h-7 sm:px-2 sm:py-1 [@media(pointer:coarse)]:!min-h-11"
+          data-testid="repository-set-save-action"
+          onClick={() => config.save?.setOpen(true)}
+        >
+          {t("task:repositorySetsSaveAction")}
+        </button>
+      ) : null}
+      {config.save ? <RepositorySetSaveDialog config={config.save} /> : null}
+    </div>
+  );
+}
+
+function RepositorySetOption({
+  set,
+  config,
+  onApply,
+}: {
+  set: RepositorySet;
+  config: TaskRepositorySetsConfig;
+  onApply: () => void;
+}) {
+  const { t } = useTranslation();
+  const outcome = useMemo(
+    () =>
+      applyRepositorySet({
+        rows: config.rows ?? config.save?.rows ?? [],
+        set,
+        repositories: config.repositories ?? config.save?.repositories ?? [],
+      }),
+    [config.repositories, config.rows, config.save?.repositories, config.save?.rows, set],
+  );
+  return (
+    <button
+      type="button"
+      className="flex min-h-11 flex-col items-start rounded-md px-3 py-2 text-left text-xs hover:bg-muted sm:min-h-7 sm:px-2 sm:py-1 [@media(pointer:coarse)]:!min-h-11"
+      data-testid="repository-set-option"
+      data-repository-set-id={set.id}
+      onClick={() => {
+        config.onApply(set);
+        onApply();
+      }}
+    >
+      <span className="text-xs font-medium">{set.name}</span>
+      <span className="text-xs text-muted-foreground">
+        {t("task:repositorySetsMemberCount", { count: set.repositories.length })}
+        {outcome.missingCount > 0
+          ? ` ${t("task:repositorySetsMissingMembers", { count: outcome.missingCount })}`
+          : ""}
+      </span>
+    </button>
+  );
+}
+
+function RepositorySetSaveDialog({
+  config,
+}: {
+  config: NonNullable<TaskRepositorySetsConfig["save"]>;
+}) {
+  return (
+    <SaveRepositorySetDialog
+      open={config.open}
+      onOpenChange={config.setOpen}
+      workspaceId={config.workspaceId}
+      rows={config.rows}
+      selections={config.selections}
+      repositories={config.repositories}
+      isLocalExecutor={config.isLocalExecutor}
+      freshBranchEnabled={config.freshBranchEnabled}
+    />
+  );
+}
+
+export function sourceMenuLabel(
+  t: (key: string, options?: { count: number }) => string,
+  count: number,
+) {
+  return count === 0 ? t("task:addRepositoryFolder") : t("task:add");
+}
+
+function refreshRepositories({ accessible, onRefreshRepositories }: WorkspaceSourceMenuProps) {
+  accessible.refresh?.();
+  onRefreshRepositories?.();
+}

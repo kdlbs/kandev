@@ -118,6 +118,7 @@ func (a *Adapter) ListBackgroundWorkloads(ctx context.Context, sessionID string)
 			RunID:        term.ProcessID,
 			Kind:         streams.WorkloadKindShell,
 			Title:        term.Command,
+			Command:      term.Command,
 			State:        streams.RunStateRunning,
 			SourceCallID: term.ItemID,
 			Capabilities: codexBackgroundTerminalCapabilities(),
@@ -172,11 +173,8 @@ func (a *Adapter) executeStopAction(ctx context.Context, threadID string, req st
 	a.mu.RLock()
 	client := a.client
 	var targetProcessID string
-	for _, term := range a.backgrounds {
-		if term.ItemID == req.WorkID || term.ProcessID == req.WorkID || (req.RunID != "" && term.ProcessID == req.RunID) {
-			targetProcessID = term.ProcessID
-			break
-		}
+	if term, ok := a.backgrounds[req.WorkID]; ok && (req.RunID == "" || term.ProcessID == req.RunID) {
+		targetProcessID = term.ProcessID
 	}
 	a.mu.RUnlock()
 
@@ -301,7 +299,7 @@ func (a *Adapter) ExecuteBackgroundAction(
 	closed := a.closed
 	a.mu.RUnlock()
 
-	if closed || client == nil || threadID == "" {
+	if closed || client == nil || threadID == "" || (sessionID != "" && sessionID != threadID) {
 		return streams.BackgroundWorkActionResponse{
 			Success: false,
 			WorkID:  req.WorkID,

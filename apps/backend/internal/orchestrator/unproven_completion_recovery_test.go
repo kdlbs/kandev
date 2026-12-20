@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -117,16 +118,21 @@ func TestUnprovenCompletionRecoveryEntrypoints(t *testing.T) {
 		requireUnprovenRecoveryResolved(t, service, repo, block, submission)
 		require.Empty(t, manager.capturedPromptCalls, "automatic recovery must not replay the old instruction")
 	})
-	t.Run("completed label without proof keeps the fence", func(t *testing.T) {
+	t.Run("proof failure keeps the fence open", func(t *testing.T) {
 		ctx := context.Background()
-		service, manager, block, submission, _, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
+		service, manager, block, submission, launched, _ := nativeResumeFixture(t, durableDeliveryUnresolvedReason, false, false)
 		repo := service.repo.(*sqliterepo.Repository)
 		submission = markUnprovenCompletion(t, repo, submission.ID)
-		// A terminal binding is not part of the unproven class, so the
-		// admission gate must not treat it as recoverable uncertainty.
-		_, err := repo.DB().ExecContext(ctx, `UPDATE agent_delivery_submissions SET terminal_sequence = 1 WHERE id = ?`, submission.ID)
-		require.NoError(t, err)
-		require.Error(t, service.checkNativeResumeDeliveryBlock(ctx, "task1", submission.SessionID))
+		require.NoError(t, service.checkNativeResumeDeliveryBlock(ctx, "task1", submission.SessionID))
+		service.agentManager = &nativeProofTestManager{
+			nativeResumeTestManager: manager,
+			proof: func(context.Context, string) (*models.NativeResumeDeliveryEvidence, error) {
+				return nil, errors.New("terminal history requires verification")
+			},
+		}
+		_, err := service.RecoverSession(ctx, "task1", submission.SessionID, "resume")
+		require.ErrorContains(t, err, "terminal history requires verification")
+		require.NotNil(t, *launched)
 		resolved, err := repo.GetSessionRecoveryBlock(ctx, block.ID)
 		require.NoError(t, err)
 		require.Equal(t, models.RecoveryBlockOpen, resolved.State)

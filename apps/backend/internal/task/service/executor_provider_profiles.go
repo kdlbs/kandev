@@ -440,7 +440,7 @@ func (s *Service) ExecutorProviderProfileForRecovery(
 	}
 	provider, err := availableExecutorProvider(executor)
 	if err != nil || provider.Identity != providerIdentity {
-		return nil, fmt.Errorf("%w: recorded provider installation is unavailable", ErrExecutorProviderUnavailable)
+		return nil, fmt.Errorf("%w: %w", models.ErrExecutorProviderInstallationUnavailable, ErrExecutorProviderUnavailable)
 	}
 	environment, err := s.taskEnvironments.GetTaskEnvironment(ctx, environmentID)
 	if err != nil || environment == nil || environment.TaskID != taskID || environment.OwnershipGeneration != ownershipGeneration {

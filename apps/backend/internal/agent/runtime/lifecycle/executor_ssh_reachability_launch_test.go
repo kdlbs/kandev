@@ -21,16 +21,18 @@ func TestSSHExecutorCreateInstanceDialErrorNamesHostAndReason(t *testing.T) {
 	exec := NewSSHExecutor(nil, nil, NewAgentctlResolver(newTestLogger()), newTestLogger())
 	t.Cleanup(func() { _ = exec.Close() })
 
+	metadata := map[string]interface{}{
+		MetadataKeySSHHost:            "127.0.0.1",
+		MetadataKeySSHPort:            strconv.Itoa(server.port()),
+		MetadataKeySSHUser:            "kandev",
+		MetadataKeySSHHostFingerprint: "SHA256:not-the-server-key",
+		MetadataKeySSHIdentitySource:  string(SSHIdentitySourceFile),
+		MetadataKeySSHIdentityFile:    identity,
+	}
+	wireSavedSSHLaunch(exec, metadata)
 	_, err := exec.CreateInstance(context.Background(), &ExecutorCreateRequest{
 		InstanceID: "instance-1",
-		Metadata: map[string]interface{}{
-			MetadataKeySSHHost:            "127.0.0.1",
-			MetadataKeySSHPort:            strconv.Itoa(server.port()),
-			MetadataKeySSHUser:            "kandev",
-			MetadataKeySSHHostFingerprint: "SHA256:not-the-server-key",
-			MetadataKeySSHIdentitySource:  string(SSHIdentitySourceFile),
-			MetadataKeySSHIdentityFile:    identity,
-		},
+		Metadata:   metadata,
 	})
 
 	if err == nil {
@@ -41,5 +43,18 @@ func TestSSHExecutorCreateInstanceDialErrorNamesHostAndReason(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), string(SSHReachabilityReasonHostKey)) {
 		t.Fatalf("error = %q, want it to carry the classified reason %q", err.Error(), SSHReachabilityReasonHostKey)
+	}
+}
+
+func TestManagedSSHLaunchTimeoutNamesSavedHost(t *testing.T) {
+	exec := NewSSHExecutor(nil, nil, nil, newTestLogger())
+	exec.SetManagedConnections(&managedSSHTestResolver{dialErr: context.DeadlineExceeded})
+	_, err := exec.CreateInstance(context.Background(), &ExecutorCreateRequest{
+		InstanceID: "instance-1",
+		Metadata:   map[string]interface{}{MetadataKeySSHHost: "obsolete.example"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "saved.example") ||
+		!strings.Contains(err.Error(), "timeout") || strings.Contains(err.Error(), "obsolete.example") {
+		t.Fatalf("managed SSH timeout must name the saved destination: %v", err)
 	}
 }

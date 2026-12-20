@@ -46,6 +46,76 @@ func TestAgentProfileLookupDistinguishesOptionsAndReportsAmbiguity(t *testing.T)
 	require.Equal(t, "no matching profile", lookup(profile, "").Reason)
 }
 
+// @covers AC-TASKS-PORTABLE-PROFILE-001.8
+func TestAgentProfileResolverExportsProfileName(t *testing.T) {
+	repos, _ := newMatcherTestRepos(t)
+	agent := createMatcherTestAgent(t, repos)
+	profile := createMatcherTestProfile(t, repos, agent, "Codex", "luna", "")
+	portable := buildAgentProfileResolver(repos)(profile.ID)
+	require.Equal(t, profile.Name, portable.ProfileName)
+}
+
+// @covers AC-TASKS-PORTABLE-PROFILE-001.9
+func TestAgentProfileLookupDisambiguatesByProfileName(t *testing.T) {
+	repos, _ := newMatcherTestRepos(t)
+	agent := createMatcherTestAgent(t, repos)
+	planning := createMatcherTestProfile(t, repos, agent, "Dynamic", "", "")
+	coding := createMatcherTestProfile(t, repos, agent, "Dynamic", "", "")
+	renameMatcherTestProfile(t, repos, planning.ID, "Planning Route")
+	renameMatcherTestProfile(t, repos, coding.ID, "Coding Route")
+	lookup := buildAgentProfileLookup(repos)
+	named := func(name string) *wfmodels.AgentProfilePortable {
+		return &wfmodels.AgentProfilePortable{AgentName: "Dynamic", ProfileName: name}
+	}
+	require.Equal(t, wfmodels.ProfileMatch{ID: planning.ID}, lookup(named("Planning Route"), ""))
+	require.Equal(t, wfmodels.ProfileMatch{ID: coding.ID}, lookup(named("Coding Route"), ""))
+	require.Equal(t, "no matching profile", lookup(named("planning route"), "").Reason)
+	require.Equal(t, "no matching profile", lookup(named("Renamed Route"), "").Reason)
+	require.Equal(t, "multiple matching profiles",
+		lookup(&wfmodels.AgentProfilePortable{AgentName: "Dynamic"}, "").Reason)
+}
+
+// @covers AC-TASKS-PORTABLE-PROFILE-001.9
+func TestAgentProfileLookupKeepsUniquelyNamedDisabledBinding(t *testing.T) {
+	repos, _ := newMatcherTestRepos(t)
+	agent := createMatcherTestAgent(t, repos)
+	bound := createMatcherTestProfile(t, repos, agent, "Dynamic", "", "")
+	other := createMatcherTestProfile(t, repos, agent, "Dynamic", "", "")
+	renameMatcherTestProfile(t, repos, bound.ID, "Planning Route")
+	renameMatcherTestProfile(t, repos, other.ID, "Coding Route")
+	_, err := repos.AgentSettings.UpdateAgentProfileEnabled(context.Background(), bound.ID, false)
+	require.NoError(t, err)
+	lookup := buildAgentProfileLookup(repos)
+	named := func(name string) *wfmodels.AgentProfilePortable {
+		return &wfmodels.AgentProfilePortable{AgentName: "Dynamic", ProfileName: name}
+	}
+	require.Equal(t, wfmodels.ProfileMatch{ID: bound.ID}, lookup(named("Planning Route"), bound.ID))
+	require.Equal(t, "no matching profile", lookup(named("Planning Route"), "").Reason)
+	require.Equal(t, "no matching profile", lookup(named("Old Route"), bound.ID).Reason)
+}
+
+// @covers AC-TASKS-PORTABLE-PROFILE-001.9
+func TestAgentProfileLookupReportsDuplicateProfileNames(t *testing.T) {
+	repos, _ := newMatcherTestRepos(t)
+	agent := createMatcherTestAgent(t, repos)
+	first := createMatcherTestProfile(t, repos, agent, "Dynamic", "", "")
+	second := createMatcherTestProfile(t, repos, agent, "Dynamic", "", "")
+	renameMatcherTestProfile(t, repos, first.ID, "Shared Route")
+	renameMatcherTestProfile(t, repos, second.ID, "Shared Route")
+	result := buildAgentProfileLookup(repos)(
+		&wfmodels.AgentProfilePortable{AgentName: "Dynamic", ProfileName: "Shared Route"}, "")
+	require.Equal(t, "multiple matching profiles", result.Reason)
+	require.NotEmpty(t, result.ID)
+}
+
+func renameMatcherTestProfile(t *testing.T, repos *Repositories, id, name string) {
+	t.Helper()
+	profile, err := repos.AgentSettings.GetAgentProfile(context.Background(), id)
+	require.NoError(t, err)
+	profile.Name = name
+	require.NoError(t, repos.AgentSettings.UpdateAgentProfile(context.Background(), profile))
+}
+
 func TestAgentProfileLookupReportsReadFailure(t *testing.T) {
 	repos, db := newMatcherTestRepos(t)
 	require.NoError(t, db.Close())

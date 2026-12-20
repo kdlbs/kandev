@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { StoreApi } from "zustand";
 import { ActionMessage } from "./action-message";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 
 const MANAGED_RUNTIME_RETRY_TEST_ID = "managed-runtime-npm-retry-button";
 const HISTORICAL_FAILURE_STAMP = "failure-old";
@@ -163,7 +164,10 @@ function renderAction(
   sessionState?: TaskSessionState,
   sessionError?: string,
   activeTurnId?: string,
-  sessionMetadata?: Record<string, unknown> | null,
+  options: {
+    sessionMetadata?: Record<string, unknown> | null;
+    sessionOverrides?: Partial<TaskSession>;
+  } = {},
 ) {
   const initialState: Partial<AppState> = sessionState
     ? {
@@ -172,7 +176,8 @@ function renderAction(
             [TEST_SESSION_ID]: {
               state: sessionState,
               error_message: sessionError,
-              metadata: sessionMetadata,
+              metadata: options.sessionMetadata,
+              ...options.sessionOverrides,
             } as TaskSession,
           },
         },
@@ -187,10 +192,45 @@ function renderAction(
     : {};
   return render(<ActionMessage comment={comment} />, {
     wrapper: ({ children }) => (
-      <StateProvider initialState={initialState}>{children}</StateProvider>
+      <StateProvider initialState={initialState}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </StateProvider>
     ),
   });
 }
+
+describe("ActionMessage authentication environment guidance", () => {
+  it("names the recorded executor and profile from the hydrated session", () => {
+    const comment = retryMessage({
+      id: "auth-failure",
+      type: "error",
+      content: "Agent authentication is required.",
+      metadata: {
+        variant: "error",
+        is_auth_error: true,
+        auth_methods: [
+          {
+            id: "cursor_cli_login",
+            name: "Cursor command-line login",
+            terminal_auth: { command: "cursor-agent", args: ["login"] },
+          },
+        ],
+        actions: [],
+      },
+    } as Partial<Message>);
+
+    renderAction(comment, "FAILED", undefined, undefined, {
+      sessionOverrides: {
+        executor_name: "K8s",
+        executor_profile_name: "Dev",
+      },
+    });
+
+    expect(screen.getByTestId("session-recovery-action-message").textContent).toContain(
+      "Sign in to the provider on K8s · Dev, then retry.",
+    );
+  });
+});
 
 function legacyGitPushError(): Message {
   return retryMessage({
@@ -542,10 +582,10 @@ describe("ActionMessage — transient retry (warning variant)", () => {
 });
 
 describe("ActionMessage — confirmed continuation activity", () => {
-  it("renders neutral feedback only after attested resumed activity", () => {
-    const message = retryMessage({ content: "Agent resumed" });
-    message.metadata = {
-      ...message.metadata,
+  it("hides a confirmed continuation and shows the next attempt", () => {
+    const confirmed = retryMessage({ content: "Agent resumed" });
+    confirmed.metadata = {
+      ...(confirmed.metadata as Record<string, unknown>),
       variant: "default",
       failure_code: "agent_transport_lost",
       provider_name: "Cursor",
@@ -554,18 +594,25 @@ describe("ActionMessage — confirmed continuation activity", () => {
       recovery_phase: "continuing",
       recovery_activity_confirmed: true,
     };
-    renderAction(message, "RUNNING");
+    const { rerender } = renderAction(confirmed, "RUNNING");
+    expect(screen.queryByTestId(RETRY_CARD_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(CANCEL_TEST_ID)).toBeNull();
+
+    const next = retryMessage({
+      metadata: {
+        ...(confirmed.metadata as Record<string, unknown>),
+        attempt: 2,
+        recovery_phase: "waiting",
+        recovery_activity_confirmed: undefined,
+      },
+    });
+    rerender(<ActionMessage comment={next} />);
+
     const card = screen.getByTestId(RETRY_CARD_TEST_ID);
-    expect(card.textContent).toContain("Agent resumed");
-    expect(card.textContent).toContain("Cursor · claude-sonnet");
-    expect(card.textContent).toContain("Previous conversation is preserved.");
-    expect(card.textContent).not.toContain("Attempt 1 of 5");
-    expect(screen.queryByLabelText("Retry countdown")).toBeNull();
+    expect(card.textContent).toContain("Agent connection lost");
+    expect(card.textContent).toContain("Attempt 2 of 5");
+    expect(card.textContent).not.toContain("Agent resumed");
     expect(screen.getByTestId(CANCEL_TEST_ID)).toBeTruthy();
-    expect(card.getAttribute("role")).toBe("status");
-    expect(card.getAttribute("aria-live")).toBe("polite");
-    expect(card.className).not.toContain("amber");
-    expect(card.className).not.toContain("red");
   });
 
   it.each([
@@ -637,9 +684,11 @@ describe("ActionMessage recovery ownership", () => {
       error_stamp: CURRENT_FAILURE_STAMP,
     };
     const { rerender } = renderAction(historical, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "The newer session failure.",
-        stamp: CURRENT_FAILURE_STAMP,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "The newer session failure.",
+          stamp: CURRENT_FAILURE_STAMP,
+        },
       },
     });
 
@@ -659,10 +708,12 @@ describe("ActionMessage recovery ownership", () => {
     };
 
     renderAction(historical, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "A newer failure.",
-        stamp: NEW_FAILURE_STAMP,
-        dismissed_at: RECOVERY_RESOLVED_AT,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "A newer failure.",
+          stamp: NEW_FAILURE_STAMP,
+          dismissed_at: RECOVERY_RESOLVED_AT,
+        },
       },
     });
 
@@ -678,15 +729,19 @@ describe("ActionMessage recovery ownership", () => {
     };
 
     renderAction(legacy, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "The agent could not start.",
-        occurred_at: legacy.created_at,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "The agent could not start.",
+          occurred_at: legacy.created_at,
+        },
       },
     });
 
     expect(screen.getByTestId(RESUME_TEST_ID)).toBeTruthy();
   });
+});
 
+describe("ActionMessage recovery remount", () => {
   it("keeps the historical recovery entry after a successful resume settles back to waiting", async () => {
     const errorMsg = recoveryMessage(true);
 

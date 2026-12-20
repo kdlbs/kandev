@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/executors/policy"
 )
 
 var (
@@ -408,23 +410,59 @@ type hostRuntimeUpdater struct {
 type directCommandExecutor interface {
 	Output(ctx context.Context, command agents.Command) (string, error)
 	Stream(ctx context.Context, command agents.Command, onChunk func(string)) error
+	StreamWithEnvironment(ctx context.Context, command agents.Command, env []string, onChunk func(string)) error
 }
 
-type execDirectCommandExecutor struct{}
+// TrustedNativeUpdateRunner runs a harness-owned updater with the same
+// credential-free environment as the native update check. Broader managed npm
+// and installer paths keep their existing environment.
+type TrustedNativeUpdateRunner interface {
+	RunTrustedNativeUpdate(ctx context.Context, command agents.Command, onChunk func(string)) error
+}
 
-func (execDirectCommandExecutor) Output(
+type execDirectCommandExecutor struct{ policy *policy.Policy }
+
+func (e execDirectCommandExecutor) Output(
 	ctx context.Context,
 	command agents.Command,
 ) (string, error) {
+	ctx, finish, err := e.policy.AdmitLocalJob(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer finish()
 	return runDirectCommandOutput(ctx, command)
 }
 
-func (execDirectCommandExecutor) Stream(
+func (e execDirectCommandExecutor) Stream(
 	ctx context.Context,
 	command agents.Command,
 	onChunk func(string),
 ) error {
-	return runDirectCommand(ctx, command, onChunk)
+	return e.stream(ctx, command, filteredInstallEnv(), onChunk)
+}
+
+func (e execDirectCommandExecutor) StreamWithEnvironment(
+	ctx context.Context,
+	command agents.Command,
+	env []string,
+	onChunk func(string),
+) error {
+	return e.stream(ctx, command, env, onChunk)
+}
+
+func (e execDirectCommandExecutor) stream(
+	ctx context.Context,
+	command agents.Command,
+	env []string,
+	onChunk func(string),
+) error {
+	ctx, finish, err := e.policy.AdmitLocalJob(ctx)
+	if err != nil {
+		return err
+	}
+	defer finish()
+	return runDirectCommand(ctx, command, env, onChunk)
 }
 
 func (u *hostRuntimeUpdater) CurrentCapabilities(agentName string) (hostutility.AgentCapabilities, bool) {
@@ -548,11 +586,17 @@ func runDirectCommandOutput(ctx context.Context, command agents.Command) (string
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = env
-	output, err := cmd.Output()
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	cleanup, err := startContainedCommand(cmd)
 	if err != nil {
 		return "", err
 	}
-	return string(output), nil
+	defer cleanup()
+	if err := cmd.Wait(); err != nil {
+		return "", err
+	}
+	return output.String(), nil
 }
 
 func (u *hostRuntimeUpdater) RunUpdate(
@@ -561,6 +605,14 @@ func (u *hostRuntimeUpdater) RunUpdate(
 	onChunk func(string),
 ) error {
 	return u.executor.Stream(ctx, command, onChunk)
+}
+
+func (u *hostRuntimeUpdater) RunTrustedNativeUpdate(
+	ctx context.Context,
+	command agents.Command,
+	onChunk func(string),
+) error {
+	return u.executor.StreamWithEnvironment(ctx, command, nativeUpdateCheckEnvironment(), onChunk)
 }
 
 func (u *hostRuntimeUpdater) npxCacheRoot(ctx context.Context) (string, error) {
@@ -636,12 +688,16 @@ func (u *hostRuntimeUpdater) InvalidateCapabilities(agentName string) {
 	u.host.InvalidateCapabilities(agentName)
 }
 
-func runDirectCommand(ctx context.Context, command agents.Command, onChunk func(string)) error {
+func runDirectCommand(
+	ctx context.Context,
+	command agents.Command,
+	env []string,
+	onChunk func(string),
+) error {
 	argv := command.Args()
 	if len(argv) == 0 {
 		return errors.New("runtime update command is empty")
 	}
-	env := filteredInstallEnv()
 	if err := managedruntime.PrepareNPMProjectPrefix(argv); err != nil {
 		return errors.New("managed npm project prefix could not be prepared")
 	}
@@ -655,9 +711,11 @@ func runDirectCommand(ctx context.Context, command agents.Command, onChunk func(
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	cleanup, err := startContainedCommand(cmd)
+	if err != nil {
 		return err
 	}
+	defer cleanup()
 
 	errCh := make(chan error, 2)
 	var wg sync.WaitGroup
@@ -733,6 +791,9 @@ func (c *Controller) enqueueAgentUpdate(
 	targetVersion string,
 	useDefault bool,
 ) (*dto.AgentUpdateJobDTO, error) {
+	if err := c.executionPolicy.Check("local"); err != nil {
+		return nil, err
+	}
 	if c.updateJobStore == nil || c.runtimeUpdater == nil {
 		return nil, ErrRuntimeUpdaterUnavailable
 	}
@@ -802,6 +863,11 @@ func (c *Controller) validateAgentUpdateTarget(
 	if !ok {
 		return nil
 	}
+	ctx, release, err := c.executionPolicy.AdmitLocalJob(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	metadata, err := resolver.ResolveVersions(ctx, spec.Package)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrRuntimeUpdatePreviewFailed, err)

@@ -110,6 +110,21 @@ func (m *mockRepository) GetTask(ctx context.Context, id string) (*models.Task, 
 func (m *mockRepository) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListTaskWorkspaceFolders(context.Context, string) ([]*models.TaskWorkspaceFolder, error) {
+	return nil, nil
+}
+func (m *mockRepository) ListTaskWorkspaceFoldersByTaskIDs(
+	_ context.Context, taskIDs []string,
+) (map[string][]*models.TaskWorkspaceFolder, error) {
+	folders := make(map[string][]*models.TaskWorkspaceFolder, len(taskIDs))
+	return folders, nil
+}
+func (m *mockRepository) CreateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error {
+	return nil
+}
+func (m *mockRepository) CompensateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error {
+	return nil
+}
 func (m *mockRepository) UpdateTask(ctx context.Context, task *models.Task) error {
 	return nil
 }
@@ -459,6 +474,9 @@ func (m *mockRepository) CompletePendingToolCallsForTurn(ctx context.Context, tu
 func (m *mockRepository) ListTurnsBySession(ctx context.Context, sessionID string) ([]*models.Turn, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListSessionTurnTimings(context.Context, models.SessionTurnTimingFilter) (models.SessionTurnTimingResult, error) {
+	return models.SessionTurnTimingResult{}, nil
+}
 func (m *mockRepository) CreateTaskSession(ctx context.Context, session *models.TaskSession) error {
 	return nil
 }
@@ -575,6 +593,9 @@ func (m *mockRepository) UpdateRepository(ctx context.Context, repository *model
 }
 func (m *mockRepository) DeleteRepository(ctx context.Context, id string) error {
 	return nil
+}
+func (m *mockRepository) ListRepositoryUsage(context.Context, string, string) ([]models.RepositoryUsage, error) {
+	return nil, nil
 }
 func (m *mockRepository) ListRepositories(ctx context.Context, workspaceID string) ([]*models.Repository, error) {
 	return nil, nil
@@ -819,6 +840,24 @@ func (m *mockRepository) SetSessionMetadataKey(ctx context.Context, sessionID, k
 		}
 	}
 	return nil
+}
+func (m *mockRepository) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	_ context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	update func(map[string]interface{}),
+) (bool, error) {
+	session := m.sessions[sessionID]
+	if session == nil || session.ExecutionProfileID != owner.ExecutionProfileID ||
+		session.RouteGeneration != owner.RouteGeneration {
+		return false, nil
+	}
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	update(session.Metadata)
+	session.UpdatedAt = time.Now().UTC()
+	return true, nil
 }
 func (m *mockRepository) SetSessionACPSessionID(_ context.Context, _ string, _ string) (bool, error) {
 	return false, nil

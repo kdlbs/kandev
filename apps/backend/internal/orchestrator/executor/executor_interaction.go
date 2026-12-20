@@ -210,10 +210,11 @@ func (e *Executor) resolveExecutionIDForStop(ctx context.Context, sessionID stri
 // session mutation this call is about to make. Callers with no interleaved
 // mutation (stopRegistryRecoveredSession) may register and schedule together
 // via registerAndScheduleStop instead.
-func (e *Executor) registerStopOwner(sessionID, executionID string, force bool) {
+func (e *Executor) registerStopOwner(sessionID, executionID string, force bool) func() {
 	if e.onExecutionStopOwnerRegistration != nil {
-		e.onExecutionStopOwnerRegistration(sessionID, executionID, force)
+		return e.onExecutionStopOwnerRegistration(sessionID, executionID, force)
 	}
+	return nil
 }
 
 func (e *Executor) registerReplacementStopOwner(ctx context.Context, sessionID, executionID string) bool {
@@ -366,9 +367,7 @@ func (e *Executor) stopSession(
 	}
 
 	e.logStop(session, executionID, reason, force)
-	if e.onExecutionStopOwnerRegistration != nil {
-		e.onExecutionStopOwnerRegistration(session.ID, executionID, force)
-	}
+	e.registerStopOwner(session.ID, executionID, force)
 
 	changed, finalState, stateErr := e.transitionSessionState(
 		ctx,
@@ -431,13 +430,19 @@ func (e *Executor) StopExecution(ctx context.Context, executionID string, reason
 		zap.String("reason", reason),
 		zap.Bool("force", force))
 	if err := e.agentManager.StopAgentWithReason(ctx, executionID, reason, force); err != nil {
+		if errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) {
+			e.logger.Warn("failed to stop agent by execution id",
+				zap.String("agent_execution_id", executionID),
+				zap.Error(err))
+			return fmt.Errorf("stop execution %q: %w", executionID, err)
+		}
 		if errors.Is(err, lifecycle.ErrExecutionNotFound) || errors.Is(err, runtimeapi.ErrNotFound) {
 			return fmt.Errorf("%w: %w: %w", ErrExecutionNotFound, runtimeapi.ErrNotFound, err)
 		}
 		e.logger.Warn("failed to stop agent by execution id",
 			zap.String("agent_execution_id", executionID),
 			zap.Error(err))
-		return fmt.Errorf("%w: stop execution %q: %w", ErrExecutionNotFound, executionID, err)
+		return fmt.Errorf("stop execution %q: %w", executionID, err)
 	}
 	return nil
 }
@@ -1564,22 +1569,27 @@ func (e *Executor) registerInitialPromptCallbacks(
 // repository and worktree config from the existing session.
 func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Task, session *models.TaskSession, sessionID, newModel, prompt, acpSessionID string, execConfig executorConfig, running *models.ExecutorRunning) (*LaunchAgentRequest, error) {
 	req := &LaunchAgentRequest{
-		TaskID:            task.ID,
-		OwnerUserID:       e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
-		WorkspaceID:       task.WorkspaceID,
-		SessionID:         sessionID,
-		TaskTitle:         task.Title,
-		AgentProfileID:    session.AgentProfileID,
-		TaskDescription:   prompt,
-		ModelOverride:     newModel,
-		ACPSessionID:      acpSessionID,
-		ExecutorType:      execConfig.ExecutorType,
-		ExecutorConfig:    execConfig.ExecutorCfg,
-		Metadata:          execConfig.Metadata,
-		SetupScript:       execConfig.SetupScript,
-		IsEphemeral:       task.IsEphemeral,
-		IsPassthrough:     session.IsPassthrough,
-		TaskEnvironmentID: session.TaskEnvironmentID,
+		TaskID:                  task.ID,
+		OwnerUserID:             e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
+		WorkspaceID:             task.WorkspaceID,
+		SessionID:               sessionID,
+		TaskTitle:               task.Title,
+		AgentProfileID:          session.AgentProfileID,
+		TaskDescription:         prompt,
+		ModelOverride:           newModel,
+		ACPSessionID:            acpSessionID,
+		ExecutorType:            execConfig.ExecutorType,
+		ExecutorConfig:          execConfig.ExecutorCfg,
+		ExecutorProfileConfig:   execConfig.ProfileConfig,
+		ExecutorProfileResolved: execConfig.ProfileResolved,
+		ExecutorProfileEnvVars:  append([]models.ProfileEnvVar(nil), execConfig.ProfileEnvVars...),
+		AgentAuthMode:           execConfig.AgentAuthMode,
+		AgentAuthModeExplicit:   execConfig.AgentAuthModeExplicit,
+		Metadata:                execConfig.Metadata,
+		SetupScript:             execConfig.SetupScript,
+		IsEphemeral:             task.IsEphemeral,
+		IsPassthrough:           session.IsPassthrough,
+		TaskEnvironmentID:       session.TaskEnvironmentID,
 	}
 	if running != nil && running.Runtime == agentruntime.RuntimeKubernetes {
 		req.PreviousExecutionID = running.AgentExecutionID

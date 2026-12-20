@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
@@ -63,6 +65,24 @@ func TestOrchestratorLaunchContextForwardsCausingRunID(t *testing.T) {
 	})
 	if got.CausingRunID != "office-run-1" {
 		t.Fatalf("CausingRunID = %q, want office-run-1", got.CausingRunID)
+	}
+}
+
+func TestOrchestratorLaunchContextForwardsPreparedSessionCallback(t *testing.T) {
+	called := false
+	prepared := func(_ context.Context, sessionID string) error {
+		called = sessionID == "prepared-session"
+		return nil
+	}
+	got := orchestratorLaunchContext(officeservice.LaunchContext{SessionPrepared: prepared})
+	if got.SessionPrepared == nil {
+		t.Fatal("prepared-session callback was not forwarded")
+	}
+	if err := got.SessionPrepared(context.Background(), "prepared-session"); err != nil {
+		t.Fatalf("prepared-session callback: %v", err)
+	}
+	if !called {
+		t.Fatal("forwarded callback received the wrong session id")
 	}
 }
 
@@ -248,11 +268,17 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	}
 	override := &orchestratorexecutor.RouteOverride{}
 	filler.fillStruct(t, override)
+	projectWorkspace := &orchestratorexecutor.ProjectWorkspaceAccess{
+		ContextPath:             "/kandev/agent-projects/project/context",
+		Tier:                    "coordinator",
+		RepositoryWorktreePaths: []string{"/kandev/tasks/task/api", "/kandev/tasks/task/web"},
+	}
 
 	launchReq := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
 		WorkspaceFolders: folders,
 		RouteOverride:    override,
 		Repositories:     repos,
+		ProjectWorkspace: projectWorkspace,
 	}, "/workspace", "office-profile")
 
 	if len(launchReq.WorkspaceFolders) != len(folders) {
@@ -272,6 +298,14 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	}
 	for i := range repos {
 		assertSameNamedFieldsEqual(t, fmt.Sprintf("launch repo spec %d", i), repos[i], launchReq.Repositories[i])
+	}
+	if launchReq.ProjectWorkspace == nil || launchReq.ProjectWorkspace.ContextPath != projectWorkspace.ContextPath || launchReq.ProjectWorkspace.Tier != projectWorkspace.Tier ||
+		!slices.Equal(launchReq.ProjectWorkspace.RepositoryWorktreePaths, projectWorkspace.RepositoryWorktreePaths) {
+		t.Fatalf("ProjectWorkspace = %#v, want %#v", launchReq.ProjectWorkspace, projectWorkspace)
+	}
+	launchReq.ProjectWorkspace.RepositoryWorktreePaths[0] = "/changed"
+	if projectWorkspace.RepositoryWorktreePaths[0] == "/changed" {
+		t.Fatal("lifecycle launch request aliases the caller's project worktree paths")
 	}
 }
 
@@ -801,6 +835,103 @@ func TestMessageCreatorAdapter_CreateLifecycleSessionMessage(t *testing.T) {
 	checkErr(err)
 	if active != nil {
 		t.Fatalf("active turn = %#v, want none", active)
+	}
+}
+
+func TestMessageCreatorAdapter_CreateSessionLifecycleMessageIdempotentPreservesForegroundTurn(t *testing.T) {
+	ctx := context.Background()
+	harness := newBootStateTestHarness(t)
+	checkErr := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkErr(harness.taskRepo.CreateWorkspace(ctx, &taskmodels.Workspace{ID: "ws-review-notice", Name: "Review notice"}))
+	checkErr(harness.taskRepo.CreateTask(ctx, &taskmodels.Task{
+		ID: "task-review-notice", WorkspaceID: "ws-review-notice",
+		Title: "Review notice", State: "todo",
+	}))
+	checkErr(harness.taskRepo.CreateTaskSession(ctx, &taskmodels.TaskSession{
+		ID: "session-review-notice", TaskID: "task-review-notice",
+		State: taskmodels.TaskSessionStateRunning,
+	}))
+	now := time.Now().UTC()
+	checkErr(harness.taskRepo.CreateTurn(ctx, &taskmodels.Turn{
+		ID: "foreground-turn", TaskSessionID: "session-review-notice", TaskID: "task-review-notice",
+		StartedAt: now, CreatedAt: now, UpdatedAt: now,
+	}))
+
+	adapter := &messageCreatorAdapter{svc: harness.taskSvc}
+	metadata := map[string]interface{}{"kind": "workflow_review_skipped"}
+	create := func(metadata map[string]interface{}) error {
+		return adapter.CreateSessionLifecycleMessageIdempotent(
+			ctx, "workflow-review-no-changes:task-review-notice:entry-42", "task-review-notice",
+			"Automatic code review skipped.", "session-review-notice", string(taskmodels.MessageTypeStatus), metadata,
+		)
+	}
+	checkErr(create(metadata))
+	active, err := harness.taskSvc.GetActiveTurn(ctx, "session-review-notice")
+	checkErr(err)
+	if active == nil || active.ID != "foreground-turn" {
+		t.Fatalf("active turn after lifecycle notice = %#v, want foreground-turn", active)
+	}
+	checkErr(create(metadata))
+	if err := create(map[string]interface{}{"kind": "different_notice"}); !errors.Is(err, taskservice.ErrMessageIDConflict) {
+		t.Fatalf("mismatched lifecycle replay error = %v, want ErrMessageIDConflict", err)
+	}
+	active, err = harness.taskSvc.GetActiveTurn(ctx, "session-review-notice")
+	checkErr(err)
+	if active == nil || active.ID != "foreground-turn" {
+		t.Fatalf("active turn after replays = %#v, want foreground-turn", active)
+	}
+	messages, err := harness.taskRepo.ListMessages(ctx, "session-review-notice")
+	checkErr(err)
+	if len(messages) != 1 || messages[0].TurnID == active.ID {
+		t.Fatalf("messages = %+v, want one notice outside the active foreground turn", messages)
+	}
+}
+
+func TestMessageCreatorAdapter_CreateSessionLifecycleMessageIdempotentRejectsAuthorCollision(t *testing.T) {
+	ctx := context.Background()
+	harness := newBootStateTestHarness(t)
+	checkErr := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkErr(harness.taskRepo.CreateWorkspace(ctx, &taskmodels.Workspace{ID: "ws-review-id-collision", Name: "Review notice"}))
+	checkErr(harness.taskRepo.CreateTask(ctx, &taskmodels.Task{
+		ID: "task-review-id-collision", WorkspaceID: "ws-review-id-collision",
+		Title: "Review notice", State: "todo",
+	}))
+	checkErr(harness.taskRepo.CreateTaskSession(ctx, &taskmodels.TaskSession{
+		ID: "session-review-id-collision", TaskID: "task-review-id-collision",
+		State: taskmodels.TaskSessionStateWaitingForInput,
+	}))
+	now := time.Now().UTC()
+	checkErr(harness.taskRepo.CreateTurn(ctx, &taskmodels.Turn{
+		ID: "turn-review-id-collision", TaskSessionID: "session-review-id-collision",
+		TaskID: "task-review-id-collision", StartedAt: now, CreatedAt: now, UpdatedAt: now,
+		CompletedAt: &now,
+	}))
+	const messageID = "workflow-review-no-changes:task-review-id-collision:entry-42"
+	checkErr(harness.taskRepo.CreateMessage(ctx, &taskmodels.Message{
+		ID: messageID, TaskID: "task-review-id-collision", TaskSessionID: "session-review-id-collision",
+		TurnID: "turn-review-id-collision", AuthorType: taskmodels.MessageAuthorUser,
+		Type: taskmodels.MessageTypeStatus, Content: "client-owned status",
+		Metadata: map[string]interface{}{"kind": "workflow_review_skipped"}, CreatedAt: now,
+	}))
+
+	adapter := &messageCreatorAdapter{svc: harness.taskSvc}
+	err := adapter.CreateSessionLifecycleMessageIdempotent(
+		ctx, messageID, "task-review-id-collision", "Automatic review skipped.",
+		"session-review-id-collision", string(taskmodels.MessageTypeStatus),
+		map[string]interface{}{"kind": "workflow_review_skipped"},
+	)
+	if !errors.Is(err, taskservice.ErrMessageIDConflict) {
+		t.Fatalf("lifecycle replay error = %v, want ErrMessageIDConflict", err)
 	}
 }
 

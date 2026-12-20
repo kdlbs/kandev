@@ -16,6 +16,12 @@ func reconcileLaunchWorkspace(ctx context.Context, rt ExecutorBackend, req *Laun
 	if !rt.RequiresCloneURL() || len(req.RepoSpecs()) < minimumRepos || instance == nil || instance.Client == nil {
 		return nil
 	}
+	// A required-reuse plugin launch authenticated against the recorded
+	// environment. Its checkout already exists, so only a fresh launch
+	// materializes the primary repository.
+	if pluginRemote && req.WorkspaceReuseRequired {
+		return nil
+	}
 	projection, err := remoteWorkspaceProjectionFromLaunch(req, pluginRemote)
 	if err != nil {
 		return err
