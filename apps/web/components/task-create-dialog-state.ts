@@ -58,21 +58,34 @@ function useDraftPersistence(
   const draftSources = useRef<{ workspaceId: string; selections: TaskWorkspaceSelection[] } | null>(
     null,
   );
+  const restoredDraftWorkspaceId = useRef<string | null>(null);
   const previousDialog = useRef({ open: false, sourceWorkspace: null as string | null });
   const skipDraftSaveRef = useRef(false);
 
   // Keep edited sources in this dialog only. Reapply them after reset as user edits
   // so late workspace defaults cannot replace the draft.
   useEffect(() => {
+    const sourceWorkspace = enabled ? workspaceId : null;
     const previous = previousDialog.current;
-    previousDialog.current = { open, sourceWorkspace: enabled ? workspaceId : null };
+    previousDialog.current = { open, sourceWorkspace };
+    if (previous.open && open && previous.sourceWorkspace !== sourceWorkspace) {
+      restoredDraftWorkspaceId.current = null;
+    }
     if (previous.open === open) return;
     if (open) {
       const saved = draftSources.current;
       draftSources.current = null;
-      restoreDraftSources(saved, enabled, workspaceId, applyRepositorySelections, setNoRepository);
+      const restored = restoreDraftSources(
+        saved,
+        enabled,
+        workspaceId,
+        applyRepositorySelections,
+        setNoRepository,
+      );
+      restoredDraftWorkspaceId.current = restored ? workspaceId : null;
       return;
     }
+    restoredDraftWorkspaceId.current = null;
     saveDraftOnClose({
       workspaceId,
       previousWorkspaceId: previous.sourceWorkspace,
@@ -100,6 +113,7 @@ function useDraftPersistence(
   // Clear draft (call on successful submission before closing dialog)
   const clearDraft = useCallback(() => {
     draftSources.current = null;
+    restoredDraftWorkspaceId.current = null;
     if (workspaceId) {
       removeTaskCreateDraft(workspaceId);
       skipDraftSaveRef.current = true;
@@ -114,7 +128,15 @@ function useDraftPersistence(
     };
   }, [enabled, repositorySelections, repositorySelectionsTouched, workspaceId]);
 
-  return { clearDraft, preserveRepositoryDraft };
+  const isRepositoryDraftRestoredForWorkspace = useCallback(
+    (targetWorkspaceId: string | null) =>
+      enabled &&
+      targetWorkspaceId !== null &&
+      restoredDraftWorkspaceId.current === targetWorkspaceId,
+    [enabled],
+  );
+
+  return { clearDraft, preserveRepositoryDraft, isRepositoryDraftRestoredForWorkspace };
 }
 
 function restoreDraftSources(
@@ -123,10 +145,11 @@ function restoreDraftSources(
   workspaceId: string | null,
   applyRepositorySelections: (selections: TaskWorkspaceSelection[]) => void,
   setNoRepository: (value: boolean) => void,
-): void {
-  if (!enabled || !saved || saved.workspaceId !== workspaceId) return;
+): boolean {
+  if (!enabled || !saved || saved.workspaceId !== workspaceId) return false;
   applyRepositorySelections(saved.selections);
   setNoRepository(saved.selections.length === 0);
+  return true;
 }
 
 function saveDraftOnClose({
@@ -421,16 +444,11 @@ export function useDialogFormState(
     setHasTitle: form.setHasTitle,
   });
 
-  const { clearDraft, preserveRepositoryDraft } = useDraftPersistence(
-    open,
-    workspaceId,
-    initialValues,
-    form,
-    {
+  const { clearDraft, preserveRepositoryDraft, isRepositoryDraftRestoredForWorkspace } =
+    useDraftPersistence(open, workspaceId, initialValues, form, {
       enabled: resumeSources && !initialValues,
       repos,
-    },
-  );
+    });
 
   const { seededExecutorProfileId, setExecutorProfileIdFromSeed } = useSeededExecutorProfileId(
     open,
@@ -450,6 +468,7 @@ export function useDialogFormState(
     prInfoByUrl,
     clearDraft,
     preserveRepositoryDraft,
+    isRepositoryDraftRestoredForWorkspace,
     seededExecutorProfileId,
     setExecutorProfileIdFromSeed,
   };

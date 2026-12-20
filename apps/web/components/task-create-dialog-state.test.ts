@@ -784,3 +784,45 @@ describe("repository selections on dismissal", () => {
     expect(result.current.repositories[0]?.repositoryId).toBe("preset");
   });
 });
+
+describe("restored repository drafts and empty defaults", () => {
+  it("keeps restored sources active when the saved snapshot is empty", async () => {
+    const emptySources = { "draft-workspace": [] };
+    const { result, rerender } = renderHook(
+      (open: boolean) => {
+        const workspaceId = "draft-workspace";
+        const form = useDialogFormState(open, workspaceId, null);
+        useLastUsedWorkspaceSourcesEffect(form, {
+          open,
+          workspaceId,
+          restoreWorkspaceContents: true,
+          userSettingsLoaded: true,
+          workspaceSourcesByWorkspace: emptySources,
+        } as unknown as TaskCreateEffectsArgs);
+        return form;
+      },
+      { initialProps: true },
+    );
+    const local = {
+      kind: "local",
+      key: "local",
+      localPath: "/work/kandev",
+      branch: "dev",
+    } as const;
+
+    await waitFor(() => expect(result.current.noRepository).toBe(true));
+    act(() => {
+      result.current.applyRepositorySelections([local]);
+      result.current.setNoRepository(false);
+    });
+    act(() => {
+      result.current.preserveRepositoryDraft?.();
+      result.current.resetRepositorySelections?.([]);
+    });
+    rerender(false);
+    rerender(true);
+
+    await waitFor(() => expect(result.current.repositorySelections).toEqual([local]));
+    expect(result.current.noRepository).toBe(false);
+  });
+});

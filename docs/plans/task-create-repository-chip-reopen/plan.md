@@ -44,7 +44,9 @@ dialog-local, workspace-keyed source snapshot. `handleCancel` in
 `task-create-dialog-submit.tsx` now saves the current source rows before its
 existing reset; the next open reapplies that snapshot as a touched draft.
 Successful submission clears the transient snapshot. Other close paths keep the
-existing close-time snapshot behavior.
+existing close-time snapshot behavior. The workspace defaults effect skips
+stale last-used mode updates during a same-workspace draft restore so the
+restored rows and `noRepository` state stay aligned.
 
 `task-create-dialog-repo-chip-utils.tsx`, `task-create-dialog-repo-chip-parts.tsx`,
 `task-create-dialog-workspace-defaults.ts`, and
@@ -85,7 +87,7 @@ creation remains the only path that updates backend last-used contents.
 ## Tests
 
 - `AC-TASKS-MIXED-REPOSITORIES-001.3`: verify the local monitor icon and stable local label with `task-create-dialog-workspace-repo-chips.test.tsx`; verify saved GitHub owner/repository recovery with `task-create-dialog-workspace-defaults.test.tsx`.
-- `AC-TASKS-MIXED-REPOSITORIES-005.3`: verify touched-source precedence and workspace isolation with `task-create-dialog-state.test.ts`; verify close/reopen through the desktop and phone E2E scenarios below.
+- `AC-TASKS-MIXED-REPOSITORIES-005.3`: verify touched-source precedence, workspace isolation, and an explicitly empty saved source snapshot with `task-create-dialog-state.test.ts`; verify close/reopen through the desktop and phone E2E scenarios below.
 - Verify remote-origin provenance, empty snapshots, mobile branch controls, and reset behavior with the focused task-create unit suite.
 
 ## E2E tests
@@ -98,12 +100,11 @@ creation remains the only path that updates backend last-used contents.
 
 ## Verification results
 
-The focused task-create Vitest suite passed 59 tests across five files. The
-desktop Chromium and phone Pixel 5 cancel/reopen scenarios each passed one E2E
-test. Reviewed desktop and phone captures show the local monitor icon and the
-GitHub owner/repository label. Typecheck, oxlint, Prettier, and `git diff
---check` passed. The work order contains the per-capture hashes and visual
-review.
+The focused task-create suite passed 60 tests across five files, including the
+empty-snapshot cancel/reopen regression. Typecheck, oxlint, Prettier, and
+`git diff --check` passed. The E2E web build passed, and desktop Chromium and
+phone Pixel 5 each passed one cancel/reopen test. Fresh reviewed captures show
+the local monitor icon and GitHub owner/repository label on both viewports.
 
 ## Risks
 

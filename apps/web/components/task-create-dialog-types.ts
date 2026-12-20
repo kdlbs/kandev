@@ -541,6 +541,8 @@ export type DialogFormState = {
   clearDraft: () => void;
   /** Preserve edited repository contents before the cancel handler resets the form. */
   preserveRepositoryDraft?: () => void;
+  /** Skip last-used sources for the workspace while its canceled draft is restored. */
+  isRepositoryDraftRestoredForWorkspace?: (workspaceId: string | null) => boolean;
   /** Local executor only: opt-in to discard local changes and start the task on a new branch */
   freshBranchEnabled: boolean;
   setFreshBranchEnabled: (v: boolean) => void;
