@@ -261,10 +261,10 @@ type TaskDTO struct {
 	// Interrupted reports that the task's session was mid-turn when the backend
 	// died and has not been resumed since. Derived from the interrupted_at
 	// metadata key at DTO conversion time (see FromTaskWithSessionInfo).
-	Interrupted bool `json:"interrupted,omitempty"`
+	Interrupted bool `json:"interrupted"`
 	// InterruptionStamp identifies the warning read by the caller so dismissal
 	// cannot clear a later interruption that replaced it.
-	InterruptionStamp string `json:"interruption_stamp,omitempty"`
+	InterruptionStamp string `json:"interruption_stamp"`
 	// AutoStartFailed reports that a workflow step's auto_start_agent on_enter
 	// action failed to launch a run for this task. Derived from the
 	// auto_start_failed metadata key at DTO conversion time (see

@@ -67,6 +67,7 @@ The pending action is disabled. Spacing and icon artwork are illustrative.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6048.json",
     "apps/backend/internal/task/dto/task_interruption_test.go",
     "apps/backend/internal/task/repository/sqlite/task_interruption.go",
     "apps/backend/internal/task/repository/sqlite/task_interruption_regression_test.go",
@@ -79,6 +80,7 @@ The pending action is disabled. Spacing and icon artwork are illustrative.
     "apps/backend/internal/task/service/service_task_interruption_test.go",
     "apps/backend/internal/task/service/service_events.go",
     "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/task_operations_interruption_test.go",
     "apps/backend/internal/orchestrator/interrupted_task_warning.go",
     "apps/web/lib/types/http.ts",
     "apps/web/lib/state/slices/kanban/types.ts",
@@ -89,6 +91,7 @@ The pending action is disabled. Spacing and icon artwork are illustrative.
     "apps/web/hooks/use-task-interruption.ts",
     "apps/web/hooks/use-task-interruption.test.tsx",
     "apps/web/hooks/domains/kanban/use-all-workflow-snapshots.ts",
+    "apps/web/hooks/domains/kanban/use-all-workflow-snapshots.test.ts",
     "apps/web/hooks/domains/kanban/workflow-snapshot-live-markers.ts",
     "apps/web/e2e/tests/task/task-interrupted-icon.spec.ts",
     "apps/web/e2e/tests/task/mobile-task-interrupted-icon.spec.ts",
@@ -150,21 +153,37 @@ The pending action is disabled. Spacing and icon artwork are illustrative.
       "owner": "01-dismiss-warning",
       "setup": "Marked task with turn error, plain and terminal controls, and a second marked task",
       "action": "Open sidebar menu or phone sheet, force request failure, retry, reload board and seed a fresh interruption",
-      "expected": "Only eligible single task offers dismissal. Failure leaves warning and toast. Success restores normal icon live and after reload, keeps error, selection, history and sibling task intact. New warning appears.",
+      "expected": "Only eligible single task offers dismissal. A pending request stays disabled when the menu remounts, then becomes retryable after failure. Failure leaves warning and toast. Success restores normal icon live and after reload, keeps error, selection, history and sibling task intact. New warning appears.",
       "check": "Both managed Playwright specs and focused Vitest checks below",
       "surfaces": [
         "desktop/menu",
+        "desktop/pending",
         "desktop/failure",
         "desktop/stale",
         "desktop/dismissed",
         "desktop/reloaded",
         "desktop/new-warning",
         "phone/menu",
+        "phone/pending",
         "phone/failure",
         "phone/dismissed",
         "phone/reloaded",
         "phone/new-warning"
       ]
+    },
+    {
+      "id": "snapshot-recovery",
+      "ac": [
+        "AC-TASKS-INTERRUPTED-TASK-INDICATOR-001.12"
+      ],
+      "owner": "01-dismiss-warning",
+      "risk": "high",
+      "cadence": "early",
+      "setup": "Cache a dismissed warning while a workflow snapshot request is in flight, with no overlapping live update",
+      "action": "Apply an authoritative full task DTO with interrupted false and an empty interruption stamp, then apply a partial DTO with both fields omitted",
+      "expected": "The full snapshot clears stale warning state. A partial snapshot preserves cached state, and an overlapping newer live marker remains authoritative.",
+      "check": "Task DTO serialization, NotFound correction event, and useAllWorkflowSnapshots authoritative/partial/live-marker regressions",
+      "surfaces": []
     }
   ]
 }
@@ -176,13 +195,15 @@ Run stale first for 001.12 and 001.13. Retain the Go test log showing
 that an equal-time replacement survives a delayed click. Include legacy-only
 and malformed markers and inspect unrelated raw metadata. For dismiss
 (001.11 through 001.13), retain Vitest output, browser traces and reviewed
-captures for each listed state. Check keyboard activation, accessible labels,
-bulk omission, duplicate prevention and that no prompt is sent.
+captures for each listed state. For snapshot-recovery (001.12), retain DTO,
+service, orchestrator and snapshot regression output. Check keyboard
+activation, accessible labels, pending state across menu remount, retry after
+failure, bulk omission, duplicate prevention and that no prompt is sent.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite ./internal/task/handlers ./internal/task/service -run 'Interruption|Interrupted|DismissTaskTurnError' -count=1 -v)
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm test lib/ws/handlers/tasks-activity.test.ts components/task/task-switcher-action-items.test.tsx)
+(cd apps/web && pnpm test lib/ws/handlers/tasks-activity.test.ts components/task/task-switcher-action-items.test.tsx hooks/use-task-interruption.test.tsx hooks/domains/kanban/use-all-workflow-snapshots.test.ts)
 (cd apps/web && pnpm run typecheck && pnpm run i18n:check && pnpm lint)
 (cd apps/web && pnpm e2e:run --project chromium tests/task/task-interrupted-icon.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-task-interrupted-icon.spec.ts)
@@ -416,6 +437,359 @@ useTaskTurnError and the interrupted icon fixtures.
         "visual": "The warning icon and task action remain clear within the phone layout."
       }
     }
+  },
+  {
+    "id": "stale",
+    "attempt": 2,
+    "revision": "5df559b241+dirty",
+    "digest": "6f0790bde96fc12ae2fb8ee5eec36b1e96d1ec5284ad91314a3797dfc7593415",
+    "observed": "Deleting the older interrupted sibling kept the latest interrupted_at value, changed the full interruption stamp, and published the current task projection.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log": "2ddb90dbb6019f43303e7ca23a4f18c0622cfacde598cb37fdef4d344a3eec53",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Compare full warning identity on deletion so token-set changes with an unchanged latest timestamp publish task.updated."
+  },
+  {
+    "id": "dismiss",
+    "attempt": 5,
+    "revision": "5df559b241+dirty",
+    "digest": "6f0790bde96fc12ae2fb8ee5eec36b1e96d1ec5284ad91314a3797dfc7593415",
+    "observed": "The 3.5-second 503 flow kept Dismiss warning disabled after desktop and phone menu remounts, then re-enabled it after failure; retry succeeded. Reload and fresh-warning captures verify phone row visibility and the scrolled action.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-desktop-trace.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-phone-trace.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/desktop/trace.zip",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/phone/trace.zip"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log": "2ddb90dbb6019f43303e7ca23a4f18c0622cfacde598cb37fdef4d344a3eec53",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log": "8c01fa624eebd8d0a6783e25b3d18dcdd7bcfe31bf8a9e8ba713ba4db42b9c9d",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log": "c457bf681ccf397b54ec4541a5299c64c9d46bc6b276a8d9bf7e660671ea3935",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log": "cf862cacf4e4eee1870103c84c99203c9a5679bf723296b5ead2bbfdfa9eb08c",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-desktop-trace.log": "0e418299702d7a4045072c409f0e7083d7e55bb82f5f220be7a9bae627c02c7a",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-phone-trace.log": "03c0cf4c07f8916853910aef994be5426570100fbc288c9fd82d207fa48bf1c9",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/desktop/trace.zip": "6bc6dd83862cba90c2bc2b7170a7f46178c7049c6f7a75450f219c814d43f002",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/phone/trace.zip": "c36f27a8fe97de69f63a8f6d09140ced7bbff5f7765e0e24acc08732c0d70b43",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-menu-desktop.png": "631521682f0e0c3b9327179fdeeebbf6ac3b0f67cf3041e2df5a0594cf2f7c58",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-pending-desktop.png": "1b334336d67e96be825307e59cb1ecf1381f32f26cac636a7aef5c8c45d83485",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-failure-desktop.png": "6d3e92b15bf836e55aaa8ba5a37000d6b1a86ca0122cb4737d61ca3d47744c76",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-stale-desktop.png": "f494b97dfac26f4e02f20bd8fd2d61291f72c6df4e9e9b2032aec4ea923a9fe1",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-dismissed-desktop.png": "3dda8e4a19bb49afa9a0bfaddfc4a7ef4a56990e7960edad463e1eb452486ec9",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-reloaded-desktop.png": "867b5916680ea4ffe6cf0607d7e09de21c2414b5e9b88e865c3c320745fc142c",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-new-desktop.png": "8f8bdf946034ea735e0286f2bc8edae5620abd20d513d412c842ede00b24eb52",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-menu-phone.png": "23bd888178b870c20d350699e184022eaf7c822dc90dc5c80772d8a491cc5bac",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-pending-phone.png": "661c026c998dac23492243989be2079fea5d35dc654d7b7a74e18e8325c37d8b",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-failure-phone.png": "c9049e8e227871e7e56860d502e6369e867b1a42d8ebc0a9bb0420dc3607f87e",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-dismissed-phone.png": "ca6cdded5d0de060b4c6017c79cb340e4b932450fd735ffa9eeac1e135902005",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-reloaded-phone.png": "0e9fb547f398800b47b6799bf740616582955d2fda8d3d424542d503b3e38e5f",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-phone.png": "e79d935e1e6ca5c3ae314bd76b9a31b0d09d00bbf86888f7f1b0a909d652890f"
+    },
+    "verdict": "pass",
+    "resolution": "Share pending dismissal state by task across menu mounts, clear it after settlement, and refresh the phone reload/new-warning captures.",
+    "review": {
+      "desktop/menu": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-menu-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Restart dismissal stays in the existing single-task action group and remains separate from turn-error dismissal.",
+        "visual_verdict": "pass",
+        "visual": "Both action labels fit the desktop sidebar menu."
+      },
+      "desktop/pending": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-pending-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Pending status is shared across the menu unmount and remount.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning is visibly disabled while the delayed request is in flight."
+      },
+      "desktop/failure": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-failure-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A failed request keeps the warning and makes the action retryable after settling.",
+        "visual_verdict": "pass",
+        "visual": "The warning and failure toast remain legible."
+      },
+      "desktop/stale": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-stale-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A stale observed stamp preserves the replacement warning.",
+        "visual_verdict": "pass",
+        "visual": "Conflict feedback and the replacement warning remain visible."
+      },
+      "desktop/dismissed": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-dismissed-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful dismissal removes only the warning action and keeps turn-error dismissal.",
+        "visual_verdict": "pass",
+        "visual": "The independent turn-error action is visible."
+      },
+      "desktop/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-reloaded-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reloaded state clears the dismissed warning and preserves the sibling warning.",
+        "visual_verdict": "pass",
+        "visual": "Both desktop task rows and their indicators are legible."
+      },
+      "desktop/new-warning": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-new-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A later interruption restores the warning action.",
+        "visual_verdict": "pass",
+        "visual": "The fresh dismissal action is visible in the desktop menu."
+      },
+      "phone/menu": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-menu-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning action stays in the existing phone task action sheet.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning and turn-error dismissal are both visible."
+      },
+      "phone/pending": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-pending-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Pending status survives unmount and remount of the phone action sheet.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning is visibly disabled during the delayed request."
+      },
+      "phone/failure": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-failure-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A failed request keeps the warning and makes the action retryable after the sheet closes.",
+        "visual_verdict": "pass",
+        "visual": "The failure toast and task action remain readable at phone width."
+      },
+      "phone/dismissed": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-dismissed-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful dismissal removes only the warning action and keeps turn-error dismissal.",
+        "visual_verdict": "pass",
+        "visual": "The remaining action is visible in the phone sheet."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-reloaded-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reload capture closes the action sheet and shows the dismissed task beside its unaffected sibling.",
+        "visual_verdict": "pass",
+        "visual": "Both task rows and the sibling warning are visible in the phone layout."
+      },
+      "phone/new-warning": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A later interruption restores the warning action.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning is scrolled into the phone viewport."
+      }
+    }
+  },
+  {
+    "id": "snapshot-recovery",
+    "attempt": 1,
+    "revision": "5df559b241+dirty",
+    "digest": "6f0790bde96fc12ae2fb8ee5eec36b1e96d1ec5284ad91314a3797dfc7593415",
+    "observed": "Task DTOs serialize interrupted=false and an empty stamp; not-found dismissal publishes the current projection. Full snapshots clear stale markers, partial snapshots preserve omitted markers, and a newer overlapping live marker remains authoritative.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log": "2ddb90dbb6019f43303e7ca23a4f18c0622cfacde598cb37fdef4d344a3eec53",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log": "8c01fa624eebd8d0a6783e25b3d18dcdd7bcfe31bf8a9e8ba713ba4db42b9c9d",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log": "c457bf681ccf397b54ec4541a5299c64c9d46bc6b276a8d9bf7e660671ea3935",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log": "cf862cacf4e4eee1870103c84c99203c9a5679bf723296b5ead2bbfdfa9eb08c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "stale",
+    "attempt": 3,
+    "revision": "5df559b241+dirty",
+    "digest": "845c9e368b2f166b8a87fdc3b7ded09d2e480a934dccd7d369f53e24fa6463d4",
+    "observed": "Deleting the older interrupted sibling kept the latest interrupted_at value, changed the full interruption stamp, and published the current task projection.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log": "2ddb90dbb6019f43303e7ca23a4f18c0622cfacde598cb37fdef4d344a3eec53",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing correction-round checks to the declared input set, including the workflow snapshot regression test."
+  },
+  {
+    "id": "dismiss",
+    "attempt": 6,
+    "revision": "5df559b241+dirty",
+    "digest": "845c9e368b2f166b8a87fdc3b7ded09d2e480a934dccd7d369f53e24fa6463d4",
+    "observed": "The 3.5-second 503 flow kept Dismiss warning disabled after desktop and phone menu remounts, then re-enabled it after failure; retry succeeded. Reload and fresh-warning captures verify phone row visibility and the scrolled action.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-desktop-trace.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-phone-trace.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/desktop/trace.zip",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/phone/trace.zip"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log": "2ddb90dbb6019f43303e7ca23a4f18c0622cfacde598cb37fdef4d344a3eec53",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log": "8c01fa624eebd8d0a6783e25b3d18dcdd7bcfe31bf8a9e8ba713ba4db42b9c9d",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log": "c457bf681ccf397b54ec4541a5299c64c9d46bc6b276a8d9bf7e660671ea3935",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log": "cf862cacf4e4eee1870103c84c99203c9a5679bf723296b5ead2bbfdfa9eb08c",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-desktop-trace.log": "0e418299702d7a4045072c409f0e7083d7e55bb82f5f220be7a9bae627c02c7a",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/e2e-phone-trace.log": "03c0cf4c07f8916853910aef994be5426570100fbc288c9fd82d207fa48bf1c9",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/desktop/trace.zip": "6bc6dd83862cba90c2bc2b7170a7f46178c7049c6f7a75450f219c814d43f002",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/traces/phone/trace.zip": "c36f27a8fe97de69f63a8f6d09140ced7bbff5f7765e0e24acc08732c0d70b43",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-menu-desktop.png": "631521682f0e0c3b9327179fdeeebbf6ac3b0f67cf3041e2df5a0594cf2f7c58",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-pending-desktop.png": "1b334336d67e96be825307e59cb1ecf1381f32f26cac636a7aef5c8c45d83485",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-failure-desktop.png": "6d3e92b15bf836e55aaa8ba5a37000d6b1a86ca0122cb4737d61ca3d47744c76",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-stale-desktop.png": "f494b97dfac26f4e02f20bd8fd2d61291f72c6df4e9e9b2032aec4ea923a9fe1",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-dismissed-desktop.png": "3dda8e4a19bb49afa9a0bfaddfc4a7ef4a56990e7960edad463e1eb452486ec9",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-reloaded-desktop.png": "867b5916680ea4ffe6cf0607d7e09de21c2414b5e9b88e865c3c320745fc142c",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-new-desktop.png": "8f8bdf946034ea735e0286f2bc8edae5620abd20d513d412c842ede00b24eb52",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-menu-phone.png": "23bd888178b870c20d350699e184022eaf7c822dc90dc5c80772d8a491cc5bac",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-pending-phone.png": "661c026c998dac23492243989be2079fea5d35dc654d7b7a74e18e8325c37d8b",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-failure-phone.png": "c9049e8e227871e7e56860d502e6369e867b1a42d8ebc0a9bb0420dc3607f87e",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-dismissed-phone.png": "ca6cdded5d0de060b4c6017c79cb340e4b932450fd735ffa9eeac1e135902005",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-reloaded-phone.png": "0e9fb547f398800b47b6799bf740616582955d2fda8d3d424542d503b3e38e5f",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-phone.png": "e79d935e1e6ca5c3ae314bd76b9a31b0d09d00bbf86888f7f1b0a909d652890f"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing correction-round checks to the declared input set, including the workflow snapshot regression test.",
+    "review": {
+      "desktop/menu": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-menu-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Restart dismissal stays in the existing single-task action group and remains separate from turn-error dismissal.",
+        "visual_verdict": "pass",
+        "visual": "Both action labels fit the desktop sidebar menu."
+      },
+      "desktop/pending": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-pending-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Pending status is shared across the menu unmount and remount.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning is visibly disabled while the delayed request is in flight."
+      },
+      "desktop/failure": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-failure-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A failed request keeps the warning and makes the action retryable after settling.",
+        "visual_verdict": "pass",
+        "visual": "The warning and failure toast remain legible."
+      },
+      "desktop/stale": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-stale-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A stale observed stamp preserves the replacement warning.",
+        "visual_verdict": "pass",
+        "visual": "Conflict feedback and the replacement warning remain visible."
+      },
+      "desktop/dismissed": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-dismissed-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful dismissal removes only the warning action and keeps turn-error dismissal.",
+        "visual_verdict": "pass",
+        "visual": "The independent turn-error action is visible."
+      },
+      "desktop/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-reloaded-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reloaded state clears the dismissed warning and preserves the sibling warning.",
+        "visual_verdict": "pass",
+        "visual": "Both desktop task rows and their indicators are legible."
+      },
+      "desktop/new-warning": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/desktop-pr-assets/task-interrupted-icon--interrupted-warning-new-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A later interruption restores the warning action.",
+        "visual_verdict": "pass",
+        "visual": "The fresh dismissal action is visible in the desktop menu."
+      },
+      "phone/menu": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-menu-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning action stays in the existing phone task action sheet.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning and turn-error dismissal are both visible."
+      },
+      "phone/pending": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-pending-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Pending status survives unmount and remount of the phone action sheet.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning is visibly disabled during the delayed request."
+      },
+      "phone/failure": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-failure-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A failed request keeps the warning and makes the action retryable after the sheet closes.",
+        "visual_verdict": "pass",
+        "visual": "The failure toast and task action remain readable at phone width."
+      },
+      "phone/dismissed": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-dismissed-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Successful dismissal removes only the warning action and keeps turn-error dismissal.",
+        "visual_verdict": "pass",
+        "visual": "The remaining action is visible in the phone sheet."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-reloaded-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reload capture closes the action sheet and shows the dismissed task beside its unaffected sibling.",
+        "visual_verdict": "pass",
+        "visual": "Both task rows and the sibling warning are visible in the phone layout."
+      },
+      "phone/new-warning": {
+        "capture": "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/phone-pr-assets/mobile-task-interrupted-icon--interrupted-warning-new-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A later interruption restores the warning action.",
+        "visual_verdict": "pass",
+        "visual": "Dismiss warning is scrolled into the phone viewport."
+      }
+    }
+  },
+  {
+    "id": "snapshot-recovery",
+    "attempt": 2,
+    "revision": "5df559b241+dirty",
+    "digest": "845c9e368b2f166b8a87fdc3b7ded09d2e480a934dccd7d369f53e24fa6463d4",
+    "observed": "Task DTOs serialize interrupted=false and an empty stamp; not-found dismissal publishes the current projection. Full snapshots clear stale markers, partial snapshots preserve omitted markers, and a newer overlapping live marker remains authoritative.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-focused.log": "2ddb90dbb6019f43303e7ca23a4f18c0622cfacde598cb37fdef4d344a3eec53",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-dto-refresh.log": "8c01fa624eebd8d0a6783e25b3d18dcdd7bcfe31bf8a9e8ba713ba4db42b9c9d",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/backend-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-focused-refresh.log": "c457bf681ccf397b54ec4541a5299c64c9d46bc6b276a8d9bf7e660671ea3935",
+      "~/.cache/kdev-control/runs/review-6048-5df559b241/fix-round-1/web-static-refresh.log": "cf862cacf4e4eee1870103c84c99203c9a5679bf723296b5ead2bbfdfa9eb08c"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing correction-round checks to the declared input set, including the workflow snapshot regression test."
   }
 ]
 ```

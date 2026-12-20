@@ -6,6 +6,7 @@ import {
   seedTaskInterruptedWarning,
   seedTaskTurnError,
 } from "../../helpers/interrupted-prompt-recovery";
+import { injectLatency } from "../../helpers/causal-waits";
 
 test.describe("Mobile kanban - interrupted-task icon", () => {
   test("shows the warning triangle for an interrupted task", async ({
@@ -116,6 +117,10 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
       async (route) => {
         if (failNextDismiss) {
           failNextDismiss = false;
+          await injectLatency(
+            3500,
+            "keep dismissal pending while the phone task action sheet is reopened",
+          );
           await route.fulfill({ status: 503, json: { error: "temporarily unavailable" } });
           return;
         }
@@ -123,9 +128,29 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
       },
     );
     const messageCount = countTaskMessages(backend.tmpDir, interrupted.id);
+    const pendingRequest = testPage.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        request.url().endsWith(`/api/v1/tasks/${interrupted.id}/interruption/dismiss`),
+    );
     await dismissWarning.tap();
+    await pendingRequest;
+    const pendingState = await openActionsInTaskSheet(taskSheet);
+    const pendingDismiss = pendingState.actionSheet.getByRole("button", {
+      name: "Dismiss warning",
+      exact: true,
+    });
+    await expect(pendingDismiss).toBeDisabled();
+    await pendingDismiss.scrollIntoViewIfNeeded();
+    await expect(pendingDismiss).toBeInViewport();
+    await prCapture.screenshot("interrupted-warning-pending-phone", {
+      caption: "Phone dismissal remains disabled when the task action sheet is reopened in flight",
+    });
     const dismissalError = testPage.getByText("Could not dismiss warning", { exact: true });
     await expect(dismissalError).toBeVisible();
+    await expect(pendingDismiss).toBeEnabled();
+    await testPage.keyboard.press("Escape");
+    await expect(pendingState.actionSheet).toHaveCount(0);
     await expect(dismissalError).toBeInViewport();
     expect(await testPage.getByTestId("toast-container").getAttribute("inert")).toBeNull();
     await expect(interruptedRow.getByTestId("task-state-interrupted")).toBeVisible();
@@ -162,6 +187,7 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
       caption: "Dismissed phone task warning leaves the turn error action available",
     });
 
+    await testPage.setViewportSize({ width: 568, height: 640 });
     await testPage.reload();
     const reloadedSession = new SessionPage(testPage);
     await reloadedSession.waitForLoad();
@@ -173,8 +199,16 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
         .filter({ hasText: sibling.title })
         .getByTestId("task-state-interrupted"),
     ).toBeVisible();
+    const reloadedSiblingRow = reloadedState.taskSheet
+      .getByTestId("sidebar-task-item")
+      .filter({ hasText: sibling.title });
+    await testPage.keyboard.press("Escape");
+    await expect(reloadedState.actionSheet).toHaveCount(0);
+    await reloadedState.interruptedRow.scrollIntoViewIfNeeded();
+    await expect(reloadedState.interruptedRow).toBeInViewport();
+    await expect(reloadedSiblingRow).toBeInViewport();
     await prCapture.screenshot("interrupted-warning-reloaded-phone", {
-      caption: "Phone task list after reloading a dismissed warning",
+      caption: "Reloaded phone task rows show the dismissed warning and unaffected sibling",
     });
 
     seedTaskInterruptedWarning(backend.tmpDir, interrupted.id, "2026-08-02T11:00:00Z");
@@ -182,11 +216,15 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
     await new SessionPage(testPage).waitForLoad();
     const freshState = await openTaskActions();
     await expect(freshState.interruptedRow.getByTestId("task-state-interrupted")).toBeVisible();
-    await expect(
-      freshState.actionSheet.getByRole("button", { name: "Dismiss warning", exact: true }),
-    ).toBeVisible();
+    const freshDismiss = freshState.actionSheet.getByRole("button", {
+      name: "Dismiss warning",
+      exact: true,
+    });
+    await expect(freshDismiss).toBeVisible();
+    await freshDismiss.scrollIntoViewIfNeeded();
+    await expect(freshDismiss).toBeInViewport();
     await prCapture.screenshot("interrupted-warning-new-phone", {
-      caption: "A later interruption shows a fresh phone task warning",
+      caption: "A later interruption shows its scrolled into view phone dismissal action",
     });
   });
 });

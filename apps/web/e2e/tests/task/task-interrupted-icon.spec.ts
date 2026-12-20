@@ -6,6 +6,7 @@ import {
   seedTaskInterruptedWarning,
   seedTaskTurnError,
 } from "../../helpers/interrupted-prompt-recovery";
+import { injectLatency } from "../../helpers/causal-waits";
 
 // Interrupted-task indicator: when Kandev dies while a task's session is
 // mid-turn, startup reconciliation marks the task and the task list shows a
@@ -138,6 +139,10 @@ test.describe("Task list — interrupted-task icon", () => {
       async (route) => {
         if (failNextDismiss) {
           failNextDismiss = false;
+          await injectLatency(
+            3500,
+            "keep dismissal pending while the desktop task action menu is reopened",
+          );
           await route.fulfill({ status: 503, json: { error: "temporarily unavailable" } });
           return;
         }
@@ -156,12 +161,29 @@ test.describe("Task list — interrupted-task icon", () => {
     });
     expect(testPage.url()).toContain(`/t/${anchor.id}`);
 
+    const pendingRequest = testPage.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        request.url().endsWith(`/api/v1/tasks/${interrupted.id}/interruption/dismiss`),
+    );
     await initialDismiss.focus();
     await testPage.keyboard.press("Enter");
+    await pendingRequest;
+    await interruptedRow.click({ button: "right" });
+    const pendingDismiss = testPage.getByRole("menuitem", {
+      name: "Dismiss warning",
+      exact: true,
+    });
+    await expect(pendingDismiss).toBeDisabled();
+    await prCapture.screenshot("interrupted-warning-pending-desktop", {
+      caption: "Desktop dismissal remains disabled when the task menu is reopened in flight",
+    });
     await expect(
       testPage.getByText("Could not dismiss warning", { exact: true }).last(),
     ).toBeVisible();
+    await expect(pendingDismiss).toBeEnabled();
     await expect(interruptedRow.getByTestId("task-state-interrupted")).toBeVisible();
+    await testPage.keyboard.press("Escape");
     await prCapture.screenshot("interrupted-warning-failure-desktop", {
       caption: "Desktop task warning remains visible after a failed dismissal request",
     });

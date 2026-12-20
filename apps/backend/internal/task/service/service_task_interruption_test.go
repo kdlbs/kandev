@@ -61,6 +61,17 @@ func TestDismissTaskInterruptionRequiresStamp(t *testing.T) {
 	require.ErrorIs(t, svc.DismissTaskInterruption(context.Background(), "task-1", ""), ErrTaskInterruptionStampRequired)
 }
 
+func TestDismissTaskInterruptionNotFoundPublishesCurrentProjection(t *testing.T) {
+	ctx := context.Background()
+	svc, eventBus, repo := createTestService(t)
+	seedTurnErrorTask(t, ctx, repo, "task-interruption-not-found", "ws-interruption-not-found")
+
+	require.ErrorIs(t, svc.DismissTaskInterruption(ctx, "task-interruption-not-found", "old-warning"), ErrTaskInterruptionNotFound)
+	current := latestTaskUpdateData(t, eventBus)
+	require.Equal(t, false, current["interrupted"])
+	require.Equal(t, "", current["interruption_stamp"])
+}
+
 func latestTaskUpdateData(t *testing.T, eventBus *MockEventBus) map[string]interface{} {
 	t.Helper()
 	eventBus.mu.Lock()

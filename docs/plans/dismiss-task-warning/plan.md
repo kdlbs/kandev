@@ -73,14 +73,7 @@ menu action, retry, live status and persistent board readback.
 - [x] [Task 01: Dismiss warning](task-01-dismiss-warning.md)
 
 ## Verification results
-
-Implementation and local checks are complete. Focused backend and web
-regressions, changed-Go lint, typecheck, localization, web lint, desktop and
-phone browser flows, format, specification, public documentation, PR coverage,
-and diff checks passed. The Implement handoff gate returned `action=complete`.
-PostgreSQL cases were skipped because
-`KANDEV_TEST_POSTGRES_DSN` is not set. Hosted CI and review remain delivery
-gates.
+Correction-round backend DTO/service/orchestrator regressions, changed-Go lint, 52 focused web tests, typecheck, localization, web lint, desktop and phone Playwright flows with traces, fresh visual review, formatting, plan validation and the Implement handoff gate passed. PR #6048 remains a draft; hosted CI and review are pending. PostgreSQL cases were skipped because `KANDEV_TEST_POSTGRES_DSN` is not set.
 
 ## Risks
 

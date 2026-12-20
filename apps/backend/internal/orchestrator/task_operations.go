@@ -6414,7 +6414,7 @@ func (s *Service) deleteSessionAndPublishRemoval(ctx context.Context, taskID, se
 	}
 	if previousTask != nil {
 		updatedTask, taskErr := s.repo.GetTask(ctx, taskID)
-		if taskErr == nil && updatedTask != nil && models.StringFromAny(previousTask.Metadata[models.MetaKeyInterruptedAt]) != models.StringFromAny(updatedTask.Metadata[models.MetaKeyInterruptedAt]) {
+		if taskErr == nil && updatedTask != nil && models.TaskInterruptionStamp(taskID, previousTask.Metadata) != models.TaskInterruptionStamp(taskID, updatedTask.Metadata) {
 			s.publishTaskUpdated(ctx, updatedTask)
 		}
 	}

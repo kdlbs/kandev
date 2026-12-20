@@ -156,7 +156,7 @@ export function TaskInterruptionDismissItem({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const { dismiss, pendingStamp } = useTaskInterruption();
+  const { dismiss, pendingStamp } = useTaskInterruption(task.id);
   if (task.isArchived || !stamp || !isInterruptedTaskWarningVisible(task)) {
     return null;
   }
@@ -164,7 +164,7 @@ export function TaskInterruptionDismissItem({
     <ContextMenuItem
       data-testid="task-context-dismiss-interruption"
       disabled={disabled || pendingStamp !== null}
-      onSelect={() => void dismiss(task.id, stamp)}
+      onSelect={() => void dismiss(stamp)}
     >
       <IconAlertTriangle className="mr-2 h-4 w-4" aria-hidden="true" />
       {t("task:dismissInterruptionWarning")}

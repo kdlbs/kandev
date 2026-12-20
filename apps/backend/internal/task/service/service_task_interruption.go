@@ -46,6 +46,10 @@ func (s *Service) DismissTaskInterruption(ctx context.Context, taskID, stamp str
 		s.PublishTaskUpdatedByID(context.WithoutCancel(ctx), taskID)
 		return ErrTaskInterruptionStale
 	default:
+		// A missed dismissal event can leave clients with a warning that no
+		// longer exists. Publish the authoritative task projection before
+		// returning the not-found response so those clients can recover.
+		s.PublishTaskUpdatedByID(context.WithoutCancel(ctx), taskID)
 		return ErrTaskInterruptionNotFound
 	}
 }

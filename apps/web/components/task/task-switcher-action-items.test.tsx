@@ -59,7 +59,8 @@ describe("TaskInterruptionDismissItem", () => {
     expect(item.hasAttribute("disabled")).toBe(false);
     fireEvent.click(item);
 
-    expect(dismissMock).toHaveBeenCalledWith("task-1", "stamp-opened");
+    expect(useInterruptionMock).toHaveBeenCalledWith("task-1");
+    expect(dismissMock).toHaveBeenCalledWith("stamp-opened");
   });
 
   it.each([

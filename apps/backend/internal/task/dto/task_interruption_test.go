@@ -38,3 +38,15 @@ func TestTaskInterruptionStampTracksCurrentWarningIdentity(t *testing.T) {
 	require.NotEqual(t, first, stamp(taskWithMarkers("token-a-replaced", "token-b")), "a same-time replacement must rotate the stamp")
 	require.Empty(t, stamp(&models.Task{ID: "task-1"}), "tasks without a warning have no dismissal identity")
 }
+
+func TestTaskDTOAlwaysSerializesAuthoritativeInterruptionState(t *testing.T) {
+	encoded, err := json.Marshal(FromTask(&models.Task{ID: "task-1"}))
+	require.NoError(t, err)
+
+	var payload map[string]interface{}
+	require.NoError(t, json.Unmarshal(encoded, &payload))
+	require.Contains(t, payload, "interrupted")
+	require.Contains(t, payload, "interruption_stamp")
+	require.Equal(t, false, payload["interrupted"])
+	require.Equal(t, "", payload["interruption_stamp"])
+}

@@ -519,6 +519,66 @@ function seedCachedTask(taskOverrides: Record<string, unknown>) {
   };
 }
 
+describe("useAllWorkflowSnapshots — interruption snapshot recovery", () => {
+  beforeEach(() => {
+    resetMocks([{ id: "wf-A", workspaceId: "ws-A", name: "A" }]);
+  });
+
+  it("clears cached interruption state from an authoritative full snapshot", async () => {
+    seedCachedTask({
+      id: INTERRUPTED_TASK_ID,
+      interrupted: true,
+      interruptionStamp: "warning-1",
+    });
+    mockFetchWorkflowSnapshot.mockResolvedValueOnce({
+      steps: [{ id: "step-1", name: "Review", position: 1 }],
+      tasks: [
+        {
+          id: INTERRUPTED_TASK_ID,
+          workflow_step_id: "step-1",
+          title: INTERRUPTED_STALE_TASK_TITLE,
+          interrupted: false,
+          interruption_stamp: "",
+        },
+      ],
+    });
+
+    renderHook(() => useAllWorkflowSnapshots("ws-A"));
+
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
+    expect(mockSetWorkflowSnapshot.mock.calls[0][1].tasks[0]).toMatchObject({
+      interrupted: false,
+      interruptionStamp: "",
+    });
+  });
+
+  it("preserves cached markers when a partial snapshot omits interruption fields", async () => {
+    seedCachedTask({
+      id: INTERRUPTED_TASK_ID,
+      interrupted: true,
+      interruptionStamp: "warning-1",
+    });
+    mockFetchWorkflowSnapshot.mockResolvedValueOnce({
+      steps: [{ id: "step-1", name: "Review", position: 1 }],
+      tasks: [
+        {
+          id: INTERRUPTED_TASK_ID,
+          workflow_step_id: "step-1",
+          title: INTERRUPTED_STALE_TASK_TITLE,
+        },
+      ],
+    });
+
+    renderHook(() => useAllWorkflowSnapshots("ws-A"));
+
+    await waitFor(() => expect(mockSetWorkflowSnapshot).toHaveBeenCalled());
+    expect(mockSetWorkflowSnapshot.mock.calls[0][1].tasks[0]).toMatchObject({
+      interrupted: true,
+      interruptionStamp: "warning-1",
+    });
+  });
+});
+
 describe("useAllWorkflowSnapshots — snapshot mapping", () => {
   beforeEach(() => {
     resetMocks([{ id: "wf-A", workspaceId: "ws-A", name: "A" }]);
