@@ -599,8 +599,7 @@ func (e *Executor) handleAgentProcessStartFailure(
 		return true
 	}
 
-	// Let the orchestrator handle auth errors as recoverable failures and
-	// (for resume) suppress the toast before the session is marked FAILED.
+	// Let the orchestrator route recoverable failures before committing FAILED.
 	if e.onAgentStartFailed != nil && e.onAgentStartFailed(
 		ctx, taskID, sessionID, agentExecutionID, startErr, fromResume,
 	) {
@@ -611,7 +610,7 @@ func (e *Executor) handleAgentProcessStartFailure(
 		ctx, taskID, sessionID, agentExecutionID, startErr, fromResume,
 	)
 	changed, finalState, transitionErr := e.commitBootstrapFailure(
-		ctx, taskID, sessionID, agentExecutionID, startAttemptID, errorValue,
+		ctx, taskID, sessionID, agentExecutionID, startAttemptID, errorValue, fromResume,
 	)
 	if transitionErr != nil {
 		e.logger.Warn("failed to commit bootstrap failure projection",

@@ -58,7 +58,10 @@ var registeredLaunchRollbackRetryDelays = [...]time.Duration{
 	2 * time.Second,
 }
 
-var errTaskCleanupActive = errors.New("task cleanup is active")
+// ErrTaskCleanupActive indicates a durable task cleanup intent owns lifecycle admission.
+var ErrTaskCleanupActive = errors.New("task cleanup is active")
+
+var errTaskCleanupActive = ErrTaskCleanupActive
 
 var (
 	ErrManagedToolPolicyInvalid     = errors.New("managed tool policy is invalid")
@@ -2253,6 +2256,9 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	if err := m.ValidateExecutorRuntime(req.ExecutorType); err != nil {
 		return nil, err
 	}
+	if err := m.ensureLaunchTaskNotArchived(ctx, req.TaskID); err != nil {
+		return nil, err
+	}
 	// AC-EXECUTORS-SURVIVAL-002.8/002.16: refuse rather than queue or block a
 	// launch for a session whose recovery guard is currently held. Checked
 	// first, before any activity lease or singleflight coalescing, so a
@@ -3433,6 +3439,8 @@ func (m *Manager) ensureLaunchSessionStillActive(
 		if err := m.ensureWorkspaceTaskAdmission(ctx, session); err != nil {
 			return err
 		}
+	} else if err := m.ensureLaunchTaskNotArchived(ctx, session.TaskID); err != nil {
+		return err
 	}
 	cleanupActive, err := m.executorProfileReader.HasActiveTaskResourceCleanupJob(ctx, session.TaskID)
 	if err != nil {
@@ -3455,6 +3463,8 @@ func (m *Manager) ensureLaunchSessionStillActive(
 		if err := m.ensureWorkspaceTaskAdmission(ctx, session); err != nil {
 			return err
 		}
+	} else if err := m.ensureLaunchTaskNotArchived(ctx, session.TaskID); err != nil {
+		return err
 	}
 	return validateLaunchSessionState(sessionID, session, purpose)
 }
@@ -3490,6 +3500,23 @@ func (m *Manager) ensureWorkspaceTaskAdmission(ctx context.Context, session *mod
 	}
 	if task.ArchivedAt != nil {
 		return fmt.Errorf("verify task before registering workspace execution: task %q is archived: %w", session.TaskID, ErrSessionTerminal)
+	}
+	return nil
+}
+
+func (m *Manager) ensureLaunchTaskNotArchived(ctx context.Context, taskID string) error {
+	if m.executorProfileReader == nil || taskID == "" {
+		return nil
+	}
+	task, err := m.executorProfileReader.GetTask(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("verify task before launch admission: %w", err)
+	}
+	if task == nil || task.ID == "" || task.ID != taskID {
+		return fmt.Errorf("verify task before launch admission: task %q not found", taskID)
+	}
+	if task.ArchivedAt != nil {
+		return fmt.Errorf("verify task before launch admission: task %q is archived: %w", taskID, ErrSessionTerminal)
 	}
 	return nil
 }
