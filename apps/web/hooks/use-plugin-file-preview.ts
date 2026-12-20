@@ -1,6 +1,8 @@
 import { ApiError } from "@/lib/api/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  activatePreview,
+  readPreviewRange,
   cancelPreview,
   getPreviewPolicy,
   preparePreview,
@@ -10,6 +12,8 @@ import {
 } from "@/lib/plugins/file-preview-client";
 import type { RegisteredFileViewer } from "@/lib/plugins/registry";
 
+import type { RangeFileViewerProps } from "@/lib/plugins/types";
+let rangeGeneration = 0;
 let previewOwner: symbol | undefined;
 export type PluginPreviewInput = {
   path: string;
@@ -22,6 +26,8 @@ type PreviewState = {
   status: "idle" | "loading" | "approval" | "ready" | "failed" | "busy" | "denied" | "too-large";
   selection?: PreviewSelection;
   bytes?: ArrayBuffer;
+  readRange?: RangeFileViewerProps["readRange"];
+  rangeId?: string;
 };
 
 export function usePluginFilePreview(input: PluginPreviewInput) {
@@ -29,7 +35,7 @@ export function usePluginFilePreview(input: PluginPreviewInput) {
   const current = useRef<AbortController | null>(null);
   const cleanup = useRef<() => void>(() => {});
   const { path, repo, sessionId, workspaceId, viewer } = input;
-  const { pluginId, id: viewerId, generation } = viewer;
+  const { pluginId, id: viewerId, generation, readMode } = viewer;
   const release = useCallback(() => {
     cleanup.current();
     cleanup.current = () => {};
@@ -40,17 +46,22 @@ export function usePluginFilePreview(input: PluginPreviewInput) {
     release();
     setState({ status: "idle" });
   }, [release]);
-  useEffect(() => {
-    window.addEventListener("kandev-preview-policy-changed", reset);
-    return () => window.removeEventListener("kandev-preview-policy-changed", reset);
-  }, [reset]);
+  usePreviewPolicyReset(reset);
   const load = useCallback(
     async (selection: PreviewSelection, abort: AbortController) => {
       setState({ status: "loading", selection });
       try {
-        const bytes = await readPreview({ pluginId, workspaceId }, selection, abort.signal);
-        if (current.current === abort && !abort.signal.aborted)
-          setState({ status: "ready", selection, bytes });
+        const ready = await loadViewer(
+          { pluginId, workspaceId },
+          selection,
+          readMode,
+          abort,
+          () => {
+            cleanup.current();
+            setState({ status: "failed" });
+          },
+        );
+        if (current.current === abort && !abort.signal.aborted) setState(ready);
       } catch (error) {
         if (current.current === abort && !abort.signal.aborted) {
           cleanup.current();
@@ -58,7 +69,7 @@ export function usePluginFilePreview(input: PluginPreviewInput) {
         }
       }
     },
-    [pluginId, workspaceId],
+    [pluginId, workspaceId, readMode],
   );
   const request = useCallback(async () => {
     reset();
@@ -149,4 +160,54 @@ function monitorPreviewPolicy(
         checking = false;
       });
   }, 2000);
+}
+
+async function loadViewer(
+  context: PreviewContext,
+  selection: PreviewSelection,
+  readMode: RegisteredFileViewer["readMode"],
+  abort: AbortController,
+  failed: () => void,
+): Promise<PreviewState> {
+  if ((selection.read_mode || undefined) !== readMode) throw new Error();
+  if (readMode === "range") {
+    if (
+      !Number.isSafeInteger(selection.size_bytes) ||
+      selection.size_bytes < 0 ||
+      selection.size_bytes > 2 ** 30
+    )
+      throw new Error();
+    if (selection.approval_required) await activatePreview(context, selection.id, abort.signal);
+    abort.signal.throwIfAborted();
+    let reading = false;
+    const readRange: RangeFileViewerProps["readRange"] = async (offset, length, signal) => {
+      if (reading) throw new Error();
+      signal.throwIfAborted();
+      reading = true;
+      try {
+        return await readPreviewRange(
+          context,
+          selection,
+          offset,
+          length,
+          AbortSignal.any([signal, abort.signal]),
+        );
+      } catch (error) {
+        if (!abort.signal.aborted) failed();
+        throw error;
+      } finally {
+        reading = false;
+      }
+    };
+    return { status: "ready", selection, readRange, rangeId: String(++rangeGeneration) };
+  }
+  const bytes = await readPreview(context, selection, abort.signal);
+  return { status: "ready", selection, bytes };
+}
+
+function usePreviewPolicyReset(reset: () => void) {
+  useEffect(() => {
+    window.addEventListener("kandev-preview-policy-changed", reset);
+    return () => window.removeEventListener("kandev-preview-policy-changed", reset);
+  }, [reset]);
 }

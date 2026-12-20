@@ -23,11 +23,15 @@ and the minimal managed Go executable.
 | AC-PLUGINS-CSV-VIEWER-001.4 | Parsing and presentation |
 | AC-PLUGINS-CSV-VIEWER-001.5 | Preview lifecycle |
 | AC-PLUGINS-CSV-VIEWER-001.6 | Registration and compatibility, parsing |
+| AC-PLUGINS-CSV-VIEWER-001.7 | Parsing, preview lifecycle |
+| AC-PLUGINS-CSV-VIEWER-001.8 | Presentation, parsing |
+| AC-PLUGINS-CSV-VIEWER-001.9 | Parsing, preview lifecycle |
 
 ## Registration and compatibility
 
-Declare `ui.file_viewers` with ID `csv` and extension `csv`. Match that ID in
-`registry.registerFileViewer`. Use manifest API v2 with empty capabilities.
+Declare ID `csv`, extension `csv` and `read_mode: range` in `ui.file_viewers`.
+Match that ID and mode in `registry.registerFileViewer`. Follow the
+[host range contract](file-viewers.md#on-demand-ranges). Use manifest API v2 with empty capabilities.
 Use `host.React`, host controls, theme tokens, and scoped plugin translations.
 The executable uses `pluginsdk.UnimplementedPlugin` for operations beyond
 its startup and health duties.
@@ -45,41 +49,58 @@ for files without an eligible viewer. Apply the predicate to file open and
 restoration paths. The preview path rechecks eligibility and applies the
 existing permission policy. Keep the text transport and chat card rules.
 
-Kandev 0.103.0 introduced viewer registration. The public Go and npm SDKs
-are pinned to version 0.4.0. Both declare 0.103.0 as their host floor.
-Verify registration against the pinned host source and installed archive.
-Before a public release, verify the installed archive on the first supported
-Kandev release that includes the large-file fallback.
+The original whole-file plugin uses SDK 0.4.0. Its host floor does not
+establish range support. Build development packages with the updated host
+packager. Before release, pin a published frontend SDK with the range contract
+and verify the actual minimum host release. Preserve the release guard until
+then. Do not retry with a whole-file read when range support is missing.
 
 ## Parsing
 
-Use the host's 64 MiB source limit. Validate UTF-8 in chunks with a fatal
-decoder and allow an initial byte order mark. Scan bytes using strict CSV
-record boundaries. Quoted newlines stay inside a record. One terminal line
-break does not add a record. Interior blank records remain visible.
+The worker requests byte ranges through the mounted component. Start with
+up to 64 KiB. Stop at 25 complete data records plus the optional header or
+the end of the file. Keep unused bytes from that window for the next page.
+Do not start a background scan. For a distant jump, use windows of at most
+256 KiB and stop once the requested page is complete. A first jump may
+read every record up to that page. Do not guess positions from line lengths.
 
-The worker retains the source bytes and a byte offset for every 25th logical
-record. Use 32-bit offsets in fixed-size chunks. The worst case is about
-10.3 MiB of index entries for a 64 MiB file with one byte per record.
-Record the total row count and maximum column count during the scan.
-Decode the first record for headers. Decode only the requested page's cells.
-Start at the preceding indexed offset when header mode shifts the page by
-one record. Use the same CSV rules for indexing and extraction.
+Carry a partial record across windows, including a possible CR or opening
+half of an escaped quote. Handle UTF-8 characters split across reads by
+decoding complete fields with fatal validation. Validate skipped records too.
+Strip a byte order mark only at byte zero. Keep the existing quoting, LF,
+CRLF, blank record and terminal line break rules. Reject more than 100
+columns or 64 KiB per logical record, including the header, excluding its
+line terminator. Bound the partial record before appending. Report bad
+records when the scan reaches them. Unrequested suffixes do not delay
+valid pages. Never publish part of a failed page.
 
-Reject records longer than 64 KiB or wider than 100 columns during indexing.
-These limits also apply to the header. Each page contains at most 25 rows
-and 2,500 cells, with at most 1.6 MiB of source record data. Keep arrays sized
-to the fields present. Render missing cells as blank. Do not retain decoded
-rows from other pages. Report a limit or parse error before displaying a table.
+Index logical records independently of header mode. Keep the first record,
+the furthest contiguous record boundary, and sparse pairs of record number
+and byte offset. Save a boundary after at least 64 KiB of new records since
+the last checkpoint. Two 32-bit integers per checkpoint fit in 132 KiB
+even at 1 GiB. Never append duplicates on backward scans. Resume at the
+nearest preceding boundary, including the current page boundaries for
+sequential moves. Preserve progress on backtracking. The worker keeps one
+read window, bounded parser state, headers and the requested page. Discard
+skipped cells. Do not retain decoded pages for history.
 
 ## Presentation
 
-Use a semantic table with column headers, 25 data rows per page, and Previous
-and Next controls. Add a page number field and a Go button for direct access.
-Validate the requested page against the displayed page count. Generate numbered names for blank headers or columns beyond
-the header record. Preserve duplicate names and column order. Show the visible
-row range and total row count. The first-row setting resets pagination and
-applies only to the current preview.
+Keep the semantic table, header toggle, Previous, Next and page number
+field with Go. Show the visible row range without totals until the scan
+reaches the exact file size. A terminator at the end adds no record.
+Enable Next only when data remains. Once known, retain the exact record
+count, show row and page totals and disable Next on the final page.
+Recompute page boundaries and totals when the user changes header mode.
+Reset to page one. Generate numbered names for blank headers or new columns.
+Use the widest record seen so far and pad short rows with blank cells.
+
+Accept positive integer jumps before totals are known. Bound the input using
+safe arithmetic and the file size. An out-of-range jump at EOF updates totals
+and reports an inline error without replacing the displayed page. Announce
+long jumps politely, retain the last complete page and leave close and back
+available. Avoid repeated submissions during a jump. Restore focus without
+moving it into the table. Use localized strings and existing host controls.
 
 Follow the full-height `MobileFileViewerPanel` for phone navigation and the
 workbench file tab for desktop. Keep the table in the current file surface.
@@ -101,15 +122,16 @@ available.
 
 ## Preview lifecycle
 
-Use only the host-provided `FileViewerProps.readBytes(signal)`. Check
-`file.sizeBytes` before the plugin calls that API and check the returned length
-before parsing. The host can admit and buffer bytes before mounting the
-component. The worker keeps one source buffer for the preview.
+Bind one worker to `file.generation`. Bridge requests through the supplied
+`readRange` callback. Transfer the returned window to the worker. Check
+generation and request ID on both sides, including before starting another
+read. Serialize reads and ignore stale results. Apply the 10-second worker
+watchdog to parsing work, excluding host I/O. Use the host deadline for
+each transfer. On close or replacement abort the pending read, terminate
+the worker and clear the table, index and references. No independent file
+requests, network connections or persistent cache are needed.
 
-Transfer the buffer to a bundled worker. Allow up to 10 seconds for an index
-or page request. Stop the worker on timeout, close, generation change, or
-unmount. Use an `AbortController` to cancel the read. Ignore responses from
-old generations and superseded page requests. Retain one decoded page and
-its navigation state in the component. Render cells as text nodes. The
-plugin makes no separate file, network, or storage requests. Its diagnostics
-contain error codes and limits only.
+Display distinct errors for malformed CSV, invalid encoding and record
+limits. On access, transfer or revision failure defer to host recovery.
+A retry begins with a fresh generation and no saved index. Never retry
+automatically or mix revisions. Diagnostics contain codes and limits only.

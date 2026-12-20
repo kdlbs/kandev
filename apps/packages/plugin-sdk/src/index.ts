@@ -1569,14 +1569,25 @@ export interface FileViewerProps {
   file: { name: string; sizeBytes: number; generation: string };
   readBytes(signal: AbortSignal): Promise<ArrayBuffer>;
 }
+export interface RangeFileViewerProps {
+  file: FileViewerProps["file"];
+  /** Read at most 256 KiB from this generation. Await each read before starting another. */
+  readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>;
+}
+export interface RangeFileViewerRegistration {
+  id: string;
+  readMode: "range";
+  Component: Component<RangeFileViewerProps>;
+}
 export interface FileViewerRegistration {
+  readMode?: never;
   id: string;
   Component: Component<FileViewerProps>;
 }
 
 export interface PluginRegistry {
   /** Register a viewer declared in ui.file_viewers. */
-  registerFileViewer(registration: FileViewerRegistration): void;
+  registerFileViewer(registration: FileViewerRegistration | RangeFileViewerRegistration): void;
   registerTranslations(catalogs: PluginTranslationCatalogs): void;
   registerRoute(path: string, component: Component, options?: PluginRouteOptions): void;
   registerNavItem(item: {

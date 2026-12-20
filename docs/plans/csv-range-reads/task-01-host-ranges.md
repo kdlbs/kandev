@@ -1,0 +1,302 @@
+---
+id: "01-host-ranges"
+specification_version: 1
+title: "Serve approved file ranges"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-PLUGINS-FILE-VIEWERS-002
+acceptance_criteria:
+  - AC-PLUGINS-FILE-VIEWERS-002.6
+  - AC-PLUGINS-FILE-VIEWERS-002.7
+  - AC-PLUGINS-FILE-VIEWERS-002.8
+system_design:
+  - ../../specs/plugins/system-design/file-viewers.md
+---
+
+# Serve approved file ranges
+
+## Summary
+
+Extend the existing host PR with the generic reader in the
+[range contract](../../specs/plugins/system-design/file-viewers.md#on-demand-ranges).
+Prove bounded I/O and revocation before the plugin depends on it.
+
+## In scope
+
+1. Bind the mode to the selected execution, opened descriptor and owner.
+   Extend agentctl, its client, backend adapter, grants and routes together.
+   Implement activation, range reads and cleanup. Keep legacy redemption single-use.
+2. Carry manifest mode through boot and live registration. Extend the public
+   SDK and consumer tests. Mount after consent, before any range transfer.
+   Preserve policy monitoring and join caller and preview cancellation.
+   Add a range viewer to `additionalConsumers` in `pack-candidate.test.mjs`.
+   Keep the existing consumer to check backward compatibility.
+3. Localize range failures in every supported locale. Update the authoring
+   guide, manifest reference, user docs and PLUGIN-API with the implemented
+   reader, limits, compatibility and cleanup.
+
+## Out of scope
+
+CSV parsing, STL changes, publishing an SDK, changing the editor limit or
+granting general file access.
+
+## Acceptance
+
+- Prove two nonadjacent reads of one revision return only the selected bytes.
+- Prove consent applies once per generation and revocation stops a live read.
+- Preserve whole-file compatibility. A missing range acknowledgement must
+  never cause a whole-file request.
+
+## ASCII UI preview
+
+[UI-02](plan.md#ui-02-progress-totals-and-recovery) for .7 and .8.
+Use the same existing host recovery region on desktop and phone.
+
+```text
+Preview unavailable. [Retry preview]
+This file exceeds the 1 GiB preview limit.
+```
+
+Retry starts fresh admission. Keep external consent in the host dialog.
+Task 02 verifies both layouts.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/plugins/manifest/manifest.go",
+    "apps/backend/internal/plugins/manifest/file_viewers.go",
+    "apps/backend/internal/plugins/manifest/file_viewers_test.go",
+    "apps/backend/internal/plugins/handlers.go",
+    "apps/backend/internal/plugins/service.go",
+    "apps/backend/internal/plugins/file_preview_handlers.go",
+    "apps/backend/internal/plugins/file_preview_handlers_test.go",
+    "apps/backend/internal/plugins/file_preview_grants.go",
+    "apps/backend/internal/plugins/file_preview_grants_test.go",
+    "apps/backend/internal/plugins/file_preview_source.go",
+    "apps/backend/internal/plugins/file_preview_policy.go",
+    "apps/backend/internal/plugins/file_preview_security_test.go",
+    "apps/backend/internal/backendapp/plugin_file_preview.go",
+    "apps/backend/internal/backendapp/plugin_file_preview_test.go",
+    "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/webapp/payload.go",
+    "apps/backend/internal/webapp/payload_test.go",
+    "apps/backend/internal/agent/runtime/agentctl/client_file_preview.go",
+    "apps/backend/internal/agent/runtime/agentctl/client_file_preview_test.go",
+    "apps/backend/internal/agentctl/types/file_preview.go",
+    "apps/backend/internal/agentctl/server/api/server.go",
+    "apps/backend/internal/agentctl/server/api/file_preview.go",
+    "apps/backend/internal/agentctl/server/api/file_preview_test.go",
+    "apps/backend/internal/agentctl/server/process/file_preview.go",
+    "apps/backend/internal/agentctl/server/process/file_preview_test.go",
+    "apps/backend/internal/agentctl/server/process/file_preview_pool.go",
+    "apps/backend/internal/agentctl/server/process/file_preview_pool_test.go",
+    "apps/backend/internal/agentctl/server/process/manager_file_preview.go",
+    "apps/backend/internal/agentctl/server/process/manager_file_preview_test.go",
+    "apps/web/lib/plugins/file-preview-client.ts",
+    "apps/web/lib/plugins/file-preview-client.test.ts",
+    "apps/web/lib/types/plugins.ts",
+    "apps/web/lib/plugins/types.ts",
+    "apps/web/lib/plugins/registry.ts",
+    "apps/web/lib/plugins/registry-file-viewers.test.ts",
+    "apps/web/lib/plugins/active-plugin.ts",
+    "apps/web/lib/plugins/active-plugin.test.ts",
+    "apps/web/lib/plugins/file-viewer-selection.ts",
+    "apps/web/lib/plugins/file-viewer-selection.test.ts",
+    "apps/web/hooks/use-plugin-file-preview.ts",
+    "apps/web/hooks/use-plugin-file-preview.test.tsx",
+    "apps/web/components/task/plugin-file-preview.tsx",
+    "apps/web/components/task/plugin-file-preview.test.tsx",
+    "apps/web/components/task/file-browser-actions.test.ts",
+    "apps/web/components/task/task-center-panel-restoration.test.ts",
+    "apps/web/hooks/use-file-editors.open-action.test.tsx",
+    "apps/web/src/boot-payload.ts",
+    "apps/web/src/boot-payload.test.ts",
+    "apps/web/src/locales/en/plugins.json",
+    "apps/web/src/locales/fr/plugins.json",
+    "apps/web/src/locales/ja/plugins.json",
+    "apps/web/src/locales/ko/plugins.json",
+    "apps/web/src/locales/pseudo/plugins.json",
+    "apps/web/src/locales/pt-pt/plugins.json",
+    "apps/web/src/locales/zh-cn/plugins.json",
+    "apps/web/src/locales/zh-hk/plugins.json",
+    "apps/web/src/locales/zh-tw/plugins.json",
+    "apps/packages/plugin-sdk/src/index.ts",
+    "apps/packages/plugin-sdk/test/packed-consumer.node.mjs",
+    "scripts/pluginsdk/pack-candidate.test.mjs",
+    "docs/decisions/2026-12-20-file-viewer-range-reads.md",
+    ".changelog/pr-6002.json",
+    "docs/public/plugins-authoring.md",
+    "docs/public/plugins-manifest.md",
+    "docs/public/plugins.md",
+    "docs/plans/plugins/PLUGIN-API.md"
+  ],
+  "scenarios": [
+    {
+      "owner": "01-host-ranges",
+      "surfaces": [],
+      "id": "access",
+      "risk": "high",
+      "cadence": "early",
+      "ac": [
+        "AC-PLUGINS-FILE-VIEWERS-002.6",
+        "AC-PLUGINS-FILE-VIEWERS-002.7"
+      ],
+      "setup": "Prepare an external sparse file and a whole-file viewer under Ask.",
+      "action": "Attempt reads before and after consent. Replay approval, change user, replace the target, revoke policy during a read and advance time.",
+      "expected": "Only the authorized generation reads bounded slices. No success marker after mutation. No leaked slot, descriptor or replay.",
+      "check": "Go preview handler, grant, execution and pool tests including the race run. Inspect counting reader output."
+    },
+    {
+      "owner": "01-host-ranges",
+      "surfaces": [],
+      "id": "framing",
+      "ac": [
+        "AC-PLUGINS-FILE-VIEWERS-002.6",
+        "AC-PLUGINS-FILE-VIEWERS-002.8"
+      ],
+      "setup": "Use an older executor, a short stream and a range-capable executor.",
+      "action": "Request nonadjacent sections and invalid bounds. Remove the trailer or marker and change execution.",
+      "expected": "Only exact sections with valid framing resolve. No full transfer on range failure. Legacy reads remain single-use.",
+      "check": "Run agentctl HTTP and client tests plus file-preview-client.test.ts."
+    },
+    {
+      "owner": "01-host-ranges",
+      "surfaces": [],
+      "id": "mount",
+      "ac": [
+        "AC-PLUGINS-FILE-VIEWERS-002.6",
+        "AC-PLUGINS-FILE-VIEWERS-002.7",
+        "AC-PLUGINS-FILE-VIEWERS-002.8"
+      ],
+      "setup": "Load boot and live manifests for range and whole-file viewers.",
+      "action": "Register each mode, mismatch a declaration, dismiss or accept a prompt, switch selections and unmount.",
+      "expected": "Only matching viewers mount. Range admission allocates no full buffer. Cancellation stops reads and releases the owner.",
+      "check": "Run SDK packed consumer, boot, registry, hook and component suites. Check types and author docs."
+    }
+  ]
+}
+```
+
+## Verification
+
+Run the access checks first from the host root. Use a sparse file at the
+limit. Count actual bytes from a high offset using a counting ReaderAt.
+Exercise negative, missing, fractional, overflowing and past-end values.
+Reject a 256 KiB plus one request and a source over 1 GiB. Keep old 64 MiB
+and single-use cases. Test a stalled read during policy revocation and
+replacement between reads. No consumer may accept an incomplete response.
+Use the Node version from `scripts/pluginsdk/pack-config.json`. The packed
+consumer command selects the required npm version for that check only.
+
+```bash
+set -eu
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'FilePreview|FileViewer' ./internal/agentctl/server/process ./internal/agentctl/server/api ./internal/agent/runtime/agentctl ./internal/backendapp ./internal/plugins ./internal/plugins/manifest ./internal/webapp)
+(cd apps/backend && go test -trimpath -race -tags fts5 -count=1 -run FilePreview ./internal/agentctl/server/process ./internal/plugins)
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps && pnpm --filter @kdlbs/plugin-sdk typecheck && pnpm --filter @kdlbs/plugin-sdk test)
+npm exec --yes --package="npm@$(node -p "require('./scripts/pluginsdk/pack-config.json').npm")" -- node --test scripts/pluginsdk/pack-candidate.test.mjs
+(cd apps && pnpm --filter @kandev/web test src/boot-payload.test.ts lib/plugins/active-plugin.test.ts lib/plugins/registry-file-viewers.test.ts lib/plugins/file-preview-client.test.ts hooks/use-plugin-file-preview.test.tsx components/task/plugin-file-preview.test.tsx lib/plugins/file-viewer-selection.test.ts components/task/file-browser-actions.test.ts components/task/task-center-panel-restoration.test.ts hooks/use-file-editors.open-action.test.tsx)
+(cd apps && pnpm --filter @kandev/web typecheck)
+node --test scripts/validate-public-docs.test.mjs scripts/generic-plugin-host-boundary.test.mjs
+node scripts/validate-public-docs.mjs
+git grep -nE '64 MiB|readBytes|readRange' -- docs/public/plugins*.md docs/plans/plugins/PLUGIN-API.md
+git diff --check
+```
+
+Inspect the search results for any blanket 64 MiB claim. Record the first
+failure and passing checks. Include new test files in the manifest and
+commands. The host fixture and real package run together in Task 02.
+
+## Files likely touched
+
+- `apps/backend/internal/agentctl/server/process/file_preview.go`, pool and manager
+- `apps/backend/internal/agentctl/server/api/file_preview.go`, client and routes
+- `apps/backend/internal/backendapp/plugin_file_preview.go`, payload and helpers
+- `apps/backend/internal/plugins/file_preview_grants.go`, handlers and manifest
+- `apps/packages/plugin-sdk/src/index.ts`, web registry, preview client, hook and component
+
+## Dependencies
+
+None. Use the existing PR branch. Confirm the remote head before pushing.
+
+## Risks
+
+A legacy executor can ignore unknown request fields. Require explicit range
+support. Test failure and cancellation during the last chunk before marking
+a read complete. Check that expiry does not leak descriptors or transfer slots.
+
+## Parallelism
+
+Sequential.
+
+## Inputs
+
+Use the links above, existing file preview tests and the whole-file fixture.
+
+## Results
+
+```json
+[
+  {
+    "id": "access",
+    "attempt": 1,
+    "revision": "0904f3926e44691f883127288c0fc8df915e0ee2",
+    "digest": "0efda423758f5562b158d46a3b97502920edb8c1c2ca7ea151665e69dd5ed360",
+    "observed": "The approval endpoint rejected replay. Revocation canceled an active read. The renewed handle survived the initial deadline and expired after five idle minutes. Focused race tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rgo3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rexpire.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rgo3.txt": "86af6050a978c19f51ad2125240ce27b1d3014317bf8ece3ecf985228b68d564",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rexpire.txt": "ff4203bf807a68fcb7474904ff536e2c76e1f1453cf59daeb2b0da4aebc91f85"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "framing",
+    "attempt": 1,
+    "revision": "0904f3926e44691f883127288c0fc8df915e0ee2",
+    "digest": "0efda423758f5562b158d46a3b97502920edb8c1c2ca7ea151665e69dd5ed360",
+    "observed": "The initial 1 GiB admission failed with 413. The range route returned yz and bc from opposite ends of the sparse fixture. It rejected invalid offsets and a changed file. A legacy executor caused cancellation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rred.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rgo3.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rred.txt": "5e777e1f37e7eeaec1389d6970f2908182adad0aec69f1bb364bf779be913031",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rgo3.txt": "86af6050a978c19f51ad2125240ce27b1d3014317bf8ece3ecf985228b68d564"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "mount",
+    "attempt": 1,
+    "revision": "0904f3926e44691f883127288c0fc8df915e0ee2",
+    "digest": "0efda423758f5562b158d46a3b97502920edb8c1c2ca7ea151665e69dd5ed360",
+    "observed": "The registry initially accepted a mismatch. All 77 web tests now pass, including no eager read and failure cleanup. The packed consumer compiled in NodeNext and Bundler modes. Public documentation checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/wred.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rweb.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rweb3.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rdocs.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ri18n.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/wred.txt": "37499b24d2b9e408ffcca08bb7dea8f50bf90d9db6490d80dd39508ea27ccc4a",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rweb.txt": "c88859cf3b24ab199e79a2000344b1fa8c6e4e0f628dbc8a8efcdaf809a8efdb",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rweb3.txt": "ad6aeb54d5d3e4483584ff1d21bd75ea8305b93f0357463389a42d2acb172ce9",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/rdocs.txt": "287e0bca9af281dc2df85680905bc3fab76a23fdbd49a8ad0df3a99b917bb799",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/ri18n.txt": "401bc9059ba6c0423d31986ffd903c62f44c1adcf9d5bf5dcad4b6a356a5b05c"
+    },
+    "verdict": "pass"
+  }
+]
+```

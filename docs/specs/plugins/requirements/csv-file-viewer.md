@@ -37,9 +37,20 @@ and plugin lifecycle.
   File access and recovery actions shall follow the existing host policy.
 - **AC-PLUGINS-CSV-VIEWER-001.6:** An eligible installed viewer shall open
   CSV files above the text editor's 10 MiB limit through the host preview path.
-  The viewer shall accept files up to the host's 64 MiB limit, subject to the
-  stated format limits. Desktop, phone, and restored file tabs shall provide
-  the same fallback.
+  The viewer shall accept files through the host's range limit, subject to
+  the format limits. Desktop, phone, and restored tabs shall use the same fallback.
+- **AC-PLUGINS-CSV-VIEWER-001.7:** On desktop and phone, users shall see the
+  first 25 data rows without waiting for the rest of a large file. When the
+  header and first page fit in 64 KiB, opening shall request at most 64 KiB
+  of CSV preview content. Idle previews shall fetch no further content.
+- **AC-PLUGINS-CSV-VIEWER-001.8:** Users shall be able to jump ahead before
+  the row count is known. The viewer shall show the current row range and
+  add exact totals only after reaching the end. An unavailable page shall
+  leave the user on the last valid displayed page with an explanation.
+- **AC-PLUGINS-CSV-VIEWER-001.9:** Values shall survive read boundaries.
+  Malformed or oversized records shall stop navigation when encountered,
+  without showing an incomplete page. A changed or expired file shall require
+  an explicit retry. Closing a view shall stop any pending jump.
 
 ## Out of scope
 

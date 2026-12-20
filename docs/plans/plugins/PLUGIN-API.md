@@ -2279,6 +2279,13 @@ counter in its page via the plugin's own module state. No bundled React.
 
 `registry.registerFileViewer({ id, Component })` registers a native component
 against `ui.file_viewers[].id`. The manifest owns `title` and `extensions`.
+For `read_mode: range`, register with `readMode: "range"`. The component gets
+`RangeFileViewerProps` with the same metadata and only
+`readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>`.
+Read one section at a time, up to 256 KiB within a 1 GiB source. Admission
+requires a compatible executor. Failure ends that generation. Omit both
+mode fields for the 64 MiB whole-file API.
+
 Undeclared or duplicate runtime registrations fail. Only ready generations can
 be selected. Unload revokes registrations and aborts mounted preview work.
 

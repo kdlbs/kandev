@@ -12,8 +12,9 @@ import (
 )
 
 type previewClient interface {
-	PrepareFilePreview(context.Context, string, string) (*agentctltypes.FilePreviewMetadata, error)
+	PrepareFilePreview(context.Context, string, string, string) (*agentctltypes.FilePreviewMetadata, error)
 	CopyFilePreview(context.Context, string, int64, io.Writer) error
+	CopyFilePreviewRange(context.Context, string, agentctltypes.FilePreviewRange, io.Writer) error
 	CancelFilePreview(context.Context, string) error
 }
 type previewExecution struct {
@@ -26,12 +27,16 @@ type previewExecutionResolver func(context.Context, string) (previewExecution, e
 
 var errPreviewExecution = errors.New("preview execution unavailable")
 
-func preparePluginFilePreview(ctx context.Context, resolve previewExecutionResolver, session, repo, path string) (*plugins.FilePreviewSource, error) {
+func (selected previewExecution) matches(current previewExecution) bool {
+	return current.id == selected.id && current.client == selected.client && current.workspace == selected.workspace
+}
+
+func preparePluginFilePreview(ctx context.Context, resolve previewExecutionResolver, session, repo, path, mode string) (*plugins.FilePreviewSource, error) {
 	selected, err := resolve(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	meta, err := selected.client.PrepareFilePreview(ctx, path, repo)
+	meta, err := selected.client.PrepareFilePreview(ctx, path, repo, mode)
 	selected.release()
 	if errors.Is(err, agentctltypes.ErrFilePreviewLimit) {
 		return nil, plugins.ErrFilePreviewTooLarge
@@ -54,16 +59,24 @@ func preparePluginFilePreview(ctx context.Context, resolve previewExecutionResol
 		}
 		return ctx.Err()
 	}
-	source.Read = func(ctx context.Context, w io.Writer) error {
+	if meta.ReadMode != mode {
+		source.Close()
+		return nil, errPreviewExecution
+	}
+	transfer := func(ctx context.Context, w io.Writer, r *agentctltypes.FilePreviewRange) error {
 		current, err := resolve(ctx, session)
 		if err != nil {
 			return err
 		}
-		if current.id != selected.id || current.client != selected.client || current.workspace != selected.workspace {
+		if !selected.matches(current) {
 			current.release()
 			return errPreviewExecution
 		}
-		err = current.client.CopyFilePreview(ctx, meta.Token, meta.SizeBytes, w)
+		if r != nil {
+			err = current.client.CopyFilePreviewRange(ctx, meta.Token, *r, w)
+		} else {
+			err = current.client.CopyFilePreview(ctx, meta.Token, meta.SizeBytes, w)
+		}
 		current.release()
 		if err != nil {
 			return err
@@ -73,10 +86,17 @@ func preparePluginFilePreview(ctx context.Context, resolve previewExecutionResol
 			return err
 		}
 		defer final.release()
-		if final.id != selected.id || final.client != selected.client || final.workspace != selected.workspace {
+		if !selected.matches(final) {
 			return errPreviewExecution
 		}
 		return nil
+	}
+	if mode == agentctltypes.PreviewRangeMode {
+		source.ReadRange = func(ctx context.Context, r agentctltypes.FilePreviewRange, w io.Writer) error {
+			return transfer(ctx, w, &r)
+		}
+	} else {
+		source.Read = func(ctx context.Context, w io.Writer) error { return transfer(ctx, w, nil) }
 	}
 	return source, nil
 }
@@ -109,7 +129,7 @@ func wirePluginFilePreviews(p routeParams) {
 		}
 		return previewExecution{id: execution.ID, workspace: execution.WorkspaceID, label: execution.ExecutorType, client: client, release: release, validate: validate}, nil
 	}
-	p.services.Plugins.SetFilePreviewBackend(func(ctx context.Context, session, repo, path string) (*plugins.FilePreviewSource, error) {
-		return preparePluginFilePreview(ctx, resolve, session, repo, path)
+	p.services.Plugins.SetFilePreviewBackend(func(ctx context.Context, session, repo, path, mode string) (*plugins.FilePreviewSource, error) {
+		return preparePluginFilePreview(ctx, resolve, session, repo, path, mode)
 	})
 }

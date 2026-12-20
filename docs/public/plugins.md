@@ -387,7 +387,9 @@ Kandev server. Updating or replacing a plugin resets the setting to Ask.
 Download and Open as text remain explicit host actions. They use the existing
 file reader and its 10 MiB limit, independently of plugin preview permission.
 
-The host preview limit is 64 MiB. The STL viewer also limits geometry to one
+Whole-file viewers support up to 64 MiB. Viewers that load portions on demand
+support files up to 1 GiB. If the file changes or the reader expires after
+five idle minutes, select **Retry preview**. The STL viewer also limits geometry to one
 million triangles. Close or switch files to release preview resources. STL has
 no unit information: dimensions and grid spacing use model units. Native plugins remain trusted code; the preview setting
 does not isolate a plugin from the host.
