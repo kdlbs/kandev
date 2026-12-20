@@ -221,7 +221,7 @@ func (c *Controller) respond(ctx *gin.Context, err error, message string) {
 			"error_code": "organization_self_action_forbidden",
 		})
 	case errors.Is(err, ErrManagedReferences):
-		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error(), "error_code": "managed_references_present"})
 	case errors.Is(err, ErrSlugMismatch), errors.Is(err, ErrSlugTaken),
 		errors.Is(err, ErrNameRequired), errors.Is(err, ErrCannotDeleteLast),
 		errors.Is(err, ErrCannotDeleteActive):

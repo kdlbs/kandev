@@ -331,13 +331,7 @@ func (s *Service) taskAssigneeReach(
 	if workspace.UnitID == "" || s.unitReach == nil {
 		return false, reachable, nil
 	}
-	var readers []string
-	var err error
-	if placement, ok := s.unitReach.(UnitReachPlacementResolver); ok {
-		readers, err = placement.UnitReadersForWorkspace(ctx, workspace.UnitID, workspace.OrgID)
-	} else {
-		readers, err = s.unitReach.UnitReaders(ctx, workspace.UnitID)
-	}
+	readers, err := s.unitReadersFor(ctx, workspace)
 	if err != nil {
 		return false, nil, err
 	}
@@ -548,13 +542,7 @@ func (s *Service) WorkspaceReaderIDs(ctx context.Context, workspaceID string) ([
 	// unit and of its ancestors. A workspace shared with the whole
 	// organization is one placed in a unit the whole organization is in.
 	if s.unitReach != nil && workspace.UnitID != "" {
-		var readers []string
-		var err error
-		if placement, ok := s.unitReach.(UnitReachPlacementResolver); ok {
-			readers, err = placement.UnitReadersForWorkspace(ctx, workspace.UnitID, workspace.OrgID)
-		} else {
-			readers, err = s.unitReach.UnitReaders(ctx, workspace.UnitID)
-		}
+		readers, err := s.unitReadersFor(ctx, workspace)
 		if err != nil {
 			return nil, err
 		}

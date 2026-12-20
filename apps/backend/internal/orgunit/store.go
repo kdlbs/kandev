@@ -326,6 +326,7 @@ func (s *Store) ListMembers(ctx context.Context, unitID string) ([]*Member, erro
 		if err := rows.Scan(&m.UnitID, &m.UserID, &m.Role, &m.AddedBy, &m.CreatedAt); err != nil {
 			return nil, err
 		}
+		m.Source = MemberSourceManual
 		out = append(out, m)
 		byUser[m.UserID] = m
 	}
@@ -348,7 +349,7 @@ func (s *Store) ListMembers(ctx context.Context, unitID string) ([]*Member, erro
 		}
 		member := &Member{
 			UnitID: unitID, UserID: candidate.UserID, Role: candidate.Role,
-			CreatedAt: candidate.VerifiedAt.UTC(),
+			CreatedAt: candidate.VerifiedAt.UTC(), Source: MemberSourceManaged,
 		}
 		out = append(out, member)
 		byUser[member.UserID] = member

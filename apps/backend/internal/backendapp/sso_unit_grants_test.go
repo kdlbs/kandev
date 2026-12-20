@@ -552,7 +552,7 @@ func testSSOUnitGrantTenantDelete(t *testing.T, engine string) {
 	unitDelete.Header.Set("X-Test-Org", orgA.ID)
 	unitResponse := httptest.NewRecorder()
 	router.ServeHTTP(unitResponse, unitDelete)
-	if unitResponse.Code != http.StatusConflict || !strings.Contains(unitResponse.Body.String(), "Remove the SSO mappings or managed grants") {
+	if unitResponse.Code != http.StatusConflict || !strings.Contains(unitResponse.Body.String(), "managed_references_present") {
 		t.Fatalf("unit delete HTTP = %d body=%s, want 409 cleanup guidance", unitResponse.Code, unitResponse.Body.String())
 	}
 	orgResponse := httptest.NewRecorder()
@@ -560,7 +560,7 @@ func testSSOUnitGrantTenantDelete(t *testing.T, engine string) {
 	orgDeleteRequest.Header.Set("Content-Type", "application/json")
 	orgDeleteRequest.Header.Set("X-Test-Org", "org-b")
 	router.ServeHTTP(orgResponse, orgDeleteRequest)
-	if orgResponse.Code != http.StatusConflict || !strings.Contains(orgResponse.Body.String(), "Remove the SSO mappings or managed grants") {
+	if orgResponse.Code != http.StatusConflict || !strings.Contains(orgResponse.Body.String(), "managed_references_present") {
 		t.Fatalf("org delete HTTP = %d body=%s, want 409 cleanup guidance", orgResponse.Code, orgResponse.Body.String())
 	}
 	// Scoped cleanup clears only the matching reference; retry succeeds.

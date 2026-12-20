@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -154,20 +155,26 @@ func loadUnitNode(ctx context.Context, q db.Queryer, rebind func(string) string,
 }
 
 func loadUnitNodes(ctx context.Context, q db.Queryer, rebind func(string) string, ids []string) (map[string]unitNode, error) {
-	out := map[string]unitNode{}
 	ids = uniqueStrings(ids)
 	if len(ids) == 0 {
-		return out, nil
+		return map[string]unitNode{}, nil
 	}
 	query, args, err := sqlx.In(`SELECT id, org_id, parent_id, kind, path FROM org_units WHERE id IN (?)`, ids)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryxContext(ctx, rebind(query), args...)
+	return queryUnitNodes(ctx, q, rebind(query), args)
+}
+
+// queryUnitNodes runs a query returning unit node columns and indexes the rows
+// by unit ID.
+func queryUnitNodes(ctx context.Context, q db.Queryer, query string, args []any) (map[string]unitNode, error) {
+	rows, err := q.QueryxContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
+	out := map[string]unitNode{}
 	for rows.Next() {
 		var node unitNode
 		if err := rows.StructScan(&node); err != nil {
@@ -182,10 +189,9 @@ func loadUnitNodes(ctx context.Context, q db.Queryer, rebind func(string) string
 // through parent_id in one bounded query. The returned map is one consistent
 // snapshot used to validate both the destination tree and every grant target.
 func (s *Store) loadUnitTreeNodes(ctx context.Context, rootIDs []string) (map[string]unitNode, error) {
-	out := map[string]unitNode{}
 	roots := uniqueStrings(rootIDs)
 	if len(roots) == 0 {
-		return out, nil
+		return map[string]unitNode{}, nil
 	}
 	query, args, err := sqlx.In(`WITH RECURSIVE unit_tree AS (
 		SELECT id, org_id, parent_id, kind, path FROM org_units WHERE id IN (?)
@@ -199,19 +205,7 @@ func (s *Store) loadUnitTreeNodes(ctx context.Context, rootIDs []string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.QueryerFor(ctx, s.ro).QueryxContext(ctx, s.ro.Rebind(query), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var node unitNode
-		if err := rows.StructScan(&node); err != nil {
-			return nil, err
-		}
-		out[node.ID] = node
-	}
-	return out, rows.Err()
+	return queryUnitNodes(ctx, db.QueryerFor(ctx, s.ro), s.ro.Rebind(query), args)
 }
 
 func validUnitTree(unit unitNode, units map[string]unitNode, allowProtected bool) bool {
@@ -626,12 +620,7 @@ func (s *Store) manualWorkspaceRoles(manual map[string]string, path string) map[
 }
 
 func ancestorSetContains(path, unitID string) bool {
-	for _, ancestor := range AncestorIDs(path) {
-		if ancestor == unitID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AncestorIDs(path), unitID)
 }
 
 func mapValues(values map[string]string) []string {
@@ -748,39 +737,58 @@ func (s *Store) manualRolesAtPath(ctx context.Context, userID, path string) ([]s
 	return out, rows.Err()
 }
 
+// managedRead carries the trusted placement and authority state shared by the
+// ancestor reads, so each one filters managed candidates the same way.
+type managedRead struct {
+	path      string
+	authOn    bool
+	tenancy   bool
+	now       time.Time
+	placement managedPlacement
+	units     map[string]unitNode
+}
+
+func (s *Store) beginManagedRead(ctx context.Context, path, workspaceOrgID string, hasWorkspaceOrg bool) (managedRead, error) {
+	authEnabled, tenancyEnabled, now := s.authorityState()
+	read := managedRead{path: path, authOn: authEnabled, tenancy: tenancyEnabled, now: now}
+	if !authEnabled {
+		return read, nil
+	}
+	var err error
+	read.path, read.placement, read.units, err = s.resolveManagedPath(ctx, path, workspaceOrgID, hasWorkspaceOrg)
+	return read, err
+}
+
+// managed reports whether managed grants can contribute to this read.
+func (r managedRead) managed() bool { return r.authOn && r.placement.provided }
+
+func (r managedRead) eligible(candidates []managedGrantCandidate) []managedGrantCandidate {
+	return filterEligibleManagedCandidates(candidates, r.now, r.tenancy, r.placement, r.units)
+}
+
 func (s *Store) ancestorRoles(
 	ctx context.Context, userID, path, workspaceOrgID string, hasWorkspaceOrg bool,
 ) ([]string, error) {
 	if userID == "" {
 		return nil, nil
 	}
-	authEnabled, tenancyEnabled, now := s.authorityState()
-	trustedPath := path
-	placement := managedPlacement{}
-	var units map[string]unitNode
-	if authEnabled {
-		var err error
-		trustedPath, placement, units, err = s.resolveManagedPath(ctx, path, workspaceOrgID, hasWorkspaceOrg)
-		if err != nil {
-			return nil, err
-		}
-	}
-	out, err := s.manualRolesAtPath(ctx, userID, trustedPath)
+	read, err := s.beginManagedRead(ctx, path, workspaceOrgID, hasWorkspaceOrg)
 	if err != nil {
 		return nil, err
 	}
-	if !authEnabled || !placement.provided {
-		return out, nil
+	out, err := s.manualRolesAtPath(ctx, userID, read.path)
+	if err != nil {
+		return nil, err
 	}
-	ids := AncestorIDs(trustedPath)
-	if len(ids) == 0 {
+	ids := AncestorIDs(read.path)
+	if !read.managed() || len(ids) == 0 {
 		return out, nil
 	}
 	candidates, err := s.queryManagedCandidates(ctx, `g.user_id = ? AND g.unit_id IN (?)`, userID, ids)
 	if err != nil {
 		return nil, err
 	}
-	for _, candidate := range filterEligibleManagedCandidates(candidates, now, tenancyEnabled, placement, units) {
+	for _, candidate := range read.eligible(candidates) {
 		out = append(out, candidate.Role)
 	}
 	return out, nil
@@ -821,30 +829,23 @@ func (s *Store) manualMemberIDs(ctx context.Context, ids []string) ([]string, ma
 func (s *Store) ancestorMemberIDs(
 	ctx context.Context, path, workspaceOrgID string, hasWorkspaceOrg bool,
 ) ([]string, error) {
-	authEnabled, tenancyEnabled, now := s.authorityState()
-	trustedPath := path
-	placement := managedPlacement{}
-	var units map[string]unitNode
-	if authEnabled {
-		var err error
-		trustedPath, placement, units, err = s.resolveManagedPath(ctx, path, workspaceOrgID, hasWorkspaceOrg)
-		if err != nil {
-			return nil, err
-		}
+	read, err := s.beginManagedRead(ctx, path, workspaceOrgID, hasWorkspaceOrg)
+	if err != nil {
+		return nil, err
 	}
-	ids := AncestorIDs(trustedPath)
+	ids := AncestorIDs(read.path)
 	out, seen, err := s.manualMemberIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	if !authEnabled || !placement.provided || len(ids) == 0 {
+	if !read.managed() || len(ids) == 0 {
 		return out, nil
 	}
 	candidates, err := s.queryManagedCandidates(ctx, `g.unit_id IN (?)`, ids)
 	if err != nil {
 		return nil, err
 	}
-	for _, candidate := range filterEligibleManagedCandidates(candidates, now, tenancyEnabled, placement, units) {
+	for _, candidate := range read.eligible(candidates) {
 		if !seen[candidate.UserID] {
 			seen[candidate.UserID] = true
 			out = append(out, candidate.UserID)

@@ -34,6 +34,16 @@ type UnitReachPlacementResolver interface {
 // SetUnitReach wires the inherited-role seam.
 func (s *Service) SetUnitReach(r UnitReachResolver) { s.unitReach = r }
 
+// unitReadersFor returns everyone the workspace's unit placement reaches,
+// validating managed grants against the workspace's organization whenever the
+// resolver supports placement.
+func (s *Service) unitReadersFor(ctx context.Context, workspace *models.Workspace) ([]string, error) {
+	if placement, ok := s.unitReach.(UnitReachPlacementResolver); ok {
+		return placement.UnitReadersForWorkspace(ctx, workspace.UnitID, workspace.OrgID)
+	}
+	return s.unitReach.UnitReaders(ctx, workspace.UnitID)
+}
+
 // inheritedRole resolves what a workspace's placement gives the caller.
 //
 // It fails closed. A lookup error returning "no role" rather than an error

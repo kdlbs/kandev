@@ -61,7 +61,17 @@ type Member struct {
 	Role      string    `json:"role" db:"role"`
 	AddedBy   string    `json:"added_by" db:"added_by"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	// Source is "manual" for a member backed by a unit_members row, which
+	// SetMember and RemoveMember manage, and "managed" for one that exists only
+	// through an SSO grant.
+	Source string `json:"source" db:"-"`
 }
+
+// Member sources.
+const (
+	MemberSourceManual  = "manual"
+	MemberSourceManaged = "managed"
+)
 
 // Tree errors. Each names its blocking condition so a caller can say what is
 // in the way rather than that something went wrong.

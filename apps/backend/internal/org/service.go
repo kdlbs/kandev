@@ -26,7 +26,7 @@ var (
 	// organization their own account belongs to.
 	ErrSelfActionForbidden = errors.New("cannot suspend or delete your own organization")
 	ErrNameRequired        = errors.New("organization name is required")
-	ErrManagedReferences   = errors.New("Remove the SSO mappings or managed grants for this unit or organization, then retry.") //nolint:staticcheck // Required cleanup guidance retains sentence punctuation.
+	ErrManagedReferences   = errors.New("remove the SSO mappings or managed grants for this unit or organization, then retry")
 )
 
 // DataMigrator assigns pre-tenancy rows to the default organization. The task
@@ -311,6 +311,14 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 			return ErrManagedReferences
 		}
 	}
+	if s.units != nil {
+		if err := s.units.DeleteOrgUnits(ctx, id); err != nil {
+			if errors.Is(err, ErrManagedReferences) {
+				return ErrManagedReferences
+			}
+			return fmt.Errorf("delete organization units: %w", err)
+		}
+	}
 	if err := s.data.DeleteOrgData(ctx, id); err != nil {
 		return fmt.Errorf("delete organization data: %w", err)
 	}
@@ -320,14 +328,6 @@ func (s *Service) Delete(ctx context.Context, id, confirmSlug string) error {
 	if s.secrets != nil {
 		if err := s.secrets.DeleteOrgSecrets(ctx, id); err != nil {
 			return fmt.Errorf("delete organization secrets: %w", err)
-		}
-	}
-	if s.units != nil {
-		if err := s.units.DeleteOrgUnits(ctx, id); err != nil {
-			if errors.Is(err, ErrManagedReferences) {
-				return ErrManagedReferences
-			}
-			return fmt.Errorf("delete organization units: %w", err)
 		}
 	}
 	if err := s.store.Delete(ctx, id); err != nil {

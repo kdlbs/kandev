@@ -213,6 +213,20 @@ func (e *grantTestEnv) memberRole(unitID, userID string) string {
 	return ""
 }
 
+func (e *grantTestEnv) memberSource(unitID, userID string) string {
+	e.t.Helper()
+	members, err := e.store.ListMembers(e.ctx, unitID)
+	if err != nil {
+		e.t.Fatalf("list members: %v", err)
+	}
+	for _, member := range members {
+		if member.UserID == userID {
+			return member.Source
+		}
+	}
+	return ""
+}
+
 func (e *grantTestEnv) assertReach(userID, unitID, want string) {
 	e.t.Helper()
 	if got := e.roleAt(userID, unitID); got != want {
@@ -338,12 +352,18 @@ func testSSOGrantSources(t *testing.T, engine string) {
 	if got := env.memberRole(shared.ID, "ada"); got != "maintainer" {
 		t.Fatalf("managed role after manual removal = %q, want maintainer", got)
 	}
+	if got := env.memberSource(shared.ID, "ada"); got != MemberSourceManaged {
+		t.Fatalf("member source after manual removal = %q, want managed", got)
+	}
 	// A manual SetMember cannot lower the managed maximum; removing managed exposes manual.
 	if err := env.store.SetMember(env.ctx, &Member{UnitID: shared.ID, UserID: "ada", Role: "viewer", AddedBy: "manual-actor"}); err != nil {
 		t.Fatalf("restore manual member: %v", err)
 	}
 	if got := env.memberRole(shared.ID, "ada"); got != "maintainer" {
 		t.Fatalf("manual downgrade lowered managed role: %q", got)
+	}
+	if got := env.memberSource(shared.ID, "ada"); got != MemberSourceManual {
+		t.Fatalf("member source with a manual row = %q, want manual", got)
 	}
 	env.seedGrants("link-a")
 	if got := env.memberRole(shared.ID, "ada"); got != "viewer" {
