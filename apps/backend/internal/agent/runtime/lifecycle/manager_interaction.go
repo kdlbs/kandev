@@ -3206,8 +3206,10 @@ func (m *Manager) preparePromptErrorCompletion(
 		wasShutdown: wasShutdown,
 	}
 	applied := false
+	var currentStatus v1.AgentStatus
 	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		if current != execution || isTerminalStatus(current.Status) {
+		currentStatus = current.Status
+		if current != execution || isTerminalStatus(currentStatus) {
 			return
 		}
 		now := time.Now()
@@ -3233,7 +3235,7 @@ func (m *Manager) preparePromptErrorCompletion(
 	if !applied {
 		m.logger.Debug("ignoring stale/duplicate prompt error completion",
 			zap.String("execution_id", execution.ID),
-			zap.String("current_status", string(execution.Status)))
+			zap.String("current_status", string(currentStatus)))
 		return nil, nil
 	}
 	return publication, nil
