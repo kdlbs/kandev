@@ -181,7 +181,7 @@ func interactionCancellationReason(requestCtx, ownerCtx, handlerCtx context.Cont
 	case handlerCtx.Err() != nil:
 		return "handler_cancelled"
 	default:
-		return "cancelled"
+		return string(wire.StopReasonCancelled)
 	}
 }
 

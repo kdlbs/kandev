@@ -294,6 +294,29 @@ func TestWireWakeElicitation(t *testing.T) {
 }
 
 // @covers AC-AGENTS-ACP-V2-002.2
+func TestInteractionCancellationReasonPreservesValues(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	expired, expire := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer expire()
+	background := context.Background()
+	for _, tc := range []struct {
+		name                    string
+		request, owner, handler context.Context
+		want                    string
+	}{
+		{name: "scope cancelled", request: background, owner: cancelled, handler: background, want: "scope_cancelled"},
+		{name: "request withdrawn", request: cancelled, owner: background, handler: background, want: "request_withdrawn"},
+		{name: "permission timeout", request: background, owner: background, handler: expired, want: "permission_timeout"},
+		{name: "handler cancelled", request: background, owner: background, handler: cancelled, want: "handler_cancelled"},
+		{name: "default cancelled", request: background, owner: background, handler: background, want: "cancelled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, interactionCancellationReason(tc.request, tc.owner, tc.handler))
+		})
+	}
+}
+
 func TestWireWakeFailedOriginFormRecoversWithoutUnownedTurnActivity(t *testing.T) {
 	fixture := newWireFixture(t)
 	invocations := make(chan *types.UserInputRequest, 2)
