@@ -59,6 +59,7 @@ No profile routing, provider protocol, permission or schema changes.
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
     "apps/backend/internal/orchestrator/executor/executor_execute.go",
     "apps/backend/internal/orchestrator/launch_retry.go",
+    "apps/backend/internal/orchestrator/launch_retry_test.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/workflow_move_preview.go",
     "apps/backend/internal/orchestrator/workflow_move_preview_settings.go",
@@ -174,7 +175,7 @@ See the linked design and the existing tests in the scenario inputs.
 
 ## Results
 
-Implemented per-session starting capture, sparse manual preferences, shared runtime and preview restoration, route-guarded workflow override writes, and model-switch option reapplication. Restore original returns to the immutable starting snapshot; Restore user settings overlays the latest manual model and options on starting fallback values; legacy sessions without a snapshot warn once and skip both restores. Live workflow setters persist only provider-confirmed target values, ignore display-only convergence catalogs, and leave stale pending-capture warnings visible after first launch. Real overlapping chat and workflow writes serialize in both commit orders, capture lookup failures leave the marker intact, rejected resume candidates keep it, and owned resume admission retires it. Starting snapshots never overlay the raw requested seed or pair a profile model with provider-default options. TDD red evidence for the model-switch bug is in `/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log`; the focused orchestrator, task service, repository, model, lifecycle, backendapp, and handler suites pass as recorded below. New-head CI exposed session-key leakage of the launch-only seed and capture-retirement revision churn; the follow-up fix preserves cleanup-failure snapshots and transient retry identities and passes the full affected Go packages.
+Implemented per-session starting capture, sparse manual preferences, shared runtime and preview restoration, route-guarded workflow override writes, and model-switch option reapplication. Restore original returns to the immutable starting snapshot; Restore user settings overlays the latest manual model and options on starting fallback values; legacy sessions without a snapshot warn once and skip both restores. Live workflow setters persist only provider-confirmed target values, ignore display-only convergence catalogs, and leave stale pending-capture warnings visible after first launch. Real overlapping chat and workflow writes serialize in both commit orders, capture lookup failures leave the marker intact, rejected resume candidates keep it, and owned resume admission retires it. Starting snapshots never overlay the raw requested seed or pair a profile model with provider-default options. TDD red evidence for the model-switch bug is in `/root/.cache/kdev-control/runs/5945-workflow-user-settings/tdd-red-model-reset.log`; the focused orchestrator, task service, repository, model, lifecycle, backendapp, and handler suites pass as recorded below. New-head CI exposed session-key leakage of the launch-only seed and capture-retirement revision churn; the follow-up fix preserves cleanup-failure snapshots and transient retry identities and passes the full affected Go packages. Review renewal then found replacement-attempt adoption during retirement; the retry paths now preserve the original attempt and failure stamp, verify failed primary ownership on refresh, and fail closed when superseded, with real-SQLite replacement-race coverage passing three times and the full internal/orchestrator package green.
 
 ```json
 [
@@ -470,6 +471,69 @@ Implemented per-session starting capture, sparse manual preferences, shared runt
     "verdict": "pass",
     "sha256": {
       "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r3/go-affected.log": "c75c0dce6b8a2d5f6609a22b09ce2238634a7d85de6b4a05cfaa0a098a9799bf"
+    }
+  },
+  {
+    "id": "ownership",
+    "attempt": 6,
+    "revision": "35a9f8af3f32626ff64be2f197b76ef4d9f5e36c + working tree",
+    "digest": "383c2cb9e761689a8538d5af895345fe44401340186a01ed793a8c52955d33fe",
+    "resolution": "Fixed reviewer reproduction of replacement-attempt adoption during pending-capture retirement: preserve original attempt and failure stamp, verify failed primary ownership on refreshed rows, fail closed on supersession in handleRecordedLaunchFailure and recordSessionLaunchFailure, and added real-SQLite regression coverage for both paths.",
+    "observed": "Barrier-interleaved guarded workflow and chat writes pass in both commit orders; a replacement attempt published with a non-transient failure during pending-capture retirement is rejected before retry scheduling, preserving attempt-a's attempt ID and failure stamp; targeted race coverage passes 3x and the full internal/orchestrator package passes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-red-replacement-race.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-green-targeted.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-replacement-regression-count3.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-orchestrator-full.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-red-replacement-race.log": "5f57282d5c987bf1a5678dc8577d323f7f343baee389cab29de98c7e47f75a00",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-green-targeted.log": "344a54dc1d228ae1ba1ed696b3d5a220393225e393bef6b615061ea5b9aec775",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-replacement-regression-count3.log": "38cbbf15797ecfba6f6f77ba8c4b92e2d51aae4e523283af6de45bf5dfd6160e",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-orchestrator-full.log": "3357d8b6cbdc803c60f54da0d328c88a47acf0d700d0264a7cb1a7a44d185392"
+    }
+  },
+  {
+    "id": "reuse",
+    "attempt": 6,
+    "revision": "35a9f8af3f32626ff64be2f197b76ef4d9f5e36c + working tree",
+    "digest": "383c2cb9e761689a8538d5af895345fe44401340186a01ed793a8c52955d33fe",
+    "resolution": "Fixed reviewer reproduction of replacement-attempt adoption during pending-capture retirement: preserve original attempt and failure stamp, verify failed primary ownership on refreshed rows, fail closed on supersession in handleRecordedLaunchFailure and recordSessionLaunchFailure, and added real-SQLite regression coverage for both paths.",
+    "observed": "A/B reuse and both restore paths retain their existing behavior; refreshed failure snapshots fail closed on replacement attempt, failure stamp, or ownership changes; targeted race coverage passes 3x and the full internal/orchestrator package passes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-red-replacement-race.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-green-targeted.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-replacement-regression-count3.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-orchestrator-full.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-red-replacement-race.log": "5f57282d5c987bf1a5678dc8577d323f7f343baee389cab29de98c7e47f75a00",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-green-targeted.log": "344a54dc1d228ae1ba1ed696b3d5a220393225e393bef6b615061ea5b9aec775",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-replacement-regression-count3.log": "38cbbf15797ecfba6f6f77ba8c4b92e2d51aae4e523283af6de45bf5dfd6160e",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-orchestrator-full.log": "3357d8b6cbdc803c60f54da0d328c88a47acf0d700d0264a7cb1a7a44d185392"
+    }
+  },
+  {
+    "id": "fallback",
+    "attempt": 6,
+    "revision": "35a9f8af3f32626ff64be2f197b76ef4d9f5e36c + working tree",
+    "digest": "383c2cb9e761689a8538d5af895345fe44401340186a01ed793a8c52955d33fe",
+    "resolution": "Fixed reviewer reproduction of replacement-attempt adoption during pending-capture retirement: preserve original attempt and failure stamp, verify failed primary ownership on refreshed rows, fail closed on supersession in handleRecordedLaunchFailure and recordSessionLaunchFailure, and added real-SQLite regression coverage for both paths.",
+    "observed": "Fresh, equal, legacy, and unsupported restore behavior remains unchanged; capture retirement preserves attempt/failure identity and never retries replacement attempts; targeted race coverage passes 3x and the full internal/orchestrator package passes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-red-replacement-race.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-green-targeted.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-replacement-regression-count3.log",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-orchestrator-full.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-red-replacement-race.log": "5f57282d5c987bf1a5678dc8577d323f7f343baee389cab29de98c7e47f75a00",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-green-targeted.log": "344a54dc1d228ae1ba1ed696b3d5a220393225e393bef6b615061ea5b9aec775",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-replacement-regression-count3.log": "38cbbf15797ecfba6f6f77ba8c4b92e2d51aae4e523283af6de45bf5dfd6160e",
+      "/root/.cache/kdev-control/runs/5945-workflow-user-settings/ci-fix-r4/go-orchestrator-full.log": "3357d8b6cbdc803c60f54da0d328c88a47acf0d700d0264a7cb1a7a44d185392"
     }
   }
 ]

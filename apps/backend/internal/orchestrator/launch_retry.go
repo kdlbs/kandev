@@ -36,6 +36,32 @@ func transientLaunchIdentity(session *models.TaskSession) transientLaunchFailure
 	return identity
 }
 
+// transientLaunchIdentityAfterRetirement keeps the observed attempt and
+// failure stamp while adopting the refreshed revision written by metadata
+// retirement. A replacement attempt, ownership change, or state change fails
+// closed so one launch's transient error can never retry another launch.
+func transientLaunchIdentityAfterRetirement(
+	observed, refreshed *models.TaskSession,
+	requirePrimary bool,
+) (transientLaunchFailureIdentity, bool) {
+	if observed == nil || refreshed == nil ||
+		observed.ID != refreshed.ID ||
+		observed.State != models.TaskSessionStateFailed ||
+		refreshed.State != models.TaskSessionStateFailed ||
+		observed.IsPrimary != refreshed.IsPrimary ||
+		(requirePrimary && !refreshed.IsPrimary) ||
+		observed.ErrorMessage != refreshed.ErrorMessage {
+		return transientLaunchFailureIdentity{}, false
+	}
+	original := transientLaunchIdentity(observed)
+	current := transientLaunchIdentity(refreshed)
+	if original.attemptID != current.attemptID || original.errorStamp != current.errorStamp {
+		return transientLaunchFailureIdentity{}, false
+	}
+	original.updatedAt = current.updatedAt
+	return original, true
+}
+
 func (identity transientLaunchFailureIdentity) matches(session *models.TaskSession) bool {
 	if session == nil || session.State != models.TaskSessionStateFailed ||
 		!session.UpdatedAt.Equal(identity.updatedAt) ||
@@ -138,15 +164,23 @@ func (s *Service) handleRecordedLaunchFailure(
 		return
 	}
 	lastError, ok := models.LoadLastAgentError(session.Metadata)
-	if !ok || lastError.Stamp() != failureStamp || !session.IsPrimary {
+	if !ok || lastError.Stamp() != failureStamp || !session.IsPrimary ||
+		session.State != models.TaskSessionStateFailed {
 		return
 	}
+	identity := transientLaunchIdentity(session)
 	if s.retireStartingConfigCapture(ctx, sessionID, false) {
-		if refreshed, refreshErr := s.repo.GetTaskSession(ctx, sessionID); refreshErr == nil && refreshed != nil {
-			session = refreshed
+		refreshed, refreshErr := s.repo.GetTaskSession(ctx, sessionID)
+		if refreshErr != nil || refreshed == nil {
+			return
+		}
+		var preserved bool
+		identity, preserved = transientLaunchIdentityAfterRetirement(session, refreshed, true)
+		if !preserved {
+			return
 		}
 	}
-	s.scheduleTransientLaunchRetryForFailure(ctx, taskID, sessionID, launchErr, transientLaunchIdentity(session))
+	s.scheduleTransientLaunchRetryForFailure(ctx, taskID, sessionID, launchErr, identity)
 }
 
 func (s *Service) scheduleTransientLaunchRetryForFailure(
