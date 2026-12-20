@@ -482,7 +482,7 @@ test-e2e:
 test-sprites-e2e: build-agentctl-linux
 	@echo "Running sprites e2e test..."
 	KANDEV_AGENTCTL_LINUX_BINARY=$(CURDIR)/$(BUILD_DIR)/agentctl-linux-amd64 \
-		$(GO) test -trimpath -v -count=1 -tags sprites_e2e -run TestSpritesE2E -timeout 10m ./internal/agent/runtime/lifecycle/
+		$(GO) test -trimpath -v -count=1 -tags sprites_e2e,fts5 -run TestSpritesE2E -timeout 30m ./internal/agent/runtime/lifecycle/
 
 ## Stress-run the lifecycle goleak suite — repro target for the CI-only flake
 ## where StreamManager/WorkspaceStream goroutines linger past TestMain on

@@ -1,0 +1,10 @@
+Development run before the first integrated verification
+Command for both runs: bash scripts/pr-await.test.sh
+
+Initial run (failed)
+not ok - strict-deadline clean terminal should exit 0, got 2
+The cause was not established.
+
+Separate retry (passed, 96 checks)
+ok - strict-deadline holds a terminal-clean wait through its requested duration
+all tests passed

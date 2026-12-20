@@ -331,6 +331,37 @@ it("preserves the backend's fresh-first recommendation and resume warning", () =
   expect(screen.getByTestId(FRESH_BUTTON).getAttribute("data-recommended")).toBe("true");
   expect(screen.getByTestId(RESUME_BUTTON).getAttribute("title")).toBe("Saved state is corrupted");
 });
+
+it("keeps remote recovery guarded when the backend offers fresh start without loss evidence", () => {
+  const remoteSession = { ...session, execution_runtime: "sprites" } as TaskSession;
+  const metadata = {
+    actions: ["fresh_start", "resume"].map((action) => ({
+      type: "ws_request" as const,
+      label: action,
+      params: { method: "session.recover", payload: { action } },
+    })),
+  };
+  render(
+    <StateProvider
+      initialState={
+        {
+          agentProfiles: { items: [{ id: "profile" }] },
+          taskSessions: { items: { session: remoteSession } },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryCard
+        model={{ sessionId: "session", kind: "generic", metadata }}
+        actions={actions}
+        onNewSession={vi.fn()}
+      />
+    </StateProvider>,
+  );
+
+  expect(screen.getByTestId(RESUME_BUTTON)).toBeTruthy();
+  expect(screen.queryByTestId(FRESH_BUTTON)).toBeNull();
+});
+
 it("keeps remediation available when a healthy session has no recovery owner", () => {
   const healthy = {
     ...session,

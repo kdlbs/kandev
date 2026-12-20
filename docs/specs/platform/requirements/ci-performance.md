@@ -56,6 +56,7 @@ The existing external-runner contract retains ownership of fleet selection and t
 - **AC-PLATFORM-CI-PERFORMANCE-003.5:** Windows process verification shall fail when native enumeration, complete disjoint selection, any selected command, or completion evidence fails. A failed or cancelled cohort shall block the existing required backend gate; other started cohorts shall still be joined. Existing independent native Windows checks shall remain required.
 - **AC-PLATFORM-CI-PERFORMANCE-003.6:** Both existing frontend partitions shall use the same duration evidence. Missing or unusable evidence shall produce a complete deterministic fallback.
 - **AC-PLATFORM-CI-PERFORMANCE-003.7:** Current discovery shall retain new and changed tests. Historical durations shall never authorize a test omission or substitute for current completion evidence.
+- **AC-PLATFORM-CI-PERFORMANCE-003.8:** A managed E2E run whose complete selection excludes a specialized fixture shall skip compiling and requiring that fixture. Mixed, full or ambiguous selections shall retain every potentially needed fixture. A missing or stale required fixture shall fail before its tests run. Test selection, isolation and shard coverage shall remain unchanged.
 
 ### REQ-PLATFORM-CI-PERFORMANCE-004: Attributable performance evidence
 

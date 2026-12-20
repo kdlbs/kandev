@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"path"
 	"strings"
 	"time"
@@ -22,16 +21,21 @@ type spriteJournalCommandRunner interface {
 }
 
 type spritesSpriteCommandRunner struct {
-	sprite *sprites.Sprite
+	runtime *SpritesExecutor
+	token   string
+	backend spriteBackend
+	sprite  *sprites.Sprite
 }
 
 func (r spritesSpriteCommandRunner) RunCommandOutput(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return r.sprite.CommandContext(ctx, name, args...).Output()
+	return r.runtime.runSpriteCommandOutput(ctx, r.token, r.sprite, r.backend, name, args...)
 }
 
 func (r *SpritesExecutor) prepareSpritesDeliveryJournal(
 	ctx context.Context,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	token string,
 	req *ExecutorCreateRequest,
 	reconnect bool,
 ) error {
@@ -43,7 +47,7 @@ func (r *SpritesExecutor) prepareSpritesDeliveryJournal(
 		return nil
 	}
 	fresh := spriteJournalIsFresh(req, reconnect)
-	journalPath, err := resolveSpriteDeliveryJournal(ctx, req, spritesSpriteCommandRunner{sprite: sprite}, reconnect)
+	journalPath, err := resolveSpriteDeliveryJournal(ctx, req, spritesSpriteCommandRunner{runtime: r, token: token, backend: backend, sprite: sprite}, reconnect)
 	if err != nil {
 		return err
 	}
@@ -91,7 +95,7 @@ func spriteJournalIsFresh(req *ExecutorCreateRequest, reconnect bool) bool {
 		getMetadataString(req.Metadata, MetadataKeyDeliveryRetention) == "")
 }
 
-func (r *SpritesExecutor) reclaimPreviousSpriteJournalOwner(ctx context.Context, sprite *sprites.Sprite, req *ExecutorCreateRequest) error {
+func (r *SpritesExecutor) reclaimPreviousSpriteJournalOwner(ctx context.Context, token string, sprite *sprites.Sprite, backend spriteBackend, req *ExecutorCreateRequest) error {
 	if req.PreviousExecutionID == "" || req.PreviousExecutionID == req.InstanceID ||
 		req.DurableJournalInitialize == nil || *req.DurableJournalInitialize {
 		return nil
@@ -101,19 +105,15 @@ func (r *SpritesExecutor) reclaimPreviousSpriteJournalOwner(ctx context.Context,
 	}
 	stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	proxy, err := sprite.ProxyPort(stepCtx, 0, r.agentctlPort)
+	proxy, err := r.createPortForwardingSession(stepCtx, token, sprite, backend, sprite.Name(), r.agentctlPort)
 	if err != nil {
 		return fmt.Errorf("%w: open Sprite control proxy: %w", errReconnectOwnerBlocked, err)
 	}
-	defer func() { _ = proxy.Close() }()
-	address, ok := proxy.LocalAddr().(*net.TCPAddr)
-	if !ok || address == nil {
-		return fmt.Errorf("%w: Sprite control proxy has no local TCP address", errReconnectOwnerBlocked)
-	}
-	control := agentctl.NewControlClient(address.IP.String(), address.Port, r.logger)
+	defer r.closeProxySession(proxy)
+	control := agentctl.NewControlClient("127.0.0.1", proxy.localPort, r.logger)
 	defer control.Close()
 	return reclaimStoppedSpriteJournalOwner(stepCtx, control, req, func(ctx context.Context, port int) (string, error) {
-		return spriteAgentSubprocessStatus(ctx, sprite, port)
+		return r.spriteAgentSubprocessStatus(ctx, token, sprite, backend, port)
 	})
 }
 
@@ -124,6 +124,9 @@ func reclaimStoppedSpriteJournalOwner(
 	req *ExecutorCreateRequest,
 	readStatus func(context.Context, int) (string, error),
 ) error {
+	if ctx == nil || ResumeAttemptIDFromContext(ctx) == "" || ctx.Err() != nil {
+		return fmt.Errorf("%w: owner reclaim requires an authorized Resume attempt", errReconnectOwnerBlocked)
+	}
 	previousID := req.PreviousExecutionID
 	info, err := control.GetInstanceExact(ctx, previousID)
 	if errors.Is(err, agentctl.ErrInstanceNotFound) {
@@ -139,8 +142,11 @@ func reclaimStoppedSpriteJournalOwner(
 	if err != nil {
 		return fmt.Errorf("%w: read previous Sprite agent status: %w", errReconnectOwnerBlocked, err)
 	}
-	if status != spriteAgentStatusStopped {
-		return fmt.Errorf("%w: previous Sprite agent has no confirmed stop", errReconnectOwnerBlocked)
+	if status != spriteAgentStatusStopped && status != spriteAgentStatusRunning {
+		return fmt.Errorf("%w: previous Sprite agent is neither stopped nor verifiably running", errReconnectOwnerBlocked)
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%w: Resume attempt ended before owner reclaim", errReconnectOwnerBlocked)
 	}
 	if err := control.ReclaimIdleInstanceForOwner(ctx, previousID, req.SessionID, req.TaskID); err != nil {
 		return fmt.Errorf("%w: reclaim stopped Sprite instance: %w", errReconnectOwnerBlocked, err)

@@ -1,0 +1,571 @@
+package lifecycle
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	sprites "github.com/superfly/sprites-go"
+)
+
+type spritesControlCommand struct {
+	path  string
+	args  []string
+	stdin []byte
+}
+
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.1
+func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
+	commands := make(chan spritesControlCommand, 1)
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/v1/sprites/fixture/exec" || req.Header.Get("Sprites-Api-Version") != "2026-12-01" {
+			t.Errorf("unexpected Sprite 2 exec request: path=%q api_version=%q", req.URL.Path, req.Header.Get("Sprites-Api-Version"))
+			http.Error(w, "unsupported legacy Sprite route", http.StatusConflict)
+			return
+		}
+		requests.Add(1)
+		connection, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = connection.Close() }()
+		if err := connection.WriteJSON(map[string]any{"type": "session_info", "session_id": "fixture-session", "tty": false}); err != nil {
+			return
+		}
+		var input []byte
+		for {
+			frameType, frame, err := connection.ReadMessage()
+			if err != nil || frameType != websocket.BinaryMessage || len(frame) == 0 {
+				return
+			}
+			switch frame[0] {
+			case 0:
+				input = append(input, frame[1:]...)
+			case 4:
+				commands <- spritesControlCommand{path: req.URL.Path, args: req.URL.Query()["cmd"], stdin: input}
+				_ = connection.WriteMessage(websocket.BinaryMessage, []byte{3, 0})
+				return
+			default:
+				t.Errorf("unexpected Sprite 2 exec frame %d", frame[0])
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
+	sprite := client.Sprite("fixture")
+	data := bytes.Repeat([]byte("x"), 17*1024*1024)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
+	if err := executor.writeFileWithRetry(ctx, "fixture-token", sprite, spriteBackendV2,
+		"/usr/local/bin", "/usr/local/bin/agentctl", data, 0o755); err != nil {
+		t.Fatalf("17 MiB Sprite file transfer failed: %v", err)
+	}
+	select {
+	case command := <-commands:
+		if command.path != "/v1/sprites/fixture/exec" {
+			t.Fatalf("transfer used path %q", command.path)
+		}
+		gate := []byte(spriteTransferGate + "\n")
+		if !bytes.HasPrefix(command.stdin, gate) {
+			t.Fatalf("command input does not start with the private transfer gate")
+		}
+		payload := command.stdin[len(gate):]
+		if !bytes.Equal(payload, data) {
+			t.Fatalf("streamed %d payload bytes, want %d exact binary bytes", len(payload), len(data))
+		}
+		joined := strings.Join(command.args, " ")
+		for _, required := range []string{"sha256sum", "mv -fT", "chmod", "/usr/local/bin/agentctl"} {
+			if !strings.Contains(joined, required) {
+				t.Fatalf("transfer command is missing %q", required)
+			}
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for the streamed Sprite command")
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("Sprite 2 exec requests = %d, want one supported transport", got)
+	}
+}
+
+func TestSpritesV2BridgeForwardsBytesAfterInputEOF(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("the Sprite 2 guest relay requires python3")
+	}
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	deadline := time.Now().Add(10 * time.Second)
+	if err := listener.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), deadline)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, python, "-c", spriteV2ExecBridgeScript, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
+	cmd.Stdin = bytes.NewReader([]byte("ping\x00\xff"))
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := cmd.Wait(); err != nil || output.String() != ".pong" {
+			t.Errorf("relay response = %q, err = %v", output.String(), err)
+		}
+	}()
+	conn, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := io.ReadAll(conn); err != nil || string(data) != "ping\x00\xff" {
+		t.Fatalf("relay request = %q, err = %v", data, err)
+	}
+	if _, err := io.WriteString(conn, "pong"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSpritesV2PrivateExecRelayAcceptsIndependentConnectionsAndCleansUp(t *testing.T) {
+	const (
+		token      = "fixture-token"
+		remotePort = 8765
+	)
+	var requests atomic.Int32
+	var completed atomic.Int32
+	var bridges atomic.Int32
+	var ready atomic.Int32
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Authorization") != "Bearer "+token || req.Header.Get("Sprites-Api-Version") != spritesAPIVersion {
+			t.Errorf("Sprite 2 exec request is missing its configured credential or API version")
+		}
+		// The SDK may signal an active exec session when its bridge is canceled.
+		if req.Method == http.MethodPost && req.URL.Path == "/v1/sprites/fixture/exec/fixture/kill" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"signal":"SIGKILL"}`)
+			return
+		}
+		if req.URL.Path != "/v1/sprites/fixture/exec" {
+			t.Errorf("unexpected Sprite 2 exec request: path=%q", req.URL.Path)
+			http.Error(w, "unsupported command transport", http.StatusConflict)
+			return
+		}
+		requests.Add(1)
+		command := strings.Join(req.URL.Query()["cmd"], " ")
+		bridge := strings.Contains(command, spriteV2ExecBridgeScript)
+		bridgeNumber := int32(0)
+		if bridge {
+			bridgeNumber = bridges.Add(1)
+		}
+		if bridge && (!strings.Contains(command, "127.0.0.1") || !strings.Contains(command, strconv.Itoa(remotePort))) {
+			t.Errorf("Sprite 2 bridge command does not target its fixed loopback service: %q", command)
+		}
+		connection, err := upgrader.Upgrade(w, req, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = connection.Close() }()
+		if err := connection.WriteJSON(map[string]any{"type": "session_info", "session_id": "fixture", "tty": false}); err != nil {
+			return
+		}
+		if bridge {
+			if err := connection.WriteMessage(websocket.BinaryMessage, []byte{1, '.'}); err != nil {
+				return
+			}
+			ready.Add(1)
+		}
+		var input []byte
+		for {
+			frameType, frame, err := connection.ReadMessage()
+			if err != nil || frameType != websocket.BinaryMessage || len(frame) == 0 {
+				return
+			}
+			switch frame[0] {
+			case 0:
+				input = append(input, frame[1:]...)
+				if bridge && bytes.Contains(input, []byte("GET /")) {
+					if err := connection.WriteMessage(websocket.BinaryMessage, []byte{1, 'o', 'k'}); err != nil {
+						return
+					}
+					_ = connection.WriteMessage(websocket.BinaryMessage, []byte{3, 0})
+					completed.Add(1)
+					return
+				}
+			case 4:
+				if bridge && bridgeNumber <= 2 {
+					t.Errorf("Sprite 2 bridge closed stdin before the private connection finished")
+					return
+				}
+				if bridge {
+					_ = connection.WriteMessage(websocket.BinaryMessage, []byte{3, 0})
+					return
+				}
+				_ = connection.WriteMessage(websocket.BinaryMessage, []byte{3, 0})
+				return
+			default:
+				t.Errorf("unexpected Sprite 2 exec frame %d", frame[0])
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL, logger: newTestLogger()}
+	sprite := sprites.New(token, sprites.WithBaseURL(server.URL), sprites.WithDisableControl()).Sprite("fixture")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	proxy, err := executor.createPortForwardingSession(ctx, token, sprite, spriteBackendV2, "fixture", remotePort)
+	if err != nil {
+		t.Fatalf("open private Sprite 2 relay: %v", err)
+	}
+	if got := proxy.listener.Addr().String(); !strings.HasPrefix(got, "127.0.0.1:") {
+		t.Fatalf("Sprite 2 listener bound to %q, want loopback only", got)
+	}
+	for _, path := range []string{"/one", "/two"} {
+		connection, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", proxy.localPort), time.Second)
+		if err != nil {
+			t.Fatalf("connect to private relay for %s: %v", path, err)
+		}
+		if _, err := io.WriteString(connection, "GET "+path+" HTTP/1.1\r\n\r\n"); err != nil {
+			_ = connection.Close()
+			t.Fatalf("write request for %s: %v", path, err)
+		}
+		_ = connection.SetReadDeadline(time.Now().Add(2 * time.Second))
+		response, err := io.ReadAll(connection)
+		_ = connection.Close()
+		if err != nil || string(response) != "ok" {
+			t.Fatalf("private relay response for %s = %q, %v; want ok", path, response, err)
+		}
+	}
+	if requests.Load() != 3 || completed.Load() != 2 {
+		t.Fatalf("Sprite 2 exec requests/completed bridges = %d/%d, want 3/2", requests.Load(), completed.Load())
+	}
+	pending, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", proxy.localPort), time.Second)
+	if err != nil {
+		t.Fatalf("connect to private relay for cancellation: %v", err)
+	}
+	defer func() { _ = pending.Close() }()
+	deadline := time.Now().Add(2 * time.Second)
+	for ready.Load() < 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if ready.Load() != 3 || requests.Load() != 4 {
+		t.Fatalf("pending Sprite 2 bridge readiness/requests = %d/%d, want three/four including the preflight", ready.Load(), requests.Load())
+	}
+	executor.closeProxySession(proxy)
+	if _, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", proxy.localPort), 100*time.Millisecond); err == nil {
+		t.Fatal("private Sprite 2 listener remained reachable after cleanup")
+	}
+	_ = pending.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := pending.Read(make([]byte, 1)); err == nil {
+		t.Fatal("active Sprite 2 relay connection remained open after cancellation")
+	}
+	select {
+	case <-proxy.done:
+	default:
+		t.Fatal("Sprite 2 relay goroutines remained after cleanup")
+	}
+}
+
+func TestSpritesReadFileUsesVersionedExecTransport(t *testing.T) {
+	const token = "fixture-read-token"
+	want := []byte{0, 1, 2, 0xff, 'r', 'e', 'a', 'd'}
+	url := spriteExecOutputFixture(t, token, `cat -- "$target" /tmp /tmp/owner`, want)
+	executor := &SpritesExecutor{spriteAPIBaseURL: url}
+	sprite := sprites.New(token, sprites.WithBaseURL(url), sprites.WithDisableControl()).Sprite("fixture")
+	got, err := executor.readSpriteFile(context.Background(), token, sprite, spriteBackendV2, "/tmp", "/tmp/owner")
+	if err != nil {
+		t.Fatalf("read Sprite 2 file: %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("Sprite 2 file bytes = %v, want %v", got, want)
+	}
+}
+
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.1
+func TestSpritesPreflightWithoutHomeOverride(t *testing.T) {
+	const token = "fixture-preflight-token"
+	url := spriteExecOutputFixture(t, token, spritePreflightScript(), []byte("/root\n"))
+	executor := &SpritesExecutor{spriteAPIBaseURL: url}
+	sprite := sprites.New(token, sprites.WithBaseURL(url), sprites.WithDisableControl()).Sprite("fixture")
+	home, err := executor.preflightSpritesNewLaunch(t.Context(), token, sprite, spriteBackendV2, &ExecutorCreateRequest{})
+	if err != nil || home != "/root" {
+		t.Fatalf("preflight home = %q, error = %v", home, err)
+	}
+}
+
+func TestSpritesV2SuccessfulCommandOutput(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = fmt.Fprintln(w, `{"type":"stdout","data":"/home/sprite"}`)
+		_, _ = fmt.Fprintln(w, `{"type":"exec","exit_status":0}`)
+	}))
+	defer server.Close()
+	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
+	sprite := sprites.New("fixture", sprites.WithDisableControl()).Sprite("fixture")
+	out, err := executor.runSpriteCommandOutput(t.Context(), "fixture", sprite, spriteBackendV2, "sh", "-lc", `printf %s "$HOME"`)
+	if err != nil || string(out) != "/home/sprite" {
+		t.Fatalf("read journal home = %q, error = %v", out, err)
+	}
+}
+
+func spriteExecOutputFixture(t *testing.T, token, expected string, want []byte) string {
+	t.Helper()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != "/v1/sprites/fixture/exec" || req.Header.Get("Sprites-Api-Version") != spritesAPIVersion {
+			t.Errorf("unexpected Sprite 2 exec request: path=%q api_version=%q", req.URL.Path, req.Header.Get("Sprites-Api-Version"))
+			http.Error(w, "unsupported legacy Sprite route", http.StatusConflict)
+			return
+		}
+		if req.Header.Get("Authorization") != "Bearer "+token {
+			t.Errorf("Sprite 2 exec request is missing its configured credential")
+		}
+		args := req.URL.Query()["cmd"]
+		command := strings.Join(args, " ")
+		for _, arg := range args {
+			if arg == "" {
+				http.Error(w, "empty command argument", http.StatusBadRequest)
+				return
+			}
+		}
+		if !strings.Contains(command, expected) {
+			t.Errorf("unexpected command %q, want %q", command, expected)
+		}
+		requests.Add(1)
+		connection, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = connection.Close() }()
+		if err := connection.WriteJSON(map[string]any{"type": "session_info", "session_id": "fixture-read", "tty": false}); err != nil {
+			return
+		}
+		var input []byte
+		for {
+			frameType, frame, err := connection.ReadMessage()
+			if err != nil || frameType != websocket.BinaryMessage || len(frame) == 0 {
+				return
+			}
+			switch frame[0] {
+			case 0:
+				input = append(input, frame[1:]...)
+			case 4:
+				if string(input) != spriteTransferGate+"\n" {
+					t.Errorf("Sprite 2 exec command input = %q, want transfer gate", input)
+					return
+				}
+				if err := connection.WriteMessage(websocket.BinaryMessage, append([]byte{1}, want...)); err != nil {
+					return
+				}
+				_ = connection.WriteMessage(websocket.BinaryMessage, []byte{3, 0})
+				return
+			default:
+				t.Errorf("unexpected Sprite 2 exec frame %d", frame[0])
+				return
+			}
+		}
+	}))
+	t.Cleanup(func() {
+		server.Close()
+		if requests.Load() != 1 {
+			t.Errorf("Sprite 2 exec requests = %d, want one", requests.Load())
+		}
+	})
+	return server.URL
+
+}
+
+func TestSpritesRestrictedExecAccessIsSanitizedWithoutProxyFallback(t *testing.T) {
+	const (
+		token       = "fixture-restricted-token"
+		privateBody = "Bearer fixture-restricted-token cannot execute commands"
+	)
+	var requests []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests = append(requests, req.Method+" "+req.URL.Path)
+		switch {
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/sprites/fixture":
+			_, _ = w.Write([]byte(`{"name":"fixture","backend":"sprites_2","status":"running"}`))
+		case req.Method == http.MethodGet && req.URL.Path == "/v1/sprites/fixture/exec":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(privateBody))
+		default:
+			t.Errorf("unexpected Sprite request %s %s", req.Method, req.URL.Path)
+			http.NotFound(w, req)
+		}
+	}))
+	defer server.Close()
+
+	backend, err := readSpriteBackend(context.Background(), token, "fixture", server.URL)
+	if err != nil || backend != spriteBackendV2 {
+		t.Fatalf("list-only credential backend lookup = %q, %v; want Sprite 2", backend, err)
+	}
+	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL, logger: newTestLogger()}
+	sprite := sprites.New(token, sprites.WithBaseURL(server.URL), sprites.WithDisableControl()).Sprite("fixture")
+	proxy, err := executor.createPortForwardingSession(context.Background(), token, sprite, backend, "fixture", spritesAgentctlPort)
+	if err == nil || proxy != nil {
+		t.Fatalf("restricted Sprite 2 exec access returned proxy %#v, error %v", proxy, err)
+	}
+	if !strings.Contains(err.Error(), "execution permissions") || !strings.Contains(err.Error(), "HTTP 403") || strings.Contains(err.Error(), token) || strings.Contains(err.Error(), privateBody) {
+		t.Fatalf("restricted Sprite 2 error = %v; want actionable sanitized HTTP 403", err)
+	}
+	if strings.Join(requests, ",") != "GET /v1/sprites/fixture,GET /v1/sprites/fixture/exec" {
+		t.Fatalf("restricted access provider calls = %q; want details and exec only", requests)
+	}
+}
+
+func TestSpritesTransferScriptVerifiesAndPublishesAtomically(t *testing.T) {
+	root := t.TempDir()
+	destination := filepath.Join(root, "bin", "agentctl")
+	tempPath := filepath.Join(root, "bin", ".kandev-upload-test")
+	data := []byte{0, 1, 2, 0xff, 'x'}
+	digest := sha256.Sum256(data)
+	args := []string{root, destination, tempPath, "5", hex.EncodeToString(digest[:]), "755", strconv.Itoa(os.Getuid())}
+	if err := runLocalTransferScript(spriteUploadScript(), args, data); err != nil {
+		t.Fatalf("verified transfer failed: %v", err)
+	}
+	got, err := os.ReadFile(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatal("published content does not match the binary input")
+	}
+	info, err := os.Stat(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotMode := info.Mode().Perm(); gotMode != 0o755 {
+		t.Fatalf("published mode = %04o, want 0755", gotMode)
+	}
+	if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("temporary file remains after publication: %v", err)
+	}
+}
+
+func TestSpritesTransferScriptRejectsCorruptAndSymlinkedPaths(t *testing.T) {
+	t.Run("corrupt data does not replace the target", func(t *testing.T) {
+		root := t.TempDir()
+		destination := filepath.Join(root, "bin", "agentctl")
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(destination, []byte("previous"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		tempPath := filepath.Join(root, "bin", ".kandev-upload-test")
+		if err := runLocalTransferScript(spriteUploadScript(),
+			[]string{root, destination, tempPath, "3", strings.Repeat("0", 64), "755", strconv.Itoa(os.Getuid())}, []byte("new")); err == nil {
+			t.Fatal("corrupt transfer succeeded")
+		}
+		got, err := os.ReadFile(destination)
+		if err != nil || string(got) != "previous" {
+			t.Fatalf("previous target = %q, err=%v", got, err)
+		}
+		if _, err := os.Lstat(tempPath); !os.IsNotExist(err) {
+			t.Fatalf("temporary file remains after rejected transfer: %v", err)
+		}
+	})
+
+	t.Run("symlinked parent cannot escape root", func(t *testing.T) {
+		root := t.TempDir()
+		outside := t.TempDir()
+		if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(root, "link", "secret")
+		temp := filepath.Join(root, "link", ".kandev-upload-test")
+		digest := sha256.Sum256([]byte("private"))
+		if err := runLocalTransferScript(spriteUploadScript(),
+			[]string{root, target, temp, "7", hex.EncodeToString(digest[:]), "600", strconv.Itoa(os.Getuid())}, []byte("private")); err == nil {
+			t.Fatal("transfer through a symlink succeeded")
+		}
+		if _, err := os.Stat(filepath.Join(outside, "secret")); !os.IsNotExist(err) {
+			t.Fatalf("symlink target was created: %v", err)
+		}
+	})
+}
+
+func TestSpritesTransferCleanupRejectsSymlinkedParent(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(outside, ".kandev-upload-secret")
+	if err := os.WriteFile(secret, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := runLocalTransferScript(spriteCleanupScript(), []string{root, filepath.Join(root, "link", filepath.Base(secret))}, nil)
+	if err == nil {
+		t.Fatal("cleanup through a symlinked parent succeeded")
+	}
+	if data, err := os.ReadFile(secret); err != nil || string(data) != "private" {
+		t.Fatalf("cleanup modified the out-of-root file: %q, err=%v", data, err)
+	}
+}
+
+func TestValidateSpriteTransferPathRejectsTraversal(t *testing.T) {
+	for _, target := range []string{"/root/../etc/passwd", "/workspace/project/../../root/secret", "relative/path"} {
+		if err := validateSpriteTransferPath("/root", target); err == nil {
+			t.Errorf("path %q was accepted", target)
+		}
+	}
+	if err := validateSpriteTransferPath("/root", "/root/.config/credentials"); err != nil {
+		t.Fatalf("valid home path rejected: %v", err)
+	}
+}
+
+func runLocalTransferScript(script string, args []string, data []byte) error {
+	commandArgs := append([]string{"-c", script, "sh"}, args...)
+	command := exec.Command("sh", commandArgs...)
+	command.Stdin = bytes.NewReader(data)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, output)
+	}
+	return nil
+}
+
+func TestSpritesV1CommandErrorsHideProviderDetails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "private provider detail", http.StatusForbidden)
+	}))
+	defer server.Close()
+	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
+	sprite := executor.newSpritesClient("fixture").Sprite("fixture")
+	_, outputErr := executor.runSpriteCommandOutput(t.Context(), "fixture", sprite, spriteBackendV1, "true")
+	_, inputErr := executor.runSpriteCommandInput(t.Context(), "fixture", sprite, spriteBackendV1, "true", bytes.NewReader(nil))
+	_, combinedErr := executor.runSpriteCommandCombinedEnv(t.Context(), "fixture", sprite, spriteBackendV1, "true", nil)
+	for name, err := range map[string]error{"output": outputErr, "input": inputErr, "combined": combinedErr} {
+		if err == nil || (err.Error() != "sprite command transport failed with HTTP 403" && err.Error() != "sprite command failed") {
+			t.Errorf("%s returned an unsanitized provider error: %v", name, err)
+		}
+	}
+}
