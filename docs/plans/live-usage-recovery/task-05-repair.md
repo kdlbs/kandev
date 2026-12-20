@@ -379,6 +379,44 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "audit",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "9c639635130933a5c556bc836005193c607efd681d2f7be61531dda4a6da2df9",
+    "observed": "The bounded audit, dry-run, scope and conflict regressions passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "repair",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "9c639635130933a5c556bc836005193c607efd681d2f7be61531dda4a6da2df9",
+    "observed": "Apply, repeat, rollback, undo, Office attribution, live replay fencing and recovered conversation turns passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-repair.txt": "16899b138228bf589856441cc868d4636076f78703853eb03a7134ac8c826cac",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-projection.txt": "db6a8698ce2ff1b19bca0766e3bd4397c1f14803c4c88abcdccb5b9b5e8a2b1e",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
   }
 ]
 ```

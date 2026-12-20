@@ -367,6 +367,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "atomic",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "e9351fc5e8b200cddb867f3117171f24533404d8ba8f132f71374f8758041a0f",
+    "observed": "Durable staging, lost wakeup, bounded concurrent admission, deleted-owner cleanup and retry passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "e9351fc5e8b200cddb867f3117171f24533404d8ba8f132f71374f8758041a0f",
+    "observed": "Previous stable upgrades and transaction rollback passed on SQLite and PostgreSQL 18.6. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
   }
 ]
 ```

@@ -343,6 +343,8 @@ price and provenance through the existing Office service. Store the Office cost
 event with its deduplication receipt. Settle the obligation after evaluating
 the entire occurrence period through its exclusive end and completing any
 required pause. Retry until acknowledged, including crash after commit.
+Publish the existing cost notification on settlement, including when a retry
+uses the receipt from an earlier attempt.
 Mark pending delivery observable and drain in order
 per budget. When the obligation table exists, route every task-backed frame
 through obligations; stop at a blocked predecessor and schedule a bounded timer

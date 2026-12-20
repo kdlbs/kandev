@@ -206,6 +206,13 @@ func (s *Service) deliverUsageObligation(ctx context.Context, obligation *models
 	if err != nil {
 		return false, err
 	}
+	if receiptCreated {
+		source := ""
+		if event.CostSource != nil {
+			source = string(*event.CostSource)
+		}
+		s.recordCostEventWritten(source, event.Provider)
+	}
 	if obligation.WorkspaceID != "" {
 		if err := s.evaluateObligationBudget(ctx, obligation, event); err != nil {
 			return false, err
@@ -229,14 +236,7 @@ func (s *Service) deliverUsageObligation(ctx context.Context, obligation *models
 			zap.String("correlation_id", obligation.ReceiptID),
 			zap.String("delivery_receipt_id", receiptID))
 	}
-	if receiptCreated {
-		source := ""
-		if event.CostSource != nil {
-			source = string(*event.CostSource)
-		}
-		s.recordCostEventWritten(source, event.Provider)
-		s.publishCostRecorded(ctx, obligation.WorkspaceID, event)
-	}
+	s.publishCostRecorded(ctx, obligation.WorkspaceID, event)
 	return true, nil
 }
 

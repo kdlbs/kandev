@@ -365,6 +365,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "counter",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "fe52b6684f6f37c153d2359a0ed782ed12fddbc7ef82ef858d16a75fc5659688",
+    "observed": "OpenCode cumulative values and restored counter fixtures passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt": "ab2d91f8c7e3f77c34947e55fa35f16d85d304491d25b79847fc5c6cf72221cd",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "boundary",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "fe52b6684f6f37c153d2359a0ed782ed12fddbc7ef82ef858d16a75fc5659688",
+    "observed": "A missing counter endpoint fences the interval and a later sample safely reanchors it while preserving independently measured tokens. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-counters.txt": "ab2d91f8c7e3f77c34947e55fa35f16d85d304491d25b79847fc5c6cf72221cd",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
   }
 ]
 ```

@@ -220,7 +220,7 @@ func TestOfficeUsageRecovery(t *testing.T) {
 }
 
 func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
-	svc, _ := newTestServiceWithBus(t)
+	svc, eb := newTestServiceWithBus(t)
 	defer svc.StopUsageObligationRetry()
 	svc.SetUsageObligationRetryInterval(time.Hour)
 	ctx := context.Background()
@@ -256,6 +256,13 @@ func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
 
 	// A budget failure leaves the obligation pending and retryable; only a
 	// successful budget evaluation settles it, without duplicating the event.
+	notifications := 0
+	if _, err := eb.Subscribe(events.OfficeCostRecorded, func(context.Context, *bus.Event) error {
+		notifications++
+		return nil
+	}); err != nil {
+		t.Fatalf("subscribe cost notifications: %v", err)
+	}
 	budget := &recoveryBudgetEvaluator{fail: true}
 	svc.SetBudgetChecker(budget)
 	occurred := base.Add(24 * time.Hour)
@@ -268,6 +275,9 @@ func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
 	delivered, err = svc.DeliverPendingUsageObligations(ctx, "ws-1")
 	if err != nil || delivered != 0 {
 		t.Fatalf("budget failure delivered=%d err=%v want 0", delivered, err)
+	}
+	if notifications != 0 {
+		t.Fatalf("notifications while budget evaluation is pending = %d, want 0", notifications)
 	}
 	pending, err := svc.RepoForTest().GetUsageObligation(ctx, "obligation-budget")
 	if err != nil || pending == nil || pending.Status != "pending" || pending.Attempts == 0 || pending.LastError == "" {
@@ -285,6 +295,12 @@ func TestOfficeUsageObligationBacklogAndBudgetSettlement(t *testing.T) {
 	settled, err := svc.RepoForTest().GetUsageObligation(ctx, "obligation-budget")
 	if err != nil || settled == nil || settled.Status != "delivered" || settled.DeliveryReceiptID != receipt.ReceiptID {
 		t.Fatalf("settled obligation=%#v err=%v want delivered", settled, err)
+	}
+	if delivered, err := svc.DeliverPendingUsageObligations(ctx, "ws-1"); err != nil || delivered != 0 {
+		t.Fatalf("retry after settlement delivered=%d err=%v want 0", delivered, err)
+	}
+	if notifications != 1 {
+		t.Fatalf("notifications after budget recovery = %d, want 1", notifications)
 	}
 	costs, err = svc.ListCostEvents(ctx, "ws-1")
 	if err != nil || len(costs) != count+1 {

@@ -260,6 +260,23 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "budget",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "8fd704c733655e69c51170c405b88320b996b1e2c2ca96a959eefaf14f3d3353",
+    "observed": "Original-period budget evaluation, independent workspace delivery and retry, and PostgreSQL window queries passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt": "abac0509a690e2c4a9e9ca145094d63c8aee98cb5f2b49a6febd8ce93efd8c0a",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
   }
 ]
 ```

@@ -377,6 +377,40 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the affected behavior after addressing PR review."
+  },
+  {
+    "id": "selection",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "ada00ba006baa6d50fe814865d51aa0bb564438a63c9dbf273f8d9b1a7649c23",
+    "observed": "Codex response selection, same-turn boundaries, replay, and fallback validation passed. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt": "acc20146faeaa3ab0d972aa3ac67161f00ad55f03cbeac02d0483a82bcacc3ed",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "binding",
+    "attempt": 6,
+    "revision": "0e6288bfd77e plus Office notification recovery",
+    "digest": "ada00ba006baa6d50fe814865d51aa0bb564438a63c9dbf273f8d9b1a7649c23",
+    "observed": "Native binding and recovery fixtures passed, including acknowledged staging and preservation of an unknown child model. Office retry settlement emitted one cost notification.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-codex.txt": "acc20146faeaa3ab0d972aa3ac67161f00ad55f03cbeac02d0483a82bcacc3ed",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
   }
 ]
 ```
