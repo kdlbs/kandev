@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: ui
 requirements:
   - REQ-UI-PANEL-TOOLBARS-001
@@ -20,6 +20,7 @@ owned by Canvases and Plugins. No backend or persistence change is required.
 | 001.3, 001.6 | Caller composition and overflow |
 | 001.4, 001.5 | State preservation and browser regression tests |
 | 001.7 | Icon alignment within toolbar controls |
+| 001.8 | Plan action alignment |
 
 ## Shared header shell
 
@@ -51,6 +52,20 @@ an `inset-0` overlay with a smaller explicit icon size places the SVG at the
 top-left of the target. Keep the existing button dimensions, tooltip, label,
 and copy callback. Browser tests compare the visible glyph center with the
 button center in both states on desktop and phone.
+
+## Plan action alignment
+
+Use one flex row inside `PanelHeaderBar` in `PlanPanelHeader`. Align the row
+to the inline end. Below the 768px breakpoint, let it fill the available
+width when Implement is present. Give the split button's wrapper an automatic
+end margin on phones. This keeps both halves together even when the disabled
+tooltip adds a wrapper. Without Implement, the two utilities keep their
+natural width at the end.
+
+Keep all actions in the same [scrollable row](task-plan-download.md#responsive-presentation).
+When space runs out, the automatic margin collapses. Preserve access to each
+control by touch and keyboard without moving the editor. Keep the existing
+[implementation state and handlers](../../tasks/system-design/plan-implementation.md).
 
 ## Source audit and migration inventory
 
@@ -108,3 +123,4 @@ backend authorization rules, or saved preferences are introduced.
 
 - [Canvas authentication and panel toolbars](../../../plans/canvas-same-origin-auth/plan.md)
 - [Files copy-path alignment](../../../plans/files-copy-path-alignment/plan.md)
+- [Mobile Plan toolbar](../../../plans/mobile-plan-toolbar/plan.md)

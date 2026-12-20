@@ -15,17 +15,21 @@ test("downloads the current Plan draft on desktop", async ({
     caption: "Download the current Plan draft on desktop.",
   });
   await checkDownload(testPage, false);
+  await testPage.setViewportSize({ width: 768, height: 900 });
+  await checkGeometry(testPage, false);
 });
 
 test("keeps the Plan actions contained on a narrow fine-pointer phone", async ({
   testPage,
   apiClient,
   seedData,
+  prCapture,
 }) => {
   test.setTimeout(120_000);
   await testPage.setViewportSize({ width: 375, height: 812 });
   await openDownloadPlan(testPage, apiClient, seedData, true);
   await checkGeometry(testPage, true);
+  await prCapture.screenshot("plan-fine-pointer-phone");
 });
 
 test("keeps every Plan action reachable at the narrow desktop panel width", async ({
