@@ -30,7 +30,7 @@ func remoteContinuitySpritesPrepareScript(ownerMarker string, gateBulkOutput boo
 	wrapper := remoteContinuitySpritesMockAgentWrapper(gateBulkOutput)
 	script := `#!/bin/bash
 set -euo pipefail
-mkdir -p /workspace /usr/local/libexec /usr/local/bin
+mkdir -p /workspace
 cd /workspace
 git init -q -b main
 git config user.email "continuity@example.test"
@@ -47,10 +47,16 @@ CONTINUITY_DIRTY
 cat > __UNTRACKED_NAME__ <<'CONTINUITY_UNTRACKED'
 untracked dirty content from continuity fixture
 CONTINUITY_UNTRACKED
-cat > /usr/local/bin/mock-agent <<'CONTINUITY_AGENT_WRAPPER'
+wrapper=$(mktemp)
+cat > "$wrapper" <<'CONTINUITY_AGENT_WRAPPER'
 __AGENT_WRAPPER__
 CONTINUITY_AGENT_WRAPPER
-chmod 0755 /usr/local/bin/mock-agent
+if [ "$(id -u)" -eq 0 ]; then
+  install -m 0755 "$wrapper" /usr/local/bin/mock-agent
+else
+  sudo -n install -m 0755 "$wrapper" /usr/local/bin/mock-agent
+fi
+rm -f "$wrapper"
 printf '%s\n' '__OWNER_PREFIX__' > __OWNER_MARKER__
 {{kandev.agentctl.install}}
 {{kandev.agentctl.start}}
@@ -129,23 +135,88 @@ func uploadRemoteContinuitySpritesMockAgent(
 	if err != nil {
 		return fmt.Errorf("read Sprite mock-agent binary: %w", err)
 	}
+	backend, err := readSpriteBackend(ctx, cfg.SpritesToken, spriteName, defaultSpritesAPIBaseURL)
+	if err != nil {
+		return fmt.Errorf("read Sprite backend identity: %w", err)
+	}
 	sprite := client.Sprite(spriteName)
-	if err := waitForRemoteContinuitySpritesOwnerMarker(ctx, sprite, ownerMarker); err != nil {
+	if err := waitForRemoteContinuitySpritesOwnerMarker(ctx, cfg.SpritesToken, sprite, backend, ownerMarker); err != nil {
 		return err
 	}
-	filesystem := sprite.Filesystem()
-	if err := filesystem.WriteFileContext(ctx, remoteContinuitySpriteAgentPath, binary, 0o755); err != nil {
+	uploader := &SpritesExecutor{}
+	if err := uploader.writeFileWithRetry(ctx, cfg.SpritesToken, sprite, backend, "/usr/local/libexec", remoteContinuitySpriteAgentPath, binary, 0o755); err != nil {
 		return fmt.Errorf("upload Sprite mock-agent binary: %w", err)
 	}
-	if err := filesystem.WriteFileContext(ctx, remoteContinuitySpriteAgentReadyPath, []byte("ready\n"), 0o644); err != nil {
+	if err := uploader.writeFileWithRetry(ctx, cfg.SpritesToken, sprite, backend, "/tmp", remoteContinuitySpriteAgentReadyPath, []byte("ready\n"), 0o644); err != nil {
 		return fmt.Errorf("release Sprite mock-agent wrapper: %w", err)
 	}
 	return nil
 }
 
+func stopRemoteContinuitySpritesAgentctl(t *testing.T, cfg *remoteContinuityHarnessConfig, resources remoteContinuityFixtureResources) {
+	t.Helper()
+	if cfg == nil || !cfg.Spec.Sprites || resources.SpriteName == "" || resources.SpriteOwnerMarker == "" {
+		t.Fatal("refusing to stop a Sprite controller without a fixture-owned Sprite")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), remoteContinuityRequestTimeout)
+	defer cancel()
+	backend, err := readSpriteBackend(ctx, cfg.SpritesToken, resources.SpriteName, defaultSpritesAPIBaseURL)
+	require.NoError(t, err, "read Sprite backend identity before controller-loss fixture")
+	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
+	sprite := client.Sprite(resources.SpriteName)
+	require.NoError(t, waitForRemoteContinuitySpritesOwnerMarker(
+		ctx, cfg.SpritesToken, sprite, backend, resources.SpriteOwnerMarker,
+	), "verify fixture ownership before stopping the managed controller")
+	output, err := (&SpritesExecutor{}).runSpriteCommandOutput(
+		ctx, cfg.SpritesToken, sprite, backend,
+		"python3", "-c", remoteContinuitySpritesAgentctlKillScript(spritesAgentctlPort),
+	)
+	require.NoError(t, err, "stop the exact managed agentctl process on the fixture-owned Sprite")
+	require.Equal(t, "managed agentctl stopped\n", string(output))
+	t.Logf("continuity stopped managed controller provider=Sprites sprite=%s", resources.SpriteName)
+}
+
+func remoteContinuitySpritesAgentctlKillScript(port int) string {
+	return fmt.Sprintf(`import os, signal, sys, time
+
+expected = ["--port", "%d", "--workdir", "/workspace"]
+matches = []
+for process_id in os.listdir("/proc"):
+    if not process_id.isdigit():
+        continue
+    try:
+        with open("/proc/" + process_id + "/cmdline", "rb") as process_file:
+            argv = [part.decode("utf-8", "strict") for part in process_file.read().split(b"\0") if part]
+    except FileNotFoundError:
+        continue
+    except (OSError, UnicodeDecodeError):
+        print("refusing controller-loss injection because process ownership is unknown", file=sys.stderr)
+        sys.exit(80)
+    if argv and os.path.basename(argv[0]) == "agentctl" and argv[1:] == expected:
+        matches.append(int(process_id))
+
+if len(matches) != 1:
+    print("refusing controller-loss injection without one exact managed controller", file=sys.stderr)
+    sys.exit(81)
+
+process_id = matches[0]
+os.kill(process_id, signal.SIGKILL)
+deadline = time.monotonic() + 10
+while time.monotonic() < deadline:
+    if not os.path.exists("/proc/" + str(process_id)):
+        print("managed agentctl stopped")
+        sys.exit(0)
+    time.sleep(0.05)
+print("managed agentctl remained after stop request", file=sys.stderr)
+sys.exit(82)
+`, port)
+}
+
 func waitForRemoteContinuitySpritesOwnerMarker(
 	ctx context.Context,
+	token string,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
 	want string,
 ) error {
 	deadline := time.NewTimer(remoteContinuitySpriteOwnerMarkerTimeout)
@@ -153,10 +224,10 @@ func waitForRemoteContinuitySpritesOwnerMarker(
 	interval := time.NewTicker(250 * time.Millisecond)
 	defer interval.Stop()
 	for {
-		marker, err := readRemoteContinuitySpritesFile(ctx, sprite, remoteContinuitySpriteOwnerMarkerPath)
+		marker, err := readRemoteContinuitySpritesFile(ctx, token, sprite, backend, "/tmp", remoteContinuitySpriteOwnerMarkerPath)
 		if err == nil {
 			if strings.TrimSpace(string(marker)) != want {
-				return fmt.Errorf("Sprite ownership marker did not match the launched fixture")
+				return fmt.Errorf("sprite ownership marker did not match the launched fixture")
 			}
 			return nil
 		}
@@ -175,25 +246,23 @@ func waitForRemoteContinuitySpritesOwnerMarker(
 
 func readRemoteContinuitySpritesFile(
 	ctx context.Context,
+	token string,
 	sprite *sprites.Sprite,
+	backend spriteBackend,
+	allowedRoot string,
 	path string,
 ) ([]byte, error) {
-	filesystem := sprite.Filesystem()
-	reader, ok := filesystem.(interface {
-		ReadFileContext(context.Context, string) ([]byte, error)
-	})
-	if !ok {
-		return filesystem.ReadFile(path)
-	}
-	return reader.ReadFileContext(ctx, path)
+	return (&SpritesExecutor{}).readSpriteFile(ctx, token, sprite, backend, allowedRoot, path)
 }
 
 func remoteContinuitySpritesBulkOutputCount(t *testing.T, cfg *remoteContinuityHarnessConfig, spriteName string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), remoteContinuityRequestTimeout)
 	defer cancel()
+	backend, err := readSpriteBackend(ctx, cfg.SpritesToken, spriteName, defaultSpritesAPIBaseURL)
+	require.NoError(t, err, "read Sprite backend identity")
 	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
-	data, err := readRemoteContinuitySpritesFile(ctx, client.Sprite(spriteName), remoteContinuitySpriteAgentLogPath)
+	data, err := readRemoteContinuitySpritesFile(ctx, cfg.SpritesToken, client.Sprite(spriteName), backend, "/tmp", remoteContinuitySpriteAgentLogPath)
 	require.NoError(t, err, "read independent Sprite mock-agent output")
 	return strings.Count(string(data), "Bulk message ")
 }
@@ -202,9 +271,11 @@ func releaseRemoteContinuitySpritesGate(t *testing.T, cfg *remoteContinuityHarne
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), remoteContinuityRequestTimeout)
 	defer cancel()
+	backend, err := readSpriteBackend(ctx, cfg.SpritesToken, spriteName, defaultSpritesAPIBaseURL)
+	require.NoError(t, err, "read Sprite backend identity")
 	client := sprites.New(cfg.SpritesToken, sprites.WithDisableControl())
-	filesystem := client.Sprite(spriteName).Filesystem()
-	require.NoError(t, filesystem.WriteFileContext(ctx, gatePath, []byte("released\n"), 0o644),
+	root := "/tmp"
+	require.NoError(t, (&SpritesExecutor{}).writeFileWithRetry(ctx, cfg.SpritesToken, client.Sprite(spriteName), backend, root, gatePath, []byte("released\n"), 0o644),
 		"release independent Sprite mock-agent output gate")
 }
 

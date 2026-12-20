@@ -49,7 +49,7 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 	s := &spritesAPIServer{
 		getStatus:    http.StatusOK,
 		createStatus: http.StatusCreated,
-		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running"}`,
+		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running","backend":"sprites_1"}`,
 	}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -386,7 +386,7 @@ func TestSpritesBuildInstanceResult(t *testing.T) {
 
 	instance := exec.buildInstanceResult(&ExecutorCreateRequest{
 		InstanceID: "instance-1", TaskID: "task-1", SessionID: "session-1",
-	}, "kandev-abc", sprite, 51234, &agentctl.CreateInstanceResponse{ID: "instance-1", Port: 8765, ScopedMCPRoutes: true}, true)
+	}, "kandev-abc", spriteBackendV1, sprite, 51234, &agentctl.CreateInstanceResponse{ID: "instance-1", Port: 8765, ScopedMCPRoutes: true}, true)
 
 	if instance.InstanceID != "instance-1" || instance.TaskID != "task-1" || instance.SessionID != "session-1" {
 		t.Fatalf("identity = %+v", instance)
@@ -402,6 +402,9 @@ func TestSpritesBuildInstanceResult(t *testing.T) {
 	}
 	if instance.Metadata[MetadataKeySpriteName] != "kandev-abc" {
 		t.Fatalf("sprite name metadata = %v", instance.Metadata[MetadataKeySpriteName])
+	}
+	if instance.Metadata[MetadataKeySpriteBackend] != string(spriteBackendV1) {
+		t.Fatalf("sprite backend metadata = %v", instance.Metadata[MetadataKeySpriteBackend])
 	}
 	if instance.Metadata[MetadataKeySpriteState] != "running" {
 		t.Fatalf("sprite state metadata = %v, want it trimmed", instance.Metadata[MetadataKeySpriteState])
@@ -707,7 +710,7 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("no rules configured is a no-op", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{}}); err != nil {
 			t.Fatalf("applyNetworkPolicy: %v", err)
 		}
@@ -715,7 +718,7 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("an empty rule list is a no-op", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		if err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{
 				"sprites_network_policy_rules": `[]`,
 			}}); err != nil {
@@ -725,11 +728,11 @@ func TestSpritesApplyNetworkPolicy(t *testing.T) {
 
 	t.Run("malformed rules are rejected", func(t *testing.T) {
 		api := newSpritesAPIServer(t)
-		err := exec.applyNetworkPolicy(context.Background(), api.client(), "kandev-abc",
+		err := exec.applyNetworkPolicy(context.Background(), api.client(), "test-token", spriteBackendV1, "kandev-abc",
 			&ExecutorCreateRequest{Metadata: map[string]interface{}{
 				"sprites_network_policy_rules": `{not json`,
 			}})
-		if err == nil || !strings.Contains(err.Error(), "failed to parse network policy rules") {
+		if err == nil || !strings.Contains(err.Error(), "sprite network policy rules are invalid") {
 			t.Fatalf("error = %v", err)
 		}
 	})

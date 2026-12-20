@@ -164,7 +164,7 @@ build_backend_host() {
   local build_target=build
   # Ordinary host profiles need the development set, not every remote platform.
   if [[ "$MODE" == host ]] && ! is_container_project; then build_target=build-dev; fi
-  local targets=("$build_target" build-e2e-delivery-fixture build-e2e-send-now-fixture)
+  local targets=("$build_target" ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
   # Both real-runtime projects need Linux helpers; the deprecated docker alias
   # is normalized to containers before this point.
   is_container_project && targets+=(build-agentctl-linux build-mock-agent-linux)
@@ -191,10 +191,12 @@ build_backend_in_build_image() {
   docker image inspect "$BUILD_IMAGE" >/dev/null 2>&1 \
     || die "host-built backend is incompatible with the runtime image's glibc and $BUILD_IMAGE isn't available. Pull it (docker pull $BUILD_IMAGE) or run with --host."
   local uid_gid; uid_gid="$(id -u):$(id -g)"
+  local build_targets=(build ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
+  local make_targets="${build_targets[*]}"
   docker run --rm -v "$REPO_ROOT":/work -w /work/apps/backend \
     -v kandev-gocache:/root/.cache/go-build -v kandev-gomod:/go/pkg/mod \
     "$BUILD_IMAGE" \
-    bash -lc "git config --global --add safe.directory /work 2>/dev/null; make build build-e2e-delivery-fixture build-e2e-send-now-fixture VERSION=dev-docker && chown -R $uid_gid /work/apps/backend/bin" \
+    bash -lc "git config --global --add safe.directory /work 2>/dev/null; make $make_targets VERSION=dev-docker && chown -R $uid_gid /work/apps/backend/bin" \
     >/dev/null || die "in-container backend build failed"
 }
 
@@ -256,6 +258,21 @@ if [[ "$PROJECT" == docker ]]; then
   log "--project docker is deprecated; using containers"
   PROJECT=containers
 fi
+
+resolve_fixture_targets() {
+  local output
+  output="$(node "$SCRIPT_DIR/fixture-selection.cjs" "${PW_ARGS[@]}")" \
+    || die "failed to resolve E2E fixture requirements"
+  FIXTURE_TARGETS=()
+  if [[ -n "$output" ]]; then
+    while IFS= read -r target; do
+      [[ -n "$target" ]] && FIXTURE_TARGETS+=("$target")
+    done <<< "$output"
+  fi
+}
+
+FIXTURE_TARGETS=()
+resolve_fixture_targets
 
 e2e_validate_shards "$SHARDS" || die "unsafe shard count rejected"
 e2e_validate_playwright_args "${PW_ARGS[@]}" || die "unsafe Playwright worker count rejected"
