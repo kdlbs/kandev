@@ -80,6 +80,7 @@ UI-03 phone setup with a repository. The Environment sheet covers
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6044.json",
     "apps/packages/ui/src/control-sizing.tsx",
     "apps/packages/ui/src/popover.tsx",
     "apps/packages/ui/src/tooltip.tsx",
@@ -267,7 +268,7 @@ keyboard activation and focus return with the real picker primitives.
     "id": "desktop-source-trigger",
     "attempt": 1,
     "revision": "2d1665f57b314f7d823fa61dd72cca0fa5683833 + working tree (2026-12-20)",
-    "digest": "eed6e91de6d514ad4f6f29abf9edaa8f6f262114867cc7941baa64de771b5e86",
+    "digest": "94c9506ac46e79728d3beee9aff8d349c1edf57206dba4cb27ab29430cc7694c",
     "observed": "Desktop Chromium passed the opening-composer scenario: the 28px plus exposes Add Repository/Folder on hover and keyboard focus, opens the shared source picker, remains plus-only after repository selection, and restores focus on Escape. Focused suite: 42 files, 312 tests passed.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/source-trigger--closed.png",
@@ -305,7 +306,7 @@ keyboard activation and focus return with the real picker primitives.
     "id": "desktop-environment-trigger",
     "attempt": 1,
     "revision": "2d1665f57b314f7d823fa61dd72cca0fa5683833 + working tree (2026-12-20)",
-    "digest": "eed6e91de6d514ad4f6f29abf9edaa8f6f262114867cc7941baa64de771b5e86",
+    "digest": "94c9506ac46e79728d3beee9aff8d349c1edf57206dba4cb27ab29430cc7694c",
     "observed": "Desktop Chromium passed the shared environment scenario: the code monitor exposes Environment and Worktree on hover and keyboard focus, opens the searchable chooser with K8s checked and SSH disabled with its reason, restores focus on Escape, and submits the explicit Docker executor/profile pair while preserving the rejected draft.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/environment--toolbar.png",
@@ -345,7 +346,7 @@ keyboard activation and focus return with the real picker primitives.
     "id": "phone-compact-toolbar",
     "attempt": 1,
     "revision": "2d1665f57b314f7d823fa61dd72cca0fa5683833 + working tree (2026-12-20)",
-    "digest": "eed6e91de6d514ad4f6f29abf9edaa8f6f262114867cc7941baa64de771b5e86",
+    "digest": "94c9506ac46e79728d3beee9aff8d349c1edf57206dba4cb27ab29430cc7694c",
     "observed": "Mobile Chrome passed the opening-composer and environment flows: host-only and configured-remote toolbars keep all controls on one row at 320, 360 and 390px with targets at least 44px; the 320px fine-pointer case also fits; source add/manage sheets and the Environment bottom sheet open, show focus/selected/disabled states, and restore focus.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/phone/host-toolbar.png",
@@ -416,7 +417,7 @@ keyboard activation and focus return with the real picker primitives.
     "id": "host-only-environment",
     "attempt": 1,
     "revision": "2d1665f57b314f7d823fa61dd72cca0fa5683833 + working tree (2026-12-20)",
-    "digest": "eed6e91de6d514ad4f6f29abf9edaa8f6f262114867cc7941baa64de771b5e86",
+    "digest": "94c9506ac46e79728d3beee9aff8d349c1edf57206dba4cb27ab29430cc7694c",
     "observed": "Focused Vitest covers catalog loading, visible remote-profile filtering, Local Docker counting and missing/unavailable/ambiguous host recovery. Desktop Chromium confirms the host-only toolbar omits Environment, folder-only switching binds Local with the pending payload, and a missing Worktree profile keeps the draft editable with recovery guidance and Send disabled.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/host-only--toolbar.png",
@@ -454,7 +455,7 @@ keyboard activation and focus return with the real picker primitives.
     "id": "repository-default-worktree",
     "attempt": 1,
     "revision": "2d1665f57b314f7d823fa61dd72cca0fa5683833 + working tree (2026-12-20)",
-    "digest": "eed6e91de6d514ad4f6f29abf9edaa8f6f262114867cc7941baa64de771b5e86",
+    "digest": "94c9506ac46e79728d3beee9aff8d349c1edf57206dba4cb27ab29430cc7694c",
     "observed": "Focused Vitest covers remembered/default precedence, Worktree binding, explicit Local preservation and failure guidance. Chromium desktop and phone flows confirm repository drafts bind Worktree, removal of the last repository recomputes Local, folder-only switching shows the notice, and the isolated repository-set session records the expected Worktree profile.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/repository-default--worktree.png",
@@ -498,7 +499,7 @@ keyboard activation and focus return with the real picker primitives.
     "id": "new-task-source-label",
     "attempt": 1,
     "revision": "2d1665f57b314f7d823fa61dd72cca0fa5683833 + working tree (2026-12-20)",
-    "digest": "eed6e91de6d514ad4f6f29abf9edaa8f6f262114867cc7941baa64de771b5e86",
+    "digest": "94c9506ac46e79728d3beee9aff8d349c1edf57206dba4cb27ab29430cc7694c",
     "observed": "Desktop Chromium passed the existing New Task empty-draft scenario: after removing the last repository row, the inline Add Repository/Folder action still displays its text label and opens the shared source picker.",
     "evidence": [
       "docs/plans/quick-chat-toolbar/evidence/desktop/new-task-source-label.png",
