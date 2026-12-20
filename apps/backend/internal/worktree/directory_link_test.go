@@ -373,6 +373,27 @@ func TestEnsureOwnedDirectoryLinkRepointsOwnedLinkOnMismatch(t *testing.T) {
 	}
 }
 
+func TestEnsureOwnedDirectoryLinkRepointsDanglingOwnedLink(t *testing.T) {
+	root, owner := filepath.Join(canonicalTempDir(t), "tasks", "task-1"), testOwnedDirectoryLinkOwner()
+	prior, target := t.TempDir(), t.TempDir()
+	seedOwnedDirectoryLink(t, root, "api", prior)
+	writeOwnershipMarker(t, root, owner)
+	if err := os.RemoveAll(prior); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "live.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := EnsureOwnedDirectoryLink(root, "api", target, owner)
+	if err != nil {
+		t.Fatalf("EnsureOwnedDirectoryLink repoint dangling link: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(result.Path, "live.txt")); err != nil || string(got) != "new" {
+		t.Fatalf("read through repaired link = %q, %v", got, err)
+	}
+}
+
 func TestEnsureOwnedDirectoryLinkRepointsOwnedLinkWithMatchingMarker(t *testing.T) {
 	root := filepath.Join(canonicalTempDir(t), "tasks", "task-1")
 	current, other := t.TempDir(), t.TempDir()

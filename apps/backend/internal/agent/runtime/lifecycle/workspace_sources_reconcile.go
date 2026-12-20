@@ -43,6 +43,7 @@ func reconcileWorkspaceSourcesAtLayout(_ context.Context, root, workspaceLayout 
 	if err := validateWorkspaceFolderTargets(root, folders); err != nil {
 		return err
 	}
+	var pending []worktree.DirectoryLink
 	for _, folder := range folders {
 		// A single folder is itself the workspace CWD. It is already visible to
 		// the agent and cannot be linked below itself without creating a cycle.
@@ -56,11 +57,17 @@ func reconcileWorkspaceSourcesAtLayout(_ context.Context, root, workspaceLayout 
 		if sameDirectory(target, folder.LocalPath) {
 			continue
 		}
+		if _, err := os.Lstat(target); os.IsNotExist(err) {
+			pending = append(pending, worktree.DirectoryLink{Root: linkRoot, Name: linkName, Target: folder.LocalPath})
+			continue
+		} else if err != nil {
+			return fmt.Errorf("inspect workspace folder entry %q: %w", linkName, err)
+		}
 		if _, err := worktree.EnsureOwnedDirectoryLink(linkRoot, linkName, folder.LocalPath, owner); err != nil {
 			return fmt.Errorf("link workspace folder %q: %w", folder.Name, err)
 		}
 	}
-	return nil
+	return worktree.CreateDirectoryLinks(pending)
 }
 
 // reconcileWorkspaceRepositories preserves the legacy call shape used by tests
@@ -224,7 +231,7 @@ func reconcileWorkspaceRepositoriesAtLayout(
 	if workspacePath == "" {
 		return fmt.Errorf("workspace root is required for durable repositories")
 	}
-	if err := validateRepositoryLinkNames(workspacePath, workspaceLayout, repositories); err != nil {
+	if err := validateWorkspaceSourceLinkAliases(workspacePath, workspaceLayout, nil, repositories); err != nil {
 		return err
 	}
 	managed, err := managedRepositoryLinkRoot(workspacePath, workspaceLayout, scratchWorkspaceID, owner)
@@ -261,6 +268,12 @@ func reconcileWorkspaceRepositoryLinks(
 			return fmt.Errorf("workspace repository %q target is missing: %s", repository.RepoName, repository.RepositoryPath)
 		}
 		if directlyManaged {
+			if _, err := os.Lstat(target); os.IsNotExist(err) {
+				pending = append(pending, link)
+				continue
+			} else if err != nil {
+				return fmt.Errorf("inspect workspace repository entry %q: %w", linkName, err)
+			}
 			owned = append(owned, link)
 			continue
 		}
@@ -272,6 +285,87 @@ func reconcileWorkspaceRepositoryLinks(
 		}
 	}
 	return worktree.CreateDirectoryLinks(pending)
+}
+
+func validateWorkspaceSourceLinkAliases(
+	workspacePath, workspaceLayout string, folders []WorkspaceFolderSpec, repositories []WorkspaceRepositorySpec,
+) error {
+	if err := validateRepositoryLinkNames(workspacePath, workspaceLayout, repositories); err != nil {
+		return err
+	}
+	paths, err := workspaceSourceLinkPaths(workspacePath, workspaceLayout, folders, repositories)
+	if err != nil {
+		return err
+	}
+	return rejectAliasedWorkspaceSourcePaths(paths)
+}
+
+func workspaceSourceLinkPaths(
+	workspacePath, workspaceLayout string, folders []WorkspaceFolderSpec, repositories []WorkspaceRepositorySpec,
+) ([]string, error) {
+	paths := make([]string, 0, len(folders)+len(repositories))
+	for _, folder := range folders {
+		if !isWorkspaceEntryName(folder.Name) || folder.LocalPath == "" {
+			return nil, fmt.Errorf("invalid durable workspace folder")
+		}
+		if sameDirectory(workspacePath, folder.LocalPath) {
+			continue
+		}
+		root, name, target := workspaceFolderDestination(workspacePath, workspaceLayout, folder)
+		if target == "" || !isWorkspaceEntryName(name) {
+			return nil, fmt.Errorf("invalid durable workspace folder %q placement", folder.Name)
+		}
+		paths = append(paths, filepath.Join(root, name))
+	}
+	for index, repository := range repositories {
+		root, name, target, err := workspaceRepositoryLinkTarget(workspacePath, workspaceLayout, repository, index)
+		if err != nil {
+			return nil, err
+		}
+		if target == workspacePath && sameDirectory(target, repository.RepositoryPath) {
+			continue
+		}
+		paths = append(paths, filepath.Join(root, name))
+	}
+	return paths, nil
+}
+
+type workspaceSourcePath struct {
+	path string
+	info os.FileInfo
+}
+
+func rejectAliasedWorkspaceSourcePaths(paths []string) error {
+	seen := make(map[string]struct{}, len(paths))
+	existing := make([]workspaceSourcePath, 0, len(paths))
+	for _, path := range paths {
+		clean := filepath.Clean(path)
+		if _, ok := seen[clean]; ok {
+			return fmt.Errorf("workspace sources share destination: %s", path)
+		}
+		seen[clean] = struct{}{}
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("inspect workspace source destination %q: %w", path, err)
+		}
+		if err := rejectWorkspaceSourcePathAlias(path, info, existing); err != nil {
+			return err
+		}
+		existing = append(existing, workspaceSourcePath{path: path, info: info})
+	}
+	return nil
+}
+
+func rejectWorkspaceSourcePathAlias(path string, info os.FileInfo, existing []workspaceSourcePath) error {
+	for _, prior := range existing {
+		if os.SameFile(info, prior.info) {
+			return fmt.Errorf("workspace source destinations %q and %q refer to the same entry", prior.path, path)
+		}
+	}
+	return nil
 }
 
 func repositoryLinkNeedsReconciliation(path string, link worktree.DirectoryLink, managed bool, log *logger.Logger) (bool, error) {

@@ -1354,10 +1354,24 @@ func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string
 		}
 	}
 	owner := workspaceLinkOwner(taskID, info.TaskDirName)
+	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
+		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+		if err := validateWorkspaceSourceLinkAliases(
+			info.WorkspacePath, layout, info.WorkspaceFolders, info.WorkspaceRepositories,
+		); err != nil {
+			return err
+		}
+	}
 	if err := reconcileWorkspaceSourcesAtLayout(ctx, info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceFolders, owner); err != nil {
 		return err
 	}
 	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
+		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
+		if err := validateWorkspaceSourceLinkAliases(
+			info.WorkspacePath, layout, info.WorkspaceFolders, info.WorkspaceRepositories,
+		); err != nil {
+			return err
+		}
 		if err := m.reconcileLocalWorkspaceRepositories(
 			info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceID, info.WorkspaceFolders, info.WorkspaceRepositories, owner,
 		); err != nil {

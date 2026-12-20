@@ -58,6 +58,7 @@ func worktreeTargetLockKey(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve worktree target path: %w", err)
 	}
+	// Paths with equivalent case-folded Unicode forms use the same lock.
 	return norm.NFC.String(cases.Fold().String(absolute)), nil
 }
 

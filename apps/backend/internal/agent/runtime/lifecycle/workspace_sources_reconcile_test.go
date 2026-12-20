@@ -458,6 +458,32 @@ func TestReconcileWorkspaceRepositoriesRequiresOwnershipToRepoint(t *testing.T) 
 	}
 }
 
+func TestValidateWorkspaceSourceLinkAliasesAcrossFolderAndRepository(t *testing.T) {
+	root := canonicalTempDir(t)
+	realParent, aliasParent := filepath.Join(root, "repo"), filepath.Join(root, "alias")
+	if err := os.Mkdir(realParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realParent, aliasParent); err != nil {
+		t.Fatal(err)
+	}
+	prior, err := worktree.CreateOwnedDirectoryLink(realParent, "notes", t.TempDir())
+	if err != nil {
+		t.Fatalf("seed aliased destination: %v", err)
+	}
+
+	err = validateWorkspaceSourceLinkAliases(root, workspaceLayoutTaskRoot,
+		[]WorkspaceFolderSpec{{Name: "notes", LocalPath: t.TempDir(), WorkspaceRelativePath: "repo/notes"}},
+		[]WorkspaceRepositorySpec{{RepoName: "notes", RepositoryPath: t.TempDir(), WorkspaceRelativePath: "alias/notes"}},
+	)
+	if err == nil {
+		t.Fatal("folder and repository aliases were accepted")
+	}
+	if _, err := os.Lstat(prior); err != nil {
+		t.Fatalf("aliased entry was changed or removed: %v", err)
+	}
+}
+
 func TestReconcileWorkspaceRepositoriesAtLayoutCurrentRootLinksSibling(t *testing.T) {
 	root, sibling := canonicalTempDir(t), t.TempDir()
 	writeMarker(t, sibling)

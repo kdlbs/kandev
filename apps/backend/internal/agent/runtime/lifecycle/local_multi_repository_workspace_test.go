@@ -84,12 +84,103 @@ func TestLocalMultiRepositoryManagedRootResumeRepointsRepository(t *testing.T) {
 	req.WorkspacePath, req.WorkspaceReuseRequired = first.WorkspacePath, true
 	req.ACPSessionID = first.ACPSessionID()
 	req.Repositories[1].RepositoryPath = initGitRepo(t)
+	require.NoError(t, os.RemoveAll(secondary), "remove the prior checkout so its managed link is dangling")
 	resumed, restored := launch()
 	require.Equal(t, first.WorkspacePath, resumed.WorkspacePath)
 	require.True(t, sameDirectory(link, req.Repositories[1].RepositoryPath))
-	require.DirExists(t, secondary)
 	require.Contains(t, restored.getActionLog(), "agent.session.load")
 	require.NotContains(t, restored.getActionLog(), "agent.session.new")
+}
+
+func TestLocalManagedWorkspaceRejectsCaseAliasedRepositoryDestinations(t *testing.T) {
+	for _, includeFolder := range []bool{false, true} {
+		for _, existingLinks := range []bool{false, true} {
+			name := "repositories"
+			if includeFolder {
+				name = "folder and repository"
+			}
+			if existingLinks {
+				name += " with existing links"
+			} else {
+				name += " with missing links"
+			}
+			t.Run(name, func(t *testing.T) {
+				root := canonicalTempDir(t)
+				owner := worktree.OwnedDirectoryLinkOwner{TaskID: "task-1", TaskDirName: "task-1"}
+				require.NoError(t, storageworkspaces.WriteOwnershipMarker(root, storageworkspaces.OwnershipMarker{
+					TaskID: owner.TaskID, TaskDirName: owner.TaskDirName, LayoutVersion: storageworkspaces.LayoutVersionScratch,
+				}))
+				first, second := t.TempDir(), t.TempDir()
+				probe, err := os.MkdirTemp(root, ".KandevCaseProbe-")
+				require.NoError(t, err)
+				probeAlias, err := os.Lstat(filepath.Join(root, strings.ToLower(filepath.Base(probe))))
+				aliases := err == nil && sameFilePathInfo(t, probe, probeAlias)
+				require.NoError(t, os.Remove(probe))
+				repoNameA, repoNameB := "API", "api"
+				var folders []WorkspaceFolderSpec
+				if includeFolder {
+					repoNameA, repoNameB = "Notes", "notes"
+					folders = []WorkspaceFolderSpec{{Name: repoNameA, LocalPath: first}}
+				}
+				oldFirst, oldSecond := t.TempDir(), t.TempDir()
+				if existingLinks {
+					_, err := worktree.CreateOwnedDirectoryLink(root, repoNameA, oldFirst)
+					require.NoError(t, err)
+					firstInfo, err := os.Lstat(filepath.Join(root, repoNameA))
+					require.NoError(t, err)
+					secondInfo, err := os.Lstat(filepath.Join(root, repoNameB))
+					if os.IsNotExist(err) {
+						_, err = worktree.CreateOwnedDirectoryLink(root, repoNameB, oldSecond)
+						require.NoError(t, err)
+						secondInfo, err = os.Lstat(filepath.Join(root, repoNameB))
+					}
+					require.NoError(t, err)
+					aliases = os.SameFile(firstInfo, secondInfo)
+					if !aliases {
+						require.True(t, sameDirectory(filepath.Join(root, repoNameA), oldFirst))
+						require.True(t, sameDirectory(filepath.Join(root, repoNameB), oldSecond))
+					}
+				}
+				req := &LaunchRequest{
+					TaskID: owner.TaskID, WorkspaceLayout: workspaceLayoutTaskRoot,
+					ExecutorType: string(models.ExecutorTypeLocal), WorkspaceFolders: folders,
+				}
+				if includeFolder {
+					req.Repositories = []RepoLaunchSpec{{RepositoryID: "repo-1", RepoName: repoNameB, RepositoryPath: second}}
+				} else {
+					req.Repositories = []RepoLaunchSpec{
+						{RepositoryID: "repo-1", RepoName: repoNameA, RepositoryPath: first},
+						{RepositoryID: "repo-2", RepoName: repoNameB, RepositoryPath: second},
+					}
+				}
+				manager := newTestManager(t)
+				err = manager.reconcileWorkspaceSourcesForLaunch(t.Context(), req, root)
+				if aliases {
+					require.Error(t, err, "case-aliased destinations must be rejected before either link changes")
+					switch {
+					case existingLinks:
+						require.True(t, sameDirectory(filepath.Join(root, repoNameA), oldFirst))
+					case includeFolder:
+						require.True(t, sameDirectory(filepath.Join(root, repoNameA), first))
+					default:
+						_, firstErr := os.Lstat(filepath.Join(root, repoNameA))
+						require.ErrorIs(t, firstErr, os.ErrNotExist)
+					}
+					return
+				}
+				require.NoError(t, err)
+				require.True(t, sameDirectory(filepath.Join(root, repoNameA), first))
+				require.True(t, sameDirectory(filepath.Join(root, repoNameB), second))
+			})
+		}
+	}
+}
+
+func sameFilePathInfo(t *testing.T, path string, info os.FileInfo) bool {
+	t.Helper()
+	pathInfo, err := os.Lstat(path)
+	require.NoError(t, err)
+	return os.SameFile(pathInfo, info)
 }
 
 func coldLocalMixedWorkspace(t *testing.T) (*Manager, *createInstanceExecutor, *WorkspaceInfo) {

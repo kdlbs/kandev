@@ -373,16 +373,18 @@ func EnsureOwnedDirectoryLink(root, name, target string, owner OwnedDirectoryLin
 		if !isPlatformDirectoryLink(info, link) {
 			return OwnedDirectoryLinkResult{}, fmt.Errorf("owned link entry already exists: %s", name)
 		}
-		actual, err := os.Stat(link)
-		if err != nil {
-			return OwnedDirectoryLinkResult{}, fmt.Errorf("resolve owned link: %w", err)
+		actual, statErr := os.Stat(link)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return OwnedDirectoryLinkResult{}, fmt.Errorf("resolve owned link: %w", statErr)
 		}
-		expected, err := os.Stat(canonicalTarget)
-		if err != nil {
-			return OwnedDirectoryLinkResult{}, fmt.Errorf("inspect link target: %w", err)
-		}
-		if os.SameFile(actual, expected) {
-			return OwnedDirectoryLinkResult{Path: link}, nil
+		if statErr == nil {
+			expected, err := os.Stat(canonicalTarget)
+			if err != nil {
+				return OwnedDirectoryLinkResult{}, fmt.Errorf("inspect link target: %w", err)
+			}
+			if os.SameFile(actual, expected) {
+				return OwnedDirectoryLinkResult{Path: link}, nil
+			}
 		}
 		priorTarget, err := platformDirectoryLinkTarget(link)
 		if err != nil {

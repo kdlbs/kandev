@@ -154,14 +154,31 @@ func (m *Manager) reconcileWorkspaceSourcesForLaunch(
 	workspacePath string,
 ) error {
 	owner := workspaceLinkOwner(req.TaskID, req.TaskDirName)
+	repositories := workspaceRepositorySpecsFromLaunch(req)
+	linkedRepositories := repositories
+	if !workspaceRepositoryLinksSupported(req.ExecutorType) {
+		linkedRepositories = nil
+	}
+	if err := validateWorkspaceSourceLinkAliases(
+		workspacePath, workspaceSourceLinkLayout(req.WorkspaceLayout, len(linkedRepositories), req.WorkspaceFolders),
+		req.WorkspaceFolders, linkedRepositories,
+	); err != nil {
+		return err
+	}
 	if err := reconcileWorkspaceSourcesAtLayout(ctx, workspacePath, req.WorkspaceLayout, req.WorkspaceFolders, owner); err != nil {
 		return err
 	}
 	if !workspaceRepositoryLinksSupported(req.ExecutorType) {
 		return nil
 	}
+	if err := validateWorkspaceSourceLinkAliases(
+		workspacePath, workspaceSourceLinkLayout(req.WorkspaceLayout, len(repositories), req.WorkspaceFolders),
+		req.WorkspaceFolders, repositories,
+	); err != nil {
+		return err
+	}
 	return m.reconcileLocalWorkspaceRepositories(
-		workspacePath, req.WorkspaceLayout, req.WorkspaceID, req.WorkspaceFolders, workspaceRepositorySpecsFromLaunch(req), owner,
+		workspacePath, req.WorkspaceLayout, req.WorkspaceID, req.WorkspaceFolders, repositories, owner,
 	)
 }
 
