@@ -91,9 +91,32 @@ async function expectNarrowQuickChatToolbar(
     }
   }
   await expectNoHorizontalOverflow(page);
+  await page.mouse.move(0, 0);
+  const prompt = dialog.getByTestId("task-description-input");
+  await prompt.fill("Check narrow toolbar targets");
+  for (const [index, control] of narrowFinePointerControls.entries()) {
+    const box = await control.boundingBox();
+    if (!box) throw new Error("narrow fine-pointer hit target bounds missing");
+    const hit = await control.evaluate(
+      (element, point) => {
+        const target = document.elementFromPoint(point.x, point.y);
+        return Boolean(target && element.contains(target));
+      },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(hit, `control ${index} hit target at 320px`).toBe(true);
+  }
+  await prompt.fill("");
   await capture("narrow-fine-pointer-toolbar", {
     caption: "At a 320px fine-pointer viewport, Quick Chat keeps every toolbar control on one row",
   });
+  await addRepo.click();
+  const narrowSourceMenu = page.getByTestId("workspace-source-menu");
+  await expect(narrowSourceMenu).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await page.keyboard.press("Escape");
+  await expect(narrowSourceMenu).toBeHidden();
+  await expect(addRepo).toBeFocused();
 }
 
 test.describe("Quick Chat opening composer", () => {

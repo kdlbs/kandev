@@ -304,10 +304,11 @@ and `AC-TASKS-QUICK-CHAT-SETUP-004.7`.
   `DesktopWorkspaceSourceMenu` for Quick Chat's toolbar placement. Use
   `IconPlus` with the localized `task:addRepositoryFolder` accessible name
   and desktop tooltip. Compose the tooltip and popover around the same
-  button and keep the existing portal target, picker, and focus return.
-  The shared menu defaults to its labeled trigger for inline New Task use.
-  `MobileMixedRepositoryChips` already displays a plus and owns add versus
-  manage routing and its focus return.
+  button and keep the existing portal target and picker. Keyboard dismissal
+  and selection restore trigger focus; outside pointer dismissal preserves
+  focus at the clicked control. The shared menu defaults to its labeled
+  trigger for inline New Task use. `MobileMixedRepositoryChips` already
+  displays a plus and owns add versus manage routing and its focus return.
 - `useQuickChatEnvironment` derives chooser visibility from the loaded
   executor catalog. Count profiles returned for the signed-in user whose
   executor type matches the backend's remote-runtime classification. Reuse
@@ -325,7 +326,8 @@ and `AC-TASKS-QUICK-CHAT-SETUP-004.7`.
   automatic changes and restoration. Keep the existing searchable popover and
   `MobilePickerSheet`, selected checkmark, and disabled reasons. Opening
   and closing these surfaces use the existing choice handlers and focus
-  boundaries.
+  boundaries; keyboard dismissal and selection restore trigger focus, while
+  outside pointer dismissal preserves focus at the clicked control.
 - Use the shared icon control sizing for the two triggers. On phone use a
   36px visual face within a touch target of at least 44px. The shipped
   Quick Chat setup and its `MobilePickerSheet` are the phone exemplars.

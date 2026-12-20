@@ -27,6 +27,11 @@ import type { QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
 import { QuickChatSetup } from "./quick-chat-setup";
 
 const ENVIRONMENT_TEST_ID = "quick-chat-environment";
+const PROFILE_REQUIRED_TEST_ID = "quick-chat-environment-profile-required";
+const UNAVAILABLE_GUIDANCE =
+  "The required executor is unavailable. In Settings > Executors, check its profiles and confirm the executor is active.";
+const AMBIGUOUS_GUIDANCE =
+  "Quick Chat needs one eligible host profile. In Settings > Executors, keep one matching profile or make its executor the workspace default.";
 
 beforeEach(() => {
   resetQuickChatSetupState();
@@ -482,7 +487,7 @@ it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 AC-TASKS-QUICK-CHAT-SETUP-004.8 blo
 
   expect(screen.queryByTestId(ENVIRONMENT_TEST_ID)).toBeNull();
   expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByTestId("quick-chat-environment-profile-required").textContent).toBe(
+  expect(screen.getByTestId(PROFILE_REQUIRED_TEST_ID).textContent).toBe(
     "Add a profile for this executor in Settings > Executors.",
   );
   expect((screen.getByTestId(DESCRIPTION_TEST_ID) as HTMLTextAreaElement).value).toBe(
@@ -507,9 +512,7 @@ it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with unavailable guidan
   );
 
   expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByTestId("quick-chat-environment-profile-required").textContent).toBe(
-    "The selected executor is unavailable. Check workspace settings or choose another executor.",
-  );
+  expect(screen.getByTestId(PROFILE_REQUIRED_TEST_ID).textContent).toBe(UNAVAILABLE_GUIDANCE);
 });
 
 it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with ambiguity guidance when Worktree profiles are ambiguous", () => {
@@ -539,9 +542,7 @@ it("@covers AC-TASKS-QUICK-CHAT-SETUP-003.10 blocks Send with ambiguity guidance
   );
 
   expect((screen.getByTestId(SEND_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByTestId("quick-chat-environment-profile-required").textContent).toBe(
-    "Quick Chat needs one executor profile. Use New Task to choose a profile.",
-  );
+  expect(screen.getByTestId(PROFILE_REQUIRED_TEST_ID).textContent).toBe(AMBIGUOUS_GUIDANCE);
 });
 
 describe("QuickChatSetup launch errors", () => {

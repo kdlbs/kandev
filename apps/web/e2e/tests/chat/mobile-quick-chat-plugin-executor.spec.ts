@@ -17,10 +17,10 @@ test.describe("Quick Chat plugin executor on mobile", () => {
     const originalDefaultExecutor = originalWorkspace?.default_executor_id ?? "";
     const originalDefaultAgentProfile = originalWorkspace?.default_agent_profile_id ?? "";
     let createdProfileIds: string[] = [];
-    let installedExecutor = false;
+    let pluginInstallAttempted = false;
     try {
+      pluginInstallAttempted = true;
       const executor = await installFixtureExecutorProvider(testPage, apiClient);
-      installedExecutor = true;
       await apiClient.updateWorkspace(seedData.workspaceId, {
         default_executor_id: executor.id,
         default_agent_profile_id: seedData.agentProfileId,
@@ -62,7 +62,7 @@ test.describe("Quick Chat plugin executor on mobile", () => {
       for (const profileId of createdProfileIds) {
         await apiClient.deleteExecutorProfile(profileId).catch(() => undefined);
       }
-      if (installedExecutor) await uninstallFixturePlugin(apiClient);
+      if (pluginInstallAttempted) await uninstallFixturePlugin(apiClient);
       await expect
         .poll(async () =>
           (await apiClient.listExecutors()).executors.some(

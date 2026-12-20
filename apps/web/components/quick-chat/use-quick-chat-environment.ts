@@ -170,6 +170,7 @@ function useQuickChatEnvironmentPreference(
   const {
     agent,
     auth,
+    executors,
     profileOptionById,
     profiles,
     sourceCounts,
@@ -179,12 +180,14 @@ function useQuickChatEnvironmentPreference(
   } = context;
   const isUsable = useCallback(
     (profile: ExecutorProfile) => {
+      const executor = executors.find((candidate) => candidate.id === profile.executor_id);
+      if (!executor || executor.status !== "active") return false;
       const option = profileOptionById.get(profile.id);
       if (option?.disabled || sourceStatusFor(profile).reason) return false;
       if (!auth.loaded || !agent) return true;
       return isAgentConfiguredOnExecutor(agent, profile, auth.specs);
     },
-    [agent, auth.loaded, auth.specs, profileOptionById, sourceStatusFor],
+    [agent, auth.loaded, auth.specs, executors, profileOptionById, sourceStatusFor],
   );
   return useMemo(
     () =>

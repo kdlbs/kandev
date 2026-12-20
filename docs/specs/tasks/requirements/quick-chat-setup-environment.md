@@ -163,7 +163,9 @@ profile choice applies when the chooser is available.
   Assistive technology shall receive the same information. The desktop
   chooser and phone bottom sheet shall identify the selected profile with
   a checkmark and show reasons beside unavailable profiles. Closing either
-  picker shall return focus to the trigger.
+  picker by keyboard dismissal or selection shall return focus to the
+  trigger; dismissing it by clicking outside shall preserve focus at the
+  clicked control.
 - **AC-TASKS-QUICK-CHAT-SETUP-003.9:** Ordinary Quick Chat shall show the
   Environment trigger only when the user's executor catalog contains a
   saved remote runtime profile visible to that user. A configured Docker
@@ -220,8 +222,10 @@ environment precedence in `AC-TASKS-QUICK-CHAT-SETUP-002.1` and `.004.3`.
   sources in the draft. The control shall have a localized accessible name
   and expose it on desktop hover and keyboard focus. Activation shall open
   the workspace source picker. Phone users with sources already selected
-  shall enter the existing source management view. Closing the picker shall
-  return focus to the plus.
+  shall enter the existing source management view. Closing the picker by
+  keyboard dismissal or selection shall return focus to the plus;
+  dismissing it by clicking outside shall preserve focus at the clicked
+  control.
 - **AC-TASKS-QUICK-CHAT-SETUP-004.7:** Each icon trigger shall have a touch
   target of at least 44 by 44 CSS pixels on phones and coarse-pointer
   devices. At default text size, the setup toolbar shall keep the plus,
