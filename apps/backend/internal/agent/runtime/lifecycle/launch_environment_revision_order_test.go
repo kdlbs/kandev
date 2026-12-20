@@ -209,3 +209,53 @@ func TestLaunchRecordSlotSnapshot(t *testing.T) {
 		require.False(t, stored)
 	})
 }
+
+func TestLaunchRecordPostReadChangeMatrix(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		org    bool
+		rebind bool
+	}{
+		{name: "shared rotation"},
+		{name: "shared rebind", rebind: true},
+		{name: "org rotation", org: true},
+		{name: "org rebind", org: true, rebind: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSlotTestFixture(t)
+			create, rotate := f.createShared, f.rotateShared
+			if tc.org {
+				create, rotate = f.createOrg, f.rotateOrg
+			}
+			targetA, targetB := create("POST_READ_A", "same"), create("POST_READ_B", "same")
+			f.bindSlot(f.profile, "CHECK", "slot", "ws-1", targetA)
+			expectedCause := runtimeenv.CauseSecretValue
+			rotating := &rotateAfterDeliveryRuntime{
+				countingSlotRuntime: f.runtime,
+				rotate: func() {
+					if tc.rebind {
+						f.setBinding("ws-1", "slot", targetB)
+						expectedCause = runtimeenv.CauseDefinition
+						return
+					}
+					rotate(targetA, "same")
+				},
+			}
+			f.manager.SetSecretRuntimeResolver(rotating)
+			_, env := f.launch("execution-1")
+			require.Equal(t, "same", env["CHECK"])
+			require.Equal(t, 1, rotating.calls)
+			record := readStoredLaunchRecord(t, f)
+			require.Equal(t, "launcher", record.LaunchUserID)
+
+			f.recreateManager()
+			changes, recorded, err := f.pending(f.contextFor("viewer"))
+			require.NoError(t, err)
+			require.True(t, recorded)
+			require.Equal(t, []runtimeenv.KeyChange{
+				{Key: "CHECK", Change: runtimeenv.KeyChanged, Cause: expectedCause},
+			}, changes)
+			require.Equal(t, 1, rotating.calls, "pending comparison must not redeliver the slot")
+		})
+	}
+}

@@ -86,6 +86,9 @@ func (s *Service) publishOrgChange(ctx context.Context, secretID, orgID string) 
 	if s.changePublisher == nil {
 		return
 	}
+	// The write already committed; a client disconnect must not cancel the
+	// routing lookup that discovers the other workspaces needing invalidation.
+	ctx = context.WithoutCancel(ctx)
 	workspaces, routingErr := s.orgSecretReferencingWorkspaces(ctx, secretID, orgID)
 	if routingErr != nil && s.logger != nil {
 		s.logger.Warn("secret change workspace routing failed",

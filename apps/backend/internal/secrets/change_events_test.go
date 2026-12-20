@@ -217,6 +217,58 @@ func TestSharedRotationInvalidation(t *testing.T) {
 	assertChanges(t, "shared rotation", recorder.take(), ChangeEvent{WorkspaceID: "ws-1", ActorUserID: "owner"})
 }
 
+func TestOrgChangeRoutingDetachesPostCommitCancellation(t *testing.T) {
+	svc := &Service{}
+	recorder := &changeRecorder{}
+	svc.SetChangePublisher(recorder.publish)
+	var routedSecret, routedOrg, routedUser, routedTenant string
+	svc.SetWorkspaceProfileSlotRouter(func(ctx context.Context, secretID, orgID string) ([]string, error) {
+		routedSecret, routedOrg = secretID, orgID
+		if identity, ok := authn.IdentityFromContext(ctx); ok {
+			routedUser, routedTenant = identity.UserID, identity.OrgID
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return []string{"workspace-b", "workspace-a", "workspace-b"}, nil
+	})
+	ctx, cancel := context.WithCancel(authn.WithIdentity(context.Background(), authn.Identity{
+		UserID: "manager", Role: authn.RoleAdmin, OrgID: "tenant",
+	}))
+	// Simulate the editor disconnecting immediately after the Org write commits.
+	cancel()
+	svc.publishOrgChange(ctx, "fixture-secret", "tenant")
+	if routedSecret != "fixture-secret" || routedOrg != "tenant" ||
+		routedUser != "manager" || routedTenant != "tenant" {
+		t.Fatalf("routing context = %q/%q identity=%q/%q", routedSecret, routedOrg, routedUser, routedTenant)
+	}
+	changes := recorder.take()
+	want := []ChangeEvent{
+		{ActorUserID: "manager"},
+		{WorkspaceID: "workspace-a"},
+		{WorkspaceID: "workspace-b"},
+	}
+	if len(changes) != len(want) {
+		t.Fatalf("canceled post-commit changes = %+v, want %+v", changes, want)
+	}
+	for i := range want {
+		if changes[i] != want[i] {
+			t.Fatalf("canceled post-commit changes = %+v, want %+v", changes, want)
+		}
+	}
+
+	// A genuine routing failure after cancellation still must not widen the
+	// recipient audience beyond the actor.
+	svc.SetWorkspaceProfileSlotRouter(func(context.Context, string, string) ([]string, error) {
+		return []string{"workspace-c"}, errors.New("routing unavailable")
+	})
+	svc.publishOrgChange(ctx, "fixture-secret", "tenant")
+	failed := recorder.take()
+	if len(failed) != 1 || failed[0] != (ChangeEvent{ActorUserID: "manager"}) {
+		t.Fatalf("canceled routing failure widened audience: %+v", failed)
+	}
+}
+
 func assertChanges(t *testing.T, step string, got []ChangeEvent, want ChangeEvent) {
 	t.Helper()
 	if len(got) != 1 || got[0] != want {
