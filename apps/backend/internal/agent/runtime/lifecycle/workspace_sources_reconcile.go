@@ -247,23 +247,22 @@ func reconcileWorkspaceRepositoryLinks(
 		if err != nil {
 			return err
 		}
-		if sameDirectory(target, repository.RepositoryPath) {
-			warnSelfReferentialEntry(linkRoot, linkName, log)
+		link := worktree.DirectoryLink{Root: linkRoot, Name: linkName, Target: repository.RepositoryPath}
+		directlyManaged := managed && linkRoot == workspacePath
+		needed, err := repositoryLinkNeedsReconciliation(target, link, directlyManaged, log)
+		if err != nil {
+			return err
+		}
+		if !needed {
 			continue
 		}
 		info, err := os.Stat(repository.RepositoryPath)
 		if err != nil || !info.IsDir() {
 			return fmt.Errorf("workspace repository %q target is missing: %s", repository.RepoName, repository.RepositoryPath)
 		}
-		link := worktree.DirectoryLink{Root: linkRoot, Name: linkName, Target: repository.RepositoryPath}
-		if managed && linkRoot == workspacePath {
+		if directlyManaged {
 			owned = append(owned, link)
 			continue
-		}
-		if _, err := os.Lstat(target); err == nil {
-			return fmt.Errorf("workspace repository entry %q already exists", linkName)
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("inspect workspace repository entry %q: %w", linkName, err)
 		}
 		pending = append(pending, link)
 	}
@@ -273,6 +272,23 @@ func reconcileWorkspaceRepositoryLinks(
 		}
 	}
 	return worktree.CreateDirectoryLinks(pending)
+}
+
+func repositoryLinkNeedsReconciliation(path string, link worktree.DirectoryLink, managed bool, log *logger.Logger) (bool, error) {
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return true, nil
+	} else if err != nil {
+		return false, fmt.Errorf("inspect workspace repository entry %q: %w", link.Name, err)
+	}
+	sharedLink := !managed && path != link.Root && worktree.IsDirectoryLink(path)
+	if sameDirectory(path, link.Target) {
+		warnSelfReferentialEntry(link.Root, link.Name, log)
+		return sharedLink, nil
+	}
+	if managed {
+		return true, nil
+	}
+	return false, fmt.Errorf("workspace repository entry %q already exists", link.Name)
 }
 
 func workspaceRepositoryLinkTarget(workspacePath, workspaceLayout string, repository WorkspaceRepositorySpec, index int) (string, string, string, error) {

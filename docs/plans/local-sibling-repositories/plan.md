@@ -24,8 +24,9 @@ and [launch admission design](../../specs/tasks/system-design/additional-session
 1. Keep validation read-only. For an implicitly placed secondary in the
    primary checkout, validate the registered Git checkout if the entry is
    absent. If present, require the entry to resolve to that exact checkout.
-2. Check for duplicate destinations before linking. A later failure must not
-   leave new links in a user checkout or remove a replacement during rollback.
+2. Lock shared entries in normalized path order through rollback. Reuse a
+   matching link, but never roll it back. Capture a new link's identity in
+   staging and publish without replacing an existing entry.
 3. On resume or cold start, distinguish a stale managed link from a user's
    conflicting link. Validate the source before repairing a direct child of
    a verified managed root. Keep the established working directory.
@@ -36,8 +37,9 @@ and [launch admission design](../../specs/tasks/system-design/additional-session
 
 ## Verification results
 
-The focused macOS run passed 72 top-level tests across lifecycle, executor
-and worktree. Resume used simulated agentctl. The old checkout remained on
-disk during repointing; this does not cover a dangling managed link or
-concurrent launches creating the same link. Windows and a live client and
-agent were not tested.
+The focused macOS run passed 76 top-level tests across lifecycle, executor
+and worktree, including competing link batches and replacements. The locks
+coordinate in-process writers only; the last identity check and unlink are
+not atomic against external writers. Resume used simulated agentctl with the
+old checkout still on disk. This run did not exercise a dangling managed link,
+Windows, or a live client and agent.

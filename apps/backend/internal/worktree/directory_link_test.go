@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+
+	"github.com/stretchr/testify/require"
 
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 )
@@ -56,6 +59,113 @@ func TestCreateOwnedDirectoryLinkRejectsCollision(t *testing.T) {
 	}
 	if _, err := CreateOwnedDirectoryLink(root, "source", target); err == nil {
 		t.Fatal("CreateOwnedDirectoryLink succeeded for collision")
+	}
+}
+
+func TestDirectoryLinkBatchContention(test *testing.T) {
+	for _, different := range []bool{false, true} {
+		synctest.Test(test, func(test *testing.T) {
+			root, target := canonicalTempDir(test), canonicalTempDir(test)
+			link := DirectoryLink{Root: root, Name: "shared", Target: target}
+			entry := filepath.Join(root, link.Name)
+			release, err := acquireWorktreeTargetPath(test.Context(), entry)
+			require.NoError(test, err)
+			defer release()
+			result := make(chan error, 1)
+			go func() { result <- CreateDirectoryLinks([]DirectoryLink{link}) }()
+			synctest.Wait()
+			if different {
+				target = canonicalTempDir(test)
+			}
+			require.NoError(test, createPlatformDirectoryLink(target, entry))
+			before, err := os.Lstat(entry)
+			require.NoError(test, err)
+			release()
+			if different {
+				require.Error(test, <-result)
+			} else {
+				require.NoError(test, <-result)
+			}
+			after, err := os.Lstat(entry)
+			require.NoError(test, err)
+			require.True(test, os.SameFile(before, after))
+			_, err = CreateOwnedDirectoryLink(root, link.Name, target)
+			require.Error(test, err)
+		})
+	}
+}
+
+func TestDirectoryLinkBatchRollback(test *testing.T) {
+	root, target := canonicalTempDir(test), canonicalTempDir(test)
+	shared := DirectoryLink{Root: root, Name: "existing", Target: target}
+	created := DirectoryLink{Root: root, Name: "new", Target: target}
+	conflict := DirectoryLink{Root: root, Name: "occupied", Target: target}
+	seedOwnedDirectoryLink(test, root, shared.Name, target)
+	require.NoError(test, os.Mkdir(filepath.Join(root, conflict.Name), 0o755))
+	err := CreateDirectoryLinks([]DirectoryLink{shared, created, conflict})
+	require.ErrorContains(test, err, conflict.Name)
+	matches, err := linkTargetsRoot(target, filepath.Join(root, shared.Name))
+	require.NoError(test, err)
+	require.True(test, matches)
+	_, err = os.Lstat(filepath.Join(root, created.Name))
+	require.ErrorIs(test, err, os.ErrNotExist)
+}
+
+func TestDirectoryLinkBatchDoesNotPublishOverUserLink(test *testing.T) {
+	root, target := canonicalTempDir(test), canonicalTempDir(test)
+	path := filepath.Join(root, "shared")
+	seedOwnedDirectoryLink(test, root, "shared", canonicalTempDir(test))
+	before, err := os.Lstat(path)
+	require.NoError(test, err)
+	_, err = publishDirectoryLink(root, path, target)
+	require.Error(test, err)
+	after, err := os.Lstat(path)
+	require.NoError(test, err)
+	require.True(test, os.SameFile(before, after))
+	entries, err := os.ReadDir(root)
+	require.NoError(test, err)
+	require.Len(test, entries, 1)
+}
+
+func TestDirectoryLinkBatchHoldsLockThroughRollback(test *testing.T) {
+	for _, replace := range []bool{false, true} {
+		synctest.Test(test, func(test *testing.T) {
+			root, target := canonicalTempDir(test), canonicalTempDir(test)
+			shared := DirectoryLink{Root: root, Name: "one", Target: target}
+			blocked := DirectoryLink{Root: root, Name: "two", Target: target}
+			path := filepath.Join(root, shared.Name)
+			conflict := filepath.Join(root, blocked.Name)
+			release, err := acquireWorktreeTargetPath(test.Context(), conflict)
+			require.NoError(test, err)
+			defer release()
+			first, second := make(chan error, 1), make(chan error, 1)
+			go func() { first <- CreateDirectoryLinks([]DirectoryLink{blocked, shared}) }()
+			synctest.Wait()
+			require.True(test, IsDirectoryLink(path))
+			go func() { second <- CreateDirectoryLinks([]DirectoryLink{shared}) }()
+			synctest.Wait()
+			select {
+			case result := <-second:
+				test.Fatalf("second batch returned before rollback: %v", result)
+			default:
+			}
+			if replace {
+				target = canonicalTempDir(test)
+				require.NoError(test, os.Rename(path, path+"-old"))
+				require.NoError(test, createPlatformDirectoryLink(target, path))
+			}
+			require.NoError(test, os.Mkdir(conflict, 0o755))
+			release()
+			require.ErrorContains(test, <-first, blocked.Name)
+			if replace {
+				require.Error(test, <-second)
+			} else {
+				require.NoError(test, <-second)
+			}
+			matches, err := linkTargetsRoot(target, path)
+			require.NoError(test, err)
+			require.True(test, matches)
+		})
 	}
 }
 
