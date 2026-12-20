@@ -33,7 +33,7 @@ export function FeatureToggleCard({
   notice,
 }: FeatureToggleCardProps) {
   const { t } = useTranslation();
-  const flag = localizeFlag(definition, t);
+  const flag = definition;
   const unavailable = flag.availability?.available === false;
   const disabled = saving || flag.env_locked || !flag.mutable || unavailable;
   return (
@@ -89,16 +89,6 @@ export function FeatureToggleCard({
       </CardContent>
     </SettingsCard>
   );
-}
-
-function localizeFlag(flag: RuntimeFlagState, t: TFunction): RuntimeFlagState {
-  if (flag.key !== "features.acpV2") return flag;
-  return {
-    ...flag,
-    label: t("system:featureToggleAcpV2Label"),
-    description: t("system:featureToggleAcpV2Description"),
-    risk_description: t("system:featureToggleAcpV2Rollback"),
-  };
 }
 
 function FlagBadges({ flag }: { flag: RuntimeFlagState }) {

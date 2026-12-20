@@ -1,0 +1,18 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project chromium tests/chat/mid-turn-steering.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+
+Running 6 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-imizYH/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/chat/mid-turn-steering.spec.ts:82:9 › Claude mid-turn steering experiment › enabled › delivers a message into a generating turn instead of queuing it (7.6s)
+  ✓  2 [chromium] › e2e/tests/chat/mid-turn-steering.spec.ts:125:9 › Claude mid-turn steering experiment › enabled › keeps a steer behind a message that was already queued (6.8s)
+  ✓  3 [chromium] › e2e/tests/chat/mid-turn-steering.spec.ts:174:9 › Claude mid-turn steering experiment › enabled › delivers a folded steer with no separate predecessor answer (6.5s)
+  ✓  4 [chromium] › e2e/tests/chat/mid-turn-steering.spec.ts:211:9 › Claude mid-turn steering experiment › enabled › delivers a deferred steer whose predecessor answers first, with no error or version warning (7.1s)
+  ✓  5 [chromium] › e2e/tests/chat/mid-turn-steering.spec.ts:265:9 › Claude mid-turn steering experiment › capability not advertised › queues input when the agent does not advertise prompt queueing (8.1s)
+  ✓  6 [chromium] › e2e/tests/chat/mid-turn-steering.spec.ts:287:9 › Claude mid-turn steering experiment › disabled by default › queues input for a generating turn when the flag is off (9.4s)
+
+  6 passed (50.8s)

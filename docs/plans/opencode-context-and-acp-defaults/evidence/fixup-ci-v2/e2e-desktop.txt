@@ -1,0 +1,149 @@
+=== D1a desktop CI-regression group (chromium)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/chat/durable-agent-message-segments.spec.ts tests/chat/mcp-status.spec.ts tests/chat/auto-scroll-toggle.spec.ts tests/chat/turn-end-history-refresh.spec.ts tests/plugins/theme-marketplace.spec.ts tests/pr/pr-status-badge.spec.ts tests/pr/pr-ci-bubble.spec.ts tests/workflow/workflow-session-targeting.spec.ts
+
+Running 45 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-csZSyD/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:233:7 › Transcript auto-scroll toggle › environment-changing task switch restores the incoming transcript (21.0s)
+  ✓   2 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:387:7 › Transcript auto-scroll toggle › inactive session transcript reopens at the bottom after refresh and hidden updates (25.5s)
+  ✓   3 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:548:7 › Transcript auto-scroll toggle › can be hidden without changing the default auto-scroll state (8.0s)
+  ✓   4 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:571:7 › Transcript auto-scroll toggle › is visible next to Share, enabled by default, and toggles on click (8.0s)
+  ✓   5 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:613:7 › Transcript auto-scroll toggle › re-enabling does not jump to the bottom when nothing progressed while disabled (7.9s)
+  ✓   6 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:678:7 › Transcript auto-scroll toggle › auto-scroll state transitions preserve reader position and live catch-up (25.7s)
+  ✓   7 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:902:7 › Transcript auto-scroll toggle › inner-input: nested tool output consumes wheel without pausing follow until its chaining edge (10.5s)
+  ✓   8 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:976:7 › Transcript auto-scroll toggle › send-lines: multiline prompts stay visible and followed until a delayed reply; disabled retains position (20.3s)
+  ✓   9 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:1056:7 › Transcript auto-scroll toggle › hold-row: keeps a visible history row stable when the preparation row disappears at turn completion (11.8s)
+  ✓  10 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:1118:7 › Transcript auto-scroll toggle › follows a live turn from the bottom, then pauses after a small upward wheel (10.8s)
+  ✓  11 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:1206:7 › Thinking stays still through expansion and recovery (animated) (12.7s)
+  ✓  12 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:1206:7 › Thinking stays still through expansion and recovery (instant) (12.3s)
+  ✓  13 [chromium] › e2e/tests/chat/auto-scroll-toggle.spec.ts:1206:7 › Thinking stays still through expansion and recovery (reduced) (12.3s)
+  ✓  14 [chromium] › e2e/tests/chat/durable-agent-message-segments.spec.ts:8:7 › durable agent text segments › keeps ID-less text on both sides of a tool in separate rows after reconnect and reload (9.5s)
+  ✓  15 [chromium] › e2e/tests/chat/mcp-status.spec.ts:74:5 › desktop MCP explorer drills into tools and preserves list context (8.4s)
+  ✓  16 [chromium] › e2e/tests/chat/mcp-status.spec.ts:180:5 › explains mixed connections and saved changes with stable customization (22.3s)
+  ✓  17 [chromium] › e2e/tests/chat/mcp-status.spec.ts:190:5 › tablet MCP connections contain multiline rows and center the touch header (26.4s)
+  ✓  18 [chromium] › e2e/tests/chat/turn-end-history-refresh.spec.ts:13:5 › a conversation gap found after a turn is recovered without a loading row (10.5s)
+
+  ✓  19 [chromium] › e2e/tests/plugins/theme-marketplace.spec.ts:5:5 › installs and removes a verified theme from a registry source (8.2s)
+
+  ✓  20 [chromium] › e2e/tests/plugins/theme-marketplace.spec.ts:13:5 › updates a theme from Installed with verified release identity (2.9s)
+  ✓  21 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:137:7 › PR CI bubble › fits the PR count inside the task glyph (1.9s)
+  ✓  22 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:212:7 › PR CI bubble › shows failed checks while CI runs and updates both signals (7.1s)
+  ✓  23 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:303:7 › PR CI bubble › keeps approval and running checks in one combined badge across reload (4.9s)
+  ✓  24 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:431:7 › PR CI bubble › shows a draft CI failure before hover and clears on success (2.7s)
+  ✓  25 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:484:7 › PR CI bubble › prioritizes conflict in the badge while keeping CI details and automation (5.0s)
+  ✓  26 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:567:7 › PR CI bubble › explains all-skipped checks without a bubble or a passed claim (5.4s)
+  ✓  27 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:638:7 › PR CI bubble › PR check indicator stays stable across same-head refreshes (3.4s)
+  ✓  28 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:778:7 › PR CI bubble › uses the conflict corner badge in the task topbar and retains failed CI (2.8s)
+  ✓  29 [chromium] › e2e/tests/pr/pr-ci-bubble.spec.ts:815:7 › PR CI bubble on Kanban › keeps a passing draft card free of bubbles (1.4s)
+  ✓  30 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:121:7 › PR status badge › shows and clears conflict priority across surfaces, restoring failed CI (2.7s)
+  ✓  31 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:218:7 › PR status badge › hydrates the sidebar PR badge on /tasks when details are off (1.6s)
+  ✓  32 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:273:7 › PR status badge › shows sidebar automation indicators and refreshes them for active PRs (2.5s)
+  ✓  33 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:411:7 › PR status badge › renders success when all checks passed with some skipped (4.4s)
+  ✓  34 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:472:7 › PR status badge › keeps pending CI yellow on Kanban reload (2.5s)
+  ✓  35 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:555:7 › PR status badge › explains a jobless fork workflow approval and recovers after refresh (12.7s)
+  ✓  36 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:782:7 › PR status badge › renders ready-to-merge when approved + clean + checks pass (4.2s)
+  ✓  37 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:845:7 › PR status badge › does not render ready-to-merge when mergeable_state is blocked (3.5s)
+  ✓  38 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:906:7 › PR status badge › renders awaiting-review when approved with pending reviewers (3.6s)
+  ✓  39 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:963:7 › PR status badge › renders readable task PR summary and compact trailing actions (3.2s)
+  ✓  40 [chromium] › e2e/tests/pr/pr-status-badge.spec.ts:1151:7 › PR status badge › keeps a draft PR icon muted when CI fails (1.5s)
+  ✓  41 [chromium] › e2e/tests/workflow/workflow-session-targeting.spec.ts:37:7 › Workflow session targeting › authors initial and source-session choices on desktop (3.5s)
+  ✓  42 [chromium] › e2e/tests/workflow/workflow-session-targeting.spec.ts:105:7 › Workflow session targeting › delivers reuse and fresh initial targets to the intended conversations (28.9s)
+  ✓  43 [chromium] › e2e/tests/workflow/workflow-session-targeting.spec.ts:202:7 › Workflow session targeting › honors same-profile new sessions from the task topbar (8.7s)
+  ✓  44 [chromium] › e2e/tests/workflow/workflow-session-targeting.spec.ts:296:7 › Workflow session targeting › delivers a source-step target to its recorded conversation (9.5s)
+  ✓  45 [chromium] › e2e/tests/workflow/workflow-session-targeting.spec.ts:379:7 › Workflow session targeting › surfaces a repair state when a source step is moved after its dependent (2.8s)
+
+  45 passed (6.8m)
+
+=== D1b desktop CI-regression group (chromium)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/workflow/workflow-peer-resume.spec.ts tests/layout/stats-usage-history.spec.ts tests/session/durable-record-recovery.spec.ts tests/session/delivery-storage-diagnostics.spec.ts tests/session/managed-runtime-startup-retry.spec.ts tests/session/message-turn-window.spec.ts tests/cli-mode/generic-launch-wrappers.spec.ts
+
+Running 21 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-7p4GL0/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [chromium] › e2e/tests/cli-mode/generic-launch-wrappers.spec.ts:13:5 › wraps native terminal input, resume, and cancellation (15.7s)
+  ✓   2 [chromium] › e2e/tests/cli-mode/generic-launch-wrappers.spec.ts:23:5 › wraps ACP chat before and after backend restart (12.3s)
+To file:///tmp/kandev-e2e-1-0kTSza/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   3 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:14:7 › Retained usage HTTP presentation › reconciles chart amounts across pages, metrics, and table views (3.9s)
+  ✓   4 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:105:7 › Retained usage HTTP presentation › bounds displayed rates, preserves exact copy, and shows genuine coverage gaps (5.0s)
+  ✓   5 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:204:7 › Retained usage HTTP presentation › keeps deleted rows exact and exposes an archived live task link and independent attribution (3.4s)
+  ✓   6 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:301:7 › Retained usage HTTP presentation › prepares the first generation and retains saved values through a busy retry and recovery (2.3s)
+  ✓   7 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:356:5 › real collector accounting survives archive, deletion and an exact correction (9.1s)
+  ✓   8 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:365:5 › real first publication and rebuild preserve saved values through a database deadline (17.0s)
+  ✓   9 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:374:5 › native accounting survives delivery pruning, tool payload retention and session deletion (23.1s)
+  ✓  10 [chromium] › e2e/helpers/delivery-storage-diagnostics-ui.ts:5:7 › shows the storage cause, eligible settings, and history after reload (6.7s)
+  ✓  11 [chromium] › e2e/helpers/storage-notice-dismissal.ts:19:7 › dismisses Storage per task across reload and task switching (19.9s)
+  ✓  12 [chromium] › e2e/tests/session/delivery-storage-diagnostics.spec.ts:8:5 › shows a live 90% advisory above the composer and clears below 85% (8.1s)
+  ✓  13 [chromium] › e2e/tests/session/durable-record-recovery.spec.ts:7:5 › repairs missing delivery records without resending a prompt (17.5s)
+  ✓  14 [chromium] › e2e/tests/session/durable-record-recovery.spec.ts:25:5 › shows a new delivery block without reloading the chat (9.9s)
+  ✓  15 [chromium] › e2e/tests/session/managed-runtime-startup-retry.spec.ts:15:7 › managed runtime startup retry › retries a transient npm failure in the same session and preserves shared files (10.3s)
+  ✓  16 [chromium] › e2e/tests/session/managed-runtime-startup-retry.spec.ts:88:7 › managed runtime startup retry › shows one accurate recovery card after both transient attempts fail (11.8s)
+  ✓  17 [chromium] › e2e/tests/session/managed-runtime-startup-retry.spec.ts:172:7 › managed runtime startup retry › does not replace a process after npm reports a permanent authorization failure (10.8s)
+  ✓  18 [chromium] › e2e/tests/session/managed-runtime-startup-retry.spec.ts:240:7 › managed runtime startup retry › cancelling during retry backoff prevents the replacement launch (8.2s)
+  ✓  19 [chromium] › e2e/tests/session/message-turn-window.spec.ts:9:5 › boot and older-message paging retain only the turns covered by each window (6.6s)
+  ✓  20 [chromium] › e2e/tests/workflow/workflow-peer-resume.spec.ts:12:7 › Workflow peer resume › review peer message resumes implement without parking UI (21.5s)
+  ✓  21 [chromium] › e2e/tests/workflow/workflow-peer-resume.spec.ts:101:7 › Workflow peer resume › opening parked implement resumes without changing Review ownership (13.7s)
+
+  21 passed (4.1m)
+
+=== D1c desktop remote continuity group (chromium)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/task/remote-02-preparation.spec.ts
+
+Running 8 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-rlHCNL/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:13:5 › a new remote agent launch ignores stale recovery until attachment (7.7s)
+  ✓  2 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:30:5 › a real first launch stays in preparation through its first response (43.4s)
+  ✓  3 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:49:5 › a real first launch surfaces its agent initialization failure (29.4s)
+  -  4 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:74:7 › controlled Sprite transport › a first launch stays in preparation through an actual Sprite controller upload
+  -  5 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:94:7 › controlled Sprite transport › a first launch surfaces its actual Sprite controller upload failure
+  ✓  6 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:115:5 › manual workflow promotion suppresses stale recovery throughout delayed startup (25.5s)
+  ✓  7 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:132:5 › manual workflow promotion shows the real agent startup failure (29.9s)
+task-02-resume-pending-recovery-state {"taskId":"2a985256-7e30-47dd-9fa9-1f99858041a4","sessionId":"1ebe77c0-6581-49b5-8018-6835db196398","state":"STARTING","attemptId":"513c18ae-42ae-460e-bbe9-6a6cdbf9201d","recovery":{"sessionId":"1ebe77c0-6581-49b5-8018-6835db196398","executionId":"c2ffe49a-4d53-4ee7-a816-1194882d844f","phase":"recovered","submissionId":"prompt:94d405ec-1356-45b6-bd9b-3bc0e841d244","streamId":"b8a5d888-5561-4b55-bc71-137fab6eabac:g1","incarnationId":"b8a5d888-5561-4b55-bc71-137fab6eabac","harnessGeneration":1},"recoveryBlocks":[{"id":"e6e51735-85e8-47a2-b40b-b17fc71d373d","incarnation_id":"b8a5d888-5561-4b55-bc71-137fab6eabac","expected_generation":1,"reason":"unknown_prompt_outcome","consumer_reference":"agent_delivery","delivery_submission_id":"prompt:94d405ec-1356-45b6-bd9b-3bc0e841d244","updated_at":"2026-12-20T08:03:45.420541932Z"}]}
+task-02-resume-after-reload-state {"phase":"resume-after-reload-before-ui-assert","at":1797753831354,"sessionIdentity":{"taskId":"2a985256-7e30-47dd-9fa9-1f99858041a4","sessionId":"1ebe77c0-6581-49b5-8018-6835db196398","state":"STARTING","attemptId":"513c18ae-42ae-460e-bbe9-6a6cdbf9201d","executionId":"9c997a89-5a48-4f79-b4c8-cd49bda18c8f","queueIncarnationId":"b8a5d888-5561-4b55-bc71-137fab6eabac","runtime":"sprites"},"deliveryRecovery":{"sessionId":"1ebe77c0-6581-49b5-8018-6835db196398","executionId":"c2ffe49a-4d53-4ee7-a816-1194882d844f","phase":"recovered","submissionId":"prompt:94d405ec-1356-45b6-bd9b-3bc0e841d244","streamId":"b8a5d888-5561-4b55-bc71-137fab6eabac:g1","incarnationId":"b8a5d888-5561-4b55-bc71-137fab6eabac","harnessGeneration":1},"deliveryBlocks":[{"id":"e6e51735-85e8-47a2-b40b-b17fc71d373d","reason":"unknown_prompt_outcome","consumerReference":"agent_delivery","submissionId":"prompt:94d405ec-1356-45b6-bd9b-3bc0e841d244","incarnationId":"b8a5d888-5561-4b55-bc71-137fab6eabac","generation":1}],"recoveryStatus":"recovered"}
+  ✓  8 [chromium] › e2e/tests/task/remote-02-preparation.spec.ts:149:5 › real transport loss stays visible through delayed native resume and reload (1.2m)
+
+  2 skipped
+  6 passed (3.5m)
+
+=== D1d targeted session-resume test (chromium)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/session/session-resume.spec.ts --grep "restart mid-turn leaves session resumable and accepts new prompts"
+
+Running 1 test using 1 worker
+
+To file:///tmp/kandev-e2e-0-etE0aU/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [chromium] › e2e/tests/session/session-resume.spec.ts:790:7 › Session resume (active turn interrupted) › restart mid-turn leaves session resumable and accepts new prompts (12.7s)
+
+  1 passed (15.3s)
+
+=== D3 explicit ACP v2 / context-window group (chromium)
+Command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/chat/acp-v2-preview.spec.ts tests/session/acp-v2-notification-recovery.spec.ts tests/chat/context-window-source.spec.ts tests/session/acp-prompt-error-continuity.spec.ts tests/session/claude-shell-identity.spec.ts
+
+Running 18 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-4XKBfG/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [chromium] › e2e/tests/chat/acp-v2-preview.spec.ts:12:5 › streams, cancels, and restores an ACP v2 chat (18.8s)
+  ✓   2 [chromium] › e2e/tests/chat/context-window-source.spec.ts:16:5 › context window announces unmeasured usage before the first sample (7.5s)
+  ✓   3 [chromium] › e2e/tests/chat/context-window-source.spec.ts:62:5 › context source help stays open when hovered (7.5s)
+  ✓   4 [chromium] › e2e/tests/chat/context-window-source.spec.ts:121:5 › context ring transitions only its arc when usage crosses a color threshold (6.4s)
+  ✓   5 [chromium] › e2e/tests/chat/context-window-source.spec.ts:155:5 › ordered context sources appear during the turn and survive reload (11.7s)
+  ✓   6 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:46:5 › generic prompt error keeps the runtime and accepts a follow-up prompt (8.7s)
+  ✓   7 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:107:5 › desktop: Dismiss and continue sends one manual continue and preserves the draft (14.8s)
+  ✓   8 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:168:5 › desktop: two viewers submitting at once create one continuation (13.2s)
+  ✓   9 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:217:5 › focus preserves the task badge and inline dismissal survives reload (13.2s)
+  ✓  10 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:256:5 › task context menu dismisses only the observed turn error (7.7s)
+  ✓  11 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:294:5 › task-backed Quick Chat keeps retained attention without board rows (10.4s)
+  ✓  12 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:355:5 › task-backed Quick Chat sends Dismiss and continue from the retained alert (8.8s)
+  ✓  13 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:380:5 › preview Chat continues the current error (7.9s)
+  ✓  14 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:417:7 › narrow fine-pointer error controls › stacks Dismiss and continue with pseudo-localized labels and no overflow (4.9s)
+  ✓  15 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:453:5 › desktop: Codex policy warning renders once across reload, dismissal and mismatch (12.6s)
+  ✓  16 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:557:5 › desktop: Codex policy warning continue submits exactly one manual prompt (7.7s)
+  ✓  17 [chromium] › e2e/tests/session/acp-v2-notification-recovery.spec.ts:25:7 › ACP v2 notification turn recovery (desktop) › v2 unsolicited notification settles once with composer and queued follow-up (30.6s)
+  ✓  18 [chromium] › e2e/tests/session/claude-shell-identity.spec.ts:20:7 › Claude shell identity reconciliation (desktop) › one job converges across terminal exit, replay launch, reconnect and legacy recovery (14.3s)
+
+  18 passed (3.5m)

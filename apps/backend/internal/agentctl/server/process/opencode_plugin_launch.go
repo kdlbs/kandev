@@ -62,9 +62,6 @@ func (m *Manager) prepareOpenCodePlugin() {
 }
 
 func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime, string) {
-	if !m.cfg.OpenCodePluginEnabled {
-		return nil, ""
-	}
 	if m.cfg.AgentType != agents.OpenCodeACPAgentID {
 		return nil, ""
 	}
@@ -81,7 +78,8 @@ func (m *Manager) openCodePluginRuntime() (*agentctltypes.OpenCodePluginRuntime,
 	if !commonopencodeplugin.SupportsRuntimeVersion(runtime.Version) {
 		return nil, commonopencodeplugin.ReasonRuntimeVersionIneligible
 	}
-	if !m.cfg.AgentBackgroundWorkEnabled {
+	if !m.cfg.AgentBackgroundWorkEnabled &&
+		!commonopencodeplugin.SupportsContextWindowVersion(runtime.Version) {
 		return nil, openCodePluginSkipBackgroundWork
 	}
 	if string(m.cfg.Protocol) != "acp" || m.cfg.TaskID == "" || m.cfg.SessionID == "" {
@@ -111,6 +109,10 @@ func (m *Manager) startOpenCodePluginHost(
 	runtime *agentctltypes.OpenCodePluginRuntime,
 	artifactDir, artifactHash string,
 ) (*opencodeplugin.Host, bool) {
+	registry := opencodeplugin.ProductionRegistry()
+	if !m.cfg.AgentBackgroundWorkEnabled {
+		registry = opencodeplugin.NewRegistry(opencodeplugin.ContextWindowBehavior{})
+	}
 	host, err := opencodeplugin.NewHost(opencodeplugin.Options{
 		HomeDir:        m.cfg.HomeDir,
 		ArtifactDir:    artifactDir,
@@ -118,6 +120,7 @@ func (m *Manager) startOpenCodePluginHost(
 		RuntimeFamily:  runtime.Family,
 		RuntimeVersion: runtime.Version,
 		Committer:      m,
+		Registry:       registry,
 		Logger:         m.logger.Zap(),
 	})
 	if err != nil {
@@ -223,6 +226,8 @@ func (m *Manager) detachOpenCodePluginHost(expected *opencodeplugin.Host) *openc
 	m.openCodePluginRetirer = nil
 	m.openCodePluginScheduledRaw = ""
 	m.openCodePluginScheduledReady = false
+	m.openCodePluginContextRaw = ""
+	m.openCodePluginContextReady = false
 	return host
 }
 

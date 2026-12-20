@@ -165,12 +165,16 @@ export async function expectSourceRightOfTokenCount(contextTooltip: Locator): Pr
   }
 }
 
-export async function expectComposerFits(shell: Locator) {
+export async function expectComposerFits(
+  shell: Locator,
+  usageLabel = "Context window: 77% used",
+  expectedButtonCount = 4,
+) {
   const toolbar = shell.getByTestId("mobile-chat-input-toolbar");
-  await expect(toolbar.getByRole("button", { name: "Context window: 77% used" })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: usageLabel })).toBeVisible();
   await expect(
     toolbar.getByTestId("mobile-chat-toolbar-left-actions").getByRole("button"),
-  ).toHaveCount(4);
+  ).toHaveCount(expectedButtonCount);
   const bounds = await shell.evaluate((el) => {
     const frame = el.getBoundingClientRect();
     const bar = el.querySelector('[data-testid="mobile-chat-input-toolbar"]')!;

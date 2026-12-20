@@ -1486,6 +1486,16 @@ func (m *Manager) handleContextWindowEvent(execution *AgentExecution, event agen
 		zap.Int64("size", event.ContextWindowSize),
 		zap.Int64("used", event.ContextWindowUsed),
 		zap.Float64("efficiency", event.ContextEfficiency))
+	if event.ContextWindowPlugin {
+		m.eventPublisher.PublishPluginContextWindow(
+			execution,
+			event.ContextWindowSize,
+			event.ContextWindowUsed,
+			event.ContextWindowRemaining,
+			event.ContextEfficiency,
+		)
+		return
+	}
 	m.eventPublisher.PublishContextWindow(
 		execution,
 		event.ContextWindowSize,
