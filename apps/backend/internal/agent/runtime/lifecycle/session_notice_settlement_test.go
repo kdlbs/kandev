@@ -136,6 +136,7 @@ func (r *startupNoticeDeliveryRepository) ResolveSessionNoticeAttempt(
 	return exposed, resolveErr
 }
 
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.9 AC-AGENTS-ACP-SESSION-EVENTS-003.10 AC-AGENTS-ACP-SESSION-EVENTS-003.11 AC-AGENTS-ACP-SESSION-EVENTS-003.12
 func TestStartupModelWarningSettlement(t *testing.T) {
 	t.Run("confirmed recorded model hides the occurrence", func(t *testing.T) {
 		execution, manager, repo, published, token := newStartupNoticeHarness(t, "model-a")

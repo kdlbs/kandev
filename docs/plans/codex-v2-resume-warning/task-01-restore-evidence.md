@@ -1,0 +1,273 @@
+---
+id: "01-restore-evidence"
+specification_version: 1
+title: Restore Codex warning evidence on ACP v2
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-AGENTS-ACP-SESSION-EVENTS-003
+system_design:
+  - ../../specs/agents/system-design/acp-session-events.md
+acceptance_criteria:
+  - AC-AGENTS-ACP-SESSION-EVENTS-003.9
+  - AC-AGENTS-ACP-SESSION-EVENTS-003.10
+  - AC-AGENTS-ACP-SESSION-EVENTS-003.11
+  - AC-AGENTS-ACP-SESSION-EVENTS-003.12
+---
+
+# Restore Codex warning evidence on ACP v2
+
+## Summary
+
+Preserve enough evidence for the existing lifecycle to distinguish a temporary
+Codex mismatch from an advisory that still matters.
+
+## In scope
+
+1. Extend TestWireProjectsStartupModelNoticeEvidence through the v2 resume
+   fixture. Use the exact Codex warning with recorded gpt-6.3-astra and
+   starting gpt-6.1-sol, no metadata, a host attachment ID and an explicit
+   replay boundary. First show missing StartupModel and OperationID on main.
+2. Factor the strict v1 Codex check into a shared provider helper. Invoke it
+   only for Codex when structured evidence is absent. Retain structured
+   handling and reject malformed evidence, extra advice and other agents.
+3. Bind the host attempt from MCPAttachmentContextFromContext to the pending
+   attachment. Carry it through commit for staged root candidates only.
+   Round-trip the event and feed the same fields into the lifecycle delayed
+   delivery case. Exercise discarded attachments, children, history and
+   identical post-commit text without sleeps. Add any new files to inputs.
+
+## Out of scope
+
+Historical cleanup, UI filters, timing delays, provider defaults and new APIs.
+
+## Acceptance
+
+- 003.9 confirms the restored model with no warning even after delayed delivery.
+- 003.10 and 003.11 preserve unconfirmed, intentional and later advisories.
+- 003.12 isolates attempts and preserves the committed outcome on replay.
+
+## ASCII UI preview
+
+UI-01 applies to desktop and phone after resume and reload (003.9–003.11).
+The existing warning wraps on narrow screens. No placeholder or flash.
+
+```text
+Confirmed Astra          Unresolved mismatch
+Resumed agent Codex      Resumed agent Codex
+                         [!] Original warning
+[Continue working...]    [Continue working...]
+```
+
+See [full plan](plan.md#ascii-ui-preview).
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_codex.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_startup_model_notice_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/shared/codex_notice.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_notice_settlement_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_notice_origin_test.go",
+    "apps/web/e2e/tests/chat/session-notice-helpers.ts",
+    "apps/web/e2e/tests/chat/session-notice.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-session-notice.spec.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "wire",
+      "ac": [
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.9",
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.11"
+      ],
+      "owner": "01-restore-evidence",
+      "setup": "Codex v2 with host attempt and no model metadata",
+      "action": "Stage exact Astra to Sol warning after replay_complete and commit",
+      "expected": "Journal round trip preserves both IDs and origin only for the staged root warning",
+      "check": "TestWireProjectsStartupModelNoticeEvidence, TestWireResumeStagesStartupModelNoticeOrigin, TestWireResumeDiscardsStartupModelNoticeOrigin, TestWireResumeDoesNotStampChildStartupModelNotice, TestStartupModelNoticeOriginSurvivesDurablePayload",
+      "surfaces": []
+    },
+    {
+      "id": "isolation",
+      "ac": [
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.9",
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.10",
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.11",
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.12"
+      ],
+      "owner": "01-restore-evidence",
+      "setup": "Hold staged event until ready",
+      "action": "Project after matching confirmation, then vary proof, operation and replay",
+      "expected": "Matching restore silent, failed or mismatched and later notices visible once, retries isolated",
+      "check": "TestStartupModelWarningSettlement",
+      "surfaces": []
+    },
+    {
+      "id": "chat",
+      "ac": [
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.9",
+        "AC-AGENTS-ACP-SESSION-EVENTS-003.10"
+      ],
+      "owner": "01-restore-evidence",
+      "setup": "Mock restored and unresolved sessions",
+      "action": "Resume and reload both",
+      "expected": "No flash or history row on success, one original warning on mismatch",
+      "check": "Playwright session-notice suites",
+      "surfaces": [
+        "desktop",
+        "phone"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+Record the failing wire assertions before repair, then passing Go results for
+wire and isolation with callback counts and persisted visibility. For chat
+retain the browser report and live and reload assertions for each viewport.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -run 'SessionNotice|StartupModel|ConfigSettlement' ./internal/agentctl/server/adapter/transport/{acp,acpv2,shared} ./internal/agent/runtime/lifecycle ./internal/task/repository/sqlite)
+(cd apps && CI=true E2E_FAIL_ON_FLAKY=1 NODE_OPTIONS=--dns-result-order=ipv4first pnpm --filter @kandev/web run e2e:run --host --project chromium -- tests/chat/session-notice.spec.ts --retries=0)
+(cd apps && CI=true E2E_FAIL_ON_FLAKY=1 NODE_OPTIONS=--dns-result-order=ipv4first pnpm --filter @kandev/web run e2e:run --host --no-build --project mobile-chrome -- tests/chat/mobile-session-notice.spec.ts --retries=0)
+git diff --check
+```
+
+## Files likely touched
+
+- apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_codex.go
+- apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction.go
+- apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction_test.go
+- apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go
+- apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go
+- apps/backend/internal/agent/runtime/lifecycle/session_notice_settlement_test.go
+- apps/backend/internal/agentctl/server/adapter/transport/shared/codex_notice.go (new helper)
+
+## Dependencies
+
+None.
+
+## Risks
+
+Reusing a completed attachment for a later notice could hide a real warning.
+Compare the same title before and after commit and repeat with a replacement.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Provider notices](../../specs/agents/requirements/acp-session-events.md#req-agents-acp-session-events-003-provider-notices)
+and [startup warnings](../../specs/agents/system-design/acp-session-events.md#startup-model-warnings).
+Reuse the wire fixture and lifecycle settlement table.
+
+## Results
+
+```json
+[
+  {
+    "id": "wire",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707",
+    "digest": "e033aed3333cce0580c9bb30f4000fcdaa9453305f5e33c9935e3d289721b187",
+    "observed": "The current race run passed TestWireProjectsStartupModelNoticeEvidence, TestWireResumeStagesStartupModelNoticeOrigin, TestWireResumeDiscardsStartupModelNoticeOrigin, TestWireResumeDoesNotStampChildStartupModelNotice, TestStartupModelWarningDialect, and TestStartupModelNoticeOriginSurvivesDurablePayload. The pre-fix red run recorded missing v2 StartupModel evidence and missing OperationID on staged root notices. The passing cases confirm exact Codex text fallback, structured metadata precedence, malformed and extra-advice rejection, history exclusion, discarded-attempt isolation, child isolation, identical post-commit text remaining live, and durable round trip.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/red-wire-final.txt",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.iEeHPZt6.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/red-wire-final.txt": "95ed3a6feb65aca469945fe6eec164cf01dc5e63f69316e6e4233905dcedd0a7",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.iEeHPZt6.log": "c80407247b41713458bd98f06774b05132f1d2b724036c526e51b2dd2c90067e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolation",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707",
+    "digest": "e033aed3333cce0580c9bb30f4000fcdaa9453305f5e33c9935e3d289721b187",
+    "observed": "The current race run passed TestStartupModelWarningSettlement and the durable-origin case. The lifecycle table confirms matching restore evidence stays hidden, unresolved or intentional mismatches surface once, failed and cancelled configuration settles the original occurrence, and retry tokens do not borrow another attempt's proof.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.iEeHPZt6.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.iEeHPZt6.log": "c80407247b41713458bd98f06774b05132f1d2b724036c526e51b2dd2c90067e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "chat",
+    "attempt": 1,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707",
+    "digest": "e033aed3333cce0580c9bb30f4000fcdaa9453305f5e33c9935e3d289721b187",
+    "observed": "The desktop Chromium run had 2 passed and 1 failed. The unresolved-warning test timed out waiting for the mock reply before reaching its notice assertions; the page remained Starting agent and the backend reported that the ACP stream was not connected during another active Chromium run.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.LUUfZvD7.log",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-attempt1-failed.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.LUUfZvD7.log": "bbb166036c7f6dc22bf074147b6388cd84b39d54101c59b88c74ce044f8d8c2f",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-attempt1-failed.png": "3c2e77ad8e7d8857c2c8492d8b5a9a749e5a9e8e9a43e6ffc55538abbbc4a5aa"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "chat",
+    "attempt": 2,
+    "revision": "094fe7eb06a286b64d2766059f86cd2fa2dbb707",
+    "digest": "e033aed3333cce0580c9bb30f4000fcdaa9453305f5e33c9935e3d289721b187",
+    "observed": "After the concurrent Chromium job cleared, the desktop no-build run passed all 3 tests and the phone no-build run passed all 3 tests. Confirmed restores remained free of a warning before and after reload; unresolved restores showed the original warning once after reload.",
+    "resolution": "The first desktop failure occurred while another Chromium job was active. Rerunning desktop without a concurrent build passed, followed by a separate passing phone run. An earlier combined CLI invocation also failed before tests because spec paths after -- were parsed as project names; the corrected commands select each project before the spec path.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.CXhdqhuO.log",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.ojAfYjr5.log",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-confirmed.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-unresolved.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-confirmed.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-unresolved.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-e2e.txt",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/tmp/kandev-run.e2e.PFLcRvfy.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.CXhdqhuO.log": "ca578637881225014111aa2d398b56bcbbeb4e37aef5694b58fbbddc3b13820d",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.ojAfYjr5.log": "dd3e0eb62b0720edd99c18f143ffc238bd6dd00b423f2d8c72bc9173a61e2278",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-confirmed.png": "71af9423c35e0c2beae150a50b5a8308694973e0483de1985b3262d63d5a8e18",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-unresolved.png": "d47a6022655116daffc95dbd51c71ddb014abfab9fd81cc3964a1dd7d9a2c400",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-confirmed.png": "1a6efc773e706c2a7de2d0339cb9a849d3c244747e9e2be53565d371e5eeace7",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-unresolved.png": "c92258fa49fc530fae004cad9085e57f07e82912c8e007e5bc66e4a214cf3b53",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-e2e.txt": "5764be7847a21d68430af55b3e8e4971dc5f821b8c2df4611a3f273c5f69e3f2",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/tmp/kandev-run.e2e.PFLcRvfy.log": "07b1b39765cdb82c62bea31df882c784f73a219e913e8fcdf4a4e206e73703df"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-unresolved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The confirmed transcript stays clear; the unresolved transcript shows one warning and keeps the existing composer available.",
+        "visual_verdict": "pass",
+        "visual": "The warning is legible within the desktop transcript without clipping. The confirmed state has no warning row."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/codex-v2-resume-warning/phone-unresolved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same result is clear on phone with no extra interaction; the composer remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The warning wraps to three lines inside the transcript without clipping, and the composer remains visible. The confirmed state has no warning row."
+      }
+    }
+  }
+]
+```
