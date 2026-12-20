@@ -40,15 +40,22 @@ func localMultiRepoLaunch(primary, secondary string) *LaunchRequest {
 	}
 }
 
-func TestLocalMultiRepositoryManagedRootResumeRepointsRepository(t *testing.T) {
+func localMixedRepositoryLaunch(t *testing.T) *LaunchRequest {
+	t.Helper()
 	isolateGitEnv(t)
-	home := canonicalTempDir(t)
 	primary, secondary := initSiblingGitRepos(t)
 	req := localMultiRepoLaunch(primary, secondary)
 	req.TaskID, req.WorkspaceID, req.SessionID = "task-1", "ws-1", "session-1"
 	req.AgentProfileID = "profile-1"
 	req.RepositoryID, req.RepositoryPath = "repo-1", primary
 	req.WorkspaceFolders = []WorkspaceFolderSpec{{Name: "notes", LocalPath: canonicalTempDir(t)}}
+	return req
+}
+
+func TestLocalMultiRepositoryManagedRootResumeRepointsRepository(t *testing.T) {
+	home := canonicalTempDir(t)
+	req := localMixedRepositoryLaunch(t)
+	secondary := req.Repositories[1].RepositoryPath
 	launch := func() (*AgentExecution, *mockAgentServer) {
 		t.Helper()
 		manager, backend := newEnvironmentExecutionTestManagerWithProfileResolver(t, nil, &countingProfileResolver{
@@ -81,6 +88,97 @@ func TestLocalMultiRepositoryManagedRootResumeRepointsRepository(t *testing.T) {
 	require.DirExists(t, secondary)
 	require.Contains(t, restored.getActionLog(), "agent.session.load")
 	require.NotContains(t, restored.getActionLog(), "agent.session.new")
+}
+
+func coldLocalMixedWorkspace(t *testing.T) (*Manager, *createInstanceExecutor, *WorkspaceInfo) {
+	t.Helper()
+	req := localMixedRepositoryLaunch(t)
+	initial, _ := newEnvironmentExecutionTestManager(t, nil)
+	initial.dataDir = canonicalTempDir(t)
+	first, err := initial.Launch(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, initial.scratchWorkspacePath(req), first.WorkspacePath)
+	require.True(t, sameDirectory(filepath.Join(first.WorkspacePath, "secondary"), req.Repositories[1].RepositoryPath))
+	info := &WorkspaceInfo{
+		TaskID: req.TaskID, WorkspaceID: req.WorkspaceID, SessionID: req.SessionID, AgentID: first.AgentID,
+		TaskEnvironmentID: "env-1", ValidatedTaskEnvironmentID: "env-1",
+		ExecutorType: req.ExecutorType, ValidatedExecutorType: req.ExecutorType,
+		WorkspacePath: first.WorkspacePath, WorkspaceLayout: req.WorkspaceLayout,
+		WorkspaceRepositories: workspaceRepositorySpecsFromLaunch(req), WorkspaceFolders: req.WorkspaceFolders,
+	}
+	manager, backend := newEnvironmentExecutionTestManager(t, &mockWorkspaceInfoProvider{
+		infos: map[string]*WorkspaceInfo{info.SessionID: info},
+	})
+	manager.dataDir = initial.dataDir
+	return manager, backend, info
+}
+
+func TestLocalMultiRepositoryManagedRootColdStart(t *testing.T) {
+	for _, scenario := range []string{"session", "environment", "session missing link"} {
+		t.Run(scenario, func(t *testing.T) {
+			manager, backend, info := coldLocalMixedWorkspace(t)
+			link := filepath.Join(info.WorkspacePath, "secondary")
+			original := info.WorkspaceRepositories[1].RepositoryPath
+			if scenario == "session missing link" {
+				require.NoError(t, os.Remove(link))
+			} else {
+				info.WorkspaceRepositories[1].RepositoryPath = initGitRepo(t)
+			}
+			ensure, id := manager.GetOrEnsureExecution, info.SessionID
+			if scenario == "environment" {
+				ensure, id = manager.GetOrEnsureExecutionForEnvironment, info.TaskEnvironmentID
+			}
+			execution, err := ensure(t.Context(), id)
+			require.NoError(t, err, "CreateInstance calls = %d", backend.createCount.Load())
+			require.EqualValues(t, 1, backend.createCount.Load())
+			require.Equal(t, info.WorkspacePath, execution.WorkspacePath)
+			require.True(t, sameDirectory(link, info.WorkspaceRepositories[1].RepositoryPath))
+			require.DirExists(t, original)
+			require.NoError(t, validateWorkspaceInfoForExecution(t.Context(), info))
+		})
+	}
+}
+
+func TestLocalMultiRepositoryManagedRootColdStartRefusals(t *testing.T) {
+	for _, scenario := range []string{"missing source", "not a checkout", "explicit placement", "other owner"} {
+		t.Run(scenario, func(t *testing.T) {
+			manager, backend, info := coldLocalMixedWorkspace(t)
+			repository := &info.WorkspaceRepositories[1]
+			original := repository.RepositoryPath
+			switch scenario {
+			case "missing source":
+				repository.RepositoryPath = filepath.Join(t.TempDir(), "missing")
+			case "not a checkout":
+				repository.RepositoryPath = canonicalTempDir(t)
+			case "explicit placement":
+				repository.RepositoryPath = initGitRepo(t)
+				repository.WorkspaceRelativePath = "task-1/secondary"
+			case "other owner":
+				repository.RepositoryPath = initGitRepo(t)
+				require.NoError(t, os.Remove(filepath.Join(info.WorkspacePath, storageworkspaces.OwnershipMarkerFilename)))
+				require.NoError(t, storageworkspaces.WriteOwnershipMarker(info.WorkspacePath, storageworkspaces.OwnershipMarker{
+					TaskID: "other", WorkspaceID: info.WorkspaceID, TaskDirName: info.TaskID, LayoutVersion: storageworkspaces.LayoutVersionScratch,
+				}))
+			}
+			_, err := manager.GetOrEnsureExecution(t.Context(), info.SessionID)
+			require.ErrorIs(t, err, ErrSessionWorkspaceNotReady)
+			require.Zero(t, backend.createCount.Load())
+			require.True(t, sameDirectory(filepath.Join(info.WorkspacePath, "secondary"), original))
+			if scenario == "missing source" {
+				require.ErrorContains(t, err, repository.RepositoryPath)
+				require.ErrorContains(t, err, repository.RepositoryID)
+				require.NotContains(t, err.Error(), "stat "+repository.RepositoryPath)
+				require.ErrorIs(t, err, os.ErrNotExist)
+				require.NotErrorIs(t, err, models.ErrWorkspaceReusePermanent)
+				require.NoError(t, os.Mkdir(repository.RepositoryPath, 0o755))
+				initGitRepoAt(t, repository.RepositoryPath)
+				_, err = manager.GetOrEnsureExecution(t.Context(), info.SessionID)
+				require.NoError(t, err)
+				require.EqualValues(t, 1, backend.createCount.Load())
+				require.True(t, sameDirectory(filepath.Join(info.WorkspacePath, "secondary"), repository.RepositoryPath))
+			}
+		})
+	}
 }
 
 func TestLocalMultiRepositoryManagedRootRepointBoundaries(t *testing.T) {

@@ -170,14 +170,22 @@ func (m *Manager) reconcileLocalWorkspaceRepositories(
 	repositories []WorkspaceRepositorySpec, owner worktree.OwnedDirectoryLinkOwner,
 ) error {
 	layout = workspaceSourceLinkLayout(layout, len(repositories), folders)
-	var scratchWorkspaceID string
-	if layout == workspaceLayoutRepository && len(folders) > 0 && len(repositories) > 0 && m.dataDir != "" {
-		expected := m.scratchWorkspacePath(&LaunchRequest{WorkspaceID: workspaceID, TaskID: owner.TaskID})
-		if expected != "" && workspacePath == expected && !sameDirectory(workspacePath, repositories[0].RepositoryPath) {
-			scratchWorkspaceID = workspaceID
-		}
-	}
+	scratchWorkspaceID := m.scratchRepositoryWorkspaceID(workspacePath, layout, workspaceID, folders, repositories, owner)
 	return reconcileWorkspaceRepositoriesAtLayout(workspacePath, layout, repositories, m.logger, owner, scratchWorkspaceID)
+}
+
+func (m *Manager) scratchRepositoryWorkspaceID(
+	workspacePath, layout, workspaceID string, folders []WorkspaceFolderSpec,
+	repositories []WorkspaceRepositorySpec, owner worktree.OwnedDirectoryLinkOwner,
+) string {
+	if layout != workspaceLayoutRepository || len(folders) == 0 || len(repositories) == 0 || m.dataDir == "" {
+		return ""
+	}
+	expected := m.scratchWorkspacePath(&LaunchRequest{WorkspaceID: workspaceID, TaskID: owner.TaskID})
+	if expected == "" || workspacePath != expected || sameDirectory(workspacePath, repositories[0].RepositoryPath) {
+		return ""
+	}
+	return workspaceID
 }
 
 func workspaceRepositoryLinksSupported(executorType string) bool {
