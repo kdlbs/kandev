@@ -277,6 +277,25 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "budget",
+    "attempt": 7,
+    "revision": "05ea0a5f29a7 plus Office-disabled wiring guard",
+    "digest": "bfa39fdca2e38a752e2ecc224c7ca0390ff9ce0c9dfc5cea2957def774b9b196",
+    "observed": "Original-period budget evaluation, independent workspace delivery and retry, and PostgreSQL window queries passed. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office.txt": "abac0509a690e2c4a9e9ca145094d63c8aee98cb5f2b49a6febd8ce93efd8c0a",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked Office-disabled construction and carried forward the prior scenario evidence."
   }
 ]
 ```

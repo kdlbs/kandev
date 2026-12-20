@@ -1971,7 +1971,9 @@ func constructOfficeServices(
 		return nil, false
 	}
 	services.UsageWriter = usageWriter
-	orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	if orchestratorSvc != nil {
+		orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	}
 	services.Pricing = pricingLookup
 
 	if !cfg.Features.Office {

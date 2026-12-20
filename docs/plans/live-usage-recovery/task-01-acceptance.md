@@ -401,6 +401,44 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
     },
     "verdict": "pass",
     "resolution": "Rechecked the Office settlement notification and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "atomic",
+    "attempt": 7,
+    "revision": "05ea0a5f29a7 plus Office-disabled wiring guard",
+    "digest": "aa67113b974a55744c66252ec0030b26c2d9ebe8e371469cdd4f1ee6603623f4",
+    "observed": "Durable staging, lost wakeup, bounded concurrent admission, deleted-owner cleanup and retry passed. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked Office-disabled construction and carried forward the prior scenario evidence."
+  },
+  {
+    "id": "upgrade",
+    "attempt": 7,
+    "revision": "05ea0a5f29a7 plus Office-disabled wiring guard",
+    "digest": "aa67113b974a55744c66252ec0030b26c2d9ebe8e371469cdd4f1ee6603623f4",
+    "observed": "Previous stable upgrades and transaction rollback passed on SQLite and PostgreSQL 18.6. Office retry settlement emitted one cost notification. Native usage recording passed with Office disabled and no orchestrator supplied.",
+    "evidence": [
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt"
+    ],
+    "sha256": {
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-atomic.txt": "faa87388bcca91736e6c425eda40e3bdc442b053df55852b8e292b0ec62195aa",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-notification.txt": "952bb173d75f8bbf36d343eb229090c43cfcd69b6653cd68b06fba5141ed3d7c",
+      "docs/plans/live-usage-recovery/evidence/pr-fixup-office-disabled-ci.txt": "1cde78ac86118cbf5e6c92ff73c4195e282d5f409455dc3358e015aeec8c03de"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked Office-disabled construction and carried forward the prior scenario evidence."
   }
 ]
 ```
