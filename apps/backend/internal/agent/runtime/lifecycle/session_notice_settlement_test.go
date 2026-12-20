@@ -24,6 +24,7 @@ type startupNoticeDeliveryRepository struct {
 	recordingAgentDeliveryRepository
 	mu              sync.Mutex
 	decisions       []models.SessionNoticeVisibilityDecision
+	ordinaryEvents  []models.AgentDeliveryEvent
 	projectErr      error
 	resolveErr      error
 	resolveCalls    int
@@ -70,9 +71,16 @@ func (r *startupNoticeDeliveryRepository) resolveCallCount() int {
 
 func (r *startupNoticeDeliveryRepository) ProjectSessionNoticeEvent(
 	_ context.Context,
-	_ *models.AgentDeliveryEvent,
+	event *models.AgentDeliveryEvent,
 	_ *models.AgentDeliveryEffect,
 ) (models.SessionNoticeProjection, error) {
+	if event != nil {
+		r.mu.Lock()
+		copy := *event
+		copy.Payload = append([]byte(nil), event.Payload...)
+		r.ordinaryEvents = append(r.ordinaryEvents, copy)
+		r.mu.Unlock()
+	}
 	if r.projectErr != nil {
 		return models.SessionNoticeProjection{}, r.projectErr
 	}

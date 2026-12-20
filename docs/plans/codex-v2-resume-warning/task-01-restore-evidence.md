@@ -80,6 +80,9 @@ See [full plan](plan.md#ascii-ui-preview).
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_notice_settlement_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_notice_origin_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_notice.go",
+    "apps/backend/internal/agent/runtime/lifecycle/session_notice_child_test.go",
+    "apps/backend/internal/task/repository/sqlite/session_notice_visibility_test.go",
     "apps/web/e2e/tests/chat/session-notice-helpers.ts",
     "apps/web/e2e/tests/chat/session-notice.spec.ts",
     "apps/web/e2e/tests/chat/mobile-session-notice.spec.ts"
@@ -109,8 +112,8 @@ See [full plan](plan.md#ascii-ui-preview).
       "owner": "01-restore-evidence",
       "setup": "Hold staged event until ready",
       "action": "Project after matching confirmation, then vary proof, operation and replay",
-      "expected": "Matching restore silent, failed or mismatched and later notices visible once, retries isolated",
-      "check": "TestStartupModelWarningSettlement",
+      "expected": "Matching restore settles only its root warning; children and later advisories remain visible once across delivery order and replay",
+      "check": "TestStartupModelWarningSettlement, TestChildStartupModelNoticeDoesNotBorrowRootSettlement, TestChildSessionNoticeSurvivesParentStartupSettlementAndReplay",
       "surfaces": []
     },
     {
