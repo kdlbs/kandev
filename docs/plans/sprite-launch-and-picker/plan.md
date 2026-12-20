@@ -121,7 +121,7 @@ Run chromium and mobile-chrome with the corresponding desktop and mobile- prefix
 
 ## Verification results
 
-Focused Go transport and launch-failure tests, Go lint, web unit tests, desktop and phone E2E, TypeScript typecheck, web lint, localization validation, format checks, specification validation and the implementation handoff gate passed. Desktop and phone remote-preparation suites each passed seven scenarios; two controlled Sprite transport tests per suite were skipped because no upload gate is configured. Live disposable Sprite confirmation remains outstanding. CI and publication are pending the Draft PR phase.
+After rebasing onto origin/main e60a71ab, focused Go projection and setup-failure tests, 52 web unit tests, TypeScript typecheck, web lint, i18n checks, format hooks and specification validation passed. The phone remote-preparation E2E suite passed seven cases; two controlled Sprite tests were skipped. The desktop suite passed six cases and had one transient interruption-fixture failure; its focused retry passed. Desktop and phone picker E2E and PR capture runs passed. Live disposable Sprite confirmation remains outstanding; CI is pending the draft PR.
 
 ## Risks
 
