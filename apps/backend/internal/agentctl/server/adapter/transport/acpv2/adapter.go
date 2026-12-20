@@ -245,8 +245,12 @@ func (a *Adapter) project(update func(*eventBatch)) {
 	if settledContextToken != 0 {
 		a.endContextWindowTurn(settledContextToken)
 	}
-	for _, event := range batch.events {
-		a.emit(event)
+	for i := range batch.events {
+		event := &batch.events[i]
+		if event.SessionID != "" {
+			shared.LogNormalizedEvent(shared.ProtocolACP, a.cfg.AgentID, event.SessionID, event)
+		}
+		a.emit(*event)
 	}
 	if settled != nil {
 		a.mu.Lock()

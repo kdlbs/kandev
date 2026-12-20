@@ -4,6 +4,7 @@ system: platform
 requirements:
   - REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-001
   - REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-002
+  - REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-003
 ---
 
 # ACP Debug Log Retention System Design
@@ -20,6 +21,7 @@ process environment. The diagnostic bundle reader in `internal/debug` is a consu
 | --- | --- |
 | `REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-001` | [Retention](#retention) |
 | `REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-002` | [Environment isolation](#environment-isolation) |
+| `REQ-PLATFORM-ACP-DEBUG-LOG-RETENTION-003` | [ACP v2 diagnostics](#acp-v2-diagnostics) |
 
 ## Retention
 
@@ -56,10 +58,33 @@ The `acp` test package gains a `TestMain` that points `KANDEV_DEBUG_LOG_DIR` at 
 temporary directory, for developers who run tests from a debug shell. If that
 directory cannot be created, the test process exits before running tests.
 
+## ACP v2 diagnostics
+
+At entry to `acpv2.Adapter.handleUpdate`, guard serialization with
+`shared.ACPDebugEnabled()`. Marshal the decoded notification once before
+staging or projection. Pass it to `shared.LogRawEvent` with `shared.ProtocolACP`,
+`a.cfg.AgentID`, the notification session ID and `session_notification`.
+This includes replay arrivals and preserves SDK-supported metadata and
+`state_update.background` even if projection ignores the update. Draining
+staged updates must never log a second arrival. The SDK can discard unknown
+fields. Full JSON-RPC inspection remains an explicit debugger operation.
+
+Use the ordered event path in `Adapter.project` after releasing `a.mu` and
+before handing shared payloads to consumers. Call `shared.LogNormalizedEvent`
+for each session event using its own nonempty `SessionID`. Preserve the
+existing parent attribution of child events. Exclude sessionless setup,
+authentication and MCP control traffic. Keep logging outside state locks,
+use the existing writer and ring, and leave all projection decisions intact.
+
+Isolate the v2 test process with `shared.SetDebugLogDirForTest` before any
+fixture runs. Use fresh processes to test both values of the startup flag.
+
 ## Failure and recovery
 
 Logging stays best effort. A failed removal is ignored as it is today, and the
-next janitor tick retries.
+next janitor tick retries. Skip an unencodable diagnostic record and continue
+projection. Use the existing writer's retry behavior for unavailable storage.
+Never copy payloads into ordinary service logs.
 
 ## Persistence
 
