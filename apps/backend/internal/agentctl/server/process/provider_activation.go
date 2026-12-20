@@ -36,7 +36,7 @@ func (m *Manager) ActivateProviderReplacement(ctx context.Context, req types.Pro
 	if err != nil {
 		return 0, err
 	}
-	if err := m.publishReplacementAttachment(source, req, profile, servers); err != nil {
+	if err := m.publishReplacementAttachment(ctx, source, req, profile, servers); err != nil {
 		return 0, err
 	}
 	generation, err := m.startProviderForReplacement(ctx, source)
@@ -110,16 +110,22 @@ func (m *Manager) replacementCommand(req types.ProviderReplacementRequest) ([]st
 	return args, env, nil
 }
 
-func (m *Manager) publishReplacementAttachment(source providerReplacementSource, req types.ProviderReplacementRequest, profile p.Context, servers []config.McpServerConfig) error {
+func (m *Manager) publishReplacementAttachment(ctx context.Context, source providerReplacementSource, req types.ProviderReplacementRequest, profile p.Context, servers []config.McpServerConfig) error {
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
 	if source.configRevision != m.configRevision || source.stopGeneration != m.stopGeneration || source.processGeneration != m.ProcessGeneration() || m.Status() != StatusStopped {
 		return errors.New("provider replacement configuration changed")
 	}
 	m.requireProviderMCPProtocol()
+	auth := &config.ProviderMCPConfig{Scope: req.Scope, Credential: req.ScopeCredential}
+	delivery, err := m.replaceProviderProject(ctx, profile, auth, servers)
+	if err != nil {
+		return err
+	}
+	m.cfg.ProjectMCPDelivery = delivery
 	m.cfg.McpProfile = &profile
 	m.cfg.McpServers = servers
-	m.cfg.ProviderMCP = &config.ProviderMCPConfig{Scope: req.Scope, Credential: req.ScopeCredential}
+	m.cfg.ProviderMCP = auth
 	return nil
 }
 

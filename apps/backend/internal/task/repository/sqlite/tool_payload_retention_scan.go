@@ -14,8 +14,15 @@ import (
 // must retain the task and report a budget skip, never reuse an earlier decision.
 var ErrPayloadEligibilityBudget = errors.New("payload eligibility budget exceeded")
 
-// PayloadTaskEligible checks persisted admission and activity before payload maintenance.
+const payloadTaskEligibilityBudget = 200 * time.Millisecond
+
+// PayloadTaskEligible checks persisted admission and activity before payload
+// maintenance within the default bounded statement budget.
 func PayloadTaskEligible(ctx context.Context, q sqlx.QueryerContext, taskID string, cutoff time.Time) (bool, error) {
+	return payloadTaskEligibleWithin(ctx, q, taskID, cutoff, payloadTaskEligibilityBudget)
+}
+
+func payloadTaskEligibleWithin(ctx context.Context, q sqlx.QueryerContext, taskID string, cutoff time.Time, budget time.Duration) (bool, error) {
 	driver, ok := q.(interface {
 		DriverName() string
 		Rebind(string) string
@@ -23,7 +30,7 @@ func PayloadTaskEligible(ctx context.Context, q sqlx.QueryerContext, taskID stri
 	if !ok || driver.DriverName() != "sqlite3" {
 		return false, errors.New("payload retention requires SQLite")
 	}
-	stmt, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	stmt, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	var eligible bool
 	err := sqlx.GetContext(stmt, q, &eligible, driver.Rebind(payloadTaskEligibilitySQL), cutoff.UTC().Format(time.RFC3339Nano), taskID)

@@ -37,6 +37,15 @@ type quickChatStartFailureCommitter interface {
 	) (bool, time.Time, error)
 }
 
+type bootstrapFailureToastSuppressionKey struct{}
+
+// SuppressesBootstrapFailureToast reports whether the async startup path
+// requested suppression for this exact committed failure.
+func SuppressesBootstrapFailureToast(ctx context.Context, stamp string) bool {
+	suppressedStamp, _ := ctx.Value(bootstrapFailureToastSuppressionKey{}).(string)
+	return stamp != "" && stamp == suppressedStamp
+}
+
 type workflowLaunchFailureOwnershipKey struct{}
 
 // WithWorkflowLaunchFailureOwnership carries the launch's session snapshot
@@ -516,6 +525,7 @@ func (e *Executor) commitBootstrapFailure(
 	taskID, sessionID, agentExecutionID string,
 	expectedStartAttemptID string,
 	errorValue models.LastAgentError,
+	fromResume bool,
 ) (bool, models.TaskSessionState, error) {
 	session, expectedStamp, owned, err := e.bootstrapFailureExpectation(ctx, sessionID, agentExecutionID, expectedStartAttemptID)
 	if err != nil {
@@ -526,6 +536,9 @@ func (e *Executor) commitBootstrapFailure(
 	}
 
 	if e.onBootstrapFailureTransition != nil {
+		if fromResume && agentExecutionID != "" && sessionID != "" {
+			ctx = context.WithValue(ctx, bootstrapFailureToastSuppressionKey{}, errorValue.Stamp())
+		}
 		return e.onBootstrapFailureTransition(
 			ctx,
 			taskID,

@@ -36,6 +36,7 @@ import {
   runFreshnessRefreshJourney,
   runFreshnessWarningJourney,
 } from "./task-environment-freshness-flows";
+import { runFreshnessSlotJourney } from "./task-environment-slot-freshness";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
@@ -508,5 +509,14 @@ test.describe("Task Environment freshness on desktop", () => {
   }, testInfo) => {
     test.setTimeout(180_000);
     await runFreshnessRefreshJourney(testPage, apiClient, seedData, false, testInfo.retry);
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.1 AC-WORKSPACES-TASK-ENV-MANAGER-010.2 AC-WORKSPACES-TASK-ENV-MANAGER-010.3 AC-WORKSPACES-TASK-ENV-MANAGER-010.4
+  test("workspace slot freshness follows definition, rotation, unbind and fresh launch", async ({
+    backend,
+    browser,
+  }, testInfo) => {
+    test.setTimeout(300_000);
+    await runFreshnessSlotJourney(backend, browser, false, testInfo.retry);
   });
 });

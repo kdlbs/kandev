@@ -4,17 +4,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProviderReplacementRecoversCatalogOnSameCandidate(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("complete provider workload evidence requires Linux")
+	if !shared.ProviderWorkloadProbeSupported() {
+		t.Skip("provider workload evidence is unavailable on this platform")
 	}
 	s, root := newNativeProviderReplacementServer(t)
 	source, err := s.procMgr.ProviderReplacementSource()

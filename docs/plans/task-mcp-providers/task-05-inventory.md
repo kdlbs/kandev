@@ -131,7 +131,7 @@ Use the linked design, the [coverage matrix](plan.md#coverage-at-the-starting-co
 
 TestProviderReplacementInventory accounts for every default registry entry and fails if a new entry
 lacks a disposition. The native tests use a local model. They exercise Codex app-server on Linux
-and the managed Claude ACP v1 and v2 paths. Do not infer native coverage for other entries.
+and the managed Claude ACP v1 and v2 paths. Pi also passed with a trusted project and local model. Do not infer native coverage for other entries.
 
 The v1 handshake advertised resume on Codex ACP 2.14.1 and both OpenCode releases. Copilot 1.0.116,
 Gemini 0.71.1 and Pi 0.0.35 advertised load without resume. No verified inventory reader was available

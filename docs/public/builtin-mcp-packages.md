@@ -84,15 +84,18 @@ current turn, questions, tool calls, and provider background work have settled.
 The update preserves the conversation, task, workspace, and queued messages.
 Terminals, previews, and editor connections remain available during the update.
 
-On Linux, a compatible helper can update these providers automatically.
+On Linux, macOS, and Windows, a compatible helper can update these providers automatically.
 
 - Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
 - ACP agents that support restoring the same conversation and accept all selected servers over HTTP.
-  This includes compatible Claude sessions. Agents that need project files or have recovery disabled must wait for a normal start.
+  This includes compatible Claude sessions.
+- Cursor and Pi sessions that can reload the same conversation and use Kandev’s project settings.
+  Kandev checks the existing entries before updating them. Conflicting entries can keep a change pending.
+  Cursor can require approval for a new server. Pi needs a trusted project and an MCP reader that supports environment variables.
 
 When an agent can list installed tools, Kandev checks the list before it reports success.
 For agents without this feature, Kandev confirms the restart and shows **Delivered, connection unverified** in Connections.
-This means the agent accepted the settings. It does not confirm that each tool is available.
+This confirms that the agent resumed with the new settings in place. Check the available tools in the conversation.
 A failed check on an agent that can list tools still requires verification or recovery.
 
 If the provider or helper lacks this support, the change stays pending until

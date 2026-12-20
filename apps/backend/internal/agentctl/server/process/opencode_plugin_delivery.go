@@ -21,6 +21,10 @@ type openCodePluginScheduledBindingSource interface {
 	OpenCodePluginScheduledBinding() (opencodeplugin.ScheduledTurnBinding, bool)
 }
 
+type openCodePluginContextBindingSource interface {
+	OpenCodePluginContextBinding() (opencodeplugin.ContextWindowBinding, bool)
+}
+
 // openCodePluginAdmissionValidator is the adapter-owned native generation and
 // claim fence. It is checked under the host's admission fence immediately before
 // the journal write, so a session transition cannot leave a stale acceptance
@@ -130,6 +134,7 @@ func (m *Manager) syncOpenCodePluginClaims(agentAdapter adapter.AgentAdapter) {
 		}
 	}
 	binding, recovered := m.syncOpenCodePluginScheduledBindingLocked(host, agentAdapter)
+	m.syncOpenCodePluginContextBindingLocked(host, agentAdapter)
 	m.openCodePluginSyncMu.Unlock()
 	m.signalRecoveredScheduledRuns(binding, recovered)
 }
@@ -154,11 +159,52 @@ func (m *Manager) composeOpenCodePluginShellConfig(
 	return raw, len(claims) == 0, true
 }
 
+func (m *Manager) syncOpenCodePluginContextBindingLocked(
+	host *opencodeplugin.Host, agentAdapter adapter.AgentAdapter,
+) {
+	var binding opencodeplugin.ContextWindowBinding
+	if source, ok := agentAdapter.(openCodePluginContextBindingSource); ok {
+		if value, enabled := source.OpenCodePluginContextBinding(); enabled {
+			binding = value
+		}
+	}
+	raw, err := opencodeplugin.MarshalContextWindowConfig(binding)
+	if err != nil {
+		return
+	}
+	encoded := string(raw)
+	if m.openCodePluginContextReady && encoded == m.openCodePluginContextRaw {
+		return
+	}
+	m.openCodePluginContextReady = true
+	m.openCodePluginContextRaw = encoded
+	if !binding.Enabled() {
+		host.RevokeBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw)
+		return
+	}
+	if host.SetBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw) {
+		m.waitOpenCodePluginConfigApplied(host)
+	}
+}
+
+func (m *Manager) waitOpenCodePluginConfigApplied(host *opencodeplugin.Host) {
+	if m == nil || host == nil || !host.Ready() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), opencodeplugin.ConfigApplyBudget)
+	defer cancel()
+	if err := host.WaitConfigApplied(ctx, host.ConfigRevision()); err != nil && m.logger != nil {
+		m.logger.Debug("opencode plugin context binding not applied before prompt",
+			zap.Error(err))
+	}
+}
+
 func (m *Manager) syncOpenCodePluginScheduledBinding(
 	host *opencodeplugin.Host, agentAdapter adapter.AgentAdapter,
 ) {
 	m.openCodePluginSyncMu.Lock()
 	binding, recovered := m.syncOpenCodePluginScheduledBindingLocked(host, agentAdapter)
+	m.syncOpenCodePluginContextBindingLocked(host, agentAdapter)
 	m.openCodePluginSyncMu.Unlock()
 	m.signalRecoveredScheduledRuns(binding, recovered)
 }
@@ -220,6 +266,9 @@ func (m *Manager) signalRecoveredScheduledRuns(
 func (m *Manager) CommitOpenCodePluginObservation(ctx context.Context, admission opencodeplugin.Admission) (func(), error) {
 	if m == nil || strings.TrimSpace(admission.EventID) == "" {
 		return nil, context.Canceled
+	}
+	if admission.ContextWindow != nil {
+		return m.commitContextWindowObservation(ctx, admission)
 	}
 	if admission.Scheduled != nil {
 		return m.commitScheduledTurnObservation(ctx, admission)

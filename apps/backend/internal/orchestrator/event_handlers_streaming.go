@@ -2690,8 +2690,11 @@ func (s *Service) publishTaskSessionStateChanged(
 	if len(session.Metadata) > 0 {
 		eventData["session_metadata"] = session.Metadata
 	}
-	if suppressed, ok := s.suppressToast.LoadAndDelete(sessionID); ok && suppressed.(bool) {
-		eventData["suppress_toast"] = true
+	if nextState == models.TaskSessionStateFailed {
+		if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
+			executor.SuppressesBootstrapFailureToast(ctx, failure.Stamp()) {
+			eventData["suppress_toast"] = true
+		}
 	}
 	if session.TaskEnvironmentID != "" {
 		eventData["task_environment_id"] = session.TaskEnvironmentID

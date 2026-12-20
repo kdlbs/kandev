@@ -247,5 +247,11 @@
   "unknownError": "Erreur inconnue",
   "unpinQueuedMessages": "Désépingler la file d'attente des messages",
   "useWorkspaceDefault": "Utiliser la valeur par défaut de l'espace de travail...",
-  "useWorkspaceDefaultOption": "Utiliser la valeur par défaut de l'espace de travail"
+  "useWorkspaceDefaultOption": "Utiliser la valeur par défaut de l'espace de travail",
+  "activityCommand": "Exécution de la commande",
+  "activityRead": "Lecture du fichier",
+  "activityEdit": "Modification des fichiers",
+  "activityPlan": "Mise à jour du plan de la tâche",
+  "activityBackground": "Commande en arrière-plan",
+  "activityLaunched": "Lancement en arrière-plan"
 }

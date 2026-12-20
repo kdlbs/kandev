@@ -36,7 +36,7 @@ func TestProviderReplacementManagedCodexConformance(t *testing.T) {
 		t.Skip("set KANDEV_CODEX_MCP_CONFORMANCE_BIN to a proven managed Codex binary")
 	}
 	if runtime.GOOS != "linux" {
-		t.Skip("complete provider workload evidence requires Linux")
+		t.Skip("the managed fixture uses Linux shell commands")
 	}
 	var modelCalls atomic.Int32
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

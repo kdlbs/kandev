@@ -87,6 +87,9 @@ func (s *Server) abandonProviderCandidate(ctx context.Context, storage *journal.
 	}
 	receipt.Phase = journal.ProviderReplacementFailed
 	receipt.FailureCode = "target_superseded"
+	if err := s.procMgr.UndoProviderProject(ctx); err != nil {
+		receipt.FailureCode = "provider_project_changed"
+	}
 	return storage.UpdateProviderReplacement(ctx, receipt.Version, receipt)
 }
 

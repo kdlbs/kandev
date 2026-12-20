@@ -244,6 +244,7 @@ const (
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
 	MetadataKeySpriteName               = "sprite_name"
+	MetadataKeySpriteBackend            = "sprite_backend"
 	MetadataKeySpriteState              = "sprite_state"
 	MetadataKeySpriteCreatedAt          = "sprite_created_at"
 	MetadataKeyLocalPort                = "local_port"
@@ -413,6 +414,7 @@ var persistentMetadataKeys = map[string]bool{
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
 	MetadataKeySpriteName:      true,
+	MetadataKeySpriteBackend:   true,
 	MetadataKeySpriteState:     true,
 	MetadataKeySpriteCreatedAt: true,
 	MetadataKeyLocalPort:       true,

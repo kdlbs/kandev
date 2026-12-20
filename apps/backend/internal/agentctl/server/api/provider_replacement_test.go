@@ -8,6 +8,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 	mcpserver "github.com/kandev/kandev/internal/mcp/server"
@@ -15,7 +16,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -85,8 +85,8 @@ func newProviderReplacementServer(t *testing.T) *Server {
 
 func newProviderReplacementServerWithLogger(t *testing.T, log *logger.Logger) *Server {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("complete provider workload evidence requires Linux")
+	if !shared.ProviderWorkloadProbeSupported() {
+		t.Skip("provider workload evidence is unavailable on this platform")
 	}
 	profile := p.New(p.SurfaceKanbanTask, nil, nil)
 	profile.BuiltinPackages = &p.BuiltinManifest{Version: 1, CatalogVersion: 1, WorkspaceID: "workspace", TaskID: "task", Surface: profile.Surface, Packages: []p.PackageID{p.PackageCore}, Origins: map[p.PackageID]string{p.PackageCore: "required"}}
@@ -177,8 +177,8 @@ func TestProviderReplacementScopedCredentialCannotUseControlRoutes(t *testing.T)
 }
 
 func TestProviderReplacementNativeResumeAndCatalogAcceptance(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("complete provider workload evidence requires Linux")
+	if !shared.ProviderWorkloadProbeSupported() {
+		t.Skip("provider workload evidence is unavailable on this platform")
 	}
 	s, root := newNativeProviderReplacementServer(t)
 	oldStream, newStream := providerReplacementControlStreams(t, s)
@@ -314,8 +314,8 @@ func providerReplacementControlStreams(t *testing.T, s *Server) (*websocket.Conn
 }
 
 func TestProviderReplacementFailureDoesNotReplayOrOpenAdmission(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("complete provider workload evidence requires Linux")
+	if !shared.ProviderWorkloadProbeSupported() {
+		t.Skip("provider workload evidence is unavailable on this platform")
 	}
 	for _, fault := range []string{"wrong-thread", "stale-catalog", "spawn"} {
 		t.Run(fault, func(t *testing.T) {

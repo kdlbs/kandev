@@ -3791,9 +3791,6 @@ func TestStartCreatedSession_MissingRemoteRefPersistsTypedRecoveryError(t *testi
 	if got := sessionMessageCount(messages); got != 0 {
 		t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
-	}
 	requirePersistedSessionLaunchError(t, repo, "session1")
 }
 
@@ -3833,9 +3830,6 @@ func TestStartCreatedSession_MissingRemoteRefDoesNotDuplicateTypedRecoveryError(
 	}
 	if got := sessionMessageCount(messages); got != 0 {
 		t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
-	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
 	}
 	requirePersistedSessionLaunchError(t, repo, "session1")
 	failedSession, err := repo.GetTaskSession(ctx, "session1")
@@ -3899,9 +3893,6 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 			defer taskRepo.mu.Unlock()
 			return taskRepo.updatedStates[taskID] == v1.TaskStateFailed
 		}, time.Second, 10*time.Millisecond, "expected early launch failure to mark the task FAILED")
-		if _, suppressed := svc.suppressToast.Load(sessionID); suppressed {
-			t.Fatal("typed launch failure must not suppress the pointer toast")
-		}
 		if got := sessionMessageCount(messages); got != 0 {
 			t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 		}

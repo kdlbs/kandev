@@ -9,6 +9,17 @@ requirements:
 
 # Tool Payload Retention System Design
 
+> **Superseded presentation, controls, and mutation API:** The History
+> compaction card, separate save contributor, shared scheduler surface, and
+> legacy mutation API below are superseded after policy adoption by
+> [Database cleanup](../requirements/database-cleanup.md) and its
+> [design](database-cleanup.md). Before adoption the routes below remain
+> authoritative; after adoption both legacy GETs remain sanitized compatibility
+> reads and every legacy mutation route returns HTTP 409 with code
+> `cleanup_policy_adopted` without dispatch. Use `/api/v1/system/database/cleanup`
+> for post-adoption contracts. The reducer, ownership, eligibility, preparation,
+> replay safety, and backup rules in this design remain owner behavior.
+
 ## Unified scope amendment
 
 The [unified history-compaction design](history-compaction.md) expands this service to old tool details and historical diff content.
@@ -21,7 +32,7 @@ There is one policy and operation, not a separate historical-diff control.
 The [settings storage tabs design](../../system-page/system-design/system-data-storage-pages.md)
 defines the shipped page allocation. Office retention lives at Storage > Office retention.
 History compaction remains in Data & Logs > Database.
-The unified-scope amendment updates policy coverage while preserving the existing page allocation and controls.
+The unified-scope amendment updates policy coverage. The old page allocation and controls were later replaced by Database cleanup.
 
 ## Purpose and boundaries
 
@@ -149,6 +160,12 @@ Skip no-op transformations and rows whose marker makes the result larger.
 Analysis and cleanup use this exact reducer and serialization behavior.
 
 ## Analysis and API contracts
+
+These legacy routes apply only before cleanup policy adoption. After adoption,
+the GET route remains a sanitized compatibility projection, while PUT and POST
+mutation routes return HTTP 409 with code `cleanup_policy_adopted` before
+parsing or dispatch. Direct readers and new clients use the
+[Database cleanup API](database-cleanup.md#storage-and-cleanup-estimates).
 
 Admin routes below `/api/v1/system/database/tool-payload-retention`:
 

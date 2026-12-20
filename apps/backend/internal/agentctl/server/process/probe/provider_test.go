@@ -36,9 +36,13 @@ func TestProviderProbeRetainsCodeModeHostAcrossTurns(t *testing.T) {
 					resolution: time.Millisecond,
 					table:      []processInfo{rootEntry, tt.child},
 				},
-				sessionIDs: map[int]string{host.PID: tt.owner},
+				sessionIDs: map[int]string{testAgentPID: owner, host.PID: tt.owner},
 				datums:     map[int]int64{host.PID: host.StartTimeDatum},
 			}}
+			unverified, err := probeProviderWithReader(reader, testAgentPID, latestTurn, "stale")
+			if err != nil || unverified != ResultUnknown {
+				t.Fatalf("unverified provider probe = %q, %v", unverified, err)
+			}
 			got, err := probeProviderWithReader(reader, testAgentPID, latestTurn, owner)
 			if err != nil || got != tt.want {
 				t.Fatalf("provider probe = %q, %v; want %q", got, err, tt.want)

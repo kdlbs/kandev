@@ -1,9 +1,9 @@
 package acpv2
 
 import (
-	"runtime"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	p "github.com/kandev/kandev/internal/mcp/profile"
@@ -16,7 +16,7 @@ func TestProviderReplacementV2(t *testing.T) {
 	a.cfg.AgentBackgroundWorkEnabled = true
 	require.False(t, a.ProviderMCPReplacementSupported())
 	f.initialize()
-	require.Equal(t, runtime.GOOS == "linux", a.ProviderMCPReplacementSupported())
+	require.Equal(t, shared.ProviderWorkloadProbeSupported(), a.ProviderMCPReplacementSupported())
 	for _, name := range []string{"kandev-configuration", "kandev-diagnostics"} {
 		servers := []types.McpServer{{Name: "kandev", Type: "http", URL: "http://localhost/core", BuiltinPackage: p.PackageCore}, {Name: name, Type: "http", URL: "http://localhost/" + name, BuiltinPackage: p.BuiltinPackageForRuntimeName(name)}}
 		done := asyncCall(func() error { return a.ResumeWithMCPConfig(f.ctx, fixtureSession, servers) })

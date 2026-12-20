@@ -1,8 +1,11 @@
+//go:build !windows
+
 package process
 
 import (
-	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	"time"
+
+	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 )
 
 func (m *Manager) ProviderBackgroundWorkloads(turnStart time.Time) (probe.Result, error) {

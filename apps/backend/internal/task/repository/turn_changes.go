@@ -35,9 +35,9 @@ type TurnChangesRepository interface {
 	SetTurnRepositoryPreservationDeadline(ctx context.Context, repositoryChangeID string, deadline time.Time) error
 	UpdateTurnChangeSetContentStatus(ctx context.Context, changeSetID string, contentComplete bool, reason models.TurnChangeReason) error
 	TaskPreservationBytes(ctx context.Context, changeSetID string) (int64, error)
-	ListTurnHistoryRetentionCandidates(ctx context.Context, cutoff, now time.Time, limit int) ([]*models.TurnHistoryRetentionCandidate, error)
-	ListTurnHistoryRetentionCandidatesPage(ctx context.Context, cutoff, now time.Time, afterTaskID string, limit int) ([]*models.TurnHistoryRetentionCandidate, string, error)
-	ExpireTurnHistory(ctx context.Context, changeSetIDs []string, cutoff time.Time, reason models.TurnChangeReason, now time.Time) (models.TurnHistoryExpiryResult, error)
+	ListTurnHistoryRetentionCandidates(ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope, limit int) ([]*models.TurnHistoryRetentionCandidate, error)
+	ListTurnHistoryRetentionCandidatesPage(ctx context.Context, cutoff, now time.Time, scope models.TurnHistoryScope, afterTaskID string, limit int) ([]*models.TurnHistoryRetentionCandidate, string, error)
+	ExpireTurnHistory(ctx context.Context, changeSetIDs []string, cutoff time.Time, scope models.TurnHistoryScope, reason models.TurnChangeReason, now time.Time) (models.TurnHistoryExpiryResult, error)
 	ListExpiredTurnHistoryRepositories(ctx context.Context, limit int) ([]*models.TurnRepositoryChangeSet, error)
 	ListTurnRepositoryPreservationReady(ctx context.Context, limit int) ([]*models.TurnRepositoryChangeSet, error)
 	ListTurnRepositoryPreservationReadyPage(ctx context.Context, afterID string, limit int) ([]*models.TurnRepositoryChangeSet, string, error)

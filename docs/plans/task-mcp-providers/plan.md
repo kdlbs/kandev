@@ -102,7 +102,10 @@ flock "$XDG_RUNTIME_DIR/kandev-goal-heavy.lock" systemd-run --user --scope -p Me
 
 The starting checkpoint is `36f566f305`. The user subsequently approved configuration acknowledgement without a catalog for ACP.
 The real Claude v1 and v2 tests check the model requests after enabling and disabling Configuration.
-They also restore twice without an intervening prompt. The project attachment and full native provider matrix remain open.
+They also restore twice without an intervening prompt. Pi resumed one chat twice with a trusted project.
+Cursor's native CLI verified adding and removing the server in an isolated project.
+Windows and macOS builds passed. Native testing on those hosts, a signed-in Cursor chat,
+Muse and the full provider matrix remain open.
 The registry test records unverified paths separately. A successful ACP handshake does not qualify a provider.
 
 ## Risks

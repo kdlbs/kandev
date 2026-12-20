@@ -1,0 +1,3 @@
+Changed-Go lint after replay/child attribution fix
+Command: bash scripts/lint-go-changed apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction.go apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction_test.go apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go
+0 issues.

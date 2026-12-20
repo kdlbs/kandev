@@ -136,7 +136,9 @@ Workspace terminal, preview, LSP, and independent process requests continue norm
 Provider requests admitted before reservation must settle before preparation succeeds. Otherwise release the reservation and defer.
 Native provider commands carry the helper-owned `KANDEV_PROVIDER_WORKLOAD_ID` activity marker.
 Workspace commands do not inherit it. Provider orphan checks use this marker instead of the shared task session ID.
-The marker grants no authority. Unsupported platform evidence defers replacement; the first implementation uses Linux.
+The marker grants no authority. Linux checks /proc and macOS checks KERN_PROCARGS2.
+Verify the root marker and check start times for PID reuse. Windows scans the provider job assigned before launch.
+Defer on missing root evidence, incomplete jobs or unsupported platforms.
 Owned Codex Code Mode hosts block replacement across turns. Their cells can outlive a turn.
 No network wait holds a manager mutex. Lock order follows session admission, provider operation serialization, then short state/configuration locks.
 
@@ -240,16 +242,16 @@ Test save-request cancellation before commit and after commit separately.
 
 ## Provider admission and catalog compatibility
 
-Resolve each session's provider and transport independently. Recheck support after initialization.
-Linux coverage includes Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
-ACP must accept the named restore request with all selected HTTP servers.
-Exclude project-only attachments and agents with disabled recovery.
+Recheck each provider after initialization.
+The provider version check allows Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
+ACP must accept a named restore with all selected servers over HTTP or a verified project delivery.
+Exclude agents with disabled recovery and project readers without a supported delivery path.
 
 ### Eligibility before retirement
 
 Use `adapter.ProviderMCPReplacer` and `TurnStartRecorder` at status, preparation and activation.
-Readiness cannot override missing support. Require native restore and private configuration delivery.
-Otherwise defer to the next normal start. Recheck busy sessions when work settles. Never retry a failed replacement automatically.
+Require native restore and private configuration delivery.
+Defer unsupported sessions to normal start. Recheck busy sessions after work settles. Never retry failures automatically.
 
 Verify a durable native session ID, history, work ownership, permissions and settled delivery before retirement.
 A process ID, an idle label or a CLI resume flag cannot establish these facts.
@@ -264,9 +266,10 @@ the helper journal and the host workload scan before allowing another replacemen
   A timeout or ambiguous error cannot authorize another resume. Never use session/new or the latest conversation.
 - ACP v2 uses `ResumeSession` with the stored ID. Wait for replay to finish. Verify native identity and turn ownership independently.
   Neither assigning the requested ID locally nor replaying unrelated history proves continuity.
-- Rebuild project or launch attachments for the new scope before the child reads them. Use existing ownership checks.
-  Preserve user entries, sibling sessions and third-party servers. Refuse shared or ambiguous writes before retirement.
-  Keep secrets in provider-private channels. Clean up only the candidate's owned changes on failure.
+- Verify project ownership before retirement, under the write lock and after named load.
+  Check endpoints and Cursor import fingerprints. Bind Pi delivery to the task, instance, workspace and profile.
+  Update only owned entries before launch. Store a generation-specific environment reference.
+  Only the provider receives the credential. Roll back only entries that still match the candidate.
 - Evaluate custom, plugin and terminal providers by the same evidence. A plain terminal without MCP has no target.
   Unsupported runtimes retain the saved selection for an authorized normal start. Never send keystrokes to simulate recovery.
 

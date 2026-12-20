@@ -1,0 +1,11 @@
+Final host backend, mock-agent and E2E fixture rebuild after lint refactor
+Command: make -C apps/backend build-dev build-e2e-delivery-fixture build-e2e-send-now-fixture e2e-plugin-package
+Newest backend source mtime: 2026-12-20 06:38:47 UTC
+Built artifacts:
+2026-12-20 06:39:18 apps/backend/bin/kandev
+2026-12-20 06:39:20 apps/backend/bin/agentctl
+2026-12-20 06:39:21 apps/backend/bin/mock-agent
+2026-12-20 06:39:33 apps/backend/bin/e2e-delivery-fixture
+2026-12-20 06:39:49 apps/backend/bin/e2e-send-now-fixture
+2026-12-20 06:39:51 apps/backend/.build/kandev-plugin-e2e-1.0.0.tar.gz
+Wrote .build/kandev-plugin-e2e-1.0.0.tar.gz

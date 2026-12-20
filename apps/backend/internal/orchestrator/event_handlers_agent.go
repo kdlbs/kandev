@@ -1198,6 +1198,8 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// A completed turn also ends the chain of automatic mid-turn failovers, so
 	// a later, unrelated provider limit is not mistaken for a repeat.
 	s.resetMidTurnFailoverChain(data.SessionID)
+	readyTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, turnAtEventFire)
+	s.resetFailedRouteAutoRetryChain(ctx, session, readyTurn)
 
 	// Snapshot the turn this event is about to close for the office cost
 	// subscriber's benefit: publishPromptUsage's complete-stream frame for
@@ -3248,6 +3250,7 @@ func (s *Service) finishAgentCompleted(
 	}
 	s.recordTurnStatusNotice(ctx, data)
 	closingTurnID := s.completedEventClosingTurn(ctx, data)
+	completedTurn := s.activeTurnForFailedRouteRetryReset(ctx, data.SessionID, closingTurnID)
 	completionCtx := withWorkflowEffect(context.WithoutCancel(ctx), workflowEffectForCompletion(data, closingTurnID))
 	if data.TurnID != "" {
 		fixedResourceKey := s.fixedResourceForCleanCompletion(completionCtx, data, data.TurnID)
@@ -3280,6 +3283,7 @@ func (s *Service) finishAgentCompleted(
 	} else {
 		s.completeTurnForSession(completionCtx, data.SessionID)
 	}
+	s.resetFailedRouteAutoRetryChain(ctx, session, completedTurn)
 
 	if s.sessionHasPendingClarification(ctx, data.SessionID) {
 		s.logger.Info("deferring on_turn_complete on agent.completed while clarification is pending",
@@ -5034,11 +5038,7 @@ func (s *Service) isOfficeSession(ctx context.Context, sessionID string) bool {
 
 // handleAgentStartFailed is called by the executor when StartAgentProcess fails.
 // It detects auth errors and routes them through the recoverable failure path so
-// the frontend shows login guidance instead of a terminal failure. When the
-// failure occurred during a background session resume (fromResume=true) and is
-// not an auth error, it sets the suppressToast flag so the default FAILED
-// transition does not surface a user-facing toast for a transient bootstrap
-// error on focus / auto-resume.
+// the frontend shows login guidance instead of a terminal failure.
 // Returns true if the failure was handled (caller should skip default FAILED logic).
 func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID, agentExecutionID string, err error, fromResume bool) bool {
 	failureData := watcher.AgentEventData{
@@ -5169,13 +5169,6 @@ func (s *Service) handleAgentStartFailed(ctx context.Context, taskID, sessionID,
 	}
 
 	if !authFailure {
-		if fromResume {
-			s.logger.Info("suppressing toast for resume bootstrap failure",
-				zap.String("task_id", taskID),
-				zap.String("session_id", sessionID),
-				zap.Error(err))
-			s.suppressToast.Store(sessionID, true)
-		}
 		return false
 	}
 	s.logger.Info("agent start failure is auth error, treating as recoverable",

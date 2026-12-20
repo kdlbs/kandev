@@ -207,6 +207,11 @@ type Manager struct {
 	openCodePluginRetirer        openCodePluginClaimRetirer
 	openCodePluginScheduledRaw   string
 	openCodePluginScheduledReady bool
+	openCodePluginContextRaw     string
+	openCodePluginContextReady   bool
+	contextWindowOrderMu         sync.Mutex
+	contextWindowOrderKey        string
+	contextWindowOrderStep       uint64
 	openCodePluginBaseCaptured   bool
 	openCodePluginBasePresent    bool
 	openCodePluginBaseValue      string
@@ -250,6 +255,8 @@ type Manager struct {
 	workspaceTracker *WorkspaceTracker
 	passthrough      *PassthroughOwner
 	projectMCP       *ProjectMCPFilesOwner
+	providerProject  *providerProjectChange
+	piBaseline       *piProjectBaseline
 	// repoTrackers holds per-repository trackers for multi-repo task roots.
 	// Each tracker stamps RepositoryName onto its emitted events and shares
 	// subscriber channels with the root via the Manager fan-out.
@@ -2972,6 +2979,9 @@ func (m *Manager) buildFinalCommand() error {
 	m.cmd = exec.Command(finalArgs[0], cmdArgs...)
 	m.cmd.Dir = m.cfg.WorkDir
 	m.cmd.Env = childEnv
+	if auth := m.cfg.ProviderMCP; auth != nil && projectProvider(m.cfg.AgentType) {
+		m.cmd.Env = upsertEnvValue(m.cmd.Env, projectCredentialName(auth), auth.Credential)
+	}
 	if m.cfg.Protocol == agent.ProtocolCodexAppServer || m.cfg.Protocol == agent.ProtocolACP {
 		m.cmd.Env = upsertEnvValue(m.cmd.Env, probe.ProviderWorkloadEnvKey, m.ProcessManagerID())
 	}
@@ -3618,6 +3628,13 @@ func (m *Manager) createAdapter() error {
 	if setter, ok := adpt.(adapter.MCPAttachmentEventPersisterSetter); ok {
 		setter.SetMCPAttachmentEventPersister(m.persistDeliveryEvent)
 	}
+	if setter, ok := adpt.(adapter.OpenCodePluginContextObserverSetter); ok {
+		setter.SetOpenCodePluginContextObserver(func() {
+			if m.GetAdapter() == adpt {
+				m.syncOpenCodePluginClaims(adpt)
+			}
+		})
+	}
 
 	// Set stderr provider if the adapter implements the optional StderrProviderSetter interface
 	if setter, ok := adpt.(adapter.StderrProviderSetter); ok {
@@ -3940,6 +3957,9 @@ func (m *Manager) SendErrorEventWithProviderError(
 	providerError *streams.ProviderError,
 	storage ...*streams.DeliveryStorageDiagnostic,
 ) {
+	if adpt := m.GetAdapter(); adpt != nil {
+		m.syncOpenCodePluginClaims(adpt)
+	}
 	event := adapter.AgentEvent{
 		Type:             adapter.EventTypeError,
 		Error:            errorMessage,
@@ -4105,6 +4125,9 @@ func (m *Manager) StopForTeardown(ctx context.Context) error {
 		return errors.Join(previewErr, fmt.Errorf("wait for process admission to drain: %w", err), m.closeDeliveryJournal())
 	}
 	stopErr := m.stop(ctx)
+	if stopErr == nil {
+		m.restorePiProject(ctx)
+	}
 	preparedErr := m.closePreparedRuntimeOwnersAfterTeardown()
 	instanceCleanupErr := m.closeInstanceCleanupHooks()
 	return errors.Join(passthroughErr, previewErr, stopErr, preparedErr, instanceCleanupErr, m.closeDeliveryJournal())

@@ -46,6 +46,12 @@ jobs:
       - name: Run linter tests
         run: python3 scripts/lint-harness-files.test.py
 
+      - name: Ensure PyYAML is available for workflow validation
+        run: python3 -I -c "import yaml" || python3 -I -m pip install PyYAML==6.0.3
+
+      - name: Test local build reuse and workflow validation
+        run: python3 scripts/verification-tools.test.py
+
       - name: Test plan and review handoffs
         run: |
           python3 scripts/plan.test.py

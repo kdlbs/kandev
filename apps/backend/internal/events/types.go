@@ -184,8 +184,9 @@ const (
 )
 
 // SecretChanged is published after a secret write through the secrets API.
-// Its payload holds secret_id, workspace_id (Workspace secrets), and
-// actor_user_id; never a name, value, or policy.
+// Its payload carries only routing fields: workspace_id for workspace readers,
+// actor_user_id and personal for account-owned changes. It never contains a
+// secret ID, name, value, or policy.
 const SecretChanged = "secret.changed"
 
 // Event types for repositories

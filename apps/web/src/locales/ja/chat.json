@@ -237,5 +237,11 @@
   "unknownError": "不明なエラー",
   "unpinQueuedMessages": "メッセージキューの固定を解除",
   "useWorkspaceDefault": "ワークスペースの既定を使用…",
-  "useWorkspaceDefaultOption": "ワークスペースの既定を使用"
+  "useWorkspaceDefaultOption": "ワークスペースの既定を使用",
+  "activityCommand": "コマンドを実行中",
+  "activityRead": "ファイルを読み取り中",
+  "activityEdit": "ファイルを編集中",
+  "activityPlan": "タスク計画を更新中",
+  "activityBackground": "バックグラウンドコマンド",
+  "activityLaunched": "バックグラウンドで起動済み"
 }

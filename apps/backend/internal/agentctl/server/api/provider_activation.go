@@ -88,6 +88,9 @@ func (s *Server) verifyProviderActivation(ctx context.Context, receipt journal.P
 	if !s.providerActivationMatches(receipt) {
 		return nil, journal.ErrProviderReplacementConflict
 	}
+	if err := s.procMgr.CheckProviderProject(ctx); err != nil {
+		return nil, err
+	}
 	reader, ok := provider.(adapter.ProviderMCPCatalogReader)
 	if !ok {
 		// resumeProviderActivation required an explicit configuration acknowledgement.
@@ -172,6 +175,9 @@ func (s *Server) providerActivationMatches(receipt journal.ProviderReplacementRe
 
 func (s *Server) failProviderActivation(ctx context.Context, storage *journal.Journal, receipt journal.ProviderReplacementReceipt, reason string) (journal.ProviderReplacementReceipt, error) {
 	receipt.Phase = journal.ProviderReplacementFailed
+	if err := s.procMgr.UndoProviderProject(ctx); err != nil {
+		reason = "provider_project_changed"
+	}
 	receipt.FailureCode = reason
 	return storage.UpdateProviderReplacement(ctx, receipt.Version, receipt)
 }
@@ -199,6 +205,7 @@ func (s *Server) acceptProviderReplacement(ctx context.Context, storage *journal
 	s.procMgr.SetBuiltinToolCatalog(func() map[p.PackageID][]string {
 		return s.mcpServer.BuiltinGenerationToolCatalog(receipt.TargetScope.BindingID)
 	})
+	s.procMgr.CommitProviderProject()
 	s.procMgr.ReleaseProviderReplacement(receipt.OperationID)
 	return receipt, nil
 }

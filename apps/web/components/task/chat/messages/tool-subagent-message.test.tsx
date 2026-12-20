@@ -1,3 +1,4 @@
+import { separateActivityPermissions } from "./activity-permissions";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
@@ -486,6 +487,8 @@ describe("subagent header status", () => {
       childMessages: [childTool("child-1", FIRST_CHILD), childTool("child-2", SECOND_CHILD)],
     });
 
+    expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(FIRST_CHILD)).toBeNull();
     expect(screen.getByText(WORKING)).toBeTruthy();
     expect(screen.getByRole("status", LOADING)).toBeTruthy();
   });
@@ -629,4 +632,25 @@ describe("subagent description prefix boundaries", () => {
     );
     expect(screen.getByTestId(SUBAGENT_DESCRIPTION).textContent).toBe(expected);
   });
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-001.4
+it("surfaces a nested permission once even when the provider also includes it in child history", () => {
+  const agent = subagentMessage();
+  const child = { ...agent, id: "child", metadata: { tool_call_id: "nested" } };
+  const request: Message = {
+    ...child,
+    type: "permission_request",
+    id: "request",
+    metadata: { tool_call_id: "nested", request_id: "id", status: "pending" },
+  };
+  const parent = "codex-subagent-tool-1";
+  const actions = separateActivityPermissions(
+    { type: "message", message: agent },
+    new Map([["nested", request]]),
+    new Map([[parent, [child, request]]]),
+  );
+  expect(actions?.controls).toHaveLength(1);
+  expect(actions?.remaining.size).toBe(0);
+  expect(actions?.children?.get(parent)).toEqual([child]);
 });

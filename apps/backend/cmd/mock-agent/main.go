@@ -116,7 +116,7 @@ func main() {
 
 	version, input := inspectMockACPVersion(os.Stdin)
 	if version == 2 {
-		runACPPreviewFixture(input, os.Stdout)
+		runACPPreviewFixture(input, os.Stdout, model)
 		return
 	}
 	ag := &mockAgent{

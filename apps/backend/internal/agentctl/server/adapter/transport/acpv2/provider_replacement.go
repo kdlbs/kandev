@@ -3,17 +3,17 @@ package acpv2
 import (
 	"context"
 	"errors"
-	"runtime"
 	"time"
 
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
 
 func (a *Adapter) ProviderMCPReplacementSupported() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if runtime.GOOS != "linux" || a.cfg == nil || a.cfg.ProjectMCPDelivery != nil || a.info == nil || a.info.ProtocolVersion != 2 {
+	if !shared.ProviderWorkloadProbeSupported() || a.cfg == nil || a.cfg.ProjectMCPDelivery != nil || a.info == nil || a.info.ProtocolVersion != 2 {
 		return false
 	}
 	caps := a.info.Capabilities

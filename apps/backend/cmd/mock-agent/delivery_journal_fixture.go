@@ -7,11 +7,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/journal"
 )
 
 const journalFixtureRead = "read"
+
+const deliveryJournalFixtureOpenTimeout = 30 * time.Second
 
 // The mock binary seeds closed test-owned journals and inspects copies without
 // taking the live owner's lock or introducing a production mutation endpoint.
@@ -38,7 +41,8 @@ func runDeliveryJournalFixture(mode string, input io.Reader, output io.Writer) e
 			return err
 		}
 	}
-	store, err := journal.Open(journal.Config{Path: journalPath})
+	// Fixture writes wait for the journal owner to release the file lock.
+	store, err := journal.Open(journal.Config{Path: journalPath, OpenTimeout: deliveryJournalFixtureOpenTimeout})
 	if err != nil {
 		return err
 	}

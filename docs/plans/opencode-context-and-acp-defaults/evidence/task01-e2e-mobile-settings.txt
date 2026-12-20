@@ -1,0 +1,16 @@
+
+> @kandev/web@0.1.0 e2e:run /root/.kandev/tasks/task-idf5115f0c-c572_be9qbr5k/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --host --no-build --shards 1 --project mobile-chrome tests/settings/mobile-feature-toggles-restart.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=mobile-chrome  strict=1  workers=1
+[36m[e2e][0m preparing PR asset directory
+
+Running 3 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-0binjX/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓  1 [mobile-chrome] › e2e/tests/settings/mobile-feature-toggles-restart.spec.ts:10:7 › Mobile Feature Toggles restart action › saves a restart-required override using touch (2.9s)
+  ✓  2 [mobile-chrome] › e2e/tests/settings/mobile-feature-toggles-restart.spec.ts:14:7 › Mobile Feature Toggles restart action › omits the retired agent controls on phone (1.8s)
+  ✓  3 [mobile-chrome] › e2e/tests/settings/mobile-feature-toggles-restart.spec.ts:34:7 › Mobile Feature Toggles restart action › keeps the supported restart action reachable (1.8s)
+
+  3 passed (9.3s)

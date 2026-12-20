@@ -6,10 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"runtime"
 	"sort"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 )
 
@@ -162,5 +162,5 @@ func (a *Adapter) ProviderMCPReplacementSupported() bool {
 	return supportedReplacementProvider(a.providerVersion)
 }
 func supportedReplacementProvider(version string) bool {
-	return runtime.GOOS == "linux" && replacementProviderVersion.MatchString(version)
+	return shared.ProviderWorkloadProbeSupported() && replacementProviderVersion.MatchString(version)
 }

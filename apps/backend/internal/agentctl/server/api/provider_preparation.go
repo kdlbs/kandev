@@ -86,6 +86,9 @@ func (s *Server) verifyProviderReplacementSource(ctx context.Context, expected t
 	} else if _, ok := provider.(adapter.ProviderMCPConfigResumer); !ok {
 		return errors.New("provider cannot acknowledge MCP configuration")
 	}
+	if err := s.procMgr.CheckProviderProject(ctx); err != nil {
+		return err
+	}
 	return s.verifyProviderSettlement(ctx, provider, expected)
 }
 

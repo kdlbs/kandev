@@ -3,11 +3,11 @@ package codexappserver
 import (
 	"context"
 	"encoding/json"
-	"runtime"
+
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"testing"
 	"time"
 
-	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/stretchr/testify/require"
 )
@@ -110,6 +110,6 @@ func TestProviderReplacementSupportRequiresProvenNativeVersion(t *testing.T) {
 		a.mu.Lock()
 		a.providerVersion = version
 		a.mu.Unlock()
-		require.Equal(t, (version == "codex/0.166.0" || version == "codex/0.169.0" || version == "codex/0.172.0" || version == "codex/0.174.0") && runtime.GOOS == "linux", support.ProviderMCPReplacementSupported())
+		require.Equal(t, (version == "codex/0.166.0" || version == "codex/0.169.0" || version == "codex/0.172.0" || version == "codex/0.174.0") && shared.ProviderWorkloadProbeSupported(), support.ProviderMCPReplacementSupported())
 	}
 }

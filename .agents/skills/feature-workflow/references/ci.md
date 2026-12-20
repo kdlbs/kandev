@@ -40,6 +40,17 @@ check stays blocked. Never automatically extend a timeout to hours.
 
 ## Draft PR before final review
 
+Identify the authorized outcome from the user request and workflow instructions
+before publishing. Carry it through Draft, Review and Delivery in the existing
+handoff alongside the revision. Distinguish local work, a requested draft and
+a draft intended to become ready for review. A step title or writable branch
+alone grants no authority. An explicit workflow instruction authorizing
+commit, push and draft creation is sufficient for those actions. Proceed
+without asking again, even if the original request did not mention a PR.
+An implementation-only scope exclusion leaves publication to its assigned
+step. Honor actual user restrictions and repository policy. Resolve genuine
+conflicts or missing authority before acting.
+
 Use only with permission to publish a draft. Require the complete
 implementation handoff, the correct base, clean scope, normal [commit](../../commit/SKILL.md)
 hooks and [PR](../../pr/SKILL.md) template and contribution gates.

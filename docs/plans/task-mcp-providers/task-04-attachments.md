@@ -2,8 +2,7 @@
 id: "04-attachments"
 specification_version: 1
 title: "Refresh project and launch attachments"
-status: paused
-pause_reason: "No project reader has proved tool removal and private credential ownership."
+status: in_progress
 wave: 3
 depends_on: ["02-acp"]
 finishes_after: []
@@ -60,6 +59,9 @@ Changing user project settings, workspace policy or sibling providers.
   "apps/backend/internal/agentctl/server/process/project_mcp_delivery.go",
   "apps/backend/internal/agentctl/server/adapter/transport/acp/builtin_mcp.go",
   "apps/backend/internal/agentctl/server/api/provider_attachment_test.go",
+  "apps/backend/internal/agentctl/server/process/provider_project.go",
+  "apps/backend/internal/agentctl/server/process/provider_project_test.go",
+  "apps/backend/internal/common/passthroughconfig/replacement.go",
   "apps/backend/internal/agent/agents/pi_acp.go",
   "apps/backend/internal/agent/agents/cursor_acp.go",
   "apps/backend/internal/agent/agents/muse_acp.go"
@@ -75,7 +77,7 @@ Run from the repository root under the [plan's resource limits](plan.md#work-ord
 Use the scenarios above to compare observed effects with expected results. A skipped case provides no proof.
 
 ```bash
-export KANDEV_MCP_PROVIDER_FIXTURES="${KANDEV_MCP_PROVIDER_FIXTURES:?set the isolated native fixture directory}"
+export KANDEV_PI_MCP_CONFORMANCE_BIN="${KANDEV_PI_MCP_CONFORMANCE_BIN:?set the absolute directory with pi-acp and pi}"
 (cd apps/backend && go test -v -race -count=1 ./internal/agentctl/server/api ./internal/agentctl/server/process ./internal/agent/runtime/lifecycle -run 'TestProviderReplacementAttachment|TestProjectMCP|TestCursorMCP')
 ```
 
@@ -101,19 +103,20 @@ Use the linked design, the [coverage matrix](plan.md#coverage-at-the-starting-co
 
 ## Results
 
-Pi ACP 0.0.35 advertised load with HTTP and SSE disabled. The Muse 0.11.0 bridge exited
-before initialization because its separate Muse CLI was absent. Cursor 2026.10.19 advertised load over ACP v1, with no verified installed tool reader.
-The native readers have not proved isolated credentials or tool removal. Keep automatic
-replacement disabled on these paths. The project tests passed for user file preservation, stale generations, ownership conflicts and deferred application on Cursor and Pi. These tests cannot prove installation.
+Cursor 2026.10.19 advertised named load and HTTP over ACP v1. Its native CLI in an isolated
+workspace read the environment reference, authenticated the tool list request and listed
+Configuration. After removal, only the new core route received requests. The CLI reported
+Configuration absent. This test used explicit approval in a temporary home. It did not use
+a signed-in Cursor chat.
 
-## Resume
+Pi ACP 0.0.35 advertised named load with HTTP and SSE disabled. In a trusted temporary
+workspace, Pi 1.10.0 listed Configuration with a generation-specific credential and dropped
+it on removal. TestProviderReplacementAttachmentPi resumed the same chat twice using
+the real ACP bridge and a local model. Each model request contained the expected server
+list. Neither restart sent a prompt. The original question appeared once after both restarts.
 
-```json
-{
-  "progress": "Pi ACP 0.0.35 advertised load with HTTP and SSE disabled. The Muse 0.11.0 bridge exited",
-  "files": "apps/backend/internal/agentctl/server/process/project_mcp_files.go and process/project_mcp_delivery.go",
-  "evidence": "See Results. Reproduce the protocol checks with the registered pins and isolated homes.",
-  "remaining": "No project reader has proved tool removal and private credential ownership.",
-  "next": "Obtain the Muse CLI. Verify sibling isolation and the installed catalogs through the real readers before enabling replacement."
-}
-```
+The project tests cover user entries, conflicting endpoints, package removal and rollback.
+The process manager and API cross-compiled for macOS arm64 and Windows amd64. Native
+process checks ran on Linux. A signed-in Cursor chat and native macOS and Windows runs
+still need verification. The Muse 0.11.0 bridge exited before initialization because its
+separate CLI was absent. Its launch path remains open.

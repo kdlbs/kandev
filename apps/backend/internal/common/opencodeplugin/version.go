@@ -9,6 +9,10 @@ import "github.com/Masterminds/semver/v3"
 // launch actually activates a behavior.
 const MinimumRuntimeVersion = "2.2.0"
 
+// MinimumContextWindowVersion is the lowest stable OpenCode v2 version that
+// publishes the per-step events used for live context measurements.
+const MinimumContextWindowVersion = "2.5.1"
+
 // Runtime eligibility reasons are fixed diagnostic values. They never contain
 // version evidence unless that evidence parsed as a stable SemVer.
 const (
@@ -19,7 +23,10 @@ const (
 	ReasonRuntimeVersionIneligible = "runtime_version_ineligible"
 )
 
-var minimumRuntimeVersion = semver.MustParse(MinimumRuntimeVersion)
+var (
+	minimumRuntimeVersion              = semver.MustParse(MinimumRuntimeVersion)
+	minimumContextWindowRuntimeVersion = semver.MustParse(MinimumContextWindowVersion)
+)
 
 // ParseRuntimeVersion accepts only strict, prerelease-free SemVer values.
 func ParseRuntimeVersion(value string) (*semver.Version, error) {
@@ -41,4 +48,15 @@ func SupportsRuntimeVersion(value string) bool {
 		return false
 	}
 	return !parsed.LessThan(minimumRuntimeVersion)
+}
+
+// SupportsContextWindowVersion reports whether a stable OpenCode v2 runtime
+// publishes the context-window step events. Runtime selection still owns
+// family and source eligibility.
+func SupportsContextWindowVersion(value string) bool {
+	parsed, err := ParseRuntimeVersion(value)
+	if err != nil || parsed.Major() != 2 {
+		return false
+	}
+	return !parsed.LessThan(minimumContextWindowRuntimeVersion)
 }

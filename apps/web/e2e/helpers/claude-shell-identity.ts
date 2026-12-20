@@ -27,7 +27,10 @@ async function createClaudeV2Profile(apiClient: ApiClient, signalFile: string): 
     {
       model: "mock-fast",
       auto_fallback: false,
-      env_vars: [{ key: "E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE", value: signalFile }],
+      env_vars: [
+        { key: "E2E_MOCK_AGENT_ACP_V2", value: "true" },
+        { key: "E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE", value: signalFile },
+      ],
     },
   );
   return profile.id;
@@ -53,7 +56,6 @@ export async function createClaudeShellIdentityFixture(
   try {
     await backend.restart({
       KANDEV_MOCK_PROVIDERS: "claude-acp",
-      KANDEV_FEATURES_ACP_V2: "true",
       E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE: signalFile,
     });
     profileId = await createClaudeV2Profile(apiClient, signalFile);

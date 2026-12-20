@@ -18,6 +18,14 @@ System-page owns the shared maintenance policy and its Data & Logs settings surf
 The policy uses task inactivity and defaults to three calendar months.
 Cleanup remains disabled until an administrator completes the preparation choice.
 
+> **Superseded controls:** The separate History compaction card, its shared enable
+> switch and manual/automatic controls on Data & Logs are superseded by
+> [Database cleanup](database-cleanup.md) and
+> [ADR-2026-12-17-database-cleanup](../../../decisions/2026-12-17-database-cleanup.md).
+> The reducer, eligibility, protection, preparation, backup, and history-compaction
+> rules below remain owner requirements for the cleanup coordinator. Legacy
+> settings remain readable and refuse changes after adoption.
+
 ## Terminology
 
 - **Payload:** Tool input or result bodies covered by the supported removal rules.

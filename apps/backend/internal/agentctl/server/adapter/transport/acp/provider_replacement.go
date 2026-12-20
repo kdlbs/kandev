@@ -3,20 +3,23 @@ package acp
 import (
 	"context"
 	"errors"
-	"runtime"
 	"time"
 
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types"
 )
-
-const providerWorkloadPlatform = "linux"
 
 func (a *Adapter) ProviderMCPReplacementSupported() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return runtime.GOOS == providerWorkloadPlatform && a.cfg != nil && a.cfg.ProjectMCPDelivery == nil &&
-		a.agentInfo != nil && (a.capabilities.SessionCapabilities.Resume != nil || a.capabilities.LoadSession) &&
-		effectiveMcpCapabilities(a.capabilities.McpCapabilities, a.cfg).Http
+	if !shared.ProviderWorkloadProbeSupported() || a.cfg == nil || a.agentInfo == nil ||
+		(a.capabilities.SessionCapabilities.Resume == nil && !a.capabilities.LoadSession) {
+		return false
+	}
+	if a.agentID == types.ProjectMCPDeliveryAgentPi {
+		return validProjectMCPDelivery(a.cfg.ProjectMCPDelivery) != nil
+	}
+	return a.cfg.ProjectMCPDelivery == nil && effectiveMcpCapabilities(a.capabilities.McpCapabilities, a.cfg).Http
 }
 
 func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {

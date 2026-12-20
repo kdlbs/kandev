@@ -166,20 +166,27 @@ test.describe("mobile quick terminal tabs", () => {
         });
         vv.dispatchEvent(new Event("resize"));
       });
-      const expectBarAtViewportBottom = () =>
+      // Check the bar and terminal in the same frame while the viewport update settles.
+      const expectBarAtViewportBottom = (checkTerminal = false) =>
         expect
           .poll(() =>
-            bar.evaluate((el) => {
-              const vv = window.visualViewport!;
-              return Math.abs(vv.offsetTop + vv.height - el.getBoundingClientRect().bottom);
-            }),
+            dialog.evaluate((surface, checkTerminal) => {
+              const terminal = surface.querySelector('[data-testid="quick-terminal-terminal"]');
+              const keybar = surface.querySelector('[data-testid="mobile-terminal-keybar"]');
+              const viewport = window.visualViewport;
+              if (!terminal || !keybar || !viewport) return null;
+              const keybarBox = keybar.getBoundingClientRect();
+              return {
+                barAtViewportBottom:
+                  Math.abs(viewport.offsetTop + viewport.height - keybarBox.bottom) <= 1,
+                terminalFits:
+                  !checkTerminal || terminal.getBoundingClientRect().bottom <= keybarBox.top + 1,
+              };
+            }, checkTerminal),
           )
-          .toBeLessThanOrEqual(1);
-      await expectBarAtViewportBottom();
+          .toEqual({ barAtViewportBottom: true, terminalFits: true });
+      await expectBarAtViewportBottom(true);
       await expectQuickTerminalFits(dialog);
-      const terminalBox = await dialog.getByTestId("quick-terminal-terminal").boundingBox();
-      const barBox = await bar.boundingBox();
-      expect(terminalBox!.y + terminalBox!.height).toBeLessThanOrEqual(barBox!.y + 1);
       await bar.getByTestId("keybar-key-tab").tap();
       await expect(dialog.locator(".xterm-helper-textarea")).toBeFocused();
       await assertNoDocumentHorizontalOverflow(testPage, "quick terminal shortcut controls");
