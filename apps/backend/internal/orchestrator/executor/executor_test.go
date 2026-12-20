@@ -2853,6 +2853,7 @@ type runAgentProcessAsyncFailureFixture struct {
 	sessionFailedSeen bool
 	startFailedCalls  int
 	lastFromResume    bool
+	suppressToast     bool
 	stopCh            chan struct{}
 }
 
@@ -2891,6 +2892,10 @@ func newRunAgentProcessAsyncFailureFixture(t *testing.T) *runAgentProcessAsyncFa
 		_ string,
 		errorValue models.LastAgentError,
 	) (bool, models.TaskSessionState, error) {
+		f.suppressToast = SuppressesBootstrapFailureToast(ctx, errorValue.Stamp())
+		if SuppressesBootstrapFailureToast(ctx, "another-failure") {
+			t.Error("bootstrap context suppressed an unrelated failure")
+		}
 		changed, _, err := repo.CommitBootstrapFailureIfCurrentExecution(
 			ctx,
 			taskID,
@@ -2942,6 +2947,9 @@ func TestRunAgentProcessAsync_ResumeDoesNotEscalateTaskState(t *testing.T) {
 	}
 	if f.startFailedCalls != 1 {
 		t.Errorf("expected onAgentStartFailed called once, got %d", f.startFailedCalls)
+	}
+	if !f.suppressToast {
+		t.Error("expected the asynchronous resume failure to suppress its toast")
 	}
 	if !f.lastFromResume {
 		t.Error("expected fromResume=true to be propagated to onAgentStartFailed")
@@ -3430,6 +3438,9 @@ func TestRunAgentProcessAsync_FreshStartEscalatesTaskState(t *testing.T) {
 	}
 	if len(f.taskStateUpdates) != 1 || f.taskStateUpdates[0] != string(v1.TaskStateFailed) {
 		t.Errorf("expected fresh-start failure to set task state FAILED, got %v", f.taskStateUpdates)
+	}
+	if f.suppressToast {
+		t.Error("fresh-start failure suppressed its genuine failure toast")
 	}
 	if f.lastFromResume {
 		t.Error("expected fromResume=false on fresh-start path")

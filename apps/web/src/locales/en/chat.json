@@ -237,5 +237,11 @@
   "unknownError": "Unknown error",
   "unpinQueuedMessages": "Unpin message queue",
   "useWorkspaceDefault": "Use workspace default...",
-  "useWorkspaceDefaultOption": "Use workspace default"
+  "useWorkspaceDefaultOption": "Use workspace default",
+  "activityCommand": "Running command",
+  "activityRead": "Reading file",
+  "activityEdit": "Editing files",
+  "activityPlan": "Updating task plan",
+  "activityBackground": "Background command",
+  "activityLaunched": "Launched in background"
 }

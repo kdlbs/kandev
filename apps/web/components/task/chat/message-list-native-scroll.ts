@@ -451,20 +451,34 @@ export function findMessageRow(
   itemKey: string | null,
 ): HTMLElement | null {
   if (!itemKey) return null;
-  const expectedId = `msg-${itemKey}`;
-  for (const candidate of scrollRoot.querySelectorAll<HTMLElement>("[id^='msg-']")) {
-    if (candidate.id === expectedId) return candidate;
-  }
-  return null;
+  const exact = scrollRoot.querySelector<HTMLElement>(`[id="msg-${CSS.escape(itemKey)}"]`);
+  if (exact) return exact;
+  const member = (id: string) =>
+    scrollRoot.querySelector<HTMLElement>(`[data-activity-members~="${CSS.escape(id)}"]`);
+  return (
+    member(itemKey) ??
+    (itemKey.startsWith("turn-group-") ? member(itemKey.slice("turn-group-".length)) : null)
+  );
 }
 
 export type ReadingAnchorSnapshot = {
+  childId?: string;
   key: string;
   offset: number;
 };
 
 function isStableMessageAnchor(item: RenderItem): boolean {
   return item.type === "message" || item.type === "turn_group";
+}
+
+function visibleActivityChild(row: HTMLElement, root: DOMRect, key: string) {
+  for (const child of row.querySelectorAll<HTMLElement>("[data-activity-entry]")) {
+    const rect = child.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > root.top && rect.top < root.bottom) {
+      return { key, childId: child.dataset.activityEntry, offset: rect.top - root.top };
+    }
+  }
+  return null;
 }
 
 export function captureVisibleReadingAnchor(
@@ -492,7 +506,8 @@ export function captureVisibleReadingAnchor(
     if (rect.height <= 0) continue;
     const offset = rect.top - rootRect.top;
     if (rect.bottom - rootRect.top <= 0 || offset >= rootRect.height) continue;
-    return { key, offset };
+    const child = offset < 0 ? visibleActivityChild(row, rootRect, key) : null;
+    return child ?? { key, offset };
   }
   return null;
 }
@@ -501,7 +516,12 @@ export function measureReadingAnchorCorrection(
   scrollRoot: HTMLElement,
   snapshot: ReadingAnchorSnapshot,
 ): number | null {
-  const anchor = findMessageRow(scrollRoot, snapshot.key);
+  const row = findMessageRow(scrollRoot, snapshot.key);
+  const anchor = snapshot.childId
+    ? Array.from(row?.querySelectorAll<HTMLElement>("[data-activity-entry]") ?? []).find(
+        (child) => child.dataset.activityEntry === snapshot.childId,
+      )
+    : row;
   if (!anchor) return null;
   const rootRect = scrollRoot.getBoundingClientRect();
   const nextOffset = anchor.getBoundingClientRect().top - rootRect.top;
@@ -630,16 +650,27 @@ function useLazyLoadSentinel(params: {
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
   }, [scrollRef]);
+  // A tool-only page can fit inside preload before initial placement settles.
+  // Restoring a panel must not count as a request for older activity.
+  const navigationEpoch = useRef<number | null>(null);
+  const waitingForNavigation = useCallback(
+    () =>
+      navigationEpoch.current !== sessionEpochRef.current &&
+      itemsRef.current.length > 0 &&
+      itemsRef.current.every((item) => item.type === "turn_group"),
+    [sessionEpochRef],
+  );
   const isCurrentGeometryEligible = useCallback(() => {
     const scrollRoot = scrollRef.current;
     const sentinel = sentinelNodeRef.current;
+    if (waitingForNavigation()) return false;
     return Boolean(
       hasMoreRef.current &&
       scrollRoot &&
       sentinel &&
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
-  }, [scrollRef]);
+  }, [scrollRef, waitingForNavigation]);
 
   const sharedSentinel = useSharedLazyLoadSentinel(
     scrollRef,
@@ -668,15 +699,22 @@ function useLazyLoadSentinel(params: {
     },
     [sharedSentinel.sentinelRef],
   );
-  const onUserGesture = useCallback(() => {
-    if (!showRecoveryRef.current) sharedSentinel.onUserGesture();
-  }, [sharedSentinel.onUserGesture]);
   const recheck = useCallback(() => {
     if (!showRecoveryRef.current) sharedSentinel.recheck();
   }, [sharedSentinel.recheck]);
+  const onHardTopInput = useCallback(() => {
+    navigationEpoch.current = sessionEpochRef.current;
+    recheck();
+  }, [recheck, sessionEpochRef]);
+  const onUserGesture = useCallback(() => {
+    if (showRecoveryRef.current) return;
+    if (waitingForNavigation()) onHardTopInput();
+    else sharedSentinel.onUserGesture();
+  }, [sharedSentinel.onUserGesture, waitingForNavigation, onHardTopInput]);
 
   return {
     sentinelRef,
+    onHardTopInput,
     onUserGesture,
     retry: sharedSentinel.retry,
     recheck,
@@ -1735,7 +1773,7 @@ function findScrollTarget(
   messageId: string,
   target: ScrollToMessageOptions["target"],
 ) {
-  const row = scrollElement?.querySelector<HTMLElement>(`[id="msg-${CSS.escape(messageId)}"]`);
+  const row = scrollElement && findMessageRow(scrollElement, messageId);
   return target === "agent-response"
     ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
     : row;
@@ -2544,6 +2582,7 @@ function useNativePagination(
   }, [beginOlderLoad, loadMore]);
   const {
     sentinelRef,
+    onHardTopInput,
     onUserGesture,
     retry: retryLoadMore,
     recheck,
@@ -2560,7 +2599,7 @@ function useNativePagination(
   useRetryPaginationOnUpwardScroll(
     scrollRef,
     onUserGesture,
-    recheck,
+    onHardTopInput,
     isProgrammaticScrollLocked,
     isInternalScroll,
   );

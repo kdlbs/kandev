@@ -45,6 +45,7 @@ type Config struct {
 type Registry struct {
 	store    Store
 	tempRoot string
+	rootErr  error
 	ownerPID int64
 	runID    string
 	now      func() time.Time
@@ -66,11 +67,21 @@ type markerData struct {
 
 func NewRegistry(config Config) *Registry {
 	tempRoot := config.TempRoot
+	var rootErr error
 	if tempRoot == "" {
-		tempRoot = os.TempDir()
+		tempRoot, rootErr = storage.ResolveDefaultTempRoot()
+	} else {
+		tempRoot, rootErr = filepath.Abs(tempRoot)
 	}
-	if absolute, err := filepath.Abs(tempRoot); err == nil {
-		tempRoot = absolute
+	if rootErr != nil {
+		fallback := config.TempRoot
+		if fallback == "" {
+			fallback = os.TempDir()
+		}
+		if absolute, err := filepath.Abs(fallback); err == nil {
+			fallback = absolute
+		}
+		tempRoot = fallback
 	}
 	now := config.Now
 	if now == nil {
@@ -93,7 +104,7 @@ func NewRegistry(config Config) *Registry {
 		ownerPID = int64(os.Getpid())
 	}
 	return &Registry{
-		store: config.Store, tempRoot: filepath.Clean(tempRoot), ownerPID: ownerPID,
+		store: config.Store, tempRoot: filepath.Clean(tempRoot), rootErr: rootErr, ownerPID: ownerPID,
 		runID: runID, now: now, newID: newID, newToken: newToken,
 	}
 }
@@ -106,11 +117,11 @@ func (r *Registry) Create(
 	if r.store == nil {
 		return nil, errors.New("temporary artifact store is required")
 	}
-	prefix, err := prefixForKind(kind)
-	if err != nil {
+	if err := r.ValidateRoot(); err != nil {
 		return nil, err
 	}
-	if err := requireRealRoot(r.tempRoot); err != nil {
+	prefix, err := prefixForKind(kind)
+	if err != nil {
 		return nil, err
 	}
 	path, err := os.MkdirTemp(r.tempRoot, prefix+"*")
@@ -137,6 +148,9 @@ func (r *Registry) RegisterExisting(
 ) (*Lease, error) {
 	if r.store == nil {
 		return nil, errors.New("temporary artifact store is required")
+	}
+	if err := r.ValidateRoot(); err != nil {
+		return nil, err
 	}
 	prefix, err := prefixForKind(kind)
 	if err != nil {
@@ -261,6 +275,9 @@ func (r *Registry) transitionAt(
 }
 
 func (r *Registry) Validate(artifact storage.TemporaryArtifact) error {
+	if err := r.ValidateRoot(); err != nil {
+		return err
+	}
 	prefix, err := prefixForKind(artifact.Kind)
 	if err != nil {
 		return err
@@ -307,6 +324,13 @@ func (r *Registry) validateDirectory(path string) error {
 		return errors.New("temporary artifact root must be a real directory")
 	}
 	return nil
+}
+
+func (r *Registry) ValidateRoot() error {
+	if r.rootErr != nil {
+		return fmt.Errorf("resolve temporary artifact root: %w", r.rootErr)
+	}
+	return requireRealRoot(r.tempRoot)
 }
 
 func (r *Registry) TempRoot() string { return r.tempRoot }

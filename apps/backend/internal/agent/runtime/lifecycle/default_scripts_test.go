@@ -536,6 +536,12 @@ func TestSpritesResolvePrepareScriptUpgradesLegacyDefault(t *testing.T) {
 	if strings.Contains(script, "git clone --depth=1") || !strings.Contains(script, "git init") {
 		t.Fatalf("legacy Sprites default was not upgraded:\n%s", script)
 	}
+	if !strings.Contains(script, "repository_url=''") {
+		t.Fatal("Sprite setup without a repository must skip the checkout")
+	}
+	if !strings.Contains(script, "test -x /usr/local/bin/agentctl") || strings.Contains(script, "chmod +x '/usr/local/bin/agentctl'") {
+		t.Fatal("Sprite setup must verify the installed controller without changing its permissions")
+	}
 }
 
 func TestSpritesResolvePrepareScriptPreservesCustomScript(t *testing.T) {

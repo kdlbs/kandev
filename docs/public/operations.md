@@ -245,7 +245,7 @@ To recover capacity in one session, expand its queue chip in the task workbench.
 
 Database snapshots do not contain Git worktrees, clones, Agent Project context, the master key, service metadata, or provider-side objects. Native agent and `gh` login files also normally live in the service user's home outside `~/.kandev` (for example `~/.codex` and `~/.config/gh`). The official container instead sets `HOME=/data/home`, so those CLI credentials live on its mounted volume.
 
-The **Data & Logs > Database** tab and its Backups section use the configured SQLite file path. They use `backups/` under the parent directory of that file. The default remains `<home>/data/kandev.db` with snapshots in `<home>/data/backups/`. A custom path can place the database and snapshots outside the Kandev home. Kandev does not move snapshots from another directory automatically.
+The **Data & Logs > Database** and **Data & Logs > Backups** tabs use the configured SQLite file path. Snapshots live in `backups/` under the parent directory of that file. The default remains `<home>/data/kandev.db` with snapshots in `<home>/data/backups/`. A custom path can place the database and snapshots outside the Kandev home. Kandev does not move snapshots from another directory automatically.
 
 ### Canvas artifacts and recovery
 
@@ -562,108 +562,79 @@ To disable automatic deletion:
 3. Select **Save changes**.
 4. Check the retention status. It must show that deletion is disabled.
 
-## History compaction
+## Database cleanup
 
-Open **Settings > System > Data & Logs > Database** to reduce old tool details and
-historical turn diffs in a SQLite database. **History compaction** is independent of
-Office run history retention and is disabled by default. The initial period is three
-calendar months.
+Open **Settings > System > Data & Logs > Database** to inspect storage and remove
+selected old details without losing recorded usage. Database cleanup is independent
+of Office run history retention and is unavailable on non-SQLite engines.
 
-1. Set **Tasks inactive for** to whole weeks or calendar months.
-2. Select **Analyze savings** to estimate both categories before enabling cleanup.
-   Analysis is optional and does not remove message payloads or turn diffs.
-3. Select **Automatic compaction**.
-4. Choose **Create backup (recommended)** or **Continue without backup**.
-5. Select **Save changes**. A selected backup must finish verification before
-   cleanup starts. If preparation fails, retry it or cancel preparation.
+The **Storage and cleanup** summary shows Database, Reusable, Backups and Recovery
+copies with their measurement times. Growth compares two comparable daily samples.
+Backups and recovery copies are separate and cleanup never deletes backups;
+automatic snapshots have separate retention that keeps the two newest and prunes
+older automatic files after a successful snapshot. Open **Data & Logs > Backups** to manage snapshots. **Details** shows the database driver,
+path, size, WAL, schema version, logical totals and storage source status. When
+logical totals are stale or unavailable, use **Retry measurement** or **Retry**.
+Details also stores an optional local size warning for the current browser,
+signed-in user and database. It only warns and never starts cleanup.
 
-The first cleanup starts after preparation. Later checks run every 24 hours while the
-backend is running. **Compact history now** uses the saved policy. Disabling cleanup
-stops later batches, but does not restore content already removed. A task used
-recently, a running or waiting session, queued work, and pending input protect the
-whole task cohort. The task is rechecked when cleanup starts mutating its history.
+To run a one-time cleanup:
 
-Activity includes task and session updates and conversation messages. Renaming
-a task can extend its protection. Recent activity, active or waiting sessions,
-queued work, pending input, and in-flight history reads protect a task at any age.
+1. Choose a period (7, 30 or 90 days) or **Custom** for independent category ages.
+   The default scope is finished or archived tasks. **Any inactive task** is wider
+   and warns that older unfinished tasks can qualify.
+2. Select categories. Tool results and terminal output, historical diffs and
+   completed cleanup job details are standard. Advanced categories stay off by
+   default and are unavailable when safe identity checks are missing.
+3. Select **Analyze**. Analysis is read-only, bounded, cancellable and shows one
+   current estimate with counts, logical removal, allocated bytes, external storage
+   and skip counts. Editing the selection marks the estimate stale and disables
+   review until analysis runs again. Empty, partial, expired, stale, offline and
+   failed states explain the next action.
+4. Select **Review cleanup**. Review repeats the scope and ages, the permanent
+   losses, and the information always kept: conversation text, attachments, task
+   and session identities, summaries, costs, models and token usage. Choose
+   **Create and verify a backup first** (recommended) or explicitly acknowledge
+   continuing without a backup. **Shrink the database file after cleanup** is
+   optional and off by default.
+5. Confirm **Run cleanup once**. One confirmation authorizes one matching run.
+   Progress replaces review and reconnects after reload. Backup and cleanup can be
+   cancelled between batches; shrinking cannot.
+6. The receipt reports backup, cleanup and shrink outcomes separately, with measured
+   database size change and net disk-use change. A new backup can increase net disk
+   use even when cleanup shrinks the database. Committed progress remains after a
+   reload or failure. **Retry shrink** never repeats deletion. A completed or failed
+   run retires its estimate; analyze again before another cleanup.
 
-Cleanup retains tool messages, titles, commands, status, timestamps, and useful
-summaries. It removes supported result bodies and generic tool inputs. Old
-conversations show when tool details were removed. Human and assistant prose,
-plans, permissions, todos, and attachment records remain. Unknown formats,
-protected structured results, and oversized payloads appear in skipped counts.
-If an eligibility check times out, Kandev keeps that task and reports a partial
-result. The next daily pass can retry it.
+Cleanup preserves every recorded usage event and its original attribution, provider,
+model, timestamps, token breakdown, costs and pricing inputs. It preserves
+conversation prose, attachments, task and session identities, plans, permissions,
+and summaries. Active, queued, recently changed and protected work is skipped.
+Bounded scans report partial coverage separately from zero, and skipped reasons are
+aggregated without exposing content. Existing backups keep their size.
 
-Each completed turn keeps its file counts, file names, and conversation anchor.
-Kandev renders a turn diff on demand from the retained Git checkpoint pair, so a
-removed worktree does not change the historical view. Local worktrees use the
-surviving common Git object store. Disposable and remote executors first transfer
-only missing accepted objects into Kandev-owned storage. Cleanup removes only
-Kandev-owned checkpoint refs and reclaims owned archive objects after every
-retained reference releases them. Shared user repositories keep their branches
-and normal Git maintenance. Task and session deletion stages its own ref-cleanup
-intent, so cascades cannot orphan archive objects. After expiry, the turn card
-keeps its summary and shows that its historical diff is no longer available.
+Tool cleanup keeps tool messages, titles, commands, status, timestamps and useful
+summaries while removing supported result bodies and generic tool inputs. Historical
+diff expiry retains turn/file summaries and applies ownership checks to checkpoint
+refs and archive objects. Shared user repositories keep their branches and normal Git
+maintenance. After expiry, the turn card keeps its summary and shows that the
+historical diff is no longer available.
 
-Analysis details separate tool-detail bytes, SQL history bytes, and retained Git
-checkpoint bytes. Shared Git objects are not counted as uniquely reclaimable, and
-ref deletion can leave objects for later Git maintenance. The estimate does not
-predict a database-file size or backup-duration reduction. Cleanup makes SQLite
-space reusable. Use the separate database compaction action during a quiet period
-to shrink the file. Existing backups keep their size, and creating a backup needs
-more disk space.
-
-Removal is permanent within the current database. Restoring a backup replaces
-the whole database and can remove newer changes. Combined backups include both the
-database image and the checkpoint sources; downloading one produces a zip with
-both parts, and restoring it verifies the checkpoint inventory against that exact
-image. Keep any backup you need before deleting it. Other database engines keep
-their existing fixed-deadline history behavior and show this feature as unavailable.
-
-## History retention
-
-Open **Settings > System > Data & Logs > Database** to reduce stored data that belongs
-to finished work. **History retention** is separate from history compaction and Office
-run history retention. It has one switch per target, and every target is off by default:
-
-- **Completed cleanup jobs** (7 days by default): the operational snapshot of a
-  succeeded resource cleanup job is reduced to the archive source evidence that the
-  archive source manifest still reads after a task is deleted. A job is kept while any
-  job of its task still protects workspace files.
-- **Finished or archived conversations** (14 days by default): tool progress detail is
-  removed from message metadata of tasks that are archived, or finished and inactive.
-  Incremental shell-output chunks for reduced messages are also removed. Messages,
-  their content, ordering, and timestamps stay, and the conversation shows when
-  details were removed.
-
-1. Set the window of each target in whole days (1 to 3650).
-2. Select **Analyze savings** to estimate every target, enabled or not. Analysis
-   removes nothing.
-3. Turn on the targets you want.
-4. Choose **Create backup (recommended)** or **Continue without backup**. Turning a
-   target on, or shortening an enabled target's window, needs this choice. When the
-   policy is armed, turning a target off or lengthening its window does not need a
-   new choice. If the policy is inactive, every save that leaves a target enabled
-   needs a new choice.
-5. Select **Save changes**. A selected backup must finish verification before cleanup
-   starts. If preparation fails or is interrupted, enabled targets stay saved but
-   inactive. Select **Cancel preparation** to keep the saved target switches and
-   leave the policy unarmed. To retry, save an enabled policy with a backup choice.
-
-The first cleanup starts after preparation. Later checks run every 24 hours while the
-backend is running and cover only the enabled targets. **Run cleanup now** uses the
-saved policy. Turning a target off stops later batches for it but does not restore
-data already reduced. The result is a stored-byte reduction, not a file-size
-reduction: use the separate database compaction action during a quiet period to
-shrink the file. Restoring a backup replaces the whole database and can remove newer
-changes. Other database engines show this feature as unavailable.
+Automatic cleanup is off by default and is authorized separately from a one-time
+run. After upgrade, existing history-compaction and history-retention approvals keep
+their original scope, cadence and next due time as preserved rules until an
+administrator explicitly reviews and replaces them. The schedule editor shows those
+rules, requires a fresh backup choice and saves with a revision check. Enabled
+schedules run every 24 hours while the backend is running, never schedule shrink,
+and do not inherit a one-time backup waiver. The previous cleanup settings remain
+readable for compatibility and reject changes with `cleanup_policy_adopted` pointing
+to the new page. Old bookmark routes redirect to the owning Database or Backups tab.
 
 ## Backend delivery retention
 
 Kandev automatically removes redundant backend transport data on SQLite and PostgreSQL.
 It preserves canonical messages, tool history, turns, and unresolved recovery evidence.
-This cleanup is separate from **History compaction** and agentctl journal pruning.
+This cleanup is separate from **Database cleanup** and agentctl journal pruning.
 
 The default payload grace is one hour. Eligible projected event payloads and fully settled prompt payloads expire after this grace.
 Cleanup retains compact identities, hashes, outcomes, and settlement evidence.
@@ -780,7 +751,7 @@ explicit path skips legacy discovery. When both defaults contain task history,
 Kandev keeps the current default and does not merge the databases. Use a
 verified snapshot or a later deliberate recovery procedure to reconcile them.
 
-Open **Settings > System > Data & Logs > Database** to see database size, WAL size, schema version, path, and the newest modification time among regular entries in the sibling `backups/` directory. That timestamp is a filesystem hint, not proof of a valid snapshot: an unrelated or temporary file in the directory can affect it. SQLite exposes three maintenance actions:
+Open **Settings > System > Data & Logs > Database** to see the storage summary. Select **Details** for database driver, path, size, WAL, schema version, logical totals, source status, and the newest modification time among regular entries in the sibling `backups/` directory. That timestamp is a filesystem hint, not proof of a valid snapshot: an unrelated or temporary file in the directory can affect it. SQLite exposes three maintenance actions:
 
 Logical storage totals are measured in the background and shown with their last
 measurement time. During the first scan, the page still shows database details
@@ -850,7 +821,7 @@ pg_dump --host "$PGHOST" --port "${PGPORT:-5432}" \
 
 Some releases perform a one-time schema cutover that rewrites ownership tables and drops legacy schema (for example the task-worktree ownership normalization). Before such an upgrade:
 
-1. Take and **verify** a backup. For PostgreSQL use the pattern above. For SQLite, create a manual snapshot from **Settings > System > Backups** (or `sqlite3` `VACUUM INTO`) and verify it: the automatic pre-migration snapshot is taken during startup of the new binary, so it cannot be verified before the upgrade starts.
+1. Take and **verify** a backup. For PostgreSQL use the pattern above. For SQLite, create a manual snapshot from **Settings > System > Data & Logs > Backups** (or `sqlite3` `VACUUM INTO`) and verify it: the automatic pre-migration snapshot is taken during startup of the new binary, so it cannot be verified before the upgrade starts.
 2. Stop all backend writers during the cutover. Do not run a mixed-version fleet across the upgrade; the migration takes a database advisory lock and aborts on lock timeout without changing the schema or data.
 3. Let exactly one schema initializer run and reach a healthy state before starting additional instances.
 
@@ -882,7 +853,7 @@ completion.
 To upgrade safely:
 
 1. Take and verify a SQLite backup as described above (manual snapshot from
-   **Settings > System > Backups**, or `sqlite3` `VACUUM INTO`); the automatic
+   **Settings > System > Data & Logs > Backups**, or `sqlite3` `VACUUM INTO`); the automatic
    pre-migration snapshot is taken during the new binary's startup, so it
    cannot be verified beforehand.
 2. Stop all backend writers before starting the new binary; do not run a
@@ -913,7 +884,7 @@ migration is safe to retry because it is idempotent.
 <details>
 <summary>Backup details</summary>
 
-Open **Settings > System > Backups**.
+Open **Settings > System > Data & Logs > Backups**.
 
 1. Click **Create snapshot**. Kandev runs SQLite `VACUUM INTO`, including committed WAL frames, writes into a private temporary directory, then atomically publishes the snapshot to `manual-<nanoseconds>.db`.
 2. Wait for the manual row to appear. The browser waits up to 15 seconds; on a large database the backend job can continue after that UI timeout, so reload before retrying.
@@ -958,7 +929,7 @@ do not remove rows or recovery claims to force startup.
 The UI flow applies to the configured SQLite path:
 
 1. Stop or finish active agent sessions and preserve unpushed work.
-2. Open **Settings > System > Backups**, choose **Restore**, type `RESTORE`, and confirm.
+2. Open **Settings > System > Data & Logs > Backups**, choose **Restore**, type `RESTORE`, and confirm.
 3. Kandev copies the selected snapshot to `<configured-database-path>.new` and checks the staged SQLite file for integrity. If the snapshot is damaged, truncated, or not a SQLite database, the job fails, removes the staged copy, and leaves current data and database-backed work available without requiring a restart. After verification succeeds, Kandev stops scheduling, active executions, and database-backed workers, validates the SQLite checkpoint result, and closes the pool. It then quarantines the configured database and its `-wal`/`-shm` sidecars before installing the staged file. If installation fails, Kandev restores the quarantined files. The restore job remains available long enough to report `restart_required` before process shutdown.
 4. Keep the restore dialog open if the connection drops. It can check the result after reconnecting, even while the database is closed. Once the restore succeeds, click **Restart Kandev** if available. Otherwise, quit and relaunch Kandev manually. The backend must restart before database-backed work resumes.
 5. Check `/ready`, **System > Status**, database schema version, secrets, and representative tasks.
@@ -982,7 +953,7 @@ Restart one backend, allow schema initialization to complete, then validate it a
 
 ## Factory reset
 
-In **Settings > System > Database**, click **Factory reset**, type `RESET`, and confirm. This is SQLite-only. The job:
+In **Settings > System > Data & Logs > Database > Database maintenance**, click **Factory reset**, type `RESET`, and confirm. This is SQLite-only. The job:
 
 1. stops the orchestrator;
 2. creates `<database-dir>/backups/kandev-pre-reset-<unix>.db` beside the configured SQLite file;

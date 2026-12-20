@@ -14,8 +14,8 @@ describe("resolveSettingsRedirect", () => {
     );
 
     expect(
-      resolveSettingsRedirect("/settings/system/data-storage?tab=database#setting-system-backups"),
-    ).toBe("/settings/system/data-storage?filter=recent&tab=database#setting-system-backups");
+      resolveSettingsRedirect("/settings/system/data-storage?tab=backups#setting-system-backups"),
+    ).toBe("/settings/system/data-storage?filter=recent&tab=backups#setting-system-backups");
   });
 
   it("drops a conflicting current hash when the destination selects a tab", () => {

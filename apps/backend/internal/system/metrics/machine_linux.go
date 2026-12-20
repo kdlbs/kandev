@@ -150,7 +150,7 @@ func countCPUList(value string) int {
 
 func parseCPUQuota(data []byte) float64 {
 	fields := strings.Fields(string(data))
-	if len(fields) != 2 || fields[0] == "max" {
+	if len(fields) != 2 || fields[0] == cgroupMaxToken {
 		return 0
 	}
 	quota, quotaErr := strconv.ParseUint(fields[0], 10, 64)

@@ -173,30 +173,48 @@ func TestServiceExplicitEnvLocksOverride(t *testing.T) {
 	}
 }
 
-func TestACPPreviewFlagPrecedence(t *testing.T) {
-	const key = "features.acpV2"
-	const env = "KANDEV_FEATURES_ACP_V2"
+func TestServiceIgnoresRetiredAgentDefaultOverridesAndEnv(t *testing.T) {
 	ctx := t.Context()
-	store := &memoryStore{values: map[string]bool{key: true}}
-	cfg := &config.Config{}
-	options := OptionsFromConfig(cfg)
+	store := &memoryStore{values: map[string]bool{
+		"features.acpV2":          false,
+		"features.opencodePlugin": false,
+	}}
+	options := OptionsFromConfig(&config.Config{})
 	options.IsExplicitEnv = func(string) bool { return false }
 	states, err := NewService(store, options).ListStates(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if flag := stateByKey(t, states, key); flag.DefaultValue || !flag.EffectiveValue ||
-		flag.Source != SourceOverride || !flag.RequiresRestartToApply {
-		t.Fatalf("unexpected ACP preview override: %+v", flag)
+	for _, key := range []string{"features.acpV2", "features.opencodePlugin"} {
+		for _, state := range states {
+			if state.Key == key {
+				t.Fatalf("retired %s remains in active runtime states", key)
+			}
+		}
 	}
-	options.IsExplicitEnv = func(name string) bool { return name == env }
-	options.EnvValues[env] = false
+	options.IsExplicitEnv = func(name string) bool {
+		return name == "KANDEV_FEATURES_ACP_V2" || name == "KANDEV_FEATURES_OPENCODE_PLUGIN"
+	}
+	options.EnvValues["KANDEV_FEATURES_ACP_V2"] = false
+	options.EnvValues["KANDEV_FEATURES_OPENCODE_PLUGIN"] = false
 	states, err = NewService(store, options).ListStates(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if flag := stateByKey(t, states, key); flag.EffectiveValue || flag.Source != SourceEnv || !flag.EnvLocked {
-		t.Fatalf("unexpected ACP preview environment lock: %+v", flag)
+	cfg := &config.Config{}
+	ApplyStatesToConfig(cfg, states)
+	raw, err := json.Marshal(cfg.Features)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]bool
+	if err := json.Unmarshal(raw, &response); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"acpV2", "opencodePlugin"} {
+		if _, ok := response[key]; ok {
+			t.Fatalf("retired %s remains in the serialized feature response", key)
+		}
 	}
 }
 

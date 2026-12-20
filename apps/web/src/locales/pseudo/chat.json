@@ -237,5 +237,11 @@
   "unknownError": "Ũńķńōŵń ēŕŕōŕ",
   "unpinQueuedMessages": "Ũńƥĩń ḿēśśàĝē qũēũē",
   "useWorkspaceDefault": "Ũśē ŵōŕķśƥàćē ďēƒàũĺţ...",
-  "useWorkspaceDefaultOption": "Ũśē ŵōŕķśƥàćē ďēƒàũĺţ"
+  "useWorkspaceDefaultOption": "Ũśē ŵōŕķśƥàćē ďēƒàũĺţ",
+  "activityCommand": "Ŕũńńĩńĝ ćōḿḿàńď",
+  "activityRead": "Ŕēàďĩńĝ ƒĩĺē",
+  "activityEdit": "Ēďĩţĩńĝ ƒĩĺēś",
+  "activityPlan": "Ũƥďàţĩńĝ ţàśķ ƥĺàń",
+  "activityBackground": "Ɓàćķĝŕōũńď ćōḿḿàńď",
+  "activityLaunched": "Ĺàũńćĥēď ĩń ƀàćķĝŕōũńď"
 }

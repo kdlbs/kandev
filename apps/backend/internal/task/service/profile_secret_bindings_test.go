@@ -2,12 +2,18 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
+	commonlogger "github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -19,6 +25,7 @@ type profileBindingFixture struct {
 	secrets    *secrets.Service
 	store      secrets.SecretStore
 	profile    *models.ExecutorProfile
+	eventBus   *MockEventBus
 	owner      context.Context
 	member     context.Context
 }
@@ -57,7 +64,7 @@ func newProfileBindingFixture(t *testing.T) *profileBindingFixture {
 	yes := true
 	profile, err := service.CreateExecutorProfile(owner, &CreateExecutorProfileRequest{ExecutorID: executor.ID, Name: "Inputs", EnvVars: []models.ProfileEnvVar{{Key: "TEAM_TOKEN", WorkspaceProvided: &yes}, {Key: "OTHER_TOKEN", WorkspaceProvided: &yes}}})
 	require.NoError(t, err)
-	return &profileBindingFixture{service: service, repository: repository, secrets: secretService, store: store, profile: profile, owner: owner, member: member}
+	return &profileBindingFixture{service: service, repository: repository, secrets: secretService, store: store, profile: profile, eventBus: eventBus, owner: owner, member: member}
 }
 
 func (f *profileBindingFixture) patch(index int, secret string, revision int64) models.ProfileSecretBindingPatch {
@@ -147,4 +154,67 @@ func TestWorkspaceProfileBindingsStaleBatchAndDeclarationReplacement(t *testing.
 	require.Error(t, err)
 	_, err = f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{f.patch(0, first, 3)})
 	require.ErrorIs(t, err, models.ErrProfileSecretBindingConflict)
+}
+
+func TestSlotBindingInvalidation(t *testing.T) {
+	core, logs := observer.New(zapcore.WarnLevel)
+	observedLogger, err := commonlogger.NewFromZap(zap.New(core))
+	require.NoError(t, err)
+	f := newProfileBindingFixture(t)
+	f.service.logger = observedLogger
+	first, second := f.shared(t, "first-slot"), f.shared(t, "second-slot")
+	f.eventBus.ClearEvents()
+	expectEvents := func(t *testing.T, workspaceID string) {
+		t.Helper()
+		eventsList := f.eventBus.GetPublishedEvents()
+		require.Len(t, eventsList, 1)
+		event := eventsList[0]
+		require.Equal(t, events.SecretChanged, event.Type)
+		require.Equal(t, map[string]interface{}{"workspace_id": workspaceID}, event.Data)
+	}
+	_, err = f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{
+		f.patch(0, first, 0), f.patch(1, first, 0),
+	})
+	require.NoError(t, err)
+	expectEvents(t, "slot-workspace")
+
+	// A rejected batch publishes nothing.
+	f.eventBus.ClearEvents()
+	_, err = f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{
+		f.patch(0, second, 9),
+	})
+	require.ErrorIs(t, err, models.ErrProfileSecretBindingConflict)
+	require.Empty(t, f.eventBus.GetPublishedEvents())
+
+	// Successful rebind and unbind each publish one workspace-only signal.
+	_, err = f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{
+		f.patch(0, second, 1),
+	})
+	require.NoError(t, err)
+	expectEvents(t, "slot-workspace")
+	f.eventBus.ClearEvents()
+	_, err = f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{
+		f.patch(0, "", 2),
+	})
+	require.NoError(t, err)
+	expectEvents(t, "slot-workspace")
+
+	// A publish failure leaves the committed acknowledgement intact and logs
+	// no target identifiers or raw error text.
+	f.eventBus.ClearEvents()
+	f.eventBus.publishErrors = map[string]error{events.SecretChanged: errors.New("PUBLISH_RAW_SENTINEL")}
+	acked, err := f.service.PatchWorkspaceProfileSecretBindings(f.owner, "slot-workspace", []models.ProfileSecretBindingPatch{
+		f.patch(0, first, 3),
+	})
+	require.NoError(t, err)
+	require.Len(t, acked, 1)
+	require.Equal(t, first, acked[0].SecretID)
+	require.Empty(t, f.eventBus.GetPublishedEvents())
+	entries := logs.All()
+	require.Len(t, entries, 1)
+	require.Equal(t, map[string]interface{}{
+		"operation": "profile_secret_bindings_patch",
+		"failure":   "publish_failed",
+	}, entries[0].ContextMap())
+	f.eventBus.publishErrors = nil
 }
