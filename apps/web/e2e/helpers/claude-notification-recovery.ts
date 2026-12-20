@@ -14,7 +14,7 @@ const FOLLOW_UP_STARTED = "Background follow-up started.";
 const SIMPLE_PROMPT = "/e2e:simple-message";
 const SIMPLE_RESPONSE = "This is a simple mock response for e2e testing.";
 
-type NotificationFixture = {
+export type NotificationFixture = {
   taskId: string;
   sessionId: string;
   tracePath: string;
@@ -33,7 +33,7 @@ async function resolveClaudeAgentID(apiClient: ApiClient): Promise<string> {
   );
 }
 
-async function createClaudeNotificationFixture(
+export async function createClaudeNotificationFixture(
   apiClient: ApiClient,
   seedData: SeedData,
   releaseFile: string,
@@ -41,6 +41,7 @@ async function createClaudeNotificationFixture(
   title: string,
 ): Promise<NotificationFixture> {
   fs.rmSync(releaseFile, { force: true });
+  fs.rmSync(`${releaseFile}.withdraw`, { force: true });
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const tracePath = path.join(path.dirname(releaseFile), `claude-notification-${suffix}.jsonl`);
   const agentId = await resolveClaudeAgentID(apiClient);
@@ -53,6 +54,7 @@ async function createClaudeNotificationFixture(
     } finally {
       fs.rmSync(tracePath, { force: true });
       fs.rmSync(releaseFile, { force: true });
+      fs.rmSync(`${releaseFile}.withdraw`, { force: true });
     }
   };
   try {
@@ -89,15 +91,15 @@ async function openNotificationTask(
   return session;
 }
 
-function releaseFollowUp(fixture: NotificationFixture) {
+export function releaseFollowUp(fixture: NotificationFixture) {
   fs.writeFileSync(fixture.releaseFile, "release-follow-up");
 }
 
-function promptRecords(fixture: NotificationFixture) {
+export function promptRecords(fixture: NotificationFixture) {
   return readMockACPTrace(fixture.tracePath).filter((record) => record.event === "prompt");
 }
 
-function promptCount(fixture: NotificationFixture, text: string): number {
+export function promptCount(fixture: NotificationFixture, text: string): number {
   return promptRecords(fixture).filter((record) => record.prompt?.includes(text)).length;
 }
 
@@ -108,7 +110,7 @@ async function finalReplyCount(apiClient: ApiClient, sessionId: string): Promise
   ).length;
 }
 
-async function singleSettledWorkload(
+export async function singleSettledWorkload(
   apiClient: ApiClient,
   fixture: NotificationFixture,
 ): Promise<void> {
@@ -134,7 +136,7 @@ async function waitForRunningNotificationTurn(
   });
 }
 
-async function waitForSettledNotificationTurn(
+export async function waitForSettledNotificationTurn(
   apiClient: ApiClient,
   session: SessionPage,
   fixture: NotificationFixture,

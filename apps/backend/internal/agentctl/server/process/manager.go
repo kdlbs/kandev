@@ -928,6 +928,84 @@ func (m *Manager) DeliveryStreamID() string {
 	return m.cfg.InstanceID
 }
 
+var errDeliveryFenceUncertified = errors.New("delivery fence cannot certify uncommitted updates")
+
+// DeliveryOrigin returns the current delivery stream identity and the exact
+// committed sequence preceding a bridge request. It fences the adapter update
+// queue so later notifications cannot advance the snapshot and earlier events
+// are committed first; unavailable storage or uncommitted earlier updates fail
+// closed.
+//
+// The journal read runs on the caller goroutine while the adapter's sole
+// update consumer waits at the fence. That keeps a slow or canceled journal
+// read off the forwarding loop and bounds the consumer wait by the fence
+// deadline.
+func (m *Manager) DeliveryOrigin(ctx context.Context) (string, uint64, bool) {
+	if m == nil || ctx == nil || ctx.Err() != nil {
+		return "", 0, false
+	}
+	m.mu.RLock()
+	adpt := m.adapter
+	m.mu.RUnlock()
+	fenceCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if fence, ok := adpt.(interface {
+		WithDeliveryFence(context.Context, func()) error
+	}); ok {
+		snapshotReady := make(chan struct{}, 1)
+		releaseCapture := make(chan struct{})
+		var releaseOnce sync.Once
+		release := func() { releaseOnce.Do(func() { close(releaseCapture) }) }
+		fenceDone := make(chan error, 1)
+		go func() {
+			fenceDone <- fence.WithDeliveryFence(fenceCtx, func() {
+				snapshotReady <- struct{}{}
+				select {
+				case <-releaseCapture:
+				case <-fenceCtx.Done():
+				}
+			})
+		}()
+		select {
+		case <-snapshotReady:
+			streamID, sequence, ok := m.deliveryOriginCommitted(fenceCtx)
+			release()
+			if err := <-fenceDone; err != nil || !ok {
+				return "", 0, false
+			}
+			return streamID, sequence, true
+		case <-fenceCtx.Done():
+			release()
+			cancel()
+			<-fenceDone
+			return "", 0, false
+		case <-fenceDone:
+			return "", 0, false
+		}
+	}
+	streamID, sequence, ok := m.deliveryOriginCommitted(fenceCtx)
+	return streamID, sequence, ok
+}
+
+func (m *Manager) deliveryOriginCommitted(ctx context.Context) (string, uint64, bool) {
+	if ctx == nil || ctx.Err() != nil {
+		return "", 0, false
+	}
+	streamID := m.DeliveryStreamID()
+	if streamID == "" {
+		return "", 0, false
+	}
+	deliveryJournal, err := m.DeliveryJournal()
+	if err != nil {
+		return "", 0, false
+	}
+	stream, err := deliveryJournal.GetStream(ctx, streamID)
+	if err != nil || stream.HighWater == 0 || ctx.Err() != nil {
+		return "", 0, false
+	}
+	return streamID, stream.HighWater, true
+}
+
 // RolloverDeliveryStream changes only the retained transport identity after
 // the current stream is idle and settled. Native harness generation and the
 // active ACP conversation remain unchanged; callers persist the corresponding
@@ -2979,6 +3057,7 @@ func (m *Manager) buildAdapterConfig() error {
 		WorkDir:                    m.cfg.WorkDir,
 		ClaudeConfigDir:            claudeConfigDirFromLaunch(m.cfg.AgentType, m.cfg.AgentEnv, m.cfg.StripEnv),
 		AutoApprove:                m.adapterAutoApprove(),
+		PermissionTimeout:          m.cfg.PermissionTimeout,
 		McpServers:                 mcpServers,
 		ProjectMCPDelivery:         projectDelivery.Clone(),
 		AgentID:                    m.cfg.AgentType, // From registry (e.g., "auggie", "amp", "claude-code")
@@ -3812,6 +3891,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	updatesCh := agentAdapter.Updates()
 	var suppressedSubmissionID string
 	suppressOrdinaryOutput := false
+	fenceUncertifiable := false
 	var pending *adapter.AgentEvent
 	for {
 		var update adapter.AgentEvent
@@ -3826,12 +3906,24 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 					m.recordAdapterStage()
 				}
 			case <-stopCh:
-				m.drainDeliveryUpdates(updatesCh)
+				var fenceErr error
+				if fenceUncertifiable || suppressOrdinaryOutput {
+					fenceErr = errDeliveryFenceUncertified
+				}
+				m.drainDeliveryUpdates(updatesCh, fenceErr)
 				return
 			}
 		}
 		if !ok {
 			return
+		}
+		if update.DeliveryFence != nil {
+			var certifyErr error
+			if fenceUncertifiable || suppressOrdinaryOutput {
+				certifyErr = errDeliveryFenceUncertified
+			}
+			update.DeliveryFence(certifyErr)
+			continue
 		}
 		update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
 		m.syncOpenCodePluginClaims(agentAdapter)
@@ -3852,6 +3944,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			// terminal can still settle the retained submission.
 			suppressedSubmissionID = update.DeliverySubmissionID
 			suppressOrdinaryOutput = true
+			fenceUncertifiable = true
 			m.cancelDeliveryAfterStorageFailure(update.DeliverySubmissionID)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
@@ -3887,7 +3980,7 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 	}
 }
 
-func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent) {
+func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent, fenceErr error) {
 	for {
 		select {
 		case update, ok := <-updates:
@@ -3895,6 +3988,10 @@ func (m *Manager) drainDeliveryUpdates(updates <-chan adapter.AgentEvent) {
 				return
 			}
 			m.recordAdapterStage()
+			if update.DeliveryFence != nil {
+				update.DeliveryFence(fenceErr)
+				continue
+			}
 			update.DeliverySubmissionID = m.deliverySubmissionIDForEvent(update)
 			persisted, err := m.persistDeliveryEvent(update)
 			if err != nil {

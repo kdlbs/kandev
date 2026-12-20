@@ -543,6 +543,12 @@ func TestAgentErrorSessionVerdict_DeferredMarkerWriteFailureRetries(t *testing.T
 			if deferredCount != 1 {
 				t.Fatalf("deferred marker count after retry = %d, want 1: %+v", deferredCount, events)
 			}
+			// The re-check timer commits the terminal run status before it
+			// dispatches the replacement trigger in the same callback.
+			deadline := time.Now().Add(time.Second)
+			for len(disp.Calls()) != 1 && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
 			if calls := disp.Calls(); len(calls) != 1 {
 				t.Fatalf("replacement dispatches = %d, want 1: %#v", len(calls), calls)
 			}
