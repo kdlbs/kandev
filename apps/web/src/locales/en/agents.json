@@ -693,5 +693,9 @@
   "activateSavedTiers": "Activate saved tiers",
   "reviewSavedTiersTitle": "Review saved tiers",
   "reviewSavedTiersDescription": "This profile has saved tier rules whose previous activation could not be determined. It currently uses flat candidate order. Review and activate the saved tiers to use them.",
-  "reviewSavedTiersAction": "Review and activate saved tiers"
+  "reviewSavedTiersAction": "Review and activate saved tiers",
+  "dynamicFailedRouteAutoRetryEnabled": "Retry a failed route automatically",
+  "dynamicFailedRouteAutoRetryDescription": "When a rate limit, exhausted quota, or overloaded provider leaves the route waiting for you, retry it once the provider's limit has passed, and no sooner than one minute. The retry continues from the saved task context; the failed request is not sent again. If the same candidate fails with the same code again, or the limit is reached, the session waits for you. When off, the session waits for you.",
+  "dynamicFailedRouteAutoRetryMax": "Automatic retries before a turn succeeds",
+  "dynamicFailedRouteAutoRetryMaxRange": "Enter a whole number from 1 to 3."
 }

@@ -61,6 +61,7 @@ export type MobileToolbarProps = {
   submitShortcut: (typeof SHORTCUTS)[keyof typeof SHORTCUTS];
   composerCapability?: PluginComposerCapability;
   composerSurface?: "task-chat" | "quick-chat";
+  keyboardDocked?: boolean;
   presentation?: "desktop" | "mobile";
 };
 
@@ -288,19 +289,32 @@ function Submission(props: MobileToolbarProps) {
 }
 
 function PhoneToolbar(props: MobileToolbarProps) {
+  const keyboardDocked = props.keyboardDocked ?? false;
   return (
     <div
       data-testid="mobile-chat-input-toolbar"
       data-legacy-testid="chat-input-toolbar"
       className="phone-composer-toolbar min-w-0 shrink-0 border-t px-1 pb-0.5"
     >
-      <div className="flex flex-wrap items-center justify-end gap-1 empty:hidden">
-        <SecondaryActions {...props} onImplementPlan={undefined} />
-      </div>
+      {!keyboardDocked && (
+        <div
+          data-testid="mobile-chat-toolbar-secondary-row"
+          className="flex flex-wrap items-center justify-end gap-1 empty:hidden"
+        >
+          <SecondaryActions {...props} onImplementPlan={undefined} />
+        </div>
+      )}
       <div
         data-testid="mobile-chat-toolbar-left-actions"
         className="flex min-w-0 flex-wrap items-center gap-1"
       >
+        {keyboardDocked && (
+          <TokenUsageDisplay
+            className="min-h-11 min-w-11"
+            sessionId={props.sessionId}
+            detailActive={props.detailActive}
+          />
+        )}
         {props.onAttachFiles && (
           <AttachFilesButton onClick={props.onAttachFiles} presentation="mobile" />
         )}

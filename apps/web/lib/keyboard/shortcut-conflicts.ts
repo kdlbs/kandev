@@ -34,6 +34,15 @@ export function findShortcutConflicts(
   const groups: ShortcutConflictGroup[] = [];
   for (let left = 0; left < resolved.length; left++) {
     for (let right = left + 1; right < resolved.length; right++) {
+      const a = resolved[left].entry;
+      const b = resolved[right].entry;
+      if (
+        a.source === "core" &&
+        b.source === "core" &&
+        ((a.id === "SEARCH" && b.id === "PALETTE_TASK_ACTIONS") ||
+          (b.id === "SEARCH" && a.id === "PALETTE_TASK_ACTIONS"))
+      )
+        continue;
       if (shortcutsOverlap(resolved[left].shortcut, resolved[right].shortcut)) {
         groups.push({ entries: [resolved[left].entry, resolved[right].entry] });
       }

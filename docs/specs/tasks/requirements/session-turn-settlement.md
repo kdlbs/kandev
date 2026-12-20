@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-10-02
 owners:
@@ -72,6 +72,8 @@ finished background job, must not hold the session busy after the agent stops.
   prompt ownership with the existing resume and dispatch operations. Eligible
   prompts shall follow the [resume queue policy](resume-prompt-queue.md).
 
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.8:** If normal completion is missed after a Claude background notification, a bounded recheck shall release the same eligible turn once, including after denied tools and a cancelled wakeup. A shell exit alone, elapsed time alone, or stale evidence after a replacement shall never release a foreground turn. Reopening the session shall preserve settled history and queued input without duplicating a prompt. An explicit idle error boundary from an agent-started notification shall settle failure once, and later stale idle evidence shall not synthesize success.
+
 ## Exclusions
 
 - Changing dispatch-only prompt completion eligibility.
@@ -85,3 +87,4 @@ finished background job, must not hold the session busy after the agent stops.
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
+- [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).

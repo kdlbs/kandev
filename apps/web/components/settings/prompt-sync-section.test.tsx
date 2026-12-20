@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import type {
   PromptRemovalReview,
@@ -9,13 +10,6 @@ import type { PromptSyncConfig, PromptSyncConflict } from "@/lib/types/prompt-sy
 import { PROMPT_SYNC_RATE_LIMIT_ERROR_CODE } from "@/lib/types/prompt-sync";
 import type { PromptConflictReview } from "@/hooks/domains/settings/use-prompt-conflict-review";
 
-const mocks = vi.hoisted(() => ({
-  controller: null as unknown as PromptSyncController,
-}));
-
-vi.mock("@/hooks/domains/settings/use-prompt-sync", () => ({
-  usePromptSync: () => mocks.controller,
-}));
 const storeState = vi.hoisted(() => ({
   prompts: [] as Array<{ id: string; name: string; source?: string; conflict?: boolean }>,
 }));
@@ -49,8 +43,8 @@ const config: PromptSyncConfig = {
   updated_at: "2026-11-19T10:00:00Z",
 };
 
-const OPEN_TEST_ID = "prompt-sync-open";
 const SAVE_TEST_ID = "prompt-sync-save";
+const STATUS_TEST_ID = "prompt-sync-status";
 
 function makeController(overrides: Partial<PromptSyncController> = {}): PromptSyncController {
   return {
@@ -119,26 +113,36 @@ function makeRemoval(
   };
 }
 
-function renderSection() {
+// The toolbar button owns the open state on the page; the section receives
+// it. The harness mirrors that wiring so dialog open/close flows are real.
+function renderSection(controller: PromptSyncController, dialogOpen = false) {
+  function Harness() {
+    const [open, setOpen] = useState(dialogOpen);
+    return (
+      <PromptSyncSection
+        entry={{ sync: controller, dialogOpen: open, setDialogOpen: setOpen, open: vi.fn() }}
+      />
+    );
+  }
   return render(
     <TooltipProvider>
-      <PromptSyncSection />
+      <Harness />
     </TooltipProvider>,
   );
 }
 
-beforeEach(() => {
-  mocks.controller = makeController();
-});
 afterEach(cleanup);
 
 // @covers AC-INTEGRATIONS-PROMPT-SYNC-001.1 AC-INTEGRATIONS-PROMPT-SYNC-001.3 AC-INTEGRATIONS-PROMPT-SYNC-003.7
 describe("PromptSyncSection", () => {
-  it("offers setup when unconfigured and requires a repository before saving", () => {
-    renderSection();
-    expect(screen.queryByTestId("prompt-sync-status")).toBeNull();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
-    expect(mocks.controller.reset).toHaveBeenCalledWith(null);
+  it("renders nothing visible when unconfigured", () => {
+    renderSection(makeController());
+    expect(screen.queryByTestId(STATUS_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("prompt-sync-dialog")).toBeNull();
+  });
+
+  it("opens the setup dialog when unconfigured and requires a repository before saving", () => {
+    renderSection(makeController(), true);
     expect(screen.getByTestId("prompt-sync-dialog")).toBeTruthy();
     expect(screen.getByTestId("prompt-sync-workspace-select")).toBeTruthy();
     expect((screen.getByTestId(SAVE_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
@@ -146,56 +150,48 @@ describe("PromptSyncSection", () => {
   });
 
   // @covers AC-INTEGRATIONS-PROMPT-SYNC-004.3
-  it("draws one outline: no group card around the empty or configured section", () => {
-    const view = renderSection();
-    const section = screen.getByTestId("prompt-sync-section");
-    expect(section.querySelector("[data-settings-group-card]")).toBeNull();
-    mocks.controller = makeController({ config });
-    view.rerender(
-      <TooltipProvider>
-        <PromptSyncSection />
-      </TooltipProvider>,
-    );
-    const configured = screen.getByTestId("prompt-sync-section");
-    expect(configured.querySelector("[data-settings-group-card]")).toBeNull();
-    expect(configured.querySelector('[data-testid="prompt-sync-status"]')).not.toBeNull();
+  it("shows the status card only when configured", () => {
+    const view = renderSection(makeController());
+    expect(screen.queryByTestId(STATUS_TEST_ID)).toBeNull();
+    view.unmount();
+    renderSection(makeController({ config }));
+    expect(screen.getByTestId("prompt-sync-section")).toBeTruthy();
+    expect(screen.getByTestId(STATUS_TEST_ID).getAttribute("data-state")).toBe("ok");
   });
 
   it("saves a complete form and closes the dialog", async () => {
-    mocks.controller = makeController({
+    const controller = makeController({
       form: { ...makeController().form, repo_owner: "acme", repo_name: "eng" },
     });
-    renderSection();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
+    renderSection(controller, true);
     const save = screen.getByTestId(SAVE_TEST_ID) as HTMLButtonElement;
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
-    expect(mocks.controller.handleSave).toHaveBeenCalled();
+    expect(controller.handleSave).toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByTestId("prompt-sync-dialog")).toBeNull());
   });
 
   it("shows status, warnings, and Sync now when configured", () => {
-    mocks.controller = makeController({ config });
-    renderSection();
-    expect(screen.getByTestId("prompt-sync-status").getAttribute("data-state")).toBe("ok");
+    const controller = makeController({ config });
+    renderSection(controller);
+    expect(screen.getByTestId(STATUS_TEST_ID).getAttribute("data-state")).toBe("ok");
     expect(screen.getByTestId("prompt-sync-warnings").textContent).toContain("review");
     fireEvent.click(screen.getByTestId("prompt-sync-now"));
-    expect(mocks.controller.handleSyncNow).toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
-    expect(screen.getByTestId("prompt-sync-remove")).toBeTruthy();
+    expect(controller.handleSyncNow).toHaveBeenCalled();
   });
 
   it("shows localized retry guidance for a saved GitHub quota block", () => {
-    mocks.controller = makeController({
-      config: {
-        ...config,
-        last_ok: false,
-        last_error_class: PROMPT_SYNC_RATE_LIMIT_ERROR_CODE,
-        last_error: "GitHub quota is temporarily unavailable",
-      },
-    });
-    renderSection();
-    expect(screen.getByTestId("prompt-sync-status").textContent).toContain(
+    renderSection(
+      makeController({
+        config: {
+          ...config,
+          last_ok: false,
+          last_error_class: PROMPT_SYNC_RATE_LIMIT_ERROR_CODE,
+          last_error: "GitHub quota is temporarily unavailable",
+        },
+      }),
+    );
+    expect(screen.getByTestId(STATUS_TEST_ID).textContent).toContain(
       "GitHub quota is unavailable. Try again after quota resets.",
     );
   });
@@ -208,8 +204,7 @@ describe("PromptSyncSection overrides", () => {
       { id: "1", name: "hook", source: "override" },
       { id: "2", name: "rule", source: "sync" },
     ];
-    mocks.controller = makeController({ config });
-    renderSection();
+    renderSection(makeController({ config }));
     const list = screen.getByTestId("prompt-sync-overridden");
     expect(list.textContent).toContain("@hook");
     expect(list.textContent).not.toContain("@rule");
@@ -220,9 +215,8 @@ describe("PromptSyncSection overrides", () => {
 // @covers AC-INTEGRATIONS-PROMPT-SYNC-008.2
 describe("PromptSyncSection conflict review before saving", () => {
   it("replaces the fields with the review step and goes back without saving", () => {
-    mocks.controller = makeController({ review: makeReview([conflict]) });
-    renderSection();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
+    const controller = makeController({ review: makeReview([conflict]) });
+    renderSection(controller, true);
     expect(screen.queryByTestId("prompt-sync-workspace-select")).toBeNull();
     const item = screen.getByTestId("prompt-conflict-item");
     expect(item.getAttribute("data-prompt-name")).toBe("principles");
@@ -230,8 +224,8 @@ describe("PromptSyncSection conflict review before saving", () => {
     expect(screen.getByTestId("prompt-conflict-local-content").textContent).toBe("Mine");
     expect(screen.getByTestId("prompt-conflict-repository-content").textContent).toBe("Repo");
     fireEvent.click(screen.getByTestId("prompt-sync-review-back"));
-    expect(mocks.controller.backToFields).toHaveBeenCalled();
-    expect(mocks.controller.handleSave).not.toHaveBeenCalled();
+    expect(controller.backToFields).toHaveBeenCalled();
+    expect(controller.handleSave).not.toHaveBeenCalled();
   });
 });
 
@@ -239,9 +233,7 @@ describe("PromptSyncSection conflict review before saving", () => {
 describe("PromptConflictReviewList", () => {
   it("explains the two versions once and gives each prompt one switch row", () => {
     const second = { ...conflict, name: "notes", path: ".kandev/prompts/notes.md" };
-    mocks.controller = makeController({ review: makeReview([conflict, second]) });
-    renderSection();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
+    renderSection(makeController({ review: makeReview([conflict, second]) }), true);
     expect(screen.getAllByTestId("prompt-conflict-legend")).toHaveLength(1);
     expect(screen.getAllByText(/stays in use as a local override/)).toHaveLength(1);
     const rows = screen.getAllByTestId("prompt-conflict-item");
@@ -256,21 +248,19 @@ describe("PromptConflictReviewList", () => {
 // @covers AC-INTEGRATIONS-PROMPT-SYNC-009.5
 describe("PromptSyncSection removal with kept local versions", () => {
   it("asks for the plain confirmation when no prompt keeps a local version", async () => {
-    mocks.controller = makeController({ config });
-    renderSection();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
+    const controller = makeController({ config });
+    renderSection(controller, true);
     fireEvent.click(screen.getByTestId("prompt-sync-remove"));
     await waitFor(() => expect(screen.getByTestId("prompt-sync-remove-confirmation")).toBeTruthy());
-    expect(mocks.controller.startRemoval).toHaveBeenCalled();
+    expect(controller.startRemoval).toHaveBeenCalled();
   });
 
   it("lists prompts with both versions as switch rows and removes from that step", async () => {
-    mocks.controller = makeController({
+    const controller = makeController({
       config,
       removal: { ...makeRemoval([conflict]), choices: { principles: "repository" } },
     });
-    renderSection();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
+    renderSection(controller, true);
     expect(screen.queryByTestId("prompt-sync-workspace-select")).toBeNull();
     expect(screen.getByTestId("prompt-conflict-legend").textContent).toContain(
       "keeps the repository version",
@@ -280,21 +270,20 @@ describe("PromptSyncSection removal with kept local versions", () => {
     });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(toggle);
-    expect(mocks.controller.removal.setChoice).toHaveBeenCalledWith("principles", "local");
+    expect(controller.removal.setChoice).toHaveBeenCalledWith("principles", "local");
     fireEvent.click(screen.getByTestId("prompt-sync-removal-back"));
-    expect(mocks.controller.removal.close).toHaveBeenCalled();
+    expect(controller.removal.close).toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("prompt-sync-removal-confirm"));
-    await waitFor(() => expect(mocks.controller.handleDelete).toHaveBeenCalled());
+    await waitFor(() => expect(controller.handleDelete).toHaveBeenCalled());
   });
 
   // @covers AC-INTEGRATIONS-PROMPT-SYNC-009.6
   it("offers deleting the prompts that only came from the repository", async () => {
-    mocks.controller = makeController({
+    const controller = makeController({
       config,
       removal: makeRemoval([], ["release-notes", "principles"]),
     });
-    renderSection();
-    fireEvent.click(screen.getByTestId(OPEN_TEST_ID));
+    renderSection(controller, true);
     expect(screen.queryByTestId("prompt-conflict-legend")).toBeNull();
     expect(screen.getByTestId("prompt-removal-repository-only-names").textContent).toBe(
       "@release-notes, @principles",
@@ -304,6 +293,6 @@ describe("PromptSyncSection removal with kept local versions", () => {
     });
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(checkbox);
-    expect(mocks.controller.removal.setDeleteRepositoryOnly).toHaveBeenCalledWith(true);
+    expect(controller.removal.setDeleteRepositoryOnly).toHaveBeenCalledWith(true);
   });
 });

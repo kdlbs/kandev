@@ -61,8 +61,8 @@ export type PillProps = {
   refreshLabel?: string;
   /** Render without its own border/bg for a grouped repo chip. */
   flat?: boolean;
-  /** Optional cmdk scorer override. Branch pickers pass `scoreBranch`. */
-  filter?: (value: string, search: string, keywords?: string[]) => number;
+  /** Override cmdk scoring, or filter matches without reordering ranked options. */
+  filter?: "preserve-order" | ((value: string, search: string, keywords?: string[]) => number);
   /** Optional hover tooltip for truncated labels or extra context. */
   tooltip?: string;
   /**
@@ -78,6 +78,7 @@ export type PillProps = {
   actions?: PillAction[];
   /** Optional contextual controls rendered above the searchable list. */
   popoverHeader?: React.ReactNode;
+  searchAction?: React.ReactNode;
   /** Title used by the mobile picker sheet. */
   mobileTitle?: string;
 };
@@ -150,6 +151,7 @@ type PillPopoverShellProps = {
   action?: PillAction;
   actions?: PillAction[];
   popoverHeader?: React.ReactNode;
+  searchAction?: React.ReactNode;
   dropdownTestId?: string;
   tooltip?: string;
   tooltipOpenState: boolean;
@@ -178,6 +180,7 @@ function renderPillPopover({
   portalContainer,
   action,
   actions,
+  searchAction,
   popoverHeader,
   dropdownTestId,
   tooltip,
@@ -210,6 +213,7 @@ function renderPillPopover({
       emptyMessage={emptyMessage}
       action={action}
       actions={actions}
+      searchAction={searchAction}
       popoverHeader={popoverHeader}
       dropdownTestId={dropdownTestId}
       mobileTitle={mobileTitle}
@@ -232,6 +236,7 @@ function renderPillPopover({
       portalContainer={portalContainer}
       action={action}
       actions={actions}
+      searchAction={searchAction}
       popoverHeader={popoverHeader}
       dropdownTestId={dropdownTestId}
     />
@@ -444,6 +449,7 @@ export function Pill({
   prefix,
   action,
   actions,
+  searchAction,
   popoverHeader,
   mobileTitle,
 }: PillProps) {
@@ -492,6 +498,7 @@ export function Pill({
     portalContainer: state.portalContainer,
     action,
     actions,
+    searchAction,
     popoverHeader,
     dropdownTestId,
     tooltip,

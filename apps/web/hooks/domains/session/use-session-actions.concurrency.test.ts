@@ -295,8 +295,10 @@ describe("session shutdown reconciliation coordination", () => {
       expect(await pending).toBe(false);
     });
     const setSessions = mockState.setTaskSessionsForTask as ReturnType<typeof vi.fn>;
-    const merged = setSessions.mock.calls.at(-1)?.[1] as Array<{ id: string }>;
+    const lastCall = setSessions.mock.calls.at(-1);
+    const merged = lastCall?.[1] as Array<{ id: string }>;
     expect(merged.map((item) => item.id)).toEqual(["s1", "s2"]);
+    expect(lastCall?.[3]).toEqual(new Set(["s1"]));
   });
 
   it("refuses to publish membership or prove absence from an invalidated read", async () => {

@@ -33,7 +33,7 @@ test.describe("agent goal visibility", () => {
     );
     if (!task.session_id) throw new Error("goal task did not return a session id");
 
-    let session = await openTaskSession(testPage, task.id);
+    const session = await openTaskSession(testPage, task.id);
     const chip = () => session.activeChat().getByTestId("agent-goal-chip");
     await expect(chip()).toBeVisible({ timeout: 30_000 });
 
@@ -53,7 +53,7 @@ test.describe("agent goal visibility", () => {
     await expect(popover).toBeHidden();
 
     await testPage.reload();
-    session = await openTaskSession(testPage, task.id);
+    await session.waitForLoad();
     await expect(session.activeChat().getByTestId("agent-goal-chip")).toBeVisible({
       timeout: 30_000,
     });
@@ -78,7 +78,7 @@ test.describe("agent goal visibility", () => {
       timeout: 15_000,
     });
     await testPage.reload();
-    session = await openTaskSession(testPage, task.id);
+    await session.waitForLoad();
     await session.expectChatResponseVisible("The provider goal was cleared.", 0);
     await expect(chip()).toBeHidden();
     await prCapture.screenshot("desktop-goal-cleared");

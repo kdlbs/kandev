@@ -6,9 +6,12 @@ vi.mock("@/lib/config", () => ({
 
 import {
   deleteExecutor,
+  exportPrompt,
+  exportPrompts,
   fetchMessageQueueSettings,
   fetchSessionCapacitySettings,
   fetchSleepInhibitionSettings,
+  importPrompts,
   probeAgentProfile,
   resolveAgentModelConfig,
   startHostShell,
@@ -281,5 +284,53 @@ describe("probeAgentProfile", () => {
       },
       refresh: true,
     });
+  });
+});
+
+describe("prompt transfer api", () => {
+  const EXPORT_URL = "http://api.test/api/v1/prompts/export";
+  const IMPORT_URL = "http://api.test/api/v1/prompts/import";
+
+  function yamlResponse(body: string): Response {
+    return new Response(body, {
+      status: 200,
+      headers: { "Content-Type": "application/x-yaml" },
+    });
+  }
+
+  it("GETs the all-prompts export document as text without cache", async () => {
+    const document = "version: 1\ntype: kandev_prompts\nprompts: []\n";
+    fetchSpy.mockResolvedValueOnce(yamlResponse(document));
+
+    const result = await exportPrompts({ cache: "no-store" });
+
+    expect(result).toBe(document);
+    expect(lastCall().url).toBe(EXPORT_URL);
+    expect((lastCall().init?.method ?? "GET").toUpperCase()).toBe("GET");
+    expect(lastCall().init?.cache).toBe("no-store");
+  });
+
+  it("GETs the one-prompt export document by id", async () => {
+    const document = "version: 1\ntype: kandev_prompts\nprompts:\n  - name: Review\n";
+    fetchSpy.mockResolvedValueOnce(yamlResponse(document));
+
+    const result = await exportPrompt("prompt-1", { cache: "no-store" });
+
+    expect(result).toBe(document);
+    expect(lastCall().url).toBe("http://api.test/api/v1/prompts/prompt-1/export");
+    expect((lastCall().init?.method ?? "GET").toUpperCase()).toBe("GET");
+    expect(lastCall().init?.cache).toBe("no-store");
+  });
+
+  it("POSTs the pasted document and returns created and skipped names", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ created: ["Review"], skipped: ["Built"] }));
+
+    const result = await importPrompts("version: 1\n", { cache: "no-store" });
+
+    expect(result).toEqual({ created: ["Review"], skipped: ["Built"] });
+    expect(lastCall().url).toBe(IMPORT_URL);
+    expect(lastCall().init?.method).toBe("POST");
+    expect(JSON.parse(String(lastCall().init?.body))).toEqual({ yaml: "version: 1\n" });
+    expect(lastCall().init?.cache).toBe("no-store");
   });
 });

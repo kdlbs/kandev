@@ -263,7 +263,20 @@ description search remain available if conversation search is unavailable.
 
 ## Task actions from the command palette
 
-While a task is open, `Cmd/Ctrl+K` offers the task actions available from its sidebar
+On desktop, use the **Command Panel** shortcut to find a task in **Commands** or **Tasks**.
+Right-click the result, select **Actions** in the footer, or highlight the result and use the **Task actions in the command palette** shortcut.
+Both shortcuts default to `Cmd/Ctrl+K`. With the defaults, press it once to open the palette and again on a task result to open Actions.
+
+Type in the search field at the top to filter actions for that result.
+For example, type `priority`, press Enter, choose **High**, and press Enter again.
+The task you were viewing stays open. Choose **Open task** to switch to the result.
+
+Press Escape to go back one level. Press the Actions shortcut again to return
+directly to your search. To change or clear this shortcut, open **Settings** >
+**Preferences** > **Keyboard Shortcuts** and find **Task actions in the command palette**.
+This setting is separate from **Command Panel**.
+
+While a task is open, `Cmd/Ctrl+K` also offers the task actions available from its sidebar
 menu, including Pin/Unpin, Color, Priority, Edit, Rename, Create subtask, Nest under,
 Link, Move to (a workflow step, a different workflow, or a different workspace),
 Archive, and Delete. Detach and plugin actions
@@ -377,6 +390,12 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
    - **Repositories** opens first. Search local checkouts and remote repositories together. Use **All sources** to narrow the list to **Local** or a connected provider such as GitHub, GitLab, or a repository plugin. You can also create a repository on `main` with an empty initial commit. Choose a base branch or a [branch policy](#branch-policies) for each repository.
    - **Folders** lets you browse or enter a host folder path. The agent uses the existing folder without Git branch controls.
    - **Sets** lets you search saved sets by name and append missing members while keeping current selections and branches.
+
+   By default, **Most recently used** puts the repositories you last added to saved tasks first. To change the default order for lists and search results, go to **Settings → Preferences → Task Behavior → Tasks → Repository order**. Choose **Most used** to rank by the number of your saved tasks in this workspace, or **Alphabetical** to sort by name. Each task counts once per repository, even if you add several branches.
+
+   When you search across sources, exact name matches appear before partial names and path matches. Your order applies within each group.
+
+   To change the order temporarily, select **Repository order** next to **Refresh**. A check marks the current order. **Default** marks your saved choice. The temporary order stays active while you search, filter, or refresh. Close the picker to restore your default.
 
    To add a supported URL, paste it into the picker and press Enter. Public GitHub repository branches, pull requests, and issues, plus public `gitlab.com` branches, are available without credentials. Private access and authenticated provider actions require a working connection.
 
@@ -702,6 +721,8 @@ exactly as when you add the rows by hand.
 <summary>Adding sources details</summary>
 
 For an idle, non-archived task with a prepared workspace, open the **Files** panel and choose **+ > Add repositories or folders**. This works for repository-backed tasks, Local folder tasks, and scratch tasks when the executor supports the selected source kind. Use **Add repository** to choose a workspace repository, an existing local Git checkout, or a provider-backed/pasted remote URL. The workspace option shares task creation's saved/discovered selector, refresh, and create-repository actions. Use **Add folder** for an arbitrary local folder on **Worktree** or **Local/Local PC**. Add one or more rows in a single submission. Repository rows choose a base branch once; the flow does not ask for a second checkout branch. Local/Local PC uses the user-owned repository's current checkout and never switches it. The whole mixed batch succeeds or fails together.
+
+The list and search results use the same **Repository order** as New Task. Adding a repository to one of your tasks updates your history when you save.
 
 The task must be idle: Kandev disables the action while a turn or tool call is active, and rejects a race without changing the task. Desktop opens a dialog; phones open the same flow in a full-height drawer. On success, repositories appear in Files and repository-aware Changes, branch, editor, and pull-request surfaces; folders are Files-only.
 
@@ -1415,12 +1436,13 @@ Regular tasks have one shared Markdown plan, not a collection of named documents
    - **Send** includes visible comments in a message to the selected session.
    - **Run** sends only that comment in plan mode to the task's primary session.
    - After Kandev accepts either action, it removes the delivered comments from the plan and every composer.
-6. Choose **Implement** for the current session or **Implement in fresh agent**. Kandev saves the draft and marks it as sent for implementation. The action stays disabled while a composer attachment is uploading or failed. After implementation starts, the button is disabled for that plan.
+6. Choose **Implement** in chat or the Plan panel. In **Plan & Build**, this moves the task from **Plan** to **Implementation**. The Plan panel saves your edits first.
 
-If you add a composer instruction when starting implementation, Kandev clears
-that draft only after acceptance and while its text and attachments still match.
-Edits made while implementation starts remain available when you return to that
-session. Starting from the Plan panel leaves an unsent composer draft intact.
+On a planning step, **Implement** uses the next step if it starts an agent automatically with plan mode off. The workflow chooses the session and prompt. Unsent chat text stays in the composer. If workflow details are unavailable or the move fails, check the error and retry.
+
+Without an eligible next step, **Implement** sends the plan to the current session. Use **Implement in fresh agent** to start with a clean context. When sending from chat, wait for attachments to finish uploading. Kandev clears only the text and attachments accepted for delivery. Edits made while the request is in progress stay in the composer.
+
+After the plan is sent, its Plan panel button stays disabled across reloads.
 
 To attach evidence, open the paperclip in the plan comment and choose **Add files**. Wait for the upload to finish before saving. The files stay with the saved comment when you switch sessions. When you send or run the comment, the receiving agent gets a readable path for each file.
 

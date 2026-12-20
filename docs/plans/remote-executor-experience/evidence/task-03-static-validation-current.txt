@@ -1,0 +1,10 @@
+command: python3 scripts/list-docs.py validate
+Validated 505 decisions and 2336 specifications.
+exit_code=0
+
+command: python3 scripts/lint-spec-files.py --all
+All specification files passed.
+exit_code=0
+
+command: git diff --check
+exit_code=0

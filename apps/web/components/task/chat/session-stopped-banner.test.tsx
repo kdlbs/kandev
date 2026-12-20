@@ -207,6 +207,16 @@ describe("SessionStoppedBanner basics", () => {
     );
   });
 
+  it("offers only fresh start when preparation failed before an agent launch", () => {
+    const actions = guardRecoveryActions("Environment preparation failed", "fresh_start");
+    render(
+      <BannerHarness mode="recoverable" recoveryActions={{ ...actions, resumeAvailable: false }} />,
+    );
+
+    expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+    expect(screen.getByTestId(FRESH_BUTTON_TEST_ID)).toBeTruthy();
+  });
+
   it("opens the new-session dialog instead of recovering when the profile is missing", async () => {
     mocks.agentProfiles.splice(0, mocks.agentProfiles.length);
     render(<BannerHarness mode="recoverable" />);
@@ -410,6 +420,7 @@ describe("SessionStoppedBanner provider-restored Resume", () => {
     const recoveryActions: SessionRecoveryActions = {
       providerRestoredResumeEligible: false,
       busyAction: null,
+      resumeAvailable: true,
       workspaceRecovery: {
         task_id: TASK_ID,
         environment_id: "environment-1",
@@ -465,6 +476,7 @@ describe("SessionStoppedBanner provider-restored Resume", () => {
     const recoveryActions: SessionRecoveryActions = {
       providerRestoredResumeEligible: true,
       busyAction: null,
+      resumeAvailable: true,
       workspaceRecovery: null,
       workspaceRecoveryRepositoryName: null,
       workspaceRecoveryStatusCheck: "idle",

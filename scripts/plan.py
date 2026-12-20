@@ -246,6 +246,11 @@ def evidence(task, content, order, linked_specs, archived=None):
             require_text(approval, "approved_by rationale scope")
             if approval["scope"] != gate:
                 raise ValueError(f"approval scope must match blocking_gate for {scenario['id']}")
+        if "ci" in scenario:
+            import ci_evidence
+            ci_evidence.validate(scenario["ci"])
+            if gate != "implement" or kind != "local":
+                raise ValueError("attach supplementary ci checks to a local implement scenario")
         scenarios[scenario["id"]] = scenario
     if covered != set(strings(task, "acceptance_criteria", True)):
         raise ValueError("scenario coverage mismatch")
@@ -261,7 +266,7 @@ def evidence(task, content, order, linked_specs, archived=None):
         flat = [phase + ": " + key for phase in PHASES for key in missing[phase]]
         return digest, gaps + flat, dict(config=config, scenarios=scenarios,
                                                     attempts={key: [] for key in scenarios},
-                                                    scenario_gaps=missing, input_gaps=list(gaps))
+                                                    scenario_gaps=missing, input_gaps=list(gaps), current=set())
     attempts = {key: [] for key in scenarios}
     for result in records(content, "Results"):
         key = result["id"]
@@ -288,6 +293,7 @@ def evidence(task, content, order, linked_specs, archived=None):
             archived.add(order)
             digest = old
     scenario_gaps = {phase: [] for phase in PHASES}
+    current = set()
     for key, scenario in scenarios.items():
         history = attempts[key]
         result = history[-1] if history else None
@@ -304,6 +310,7 @@ def evidence(task, content, order, linked_specs, archived=None):
         kind = scenario.get("verification_kind", "local")
         if kind in EXTERNAL_KINDS and result.get("proof_kind") != kind:
             raise ValueError(f"proof_kind must be {kind} for {key}")
+        before = len(scenario_gaps[gate])
         proof = set(strings(result, "evidence", True))
         for surface in strings(scenario, "surfaces"):
             review = result.get("review", {}).get(surface, {})
@@ -316,10 +323,12 @@ def evidence(task, content, order, linked_specs, archived=None):
             gap = proof_gap(name, result.get("sha256"))
             if gap:
                 scenario_gaps[gate].append(key + ": " + gap)
+        if not gaps and len(scenario_gaps[gate]) == before:
+            current.add(key)
     for phase in PHASES:
         gaps.extend(phase + ": " + item for item in scenario_gaps[phase])
     return digest, gaps, dict(config=config, scenarios=scenarios, attempts=attempts,
-                              scenario_gaps=scenario_gaps, input_gaps=list(gaps[:len(gaps) - sum(map(len, scenario_gaps.values()))]))
+                              scenario_gaps=scenario_gaps, current=current, input_gaps=list(gaps[:len(gaps) - sum(map(len, scenario_gaps.values()))]))
 
 
 def has_verification_command(body):
@@ -344,7 +353,7 @@ def check_integrated(record, cache):
                 raise ValueError(f"{record['task']['id']}: missing contributor {field}: {sorted(missing)}")
 
 
-def inspect(folder, contracts=None, review_report=None, briefs=None, dependencies=None, archived=None):
+def inspect(folder, contracts=None, review_report=None, briefs=None, dependencies=None, archived=None, checking_ci=False):
     plans = Path("docs/plans").resolve()
     specs = Path("docs/specs").resolve()
     if folder.is_symlink() or folder.parent != plans or plans != Path.cwd() / "docs/plans" or specs != Path.cwd() / "docs/specs":
@@ -408,6 +417,10 @@ def inspect(folder, contracts=None, review_report=None, briefs=None, dependencie
         graph.add(finish, start)
         order = dict(id=name, state=status, start_blockers=[], finish_blockers=[])
         digest, gaps, details = evidence(task, content, file, linked_specs, archived)
+        if details and any("ci" in sc for sc in details["scenarios"].values()):
+            details["needs_ci"] = True
+            if file.parent == folder and not checking_ci:
+                details["scenario_gaps"]["ci"] = [s["id"] for s in details["scenarios"].values() if "ci" in s]
         if review_report and details and file.parent == folder and status != "done":
             counts = review_report.get("reviewed_attempt_counts", {})
             for key, scenario in details["scenarios"].items():
@@ -503,6 +516,9 @@ def inspect(folder, contracts=None, review_report=None, briefs=None, dependencie
         if details is None:
             valid = valid and status == "done" and record["checked"]
         else:
+            if gate == "delivery" and details.get("needs_ci"):
+                valid = valid and (checking_ci if file.parent == folder else
+                                   dependencies.get(file.parent, {}).get("delivered", False))
             required = PHASES[:PHASE_RANK[gate] + 1]
             valid = valid and not details.get("input_gaps") and all(
                 not unresolved_phase_gaps(file, details, phase) for phase in required
@@ -708,7 +724,7 @@ def paths(*args):
     return {os.fsdecode(p) for p in git(*args).split(b"\0") if p}
 
 
-def check_changes(base, declared, deleted):
+def check_changes(base, declared, deleted, *, check_format=False):
     if not base:
         raise ValueError("supply --base with the reviewed branch or commit")
     commit = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
@@ -729,6 +745,9 @@ def check_changes(base, declared, deleted):
     partial = staged & (unstaged | untracked)
     if partial:
         raise ValueError(f"reconcile partial staging: {sorted(partial)}")
+    if check_format:
+        from verification_format import format_files
+        format_files(changed - deleted)
     return start
 
 
@@ -753,6 +772,9 @@ def carried_obligations(contracts):
     result = []
     for name, contract in contracts.items():
         for scenario in contract["details"]["scenarios"].values():
+            if "ci" in scenario:
+                result.append(dict(order=name, scenario=scenario["id"], blocking_gate="delivery",
+                                   verification_kind="ci", ci=scenario["ci"]))
             if scenario.get("blocking_gate", "implement") == "delivery":
                 result.append(dict(
                     order=name,
@@ -829,6 +851,8 @@ def verify_delivery_report(report_data, contracts, identity, obligations, orders
     order_map = {order["id"]: order for order in orders}
     appended = []
     for obligation in obligations:
+        if obligation["verification_kind"] == "ci":
+            continue  # Checked live after validating the approved report.
         name, scenario_id = obligation["order"], obligation["scenario"]
         key = name + "/" + scenario_id
         count = counts[key]
@@ -860,7 +884,7 @@ def verify_delivery_report(report_data, contracts, identity, obligations, orders
     return appended
 
 
-def dependency_reports(entries):
+def dependency_reports(entries, pr=None):
     """Validate predecessor approvals in dependency order, scoped by manifest and original base."""
     verified = {}
     for package, base, path in entries or []:
@@ -869,7 +893,7 @@ def dependency_reports(entries):
             raise ValueError(f"duplicate or unsafe dependency {package}")
         report = read_review_report(Path(path))
         result = handoff(folder, "closure", base, dependencies=verified,
-                         approved=report, predecessor=True)
+                         approved=report, predecessor=True, pr=pr)
         verified[folder] = dict(
             delivered=result["readiness"]["delivery"]["ready"],
             reviewed={(item["order"], item["scenario"]) for item in report["reviewed_scenarios"]},
@@ -877,10 +901,13 @@ def dependency_reports(entries):
     return verified
 
 
-def handoff(folder, phase, base=None, report=None, dependencies=None, approved=None, predecessor=False):
+def handoff(folder, phase, base=None, report=None, dependencies=None, approved=None, predecessor=False,
+            include_captures=False, check_format=False, pr=None):
     report_data = read_review_report(report) if phase == "delivery" else approved
     contracts = {}
-    orders, errors, diagnostics, readiness = inspect(folder, contracts, report_data, dependencies=dependencies)
+    orders, errors, diagnostics, readiness = inspect(
+        folder, contracts, report_data, dependencies=dependencies,
+        checking_ci=phase == "delivery" or (phase == "closure" and bool(pr)))
     if errors:
         raise ValueError(" / ".join(errors))
     if phase == "plan":
@@ -913,9 +940,9 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
         start = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").strip().decode()
         git("merge-base", "--is-ancestor", start, "HEAD")
     else:
-        start = check_changes(base, declared, deleted)
+        start = check_changes(base, declared, deleted, check_format=check_format)
     manifest_path = manifest.relative_to(Path.cwd()).as_posix()
-    reviewed, obligations, counts, _ = reviewed_identity(
+    reviewed, obligations, counts, prefix = reviewed_identity(
         start, manifest_path, orders, contracts,
         report_data.get("reviewed_attempt_counts") if report_data else None,
     )
@@ -924,10 +951,19 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
                   reviewed_attempt_counts=counts, scenarios=scenarios,
                   implementation_hashes=sorted(proof_hashes), diagnostics=diagnostics,
                   readiness=readiness)
+    if include_captures or phase != "implement":
+        # Internal only. Never expose private evidence paths in CLI handoffs.
+        result["_captures"] = {(row["order"], row["scenario"]): row["attempt"] for row in prefix}
     if phase == "implement":
         return result
     appended = verify_delivery_report(report_data, contracts, reviewed, obligations, orders, result,
                                       allow_pending=phase == "closure")
+    del result["_captures"]
+    checks = [item for item in obligations if item["verification_kind"] == "ci"]
+    if checks and (phase == "delivery" or pr):
+        import ci_evidence
+        result["ci_evidence"] = ci_evidence.collect(pr, checks)
+        appended.extend(result["ci_evidence"])
     if phase == "closure":
         return result
     report_digest = hashlib.sha256(canonical_json(report_data).encode()).hexdigest()
@@ -950,10 +986,13 @@ def compact_context(orders, briefs, readiness, phase, errors):
                           for o in orders])
     if selected and briefs[selected]:
         order = next(o for o in orders if o["id"] == selected)
+        brief = briefs[selected]
         result["focus"] = dict(digest=order["digest"], scenarios=[
             dict(id=s["id"], cadence=s.get("cadence", "focused"), risk=s.get("risk", "standard"),
-                 gate=s.get("blocking_gate", "implement"), owner=s["owner"])
-            for s in briefs[selected]["scenarios"].values()])
+                 gate=s.get("blocking_gate", "implement"), owner=s["owner"],
+                 evidence="current" if key in brief["current"] else
+                 "refresh" if brief["attempts"][key] else "missing")
+            for key, s in brief["scenarios"].items()])
     if phase in ("review", "delivery"):
         result["blockers"] = readiness[phase]["blockers"]
     return result
@@ -967,24 +1006,52 @@ def add_dependency_argument(parser):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["validate", "next", "handoff", "context"])
+    parser.add_argument("command", choices=["validate", "next", "handoff", "context", "ci-evidence"])
     parser.add_argument("--phase", choices=["plan", *PHASES])
+    parser.add_argument("--pr", type=int, help="Verify CI on this Kandev PR at the local head")
+    parser.add_argument("--check-format", action="store_true",
+                        help="Run repository formatters only in a trusted implementation checkout")
     parser.add_argument("--base")
     parser.add_argument("--report", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--summary", action="store_true",
+                        help="Return compact JSON for implementation or delivery handoff")
     parser.add_argument("--only", action="append", help="Limit continuation to this authorized ID (repeatable)")
     add_dependency_argument(parser)
     args = parser.parse_args()
     briefs = {}
     diagnostics, readiness = [], {phase: dict(ready=False, eligible=[], blockers=[]) for phase in PHASES}
     try:
-        dependencies = dependency_reports(args.dependency_report)
+        if args.summary and (args.command != "handoff" or args.phase not in ("implement", "delivery")):
+            raise ValueError("--summary requires an implement or delivery handoff")
+        if args.check_format and (args.command != "handoff" or args.phase != "implement"):
+            raise ValueError("--check-format requires implementation handoff")
+        if args.pr is not None and not (args.command == "ci-evidence" or
+                                       (args.command == "handoff" and args.phase == "delivery")):
+            raise ValueError("--pr requires ci-evidence or delivery handoff")
+        dependencies = dependency_reports(args.dependency_report, args.pr)
+        if args.command == "ci-evidence":
+            import ci_evidence
+            if args.only or args.report or args.phase:
+                raise ValueError("ci-evidence checks the entire package")
+            contracts = {}
+            _, errors, _, _ = inspect(args.folder.absolute(), contracts, dependencies=dependencies)
+            if errors:
+                raise ValueError(" / ".join(errors))
+            checks = [c for c in carried_obligations(contracts) if c["verification_kind"] == "ci"]
+            print(json.dumps(dict(action="verified", checks=ci_evidence.collect(args.pr, checks))))
+            return 0
         if args.command == "handoff":
             if args.only:
                 raise ValueError("handoff requires the entire package")
-            result = handoff(args.folder.absolute(), args.phase, args.base, args.report, dependencies)
-            print(json.dumps(result) if args.json else result["action"])
+            result = handoff(args.folder.absolute(), args.phase, args.base, args.report, dependencies,
+                             check_format=args.check_format, pr=args.pr)
+            if args.summary:
+                fields = ("action", "base", "identity", "reviewed_identity", "delivery_identity",
+                          "review_report_digest", "carried_obligations", "diagnostics", "ci_evidence")
+                result = {key: result[key] for key in fields if key in result}
+            print(json.dumps(result) if args.json or args.summary else result["action"])
             return 0
         if args.phase and (args.command != "context" or args.phase == "plan"):
             raise ValueError("use an execution phase with context or handoff")
@@ -1018,7 +1085,9 @@ def main():
         orders = [o for o in orders if o["id"] in args.only]
     if errors:
         orders = []
-    if args.command == "context":
+    if args.summary or args.command == "ci-evidence":
+        print(json.dumps(dict(action="invalid", errors=errors)))
+    elif args.command == "context":
         print(json.dumps(compact_context(orders, briefs, readiness, args.phase or "implement", errors)))
     elif args.json:
         eligible = [o["id"] for o in orders if not o["start_blockers"] and

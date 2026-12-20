@@ -9,6 +9,7 @@ const TASK_ID = "task-1";
 const STEP_CREATE_SANDBOX = "Creating cloud sandbox";
 const PREPARE_STATUS_TESTID = "executor-prepare-status";
 const SETTINGS_BUTTON_TESTID = "executor-settings-button";
+const RESET_ENV_TESTID = "executor-settings-reset";
 const POD_NAME = "kandev-pod-1";
 const BRANCH_PUSH_HINT =
   "Push your branch to its remote in the confirmation dialog to preserve committed work before resetting.";
@@ -33,6 +34,7 @@ type MockEnv = {
 
 let mockPrepareState: SessionPrepareState | null = null;
 let mockSessionState: string | null = null;
+let mockRecoverySummary: Record<string, unknown> | null = null;
 let mockEnv: MockEnv | null = null;
 let mockTouchDrawer = false;
 let mockKubernetesSession = {
@@ -60,6 +62,7 @@ afterEach(() => {
   mockStoreApi.current = { getState: () => ({}) };
   mockPrepareState = null;
   mockSessionState = null;
+  mockRecoverySummary = null;
   mockEnv = null;
   mockTouchDrawer = false;
   mockKubernetesSession = {
@@ -81,10 +84,23 @@ vi.mock("@/components/state-provider", () => ({
         bySessionId: mockPrepareState ? { [mockPrepareState.sessionId]: mockPrepareState } : {},
       },
       taskSessions: {
-        items: mockSessionState
-          ? { [SESSION_ID]: { id: SESSION_ID, state: mockSessionState } }
-          : {},
+        items:
+          mockSessionState || mockRecoverySummary
+            ? {
+                [SESSION_ID]: {
+                  id: SESSION_ID,
+                  task_id: TASK_ID,
+                  state: mockSessionState,
+                  recovery_summary: mockRecoverySummary,
+                },
+              }
+            : {},
       },
+      userSettings: { systemMetricsDisplay: { showInTopbar: false } },
+      system: { metrics: null },
+      kanbanMulti: { snapshots: [] },
+      kanban: { tasks: [] },
+      connection: { status: "connected" },
     }),
   useOptionalAppStoreApi: () => mockStoreApi.current,
 }));
@@ -228,6 +244,51 @@ describe("ExecutorSettingsButton prepare status", () => {
   });
 });
 
+describe("ExecutorSettingsButton remote continuity facts", () => {
+  const connectedSummary = {
+    task_id: TASK_ID,
+    session_id: SESSION_ID,
+    generation: 1,
+    revision: 1,
+    workspace_lifetime: "resource",
+    output_recovery: "journaled",
+    offline_cancellation: "supported",
+    connection: "connected",
+    history_integrity: "verified",
+    turn_disposition: "running",
+    safe_action: "none",
+    last_confirmed_sync_at: "2026-12-17T12:00:00.000Z",
+  };
+
+  it("shows the active session recovery facts in the environment disclosure", async () => {
+    mockEnv = SPRITES_ENV;
+    mockRecoverySummary = connectedSummary;
+
+    renderButton();
+    hoverSettingsButton();
+
+    const facts = await screen.findByTestId("remote-continuity-facts");
+    expect(facts.textContent ?? "").toContain("Connected");
+    expect(facts.textContent ?? "").toContain("Last saved");
+    expect(facts.textContent ?? "").toContain("Files stay until the workspace is removed");
+    expect(facts.querySelector('[data-testid="remote-continuity-detail-connection"]')).toBeNull();
+    expect(facts.compareDocumentPosition(screen.getByTestId(RESET_ENV_TESTID))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("clears summary facts when the selected session does not match", async () => {
+    mockEnv = SPRITES_ENV;
+    mockRecoverySummary = { ...connectedSummary, session_id: "session-old" };
+
+    renderButton();
+    hoverSettingsButton();
+    await screen.findByTestId(RESET_ENV_TESTID);
+
+    expect(screen.queryByTestId("remote-continuity-facts")).toBeNull();
+  });
+});
+
 describe("ExecutorSettingsButton reset tooltip", () => {
   it("does not mention branch push in tooltip when no worktree path exists", async () => {
     mockEnv = SPRITES_ENV;
@@ -238,7 +299,7 @@ describe("ExecutorSettingsButton reset tooltip", () => {
     // Wait for env to load (cloud icon only renders once executor_type resolves)
     // and for HoverCardContent to open (reset button lives inside the popover).
     await screen.findByTestId("executor-status-cloud-icon");
-    await screen.findByTestId("executor-settings-reset");
+    await screen.findByTestId(RESET_ENV_TESTID);
 
     expect(screen.queryByText(BRANCH_PUSH_HINT)).toBeNull();
   });
@@ -270,7 +331,7 @@ describe("ExecutorSettingsButton Kubernetes disclosure", () => {
     const settings = screen.getByTestId("executor-settings-link");
     expect(settings.getAttribute("href")).toBe("/settings/executors/profile-1");
     expect(settings.getAttribute("aria-label")).toBe("Executor settings");
-    expect(screen.queryByTestId("executor-settings-reset")).toBeNull();
+    expect(screen.queryByTestId(RESET_ENV_TESTID)).toBeNull();
   });
 
   it("opens the same disclosure in a touch Drawer with touch-sized controls", async () => {

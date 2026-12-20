@@ -120,6 +120,7 @@ func TestRegistryValidatesTargetSelectors(t *testing.T) {
 func TestRuntimeFlagAgentMutableExcludesAuthenticationAndCoordinatorKeys(t *testing.T) {
 	for _, key := range []string{
 		"features.auth",
+		"features.multiTenancy",
 		"features.coordinator",
 		"features.coordinatorPhase2",
 		"features.coordinatorPhase3",
@@ -142,6 +143,7 @@ func TestRuntimeFlagAgentMutableExcludesAuthenticationAndCoordinatorKeys(t *test
 	}
 	for _, key := range []string{
 		"features.auth",
+		"features.multiTenancy",
 		"features.coordinator",
 		"features.coordinatorPhase2",
 		"features.coordinatorPhase3",

@@ -65,9 +65,11 @@ async function openCreationDrawer(page: Page): Promise<Locator> {
   await expect(trigger).toBeVisible();
   await trigger.click();
   const search = page.getByPlaceholder("Search repositories...");
+  const sort = page.getByRole("button", { name: "Repository order", exact: true });
   const refresh = page.getByTestId("repo-refresh-button");
   const action = page.getByTestId("create-local-repository-button");
   await expect(search).toBeVisible();
+  await expect(sort).toBeVisible();
   await expect(refresh).toBeVisible();
   await expect(action).toBeVisible();
   const searchControl = search.locator("..");
@@ -76,15 +78,21 @@ async function openCreationDrawer(page: Page): Promise<Locator> {
   await expect
     .poll(
       async () => {
-        const [searchControlBox, refreshBox, actionBox] = await Promise.all([
+        const [searchControlBox, sortBox, refreshBox, actionBox] = await Promise.all([
           searchControl.boundingBox(),
+          sort.boundingBox(),
           refresh.boundingBox(),
           action.boundingBox(),
         ]);
-        if (!searchControlBox || !refreshBox || !actionBox) return false;
-        const refreshGap = refreshBox.x - (searchControlBox.x + searchControlBox.width);
+        if (!searchControlBox || !sortBox || !refreshBox || !actionBox) return false;
+        const sortGap = sortBox.x - (searchControlBox.x + searchControlBox.width);
+        const refreshGap = refreshBox.x - (sortBox.x + sortBox.width);
         const validLayout =
-          searchControlBox.width > refreshBox.width + actionBox.width &&
+          searchControlBox.width > sortBox.width + refreshBox.width + actionBox.width &&
+          sortGap >= 0 &&
+          sortGap <= 8 &&
+          sortBox.width >= 44 &&
+          sortBox.height >= 44 &&
           refreshGap >= 0 &&
           refreshGap <= 8 &&
           refreshBox.height >= 44 &&
@@ -94,20 +102,7 @@ async function openCreationDrawer(page: Page): Promise<Locator> {
           stableLayoutReads = 0;
           return false;
         }
-        const layoutKey = [
-          searchControlBox.x,
-          searchControlBox.y,
-          searchControlBox.width,
-          searchControlBox.height,
-          refreshBox.x,
-          refreshBox.y,
-          refreshBox.width,
-          refreshBox.height,
-          actionBox.x,
-          actionBox.y,
-          actionBox.width,
-          actionBox.height,
-        ].join(":");
+        const layoutKey = JSON.stringify([searchControlBox, sortBox, refreshBox, actionBox]);
         stableLayoutReads = layoutKey === previousLayoutKey ? stableLayoutReads + 1 : 1;
         previousLayoutKey = layoutKey;
         return stableLayoutReads >= 2;

@@ -9,12 +9,14 @@ import (
 )
 
 type Collector struct {
-	procRoot   string
-	sysRoot    string
-	cgroupRoot string
-	prevCPU    *cpuTimes
-	lastCPUAt  time.Time
-	mu         sync.Mutex
+	procRoot     string
+	sysRoot      string
+	cgroupRoot   string
+	prevCPU      *cpuTimes
+	lastCPUAt    time.Time
+	mu           sync.Mutex
+	machineOnce  sync.Once
+	machineFacts *MachineFacts
 }
 
 func NewCollector() *Collector {
@@ -69,11 +71,22 @@ func (c *Collector) sampleMetric(ctx context.Context, id string, diskPath string
 		value, err := c.cpuPercent()
 		return sample(id, "CPU", "%", value, err)
 	case MetricMemoryPercent:
+		if source, ok := any(c).(interface {
+			memoryCapacity() (used, total uint64, err error)
+		}); ok {
+			used, total, err := source.memoryCapacity()
+			if err == nil {
+				return capacityMetric(id, "Memory", total, used)
+			}
+		}
 		value, err := c.memoryPercent()
 		return sample(id, "Memory", "%", value, err)
 	case MetricDiskPercent:
-		value, err := diskPercent(ctx, diskPath)
-		return sample(id, "Disk", "%", value, err)
+		capacity, err := DiskUsage(ctx, diskPath)
+		if err != nil {
+			return sample(id, "Disk", "%", 0, err)
+		}
+		return capacityMetric(id, "Disk", capacity.TotalBytes, capacity.UsedBytes)
 	case MetricCPUTemp:
 		value, err := c.cpuTempValue()
 		return sample(id, "CPU temp", "C", value, err)
@@ -171,11 +184,28 @@ func calculateCPUPercent(prev, current cpuTimes) float64 {
 func (c *Collector) SampleWithTimestamp(ctx context.Context, settings GlobalSettings) Snapshot {
 	source := c.Sample(ctx, settings.Metrics, settings.BackendDiskPath)
 	return Snapshot{
-		Timestamp:       time.Now().UTC(),
-		IntervalSeconds: settings.IntervalSeconds,
-		Sources:         []SourceSnapshot{source},
+		Timestamp:        time.Now().UTC(),
+		IntervalSeconds:  settings.IntervalSeconds,
+		CollectExecution: settings.CollectExecution,
+		Sources:          []SourceSnapshot{source},
 	}
 }
+
+func capacityMetric(id, label string, total, used uint64) MetricSample {
+	if total == 0 {
+		return MetricSample{ID: id, Label: label, Unit: "%", Available: false, Error: "capacity is unavailable"}
+	}
+	if used > total {
+		used = total
+	}
+	value := float64(used) / float64(total) * 100
+	metric := sample(id, label, "%", value, nil)
+	metric.TotalBytes = uint64Pointer(total)
+	metric.UsedBytes = uint64Pointer(used)
+	return metric
+}
+
+func uint64Pointer(value uint64) *uint64 { return &value }
 
 func unavailableExecutionSource(id, label, kind, errText string) SourceSnapshot {
 	return SourceSnapshot{

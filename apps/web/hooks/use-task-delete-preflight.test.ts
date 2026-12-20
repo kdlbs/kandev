@@ -13,7 +13,127 @@ beforeEach(() => {
   mockGetTaskDeletePreflight.mockReset();
 });
 
+async function assertRetainPreviewPreservesDeleteInspection() {
+  const scope = {
+    folder_only_host: true,
+    folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+    folder_count: 1,
+    folder_task_count: 1,
+    locations: ["host"],
+    cleanup_executor_counts: {},
+    task: null,
+  };
+  let resolveRetain!: (value: {
+    requires_discard_consent: boolean;
+    workspace_inspection: "not_requested";
+    confirmation_id: string;
+    scope: typeof scope;
+  }) => void;
+  mockGetTaskDeletePreflight
+    .mockResolvedValueOnce({
+      requires_discard_consent: true,
+      workspace_inspection: "unknown",
+      confirmation_id: "delete-ticket",
+      scope,
+    })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRetain = resolve;
+        }),
+    )
+    .mockImplementation(() => new Promise(() => {}));
+
+  const { result, rerender } = renderHook(
+    ({ keepFiles }: { keepFiles: boolean }) =>
+      useTaskDeletePreflight(true, "task-1", undefined, false, { keepFiles }),
+    { initialProps: { keepFiles: false } },
+  );
+
+  await waitFor(() => expect(result.current.status).toBe("resolved"));
+  rerender({ keepFiles: true });
+  await waitFor(() => expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(2));
+
+  await act(async () => {
+    resolveRetain({
+      requires_discard_consent: false,
+      workspace_inspection: "not_requested",
+      confirmation_id: "retain-ticket",
+      scope,
+    });
+  });
+
+  await waitFor(() => expect(result.current.hideKeepFiles).toBe(false));
+  expect(result.current.effectiveKeepFiles).toBe(true);
+  expect(result.current.workspaceInspection).toBe("not_requested");
+  expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(2);
+}
+
 describe("useTaskDeletePreflight", () => {
+  it("uses the cached folder-only scope to avoid a retain request", async () => {
+    mockGetTaskDeletePreflight.mockResolvedValue({
+      requires_discard_consent: false,
+      workspace_inspection: "complete",
+      confirmation_id: "ticket",
+      scope: {
+        folder_only_host: true,
+        folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+        folder_count: 1,
+        folder_task_count: 1,
+        locations: ["host"],
+        cleanup_executor_counts: {},
+        task: null,
+      },
+    });
+    const { result, rerender } = renderHook(
+      ({ keepFiles }: { keepFiles: boolean }) =>
+        useTaskDeletePreflight(true, "task-1", undefined, false, { keepFiles }),
+      { initialProps: { keepFiles: false } },
+    );
+
+    await waitFor(() => expect(result.current.status).toBe("resolved"));
+    rerender({ keepFiles: true });
+
+    expect(result.current.hideKeepFiles).toBe(true);
+    expect(result.current.effectiveKeepFiles).toBe(false);
+    expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(1);
+    expect(mockGetTaskDeletePreflight).toHaveBeenLastCalledWith(["task-1"], false, false);
+  });
+
+  it("retains the server scope while keep-files requests change", async () => {
+    const scope = {
+      folder_only_host: true,
+      folders: [{ display_name: "Downloads", local_path: "/home/me/Downloads" }],
+      folder_count: 1,
+      folder_task_count: 1,
+      locations: ["host"],
+      cleanup_executor_counts: {},
+      task: null,
+    };
+    mockGetTaskDeletePreflight.mockResolvedValue({
+      requires_discard_consent: false,
+      confirmation_id: "ticket",
+      scope,
+    });
+    const { result, rerender } = renderHook(
+      ({ workspaceCleanup }: { workspaceCleanup: "delete" | "retain" }) =>
+        useTaskDeletePreflight(true, "task-1", undefined, false, { workspaceCleanup }),
+      { initialProps: { workspaceCleanup: "delete" as "delete" | "retain" } },
+    );
+
+    await waitFor(() => expect(result.current.status).toBe("resolved"));
+    expect(result.current.scope).toEqual(scope);
+    rerender({ workspaceCleanup: "retain" });
+    await waitFor(() => expect(mockGetTaskDeletePreflight).toHaveBeenCalledTimes(2));
+    expect(result.current.scope).toEqual(scope);
+  });
+
+  it("keeps delete inspection state when the retain preview says inspection was not requested", async () => {
+    await assertRetainPreviewPreservesDeleteInspection();
+  });
+});
+
+describe("useTaskDeletePreflight request lifecycle", () => {
   it("resolves clean workspaces without discard consent", async () => {
     mockGetTaskDeletePreflight.mockResolvedValue({ requires_discard_consent: false });
     const { result } = renderHook(() => useTaskDeletePreflight(true, "task-1"));

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"go.uber.org/zap"
+
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -127,16 +129,25 @@ func (sm *StreamManager) replayRecoveredDelivery(
 	}
 
 	startupGeneration := execution.startupAttemptSnapshot()
+	sawTerminalProof := false
 	for after < target {
 		next, err := sm.replayRecoveredDeliveryPage(
 			ctx, execution, client, delivery, streamID, after, target, startupGeneration,
-			suppressLifecycleCallbacks, ownerCurrent,
+			suppressLifecycleCallbacks, ownerCurrent, &sawTerminalProof,
 		)
 		if err != nil {
 			return err
 		}
 		after = next
 		execution.DeliveryReplayCursor = after
+	}
+	if !suppressLifecycleCallbacks && !sawTerminalProof {
+		sm.logger.Info("durable delivery replay completed without terminal proof; keeping turn open",
+			zap.String("execution_id", execution.ID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("stream_id", streamID),
+			zap.Uint64("high_water", target),
+			zap.String("reason", "terminal_proof_missing"))
 	}
 	return nil
 }
@@ -150,6 +161,7 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 	after, target, startupGeneration uint64,
 	suppressLifecycleCallbacks bool,
 	ownerCurrent func() error,
+	sawTerminalProof *bool,
 ) (uint64, error) {
 	remaining := target - after
 	limit := durableDeliveryReplayPageSize
@@ -200,6 +212,10 @@ func (sm *StreamManager) replayRecoveredDeliveryPage(
 			ctx, execution, client, delivery, committed, startupGeneration, suppressLifecycleCallbacks,
 		); err != nil {
 			return after, err
+		}
+		if sawTerminalProof != nil && (committed.Terminal || committed.Type == streams.EventTypeComplete ||
+			committed.Type == streams.EventTypeError) {
+			*sawTerminalProof = true
 		}
 		after = committed.Sequence
 	}

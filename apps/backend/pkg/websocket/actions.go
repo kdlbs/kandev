@@ -589,6 +589,8 @@ const (
 	ActionMCPUpdateSharedPrompt    = "mcp.update_shared_prompt"
 	ActionMCPListSharedPrompts     = "mcp.list_shared_prompts"
 	ActionMCPGetSharedPrompt       = "mcp.get_shared_prompt"
+	ActionMCPExportSharedPrompts   = "mcp.export_shared_prompts"
+	ActionMCPImportSharedPrompts   = "mcp.import_shared_prompts"
 	ActionMCPSearchSettings        = "mcp.search_settings"
 	ActionMCPDescribeSetting       = "mcp.describe_setting"
 	ActionMCPGetSettings           = "mcp.get_settings"

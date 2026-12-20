@@ -1,0 +1,31 @@
+CI failure on head 4919d216a10639ad0e8d89574c0d5f8adb4f2f34
+Job: Backend Postgres (packages) (run 50451704040, job 155671292146)
+Failed step: Run fixed PostgreSQL 16 persistence gates
+
+Remote log excerpt:
+=== RUN   TestWorkspaceProfileSlotsNativeSearchAndDataIsolation
+{"level":"error","timestamp":"2026-12-19T06:19:07.091Z","caller":"logger/logger.go:250","msg":"agentctl not ready","component":"lifecycle-manager","execution_id":"1646c967-4047-44f4-99f0-ab9692f41276","duration":0.005331647,"error":"context canceled"}
+{"level":"error","timestamp":"2026-12-19T06:19:07.091Z","caller":"logger/logger.go:250","msg":"failed to publish agentctl event","component":"event-publisher","event_type":"agentctl.error","instance_id":"1646c967-4047-44f4-99f0-ab9692f41276","error":"event bus is closed"}
+    testing.go:1464: TempDir RemoveAll cleanup: unlinkat /tmp/TestWorkspaceProfileSlotsNativeSearchAndDataIsolation1602540112/001: directory not empty
+--- FAIL: TestWorkspaceProfileSlotsNativeSearchAndDataIsolation (0.37s)
+
+Local reproduction (retries disabled):
+$ cd apps/backend && go test -trimpath -race -count=200 -run '^TestWorkspaceProfileSlotsNativeSearchAndDataIsolation$' ./internal/backendapp
+exit 1 in 69.070s; 2 of 200 repetitions failed:
+
+--- FAIL: TestWorkspaceProfileSlotsNativeSearchAndDataIsolation (0.33s)
+    testing.go:1464: TempDir RemoveAll cleanup: unlinkat /tmp/TestWorkspaceProfileSlotsNativeSearchAndDataIsolation1166868847/001: directory not empty
+--- FAIL: TestWorkspaceProfileSlotsNativeSearchAndDataIsolation (0.35s)
+    testing.go:1464: TempDir RemoveAll cleanup: unlinkat /tmp/TestWorkspaceProfileSlotsNativeSearchAndDataIsolation1672394337/001: directory not empty
+
+The fixture's f.launch used StartAgent: true and returned after LaunchPreparedSession
+without waiting for its asynchronous agent process startup goroutine. During teardown,
+the background start and stream callbacks continued after the fixture closed its
+SQLite database and removed its temporary directory:
+
+{"level":"error","timestamp":"2026-12-19T06:47:28.226Z","caller":"logger/logger.go:250","msg":"failed to start agent process","component":"executor","task_id":"data-slot-task","session_id":"data-slot-session","agent_execution_id":"7f53b029-af2f-47de-94a1-1b227f108f3c","error":"selected executor runtime \"standalone\" has no verifiable runner identity: retained runtime inventory could not be read","stacktrace":"github.com/kandev/kandev/internal/orchestrator/executor.(*Executor).handleAgentProcessStartFailure\n\tgithub.com/kandev/kandev/internal/orchestrator/executor/executor_execute.go:559\ngithub.com/kandev/kandev/internal/orchestrator/executor.(*Executor).runAgentProcessAsyncWithObservation.func1\n\tgithub.com/kandev/kandev/internal/orchestrator/executor/executor_execute.go:475"}
+
+The direct fixture tests verify workspace credential delivery to executor creation;
+asynchronous process startup and its teardown are covered by
+TestWorkspaceProfileSlotsBackgroundNativeDispatch and
+TestResumeAfterInterruptedBackgroundStartup.

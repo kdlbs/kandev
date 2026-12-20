@@ -263,7 +263,9 @@ func compatibleCanonicalBatch(previous, next preparedAgentEvent, execution *Agen
 	if previous.durableEvent == nil || next.durableEvent == nil {
 		return false
 	}
-	if previous.event.Type != next.event.Type {
+	if previous.event.Type != next.event.Type ||
+		previous.event.ParentToolCallID != next.event.ParentToolCallID ||
+		previous.event.TurnID != next.event.TurnID {
 		return false
 	}
 	return canonicalAgentMessageID(execution, previous.event) == canonicalAgentMessageID(execution, next.event)

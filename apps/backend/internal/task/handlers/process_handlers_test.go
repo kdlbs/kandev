@@ -110,6 +110,21 @@ func (m *mockRepository) GetTask(ctx context.Context, id string) (*models.Task, 
 func (m *mockRepository) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
 	return nil, nil
 }
+func (m *mockRepository) ListTaskWorkspaceFolders(context.Context, string) ([]*models.TaskWorkspaceFolder, error) {
+	return nil, nil
+}
+func (m *mockRepository) ListTaskWorkspaceFoldersByTaskIDs(
+	_ context.Context, taskIDs []string,
+) (map[string][]*models.TaskWorkspaceFolder, error) {
+	folders := make(map[string][]*models.TaskWorkspaceFolder, len(taskIDs))
+	return folders, nil
+}
+func (m *mockRepository) CreateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error {
+	return nil
+}
+func (m *mockRepository) CompensateWorkspaceSourceBatch(context.Context, *models.WorkspaceSourceBatch) error {
+	return nil
+}
 func (m *mockRepository) UpdateTask(ctx context.Context, task *models.Task) error {
 	return nil
 }
@@ -578,6 +593,9 @@ func (m *mockRepository) UpdateRepository(ctx context.Context, repository *model
 }
 func (m *mockRepository) DeleteRepository(ctx context.Context, id string) error {
 	return nil
+}
+func (m *mockRepository) ListRepositoryUsage(context.Context, string, string) ([]models.RepositoryUsage, error) {
+	return nil, nil
 }
 func (m *mockRepository) ListRepositories(ctx context.Context, workspaceID string) ([]*models.Repository, error) {
 	return nil, nil

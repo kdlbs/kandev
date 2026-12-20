@@ -23,6 +23,7 @@ Readers need both a short explanation of each change and a complete record of me
 - **AC-RELEASE-PR-CHANGELOG-002.3:** Entries remain discoverable after an update. Older releases without entries remain usable.
 - **AC-RELEASE-PR-CHANGELOG-002.4:** When multiple versions are available, one selector stays in the What's New header as notes scroll. It shows the new release count for the group or the selected version. The menu marks the current choice and separates the group from individual versions. Keyboard users can select or dismiss and return focus to the selector.
 - **AC-RELEASE-PR-CHANGELOG-002.5:** The selector sits between the title and close action on desktop and fills a separate header row on phones. Its inset chevron stays clear of the label and border. Touch targets remain at least 44 px high and long labels leave the close action reachable.
+- **AC-RELEASE-PR-CHANGELOG-002.6:** Kandev release entries link each known author to their GitHub profile, including maintainers. The release heading links to GitHub. Each entry keeps its PR link without repeating the release link.
 
 ### REQ-RELEASE-PR-CHANGELOG-003: Publish entries with the shipped release
 

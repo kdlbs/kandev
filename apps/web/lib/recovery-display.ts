@@ -32,6 +32,7 @@ const ESTIMATE_OUTPUT_KEYS: Record<OutputRecovery, string> = {
 const CONNECTION_KEYS: Record<RecoveryConnection, string> = {
   connected: "task:recoveryConnectionConnected",
   disconnected: "task:recoveryConnectionDisconnected",
+  preparing: "task:preparingEllipsis",
   reconnecting: "task:recoveryConnectionReconnecting",
   catching_up: "task:recoveryConnectionCatchingUp",
   stopped: "task:recoveryConnectionStopped",

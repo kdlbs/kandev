@@ -26,8 +26,37 @@ type ssoCellValue struct {
 }
 
 type ssoTableData struct {
-	Columns []string         `json:"columns"`
-	Rows    [][]ssoCellValue `json:"rows"`
+	Columns      []string              `json:"columns"`
+	ColumnSchema []ssoColumnSchema     `json:"column_schema"`
+	Indexes      []ssoIndexSchema      `json:"indexes"`
+	ForeignKeys  []ssoForeignKeySchema `json:"foreign_keys"`
+	Rows         [][]ssoCellValue      `json:"rows"`
+}
+
+type ssoColumnSchema struct {
+	Name            string `json:"name" db:"name"`
+	Type            string `json:"type" db:"column_type"`
+	Nullable        bool   `json:"nullable" db:"nullable"`
+	Default         string `json:"default" db:"column_default"`
+	HasDefault      bool   `json:"has_default" db:"has_default"`
+	PrimaryKeyOrder int    `json:"primary_key_order" db:"primary_key_order"`
+}
+
+type ssoIndexSchema struct {
+	Name       string `json:"name" db:"name"`
+	Definition string `json:"definition" db:"definition"`
+	Unique     bool   `json:"unique" db:"is_unique"`
+	Partial    bool   `json:"partial" db:"is_partial"`
+}
+
+type ssoForeignKeySchema struct {
+	Name              string   `json:"name" db:"name"`
+	Columns           []string `json:"columns" db:"columns"`
+	ReferencedTable   string   `json:"referenced_table" db:"referenced_table"`
+	ReferencedColumns []string `json:"referenced_columns" db:"referenced_columns"`
+	OnUpdate          string   `json:"on_update" db:"on_update"`
+	OnDelete          string   `json:"on_delete" db:"on_delete"`
+	Match             string   `json:"match" db:"match"`
 }
 
 type ssoSnapshot struct {
@@ -101,42 +130,106 @@ func (target *ssoUpgradeTarget) schemaVersion(t *testing.T) string {
 	return got
 }
 
+func (h *ssoUpgradeHarness) restoreSnapshot(t *testing.T, target *ssoUpgradeTarget, cell ssoUpgradeCell, snapshot *ssoSnapshot) {
+	t.Helper()
+	target.applyPriorSchema(t)
+	target.seedPriorSchemaMarkers(t)
+	h.runPriorAction(t, target, cell, "snapshot")
+	target.restoreSnapshotData(t, snapshot)
+}
+
 func (target *ssoUpgradeTarget) restoreSnapshot(t *testing.T, snapshot *ssoSnapshot) {
 	t.Helper()
-	script := target.priorSchemaScript(t)
+	target.applyPriorSchema(t)
+	target.restoreSnapshotData(t, snapshot)
+}
+
+func (target *ssoUpgradeTarget) restoreSnapshotData(t *testing.T, snapshot *ssoSnapshot) {
+	t.Helper()
 	raw := target.rawDB(t)
+	tableNames, err := ssoApplicationTables(t.Context(), raw, target.engine)
+	require.NoError(t, err)
+	expectedTables := make([]string, 0, len(snapshot.Tables))
+	for table := range snapshot.Tables {
+		expectedTables = append(expectedTables, table)
+	}
+	sort.Strings(expectedTables)
+	require.Equal(t, expectedTables, tableNames, "prior runtime schema must match the captured snapshot")
+	if target.engine == "sqlite" {
+		_, err = raw.Exec(`PRAGMA foreign_keys = OFF`)
+		require.NoError(t, err)
+	}
 	if target.engine == "postgres" {
 		_, err := raw.Exec(`SET session_replication_role = replica`)
 		require.NoError(t, err)
 	}
 	tx, err := raw.Beginx()
 	require.NoError(t, err)
+	var triggers []struct {
+		Name string `db:"name"`
+		SQL  string `db:"sql"`
+	}
 	if target.engine == "sqlite" {
-		pre, post := script, ""
-		if index := strings.Index(script, "\nCREATE TRIGGER "); index >= 0 {
-			pre, post = script[:index], script[index:]
+		require.NoError(t, tx.Select(&triggers, `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY name`))
+		for _, trigger := range triggers {
+			_, err := tx.Exec(`DROP TRIGGER ` + quoteSQLIdentifier(trigger.Name))
+			require.NoError(t, err)
 		}
-		target.applySchemaScript(t, tx, pre)
+	}
+	for _, table := range tableNames {
+		_, err := tx.Exec(`DELETE FROM ` + quoteSQLIdentifier(table))
+		require.NoError(t, err)
+	}
+	if target.engine == "sqlite" {
 		require.NoError(t, ssoRestoreDatabase(t.Context(), tx, snapshot))
-		if post != "" {
-			target.applySchemaScript(t, tx, post)
+		for _, trigger := range triggers {
+			_, err := tx.Exec(trigger.SQL)
+			require.NoError(t, err)
 		}
 	} else {
-		target.applySchemaScript(t, tx, script)
 		require.NoError(t, ssoRestoreDatabase(t.Context(), tx, snapshot))
 	}
 	require.NoError(t, tx.Commit())
-	if target.engine == "postgres" {
+	if target.engine == "sqlite" {
+		_, err := raw.Exec(`PRAGMA foreign_keys = ON`)
+		require.NoError(t, err)
+	} else {
 		_, err := raw.Exec(`SET session_replication_role = origin`)
 		require.NoError(t, err)
 	}
 	require.NoError(t, ssoWriteRestoredFiles(target.home, snapshot))
 }
 
+func (target *ssoUpgradeTarget) seedPriorSchemaMarkers(t *testing.T) {
+	t.Helper()
+	_, err := target.rawDB(t).Exec(target.rawDB(t).Rebind(`
+		INSERT INTO agent_delivery_retention_state (id, format_version, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT (id) DO NOTHING`), 1, 1, ssoSeedTime())
+	require.NoError(t, err)
+}
+
 func ssoDumpDatabase(ctx context.Context, raw *sqlx.DB, engine string) (*ssoSnapshot, error) {
 	tableNames, err := ssoApplicationTables(ctx, raw, engine)
 	if err != nil {
 		return nil, err
+	}
+	snapshot := &ssoSnapshot{Engine: engine, Tables: make(map[string]ssoTableData, len(tableNames))}
+	for _, table := range tableNames {
+		data := ssoTableData{}
+		data.ColumnSchema, err = ssoColumnSchemas(ctx, raw, engine, table)
+		if err != nil {
+			return nil, fmt.Errorf("read schema for table %s: %w", table, err)
+		}
+		data.Indexes, err = ssoIndexSchemas(ctx, raw, engine, table)
+		if err != nil {
+			return nil, fmt.Errorf("read indexes for table %s: %w", table, err)
+		}
+		data.ForeignKeys, err = ssoForeignKeySchemas(ctx, raw, engine, table)
+		if err != nil {
+			return nil, fmt.Errorf("read foreign keys for table %s: %w", table, err)
+		}
+		snapshot.Tables[table] = data
 	}
 	tx, err := raw.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -146,7 +239,6 @@ func ssoDumpDatabase(ctx context.Context, raw *sqlx.DB, engine string) (*ssoSnap
 		}
 	}
 	defer func() { _ = tx.Rollback() }()
-	snapshot := &ssoSnapshot{Engine: engine, Tables: make(map[string]ssoTableData, len(tableNames))}
 	for _, table := range tableNames {
 		rows, err := tx.QueryxContext(ctx, `SELECT * FROM `+quoteSQLIdentifier(table))
 		if err != nil {
@@ -157,7 +249,8 @@ func ssoDumpDatabase(ctx context.Context, raw *sqlx.DB, engine string) (*ssoSnap
 			_ = rows.Close()
 			return nil, err
 		}
-		data := ssoTableData{Columns: columns}
+		data := snapshot.Tables[table]
+		data.Columns = columns
 		for rows.Next() {
 			values := make([]any, len(columns))
 			dest := make([]any, len(columns))
@@ -197,6 +290,160 @@ func ssoDumpDatabase(ctx context.Context, raw *sqlx.DB, engine string) (*ssoSnap
 		return nil, err
 	}
 	return snapshot, nil
+}
+
+func ssoColumnSchemas(ctx context.Context, raw *sqlx.DB, engine, table string) ([]ssoColumnSchema, error) {
+	var columns []ssoColumnSchema
+	if engine == "sqlite" {
+		var rows []struct {
+			CID     int            `db:"cid"`
+			Name    string         `db:"name"`
+			Type    string         `db:"type"`
+			NotNull int            `db:"notnull"`
+			Default sql.NullString `db:"dflt_value"`
+			PK      int            `db:"pk"`
+		}
+		if err := raw.SelectContext(ctx, &rows, `PRAGMA table_info(`+quoteSQLIdentifier(table)+`)`); err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			columns = append(columns, ssoColumnSchema{
+				Name: row.Name, Type: row.Type, Nullable: row.NotNull == 0,
+				Default: row.Default.String, HasDefault: row.Default.Valid, PrimaryKeyOrder: row.PK,
+			})
+		}
+		return columns, nil
+	}
+	query := `SELECT a.attname AS name, format_type(a.atttypid, a.atttypmod) AS column_type,
+		NOT a.attnotnull AS nullable, COALESCE(pg_get_expr(d.adbin, d.adrelid), '') AS column_default,
+		d.adbin IS NOT NULL AS has_default, COALESCE(pk.ordinality, 0)::int AS primary_key_order
+		FROM pg_attribute a
+		LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		LEFT JOIN LATERAL (
+			SELECT key.ordinality
+			FROM pg_index i
+			CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS key(attnum, ordinality)
+			WHERE i.indrelid = a.attrelid AND i.indisprimary AND key.attnum = a.attnum
+		) pk ON TRUE
+		WHERE a.attrelid = to_regclass(?) AND a.attnum > 0 AND NOT a.attisdropped
+		ORDER BY a.attnum`
+	if err := raw.SelectContext(ctx, &columns, raw.Rebind(query), `public.`+quoteSQLIdentifier(table)); err != nil {
+		return nil, err
+	}
+	return columns, nil
+}
+
+func ssoIndexSchemas(ctx context.Context, raw *sqlx.DB, engine, table string) ([]ssoIndexSchema, error) {
+	var indexes []ssoIndexSchema
+	if engine == "sqlite" {
+		var rows []struct {
+			Sequence int    `db:"seq"`
+			Name     string `db:"name"`
+			Unique   int    `db:"unique"`
+			Origin   string `db:"origin"`
+			Partial  int    `db:"partial"`
+		}
+		if err := raw.SelectContext(ctx, &rows, `PRAGMA index_list(`+quoteSQLIdentifier(table)+`)`); err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			var definition sql.NullString
+			if err := raw.GetContext(ctx, &definition, `SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`, row.Name); err != nil {
+				return nil, err
+			}
+			indexes = append(indexes, ssoIndexSchema{
+				Name: row.Name, Definition: definition.String, Unique: row.Unique != 0, Partial: row.Partial != 0,
+			})
+		}
+		return indexes, nil
+	}
+	query := `SELECT indexname AS name, indexdef AS definition,
+		indexdef ILIKE 'CREATE UNIQUE INDEX%' AS is_unique,
+		indexdef ILIKE '% WHERE %' AS is_partial
+		FROM pg_indexes WHERE schemaname = 'public' AND tablename = ? ORDER BY indexname`
+	if err := raw.SelectContext(ctx, &indexes, raw.Rebind(query), table); err != nil {
+		return nil, err
+	}
+	return indexes, nil
+}
+
+func ssoForeignKeySchemas(ctx context.Context, raw *sqlx.DB, engine, table string) ([]ssoForeignKeySchema, error) {
+	var keys []ssoForeignKeySchema
+	if engine == "sqlite" {
+		var rows []struct {
+			ID       int    `db:"id"`
+			Seq      int    `db:"seq"`
+			Table    string `db:"table"`
+			From     string `db:"from"`
+			To       string `db:"to"`
+			OnUpdate string `db:"on_update"`
+			OnDelete string `db:"on_delete"`
+			Match    string `db:"match"`
+		}
+		if err := raw.SelectContext(ctx, &rows, `PRAGMA foreign_key_list(`+quoteSQLIdentifier(table)+`)`); err != nil {
+			return nil, err
+		}
+		byID := map[int]*ssoForeignKeySchema{}
+		for _, row := range rows {
+			key := byID[row.ID]
+			if key == nil {
+				key = &ssoForeignKeySchema{ReferencedTable: row.Table, OnUpdate: row.OnUpdate, OnDelete: row.OnDelete, Match: row.Match}
+				byID[row.ID] = key
+				keys = append(keys, *key)
+			}
+			key.Columns = append(key.Columns, row.From)
+			key.ReferencedColumns = append(key.ReferencedColumns, row.To)
+		}
+		ids := make([]int, 0, len(byID))
+		for id := range byID {
+			ids = append(ids, id)
+		}
+		sort.Ints(ids)
+		keys = keys[:0]
+		for _, id := range ids {
+			keys = append(keys, *byID[id])
+		}
+		return keys, nil
+	}
+	var rows []struct {
+		Name              string `db:"name"`
+		Columns           string `db:"columns"`
+		ReferencedTable   string `db:"referenced_table"`
+		ReferencedColumns string `db:"referenced_columns"`
+		OnUpdate          string `db:"on_update"`
+		OnDelete          string `db:"on_delete"`
+		Match             string `db:"match"`
+	}
+	query := `SELECT c.conname AS name,
+		json_agg(src.attname ORDER BY source_key.ordinality)::text AS columns,
+		c.confrelid::regclass::text AS referenced_table,
+		json_agg(ref.attname ORDER BY source_key.ordinality)::text AS referenced_columns,
+		c.confupdtype::text AS on_update, c.confdeltype::text AS on_delete, '' AS match
+		FROM pg_constraint c
+		CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS source_key(attnum, ordinality)
+		JOIN pg_attribute src ON src.attrelid = c.conrelid AND src.attnum = source_key.attnum
+		JOIN LATERAL unnest(c.confkey) WITH ORDINALITY AS target_key(attnum, ordinality)
+			ON target_key.ordinality = source_key.ordinality
+		JOIN pg_attribute ref ON ref.attrelid = c.confrelid AND ref.attnum = target_key.attnum
+		WHERE c.conrelid = to_regclass(?) AND c.contype = 'f'
+		GROUP BY c.oid, c.conname, c.confrelid, c.confupdtype, c.confdeltype ORDER BY c.conname`
+	if err := raw.SelectContext(ctx, &rows, raw.Rebind(query), `public.`+quoteSQLIdentifier(table)); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		var columns, referencedColumns []string
+		if err := json.Unmarshal([]byte(row.Columns), &columns); err != nil {
+			return nil, fmt.Errorf("decode foreign key %s columns: %w", row.Name, err)
+		}
+		if err := json.Unmarshal([]byte(row.ReferencedColumns), &referencedColumns); err != nil {
+			return nil, fmt.Errorf("decode foreign key %s referenced columns: %w", row.Name, err)
+		}
+		keys = append(keys, ssoForeignKeySchema{
+			Name: row.Name, Columns: columns, ReferencedTable: row.ReferencedTable,
+			ReferencedColumns: referencedColumns, OnUpdate: row.OnUpdate, OnDelete: row.OnDelete, Match: row.Match,
+		})
+	}
+	return keys, nil
 }
 
 func ssoApplicationTables(ctx context.Context, raw *sqlx.DB, engine string) ([]string, error) {
@@ -320,22 +567,12 @@ func ssoRestoreDatabase(ctx context.Context, tx *sqlx.Tx, snapshot *ssoSnapshot)
 	return nil
 }
 
-var ssoVolatileDigestColumns = map[string]map[string]bool{
-	"editors":                       {"updated_at": true},
-	"ssh_connection_lock":           {"revision": true},
-	"usage_history_migration_state": {"updated_at": true},
-}
-
 func ssoTableDigests(snapshot *ssoSnapshot) map[string]string {
 	digests := make(map[string]string, len(snapshot.Tables))
 	for table, data := range snapshot.Tables {
-		ignored := ssoVolatileDigestColumns[table]
 		included := make([]int, 0, len(data.Columns))
 		headers := make([]string, 0, len(data.Columns))
 		for index, column := range data.Columns {
-			if ignored[column] {
-				continue
-			}
 			included = append(included, index)
 			headers = append(headers, column)
 		}

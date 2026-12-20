@@ -7,7 +7,7 @@ description: "Move Kanban workflows between workspaces with Kandev's portable YA
 
 Kandev's versioned portable format moves Kanban workflow definitions between workspaces or installations. It carries prompts, step behavior and classification, portable agent-profile descriptors, WIP rules, supported events, and explicit task-completion policies. It deliberately omits database IDs and workspace ownership. Exports containing profile descriptors use version 3; versions 1 and 2 remain accepted.
 
-Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md) when a GitHub repository should remain the source of truth.
+Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md) when a GitHub repository should remain the source of truth. Saved prompts are not part of a workflow document; they move in their own `kandev_prompts` document. See [Import and export](prompt-sync.md#import-and-export).
 
 ## Quick path
 

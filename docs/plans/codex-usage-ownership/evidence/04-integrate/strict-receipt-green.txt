@@ -1,0 +1,5 @@
+Focused receipt and recovery tests after the fix
+
+Command: `env GOFLAGS=-modfile=/tmp/session-cost-ownership.mod TMPDIR=/root/.cache/kdev-control/runs/ownership-3ff2/tmp go test -count=1 ./server -run '^(TestCommittedOwnershipReceiptRecoveryRequiresExactCommit|TestOwnershipGenerationDoesNotAcknowledgeUncommittedSeal|TestUsageHistoryRecoversCommittedGenerationAfterLostSealResponse|TestRejectedBatchIncludesEveryAcceptedModel)$' -v`
+
+Result: passed. A sealed receipt returns pending and is not aborted; a lost Seal response is recovered only from an exact committed receipt; the restart check did not reopen the unchanged payload.

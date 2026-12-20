@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type ShortcutRegistration = {
   shortcut: KeyboardShortcut;
-  callback: () => void;
+  callback: (event: KeyboardEvent) => void;
   enabled: boolean;
 };
 
@@ -13,7 +13,7 @@ const registrations: ShortcutRegistration[] = [];
 vi.mock("@/hooks/use-keyboard-shortcut", () => ({
   useKeyboardShortcut: (
     shortcut: KeyboardShortcut,
-    callback: () => void,
+    callback: (event: KeyboardEvent) => void,
     options?: { enabled?: boolean },
   ) => {
     registrations.push({ shortcut, callback, enabled: options?.enabled ?? true });
@@ -52,7 +52,15 @@ describe("useCommandPanelShortcuts", () => {
       }),
     );
 
-    act(() => findShortcut("k")?.callback());
+    act(() =>
+      findShortcut("k")?.callback(
+        new KeyboardEvent("keydown", { key: "k", ctrlKey: true, repeat: true }),
+      ),
+    );
+    expect(setOpen).not.toHaveBeenCalled();
+    act(() =>
+      findShortcut("k")?.callback(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })),
+    );
 
     expect(setMode).toHaveBeenCalledWith("commands");
     expect(setSearch).toHaveBeenCalledWith("");
