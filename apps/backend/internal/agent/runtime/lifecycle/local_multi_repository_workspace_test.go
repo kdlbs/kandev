@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/worktree"
 )
@@ -36,6 +37,102 @@ func localMultiRepoLaunch(primary, secondary string) *LaunchRequest {
 			{RepositoryID: "repo-1", RepositoryPath: primary, RepoName: "primary"},
 			{RepositoryID: "repo-2", RepositoryPath: secondary, RepoName: "secondary"},
 		},
+	}
+}
+
+func TestLocalMultiRepositoryManagedRootResumeRepointsRepository(t *testing.T) {
+	isolateGitEnv(t)
+	home := canonicalTempDir(t)
+	primary, secondary := initSiblingGitRepos(t)
+	req := localMultiRepoLaunch(primary, secondary)
+	req.TaskID, req.WorkspaceID, req.SessionID = "task-1", "ws-1", "session-1"
+	req.AgentProfileID = "profile-1"
+	req.RepositoryID, req.RepositoryPath = "repo-1", primary
+	req.WorkspaceFolders = []WorkspaceFolderSpec{{Name: "notes", LocalPath: canonicalTempDir(t)}}
+	launch := func() (*AgentExecution, *mockAgentServer) {
+		t.Helper()
+		manager, backend := newEnvironmentExecutionTestManagerWithProfileResolver(t, nil, &countingProfileResolver{
+			info: &AgentProfileInfo{ProfileID: req.AgentProfileID, AgentName: "claude-acp"},
+		})
+		manager.dataDir = home
+		server := newMockAgentServer(t)
+		t.Cleanup(server.Close)
+		backend.client = createTestClient(t, server.server.URL)
+		t.Cleanup(backend.client.Close)
+		execution, err := manager.Launch(t.Context(), req)
+		require.NoError(t, err)
+		require.NoError(t, manager.StartAgentProcess(t.Context(), execution.ID))
+		return execution, server
+	}
+
+	first, initial := launch()
+	require.Contains(t, initial.getActionLog(), "agent.session.new")
+	require.NotEmpty(t, first.ACPSessionID())
+	require.Equal(t, filepath.Join(home, "tasks", req.WorkspaceID, req.TaskID), first.WorkspacePath)
+	link := filepath.Join(first.WorkspacePath, "secondary")
+	require.True(t, sameDirectory(link, secondary))
+
+	req.WorkspacePath, req.WorkspaceReuseRequired = first.WorkspacePath, true
+	req.ACPSessionID = first.ACPSessionID()
+	req.Repositories[1].RepositoryPath = initGitRepo(t)
+	resumed, restored := launch()
+	require.Equal(t, first.WorkspacePath, resumed.WorkspacePath)
+	require.True(t, sameDirectory(link, req.Repositories[1].RepositoryPath))
+	require.DirExists(t, secondary)
+	require.Contains(t, restored.getActionLog(), "agent.session.load")
+	require.NotContains(t, restored.getActionLog(), "agent.session.new")
+}
+
+func TestLocalMultiRepositoryManagedRootRepointBoundaries(t *testing.T) {
+	for _, scenario := range []string{
+		"missing marker", "other task", "other workspace", "semantic marker",
+		"user root", "unmanaged copy", "linked root", "nested entry",
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			manager := newTestManager(t)
+			manager.dataDir = canonicalTempDir(t)
+			req := localMultiRepoLaunch(canonicalTempDir(t), canonicalTempDir(t))
+			req.TaskID, req.WorkspaceID = "task-1", "ws-1"
+			req.WorkspaceFolders = []WorkspaceFolderSpec{{Name: "notes", LocalPath: canonicalTempDir(t)}}
+			root := manager.scratchWorkspacePath(req)
+			marker := storageworkspaces.OwnershipMarker{
+				TaskID: req.TaskID, TaskDirName: req.TaskID, WorkspaceID: req.WorkspaceID,
+				LayoutVersion: storageworkspaces.LayoutVersionScratch,
+			}
+			switch scenario {
+			case "other task":
+				marker.TaskID = "other"
+			case "other workspace":
+				marker.WorkspaceID = "other"
+			case "semantic marker":
+				marker.LayoutVersion = storageworkspaces.LayoutVersionSemantic
+			case "user root":
+				root = req.Repositories[0].RepositoryPath
+			case "unmanaged copy":
+				root = filepath.Join(canonicalTempDir(t), "tasks", req.WorkspaceID, req.TaskID)
+			case "linked root":
+				require.NoError(t, os.MkdirAll(filepath.Dir(root), 0o755))
+				require.NoError(t, os.Symlink(canonicalTempDir(t), root))
+			}
+			require.NoError(t, os.MkdirAll(root, 0o755))
+			physical, err := filepath.EvalSymlinks(root)
+			require.NoError(t, err)
+			if scenario != "missing marker" {
+				require.NoError(t, storageworkspaces.WriteOwnershipMarker(physical, marker))
+			}
+			_, err = worktree.CreateOwnedDirectoryLink(physical, "notes", req.WorkspaceFolders[0].LocalPath)
+			require.NoError(t, err)
+			parent := physical
+			if scenario == "nested entry" {
+				parent = filepath.Join(physical, "nested")
+				req.Repositories[1].WorkspaceRelativePath = "task-1/nested/secondary"
+			}
+			original := canonicalTempDir(t)
+			link, err := worktree.CreateOwnedDirectoryLink(parent, "secondary", original)
+			require.NoError(t, err)
+			require.Error(t, manager.reconcileWorkspaceSourcesForLaunch(t.Context(), req, root))
+			require.True(t, sameDirectory(link, original))
+		})
 	}
 }
 
@@ -82,7 +179,7 @@ func TestLocalMultiRepositoryLaunchValidatesAndLinksRegisteredCheckouts(t *testi
 	require.NoError(t, validateLaunchWorkspaceAdmission(context.Background(), req, primary))
 	require.NoError(t, reconcileWorkspaceRepositoriesAtLayout(
 		primary, req.WorkspaceLayout, workspaceRepositorySpecsFromLaunch(req), nil,
-		testWorkspaceLinkOwner(),
+		testWorkspaceLinkOwner(), "",
 	))
 	if _, err := os.Lstat(filepath.Join(primary, "primary")); !os.IsNotExist(err) {
 		t.Fatalf("primary repository received a self-referential entry: %v", err)

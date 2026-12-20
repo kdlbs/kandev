@@ -160,14 +160,24 @@ func (m *Manager) reconcileWorkspaceSourcesForLaunch(
 	if !workspaceRepositoryLinksSupported(req.ExecutorType) {
 		return nil
 	}
-	repositories := workspaceRepositorySpecsFromLaunch(req)
-	layout := workspaceSourceLinkLayout(req.WorkspaceLayout, len(repositories), req.WorkspaceFolders)
-	return reconcileWorkspaceRepositoriesAtLayout(
-		workspacePath, layout,
-		repositories,
-		m.logger,
-		owner,
+	return m.reconcileLocalWorkspaceRepositories(
+		workspacePath, req.WorkspaceLayout, req.WorkspaceID, req.WorkspaceFolders, workspaceRepositorySpecsFromLaunch(req), owner,
 	)
+}
+
+func (m *Manager) reconcileLocalWorkspaceRepositories(
+	workspacePath, layout, workspaceID string, folders []WorkspaceFolderSpec,
+	repositories []WorkspaceRepositorySpec, owner worktree.OwnedDirectoryLinkOwner,
+) error {
+	layout = workspaceSourceLinkLayout(layout, len(repositories), folders)
+	var scratchWorkspaceID string
+	if layout == workspaceLayoutRepository && len(folders) > 0 && len(repositories) > 0 && m.dataDir != "" {
+		expected := m.scratchWorkspacePath(&LaunchRequest{WorkspaceID: workspaceID, TaskID: owner.TaskID})
+		if expected != "" && workspacePath == expected && !sameDirectory(workspacePath, repositories[0].RepositoryPath) {
+			scratchWorkspaceID = workspaceID
+		}
+	}
+	return reconcileWorkspaceRepositoriesAtLayout(workspacePath, layout, repositories, m.logger, owner, scratchWorkspaceID)
 }
 
 func workspaceRepositoryLinksSupported(executorType string) bool {

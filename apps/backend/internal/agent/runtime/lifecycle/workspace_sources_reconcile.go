@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	workspaceLayoutRepository      = "repository"
 	workspaceLayoutTaskRoot        = "task_root"
 	workspaceLayoutCurrentRoot     = "current_root"
 	workspaceLayoutKandevDirectory = "kandev_directory"
@@ -158,7 +159,7 @@ func validateProjectContextLink(taskRoot, absContextPath string, contextInfo os.
 // workspace at ~/.kandev/tasks/<taskDir> — there repositories[0] is a real
 // sibling and must keep its link.
 func reconcileWorkspaceRepositories(root string, repositories []WorkspaceRepositorySpec, log *logger.Logger, owner worktree.OwnedDirectoryLinkOwner) error {
-	return reconcileWorkspaceRepositoriesAtLayout(root, "", repositories, log, owner)
+	return reconcileWorkspaceRepositoriesAtLayout(root, "", repositories, log, owner, "")
 }
 
 func validateRepositoryLinkNames(workspacePath, layout string, repositories []WorkspaceRepositorySpec) error {
@@ -179,18 +180,30 @@ func validateRepositoryLinkNames(workspacePath, layout string, repositories []Wo
 	return nil
 }
 
-func managedRepositoryLinkRoot(workspacePath, layout string, owner worktree.OwnedDirectoryLinkOwner) (bool, error) {
-	if layout != workspaceLayoutTaskRoot {
+func managedRepositoryLinkRoot(workspacePath, layout, scratchWorkspaceID string, owner worktree.OwnedDirectoryLinkOwner) (bool, error) {
+	if layout != workspaceLayoutTaskRoot && scratchWorkspaceID == "" {
 		return false, nil
 	}
 	marker, found, err := storageworkspaces.ReadOwnershipMarker(workspacePath)
 	if err != nil {
 		return false, fmt.Errorf("inspect workspace ownership marker: %w", err)
 	}
-	if found && (marker.TaskID != owner.TaskID || marker.TaskDirName != owner.TaskDirName) {
+	if !found {
+		return false, nil
+	}
+	if marker.TaskID != owner.TaskID || marker.TaskDirName != owner.TaskDirName {
 		return false, fmt.Errorf("workspace ownership marker conflicts with requested task root")
 	}
-	return found, nil
+	if scratchWorkspaceID != "" {
+		if marker.WorkspaceID != scratchWorkspaceID || marker.LayoutVersion != storageworkspaces.LayoutVersionScratch {
+			return false, fmt.Errorf("workspace ownership marker conflicts with requested scratch workspace")
+		}
+		canonical, err := worktree.CanonicalDirectory(workspacePath)
+		if err != nil || canonical != workspacePath {
+			return false, fmt.Errorf("workspace repository link root is not canonical")
+		}
+	}
+	return true, nil
 }
 
 // reconcileWorkspaceRepositoriesAtLayout recreates Kandev-owned repository
@@ -201,7 +214,10 @@ func managedRepositoryLinkRoot(workspacePath, layout string, owner worktree.Owne
 // the checkout. The comparison is by filesystem identity, not by index,
 // because a host-materialized multi-repo local task roots the workspace at
 // ~/.kandev/tasks/<taskDir> and the primary repository is then a sibling.
-func reconcileWorkspaceRepositoriesAtLayout(workspacePath, workspaceLayout string, repositories []WorkspaceRepositorySpec, log *logger.Logger, owner worktree.OwnedDirectoryLinkOwner) error {
+func reconcileWorkspaceRepositoriesAtLayout(
+	workspacePath, workspaceLayout string, repositories []WorkspaceRepositorySpec,
+	log *logger.Logger, owner worktree.OwnedDirectoryLinkOwner, scratchWorkspaceID string,
+) error {
 	if len(repositories) == 0 {
 		return nil
 	}
@@ -211,10 +227,17 @@ func reconcileWorkspaceRepositoriesAtLayout(workspacePath, workspaceLayout strin
 	if err := validateRepositoryLinkNames(workspacePath, workspaceLayout, repositories); err != nil {
 		return err
 	}
-	managed, err := managedRepositoryLinkRoot(workspacePath, workspaceLayout, owner)
+	managed, err := managedRepositoryLinkRoot(workspacePath, workspaceLayout, scratchWorkspaceID, owner)
 	if err != nil {
 		return err
 	}
+	return reconcileWorkspaceRepositoryLinks(workspacePath, workspaceLayout, repositories, log, owner, managed)
+}
+
+func reconcileWorkspaceRepositoryLinks(
+	workspacePath, workspaceLayout string, repositories []WorkspaceRepositorySpec,
+	log *logger.Logger, owner worktree.OwnedDirectoryLinkOwner, managed bool,
+) error {
 	var pending, owned []worktree.DirectoryLink
 	for index, repository := range repositories {
 		if !isWorkspaceEntryName(repository.RepoName) || repository.RepositoryPath == "" {

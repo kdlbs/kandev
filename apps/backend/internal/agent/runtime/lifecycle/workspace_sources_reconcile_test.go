@@ -425,7 +425,7 @@ func TestReconcileWorkspaceRepositoriesAtLayoutUsesNestedDurablePath(t *testing.
 		RepoName:              "backend",
 		RepositoryPath:        source,
 		WorkspaceRelativePath: "repo/kandev/backend",
-	}}, nil, testWorkspaceLinkOwner())
+	}}, nil, testWorkspaceLinkOwner(), "")
 	if err != nil {
 		t.Fatalf("reconcileWorkspaceRepositoriesAtLayout: %v", err)
 	}
@@ -443,7 +443,7 @@ func TestReconcileWorkspaceRepositoriesRequiresOwnershipToRepoint(t *testing.T) 
 	}
 	repositories := []WorkspaceRepositorySpec{{RepoName: "api", RepositoryPath: replacement}}
 	reconcile := func() error {
-		return reconcileWorkspaceRepositoriesAtLayout(root, workspaceLayoutTaskRoot, repositories, nil, owner)
+		return reconcileWorkspaceRepositoriesAtLayout(root, workspaceLayoutTaskRoot, repositories, nil, owner, "")
 	}
 	if err := reconcile(); err == nil || !sameDirectory(link, original) {
 		t.Fatal("task layout alone must not authorize repointing an existing link")
@@ -465,7 +465,7 @@ func TestReconcileWorkspaceRepositoriesAtLayoutCurrentRootLinksSibling(t *testin
 	err := reconcileWorkspaceRepositoriesAtLayout(root, "current_root", []WorkspaceRepositorySpec{
 		{RepoName: "primary", RepositoryPath: root},
 		{RepoName: "libs", RepositoryPath: sibling},
-	}, nil, testWorkspaceLinkOwner())
+	}, nil, testWorkspaceLinkOwner(), "")
 	if err != nil {
 		t.Fatalf("reconcileWorkspaceRepositoriesAtLayout: %v", err)
 	}
@@ -483,7 +483,7 @@ func TestReconcileWorkspaceRepositoriesAtLayoutKandevDirectoryLinksUnderKandev(t
 
 	err := reconcileWorkspaceRepositoriesAtLayout(root, "kandev_directory", []WorkspaceRepositorySpec{{
 		RepoName: "api", RepositoryPath: source,
-	}}, nil, testWorkspaceLinkOwner())
+	}}, nil, testWorkspaceLinkOwner(), "")
 	if err != nil {
 		t.Fatalf("reconcileWorkspaceRepositoriesAtLayout: %v", err)
 	}

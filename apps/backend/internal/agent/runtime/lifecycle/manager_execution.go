@@ -1331,8 +1331,9 @@ func (m *Manager) reconcileExecutionWorkspace(ctx context.Context, taskID string
 		return err
 	}
 	if workspaceRepositoryLinksSupported(info.ExecutorType) && info.AgentProjectID == "" {
-		layout := workspaceSourceLinkLayout(info.WorkspaceLayout, len(info.WorkspaceRepositories), info.WorkspaceFolders)
-		if err := reconcileWorkspaceRepositoriesAtLayout(info.WorkspacePath, layout, info.WorkspaceRepositories, m.logger, owner); err != nil {
+		if err := m.reconcileLocalWorkspaceRepositories(
+			info.WorkspacePath, info.WorkspaceLayout, info.WorkspaceID, info.WorkspaceFolders, info.WorkspaceRepositories, owner,
+		); err != nil {
 			return err
 		}
 	}
