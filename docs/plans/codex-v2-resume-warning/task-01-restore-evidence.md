@@ -70,6 +70,7 @@ See [full plan](plan.md#ascii-ui-preview).
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6046.json",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_codex.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_startup_model_notice_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/shared/codex_notice.go",
@@ -266,6 +267,77 @@ Reuse the wire fixture and lifecycle settlement table.
         "simplicity": "The same result is clear on phone with no extra interaction; the composer remains visible.",
         "visual_verdict": "pass",
         "visual": "The warning wraps to three lines inside the transcript without clipping, and the composer remains visible. The confirmed state has no warning row."
+      }
+    }
+  },
+  {
+    "id": "wire",
+    "attempt": 2,
+    "revision": "6f7398f2c3cf42caacaec9c8cc40a4064bece59a",
+    "digest": "c1fc45a19eed069f95c5ea51c8cf2d3e3893cc1f251aa296c29211886224adb1",
+    "observed": "The focused Go race command passed across ACP v1, ACP v2, shared transport, lifecycle, and SQLite. This run covers metadata-free Codex warning classification, metadata precedence and malformed evidence, staged root origin, discarded and child attempt isolation, post-commit visibility, and durable payload round trip.",
+    "resolution": "The package digest changed when the PR release highlight was added to the work-order inputs. Re-ran the focused race suite against the current digest.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.wNB3hCZ0.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.wNB3hCZ0.log": "394a8f42aa6b3876b92be90539055b3a0b74a8fcca15c2248b7bed56cf829630"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolation",
+    "attempt": 2,
+    "revision": "6f7398f2c3cf42caacaec9c8cc40a4064bece59a",
+    "digest": "c1fc45a19eed069f95c5ea51c8cf2d3e3893cc1f251aa296c29211886224adb1",
+    "observed": "The focused Go race command passed TestStartupModelWarningSettlement and the durable-origin case. Matching restore evidence stays hidden; unresolved or intentional mismatches surface once; failed and cancelled configuration settles the original occurrence; retry tokens do not borrow another attempt's proof.",
+    "resolution": "The package digest changed when the PR release highlight was added to the work-order inputs. Re-ran the focused race suite against the current digest.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.wNB3hCZ0.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.backend-test.wNB3hCZ0.log": "394a8f42aa6b3876b92be90539055b3a0b74a8fcca15c2248b7bed56cf829630"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "chat",
+    "attempt": 3,
+    "revision": "6f7398f2c3cf42caacaec9c8cc40a4064bece59a",
+    "digest": "c1fc45a19eed069f95c5ea51c8cf2d3e3893cc1f251aa296c29211886224adb1",
+    "observed": "The refreshed desktop Chromium and mobile Chrome suites each passed all 3 tests with zero retries. Confirmed restores remained free of a warning before and after reload; unresolved restores showed one original warning after reload. The captured frames show the warning legible and unclipped on desktop and phone, with the composer available.",
+    "resolution": "Re-ran both viewports after the PR release highlight changed the work-order input digest. The desktop and phone runs completed sequentially with no concurrent browser run.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.5cKb2hH3.log",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.BzVTYodf.log",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-confirmed-c1fc.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-unresolved-c1fc.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/mobile-confirmed-c1fc.png",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/mobile-unresolved-c1fc.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.5cKb2hH3.log": "902b7c91b859f414c2f82c8eaafa8ba3725618172dc62659efdf3cd1b380b725",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/kandev-run.e2e.BzVTYodf.log": "4660122ddf6142cdafc8daffab74d4f343d7ed722851fb6dca0c9bdea293a157",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-confirmed-c1fc.png": "043cf74321347b8d92aee3461a2924629c815ba27f1d05129028d0273146aaea",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-unresolved-c1fc.png": "4e3bbf37c2e53c942cd488c817c4c8e077a9b71ca6b16196897c3a47ab6c3462",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/mobile-confirmed-c1fc.png": "c66b04661571533c6ccf2a72d84ac71b97473679758baf5acddd5620997bb6e8",
+      "~/.cache/kdev-control/runs/codex-v2-resume-warning/mobile-unresolved-c1fc.png": "78c52e849af0db0db6bb663a48edb0cda2d349d7f643356f6190d610a82bfe3f"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/codex-v2-resume-warning/desktop-unresolved-c1fc.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The confirmed transcript stays clear; the unresolved transcript shows one warning and keeps the existing composer available.",
+        "visual_verdict": "pass",
+        "visual": "The warning is legible within the desktop transcript without clipping. The confirmed state has no warning row."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/codex-v2-resume-warning/mobile-unresolved-c1fc.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same result is clear on phone with no extra interaction; the composer remains visible.",
+        "visual_verdict": "pass",
+        "visual": "The warning wraps across three lines inside the transcript without clipping, and the composer remains visible. The confirmed state has no warning row."
       }
     }
   }
