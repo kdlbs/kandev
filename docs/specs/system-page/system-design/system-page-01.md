@@ -215,7 +215,10 @@ for factory reset or generic persistence failures.
 
 A background goroutine in `internal/system/updates/poller.go` starts on backend boot and polls the
 selected channel every 6 hours. Stable reads GitHub Releases for `kdlbs/kandev`; Nightly reads the
-public npm `kandev@nightly` dist-tag. It persists isolated channel targets in `kandev_meta`:
+public npm `kandev@nightly` dist-tag. Under `KANDEV_E2E_MOCK=true`, the backend skips starting this
+background poller so tests do not contact external release feeds or emit unsolicited update
+notifications; the explicit check and channel-selection paths remain active. It persists isolated
+channel targets in `kandev_meta`:
 
 - `latest_version TEXT` — highest published semver tag (e.g., `1.2.4`)
 - `latest_version_url TEXT` — URL to that GitHub release
