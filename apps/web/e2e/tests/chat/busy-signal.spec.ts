@@ -5,6 +5,9 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForActiveSessionForegroundActivity } from "../../helpers/session-store";
 import { typeWhileBusy } from "../../helpers/type-while-busy";
 import { SessionPage } from "../../pages/session-page";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 async function seedTaskAndWaitForIdle(
   testPage: Page,

@@ -18,6 +18,9 @@ import {
 
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 async function openSettledQuickChat(page: Page, apiClient: ApiClient, navigateHome = true) {
   const dialog = await openQuickChatSetup(page, navigateHome);

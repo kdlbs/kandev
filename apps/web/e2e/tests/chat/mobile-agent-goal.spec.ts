@@ -9,6 +9,9 @@ import {
   waitForQuickChatDirectInput,
   waitForSessionSettledBaseline,
 } from "./quick-chat-helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.use({ trace: "retain-on-failure" });
 

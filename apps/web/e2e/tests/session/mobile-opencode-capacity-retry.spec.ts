@@ -9,6 +9,9 @@ import {
 import { advanceCapacityRetries, waitForCapacityRetry } from "../../helpers/capacity-retry-clock";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.setTimeout(480_000);
 

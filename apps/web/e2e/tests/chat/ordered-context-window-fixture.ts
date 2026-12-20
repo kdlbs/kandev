@@ -76,10 +76,7 @@ export async function seedOrderedContextWindowTurn(
   const profile = await apiClient.createAgentProfile(agent.id, `Ordered context ${fixtureId}`, {
     model: "mock-fast",
     auto_fallback: false,
-    env_vars: [
-      { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
-      { key: "E2E_MOCK_AGENT_ACP_V2", value: "true" },
-    ],
+    env_vars: [{ key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath }],
   });
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,

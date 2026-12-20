@@ -13,6 +13,9 @@ import { watchWs } from "../../helpers/causal-waits";
 import { advanceCapacityRetries, waitForCapacityRetry } from "../../helpers/capacity-retry-clock";
 import { pollUntil } from "../../helpers/poll-until";
 import { SessionPage } from "../../pages/session-page";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.setTimeout(480_000);
 

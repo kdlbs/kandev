@@ -7,6 +7,9 @@ import {
   seedCopilotManagedPluginsTask,
   waitForCopilotManagedPluginsDelivery,
 } from "./copilot-managed-plugins-warning-helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.describe("Copilot managed plugin warning", () => {
   test.setTimeout(120_000);

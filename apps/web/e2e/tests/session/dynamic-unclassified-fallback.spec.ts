@@ -12,6 +12,9 @@ import {
 } from "../../helpers/dynamic-unclassified-fallback";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 import { attachGatewayTrafficCapture } from "../../helpers/ws-traffic";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.use({ trace: "retain-on-failure" });
 

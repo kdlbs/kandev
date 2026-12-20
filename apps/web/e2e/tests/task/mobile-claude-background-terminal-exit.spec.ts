@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "../../fixtures/test-base";
 import { expectClaudeBackgroundTerminalExit } from "./claude-background-terminal-exit.helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 let terminalSignalFile = "";
 

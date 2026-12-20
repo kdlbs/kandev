@@ -12,7 +12,6 @@ test.describe("ACP v2 notification turn recovery (mobile)", () => {
     fs.rmSync(releaseFile, { force: true });
     await backend.restart({
       KANDEV_MOCK_PROVIDERS: "claude-acp",
-      E2E_MOCK_AGENT_ACP_V2: "true",
       E2E_MOCK_AGENT_CLAUDE_NOTIFICATION_RELEASE_FILE: releaseFile,
     });
   });

@@ -7,6 +7,9 @@ import {
   waitForCopilotManagedPluginsDelivery,
   warningTextContrast,
 } from "./copilot-managed-plugins-warning-helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.describe("Copilot managed plugin warning on mobile", () => {
   test.setTimeout(120_000);

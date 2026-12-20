@@ -6,6 +6,9 @@ import {
   seedCopilotNativeTask,
   sendCopilotLiveCompaction,
 } from "./copilot-native-compaction-helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.describe("Copilot native compaction", () => {
   test.setTimeout(120_000);

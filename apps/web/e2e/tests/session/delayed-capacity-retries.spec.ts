@@ -6,6 +6,9 @@ import {
   delayedCapacityCancellation,
   delayedCapacityRestart,
 } from "../../helpers/delayed-capacity-retries";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test("desktop recovers after the fifth capacity retry without repeating completed work", async ({
   testPage,

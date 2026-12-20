@@ -12,6 +12,7 @@ import (
 type projection struct {
 	messages            map[messageKey][]wire.ContentBlock
 	tools               map[string]wire.ToolCallUpdate
+	toolPayloads        map[string]*streams.NormalizedPayload
 	toolFileOrders      map[string][]string
 	toolInputConflicts  map[string]bool
 	toolFileEvidence    map[string]*streams.ModifyFilePayload
@@ -269,6 +270,10 @@ func (a *Adapter) projectEntity(
 			projected = a.projectMessage(state, key, content, false, &event, batch)
 		}
 	case *wire.ToolCallUpdate:
+		if a.projectMCPStartupWarning(session, update, &event) {
+			projected = true
+			break
+		}
 		projected = a.projectTool(state, session, *update, nil, &event, live)
 	case *wire.ToolCallContentChunk:
 		projected = a.projectTool(state, session, wire.ToolCallUpdate{ToolCallID: update.ToolCallID}, &update.Content, &event, live)

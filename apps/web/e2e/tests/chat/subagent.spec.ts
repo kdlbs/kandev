@@ -9,6 +9,9 @@ import {
   expectSubagentWorkloadPreserved,
   readSingleCompletedSubagentWorkload,
 } from "./subagent-background-work-helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 async function waitForPersistedSubagentMetrics(
   apiClient: {

@@ -118,7 +118,8 @@ func (a *Adapter) projectNotice(notice *wire.Notice, event *streams.AgentEvent) 
 	}
 	normalized, ok := streams.NormalizeSessionNotice(streams.SessionNotice{
 		AgentType: a.cfg.AgentID, Severity: notice.Severity, Title: notice.Title,
-		Description: valueOrZero(notice.Description),
+		Description:  valueOrZero(notice.Description),
+		StartupModel: v2NoticeStartupModel(notice),
 	})
 	if !ok {
 		return false
@@ -126,6 +127,28 @@ func (a *Adapter) projectNotice(notice *wire.Notice, event *streams.AgentEvent) 
 	event.Type = streams.EventTypeSessionNotice
 	event.SessionNotice = &normalized
 	return true
+}
+
+func v2NoticeStartupModel(notice *wire.Notice) *streams.SessionNoticeStartupModel {
+	if notice == nil || notice.Severity != streams.SessionNoticeWarning ||
+		(notice.Description != nil && *notice.Description != "") || len(notice.Meta) == 0 {
+		return nil
+	}
+	var meta map[string]any
+	if json.Unmarshal(notice.Meta, &meta) != nil {
+		return nil
+	}
+	evidence, ok := meta["startup_model"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	recorded, recordedOK := evidence["recorded_model"].(string)
+	starting, startingOK := evidence["starting_model"].(string)
+	model := streams.SessionNoticeStartupModel{RecordedModel: recorded, StartingModel: starting}
+	if !recordedOK || !startingOK || !streams.ValidSessionNoticeStartupModel(model) {
+		return nil
+	}
+	return &model
 }
 
 func normalizedV2CompactionStatus(status string) string {

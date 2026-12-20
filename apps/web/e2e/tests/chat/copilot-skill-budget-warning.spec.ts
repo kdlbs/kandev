@@ -10,6 +10,9 @@ import {
   waitForCopilotSkillBudgetDelivery,
   waitForCopilotSkillBudgetStartup,
 } from "./copilot-skill-budget-warning-helpers";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.describe("Copilot skill budget warning", () => {
   test.setTimeout(120_000);

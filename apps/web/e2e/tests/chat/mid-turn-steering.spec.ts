@@ -8,6 +8,9 @@ import {
 } from "../../helpers/generating-session";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 registerSeparateQueueRows(test);
 

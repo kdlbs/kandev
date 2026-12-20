@@ -72,6 +72,34 @@ func TestWireProjectsSessionNotice(t *testing.T) {
 	require.Equal(t, "Claude continued with another model.", event.SessionNotice.Description)
 }
 
+func TestWireProjectsStartupModelNoticeEvidence(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.SessionNotices = true
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Startup model changed",
+		"_meta": map[string]any{"startup_model": map[string]any{
+			"recorded_model": "mock-smart", "starting_model": "mock-fast",
+		}},
+	})
+	event := fixture.event(streams.EventTypeSessionNotice)
+	require.NotNil(t, event.SessionNotice)
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "mock-smart", StartingModel: "mock-fast",
+	}, event.SessionNotice.StartupModel)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": "Invalid startup model",
+		"_meta": map[string]any{"startup_model": map[string]any{
+			"recorded_model": "mock-fast", "starting_model": "mock-fast",
+		}},
+	})
+	invalid := fixture.event(streams.EventTypeSessionNotice)
+	require.NotNil(t, invalid.SessionNotice)
+	require.Nil(t, invalid.SessionNotice.StartupModel)
+}
+
 func TestWireResumeReplaysCompactionAndNoticeStateSilently(t *testing.T) {
 	fixture := newWireFixture(t)
 	fixture.adapter.cfg.SessionNotices = true

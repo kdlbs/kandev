@@ -1,6 +1,9 @@
 import { test, expect } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import { seedIdleSession } from "../../helpers/session";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 const ABANDONED_ANSWER = "Abandoned response attempt answer.";
 const ABANDONED_REASONING = "Abandoned response attempt reasoning.";

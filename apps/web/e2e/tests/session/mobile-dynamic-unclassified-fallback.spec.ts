@@ -12,6 +12,9 @@ import {
 } from "../../helpers/dynamic-unclassified-fallback";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.describe("mobile: dynamic unclassified fallback", () => {
   test("keeps manual retry reachable before switching on the third matching failure", async ({

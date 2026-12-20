@@ -7,6 +7,9 @@ import {
 } from "../../helpers/session-store";
 import { seedIdleSession } from "../../helpers/session";
 import { holdCancellationSettlement } from "../../helpers/cancellation-observation";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test.describe.serial("Mobile cancel turn availability", () => {
   test.describe.configure({ retries: 0 });

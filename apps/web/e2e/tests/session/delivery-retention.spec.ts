@@ -20,6 +20,9 @@ import {
   prepareFrozenRetentionRuntime,
   expectRetainedEvidencePreserved,
 } from "../../helpers/delivery-retention-compatibility";
+import { useLegacyMockAgent } from "../../helpers/legacy-mock-agent";
+
+useLegacyMockAgent();
 
 test("preserves saved history and state-only recovery after actual delivery cleanup", async ({
   testPage,

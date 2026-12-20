@@ -24,7 +24,7 @@ type previewTestClient struct {
 
 func startPreviewTestClient(t *testing.T) *previewTestClient {
 	t.Helper()
-	t.Setenv(mockACPV2OptInEnv, "true")
+	t.Setenv(mockACPV1OptOutEnv, "")
 	agentInR, agentInW := io.Pipe()
 	agentOutR, agentOutW := io.Pipe()
 	go runACPPreviewFixture(agentInR, agentOutW, "mock-fast")
@@ -193,6 +193,95 @@ func TestPreviewPromptImmediateErrorReturnsRPCError(t *testing.T) {
 	}
 	if requestErr.Message != "Internal error: Failed to execute statement" {
 		t.Fatalf("prompt error message = %q", requestErr.Message)
+	}
+}
+
+func TestPreviewShellDeltaConversion(t *testing.T) {
+	update := acp.UpdateToolCall("shell-1",
+		acp.WithUpdateStatus(acp.ToolCallStatusInProgress),
+		func(u *acp.SessionToolCallUpdate) {
+			u.Meta = map[string]any{"terminal_output_delta": map[string]any{"data": "first\n"}}
+		})
+	start := acp.StartToolCall("shell-1", "controlled-output",
+		acp.WithStartKind(acp.ToolKindExecute), acp.WithStartStatus(acp.ToolCallStatusPending),
+		acp.WithStartRawInput(map[string]any{"command": "controlled-output"}))
+	startRaw, _ := json.Marshal(start)
+	t.Logf("start v1=%s", startRaw)
+	startConverted, startErr := convertPreviewSessionUpdate(start, "msg-1")
+	if startErr != nil {
+		t.Fatal(startErr)
+	}
+	startRaw2, _ := json.Marshal(startConverted)
+	t.Logf("start v2=%s", startRaw2)
+	raw, _ := json.Marshal(update)
+	t.Logf("v1=%s", raw)
+	converted, err := convertPreviewSessionUpdate(update, "msg-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw2, _ := json.Marshal(converted)
+	t.Logf("v2=%s", raw2)
+	tool, ok := converted.(*wire.ToolCallUpdate)
+	if !ok {
+		t.Fatalf("converted = %T", converted)
+	}
+	if tool.Title.IsSet() || tool.Name.IsSet() || tool.Kind.IsSet() || tool.RawInput.IsSet() ||
+		tool.RawOutput.IsSet() || tool.Locations.IsSet() {
+		t.Fatalf("unexpected fields set: %s", raw2)
+	}
+	meta, _ := tool.Meta.Get()
+	if len(meta) == 0 {
+		t.Fatalf("meta missing: %s", raw2)
+	}
+}
+
+func TestPreviewSetConfigOptionSelectsAdvertisedModel(t *testing.T) {
+	client := startPreviewTestClient(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	response, err := acp.SendRequest[wire.NewSessionResponse](client.conn, ctx, "session/new",
+		wire.NewSessionRequest{Cwd: t.TempDir()})
+	if err != nil || response.SessionID == "" {
+		t.Fatalf("new session response=%#v err=%v", response, err)
+	}
+	updated, err := acp.SendRequest[wire.SetSessionConfigOptionResponse](
+		client.conn, ctx, "session/set_config_option", wire.SetSessionConfigOptionRequest{
+			SessionID: response.SessionID, ConfigID: "model", Value: wire.SelectConfigValue("mock-smart"),
+		},
+	)
+	if err != nil {
+		t.Fatalf("set config option error: %v", err)
+	}
+	var modelValue string
+	for _, option := range updated.ConfigOptions {
+		if option.ConfigID == "model" && option.Select != nil {
+			modelValue = option.Select.CurrentValue
+		}
+	}
+	if modelValue != "mock-smart" {
+		t.Fatalf("model current value = %q, want mock-smart", modelValue)
+	}
+	second, err := acp.SendRequest[wire.NewSessionResponse](client.conn, ctx, "session/new",
+		wire.NewSessionRequest{Cwd: t.TempDir()})
+	if err != nil || second.SessionID == "" {
+		t.Fatalf("second session response=%#v err=%v", second, err)
+	}
+	if _, err := acp.SendRequest[wire.CloseSessionResponse](client.conn, ctx, "session/close",
+		wire.CloseSessionRequest{SessionID: response.SessionID}); err != nil {
+		t.Fatalf("close previous session error: %v", err)
+	}
+	restored, err := acp.SendRequest[wire.SetSessionConfigOptionResponse](
+		client.conn, ctx, "session/set_config_option", wire.SetSessionConfigOptionRequest{
+			SessionID: second.SessionID, ConfigID: "model", Value: wire.SelectConfigValue("mock-fast"),
+		},
+	)
+	if err != nil {
+		t.Fatalf("restore model error: %v", err)
+	}
+	for _, option := range restored.ConfigOptions {
+		if option.ConfigID == "model" && option.Select != nil && option.Select.CurrentValue != "mock-fast" {
+			t.Fatalf("restored model = %q, want mock-fast", option.Select.CurrentValue)
+		}
 	}
 }
 

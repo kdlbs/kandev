@@ -46,6 +46,7 @@ type Adapter struct {
 	settingsComplete       bool
 	verifiedOptionIDs      []string
 	revision               uint64
+	configGeneration       uint64
 	approval               types.PermissionHandler
 	input                  types.UserInputRequestHandler
 	scheduledOwnership     *shared.ScheduledTurnOwnership
@@ -212,7 +213,12 @@ func (a *Adapter) OwnsPromptDisconnect() bool {
 	return a.turn != nil || a.blocked
 }
 
-func (*Adapter) SanitizeStderrLine(string) (string, bool) { return "", false }
+func (a *Adapter) SanitizeStderrLine(line string) (string, bool) {
+	if a != nil && a.cfg != nil && a.cfg.AgentID == "opencode-acp" {
+		return "", false
+	}
+	return line, true
+}
 
 type eventBatch struct {
 	events  []streams.AgentEvent
