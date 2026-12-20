@@ -1440,8 +1440,15 @@ func startGatewayAndServe(
 		SessionCapacityEnvironment: sessionCapacityEnvironment,
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
-		HistoryBackup:              services.TurnHistory,
-		AgentRuntimeRecovery:       agentRuntimeRecovery,
+		CleanupHistory: func(ctx context.Context) error {
+			if services.TurnHistory == nil {
+				return nil
+			}
+			return services.TurnHistory.CleanupExpired(ctx)
+		},
+		HistoryBackup:        services.TurnHistory,
+		CleanupCandidates:    cleanupCandidatesAdapter{repo: repos.Task},
+		AgentRuntimeRecovery: agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {
 				message, err := services.Task.GetMessage(eventCtx, id)

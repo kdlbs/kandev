@@ -9,6 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const cleanupSettingsPath = "/settings/system/data-storage?tab=database#system-database-cleanup"
+
 // HTTPService is the retention operations exposed by the settings endpoints.
 type HTTPService interface {
 	Get(context.Context) (Status, error)
@@ -16,6 +18,7 @@ type HTTPService interface {
 	Analyze(context.Context, Age) (string, error)
 	Run(context.Context, int64) (string, error)
 	Cancel(context.Context, string) (Status, error)
+	Adopted(context.Context) bool
 }
 
 // RegisterRoutes keeps status readable while all work requires admin admission.
@@ -23,10 +26,13 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 	const base = "/database/tool-payload-retention"
 	read.GET(base, func(c *gin.Context) {
 		status, err := service.Get(c.Request.Context())
+		if service.Adopted(c.Request.Context()) {
+			status = sanitizedAdoptedStatus(status)
+		}
 		respond(c, http.StatusOK, status, err)
 	})
-	admin.PUT(base, handleSave(service))
-	admin.POST(base+"/analyze", func(c *gin.Context) {
+	admin.PUT(base, rejectAdopted(service, handleSave(service)))
+	admin.POST(base+"/analyze", rejectAdopted(service, func(c *gin.Context) {
 		var req struct {
 			Age *Age `json:"age"`
 		}
@@ -39,8 +45,8 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 		}
 		id, err := service.Analyze(c.Request.Context(), *req.Age)
 		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err)
-	})
-	admin.POST(base+"/run", func(c *gin.Context) {
+	}))
+	admin.POST(base+"/run", rejectAdopted(service, func(c *gin.Context) {
 		var req struct {
 			Revision *int64 `json:"revision"`
 		}
@@ -53,8 +59,8 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 		}
 		id, err := service.Run(c.Request.Context(), *req.Revision)
 		respond(c, http.StatusAccepted, gin.H{"operation_id": id}, err)
-	})
-	admin.POST(base+"/cancel", func(c *gin.Context) {
+	}))
+	admin.POST(base+"/cancel", rejectAdopted(service, func(c *gin.Context) {
 		var req struct {
 			OperationID string `json:"operation_id"`
 		}
@@ -67,6 +73,38 @@ func RegisterRoutes(read, admin *gin.RouterGroup, service HTTPService) {
 		}
 		status, err := service.Cancel(c.Request.Context(), req.OperationID)
 		respond(c, http.StatusOK, status, err)
+	}))
+	// Compatibility route exists for adopted instances; pre-adoption callers
+	// keep their original not-found behavior.
+	admin.POST(base+"/cancel-preparation", func(c *gin.Context) {
+		if !service.Adopted(c.Request.Context()) {
+			c.JSON(http.StatusNotFound, gin.H{"code": "not_found"})
+			return
+		}
+		adoptedConflict(c)
+	})
+}
+
+func rejectAdopted(service HTTPService, next gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if service.Adopted(c.Request.Context()) {
+			adoptedConflict(c)
+			return
+		}
+		next(c)
+	}
+}
+
+func sanitizedAdoptedStatus(status Status) Status {
+	status.Operation = nil
+	status.LastAnalysis = nil
+	status.LastRun = nil
+	return status
+}
+
+func adoptedConflict(c *gin.Context) {
+	c.JSON(http.StatusConflict, gin.H{
+		"code": "cleanup_policy_adopted", "settings_path": cleanupSettingsPath,
 	})
 }
 
@@ -118,6 +156,10 @@ func respond(c *gin.Context, status int, result any, err error) {
 		status = http.StatusBadRequest
 	case "conflict", "busy", "preparation_required":
 		status = http.StatusConflict
+	case "cleanup_policy_adopted":
+		status = http.StatusConflict
+		c.JSON(status, gin.H{"code": code, "settings_path": cleanupSettingsPath})
+		return
 	case "unsupported":
 		status = http.StatusNotImplemented
 	default:

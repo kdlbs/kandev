@@ -28,6 +28,14 @@ import type {
   RetentionStatus,
 } from "@/lib/types/system";
 import type { AgentRuntimeAvailability, AgentRuntimeRetryRequest } from "@/lib/types/agent-runtime";
+import type {
+  CleanupRunRequest,
+  CleanupRunView,
+  CleanupScheduleUpdate,
+  CleanupScheduleView,
+  CleanupSelection,
+  DatabaseCleanupStatus,
+} from "@/lib/types/database-cleanup";
 
 const SYSTEM_BASE = "/api/v1/system";
 
@@ -93,6 +101,79 @@ export function resetDatabase(
     init: { method: "POST", body: JSON.stringify({ confirm }), ...(options?.init ?? {}) },
   });
 }
+
+// --- Database cleanup ---------------------------------------------------
+
+export function fetchDatabaseCleanup(
+  options?: ApiRequestOptions & { runId?: string },
+): Promise<DatabaseCleanupStatus> {
+  const { runId, ...requestOptions } = options ?? {};
+  const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  return fetchJson<DatabaseCleanupStatus>(`${SYSTEM_BASE}/database/cleanup${query}`, {
+    ...requestOptions,
+    cache: "no-store",
+  });
+}
+
+export function analyzeDatabaseCleanup(
+  selection: CleanupSelection,
+  options?: ApiRequestOptions,
+): Promise<{ operation_id: string; preview_id?: string }> {
+  return fetchJson(`${SYSTEM_BASE}/database/cleanup/analyze`, {
+    ...options,
+    init: { method: "POST", body: JSON.stringify(selection), ...(options?.init ?? {}) },
+  });
+}
+
+export function runDatabaseCleanup(
+  request: CleanupRunRequest,
+  options?: ApiRequestOptions,
+): Promise<{ operation_id: string; run_id?: string }> {
+  return fetchJson(`${SYSTEM_BASE}/database/cleanup/runs`, {
+    ...options,
+    init: { method: "POST", body: JSON.stringify(request), ...(options?.init ?? {}) },
+  });
+}
+
+export function cancelDatabaseCleanup(
+  operationId: string,
+  options?: ApiRequestOptions,
+): Promise<DatabaseCleanupStatus> {
+  return fetchJson(`${SYSTEM_BASE}/database/cleanup/cancel`, {
+    ...options,
+    init: {
+      method: "POST",
+      body: JSON.stringify({ operation_id: operationId }),
+      ...(options?.init ?? {}),
+    },
+  });
+}
+
+export function shrinkDatabaseCleanup(
+  operationId: string,
+  options?: ApiRequestOptions,
+): Promise<{ operation_id: string; run_id?: string }> {
+  return fetchJson(`${SYSTEM_BASE}/database/cleanup/shrink`, {
+    ...options,
+    init: {
+      method: "POST",
+      body: JSON.stringify({ operation_id: operationId }),
+      ...(options?.init ?? {}),
+    },
+  });
+}
+
+export function saveDatabaseCleanupSchedule(
+  update: CleanupScheduleUpdate,
+  options?: ApiRequestOptions,
+): Promise<CleanupScheduleView> {
+  return fetchJson(`${SYSTEM_BASE}/database/cleanup/schedule`, {
+    ...options,
+    init: { method: "PUT", body: JSON.stringify(update), ...(options?.init ?? {}) },
+  });
+}
+
+export type { CleanupRunView };
 
 // --- Backups ------------------------------------------------------------
 

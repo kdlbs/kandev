@@ -12,6 +12,8 @@ package system
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/persistence/requiredstores"
 	"github.com/kandev/kandev/internal/system/backups"
+	"github.com/kandev/kandev/internal/system/cleanup"
 	"github.com/kandev/kandev/internal/system/database"
 	"github.com/kandev/kandev/internal/system/dataretention"
 	"github.com/kandev/kandev/internal/system/disk"
@@ -78,8 +81,10 @@ type Wiring struct {
 	SessionCapacityEnvironment sessioncapacity.Environment
 	TaskSessions               sleepinhibition.SessionReader
 	ToolPayloadChanged         func(context.Context, []string)
+	CleanupHistory             func(context.Context) error
 	HistoryCompaction          toolretention.HistoryCompactor
 	HistoryBackup              backups.RetentionSources
+	CleanupCandidates          cleanup.CleanupCandidates
 	AgentRuntimeRecovery       AgentRuntimeRecoveryTarget
 }
 
@@ -110,6 +115,7 @@ type Service struct {
 	Storage              *storage.Handler
 	ToolRetention        *toolretention.Service
 	DataRetention        *dataretention.Service
+	Cleanup              *cleanup.Service
 	AgentRuntimeRecovery AgentRuntimeRecoveryTarget
 	// StorageRuntime owns the scheduler, reconciliation, and durable cleanup worker.
 	StorageRuntime *storage.Runtime
@@ -160,12 +166,28 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		retentionSvc.Stop()
 		dataRetentionSvc.Stop()
 	}
-	dbSvc.DatabaseQuiesce = retentionQuiesce(stopRetention, wiring.DatabaseQuiesce)
+	var cleanupSvc *cleanup.Service
+	stopCleanup := func() error {
+		if cleanupSvc != nil {
+			cleanupSvc.Stop()
+			if err := cleanupSvc.InvalidateDatabase(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	dbSvc.DatabaseQuiesce = retentionQuiesce(func() error {
+		stopRetention()
+		return stopCleanup()
+	}, wiring.DatabaseQuiesce)
 	restoreQuiesce := wiring.RestoreQuiesce
 	if restoreQuiesce == nil && wiring.OrchestratorShutdown != nil {
 		restoreQuiesce = func() error { wiring.OrchestratorShutdown(); return nil }
 	}
-	backupsSvc.RestoreQuiesce = retentionQuiesce(stopRetention, func() error {
+	backupsSvc.RestoreQuiesce = retentionQuiesce(func() error {
+		stopRetention()
+		return stopCleanup()
+	}, func() error {
 		dbSvc.InvalidateDatabase()
 		if restoreQuiesce != nil {
 			return restoreQuiesce()
@@ -217,6 +239,27 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	if registryURL := e2eNPMRegistryURL(); registryURL != "" {
 		updatesSvc.SetNightlyURL(registryURL)
 	}
+	cleanupSvc = cleanup.New(pool, cleanup.Options{
+		Candidates: wiring.CleanupCandidates, Database: dbSvc,
+		DatabasePath: databasePath, HomeDir: homeDir,
+		CreateBackup: retentionBackupCreator(backupsSvc, log),
+		VerifyBackup: retentionBackupVerifier(backupsSvc, log),
+		Changed:      wiring.ToolPayloadChanged, HistoryCleanup: wiring.CleanupHistory,
+		Vacuum: func(ctx context.Context, precheck func(context.Context) error) (cleanup.VacuumResult, error) {
+			before, after, reclaimed, err := dbSvc.VacuumNow(ctx, precheck)
+			return cleanup.VacuumResult{SizeBefore: before, SizeAfter: after, ReclaimedBytes: reclaimed}, err
+		},
+		BackupRequirement: func(ctx context.Context) (int64, error) {
+			return cleanupBackupRequirement(ctx, databasePath, dataDir)
+		},
+		ShrinkReserve: 64 << 20,
+		Log: func(ctx context.Context, message string, err error) {
+			if log != nil {
+				log.Error(message, zap.Error(err))
+			}
+		},
+	})
+	dbSvc.OnStandaloneVacuum = cleanupSvc.InvalidateDatabase
 
 	var persistenceHandler *systempersistence.Handler
 	if wiring.RequiredStores != nil {
@@ -225,6 +268,12 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		)
 	}
 
+	if cleanupSvc != nil {
+		retentionSvc.SetAdoptionProbe(cleanupSvc.IsAdopted)
+		dataRetentionSvc.SetAdoptionProbe(cleanupSvc.IsAdopted)
+		retentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
+		dataRetentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
+	}
 	return &Service{
 		logger:        log,
 		Info:          info.NewServiceWithBootID(build.Version, build.Commit, build.BuildTime, build.BootID),
@@ -234,6 +283,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		Backups:       backupsSvc,
 		ToolRetention: retentionSvc,
 		DataRetention: dataRetentionSvc,
+		Cleanup:       cleanupSvc,
 		LogBundles: logbundle.New(logbundle.Config{
 			HomeDir: homeDir, Version: build.Version, Commit: build.Commit,
 			BuildTime: build.BuildTime, Log: log,
@@ -300,6 +350,13 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 	if s.DataRetention != nil {
 		dataretention.RegisterRoutes(g, admin, s.DataRetention, retentionLogger(log))
 	}
+	if s.Cleanup != nil {
+		cleanup.RegisterRoutes(g, admin, s.Cleanup, func(ctx context.Context, message string, err error) {
+			if log != nil {
+				log.Error(message, zap.Error(err))
+			}
+		})
+	}
 
 	if s.FrontendErrors != nil {
 		g.POST("/logs/frontend-errors", frontenderrors.Handle(s.FrontendErrors))
@@ -336,11 +393,23 @@ func (s *Service) RegisterRoutes(router *gin.Engine, log *logger.Logger) {
 // StartBackground starts the System-owned pollers and reconciliation loops.
 // They stop when the application cleanup path calls StopBackground.
 func (s *Service) StartBackground(ctx context.Context) {
+	if s.Cleanup != nil && s.Cleanup.Supported() {
+		if err := s.Cleanup.AdoptLegacy(ctx); err != nil && s.logger != nil {
+			if errors.Is(err, cleanup.ErrAdoptionBlocked) {
+				s.logger.Warn("database cleanup policy adoption blocked", zap.Error(err))
+			} else {
+				s.logger.Error("database cleanup policy adoption failed", zap.Error(err))
+			}
+		}
+	}
 	if s.ToolRetention != nil {
 		s.ToolRetention.Start(ctx)
 	}
 	if s.DataRetention != nil {
 		s.DataRetention.Start(ctx)
+	}
+	if s.Cleanup != nil {
+		s.Cleanup.StartBackground(ctx)
 	}
 	if s.LogBundles != nil {
 		s.LogBundles.Start(ctx)
@@ -370,6 +439,9 @@ func (s *Service) StopBackground() {
 	}
 	if s.DataRetention != nil {
 		s.DataRetention.Stop()
+	}
+	if s.Cleanup != nil {
+		s.Cleanup.StopBackground()
 	}
 	if s.SleepInhibition != nil {
 		s.SleepInhibition.Stop()
@@ -404,6 +476,78 @@ func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bu
 		Report:       func(ctx context.Context, op *dataretention.Operation) { reportDataRetention(ctx, eventBus, log, op) },
 		Log:          retentionLogger(log),
 	})
+}
+
+func cleanupBackupRequirement(ctx context.Context, databasePath, dataDir string) (int64, error) {
+	total, err := cleanupDatabaseBytes(databasePath)
+	if err != nil {
+		return 0, err
+	}
+	historyBytes, err := cleanupHistoryBytes(ctx, dataDir)
+	if err != nil {
+		return 0, err
+	}
+	return total + 2*historyBytes + 16<<20, nil
+}
+
+func cleanupDatabaseBytes(databasePath string) (int64, error) {
+	total := int64(0)
+	for _, path := range []string{databasePath, databasePath + "-wal"} {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return 0, errors.New("database file is not a regular file")
+		}
+		total += info.Size()
+	}
+	return total, nil
+}
+
+func cleanupHistoryBytes(ctx context.Context, dataDir string) (int64, error) {
+	historyDir := filepath.Join(dataDir, "turn-history")
+	info, err := os.Stat(historyDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !info.IsDir() {
+		return 0, nil
+	}
+	historyBytes := int64(0)
+	if err := filepath.WalkDir(historyDir, walkHistoryEntry(ctx, &historyBytes)); err != nil {
+		return 0, err
+	}
+	return historyBytes, nil
+}
+
+func walkHistoryEntry(ctx context.Context, total *int64) fs.WalkDirFunc {
+	return func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if errors.Is(walkErr, os.ErrNotExist) {
+				return nil
+			}
+			return walkErr
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 || entry.IsDir() || !entry.Type().IsRegular() {
+			return nil
+		}
+		fileInfo, infoErr := entry.Info()
+		if infoErr != nil {
+			return infoErr
+		}
+		*total += fileInfo.Size()
+		return nil
+	}
 }
 
 func retentionBackupCreator(snapshots *backups.Service, log *logger.Logger) func(context.Context) (string, error) {
@@ -442,11 +586,13 @@ func retentionLogger(log *logger.Logger) func(context.Context, string, error) {
 	}
 }
 
-func retentionQuiesce(stop func(), next func() error) func() error {
+func retentionQuiesce(stop func() error, next func() error) func() error {
 	return func() error {
 		// Stop cancels pending admission before joining the worker. Restore/reset
 		// already owns maintenance admission when this callback runs.
-		stop()
+		if err := stop(); err != nil {
+			return err
+		}
 		if next != nil {
 			return next()
 		}
