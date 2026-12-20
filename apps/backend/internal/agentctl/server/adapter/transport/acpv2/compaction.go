@@ -1,0 +1,277 @@
+package acpv2
+
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"unicode/utf8"
+
+	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+)
+
+const (
+	maxV2CompactionSummaryBytes = 64 << 10
+
+	v2CompactionStatusCompleted  = "completed"
+	v2CompactionStatusFailed     = "failed"
+	v2CompactionStatusCancelled  = "cancelled"
+	v2CompactionStatusInProgress = "in_progress"
+)
+
+func (a *Adapter) projectCompaction(
+	state *projection, session wire.SessionID, update *wire.CompactionUpdate, batch *eventBatch,
+) {
+	if update == nil || update.CompactionID == "" {
+		return
+	}
+	if state.compactions == nil {
+		state.compactions = make(map[string]*streams.NormalizedPayload)
+	}
+	id := string(update.CompactionID)
+	toolCallID := "compaction:" + string(session) + ":" + id
+	payload := state.compactions[toolCallID]
+	eventType := streams.EventTypeToolUpdate
+	if payload == nil {
+		payload = streams.NewContextCompaction(streams.ContextCompactionPayload{
+			ID: id, Status: normalizedV2CompactionStatus(""),
+		})
+		state.compactions[toolCallID] = payload
+		eventType = streams.EventTypeToolCall
+	}
+	compaction := payload.ContextCompaction()
+	if update.Status.IsSet() {
+		status, ok := update.Status.Get()
+		if !ok {
+			status = ""
+		}
+		compaction.Status = normalizedV2CompactionStatus(status)
+	}
+	if update.Error.IsSet() {
+		value, ok := update.Error.Get()
+		if !ok {
+			compaction.Error = ""
+		} else {
+			compaction.Error = boundedV2CompactionText(value)
+		}
+	}
+	if update.Summary.IsSet() {
+		blocks, ok := update.Summary.Get()
+		compaction.Summary = v2CompactionSummary(blocks, ok)
+	}
+	if update.Meta.IsSet() {
+		raw, ok := update.Meta.Get()
+		if !ok {
+			clearV2CompactionMeta(compaction)
+		} else {
+			applyV2CompactionMeta(compaction, raw)
+		}
+	}
+	status := v2CompactionToolStatus(compaction.Status)
+	snapshot := payload.Snapshot()
+	if batch != nil {
+		batch.add(streams.AgentEvent{
+			Type: eventType, SessionID: string(session), ToolCallID: toolCallID,
+			ToolName: "context_compaction", ToolTitle: "Context compaction",
+			ToolStatus: status, NormalizedPayload: snapshot,
+		})
+	}
+}
+
+func (a *Adapter) projectCompactionSummary(
+	state *projection, session wire.SessionID, chunk *wire.CompactionSummaryChunk, batch *eventBatch,
+) {
+	if chunk == nil || chunk.CompactionID == "" || chunk.Content.Text == nil {
+		return
+	}
+	id := string(chunk.CompactionID)
+	toolCallID := "compaction:" + string(session) + ":" + id
+	if state.compactions == nil {
+		state.compactions = make(map[string]*streams.NormalizedPayload)
+	}
+	payload := state.compactions[toolCallID]
+	if payload == nil {
+		payload = streams.NewContextCompaction(streams.ContextCompactionPayload{
+			ID: id, Status: normalizedV2CompactionStatus(""),
+		})
+		state.compactions[toolCallID] = payload
+	}
+	compaction := payload.ContextCompaction()
+	compaction.Summary = truncateV2CompactionText(compaction.Summary+*chunk.Content.Text, maxV2CompactionSummaryBytes)
+	snapshot := payload.Snapshot()
+	if batch != nil {
+		batch.add(streams.AgentEvent{
+			Type: streams.EventTypeToolUpdate, SessionID: string(session), ToolCallID: toolCallID,
+			ToolName: "context_compaction", ToolTitle: "Context compaction",
+			ToolStatus: v2CompactionToolStatus(compaction.Status), NormalizedPayload: snapshot,
+		})
+	}
+}
+
+func (a *Adapter) projectNotice(session wire.SessionID, notice *wire.Notice, batch *eventBatch) {
+	if notice == nil || !a.cfg.SessionNotices || batch == nil {
+		return
+	}
+	normalized, ok := streams.NormalizeSessionNotice(streams.SessionNotice{
+		AgentType: a.cfg.AgentID, Severity: notice.Severity, Title: notice.Title,
+		Description: valueOrZero(notice.Description),
+	})
+	if !ok {
+		return
+	}
+	batch.add(streams.AgentEvent{
+		Type: streams.EventTypeSessionNotice, SessionID: string(session), SessionNotice: &normalized,
+	})
+}
+
+func normalizedV2CompactionStatus(status string) string {
+	switch status {
+	case v2CompactionStatusCompleted, v2CompactionStatusFailed, v2CompactionStatusCancelled,
+		v2CompactionStatusInProgress:
+		return status
+	default:
+		return v2CompactionStatusInProgress
+	}
+}
+
+func v2CompactionToolStatus(status string) string {
+	switch status {
+	case v2CompactionStatusCompleted:
+		return "complete"
+	case v2CompactionStatusFailed:
+		return "error"
+	case v2CompactionStatusCancelled:
+		return "cancelled"
+	default:
+		return "in_progress"
+	}
+}
+
+func v2CompactionSummary(blocks []wire.ContentBlock, ok bool) string {
+	if !ok || len(blocks) == 0 {
+		return ""
+	}
+	var summary strings.Builder
+	for _, block := range blocks {
+		if block.Text == nil {
+			continue
+		}
+		if summary.Len() > 0 {
+			summary.WriteByte('\n')
+		}
+		remaining := maxV2CompactionSummaryBytes - summary.Len()
+		if remaining <= 0 {
+			break
+		}
+		summary.WriteString(truncateV2CompactionText(*block.Text, remaining))
+	}
+	return boundedV2CompactionText(summary.String())
+}
+
+func boundedV2CompactionText(text string) string {
+	return truncateV2CompactionText(text, maxV2CompactionSummaryBytes)
+}
+
+func truncateV2CompactionText(text string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	if len(text) <= limit {
+		return text
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut]
+}
+
+func applyV2CompactionMeta(payload *streams.ContextCompactionPayload, raw json.RawMessage) {
+	var meta map[string]any
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return
+	}
+	contextValue, exists := meta["contextCompaction"]
+	if !exists {
+		return
+	}
+	if contextValue == nil {
+		clearV2CompactionMeta(payload)
+		return
+	}
+	contextMeta, ok := contextValue.(map[string]any)
+	if !ok {
+		return
+	}
+	if value, exists := contextMeta["trigger"]; exists {
+		if value == nil {
+			payload.Trigger = ""
+		} else if trigger, ok := value.(string); ok {
+			payload.Trigger = boundedV2CompactionText(trigger)
+		}
+	}
+	applyV2CompactionCount(contextMeta, &payload.PreTokens, "pre_tokens", "preTokens")
+	applyV2CompactionCount(contextMeta, &payload.PostTokens, "post_tokens", "postTokens")
+	applyV2CompactionCount(contextMeta, &payload.DurationMs, "duration_ms", "durationMs")
+}
+
+func applyV2CompactionCount(meta map[string]any, target **int64, keys ...string) {
+	for _, key := range keys {
+		value, exists := meta[key]
+		if !exists {
+			continue
+		}
+		if value == nil {
+			*target = nil
+			return
+		}
+		if count, ok := v2CompactionInt64(value); ok {
+			*target = &count
+		}
+		return
+	}
+}
+
+func clearV2CompactionMeta(payload *streams.ContextCompactionPayload) {
+	payload.Trigger = ""
+	payload.PreTokens = nil
+	payload.PostTokens = nil
+	payload.DurationMs = nil
+}
+
+func v2CompactionInt64(value any) (int64, bool) {
+	switch number := value.(type) {
+	case int:
+		return int64(number), true
+	case int32:
+		return int64(number), true
+	case int64:
+		return number, true
+	case uint:
+		return v2CompactionUint64(uint64(number))
+	case uint64:
+		return v2CompactionUint64(number)
+	case float64:
+		return v2CompactionFloat64(number)
+	case json.Number:
+		parsed, err := number.Int64()
+		return parsed, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func v2CompactionUint64(number uint64) (int64, bool) {
+	if number > math.MaxInt64 {
+		return 0, false
+	}
+	return int64(number), true
+}
+
+func v2CompactionFloat64(number float64) (int64, bool) {
+	if math.IsNaN(number) || math.IsInf(number, 0) || number != math.Trunc(number) ||
+		number < 0 || number > math.MaxInt64 {
+		return 0, false
+	}
+	return int64(number), true
+}

@@ -19,6 +19,7 @@ type projection struct {
 	children            map[wire.SessionID]childReference
 	subagents           map[wire.SessionID]subagentProjection
 	backgroundWork      map[backgroundWorkKey]backgroundWorkRecord
+	compactions         map[string]*streams.NormalizedPayload
 	unsolicitedRunning  bool
 	unsolicitedActivity bool
 }
@@ -128,6 +129,12 @@ func (a *Adapter) projectRootUpdate(
 		a.projectUsage(value, batch)
 	case *wire.PlanUpdate:
 		a.projectPlan(value.Plan, batch)
+	case *wire.CompactionUpdate:
+		a.projectCompaction(&a.state, a.session, value, batch)
+	case *wire.CompactionSummaryChunk:
+		a.projectCompactionSummary(&a.state, a.session, value, batch)
+	case *wire.Notice:
+		a.projectNotice(a.session, value, batch)
 	default:
 		return false
 	}
@@ -277,6 +284,15 @@ func (a *Adapter) projectEntity(
 		projected = state.projectTerminal(session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
 	case *wire.SubagentUpdate:
 		projected = state.projectSubagent(session, update, &event, live)
+	case *wire.CompactionUpdate:
+		a.projectCompaction(state, root, update, batch)
+		projected = true
+	case *wire.CompactionSummaryChunk:
+		a.projectCompactionSummary(state, root, update, batch)
+		projected = true
+	case *wire.Notice:
+		a.projectNotice(root, update, batch)
+		projected = true
 	}
 	if projected {
 		batch.add(event)

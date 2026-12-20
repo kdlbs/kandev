@@ -69,4 +69,7 @@ const (
 	// BootBudget bounds how long a prepared launch waits for the plugin's first
 	// callback before the integration is disabled for that process.
 	BootBudget = 30 * time.Second
+	// ConfigApplyBudget bounds the binding-before-prompt lookup wait when the
+	// plugin configuration loop is delayed or retrying.
+	ConfigApplyBudget = 2 * time.Second
 )

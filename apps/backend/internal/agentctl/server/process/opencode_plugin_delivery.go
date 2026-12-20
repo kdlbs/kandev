@@ -182,7 +182,21 @@ func (m *Manager) syncOpenCodePluginContextBindingLocked(
 		host.RevokeBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw)
 		return
 	}
-	host.SetBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw)
+	if host.SetBehaviorConfig(opencodeplugin.BehaviorContextWindow, raw) {
+		m.waitOpenCodePluginConfigApplied(host)
+	}
+}
+
+func (m *Manager) waitOpenCodePluginConfigApplied(host *opencodeplugin.Host) {
+	if m == nil || host == nil || !host.Ready() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), opencodeplugin.ConfigApplyBudget)
+	defer cancel()
+	if err := host.WaitConfigApplied(ctx, host.ConfigRevision()); err != nil && m.logger != nil {
+		m.logger.Debug("opencode plugin context binding not applied before prompt",
+			zap.Error(err))
+	}
 }
 
 func (m *Manager) syncOpenCodePluginScheduledBinding(
