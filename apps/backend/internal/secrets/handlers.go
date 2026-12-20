@@ -385,6 +385,9 @@ func (h *Handler) deleteSecret(c *gin.Context, id string) error {
 // deleteSecretForWorkspace deletes a secret, targeting the workspace when
 // workspaceID is non-empty and falling back to the global scope otherwise.
 func (h *Handler) deleteSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
+	if IsOrgSecretID(id) {
+		return h.deleteOrgSecretForWorkspace(ctx, id, workspaceID, force)
+	}
 	personal := h.service.isPersonalSecret(ctx, id, workspaceID)
 	var err error
 	if workspaceID != "" {
@@ -393,9 +396,29 @@ func (h *Handler) deleteSecretForWorkspace(ctx context.Context, id, workspaceID 
 		err = h.service.Delete(ctx, id, force)
 	}
 	if err == nil {
-		h.service.publishChange(ctx, id, workspaceID, personal)
+		h.service.publishChange(ctx, workspaceID, personal)
 	}
 	return err
+}
+
+func (h *Handler) deleteOrgSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
+	if workspaceID != "" {
+		if err := h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force); err != nil {
+			return err
+		}
+		orgID := ""
+		if identity, err := h.service.orgManager(ctx); err == nil {
+			orgID = identity.OrgID
+		}
+		h.service.publishOrgChange(ctx, id, orgID)
+		return nil
+	}
+	orgID, err := h.service.deleteOrgSecret(ctx, id, force)
+	if err != nil {
+		return err
+	}
+	h.service.publishOrgChange(ctx, id, orgID)
+	return nil
 }
 
 // revealSecret returns a secret's value, resolving workspace-scoped access
@@ -460,7 +483,7 @@ func (h *Handler) transferSecret(ctx context.Context, id, sourceWorkspaceID stri
 	personal := h.service.isPersonalSecret(ctx, id, sourceWorkspaceID)
 	item, err := h.service.Move(ctx, id, sourceWorkspaceID, req)
 	if err == nil {
-		h.service.publishChange(ctx, id, sourceWorkspaceID, personal)
+		h.service.publishChange(ctx, sourceWorkspaceID, personal)
 		h.service.publishItemChange(ctx, item)
 	}
 	return item, err

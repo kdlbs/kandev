@@ -33,31 +33,34 @@ type Adapter struct {
 	projectMu sync.Mutex
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
-	commands           chan struct{}
-	mu                 sync.Mutex
-	client             *wire.ClientSideConnection
-	info               *wire.InitializeResponse
-	session            wire.SessionID
-	attach             *sessionAttachment
-	state              projection
-	blocked            bool
-	turn               *promptTurn
-	settings           []streams.ConfigOption
-	settingsComplete   bool
-	verifiedOptionIDs  []string
-	revision           uint64
-	approval           types.PermissionHandler
-	input              types.UserInputRequestHandler
-	scheduledOwnership *shared.ScheduledTurnOwnership
+	commands               chan struct{}
+	mu                     sync.Mutex
+	client                 *wire.ClientSideConnection
+	info                   *wire.InitializeResponse
+	session                wire.SessionID
+	attach                 *sessionAttachment
+	state                  projection
+	blocked                bool
+	turn                   *promptTurn
+	settings               []streams.ConfigOption
+	settingsComplete       bool
+	verifiedOptionIDs      []string
+	revision               uint64
+	configGeneration       uint64
+	approval               types.PermissionHandler
+	input                  types.UserInputRequestHandler
+	scheduledOwnership     *shared.ScheduledTurnOwnership
+	contextWindowOwnership *shared.ContextWindowOwnership
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Adapter{
 		cfg: cfg, log: log, ctx: ctx, cancel: cancel,
-		commands:           make(chan struct{}, 1),
-		updates:            make(chan streams.AgentEvent, 128),
-		scheduledOwnership: shared.NewScheduledTurnOwnership(),
+		commands:               make(chan struct{}, 1),
+		updates:                make(chan streams.AgentEvent, 128),
+		scheduledOwnership:     shared.NewScheduledTurnOwnership(),
+		contextWindowOwnership: shared.NewContextWindowOwnership(),
 	}
 }
 
@@ -210,7 +213,12 @@ func (a *Adapter) OwnsPromptDisconnect() bool {
 	return a.turn != nil || a.blocked
 }
 
-func (*Adapter) SanitizeStderrLine(string) (string, bool) { return "", false }
+func (a *Adapter) SanitizeStderrLine(line string) (string, bool) {
+	if a != nil && a.cfg != nil && a.cfg.AgentID == "opencode-acp" {
+		return "", false
+	}
+	return line, true
+}
 
 type eventBatch struct {
 	events  []streams.AgentEvent
@@ -227,16 +235,25 @@ func (a *Adapter) project(update func(*eventBatch)) {
 	var batch eventBatch
 	a.mu.Lock()
 	update(&batch)
+	settled := batch.settled
+	settledContextToken := uint64(0)
+	if settled != nil {
+		settledContextToken = settled.contextTurnToken
+		settled.contextTurnToken = 0
+	}
 	a.mu.Unlock()
+	if settledContextToken != 0 {
+		a.endContextWindowTurn(settledContextToken)
+	}
 	for _, event := range batch.events {
 		a.emit(event)
 	}
-	if turn := batch.settled; turn != nil {
+	if settled != nil {
 		a.mu.Lock()
 		a.turn = nil
 		a.state.unsolicitedRunning = false
 		a.state.unsolicitedActivity = false
-		close(turn.done)
+		close(settled.done)
 		a.mu.Unlock()
 	}
 }
@@ -258,6 +275,7 @@ func (a *Adapter) Close() error {
 		if a.scheduledOwnership != nil {
 			a.scheduledOwnership.Close()
 		}
+		a.revokeContextWindowOwnership()
 		a.cancel()
 		a.emitMu.Lock()
 		defer a.emitMu.Unlock()

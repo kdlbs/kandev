@@ -16,6 +16,18 @@ import (
 
 var errTaskDirectoryNotManaged = errors.New("task directory is outside the managed semantic layout")
 
+func taskDirectoryIdentityInspectionError(reason, comparison string, cause error) error {
+	return &CleanupInspectionError{
+		Stage:            CleanupInspectionStageOwnership,
+		Reason:           reason,
+		Comparison:       comparison,
+		Action:           CleanupInspectionActionInspectTaskDirectory,
+		RecordedEvidence: true,
+		ObservedEvidence: true,
+		Err:              cause,
+	}
+}
+
 // TaskDirectoryCleanup retains the exact root admitted before worktree removal.
 type TaskDirectoryCleanup struct {
 	TaskID        string                            `json:"task_id"`
@@ -199,7 +211,11 @@ func removeCapturedTaskDirectory(ctx context.Context, base string, target *TaskD
 		return false, err
 	}
 	if identity != target.Identity {
-		return false, errors.New("task directory filesystem identity changed")
+		return false, taskDirectoryIdentityInspectionError(
+			CleanupInspectionReasonTaskDirectoryIdentityMismatch,
+			CleanupComparisonRecordedDirectoryIdentity,
+			errors.New("task directory filesystem identity changed"),
+		)
 	}
 	owner, err := readTaskDirectoryOwner(handle)
 	// Partial recursive removal may already have removed the marker. The retained
@@ -208,7 +224,11 @@ func removeCapturedTaskDirectory(ctx context.Context, base string, target *TaskD
 		return false, err
 	}
 	if err == nil && owner != target.Owner {
-		return false, errors.New("task directory ownership marker changed")
+		return false, taskDirectoryIdentityInspectionError(
+			CleanupInspectionReasonTaskDirectoryOwnerMismatch,
+			CleanupComparisonRecordedDirectoryOwner,
+			errors.New("task directory ownership marker changed"),
+		)
 	}
 	if err := handle.VerifyPath(target.Path); err != nil {
 		return false, err

@@ -215,6 +215,10 @@ func (r *Repository) compactAgentDeliveryCandidates(
 	if err != nil || len(compact) == 0 {
 		return err
 	}
+	compact, err = r.verifiedAgentDeliveryCompactionCandidates(ctx, tx, compact, result)
+	if err != nil || len(compact) == 0 {
+		return err
+	}
 	for _, candidate := range compact {
 		candidate.directRetirement = true
 	}
@@ -289,6 +293,29 @@ func agentDeliveryCandidatesForCompaction(
 		compact = append(compact, candidate)
 	}
 	return compact, nil
+}
+
+func (r *Repository) verifiedAgentDeliveryCompactionCandidates(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	compact []*agentDeliveryRetentionCandidate,
+	result *models.AgentDeliveryRetentionBatchResult,
+) ([]*agentDeliveryRetentionCandidate, error) {
+	verified := make([]*agentDeliveryRetentionCandidate, 0, len(compact))
+	for _, candidate := range compact {
+		proven, err := r.agentDeliveryPayloadAccountingProven(
+			ctx, tx, candidate.event.EventType, candidate.event.SessionID, candidate.event.Payload,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if !proven {
+			result.ProtectedAccountingSkips++
+			continue
+		}
+		verified = append(verified, candidate)
+	}
+	return verified, nil
 }
 
 func (r *Repository) writeAgentDeliveryPayloadCompaction(

@@ -87,6 +87,7 @@ test.describe("Absolute workspace read links", () => {
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 45_000 });
 
+    await session.activeChat().getByTestId("activity-toggle").click();
     const link = session.activeChat().locator(`button[title="${absoluteFilePath}"]`);
     await expect(link).toBeVisible({ timeout: 15_000 });
     await link.click();

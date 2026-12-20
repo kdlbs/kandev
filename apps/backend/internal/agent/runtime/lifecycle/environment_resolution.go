@@ -48,10 +48,22 @@ func (m *Manager) resolveStrictEnvironment(
 	if err := m.preflightWorkspaceSlots(ctx, definitions); err != nil {
 		return nil, err
 	}
-	// Secret revisions are read before any value is delivered: an update that
-	// lands during resolution then reads as reset-needed instead of as applied.
-	launchRecord := m.newLaunchEnvironmentRecord(ctx, executionID, req, profileInfo, launchProviderPolicy(req, agentConfig))
+	// Direct secret revisions are read before any value is delivered: an update
+	// that lands during resolution then reads as reset-needed instead of as
+	// applied. Slot evidence is captured during delivery from the exact
+	// authorized snapshot and finalized only after Resolve succeeds.
+	capture := m.beginLaunchEnvironmentCapture(ctx, executionID, req, profileInfo, launchProviderPolicy(req, agentConfig))
+	if capture != nil {
+		defer capture.discard()
+	}
 	resolved, records, err := runtimeenv.Resolve(ctx, definitions, func(ctx context.Context, definition runtimeenv.Definition) (string, error) {
+		if capture != nil && definition.WorkspaceSecretSlotID != "" {
+			value, delivery, resolveErr := m.resolveWorkspaceSlotDefinitionForCapture(ctx, definition, use)
+			if resolveErr == nil {
+				capture.recordSlot(definition, delivery)
+			}
+			return value, resolveErr
+		}
 		return m.resolveEnvironmentDefinitionForUse(ctx, definition, use)
 	})
 	if err != nil {
@@ -61,7 +73,7 @@ func (m *Manager) resolveStrictEnvironment(
 		}
 		return nil, fmt.Errorf("resolve task environment: %w", err)
 	}
-	req.launchEnvironmentRecord = launchRecord
+	req.launchEnvironmentRecord = capture.finalize()
 	recordWorkspaceSlotKeys(req, definitions)
 	req.resolvedWorkspaceSlots = hasWorkspaceSlotDefinitions(definitions)
 	m.logEnvironmentOverrides(req, records)

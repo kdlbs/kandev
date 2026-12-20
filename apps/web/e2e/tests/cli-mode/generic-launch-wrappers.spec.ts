@@ -35,7 +35,10 @@ test("wraps ACP chat before and after backend restart", async ({
     model: "mock-fast",
     auto_approve: true,
     command_prefix: createGenericWrapper(backend),
-    env_vars: [{ key: "MOCK_AGENT_PROFILE_EVIDENCE_FILE", value: evidencePath }],
+    env_vars: [
+      { key: "MOCK_AGENT_PROFILE_EVIDENCE_FILE", value: evidencePath },
+      { key: "E2E_MOCK_AGENT_ACP_V2", value: "true" },
+    ],
   });
   let taskId: string | undefined;
   try {

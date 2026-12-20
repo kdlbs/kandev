@@ -2,45 +2,37 @@ package config
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 )
 
-func TestManagedAgentctlStartupConfigCarriesOpenCodePluginFlag(t *testing.T) {
-	cfg := &Config{}
-	cfg.Features.OpenCodePlugin = false
-	if got := cfg.ManagedAgentctlStartupConfig(); got.OpenCodePluginEnabled {
-		t.Fatal("OpenCodePluginEnabled = true, want false when the runtime flag is off")
-	}
-	cfg.Features.OpenCodePlugin = true
-	if got := cfg.ManagedAgentctlStartupConfig(); !got.OpenCodePluginEnabled {
-		t.Fatal("OpenCodePluginEnabled = false, want true when the runtime flag is on")
-	}
-}
-
-func TestAgentctlStartupConfigOpenCodePluginRoundTrip(t *testing.T) {
-	startup := AgentctlStartupConfig{
-		Configured:                true,
-		IdleTimeout:               1,
-		IdleReaperInterval:        1,
+func TestAgentctlStartupConfigOmitsRetiredOpenCodePluginFlag(t *testing.T) {
+	cfg := &Config{Agentctl: AgentctlConfig{
+		IdleTimeout:               time.Minute,
+		IdleReaperInterval:        time.Minute,
 		NotificationQueueCapacity: 1024,
-		OpenCodePluginEnabled:     true,
-	}
+	}}
+	startup := cfg.ManagedAgentctlStartupConfig()
 	encoded, err := EncodeAgentctlStartupConfig(startup)
 	if err != nil {
 		t.Fatalf("EncodeAgentctlStartupConfig: %v", err)
+	}
+	if strings.Contains(encoded, "opencodePluginEnabled") {
+		t.Fatalf("startup configuration still carries the retired plugin flag: %s", encoded)
 	}
 	decoded, err := DecodeAgentctlStartupConfig(encoded)
 	if err != nil {
 		t.Fatalf("DecodeAgentctlStartupConfig: %v", err)
 	}
-	if !decoded.OpenCodePluginEnabled {
-		t.Fatal("OpenCodePluginEnabled did not survive the child-process encoding round trip")
+	if !decoded.Configured {
+		t.Fatal("startup configuration did not survive the child-process encoding round trip")
 	}
 	var legacy AgentctlStartupConfig
-	if err := json.Unmarshal([]byte(`{"configured":true}`), &legacy); err != nil {
+	if err := json.Unmarshal([]byte(`{"configured":true,"opencodePluginEnabled":true}`), &legacy); err != nil {
 		t.Fatal(err)
 	}
-	if legacy.OpenCodePluginEnabled {
-		t.Fatal("a peer that omits OpenCodePluginEnabled must decode as disabled")
+	if !legacy.Configured {
+		t.Fatal("a legacy payload that includes the retired flag must still decode")
 	}
 }

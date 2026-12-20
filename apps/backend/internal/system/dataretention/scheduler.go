@@ -123,6 +123,9 @@ func (s *Service) nextDelay(ctx context.Context, workErr error, burst *time.Time
 // tick runs one unit of work and reports the identity of the operation it
 // worked on, so the caller can bind failures to that operation.
 func (s *Service) tick(ctx context.Context) (id string, err error) {
+	if s.adopted(ctx) {
+		return "", nil
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		s.logFailure(ctx, "archived data retention state could not be read", err)
@@ -167,6 +170,9 @@ func (s *Service) tick(ctx context.Context) (id string, err error) {
 // stepScheduled starts the daily pass once the approved revision is due. Every
 // enabled target shares one pass, so the operator sees a single dated result.
 func (s *Service) stepScheduled(ctx context.Context) error {
+	if s.adopted(ctx) {
+		return nil
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		return err
@@ -192,6 +198,9 @@ func scheduledDue(r *record, now time.Time) bool {
 }
 
 func (s *Service) reconcile(ctx context.Context) error {
+	if s.adopted(ctx) {
+		return nil
+	}
 	r, err := readRecord(ctx, s.pool.Reader())
 	if err != nil {
 		return err

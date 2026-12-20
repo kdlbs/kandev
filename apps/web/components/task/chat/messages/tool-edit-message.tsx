@@ -299,7 +299,11 @@ function FileGroupRow({
   onOpenFile?: (path: string) => void;
   t: TFunction;
 }) {
-  const { isExpanded, handleToggle } = useExpandState(status, false);
+  const { isExpanded, handleToggle } = useExpandState(
+    status,
+    false,
+    "file-" + encodeURIComponent(group.path),
+  );
   const bodyAvailable = groupHasBody(group);
   const fallbackVisible =
     groupNeedsDetailsFallback(group) && (status === "complete" || status === undefined);

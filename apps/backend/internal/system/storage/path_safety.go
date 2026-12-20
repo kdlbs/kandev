@@ -8,6 +8,27 @@ import (
 	"strings"
 )
 
+// ResolveDefaultTempRoot resolves the operating system's temporary directory to
+// its physical directory while preserving strict checks on paths created below it.
+func ResolveDefaultTempRoot() (string, error) {
+	configured, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", fmt.Errorf("resolve temporary root path: %w", err)
+	}
+	resolved, err := filepath.EvalSymlinks(configured)
+	if err != nil {
+		return "", fmt.Errorf("resolve temporary root %s: %w", configured, err)
+	}
+	info, err := os.Lstat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("inspect temporary root %s: %w", resolved, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return "", fmt.Errorf("temporary root is not a real directory: %s", resolved)
+	}
+	return filepath.Clean(resolved), nil
+}
+
 // CommonPath returns the deepest lexical directory containing every path.
 func CommonPath(paths ...string) (string, error) {
 	if len(paths) == 0 {

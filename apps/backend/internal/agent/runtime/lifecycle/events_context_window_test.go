@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -113,5 +114,57 @@ func TestPublishContextWindowCompactionPolicy(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHandleContextWindowEventRoutesPluginObservation(t *testing.T) {
+	log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
+	eventBus := bus.NewMemoryEventBus(log)
+	t.Cleanup(eventBus.Close)
+	subject := events.BuildContextWindowSubject("sess-plugin")
+	received := make(chan *bus.Event, 1)
+	sub, err := eventBus.Subscribe(subject, func(_ context.Context, event *bus.Event) error {
+		received <- event
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	t.Cleanup(func() { _ = sub.Unsubscribe() })
+	manager := &Manager{logger: log, eventPublisher: NewEventPublisher(eventBus, log)}
+	execution := &AgentExecution{
+		ID: "exec-open-code", TaskID: "task-plugin", SessionID: "sess-plugin",
+		AgentID: agents.OpenCodeACPAgentID,
+	}
+
+	manager.handleContextWindowEvent(execution, agentctl.AgentEvent{
+		Type: "context_window", SessionID: "sess-plugin",
+		ContextWindowSize: 200000, ContextWindowUsed: 50000,
+		ContextWindowRemaining: 150000, ContextEfficiency: 25,
+		ContextWindowPlugin: true,
+	})
+
+	select {
+	case event := <-received:
+		payload, ok := event.Data.(ContextWindowEventPayload)
+		if !ok {
+			t.Fatalf("expected ContextWindowEventPayload, got %T", event.Data)
+		}
+		if !payload.PluginObservation {
+			t.Fatalf("plugin marker missing from published payload: %#v", payload)
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(encoded, &fields); err != nil {
+			t.Fatalf("unmarshal payload: %v", err)
+		}
+		if string(fields["plugin_observation"]) != "true" {
+			t.Fatalf("serialized plugin marker = %s, want true", fields["plugin_observation"])
+		}
+	default:
+		t.Fatal("expected a published context window event")
 	}
 }

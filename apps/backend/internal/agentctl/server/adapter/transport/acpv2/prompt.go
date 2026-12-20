@@ -3,11 +3,14 @@ package acpv2
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"os"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	legacy "github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -15,14 +18,17 @@ import (
 
 type promptTurn struct {
 	foregroundTurn
-	session      wire.SessionID
-	submissionID string
-	generation   uint64
-	ctx          context.Context
-	cancel       context.CancelFunc
-	started      chan struct{}
-	done         chan struct{}
-	result       error
+	session              wire.SessionID
+	submissionID         string
+	generation           uint64
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	started              chan struct{}
+	done                 chan struct{}
+	result               error
+	contextTurnToken     uint64
+	configurationCommand *configurationCommandTracker
+	configurationResult  *streams.ConfigurationCommandResult
 }
 
 func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
@@ -36,6 +42,9 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 		return err
 	}
 	defer turn.cancel()
+	if turn.contextTurnToken != 0 {
+		defer a.endContextWindowTurn(turn.contextTurnToken)
+	}
 	key := turn.submissionID
 	if key == "" {
 		key = rand.Text()
@@ -82,6 +91,9 @@ func (a *Adapter) beginPrompt(
 	turn := &promptTurn{
 		session: session, submissionID: streams.PromptSubmissionID(ctx), generation: generation,
 		ctx: turnCtx, cancel: cancel, started: make(chan struct{}), done: make(chan struct{}),
+		configurationCommand: a.configurationCommandForPromptLocked(
+			session, message, generation, len(attachments) == 0,
+		),
 	}
 	a.mu.Unlock()
 	blocks, err := a.promptContent(session, message, attachments)
@@ -89,8 +101,10 @@ func (a *Adapter) beginPrompt(
 		cancel()
 		return nil, nil, err
 	}
+	contextTurnToken := a.beginContextWindowTurn(string(session), generation)
 	a.mu.Lock()
 	a.turn = turn
+	turn.contextTurnToken = contextTurnToken
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
 	a.mu.Unlock()
@@ -98,16 +112,53 @@ func (a *Adapter) beginPrompt(
 }
 
 func (a *Adapter) rejectPrompt(turn *promptTurn, err error) error {
+	var rpcErr *acp.RequestError
+	remote := errors.As(err, &rpcErr) && rpcErr.IsRemoteResponse()
+	if remote {
+		providerID, modelID := a.ProviderErrorContext()
+		providerError := legacy.ProviderErrorFromError(err, providerID, modelID)
+		if providerError != nil && providerError.Valid() {
+			a.project(func(batch *eventBatch) {
+				if a.turn == turn {
+					batch.add(streams.AgentEvent{
+						Type: streams.EventTypeError, SessionID: string(turn.session),
+						PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
+						Data:  map[string]any{"stop_reason": string(wire.StopReasonError)},
+						Error: providerError.Message, ProviderError: providerError,
+						PromptFailureDisposition: streams.PromptFailureDispositionRetainRuntime,
+					})
+				}
+				batch.settled = turn
+				turn.terminal = true
+				turn.cancel()
+			})
+			return nil
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.turn = nil
+	if a.turn == turn {
+		a.turn = nil
+	}
 	close(turn.done)
-	var rpcErr *acp.RequestError
-	if errors.As(err, &rpcErr) && rpcErr.IsRemoteResponse() {
+	if remote {
 		return safeRPCError("prompt", err)
 	}
 	a.blocked = true
 	return errors.New("ACP v2 prompt acceptance is unknown")
+}
+
+func (a *Adapter) ProviderErrorContext() (string, string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cfg == nil {
+		return "", ""
+	}
+	model := ""
+	if a.session != "" {
+		model = optionForCategory(a.settings, modelOptionCategory).CurrentValue
+	}
+	return a.cfg.AgentID, model
 }
 
 func (a *Adapter) signalTurnStarted(turn *promptTurn) {
@@ -140,7 +191,10 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
 		finishTurn(turn, turn.stopReason, "ACP v2 agent reported a foreground error", true, batch)
-	case wire.StopReasonEndTurn, wire.StopReasonCancelled, wire.StopReasonRefusal, wire.StopReasonMaxTokens, wire.StopReasonMaxTurnRequests:
+	case wire.StopReasonEndTurn:
+		turn.configurationResult = a.configurationCommandResult(turn, turn.session)
+		finishTurn(turn, turn.stopReason, "", false, batch)
+	case wire.StopReasonCancelled, wire.StopReasonRefusal, wire.StopReasonMaxTokens, wire.StopReasonMaxTurnRequests:
 		finishTurn(turn, turn.stopReason, "", false, batch)
 	default:
 		finishTurn(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", true, batch)
@@ -152,8 +206,9 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 	event := streams.AgentEvent{
 		Type: streams.EventTypeComplete, SessionID: string(turn.session), OperationID: turn.messageID,
 		PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
-		Data:             map[string]any{"stop_reason": reason},
-		ReplyDisposition: replyDispositionForStopReason(reason),
+		Data:                       map[string]any{"stop_reason": reason},
+		ConfigurationCommandResult: turn.configurationResult,
+		ReplyDisposition:           replyDispositionForStopReason(reason),
 	}
 	if message != "" {
 		event.Type, event.Error = streams.EventTypeError, message
@@ -199,6 +254,11 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	return safeRPCError("cancel", a.client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: turn.session}))
 }
 
+const (
+	maxNativeAttachmentBytes   = 8 << 20
+	attachmentDeliveryModePath = "path"
+)
+
 func (a *Adapter) promptContent(session wire.SessionID, message string, attachments []v1.MessageAttachment) ([]wire.ContentBlock, error) {
 	blocks := []wire.ContentBlock{wire.TextBlock(message)}
 	if len(attachments) == 0 {
@@ -206,20 +266,88 @@ func (a *Adapter) promptContent(session wire.SessionID, message string, attachme
 	}
 	manager := shared.NewAttachmentManager(a.cfg.WorkDir, a.log.Zap())
 	manager.SetSessionID(string(session))
+	caps := a.promptCapabilities()
 	for _, attachment := range attachments {
-		caps := a.promptCapabilities()
-		nativeImage := caps != nil && caps.Image != nil && attachment.Type == "image"
-		if nativeImage && attachment.Data != "" && attachment.DeliveryMode != "path" {
-			blocks = append(blocks, wire.ContentBlock{Type: "image", Data: &attachment.Data, MIMEType: &attachment.MimeType})
-			continue
+		block, err := a.promptAttachmentBlock(manager, caps, attachment)
+		if err != nil {
+			return nil, err
 		}
-		saved, err := manager.SaveAttachments([]v1.MessageAttachment{attachment})
-		if err != nil || len(saved) == 0 {
-			return nil, errors.New("ACP v2 could not deliver a prompt attachment")
-		}
-		blocks = append(blocks, wire.TextBlock(shared.BuildAttachmentPrompt(saved, attachment.DeliveryMode == "path")))
+		blocks = append(blocks, block)
 	}
 	return blocks, nil
+}
+
+func (a *Adapter) promptAttachmentBlock(
+	manager *shared.AttachmentManager, caps *wire.PromptCapabilities, attachment v1.MessageAttachment,
+) (wire.ContentBlock, error) {
+	if attachment.DeliveryMode != attachmentDeliveryModePath && attachment.AttachmentID != "" && attachment.Data == "" {
+		return a.materializedAttachmentBlock(manager, caps, attachment)
+	}
+	if attachment.DeliveryMode != attachmentDeliveryModePath && attachment.Data != "" {
+		if block, ok := nativeAttachmentBlock(caps, attachment.Type, attachment.Data, attachment.MimeType); ok {
+			return block, nil
+		}
+	}
+	saved, err := manager.SaveAttachments([]v1.MessageAttachment{attachment})
+	if err != nil || len(saved) == 0 {
+		return wire.ContentBlock{}, errors.New("ACP v2 could not deliver a prompt attachment")
+	}
+	return wire.TextBlock(shared.BuildAttachmentPrompt(saved, attachment.DeliveryMode == attachmentDeliveryModePath)), nil
+}
+
+func (a *Adapter) materializedAttachmentBlock(
+	manager *shared.AttachmentManager, caps *wire.PromptCapabilities, attachment v1.MessageAttachment,
+) (wire.ContentBlock, error) {
+	saved, err := manager.SaveAttachments([]v1.MessageAttachment{attachment})
+	if err != nil || len(saved) == 0 {
+		return wire.ContentBlock{}, errors.New("ACP v2 could not deliver a prompt attachment")
+	}
+	info, err := os.Stat(saved[0].AbsPath)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return wire.ContentBlock{}, errors.New("ACP v2 could not deliver a prompt attachment")
+	}
+	if block, ok := nativeSavedAttachmentBlock(caps, saved[0], attachment, info.Size()); ok {
+		return block, nil
+	}
+	return wire.TextBlock(shared.BuildAttachmentPrompt(saved, attachment.DeliveryMode == attachmentDeliveryModePath)), nil
+}
+
+func nativeSavedAttachmentBlock(
+	caps *wire.PromptCapabilities, saved shared.SavedAttachment, attachment v1.MessageAttachment, size int64,
+) (wire.ContentBlock, bool) {
+	if size > maxNativeAttachmentBytes {
+		return wire.ContentBlock{}, false
+	}
+	data, err := os.ReadFile(saved.AbsPath)
+	if err != nil {
+		return wire.ContentBlock{}, false
+	}
+	mimeType := attachment.MimeType
+	if mimeType == "" {
+		mimeType = saved.MimeType
+	}
+	return nativeAttachmentBlock(caps, attachment.Type, base64.StdEncoding.EncodeToString(data), mimeType)
+}
+
+func nativeAttachmentBlock(
+	caps *wire.PromptCapabilities, kind, data, mimeType string,
+) (wire.ContentBlock, bool) {
+	if caps == nil || data == "" || mimeType == "" {
+		return wire.ContentBlock{}, false
+	}
+	switch kind {
+	case "image":
+		if caps.Image == nil {
+			return wire.ContentBlock{}, false
+		}
+	case "audio":
+		if caps.Audio == nil {
+			return wire.ContentBlock{}, false
+		}
+	default:
+		return wire.ContentBlock{}, false
+	}
+	return wire.ContentBlock{Type: kind, Data: &data, MIMEType: &mimeType}, true
 }
 
 func (a *Adapter) promptCapabilities() *wire.PromptCapabilities {

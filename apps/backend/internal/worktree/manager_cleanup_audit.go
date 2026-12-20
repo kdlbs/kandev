@@ -28,33 +28,38 @@ const (
 
 // Cleanup inspection reasons.
 const (
-	CleanupInspectionReasonGitStartFailed        = "git_start_failed"
-	CleanupInspectionReasonRepoUnavailable       = "repository_context_unavailable"
-	CleanupInspectionReasonCommandFailed         = "git_command_failed"
-	CleanupInspectionReasonContextCanceled       = "context_canceled"
-	CleanupInspectionReasonDeadlineExceeded      = "deadline_exceeded"
-	CleanupInspectionReasonCompetingRegistration = "competing_registration"
-	CleanupInspectionReasonUnregisteredPath      = "unregistered_path"
-	CleanupInspectionReasonCommitMismatch        = "commit_mismatch"
+	CleanupInspectionReasonGitStartFailed                = "git_start_failed"
+	CleanupInspectionReasonRepoUnavailable               = "repository_context_unavailable"
+	CleanupInspectionReasonCommandFailed                 = "git_command_failed"
+	CleanupInspectionReasonContextCanceled               = "context_canceled"
+	CleanupInspectionReasonDeadlineExceeded              = "deadline_exceeded"
+	CleanupInspectionReasonCompetingRegistration         = "competing_registration"
+	CleanupInspectionReasonUnregisteredPath              = "unregistered_path"
+	CleanupInspectionReasonCommitMismatch                = "commit_mismatch"
+	CleanupInspectionReasonTaskDirectoryIdentityMismatch = "task_directory_identity_mismatch"
+	CleanupInspectionReasonTaskDirectoryOwnerMismatch    = "task_directory_owner_mismatch"
 )
 
-// Cleanup conflict comparisons describe the immutable recorded identity and
-// the current Git evidence that disagreed.
+// Cleanup conflict comparisons describe an immutable recorded identity and the
+// current resource evidence that disagreed.
 const (
-	CleanupComparisonRecordedRegistration = "recorded_registration_vs_current_registration"
-	CleanupComparisonRecordedCommit       = "recorded_commit_vs_current_ref"
-	CleanupComparisonRecordedCommitAbsent = "recorded_commit_unavailable"
+	CleanupComparisonRecordedRegistration      = "recorded_registration_vs_current_registration"
+	CleanupComparisonRecordedCommit            = "recorded_commit_vs_current_ref"
+	CleanupComparisonRecordedCommitAbsent      = "recorded_commit_unavailable"
+	CleanupComparisonRecordedDirectoryIdentity = "recorded_directory_identity_vs_current_directory_identity"
+	CleanupComparisonRecordedDirectoryOwner    = "recorded_directory_owner_vs_current_owner"
 )
 
 // Cleanup inspection actions tell an operator how to inspect the conflict
 // without implying that deletion is authorized.
 const (
-	CleanupInspectionActionInspectRegistration = "inspect_registration_ownership"
-	CleanupInspectionActionCompareCommit       = "compare_recorded_commit"
-	CleanupInspectionActionInspectMissing      = "inspect_missing_recorded_evidence"
+	CleanupInspectionActionInspectRegistration  = "inspect_registration_ownership"
+	CleanupInspectionActionCompareCommit        = "compare_recorded_commit"
+	CleanupInspectionActionInspectMissing       = "inspect_missing_recorded_evidence"
+	CleanupInspectionActionInspectTaskDirectory = "inspect_task_directory_identity"
 )
 
-// CleanupInspectionError classifies a failure encountered during worktree cleanup inspection.
+// CleanupInspectionError classifies a failure encountered during cleanup identity inspection.
 type CleanupInspectionError struct {
 	Stage            string
 	Reason           string
@@ -70,7 +75,7 @@ func (e *CleanupInspectionError) Error() string {
 	if e == nil {
 		return ""
 	}
-	message := fmt.Sprintf("worktree cleanup inspection failed at %s (%s)",
+	message := fmt.Sprintf("resource cleanup inspection failed at %s (%s)",
 		boundedCleanupInspectionField(e.Stage), boundedCleanupInspectionField(e.Reason))
 	if e.WorktreeID != "" {
 		message += fmt.Sprintf("; worktree_id=%s", boundedCleanupInspectionField(e.WorktreeID))
@@ -109,7 +114,8 @@ func (e *CleanupInspectionError) Unwrap() error {
 // conflict that needs operator reconciliation rather than a transient retry.
 func IsCleanupConflictReason(reason string) bool {
 	switch reason {
-	case CleanupInspectionReasonCompetingRegistration, CleanupInspectionReasonCommitMismatch:
+	case CleanupInspectionReasonCompetingRegistration, CleanupInspectionReasonCommitMismatch,
+		CleanupInspectionReasonTaskDirectoryIdentityMismatch, CleanupInspectionReasonTaskDirectoryOwnerMismatch:
 		return true
 	default:
 		return false

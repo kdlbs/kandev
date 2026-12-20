@@ -94,10 +94,10 @@ If you need an organization's data gone from your backups, the lever is deleting
 | Snapshot | Where it comes from | Does it age out? |
 |---|---|---|
 | `kandev-*.db` | Written automatically before an upgrade migration | Only the newest two survive, and only pruned on a boot that changes version |
-| `manual-*.db` | `System > Backups` | **Never.** Delete it deliberately |
+| `manual-*.db` | `Settings > System > Data & Logs > Backups` or database cleanup backup preparation | **Never.** Delete it deliberately |
 | `kandev-pre-reset-*.db` | Factory Reset | Excluded from the Backups delete action on purpose, since it is the lifeline if a reset goes wrong |
 
-A manual snapshot is exactly what a careful operator takes right before a destructive deletion, and it will hold that organization indefinitely. Remove it from `System > Backups`, or from the `backups/` directory beside the database.
+A manual snapshot, whether created from Backups or by cleanup backup preparation, is exactly what a careful operator takes right before a destructive deletion, and it will hold that organization indefinitely. Remove it from `Settings > System > Data & Logs > Backups`, or from the `backups/` directory beside the database.
 
 ![A confirmation dialog titled "Delete Globex Industries" warning that this removes every workspace, task, session and account in the organization and cannot be undone, with a field to type the slug to confirm.](../screenshots/tenancy-delete-confirm.png)
 
