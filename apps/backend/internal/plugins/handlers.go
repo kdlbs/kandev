@@ -103,8 +103,8 @@ func RegisterRoutes(
 	// other mutating route here (uninstall, enable, disable, config) is
 	// already RequireAdmin; gating install any lower would let an org admin
 	// add a plugin they cannot remove.
-	api.POST("/install", authn.RequireAdmin(), ctrl.install)
-	api.POST("/sync", authn.RequireAdmin(), ctrl.sync)
+	api.POST("/install", svc.requireNativeAdmin(), ctrl.install)
+	api.POST("/sync", svc.requireNativeAdmin(), ctrl.sync)
 	// Register the static /marketplace and /settings routes before the /:id
 	// wildcard, matching the /install and /sync ordering — some gin/httprouter
 	// tree versions reject a static sibling added after an existing wildcard for
@@ -113,7 +113,7 @@ func RegisterRoutes(
 	ctrl.registerThemeRoutes(api)
 	api.GET("/workspaces/:workspace_id/managed-conversation-destinations", ctrl.managedConversationDestinations)
 	api.GET("/settings", ctrl.getSettings)
-	api.PUT("/settings", authn.RequireAdmin(), ctrl.updateSettings)
+	api.PUT("/settings", svc.requireNativeAdmin(), ctrl.updateSettings)
 	api.POST("/host/interactions/response-receipts", ctrl.issueHumanInteractionResponseReceipt)
 	api.GET("/sidebar-groupings", func(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, gin.H{"groupings": svc.SidebarGroupingCatalog()})
@@ -134,12 +134,12 @@ func RegisterRoutes(
 	api.GET("/:id/identity-links", ctrl.listIdentityLinks)
 	api.POST("/:id/identity-links/codes", ctrl.createIdentityLinkCode)
 	api.DELETE("/:id/identity-links/:link_id", ctrl.revokeIdentityLink)
-	api.PATCH("/:id", authn.RequireAdmin(), ctrl.updateConfig)
-	api.PUT("/:id/auto-update", authn.RequireAdmin(), ctrl.setAutoUpdate)
-	api.PUT("/:id/insecure-http", authn.RequireAdmin(), ctrl.setAllowInsecureHTTP)
-	api.DELETE("/:id", authn.RequireAdmin(), ctrl.uninstall)
-	api.POST("/:id/enable", authn.RequireAdmin(), ctrl.enable)
-	api.POST("/:id/disable", authn.RequireAdmin(), ctrl.disable)
+	api.PATCH("/:id", svc.requireNativeAdmin(), ctrl.updateConfig)
+	api.PUT("/:id/auto-update", svc.requireNativeAdmin(), ctrl.setAutoUpdate)
+	api.PUT("/:id/insecure-http", svc.requireNativeAdmin(), ctrl.setAllowInsecureHTTP)
+	api.DELETE("/:id", svc.requireNativeAdmin(), ctrl.uninstall)
+	api.POST("/:id/enable", svc.requireNativeAdmin(), ctrl.enable)
+	api.POST("/:id/disable", svc.requireNativeAdmin(), ctrl.disable)
 
 	api.GET("/:id/bundle", ctrl.bundle)
 	api.GET("/:id/ui/*path", ctrl.ui)
@@ -151,6 +151,28 @@ func RegisterRoutes(
 	registerConversationRoutes(api, ctrl)
 	api.POST("/:id/webhooks/:key", ctrl.webhook)
 	api.GET("/:id/webhooks/:key", ctrl.webhook)
+}
+
+func (s *Service) requireNativeAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if guard := s.ssoControlAuthorityGuard(); guard != nil {
+			identity, _ := authn.FromGin(c)
+			active, allowed, err := guard(c.Request.Context(), identity)
+			if err != nil {
+				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "authentication temporarily unavailable"})
+				return
+			}
+			if active {
+				if !allowed {
+					c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+					return
+				}
+				c.Next()
+				return
+			}
+		}
+		authn.RequireAdmin()(c)
+	}
 }
 
 func (c *Controller) managedConversationDestinations(ctx *gin.Context) {
@@ -414,6 +436,14 @@ func (c *Controller) setAllowInsecureHTTP(ctx *gin.Context) {
 // writeLookupError maps common Service errors to HTTP status codes shared
 // by most management handlers.
 func (c *Controller) writeLookupError(ctx *gin.Context, err error) {
+	if errors.Is(err, ErrSSOControlDenied) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+	if errors.Is(err, ErrSSOControlUnavailable) {
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "authentication temporarily unavailable"})
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -852,15 +882,12 @@ func isKandevPATCredential(value string) bool {
 // header value ("a=1; b=2"). keep is false when no cookies remain, so the
 // caller can omit the header entirely rather than send an empty one.
 func stripSessionCookie(header, sessionCookieName string) (stripped string, keep bool) {
-	if sessionCookieName == "" {
-		return header, true
-	}
 	parts := strings.Split(header, ";")
 	kept := make([]string, 0, len(parts))
 	for _, p := range parts {
 		trimmed := strings.TrimSpace(p)
 		name, _, found := strings.Cut(trimmed, "=")
-		if found && name == sessionCookieName {
+		if found && (matchesSessionCookieName(name, sessionCookieName) || matchesPortScopedCookieName(name, "kandev_sso_browser")) {
 			continue
 		}
 		if trimmed != "" {
@@ -871,4 +898,44 @@ func stripSessionCookie(header, sessionCookieName string) (stripped string, keep
 		return "", false
 	}
 	return strings.Join(kept, "; "), true
+}
+
+func matchesSessionCookieName(name, base string) bool {
+	if base == "" || name == "" {
+		return false
+	}
+	if name == base {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(name, base+"_")
+	if !ok {
+		return false
+	}
+	if strings.HasPrefix(suffix, "g") {
+		return decimalDigits(suffix[1:])
+	}
+	if port, generation, found := strings.Cut(suffix, "_g"); found {
+		return decimalDigits(port) && decimalDigits(generation)
+	}
+	return decimalDigits(suffix)
+}
+
+func matchesPortScopedCookieName(name, base string) bool {
+	if base == "" || name == base {
+		return name == base && base != ""
+	}
+	suffix, ok := strings.CutPrefix(name, base+"_")
+	return ok && decimalDigits(suffix)
+}
+
+func decimalDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }

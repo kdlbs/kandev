@@ -327,6 +327,7 @@ function EnvironmentFields({
     [container, env, kubernetes, ssh],
   );
   if (fields.length === 0) {
+    if (env.executor_type === "sprites") return null;
     if (env.executor_type === "k8s") {
       let message = t("task:loadingStatus");
       if (kubernetesError) message = kubernetesError;

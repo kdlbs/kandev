@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/notifications/models"
+	"github.com/kandev/kandev/internal/notifications/providers"
 	"go.uber.org/zap"
 )
 
@@ -100,7 +102,13 @@ func (s *Service) deliverRuntimeUpdateBatch(ctx context.Context, userID string, 
 		message := runtimeUpdateBatchMessage(claimed)
 		message.formatter = formatter
 		if err := s.dispatchProvider(ctx, userID, provider, message); err != nil {
-			s.logger.Warn("runtime update notification delivery failed", zap.String("provider_id", provider.ID), zap.Error(err))
+			if errors.Is(err, providers.ErrNoEligibleSubscriber) {
+				s.logger.Debug("runtime update notification has no eligible subscriber",
+					zap.String("provider_id", provider.ID),
+					zap.String("error_class", "no_eligible_subscriber"))
+			} else {
+				s.logger.Warn("runtime update notification delivery failed", zap.String("provider_id", provider.ID), zap.Error(err))
+			}
 			rollbackCtx := context.WithoutCancel(ctx)
 			for _, notice := range claimed {
 				if rollbackErr := s.repo.DeleteDelivery(rollbackCtx, provider.ID, EventSystemUpdateAvailable, notice.OccurrenceID); rollbackErr != nil {

@@ -6,6 +6,7 @@ import { IdChip, KandevBody, KandevRow, KeyValueRow, SummaryDot, TaskStateBadge 
 import { pickArray, pickString } from "./parse";
 import type { KandevRenderer } from "./types";
 import { useTranslation } from "react-i18next";
+import { formatEnvironmentLabel } from "@/lib/environment-label";
 
 type Repository = {
   repository_id?: string;
@@ -72,33 +73,126 @@ function TaskDTOBody({ task }: { task: Record<string, unknown> | undefined }) {
 
 // ---------- create_task ----------
 
+function launchRunLabel(
+  environment: string,
+  deferred: boolean,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (deferred) return t("task:kandevWillRunOn", { environment });
+  return t("task:kandevRunsOn", { environment });
+}
+
+function CreateTaskLaunchSummary({ launch }: { launch: Record<string, unknown> | undefined }) {
+  const { t } = useTranslation();
+  const agentName = pickString(launch, "agent_profile_name");
+  const environment = formatEnvironmentLabel(
+    pickString(launch, "executor_name"),
+    pickString(launch, "executor_profile_name"),
+  );
+  const inherited = launch?.inherited === true;
+  const deferred = launch?.deferred === true;
+  if (!agentName && !environment && !inherited) return null;
+  return (
+    <>
+      <SummaryDot />
+      <span className="max-w-[60ch] whitespace-normal break-words">
+        {agentName}
+        {agentName && environment ? " · " : ""}
+        {environment ? launchRunLabel(environment, deferred, t) : ""}
+        {inherited ? ` (${t("task:kandevInheritedFromCreatingSession")})` : ""}
+      </span>
+    </>
+  );
+}
+
+function CreateTaskSummary({
+  title,
+  createdId,
+  launch,
+}: {
+  title: string | undefined;
+  createdId: string | undefined;
+  launch: Record<string, unknown> | undefined;
+}) {
+  if (!title && !createdId && !hasLaunchSummary(launch)) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {title && <span className="truncate max-w-[40ch]">“{title}”</span>}
+      {createdId && (
+        <>
+          <SummaryDot />
+          <IdChip id={createdId} />
+        </>
+      )}
+      <CreateTaskLaunchSummary launch={launch} />
+    </span>
+  );
+}
+
+function hasLaunchSummary(launch: Record<string, unknown> | undefined) {
+  return Boolean(
+    pickString(launch, "agent_profile_name") ||
+    formatEnvironmentLabel(
+      pickString(launch, "executor_name"),
+      pickString(launch, "executor_profile_name"),
+    ) ||
+    launch?.inherited === true,
+  );
+}
+
+function CreateTaskDetails({
+  task,
+  launch,
+}: {
+  task: Record<string, unknown> | undefined;
+  launch: Record<string, unknown> | undefined;
+}) {
+  const { t } = useTranslation();
+  const agentName = pickString(launch, "agent_profile_name");
+  const environment = formatEnvironmentLabel(
+    pickString(launch, "executor_name"),
+    pickString(launch, "executor_profile_name"),
+  );
+  const deferred = launch?.deferred === true;
+  const inherited = launch?.inherited === true;
+  return (
+    <KandevBody>
+      <TaskDTOBody task={task} />
+      {agentName && <KeyValueRow label={t("task:agentProfile")}>{agentName}</KeyValueRow>}
+      {environment && (
+        <KeyValueRow label={t("task:kandevEnvironmentLabel")}>
+          {deferred ? t("task:kandevWillRunOn", { environment }) : environment}
+        </KeyValueRow>
+      )}
+      {inherited && (
+        <span className="text-xs text-muted-foreground">
+          {t("task:kandevInheritedFromCreatingSession")}
+        </span>
+      )}
+    </KandevBody>
+  );
+}
+
 export const CreateTaskRenderer: KandevRenderer = ({ args, result, status }) => {
   const { t } = useTranslation();
   const title = pickString(args, "title");
   const task =
     result && typeof result === "object" ? (result as Record<string, unknown>) : undefined;
   const createdId = pickString(task, "id");
+  const launch =
+    task && task.launch && typeof task.launch === "object"
+      ? (task.launch as Record<string, unknown>)
+      : undefined;
   return (
     <KandevRow
       Icon={IconPlus}
       title={t("task:kandevCreateTask")}
-      summary={
-        <span className="inline-flex items-center gap-1.5">
-          {title && <span className="truncate max-w-[40ch]">“{title}”</span>}
-          {createdId && (
-            <>
-              <SummaryDot />
-              <IdChip id={createdId} />
-            </>
-          )}
-        </span>
-      }
+      summary={<CreateTaskSummary title={title} createdId={createdId} launch={launch} />}
+      summaryClassName="whitespace-normal"
       status={status}
-      hasExpandableContent={!!task}
+      hasExpandableContent={!!task || Boolean(launch)}
     >
-      <KandevBody>
-        <TaskDTOBody task={task} />
-      </KandevBody>
+      <CreateTaskDetails task={task} launch={launch} />
     </KandevRow>
   );
 };

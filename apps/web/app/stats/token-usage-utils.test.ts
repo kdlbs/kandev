@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TokenUsageRow } from "@/lib/types/http";
+import { usageAmount } from "@/lib/api/domains/token-usage-amounts";
 import {
   aggregateTokenRows,
   aggregateTokenTrendRows,
@@ -8,6 +9,8 @@ import {
   sumTokenMetrics,
   formatTokens,
   formatCost,
+  formatRate,
+  formatRateForCopy,
 } from "./token-usage-utils";
 
 const WEEK_START = "2026-09-07";
@@ -41,7 +44,7 @@ function usageRow(overrides: Partial<TokenUsageRow> = {}): TokenUsageRow {
   };
 }
 
-describe("token usage aggregation", () => {
+describe("token usage formatting", () => {
   it("formats every integer digit and fixed-point cost unit without rounding", () => {
     expect(formatTokens(1_234_567, "Unavailable")).toBe("1,234,567");
     expect(formatTokens(9_007_199_254_740_992, "Unavailable")).toBe("Unavailable");
@@ -55,6 +58,23 @@ describe("token usage aggregation", () => {
     );
   });
 
+  it("keeps small displayed rates distinct from zero while copy keeps full precision", () => {
+    const translate = (key: string, options?: Record<string, unknown>) =>
+      `${key} ${String(options?.amount)}`;
+
+    expect(formatRate(0.217483578653617, "USD", "Unavailable", translate)).toBe("$0.2175");
+    expect(formatRate(0.000001, "USD", "Unavailable", translate)).toBe(
+      "stats:rateBelowPrecision $0.0001",
+    );
+    expect(formatRate(-0.000001, "USD", "Unavailable", translate)).toBe(
+      "stats:rateAboveNegativePrecision $0.0001",
+    );
+    expect(formatRate(0, "USD", "Unavailable", translate)).toBe("$0.00");
+    expect(formatRateForCopy(0.217483578653617, "USD", "Unavailable")).toBe("$0.217483578653617");
+  });
+});
+
+describe("token usage aggregation", () => {
   it("sums large integer companions exactly without rounding through Number", () => {
     const totals = sumTokenMetrics([
       usageRow({ total_tokens: null, amounts_decimal: { total_tokens: "9007199254740993" } }),
@@ -109,6 +129,56 @@ describe("token usage aggregation", () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ label: WEEK_START, total_tokens: 3_550 });
+  });
+});
+
+describe("token trend reconciliation", () => {
+  // @covers AC-COSTS-TOKEN-USAGE-004.13
+  it("reconciles exact dated amounts in daily, weekly, and monthly trends regardless of row order", () => {
+    const rows = [
+      usageRow({
+        key: "model-a-dec-15",
+        period: "2026-12-15",
+        model: "model-a",
+        cost_subcents: 9_945,
+        total_tokens: 89_436_836,
+        amounts_decimal: { cost_subcents: "9945", total_tokens: "89436836" },
+      }),
+      usageRow({
+        key: "model-b-dec-15",
+        period: "2026-12-15",
+        model: "model-b",
+        cost_subcents: 306_467,
+        total_tokens: 56_050_930,
+        amounts_decimal: { cost_subcents: "306467", total_tokens: "56050930" },
+      }),
+      usageRow({
+        key: "model-c-dec-16",
+        period: "2026-12-16",
+        model: "model-c",
+        cost_subcents: 100,
+        total_tokens: 100,
+        amounts_decimal: { cost_subcents: "100", total_tokens: "100" },
+      }),
+    ];
+
+    for (const ordered of [rows, [...rows].reverse()]) {
+      const daily = aggregateTokenTrendRows(ordered, "daily");
+      const dec15 = daily.find((row) => row.period === "2026-12-15");
+      expect(dec15).toBeDefined();
+      expect(usageAmount(dec15!, "cost_subcents")).toBe(BigInt(316_412));
+      expect(usageAmount(dec15!, "total_tokens")).toBe(BigInt(145_487_766));
+
+      const weekly = aggregateTokenTrendRows(ordered, "weekly");
+      expect(weekly).toHaveLength(1);
+      expect(usageAmount(weekly[0], "cost_subcents")).toBe(BigInt(316_512));
+      expect(usageAmount(weekly[0], "total_tokens")).toBe(BigInt(145_487_866));
+
+      const monthly = aggregateTokenTrendRows(ordered, "monthly");
+      expect(monthly).toHaveLength(1);
+      expect(usageAmount(monthly[0], "cost_subcents")).toBe(BigInt(316_512));
+      expect(usageAmount(monthly[0], "total_tokens")).toBe(BigInt(145_487_866));
+    }
   });
 });
 
@@ -266,7 +336,22 @@ describe("token usage sorting and availability", () => {
     expect(sumTokenMetrics([row, row]).effective_cost_per_million).toBeNull();
   });
 
-  it("does not recreate a rate for unavailable cost coverage", () => {
+  it("withholds partial and unavailable rates but preserves complete measured zero", () => {
+    expect(
+      calculateEffectiveRate(
+        usageRow({ cost_coverage: "partial", effective_cost_per_million: 1_000 }),
+      ),
+    ).toBeNull();
+    expect(
+      calculateEffectiveRate(
+        usageRow({
+          cost_subcents: 0,
+          cost_basis: "reported",
+          cost_coverage: "complete",
+          effective_cost_per_million: 0,
+        }),
+      ),
+    ).toBe(0);
     expect(
       calculateEffectiveRate(
         usageRow({ cost_coverage: "missing", effective_cost_per_million: 1_000 }),

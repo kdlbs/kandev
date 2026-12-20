@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openAllDiskUsage } from "../../helpers/storage-maintenance";
 import {
   analyzeStorageAndWait,
   assertWorkspaceStorageDiscoveryFixtureIsUnchanged,
@@ -18,6 +19,7 @@ test.describe("Mobile workspace storage discovery", () => {
     const baselineFixture = seedWorkspaceStorageBaseline(backend.tmpDir);
     try {
       await testPage.goto("/settings/system/storage");
+      await openAllDiskUsage(testPage);
       await expect(testPage.getByTestId("storage-overview-card")).toBeVisible();
 
       await analyzeStorageAndWait(testPage, "tap");

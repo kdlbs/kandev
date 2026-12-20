@@ -56,7 +56,7 @@ const MAP = {
 /** Accent letters outside placeholders, tags, and Markdown code spans. */
 function pseudolocalize(text) {
   // Split on placeholders/tags/code spans so their contents survive untouched.
-  const parts = text.split(/(`[^`]*`|\{\{[^}]*\}\}|<\/?\d+>)/g);
+  const parts = text.split(/(`[^`]*`|\{\{[^}]*\}\}|<\/?(?:\d+|time)>)/g);
   return parts
     .map((part, i) => (i % 2 === 1 ? part : part.replace(/[A-Za-z]/g, (c) => MAP[c] ?? c)))
     .join("");

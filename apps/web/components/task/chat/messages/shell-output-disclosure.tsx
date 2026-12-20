@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useActivityDisclosure } from "./activity-disclosure";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
@@ -127,17 +127,21 @@ export function ShellOutputDisclosure({
   summary,
 }: ShellOutputDisclosureProps) {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useActivityDisclosure("output", messageId);
   const output = useShellCommandOutput({ sessionId, messageId, isOpen, messageStatus });
   const label = formatOutputSize(summary);
 
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+    <Collapsible
+      data-pending-activity-output={isOpen && !output.snapshot && !output.error ? "" : undefined}
+      open={isOpen}
+      onOpenChange={setIsOpen}
+    >
       <CollapsibleTrigger asChild>
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-2 h-7 max-w-full cursor-pointer gap-1 px-2 text-muted-foreground"
+          className="-ml-2 h-7 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 max-w-full cursor-pointer gap-1 px-2 text-muted-foreground"
           aria-label={isOpen ? t("task:hideCommandOutput") : t("task:showCommandOutput")}
         >
           {isOpen ? <IconChevronDown aria-hidden /> : <IconChevronRight aria-hidden />}

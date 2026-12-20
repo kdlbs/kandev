@@ -1,0 +1,7 @@
+Base drift check
+Old merge base / PR branch base: 42482de03194add9c3a4581dd962e76c54628b59
+Authoritative origin/main tip: 9cec5ae6671b5e7273b08d3232922d3e219202bc (one harness commit #6030 ahead)
+Head: 5ac20550c10e671ab4c717caffa0936001d8abc4
+Overlapping paths between base delta and head delta: 0
+git merge-tree --write-tree origin/main HEAD: f2813d3b2f71f64c58fdfbf03cf7bcc0ff66b180
+No conflicts; branch not updated because base advancement alone does not require a branch update.

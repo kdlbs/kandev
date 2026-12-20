@@ -472,7 +472,7 @@ const journeys = [
       "tests/session/mobile-repeated-native-resume.spec.ts",
     ],
     pattern:
-      "Cancel persists Auto-run OFF|keeps mobile creation|keeps the composer focused|resolves matching duplicate fences",
+      "Cancel persists Auto-run OFF|keeps mobile creation|sends with the keyboard open|resolves matching duplicate fences",
   },
 ];
 
@@ -625,7 +625,7 @@ export function summarize(report, files, storage) {
   };
 }
 
-async function smoke(reuseBuild = false) {
+async function smoke(buildFlag = "") {
   const map = join(root, ".agents/skills/control-kandev/references/features");
   validateMap(readFileSync(join(map, "README.md"), "utf8"), map);
   const output = runDirectory();
@@ -648,7 +648,8 @@ async function smoke(reuseBuild = false) {
     const raw = join(output, "playwright.json");
     const captures = join(output, project);
     const args = ["e2e:run", "--host", "--project", project];
-    if (summary.projects.length || reuseBuild) args.push("--no-build");
+    if (buildFlag) args.push(buildFlag);
+    else if (summary.projects.length) args.push("--no-build");
     args.push(
       ...files,
       "--",
@@ -928,7 +929,7 @@ async function verification(args) {
       result = await maintain(
         join(dir, "..", "maintenance-" + key),
         args.includes("--full"),
-        () => smoke(args.includes("--no-build")),
+        () => smoke(args.includes("--no-build") ? "--no-build" : ""),
       );
       break;
   }
@@ -977,6 +978,7 @@ async function main(args) {
           "seed",
           "reset --dry-run|--apply",
           "smoke --journeys setup|controls|all --json",
+          "smoke --journeys all --json --reuse-build",
           "map audit",
           "select --base REF",
           "maintain --full",
@@ -1030,8 +1032,9 @@ async function main(args) {
       return doctor();
     case "stop":
       return stop();
+    case "smoke --journeys all --json --reuse-build":
     case "smoke --journeys all --json --no-build":
-      return smoke(true);
+      return smoke(args.at(-1));
     case "smoke --journeys all --json":
       return smoke();
     default:

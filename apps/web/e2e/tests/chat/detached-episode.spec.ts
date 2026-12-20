@@ -3,7 +3,9 @@ import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { useRegularMode } from "../../helpers/regular-mode";
 import {
+  remoteContinuityFallbackScenario,
   remoteContinuityProfilesScenario,
+  remoteContinuityPressureScenario,
   remoteContinuityTaskScenario,
 } from "../../helpers/remote-continuity";
 
@@ -69,6 +71,40 @@ test.describe("Detached episode status records (desktop)", () => {
     prCapture,
   }, testInfo) => {
     await remoteContinuityTaskScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
+  });
+
+  test("delivers session memory pressure to the active chat view", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityPressureScenario({
+      page: testPage,
+      apiClient,
+      backend,
+      seedData,
+      testInfo,
+      prCapture,
+    });
+  });
+
+  test("shows the Connected session fallback without a task cloud", async ({
+    testPage,
+    apiClient,
+    backend,
+    seedData,
+    prCapture,
+  }, testInfo) => {
+    await remoteContinuityFallbackScenario({
       page: testPage,
       apiClient,
       backend,

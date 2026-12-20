@@ -722,8 +722,11 @@ type ContextWindowEventPayload struct {
 	// CopilotNativeSessionEvents reports whether this launch negotiated the
 	// Copilot native event stream. False on Copilot means native counting is
 	// unavailable, not that zero compactions occurred.
-	CopilotNativeSessionEvents bool   `json:"copilot_native_session_events,omitempty"`
-	Timestamp                  string `json:"timestamp"`
+	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
+	// PluginObservation marks a measurement supplied by the OpenCode
+	// integration plugin. It cannot change inferred compaction counts.
+	PluginObservation bool   `json:"plugin_observation,omitempty"`
+	Timestamp         string `json:"timestamp"`
 }
 
 // GetSessionID returns the session ID for this event (used by event routing).

@@ -1,9 +1,15 @@
 """Check a private review record against the current implementation."""
 import argparse
+from contextlib import contextmanager
+import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import struct
 import sys
+import tempfile
+import uuid
 
 sys.dont_write_bytecode = True
 import plan
@@ -34,10 +40,58 @@ def artifact(record, used, label):
         raise ValueError(f"{label}: {gap}")
     if digest in used:
         raise ValueError(f"{label}: provide distinct reviewer evidence")
-    used.add(digest)
+    used[digest] = True
 
 
-def layout(record, used, label):
+def browser_capture(capture, used, label, implementation, scope):
+    """Check capture provenance. Only an implementation layout may match pixels."""
+    exact(capture, ("path", "sha256", "receipt"), label)
+    plan.require_text(capture, "path sha256")
+    receipt = capture["receipt"]
+    artifact(receipt, used, label + " receipt")
+    path = Path(receipt["path"])
+    if path.stat().st_size > 8192:
+        raise ValueError(f"{label}: oversized receipt")
+    data = plan.parse_json(path.read_text(), "capture receipt")
+    name, digest = capture["path"], capture["sha256"]
+    gap = plan.proof_gap(name, {name: digest})
+    if gap:
+        raise ValueError(f"{label}: {gap}")
+    image = Path(name)
+    order, scenario_id, surface = scope
+    if not isinstance(data, dict) or not isinstance(data.get("run"), str):
+        raise ValueError(f"{label}: missing capture run")
+    try:
+        run = str(uuid.UUID(data["run"]))
+    except ValueError as exc:
+        raise ValueError(f"{label}: invalid capture run") from exc
+    directory = Path.home() / ".cache/kdev-control/runs" / ("review-" + run)
+    if (path != directory / "receipt.json" or image != directory / "capture.png"
+            or image.stat().st_nlink != 1 or path.stat().st_nlink != 1):
+        raise ValueError(f"{label}: expected separate capture files for this run")
+    with image.open("rb") as stream:
+        header = stream.read(24)
+    if len(header) != 24 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
+        raise ValueError(f"{label}: expected a PNG screenshot")
+    width, height = struct.unpack(">II", header[16:])
+    plan.require_text(data, "browser")
+    expected = dict(version=1, run=run, identity=implementation["identity"], order=order,
+                    scenario=scenario_id, surface=surface, browser=data["browser"],
+                    width=width, height=height, sha256=digest)
+    if not width or not height or plan.canonical_json(data) != plan.canonical_json(expected):
+        raise ValueError(f"{label}: receipt does not match the reviewed capture")
+    if used.get(digest):
+        raise ValueError(f"{label}: repeated reviewer capture")
+    if digest in used:
+        attempt = implementation["_captures"].get((order, scenario_id), {})
+        original = attempt.get("review", {}).get(surface, {}).get("capture")
+        if (not original or attempt["sha256"].get(original) != digest
+                or Path(original).expanduser().samefile(image)):
+            raise ValueError(f"{label}: no separate matching implementation capture")
+    used[digest] = True
+
+
+def layout(record, used, label, implementation, scope):
     exact(record, ("environment", "capture", "simplicity", "visual", "clipped",
                    "obstructed", "reachable", "control_bottom", "visible_bottom"), label)
     plan.require_text(record, "environment")
@@ -51,7 +105,11 @@ def layout(record, used, label):
         raise ValueError(f"{label}: control extends below visible area")
     for key in ("simplicity", "visual"):
         judgment(record[key], f"{label} {key}")
-    artifact(record["capture"], used, label)
+    capture = record["capture"]
+    if "receipt" in capture:
+        browser_capture(capture, used, label, implementation, scope)
+    else:
+        artifact(capture, used, label)
 
 
 def observation(record, used, label):
@@ -62,7 +120,23 @@ def observation(record, used, label):
     artifact(record["proof"], used, label)
 
 
-def scenario(record, expected, used, label):
+class ReviewErrors(ValueError):
+    def __init__(self, errors):
+        self.errors = errors
+        super().__init__(" / ".join(errors))
+
+
+@contextmanager
+def collect(errors):
+    """Batch independent failures only after scope and identity are established."""
+    try:
+        yield
+    except ValueError as exc:
+        errors.append(str(exc))
+
+
+def scenario(record, expected, used, implementation, order, scenario_id, errors):
+    label = f"{order}/{scenario_id}"
     fields = {"action", "expected", "observed", "verdict", "proof", "layouts"}
     fields.update({"findings", "input"}.intersection(record))
     fields.update({"proof_kind"}.intersection(record))
@@ -75,7 +149,8 @@ def scenario(record, expected, used, label):
     observation(record, used, label)
     exact(record["layouts"], expected["surfaces"], f"{label} layouts")
     for key, state in record["layouts"].items():
-        layout(state, used, f"{label} {key}")
+        with collect(errors):
+            layout(state, used, f"{label} {key}", implementation, (order, scenario_id, key))
     findings = record.get("findings", [])
     if not isinstance(findings, list):
         raise ValueError(f"{label}: expected findings array")
@@ -117,17 +192,27 @@ def validate(implementation, report):
     if report["identity"] != implementation["identity"]:
         raise ValueError("reviewed inputs changed")
     exact(report["judgments"], ("correctness", "coverage", "regression", "evidence"), "judgments")
+    errors = []
     for key, value in report["judgments"].items():
-        judgment(value, key)
-    used = set(implementation["implementation_hashes"])
+        with collect(errors):
+            judgment(value, key)
+    # False marks implementation evidence. True marks a consumed reviewer artifact.
+    used = dict.fromkeys(implementation["implementation_hashes"], False)
     contracts = review_contracts(implementation)
     exact(report["orders"], contracts, "orders")
     for order, scenarios in contracts.items():
         cases = report["orders"][order]
         exact(cases, scenarios, order)
         for key, expected in scenarios.items():
-            scenario(cases[key], expected, used, f"{order}/{key}")
+            with collect(errors):
+                scenario(cases[key], expected, used, implementation, order, key, errors)
+    with collect(errors):
+        validate_probe(implementation, report, contracts, used)
+    if errors:
+        raise ReviewErrors(errors)
 
+
+def validate_probe(implementation, report, contracts, used):
     probe = report["probe"]
     fields = {"order", "scenario", "action", "expected", "observed", "verdict", "proof"}
     if "input" in probe:
@@ -211,12 +296,36 @@ def validate_approved(implementation, report):
         raise ValueError("reviewed_scenarios changed after Review")
 
 
+def save_approval(destination, approved, base):
+    """Publish a complete private report atomically, retaining any earlier verdict."""
+    path = destination.expanduser().absolute()
+    if path.resolve() != path or path.is_relative_to(Path.cwd()) or path.suffix != ".json":
+        raise ValueError("save approval outside the checkout in a .json file without symlinks")
+    data = plan.canonical_json(approved).encode()
+    if len(data) > 1_000_000:
+        raise ValueError("approved report exceeds the delivery limit of 1 MB")
+    with tempfile.NamedTemporaryFile(dir=path.parent) as temp:
+        temp.write(data)
+        temp.flush()
+        try:
+            os.link(temp.name, path)
+        except FileExistsError:
+            if (path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077
+                    or path.stat().st_size != len(data) or path.read_bytes() != data):
+                raise ValueError("choose a new private approval path to preserve the existing file") from None
+    return dict(action="approved", base=base, identity=approved["identity"], report=str(path),
+                review_report_digest=hashlib.sha256(data).hexdigest(),
+                outstanding_delivery_obligations=approved["outstanding_delivery_obligations"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--base", required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--save-approval", type=Path,
+                        help="Save full approval outside the checkout and print compact JSON")
     plan.add_dependency_argument(parser)
     args = parser.parse_args()
     try:
@@ -225,12 +334,17 @@ def main():
             raise ValueError("expected a local review JSON file up to 1 MB without symlinks")
         report = plan.parse_json(path.read_text(), "review")
         dependencies = plan.dependency_reports(args.dependency_report)
-        implementation = plan.handoff(args.folder.absolute(), "implement", args.base, dependencies=dependencies)
+        implementation = plan.handoff(args.folder.absolute(), "implement", args.base, dependencies=dependencies,
+                                      include_captures=True)
         result = approved_output(implementation, report)
         require_review_readiness(args.folder.absolute(), result, dependencies)
+        if args.save_approval:
+            result = save_approval(args.save_approval, result, implementation["base"])
+    except ReviewErrors as exc:
+        result = dict(action="blocked", errors=exc.errors)
     except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError, plan.yaml.YAMLError) as exc:
         result = dict(action="blocked", errors=[str(exc)])
-    print(json.dumps(result) if args.json else result.get("errors", ["approved"])[0])
+    print(json.dumps(result) if args.json or args.save_approval else "\n".join(result.get("errors", ["approved"])))
     return int(result["action"] != "approved")
 
 

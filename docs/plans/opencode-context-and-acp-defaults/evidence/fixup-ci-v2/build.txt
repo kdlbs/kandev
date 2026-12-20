@@ -1,0 +1,11 @@
+Final host backend, mock-agent and E2E fixture rebuild after restoring opt-in ACP v2 behavior
+Command: make -C apps/backend build-dev build-e2e-delivery-fixture build-e2e-send-now-fixture e2e-plugin-package
+Newest backend source mtime: 2026-12-20 07:48:00 UTC (acp_preview_compat_test.go test file; production acp_preview.go 07:47:41 UTC)
+Built artifacts:
+2026-12-20 07:48:46 apps/backend/bin/kandev
+2026-12-20 07:48:47 apps/backend/bin/agentctl
+2026-12-20 07:48:48 apps/backend/bin/mock-agent
+2026-12-20 07:48:50 apps/backend/bin/e2e-delivery-fixture
+2026-12-20 07:48:50 apps/backend/bin/e2e-send-now-fixture
+2026-12-20 07:48:52 apps/backend/.build/kandev-plugin-e2e-1.0.0.tar.gz
+Wrote .build/kandev-plugin-e2e-1.0.0.tar.gz

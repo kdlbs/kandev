@@ -521,10 +521,12 @@ test.describe("Mobile transcript auto-scroll toggle", () => {
       seedData,
       "Mobile nested tool output follow",
     );
+    await chat.getByTestId("activity-toggle").tap();
     await chat.getByRole("button", { name: "Show command output" }).tap();
     const output = chat.getByTestId("tool-execute-output").locator("pre");
     await expect(output).toHaveCount(1);
     await expect(output).toBeVisible();
+    await chat.getByTestId("jump-to-latest-button").tap();
     await expect
       .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
       .toBeGreaterThan(40);

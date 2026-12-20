@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: platform
 created: 2026-12-15
 owners:
@@ -37,6 +37,8 @@ Platform owns the shared recovery outcome across remote executors. Each provider
 
 - **AC-PLATFORM-REMOTE-CONTINUITY-002.1:** New supported Sprites sessions shall retain unacknowledged output across controller restart and helper replacement on the same Sprite. Modified and untracked files shall remain intact.
 - **AC-PLATFORM-REMOTE-CONTINUITY-002.2:** When expected storage cannot be opened, Kandev shall block new prompts with a recovery explanation. A missing Sprite shall never appear to be a recovered workspace. Existing sessions with limited recovery shall retain their original identity and history.
+- **AC-PLATFORM-REMOTE-CONTINUITY-002.3:** If the original Sprite retains the session files and required history but its controller process is gone, explicit Resume shall restore access to the same conversation without manual shell commands, workspace preparation or prompt resubmission. If process ownership or absence cannot be verified, recovery shall stay blocked and preserve the workspace.
+- **AC-PLATFORM-REMOTE-CONTINUITY-002.4:** When a verified interrupted turn leaves an idle agent holding the saved session, explicit Resume shall recover the same conversation without manual process management. Active, foreign or uncertain owners shall remain protected even during simultaneous retries.
 
 ### REQ-PLATFORM-REMOTE-CONTINUITY-003: Preserve provider storage boundaries
 
@@ -64,6 +66,12 @@ Platform owns the shared recovery outcome across remote executors. Each provider
 
 - **AC-PLATFORM-REMOTE-CONTINUITY-005.1:** Before launch and in an active task on desktop and phone, users shall see how long files are retained and whether missed messages can be recovered, including limitations and unknowns. Explain recovery in plain language without exposing offline duration or policy controls.
 - **AC-PLATFORM-REMOTE-CONTINUITY-005.2:** After disconnect and reload, users shall see connection progress, last confirmed sync or unknown, independent history integrity and turn outcome, and a safe next action. Notices shall remain readable and operable without clipping on phones and at zoom.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.3:** On desktop and phone, temporary disconnections shall retry automatically within a bounded interval. A verified live session shall reattach without another prompt. When intervention is safe and necessary, a single Resume action shall reconcile delivery before restoring the conversation. Details shall explain blocked cases and the last confirmed state. Reload, repeated clicks and late responses shall not duplicate work or lose drafts.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.4:** Sustained, measured memory pressure shall warn the user and reduce optional background Git polling until recovery. Missing signals or an isolated high percentage shall not imply an out-of-memory kill. Disconnected views shall mark prior samples as stale. User actions and recovery checks shall remain available.
+
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.5:** On desktop and phone, users shall be able to inspect sandbox readiness and the active session’s connection, last save, file lifetime and recovery together from the task cloud. Healthy chat shall omit the extra status row. Where the cloud is absent, a compact Connected control above the input shall expose session facts. Interruptions and required recovery actions shall remain visible in chat even when the sandbox is ready.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.6:** Selecting a remote profile shall provide both estimates through an info button next to the selected executor before launch without adding rows under the executor selector or placing copy beside the launch buttons. Switching profiles shall immediately replace or clear both without displacing workflow controls or losing the draft.
+- **AC-PLATFORM-REMOTE-CONTINUITY-005.7:** During first preparation, including after reload, users shall see progress without a lost connection warning. When advancing a workflow starts a new session on a prepared environment, show agent startup progress without an unchecked-history warning, Details notice or Resume action for that fresh launch. This holds through tab changes and reload. Setup and agent launch failures shall surface as failures. A real interruption after attachment, including during resume, shall retain its recovery notice and safe controls on desktop and phone.
 
 ### REQ-PLATFORM-REMOTE-CONTINUITY-006: Prove recovery after host shutdown
 

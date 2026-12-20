@@ -488,6 +488,8 @@ type Repos struct {
 
 // Service provides task business logic
 type Service struct {
+	remoteMetricsMu                         sync.RWMutex
+	remoteMetricsReader                     remoteExecutionMetricsReader
 	projectTurnCompletedObserver            func(context.Context, string, string)
 	projectWorkerChatAdmitter               func(context.Context, string, string, string) error
 	projectPendingInputChecker              func(context.Context, string) (bool, error)

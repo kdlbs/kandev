@@ -3,6 +3,7 @@ import type { Message } from "@/lib/types/http";
 import type { RenderItem } from "@/hooks/use-processed-messages";
 import {
   captureVisibleReadingAnchor,
+  measureReadingAnchorCorrection,
   resolveCompetingInitialScrollOwner,
   shouldPreserveFollowOnScroll,
 } from "./message-list-native-scroll";
@@ -173,4 +174,29 @@ describe("captureVisibleReadingAnchor", () => {
     expect(snapshot).toEqual({ key: "step-30", offset: 0 });
     expect(querySpy).toHaveBeenCalledTimes(1);
   });
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-002.3
+it("holds the visible operation when an earlier child of a tall group grows", () => {
+  const root = document.createElement("div");
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(fixtureRect(0, 400));
+  const parent = document.createElement("div");
+  parent.id = "msg-turn-group-first";
+  vi.spyOn(parent, "getBoundingClientRect").mockReturnValue(fixtureRect(-500, 1000));
+  const visible = document.createElement("div");
+  visible.dataset.activityEntry = "second";
+  vi.spyOn(visible, "getBoundingClientRect").mockReturnValue(fixtureRect(36, 30));
+  parent.append(visible);
+  root.append(parent);
+  const group: RenderItem = {
+    type: "turn_group",
+    id: "turn-group-first",
+    turnId: "turn",
+    messages: [{ id: "first" }, { id: "second" }] as Message[],
+  };
+  const snapshot = captureVisibleReadingAnchor(root, [group], [group]);
+  expect(snapshot?.offset).toBe(36);
+  vi.mocked(visible.getBoundingClientRect).mockReturnValue(fixtureRect(66, 30));
+  Object.defineProperties(root, { scrollHeight: { value: 1000 }, clientHeight: { value: 400 } });
+  expect(measureReadingAnchorCorrection(root, snapshot!)).toBe(30);
 });

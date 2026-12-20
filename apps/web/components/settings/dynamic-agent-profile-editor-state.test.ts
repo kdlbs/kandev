@@ -244,3 +244,82 @@ describe("dormant saved tiers activation", () => {
     expect(draftRevision()).toBe(savedRevision());
   });
 });
+
+describe("dynamic profile automatic failed-route retry setting", () => {
+  const candidate = {
+    position: 0,
+    executionProfileId: agentProfileId("failed-route-candidate"),
+    enabled: true,
+    policies: {
+      version: 1,
+      transient: {
+        retry: { enabled: false, maxRetries: 0, initialIntervalSeconds: 0 },
+        waitForReset: { enabled: false, maxWaitSeconds: 0 },
+        onExhausted: "skip" as const,
+      },
+      hard: {
+        retry: { enabled: false, maxRetries: 0, initialIntervalSeconds: 0 },
+        waitForReset: { enabled: false, maxWaitSeconds: 0 },
+        onExhausted: "skip" as const,
+      },
+      unclassified: { enabled: false, consecutiveFailureThreshold: 0 },
+    },
+  };
+
+  it("accepts only whole limits 1 to 3 and keeps invalid drafts invalid", async () => {
+    const settings = await import("./dynamic-agent-profile-routing-settings");
+    expect(settings.isValidFailedRouteAutoRetryMax("2")).toBe(true);
+    for (const invalid of ["", "0", "4", "2.0", "1.5"]) {
+      expect(settings.isValidFailedRouteAutoRetryMax(invalid)).toBe(false);
+      expect(
+        Number.isNaN(settings.failedRouteAutoRetryMaxDraftValue({ enabled: true, max: invalid })),
+      ).toBe(true);
+    }
+    expect(settings.failedRouteAutoRetryMaxDraftValue({ enabled: true, max: "2" })).toBe(2);
+  });
+
+  it("sends the enable flag and limit with the dynamic document", () => {
+    const dynamic = editorState.dynamicProfilePayload(
+      "Dynamic",
+      true,
+      2,
+      [candidate],
+      false,
+      false,
+      {
+        enabled: true,
+        max: "2",
+      },
+    ).dynamic;
+    expect(dynamic).toMatchObject({
+      failed_route_auto_retry_enabled: true,
+      failed_route_auto_retry_max: 2,
+    });
+  });
+
+  it("blocks an invalid parent draft and restores a valid limit when retry is disabled", () => {
+    const onDraftChange = vi.fn();
+    const profile = normalizeAgentProfile({
+      id: DYNAMIC_PROFILE_ID,
+      agent_id: "dynamic",
+      name: "Dynamic",
+      kind: "dynamic",
+      dynamic: { version: 1, candidates: [candidate] },
+    });
+    const { result, rerender } = renderHook(
+      (draft) => useDynamicAgentProfileEditorDraft({ profile: draft, onDraftChange }),
+      { initialProps: profile, wrapper: StateProvider },
+    );
+    act(() => result.current.updateFailedRouteAutoRetry({ enabled: true, max: "2.0" }));
+    const lastPatch = onDraftChange.mock.calls.at(-1)?.[0];
+    expect(Number.isNaN(lastPatch.dynamic.failedRouteAutoRetryMax)).toBe(true);
+
+    rerender({ ...profile, ...lastPatch });
+    act(() => result.current.updateFailedRouteAutoRetry({ enabled: false }));
+    expect(result.current.failedRouteAutoRetry).toEqual({ enabled: false, max: "1" });
+    expect(onDraftChange.mock.calls.at(-1)?.[0].dynamic).toMatchObject({
+      failedRouteAutoRetryEnabled: false,
+      failedRouteAutoRetryMax: 1,
+    });
+  });
+});

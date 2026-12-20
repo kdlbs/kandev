@@ -117,7 +117,7 @@ export async function readReconcileMembership(
     );
     const merged = [...sessions, ...addedDuringRead];
     const applied = withPreservedDeleteTarget(store, entry, merged);
-    applyMembership(store, entry.taskId, applied, epochs);
+    applyMembership(store, entry.taskId, applied, epochs, fetched);
     publishTaskSessionMembership(store, reads, entry.taskId, generation, response);
     if (!isCurrentOperation()) return { kind: "stale" };
     if (!reads.isCurrent(entry.taskId, generation)) return { kind: "checking_failed" };

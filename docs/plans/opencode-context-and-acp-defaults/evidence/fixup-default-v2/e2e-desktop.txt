@@ -1,0 +1,86 @@
+Final-tree desktop chromium Playwright runs (fresh rebuild)
+
+D1 command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/chat/incremental-shell-output.spec.ts tests/chat/session-configuration-feedback.spec.ts tests/chat/reset-context-confirmation.spec.ts tests/session/acp-prompt-error-continuity.spec.ts tests/session/session-recovery.spec.ts tests/session/repeated-native-resume.spec.ts tests/git/diff-refresh-continuity.spec.ts tests/git/turn-changed-files.spec.ts tests/git/turn-changes-history-integrity.spec.ts tests/task/opencode-background-work.spec.ts tests/chat/queue-after-background-followup.spec.ts
+
+Running 39 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-pRwZnO/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [chromium] › e2e/tests/chat/incremental-shell-output.spec.ts:5:7 › incremental shell output survives reload and final exit 7 (14.0s)
+  ✓   2 [chromium] › e2e/tests/chat/incremental-shell-output.spec.ts:5:7 › incremental shell output survives reload and final exit null (12.4s)
+  ✓   3 [chromium] › e2e/tests/chat/incremental-shell-output.spec.ts:23:5 › cancelled incremental shell output survives reload (14.1s)
+  ✓   4 [chromium] › e2e/tests/chat/queue-after-background-followup.spec.ts:20:7 › queued message after an agent-started follow-up › delivers a message queued during the follow-up without user action (14.8s)
+  ✓   5 [chromium] › e2e/tests/chat/reset-context-confirmation.spec.ts:8:5 › desktop reset context confirms at its toolbar action and preserves cancellation (7.7s)
+  ✓   6 [chromium] › e2e/tests/chat/session-configuration-feedback.spec.ts:10:7 › Picker feedback › starts a new feedback row after the first launch (8.4s)
+  ✓   7 [chromium] › e2e/tests/chat/session-configuration-feedback.spec.ts:77:7 › Picker feedback › merges picker changes before the next turn in one muted transcript row (15.5s)
+  ✓   8 [chromium] › e2e/tests/chat/session-configuration-feedback.spec.ts:148:7 › Picker feedback › shows the observed model under its silent configuration command (10.4s)
+  ✓   9 [chromium] › e2e/tests/git/diff-refresh-continuity.spec.ts:104:9 › desktop Git diff refresh continuity › retains counts and reading state with pierre-diffs (14.4s)
+  ✓  10 [chromium] › e2e/tests/git/diff-refresh-continuity.spec.ts:104:9 › desktop Git diff refresh continuity › retains counts and reading state with monaco (14.4s)
+  ✓  11 [chromium] › e2e/tests/git/turn-changed-files.spec.ts:22:7 › historical turn changed files › keeps the captured first turn after later edits and reload (11.4s)
+  ✓  12 [chromium] › e2e/tests/git/turn-changed-files.spec.ts:114:7 › historical turn changed files › leaves a 16px gap after anchored cards and keeps presentation aligned after reload (11.3s)
+  ✓  13 [chromium] › e2e/tests/git/turn-changed-files.spec.ts:204:7 › historical turn changed files › leaves a 16px gap after fallback cards (13.7s)
+  ✓  14 [chromium] › e2e/tests/git/turn-changed-files.spec.ts:236:5 › recovers a failed file list instead of claiming no files (10.3s)
+  ✓  15 [chromium] › e2e/tests/git/turn-changed-files.spec.ts:271:5 › keeps renamed paths readable on a narrow fine-pointer viewport (6.3s)
+  ✓  16 [chromium] › e2e/tests/git/turn-changed-files.spec.ts:316:5 › hides an unavailable empty capture after reload (8.1s)
+  ✓  17 [chromium] › e2e/tests/git/turn-changes-history-integrity.spec.ts:14:7 › turn change history integrity › excludes imported upstream history and keeps the local turn file (9.0s)
+  ✓  18 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:46:5 › generic prompt error keeps the runtime and accepts a follow-up prompt (9.0s)
+  ✓  19 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:107:5 › desktop: Dismiss and continue sends one manual continue and preserves the draft (16.8s)
+  ✓  20 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:168:5 › desktop: two viewers submitting at once create one continuation (11.7s)
+  ✓  21 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:217:5 › focus preserves the task badge and inline dismissal survives reload (11.8s)
+  ✓  22 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:256:5 › task context menu dismisses only the observed turn error (5.6s)
+  ✓  23 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:294:5 › task-backed Quick Chat keeps retained attention without board rows (8.1s)
+  ✓  24 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:355:5 › task-backed Quick Chat sends Dismiss and continue from the retained alert (7.5s)
+  ✓  25 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:380:5 › preview Chat continues the current error (8.0s)
+  ✓  26 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:417:7 › narrow fine-pointer error controls › stacks Dismiss and continue with pseudo-localized labels and no overflow (5.7s)
+  ✓  27 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:453:5 › desktop: Codex policy warning renders once across reload, dismissal and mismatch (11.7s)
+  ✓  28 [chromium] › e2e/tests/session/acp-prompt-error-continuity.spec.ts:557:5 › desktop: Codex policy warning continue submits exactly one manual prompt (7.8s)
+  ✓  29 [chromium] › e2e/tests/session/repeated-native-resume.spec.ts:7:7 › Repeated native resume after silent restoration › resolves matching duplicate fences without replaying historical work (30.7s)
+  ✓  30 [chromium] › e2e/tests/session/repeated-native-resume.spec.ts:16:7 › Repeated native resume after silent restoration › keeps an independent restriction blocked (30.4s)
+  ✓  31 [chromium] › e2e/tests/session/session-recovery.spec.ts:110:9 › Session recovery › unaccepted startup cancellation › cancelling delayed resume fences the old work before a retry (16.4s)
+  ✓  32 [chromium] › e2e/tests/session/session-recovery.spec.ts:166:7 › Session recovery › pausing an accepted lazy resume preserves the runtime for later turns (12.7s)
+  ✓  33 [chromium] › e2e/tests/session/session-recovery.spec.ts:288:7 › Session recovery › session startup keeps the composer editable and queues a submitted prompt (38.1s)
+  ✓  34 [chromium] › e2e/tests/session/session-recovery.spec.ts:335:7 › Session recovery › reset context hides stale usage until a fresh report arrives (6.0s)
+  ✓  35 [chromium] › e2e/tests/session/session-recovery.spec.ts:370:7 › Session recovery › agent crash — start fresh session recovers (8.3s)
+  ✓  36 [chromium] › e2e/tests/session/session-recovery.spec.ts:408:7 › Session recovery › agent crash — resume session recovers (9.9s)
+  ✓  37 [chromium] › e2e/tests/session/session-recovery.spec.ts:465:7 › Session recovery › agent crash — resume fails again, no stuck button remains (6.3s)
+  ✓  38 [chromium] › e2e/tests/task/opencode-background-work.spec.ts:54:7 › OpenCode background inspection › three identified launches stay inspectable after the foreground settles (12.0s)
+  ✓  39 [chromium] › e2e/tests/task/opencode-background-work.spec.ts:189:7 › OpenCode background inspection › history remains reachable after a terminal job and no active count (4.1s)
+
+  39 passed (8.0m)
+
+D2 command: pnpm exec playwright test --config e2e/playwright.config.ts --project=chromium --workers=1 tests/task/background-work-viewer.spec.ts tests/session/resilient-output-delivery.spec.ts tests/session/workspace-adoption.spec.ts tests/session/claude-notification-recovery.spec.ts tests/session/claude-shell-identity.spec.ts tests/chat/acp-v2-preview.spec.ts tests/session/acp-v2-notification-recovery.spec.ts tests/chat/context-window-source.spec.ts
+
+Running 26 tests using 1 worker
+
+To file:///tmp/kandev-e2e-0-6cutoW/repos/e2e-remote.git
+ * [new branch]      main -> main
+  ✓   1 [chromium] › e2e/tests/chat/acp-v2-preview.spec.ts:12:5 › streams, cancels, and restores an ACP v2 chat (16.6s)
+  ✓   2 [chromium] › e2e/tests/chat/context-window-source.spec.ts:16:5 › context window announces unmeasured usage before the first sample (5.4s)
+  ✓   3 [chromium] › e2e/tests/chat/context-window-source.spec.ts:62:5 › context source help stays open when hovered (6.4s)
+  ✓   4 [chromium] › e2e/tests/chat/context-window-source.spec.ts:121:5 › context ring transitions only its arc when usage crosses a color threshold (5.4s)
+  ✓   5 [chromium] › e2e/tests/chat/context-window-source.spec.ts:155:5 › ordered context sources appear during the turn and survive reload (10.4s)
+  ✓   6 [chromium] › e2e/tests/session/acp-v2-notification-recovery.spec.ts:24:7 › ACP v2 notification turn recovery (desktop) › v2 unsolicited notification settles once with composer and queued follow-up (28.8s)
+  ✓   7 [chromium] › e2e/tests/session/claude-notification-recovery.spec.ts:25:7 › Claude notification turn recovery (desktop) › boundaries, idle fallback and queued follow-up settle once (32.4s)
+  ✓   8 [chromium] › e2e/tests/session/claude-shell-identity.spec.ts:20:7 › Claude shell identity reconciliation (desktop) › one job converges across terminal exit, replay launch, reconnect and legacy recovery (16.1s)
+  ✓   9 [chromium] › e2e/tests/session/resilient-output-delivery.spec.ts:28:5 › near-limit search reaches its terminal and admits one distinct next instruction (8.8s)
+  ✓  10 [chromium] › e2e/tests/session/resilient-output-delivery.spec.ts:60:5 › larger search results keep the existing truncation representation (7.1s)
+  ✓  11 [chromium] › e2e/tests/session/resilient-output-delivery.spec.ts:88:5 › a real oversized write recovers the writer, keeps a draft, and admits one next instruction (11.1s)
+  ✓  12 [chromium] › e2e/tests/session/resilient-output-delivery.spec.ts:120:5 › an unresolved writer failure surfaces recovery without resending the instruction (14.3s)
+  ✓  13 [chromium] › e2e/tests/session/resilient-output-delivery.spec.ts:175:5 › a settled cancellation keeps the conversation and accepts one distinct next instruction (18.1s)
+Cloning into '/tmp/kandev-e2e-0-6cutoW/.kandev/tasks/independent-adoption_9syfwaw3/adopted-ffe5daa1-5bce-415c-bea7-97f7eae0c693'...
+  ✓  14 [chromium] › e2e/tests/session/workspace-adoption.spec.ts:16:7 › independent adoption preserves a native session across restart (auth false) (4.8s)
+Cloning into '/tmp/kandev-e2e-0-6cutoW/.kandev/tasks/independent-adoption_rtz64sjs/adopted-5512ceaf-0966-42cf-82db-a7ebfd031107'...
+  ✓  15 [chromium] › e2e/tests/session/workspace-adoption.spec.ts:16:7 › independent adoption preserves a native session across restart (auth true) (17.2s)
+  ✓  16 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:16:5 › a live background job survives an older empty snapshot (5.9s)
+  ✓  17 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:110:7 › Background work viewer › running-only summary and Active/History separation (6.6s)
+  ✓  18 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:230:7 › Background work viewer › running summary presents one compact, accessible action per job (6.1s)
+  ✓  19 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:304:7 › Background work viewer › keeps compact job tabs distinct and closable through narrow split overflow (11.3s)
+  ✓  20 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:514:7 › Background work viewer › restores a raw-title job tab within the cap before its workload snapshot resolves (8.2s)
+  ✓  21 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:626:7 › Background work viewer › independent entry reaches history without a chip and contains long commands (5.2s)
+  ✓  22 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:708:7 › Background work viewer › narrow fine-pointer viewport keeps touch-sized running inspection (3.8s)
+  ✓  23 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:765:7 › Background work viewer › keeps a command taller than the detail viewport reachable while scrolling (5.7s)
+  ✓  24 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:907:7 › Background work viewer › copies the exact raw shell command in collapsed and expanded states (6.1s)
+  ✓  25 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:973:7 › Background work viewer › keeps copy feedback and command actions reachable in a narrow right dock (7.2s)
+  ✓  26 [chromium] › e2e/tests/task/background-work-viewer.spec.ts:1057:7 › Background work viewer › keeps command actions touch-sized in a coarse-pointer desktop dock (7.4s)
+
+  26 passed (4.7m)

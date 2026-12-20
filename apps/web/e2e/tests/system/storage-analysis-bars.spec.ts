@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import {
   mockStorageAnalysisBarsOverview,
   storageBarsSnapshot,
+  openAllDiskUsage,
 } from "../../helpers/storage-maintenance";
 
 const DEFAULT_ORDER = [
@@ -49,6 +50,7 @@ test.describe("Storage analysis bars", () => {
   }) => {
     const { setSnapshot } = await mockStorageAnalysisBarsOverview(testPage);
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     await expect(testPage.getByTestId("storage-analysis-bars-description")).toContainText(
       "Bars compare category sizes. Categories can overlap.",
@@ -169,6 +171,7 @@ test.describe("Storage analysis bars", () => {
       }
     });
     await testPage.goto("/settings/system/storage");
+    await openAllDiskUsage(testPage);
 
     const systemTrigger = testPage.getByTestId("storage-resource-system-temporary-trigger");
     const workspaceTrigger = testPage.getByTestId("storage-resource-workspaces-trigger");

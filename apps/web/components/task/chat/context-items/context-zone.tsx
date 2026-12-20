@@ -11,6 +11,7 @@ type ContextZoneProps = {
   leadingContent?: ReactNode;
   rowClassName?: string;
   scrollable?: boolean;
+  hideEmptyRow?: boolean;
 };
 
 export function ContextZone({
@@ -19,14 +20,18 @@ export function ContextZone({
   leadingContent,
   rowClassName,
   scrollable = true,
+  hideEmptyRow = false,
 }: ContextZoneProps) {
-  if (items.length === 0 && !leadingContent) return null;
+  const isEmpty = items.length === 0;
+  if (isEmpty && !leadingContent) return null;
+  const hideRow = isEmpty && hideEmptyRow;
 
   return (
     <div
       className={cn(
         "min-w-0 shrink-0 border-b border-border/50",
         scrollable && "max-h-28 overflow-y-auto",
+        hideRow && "hidden",
       )}
     >
       <div

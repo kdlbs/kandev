@@ -8,6 +8,7 @@ import {
   QuarantinePurgeDialog,
   TemporaryArtifactsDialog,
 } from "./storage-confirmation-dialogs";
+import { StorageCleanupReview, type StorageReviewOption } from "./storage-cleanup-review";
 
 afterEach(cleanup);
 
@@ -155,5 +156,197 @@ describe("storage confirmation dialogs under the pseudo-locale", () => {
     const label = input.getAttribute("aria-label") ?? "";
     expect(label).toContain(phrase);
     expect(label.replace(phrase, "")).toMatch(ACCENTED);
+  });
+});
+
+const REVIEW_CONFIRM_TEST_ID = "storage-review-confirm";
+const REVIEW_BLOCKED_TEST_ID = "storage-review-blocked-reason";
+const RUN_ANYWAY_TEST_ID = "storage-review-run-anyway";
+const GO_OPTION_TEST_ID = "storage-review-option-go_cache";
+const WORKSPACES_OPTION_TEST_ID = "storage-review-option-workspaces";
+
+const responsiveState = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({ isMobile: responsiveState.mobile }),
+}));
+
+const reviewOptions: StorageReviewOption[] = [
+  {
+    id: "go_cache",
+    label: "Go build cache",
+    description: "Remove older entries first.",
+    estimateBytes: 39 * 1024 ** 3,
+  },
+  {
+    id: "workspaces",
+    label: "Task workspaces",
+    description: "Move orphaned workspaces to quarantine.",
+    estimateBytes: 928 * 1024 ** 2,
+  },
+  {
+    id: "quarantine",
+    label: "Quarantine",
+    description: "Permanently remove quarantine entries.",
+    estimateBytes: null,
+    unavailableReason: "Use quarantine controls with typed confirmation.",
+  },
+];
+
+function renderReview(overrides: Partial<Parameters<typeof StorageCleanupReview>[0]> = {}) {
+  const props: Parameters<typeof StorageCleanupReview>[0] = {
+    open: true,
+    onOpenChange: vi.fn(),
+    options: reviewOptions,
+    selected: ["go_cache"],
+    onSelectionChange: vi.fn(),
+    policyDirty: false,
+    invalidated: false,
+    pending: false,
+    outcome: null,
+    busy: null,
+    isAdmin: true,
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
+    onForceConfirm: vi.fn(),
+    onViewHistory: vi.fn(),
+    onClose: vi.fn(),
+    ...overrides,
+  };
+  const rendered = render(<StorageCleanupReview {...props} />);
+  return { props, ...rendered };
+}
+
+describe("storage cleanup review", () => {
+  afterEach(() => {
+    responsiveState.mobile = false;
+    cleanup();
+  });
+
+  it("blocks empty, dirty, invalidated and unauthorized confirmation without dispatch", () => {
+    const { props, rerender } = renderReview({ selected: [] });
+    const confirm = () => screen.getByTestId(REVIEW_CONFIRM_TEST_ID) as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(confirm());
+    expect(props.onConfirm).not.toHaveBeenCalled();
+
+    rerender(<StorageCleanupReview {...props} selected={["go_cache"]} policyDirty />);
+    expect(confirm().disabled).toBe(true);
+    expect(screen.getByTestId(REVIEW_BLOCKED_TEST_ID).textContent).toContain(
+      "Save or reset to review cleanup.",
+    );
+    fireEvent.click(confirm());
+    expect(props.onConfirm).not.toHaveBeenCalled();
+
+    rerender(
+      <StorageCleanupReview {...props} selected={["go_cache"]} policyDirty={false} invalidated />,
+    );
+    expect(confirm().disabled).toBe(true);
+    expect(screen.getByTestId(REVIEW_BLOCKED_TEST_ID).textContent).toContain(
+      "Cleanup options changed.",
+    );
+
+    rerender(
+      <StorageCleanupReview
+        {...props}
+        selected={["go_cache"]}
+        policyDirty={false}
+        invalidated={false}
+        isAdmin={false}
+      />,
+    );
+    expect(confirm().disabled).toBe(true);
+    expect(screen.getByTestId(REVIEW_BLOCKED_TEST_ID).textContent).toContain("Only administrators");
+  });
+});
+
+describe("storage cleanup review details", () => {
+  it("shows estimates, Unknown, disabled reasons and permanent deletion notice", () => {
+    const onSelectionChange = vi.fn();
+    renderReview({ onSelectionChange });
+    expect(screen.getByTestId("storage-review-title").textContent).toBe("Review cleanup");
+    expect(screen.getByTestId("storage-review-estimate-go_cache").textContent).toContain(
+      "Estimated 39 GB",
+    );
+    expect(screen.getByTestId("storage-review-estimate-workspaces").textContent).toContain(
+      "Estimated 0.91 GB",
+    );
+    const quarantine = screen.getByTestId("storage-review-option-quarantine") as HTMLInputElement;
+    expect(quarantine.disabled).toBe(true);
+    expect(screen.getByTestId("storage-review-row-quarantine").textContent).toContain(
+      "typed confirmation",
+    );
+    expect(screen.getByTestId("storage-review-permanent-notice").textContent).toContain(
+      "Cache deletion is permanent",
+    );
+    fireEvent.click(screen.getByTestId(WORKSPACES_OPTION_TEST_ID));
+    expect(onSelectionChange).toHaveBeenCalledWith(["go_cache", "workspaces"]);
+    fireEvent.click(screen.getByTestId(GO_OPTION_TEST_ID));
+    expect(onSelectionChange).toHaveBeenCalledWith([]);
+  });
+
+  it("renders pending and busy states with separate force authorization", () => {
+    const onForceConfirm = vi.fn();
+    const { props, rerender } = renderReview({ pending: true });
+    expect(screen.getByTestId(REVIEW_CONFIRM_TEST_ID).textContent).toContain("Clean selected");
+    expect(screen.getByRole("status").textContent).toContain("Cleaning...");
+    expect((screen.getByTestId(REVIEW_CONFIRM_TEST_ID) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId(REVIEW_CONFIRM_TEST_ID));
+    expect(props.onConfirm).not.toHaveBeenCalled();
+
+    const busy = {
+      resources: [{ kind: "test_command" as const, label: "A test command is running" }],
+      forceAvailable: true,
+      resourceSelection: ["go_cache"],
+    };
+    rerender(
+      <StorageCleanupReview
+        {...props}
+        pending={false}
+        busy={busy}
+        onForceConfirm={onForceConfirm}
+      />,
+    );
+    expect(screen.getByTestId("storage-review-busy").textContent).toContain(
+      "A test command is running",
+    );
+    fireEvent.click(screen.getByTestId(RUN_ANYWAY_TEST_ID));
+    expect(onForceConfirm).toHaveBeenCalledTimes(1);
+
+    rerender(<StorageCleanupReview {...props} pending={false} busy={busy} isAdmin={false} />);
+    expect(screen.queryByTestId(RUN_ANYWAY_TEST_ID)).toBeNull();
+
+    rerender(<StorageCleanupReview {...props} pending={false} busy={busy} invalidated />);
+    expect(screen.queryByTestId(RUN_ANYWAY_TEST_ID)).toBeNull();
+    expect(screen.getByTestId("storage-review-blocked-reason").textContent).toContain(
+      "review again",
+    );
+
+    rerender(
+      <StorageCleanupReview
+        {...props}
+        pending={false}
+        busy={{ ...busy, resourceSelection: ["workspaces"] }}
+      />,
+    );
+    expect(screen.queryByTestId(RUN_ANYWAY_TEST_ID)).toBeNull();
+  });
+
+  it("switches failed and partial outcomes to history and close actions", () => {
+    const onViewHistory = vi.fn();
+    renderReview({ outcome: "partial", onViewHistory, selected: ["go_cache"] });
+    expect(screen.getByTestId("storage-review-outcome").textContent).toContain("partial");
+    expect(screen.queryByTestId(REVIEW_CONFIRM_TEST_ID)).toBeNull();
+    fireEvent.click(screen.getByTestId("storage-review-view-history"));
+    expect(onViewHistory).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("storage-review-close")).toBeTruthy();
+  });
+
+  it("uses a bottom drawer on phones with reachable footer actions", () => {
+    responsiveState.mobile = true;
+    renderReview();
+    expect(screen.getByTestId("storage-review-drawer")).toBeTruthy();
+    expect(screen.getByTestId("storage-review-list")).toBeTruthy();
+    expect(screen.getByTestId("storage-review-footer")).toBeTruthy();
+    expect((screen.getByTestId(REVIEW_CONFIRM_TEST_ID) as HTMLButtonElement).disabled).toBe(false);
   });
 });

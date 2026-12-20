@@ -36,7 +36,7 @@ function ChangesPanelTimelineContextContent(props: ChangesPanelTimelineContentPr
     detailStateVersion: detail.version,
     layout,
   });
-  const rows = useHistoryRows(historySections, props.hasUnstaged || props.hasStaged);
+  const rows = useHistoryRows(historySections);
   const renderHistoryRow = useHistoryRowRenderer(props, commitSections, detail.state, expansion);
 
   return (
@@ -45,8 +45,7 @@ function ChangesPanelTimelineContextContent(props: ChangesPanelTimelineContentPr
         props={props}
         contextKey={props.contextKey}
         focusRequest={expansion.focusRequest}
-        historyRowsBefore={rows.before}
-        historyRowsAfter={rows.after}
+        historyRows={rows}
         renderHistoryRow={renderHistoryRow}
       />
     </div>
@@ -57,20 +56,21 @@ function WorkingTreeSections({
   props,
   contextKey,
   focusRequest,
-  historyRowsBefore,
-  historyRowsAfter,
+  historyRows,
   renderHistoryRow,
 }: {
   props: WorkingTreeProps &
     Pick<ChangesPanelTimelineContentProps, "scrollElement" | "beforeLayoutKey">;
   contextKey: string;
   focusRequest?: ChangesTimelineFocusRequest;
-  historyRowsBefore: ChangesHistoryTimelineRow[];
-  historyRowsAfter: ChangesHistoryTimelineRow[];
+  historyRows: ChangesHistoryTimelineRow[];
   renderHistoryRow: (row: ChangesHistoryTimelineRow) => React.ReactNode;
 }) {
   return (
     <ChangesWorkingTree
+      rootLinks={props.rootLinks}
+      rootOrder={props.rootOrder}
+      filtering={!!props.fileQuery?.trim()}
       hasUnstaged={props.hasUnstaged}
       hasStaged={props.hasStaged}
       unstagedFiles={props.unstagedFiles}
@@ -97,8 +97,7 @@ function WorkingTreeSections({
       beforeLayoutKey={props.beforeLayoutKey}
       contextKey={contextKey}
       focusRequest={focusRequest}
-      historyRowsBefore={historyRowsBefore}
-      historyRowsAfter={historyRowsAfter}
+      historyRows={historyRows}
       renderHistoryRow={renderHistoryRow}
     />
   );

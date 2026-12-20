@@ -7,9 +7,40 @@ code, apply the test-value gate and run the applicable failing case. Preserve
 the first failure while it is observable.
 
 Use `python3 scripts/plan.py context <package> --json` for navigation.
-Keep logs in private artifacts. Read the summary first and expand failures.
-Wait for running builds and reuse matching outputs after checking their inputs.
-Avoid repeating package validation or broad audits after every local edit.
+Read the selected order, applicable criteria and missing guidance. Reuse
+unchanged sections already in context. Start searches with scoped paths,
+file names or counts. Open only relevant line ranges. Keep verbose command
+output in private logs, preserve exit status and inspect failures selectively.
+Use the [Go queue budget](ci.md#local-go-queue-budget) for contention.
+Wait for active builds and reuse outputs only after checking their inputs.
+Refresh context on a change of scope, blocker or interruption. Avoid polling,
+repeated package validation and broad audits after every local edit.
+
+Use the selected scenario's advisory `evidence` field on resume. Inspect
+`current` results before reuse. Run `missing` checks by their assigned gate.
+Resolve `refresh` gaps and rerun invalidated checks. A changed order digest
+invalidates every result bound to it. Never skip mandatory checks, independent
+review or the final handoff based on this hint.
+
+Before a costly integrated run, reproduce the failure with a focused test
+and check related paths sharing the same state or decision. For timing bugs,
+vary event order, partial loads, local edits and delayed replies. Check other
+writers and readers, including compact responses and recovery. Fix related
+in-scope failures together, then run the required journeys on stable inputs.
+
+For changed GitHub Actions workflows run `python3 scripts/check-workflows.py`
+with the changed YAML paths before the expensive checks. Run the corresponding
+`.github/scripts/*-workflow-contract_test.py` tests in a trusted environment.
+Record missing actionlint coverage. Syntax checks alone cannot prove behavior.
+Batch compatible browser specs by project and environment. Follow
+[resource safety](../../e2e/references/resource-safety.md) for checked reuse.
+
+Before expensive checks or final evidence, [format task-owned inputs](evidence-handoff.md#formatting-before-evidence).
+Include new tests and helpers. After formatting, refresh any affected
+generated or embedded artifacts before capturing proof or hashing inputs.
+Repeat after relevant edits.
+
+Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long checks.
 
 1. Run each order's exact checks. Keep scoped regression, build, lint and
    high-risk prerequisites early. Run shared journeys once at their integrated
@@ -38,10 +69,16 @@ Avoid repeating package validation or broad audits after every local edit.
    Continue other safe authorized ready orders.
 5. Immediately before handing off the versioned package, run the full
    [implementation check](evidence-handoff.md#implementation-check).
+   Include `--check-format` in trusted implementation environments.
    Require exit zero and `action=complete`. Neither `validate` nor `next`
    proves completion. If the check fails, keep Implement open. Include
    the command, action, base and identity in a successful handoff.
+   When a later step owns publication, say it is deferred to that step.
+   Pass on explicit user limits separately. An uncommitted candidate or
+   unrun hosted CI describes current state only.
 
 When correcting a review finding, reproduce it first. Add regression
-coverage when appropriate, refresh the affected evidence and return it
-to the reviewer. Leave Review open. The implementer cannot approve the fix.
+coverage when appropriate, refresh affected evidence and send the new
+identity and evidence to the requesting reviewer in the same task when
+authorized. Confirm acceptance and yield without signaling. The implementer
+cannot approve the fix. For corrections during PR use [renewal](renewal.md).

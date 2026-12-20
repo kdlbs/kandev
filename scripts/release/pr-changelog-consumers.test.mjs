@@ -3,10 +3,34 @@ import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { splitChangelogSection } from "../../apps/web/scripts/changelog-section.mjs";
 import {
   composer,
   fixtureRepository,
 } from "./fixtures/pr-changelog-repository.mjs";
+
+test("in-app notes link every known author and omit the repeated release link", () => {
+  const pull = "([#42](https://github.com/kdlbs/kandev/pull/42))";
+  const release = "[Release](https://github.com/kdlbs/kandev/releases/tag/v1.0.1)";
+  const related = "([#12](https://github.com/kdlbs/kandev/pull/12))";
+  const index = Buffer.from(
+    `### Features\n- Related ${related} by @other\n- Add language support ${pull} by @zeval`,
+  ).toString("base64");
+  const message = `- French locale ${related} ${pull}`;
+  const encoded = Buffer.from(message).toString("base64");
+  const { notes, commits } = splitChangelogSection(
+    `<!-- kandev-stable-notes:v1 -->\n<!-- kandev-commits:${encoded} -->\n<!-- kandev-prs:v1:${index} -->\n` +
+      `### Features\n- Choose French. ${release} ${pull}\n- Find saved prompts. by @octocat`,
+  );
+  assert.equal(commits, `${message} by [@zeval](https://github.com/zeval)`);
+  assert.match(notes, /by \[@zeval\]\(https:\/\/github\.com\/zeval\)/);
+  assert.match(notes, /by \[@octocat\]\(https:\/\/github\.com\/octocat\)/);
+  assert.ok(notes.includes(pull));
+  assert.ok(!notes.includes(release));
+  const shortTag = release.replace("v1.0.1", "v1.0");
+  const legacy = splitChangelogSection(`- Update dependencies ${shortTag} ${pull} by @dependabot[bot]`);
+  assert.equal(legacy.notes, `- Update dependencies ${pull} by [@dependabot\\[bot\\]](https://github.com/apps/dependabot)`);
+});
 
 test("the signed-tag publication selector and both in-app generators share the same body", (t) => {
   const fixture = fixtureRepository(t);

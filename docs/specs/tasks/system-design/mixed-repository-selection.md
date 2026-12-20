@@ -8,7 +8,7 @@ requirements:
   - REQ-TASKS-MIXED-REPOSITORIES-004
   - REQ-TASKS-MIXED-REPOSITORIES-005
   - REQ-TASKS-MIXED-REPOSITORIES-006
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Mixed Repository Selection System Design
@@ -115,6 +115,14 @@ Retain the current built-in ordering, then plugin registration ordering. Bitbuck
 is a plugin label, not a new host provider branch. GitLab remains supported.
 
 ## Picker
+
+For AC-TASKS-MIXED-REPOSITORIES-003.6, the mixed Add list and the remote
+row picker use the same results viewport and focus handling in
+`picker-controls.tsx`. Search remains above the scroll region. Arrow keys
+move among enabled choices and back to search. The enclosing dialog supplies
+the portal container. Keep source eligibility, ranking, URL inspection and
+draft changes with the caller. [Workspace registration](../../workspaces/system-design/remote-repository-registration.md#responsive-composition)
+reuses the remote row picker.
 
 Desktop uses the existing popover/list primitives. The fixed header contains
 Repositories, Folders, and Sets tabs. Repositories opens first with a search field

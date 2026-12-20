@@ -24,6 +24,7 @@ import type {
   MessageTimeDisplay,
   MCPTaskAgentProfileDefault,
   StartupPage,
+  QuickChatLastUsedApi,
 } from "@/lib/types/http-user-settings";
 
 export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
@@ -95,6 +96,7 @@ export function createDefaultUserSettings(): UserSettingsState {
       workspaceSourcesByWorkspace: {},
       synced: false,
     },
+    quickChatLastUsedByWorkspace: {},
     jiraSavedViews: undefined,
     jiraTaskPresets: undefined,
     githubSavedPresets: undefined,
@@ -121,6 +123,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     hiddenWorkflowStepIds: {},
     workflowIdsWithAutoHideEmptySteps: [],
     kanbanSort: DEFAULT_KANBAN_SORT,
+    repositoryPickerSort: "recent",
     kanbanPriorityFilterTokens: [],
     loaded: false,
   };
@@ -252,6 +255,23 @@ function parseTaskCreateLastUsed(value: UserSettingsData["task_create_last_used"
     workspaceSourcesByWorkspace: value?.workspace_sources_by_workspace ?? {},
     synced: taskCreateLastUsedHasValue(value),
   };
+}
+
+function parseQuickChatLastUsedByWorkspace(
+  value: Record<string, QuickChatLastUsedApi> | undefined,
+) {
+  if (!value) return {};
+  return Object.fromEntries(
+    Object.entries(value).map(([workspaceId, setup]) => [
+      workspaceId,
+      {
+        agentProfileId: setup.agent_profile_id || null,
+        executorId: setup.executor_id || null,
+        executorProfileId: setup.executor_profile_id || null,
+        workspaceSources: setup.workspace_sources ?? [],
+      },
+    ]),
+  );
 }
 
 /** Returns current when value is undefined, otherwise maps it. */
@@ -398,6 +418,11 @@ export function buildCoreFields(
       current.taskCreateLastUsed,
       parseTaskCreateLastUsed,
     ),
+    quickChatLastUsedByWorkspace: mapDefined(
+      s.quick_chat_last_used_by_workspace,
+      current.quickChatLastUsedByWorkspace,
+      parseQuickChatLastUsedByWorkspace,
+    ),
     jiraSavedViews: mapDefined(s.jira_saved_views, current.jiraSavedViews, (value) => value),
     jiraTaskPresets: mapDefined(s.jira_task_presets, current.jiraTaskPresets, (value) => value),
     githubSavedPresets: mapDefined(
@@ -432,6 +457,11 @@ export function buildCoreFields(
     workflowIdsWithAutoHideEmptySteps:
       s.workflow_ids_with_auto_hide_empty_steps ?? current.workflowIdsWithAutoHideEmptySteps,
     kanbanSort: mapDefined(s.kanban_sort, current.kanbanSort, parseKanbanSort),
+    repositoryPickerSort: mapDefined(
+      s.repository_picker_sort,
+      current.repositoryPickerSort,
+      (value) => (value === "alphabetical" || value === "frequent" ? value : "recent"),
+    ),
     kanbanPriorityFilterTokens: mapDefined(
       s.kanban_priority_filter_tokens,
       current.kanbanPriorityFilterTokens,

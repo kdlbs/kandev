@@ -64,7 +64,10 @@ export async function seedPluginExecutorStatusTask(
     sqlite.close();
   }
 
-  await page.route(`**/api/v1/tasks/${task.id}/environment/live`, async (route) => {
+  const matchesEnvironment = (url: URL) =>
+    url.pathname === `/api/v1/tasks/${task.id}/environment/live` &&
+    (!url.searchParams.has("session_id") || url.searchParams.get("session_id") === sessionId);
+  await page.route(matchesEnvironment, async (route) => {
     await options.onEnvironmentLiveRequest?.();
     await route.fulfill({
       status: 200,
