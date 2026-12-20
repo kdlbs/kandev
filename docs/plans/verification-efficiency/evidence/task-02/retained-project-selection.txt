@@ -1,0 +1,7 @@
+Task 02 retained project allocation check (2026-12-19)
+
+Task 07 fallback restored apps/web/scripts/vitest-reviewed-projects.json to
+b5d683e292; the three candidate suites use their original projects/defaults.
+Focused 24-file Task 02 suite rerun after restoration:
+  24 test files passed, 391 tests passed, 0 failures/skips (14.54s).
+Mutation keeper proofs in keeper-proof.json remain unchanged.

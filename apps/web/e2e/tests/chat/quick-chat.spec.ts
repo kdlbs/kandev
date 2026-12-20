@@ -712,10 +712,11 @@ test.describe("Quick Chat", () => {
         "Chat with an agent about an idea, question, or codebase.",
       );
       await expect(dialog.getByTestId("add-repository")).toBeVisible();
-      await expect(dialog.getByTestId("quick-chat-environment")).toContainText("Local");
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
       await selectAgentIfNeeded(dialog, testPage);
 
       await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
       await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
         "A repository was added, so this chat will use an isolated Worktree.",
       );
@@ -725,7 +726,11 @@ test.describe("Quick Chat", () => {
       await prCapture.screenshot("repository-help-desktop", {
         caption: "Quick Chat repository isolation guidance",
       });
+      await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main");
       await dialog.getByTestId("branch-chip-trigger").click();
+      await expect(
+        testPage.locator(`[role="option"][data-value="${contextBranch}"]`),
+      ).toBeVisible();
       await testPage.locator(`[role="option"][data-value="${contextBranch}"]`).click();
 
       const startRequest = testPage.waitForRequest(
@@ -734,6 +739,7 @@ test.describe("Quick Chat", () => {
       await dialog.getByTestId("task-description-input").fill("Review the selected branch.");
       await dialog.getByTestId("quick-chat-send").click();
       const payload = (await startRequest).postDataJSON() as {
+        executor_profile_id?: string;
         workspace_sources?: Array<{
           kind: string;
           repository_id?: string;
@@ -743,6 +749,7 @@ test.describe("Quick Chat", () => {
       expect(payload.workspace_sources).toEqual([
         { kind: "repository", repository_id: seedData.repositoryId, base_branch: contextBranch },
       ]);
+      expect(payload.executor_profile_id).toBe(seedData.worktreeExecutorProfileId);
       await expect(dialog.locator(".tiptap.ProseMirror")).toBeVisible({ timeout: 30_000 });
       expect(
         execFileSync("git", ["branch", "--show-current"], {

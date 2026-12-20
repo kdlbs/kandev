@@ -1272,7 +1272,7 @@
   "workflowMovePreviewValueMedium": "Medium",
   "workflowMovePreviewValueHigh": "High",
   "workflowMovePreviewValueMax": "Maximum",
-  "workflowMovePreviewNoticeMissingOriginal": "The original session settings are unavailable.",
+  "workflowMovePreviewNoticeMissingOriginal": "The starting session settings are unavailable for this conversation.",
   "workflowMovePreviewNoticeAmbiguous": "More than one session setting rule matches.",
   "workflowMovePreviewNoticeConflicting": "The session setting rules conflict.",
   "workflowMovePreviewNoticeInapplicable": "The session setting was skipped for this conversation.",

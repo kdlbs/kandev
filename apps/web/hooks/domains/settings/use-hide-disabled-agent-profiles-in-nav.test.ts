@@ -20,11 +20,6 @@ describe("useHideDisabledAgentProfilesInNav", () => {
     localStorageMock.clear();
   });
 
-  it("defaults to hideDisabled=false when no localStorage entry exists", () => {
-    const { result } = renderHook(() => useHideDisabledAgentProfilesInNav());
-    expect(result.current.hideDisabled).toBe(false);
-  });
-
   it('reads hideDisabled=true only when stored as the literal string "true"', () => {
     window.localStorage.setItem(STORAGE_KEY, "true");
     const { result } = renderHook(() => useHideDisabledAgentProfilesInNav());

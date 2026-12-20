@@ -1188,7 +1188,7 @@
   "workflowMovePreviewValueMedium": "Médio",
   "workflowMovePreviewValueHigh": "Alto",
   "workflowMovePreviewValueMax": "Máximo",
-  "workflowMovePreviewNoticeMissingOriginal": "As definições da sessão original estão indisponíveis.",
+  "workflowMovePreviewNoticeMissingOriginal": "As definições iniciais da sessão não estão disponíveis para esta conversa.",
   "workflowMovePreviewNoticeAmbiguous": "Mais do que uma regra de definições da sessão corresponde.",
   "workflowMovePreviewNoticeConflicting": "As regras de definições da sessão entram em conflito.",
   "workflowMovePreviewNoticeInapplicable": "A definição da sessão foi ignorada para esta conversa.",

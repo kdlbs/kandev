@@ -1187,7 +1187,7 @@
   "workflowMovePreviewValueMedium": "中",
   "workflowMovePreviewValueHigh": "高",
   "workflowMovePreviewValueMax": "最高",
-  "workflowMovePreviewNoticeMissingOriginal": "原工作階段設定不可用。",
+  "workflowMovePreviewNoticeMissingOriginal": "此對話的起始工作階段設定不可用。",
   "workflowMovePreviewNoticeAmbiguous": "有多個工作階段設定規則匹配。",
   "workflowMovePreviewNoticeConflicting": "工作階段設定規則存在衝突。",
   "workflowMovePreviewNoticeInapplicable": "該工作階段設定不適用於此對話，已跳過。",

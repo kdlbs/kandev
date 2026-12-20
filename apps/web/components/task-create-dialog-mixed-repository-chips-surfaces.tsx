@@ -163,10 +163,11 @@ export function MobileMixedRepositoryChips({
         inline ? summaryLabel(summary, selectionsCount, title, t("task:branch")) : triggerLabel
       }
       data-testid="mobile-repository-manager"
+      data-size={inline ? undefined : "icon"}
       className={
         inline
           ? "phone-action inline-flex min-h-11 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-          : "inline-flex h-11 min-h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          : "phone-action inline-flex h-11 min-h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
       }
     >
       {inline ? (
@@ -406,7 +407,9 @@ export function DesktopMixedRepositoryChips({
   sourceActionTarget,
   ...sourceProps
 }: DesktopMixedRepositoryChipsProps) {
-  const sourceMenu = <DesktopWorkspaceSourceMenu {...sourceProps} />;
+  const sourceMenu = (
+    <DesktopWorkspaceSourceMenu {...sourceProps} iconOnly={sourceActionPlacement === "toolbar"} />
+  );
   return (
     <>
       <div

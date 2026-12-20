@@ -1293,7 +1293,7 @@
   "workflowMovePreviewValueMedium": "Moyen",
   "workflowMovePreviewValueHigh": "Élevé",
   "workflowMovePreviewValueMax": "Maximum",
-  "workflowMovePreviewNoticeMissingOriginal": "Les paramètres de session d'origine sont indisponibles.",
+  "workflowMovePreviewNoticeMissingOriginal": "Les paramètres de session de départ ne sont pas disponibles pour cette conversation.",
   "workflowMovePreviewNoticeAmbiguous": "Plus d'une règle de paramètres de session correspond.",
   "workflowMovePreviewNoticeConflicting": "Les règles de paramètres de session sont en conflit.",
   "workflowMovePreviewNoticeInapplicable": "Le paramètre de session a été ignoré pour cette conversation.",

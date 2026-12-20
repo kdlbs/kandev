@@ -178,8 +178,7 @@ requiring its profile to be known when the workflow is authored.
   state. A phone shall use the existing inset drawer pattern, touch targets of
   at least 44 px, one scrolling list, and no document horizontal overflow.
   Synced workflows shall expose these values for inspection without editing.
-- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.12:** Conditional **Override original
-  session options** shall remain a separate behavior. The editor and API shall
+- **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.12:** Conditional **Override session options** shall remain a separate behavior. The editor and API shall
   prevent combining it with an explicit session target. Choosing a target shall
   not silently discard existing conditional rules.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.13:** When the original session fails
@@ -236,6 +235,6 @@ Implement's eligible conversation, subject to Implement's end setting.
   recovery keeps its own rules.
 - Automatically removing parked or historical sessions.
 - Changing Office agent-session ownership or automation thread policies.
-- Moving conditional original-session model settings into this selector.
+- Moving conditional model settings into this selector.
 - Choosing arbitrary session tabs while editing a reusable workflow.
 - Referencing later steps, indirect target chains, or concurrent recipient fan-out.

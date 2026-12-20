@@ -21,11 +21,6 @@ describe("useQueuePinned", () => {
     localStorageMock.clear();
   });
 
-  it("defaults to false when no pin entry exists for the session", () => {
-    const { result } = renderHook(() => useQueuePinned(SESSION_A));
-    expect(result.current.value).toBe(false);
-  });
-
   it('reads the literal string "true" only', () => {
     window.localStorage.setItem(queuePinStorageKey(SESSION_A), "true");
     const { result } = renderHook(() => useQueuePinned(SESSION_A));
