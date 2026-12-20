@@ -88,6 +88,7 @@ or while loading. Check phone safe areas and keyboard focus.
   "version": 1,
   "inputs": [
     "apps/backend/internal/system/database/stats_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/shell_snapshot_storage_test.go",
     "apps/web/hooks/use-file-rename-promotion.test.tsx",
     "apps/web/components/task/tablet-file-admission.test.tsx",
     "apps/web/lib/plugins/host.ts",
@@ -740,6 +741,147 @@ Preserve the old proof separately from the range checks.
       },
       "phone/invalid": {
         "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/ownership/phone-invalid.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A single message identifies the malformed record.",
+        "visual": "The error fits the panel with clear space below the toolbar."
+      }
+    }
+  },
+  {
+    "id": "records",
+    "attempt": 4,
+    "revision": "b14081d03d5ba96e04794db162adc681e0e63060",
+    "digest": "b8ba475248111c836f2d280f54c83deb23f83b2722259aa946820cb240f71eae",
+    "observed": "All seven plugin tests passed, including split UTF-8, escaped quotes, malformed data, backward paging and disposal. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/plugin.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/plugin.txt": "ebdc14a23331f66809b1610c4e08a0e8ddd1afa6dbbef177a2015464ddfbbeea"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the upstream database and shell snapshot test fixes. Rechecked the merged host and installed viewer."
+  },
+  {
+    "id": "paging",
+    "attempt": 4,
+    "revision": "b14081d03d5ba96e04794db162adc681e0e63060",
+    "digest": "b8ba475248111c836f2d280f54c83deb23f83b2722259aa946820cb240f71eae",
+    "observed": "Desktop and phone opened the first page with one 64 KiB window, reached page 440 and navigated beyond 64 MiB. Both legacy viewer tests passed. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/smoke4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/legacy4.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/smoke4.txt": "090cd9679061163a6f3b95c2451dbd41553252490b4f57b0a3844fd70b2a7241",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/legacy4.txt": "bdd2a59f3bc974d06eec11b2f008fcdc8ee4ccb62e401e8e4536c40a21194b25",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-first.png": "9160e13ca4c19d07c1e04386a2fbe8a4eb43633d8bc4b430d9194bc619860073",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-first.png": "f831d624e97c235f5aeaf90576b2ba5340e2b28486fad3939981eec4d17202f7",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-last.png": "597189ecec6dc69c7a3a200be765170c151e2e62fdf0aed1f6d72bb5df8a474d",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-last.png": "60d257e1e0656790423be345edab1aec0a152acc3206ec8eae6951b04ce7d13c",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/narrow-controls.png": "80ab0562d28671846199200c50e64e88346e8cbac8de87b674ecdf49e742d7d6"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the upstream database and shell snapshot test fixes. Rechecked the merged host and installed viewer.",
+    "review": {
+      "desktop/first": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-first.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows 25 rows without asking for an initial page or an exact count.",
+        "visual": "The row range is distinct from the jump field. Horizontal scrolling stays inside the table."
+      },
+      "phone/first": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-first.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows 25 rows without asking for an initial page or an exact count.",
+        "visual": "The row range is distinct from the jump field. Horizontal scrolling stays inside the table."
+      },
+      "desktop/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      },
+      "phone/last": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-last.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Shows exact totals beside the page input and disables Next.",
+        "visual": "The last row range and total remain legible alongside the page controls."
+      },
+      "narrow/controls": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/narrow-controls.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The page input and Go stay together above the Previous and Next buttons.",
+        "visual": "At 390 pixels wide the footer wraps without clipping labels. The controls retain touch height."
+      }
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 4,
+    "revision": "b14081d03d5ba96e04794db162adc681e0e63060",
+    "digest": "b8ba475248111c836f2d280f54c83deb23f83b2722259aa946820cb240f71eae",
+    "observed": "The browser tests verified cancellation before the first read, retry after a file change, invalid input, limits and interruption during a jump. Plugin commit af90457753b17d7582110d1ddef2d65db24b6fc6. Archive SHA-256 2eb361169106512d03c7fe768299cbfc6c2c1afb9f5d4b7d20264ec53826e0b8.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/smoke4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/legacy4.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/smoke4.txt": "090cd9679061163a6f3b95c2451dbd41553252490b4f57b0a3844fd70b2a7241",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/legacy4.txt": "bdd2a59f3bc974d06eec11b2f008fcdc8ee4ccb62e401e8e4536c40a21194b25",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-retry.png": "2d8927dad9aa0e24f6c42fb086325283b0e94afdccf95a35b73f121545267962",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-retry.png": "da67c04fec222f34f387df09ebf7dee98cea139879cf2d7d6601b7fe680cc244",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-limit.png": "7334677408292dd1f8bbc533667ab79b1382856d39d738fb61b81ecfb69608f0",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-limit.png": "8680508dca0b6e3e91f84240f7d40ed1ffe3ce0fdeb5849b4e6e61aed62f021a",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-invalid.png": "7e780dcb37cdd1b59e7931cee3fb6eb1e4efec9f1e5a5e520e5304d1152e3641",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-invalid.png": "a019f87394a2cf848e93c45a6ad096448f6cb44799ca2bc08e885be4d972a3d3"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the upstream database and shell snapshot test fixes. Rechecked the merged host and installed viewer.",
+    "review": {
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-retry.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retry preview offers one way to select the changed file again.",
+        "visual": "The alert and retry action are visible together within the file panel."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-retry.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Retry preview offers one way to select the changed file again.",
+        "visual": "The alert and retry action are visible together within the file panel."
+      },
+      "desktop/limit": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-limit.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The message names the record size limit.",
+        "visual": "The 64 KiB limit is readable without horizontal scrolling."
+      },
+      "phone/limit": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-limit.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The message names the record size limit.",
+        "visual": "The 64 KiB limit is readable without horizontal scrolling."
+      },
+      "desktop/invalid": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/desktop-invalid.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "A single message identifies the malformed record.",
+        "visual": "The error fits the panel with clear space below the toolbar."
+      },
+      "phone/invalid": {
+        "capture": "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/phone-invalid.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "A single message identifies the malformed record.",

@@ -72,6 +72,7 @@ Task 02 verifies both layouts.
   "inputs": [
     "apps/web/hooks/use-file-rename-promotion.test.tsx",
     "apps/backend/internal/system/database/stats_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/shell_snapshot_storage_test.go",
     "apps/web/components/task/tablet-file-admission.test.tsx",
     "apps/web/lib/plugins/host.ts",
     "apps/backend/internal/plugins/manifest/manifest.go",
@@ -220,10 +221,9 @@ commands. The host fixture and real package run together in Task 02.
 
 ### CI regression checks
 
-The database test must install its health probe before starting the background
-scan. Use the same probe when changing health during the test. The shell
-storage check exercises the original retirement assertions with race detection
-and coverage.
+The upstream database test installs its health probe before the scan. The
+shell storage test counts completed batches separately from expired batches.
+Run both checks after updating the host branch.
 
 ```sh
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=50 -run '^TestStatsDoesNotTagOldMetadataWithNewGeneration$' ./internal/system/database)
@@ -432,6 +432,61 @@ Use the links above, existing file preview tests and the whole-file fixture.
     },
     "verdict": "pass",
     "resolution": "Verified the editor instance and clean placeholder before publishing a read. Repeated the affected host and installed viewer tests."
+  },
+  {
+    "id": "access",
+    "attempt": 4,
+    "revision": "b14081d03d5ba96e04794db162adc681e0e63060",
+    "digest": "d1939ed410ec583df374e3a9cd83aa1c327c2afcf8c78e98bf7c3684f899338e",
+    "observed": "The backend tests and race checks passed after the base update. Approval, revocation, replay and expiry checks passed. The upstream database test passed 50 runs and the full package passed with race detection. The upstream shell snapshot test passed three times with race detection and coverage.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/backend4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/regressions4.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/backend4.txt": "e4c389241bb3600be7f2c4cab904edfc90544e98f0c2aa10c6a09770ce45b98c",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/regressions4.txt": "c738cb1ae47676ed3a2e37504c78695d8982f2f1940ae15a231c4dbe70a02ce9"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the upstream database and shell snapshot test fixes. Rechecked the merged host and installed viewer."
+  },
+  {
+    "id": "framing",
+    "attempt": 4,
+    "revision": "b14081d03d5ba96e04794db162adc681e0e63060",
+    "digest": "d1939ed410ec583df374e3a9cd83aa1c327c2afcf8c78e98bf7c3684f899338e",
+    "observed": "The range tests passed for nonadjacent reads, invalid offsets, incomplete responses and executor replacement. The browser client tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/backend4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/web4.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/backend4.txt": "e4c389241bb3600be7f2c4cab904edfc90544e98f0c2aa10c6a09770ce45b98c",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/web4.txt": "bfdaaef7ddc4c59ac6f4659c3dcc42aa249b670c52a4080962076ab62479ada0"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the upstream database and shell snapshot test fixes. Rechecked the merged host and installed viewer."
+  },
+  {
+    "id": "mount",
+    "attempt": 4,
+    "revision": "b14081d03d5ba96e04794db162adc681e0e63060",
+    "digest": "d1939ed410ec583df374e3a9cd83aa1c327c2afcf8c78e98bf7c3684f899338e",
+    "observed": "All 121 web tests passed. Matching viewers can finish startup before tab restoration. Old reads cannot overwrite a later visit or a replacement buffer. The SDK package tests, type checks, lint and documentation checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/web4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/sdk4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/lint4.txt",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/docs4.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/web4.txt": "bfdaaef7ddc4c59ac6f4659c3dcc42aa249b670c52a4080962076ab62479ada0",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/sdk4.txt": "a3580bb8168881c8f42c3280410f4bb5a4fe4fde3b68552bb47751b68eff1f9f",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/lint4.txt": "382f3e6cee770e8dd99f2681ec7a89dacc2933d5ae61b6d84ccba915cfa457a2",
+      "~/.cache/kdev-control/runs/csv-range-26ef52d0/base-update/docs4.txt": "3ee86c1930efac12e428014f34ca972134216d5cb9f93fdadbeb5de6c88c8782"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the upstream database and shell snapshot test fixes. Rechecked the merged host and installed viewer."
   }
 ]
 ```
