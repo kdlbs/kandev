@@ -25,6 +25,7 @@ export function TaskSwitcherDrawer({
             <DrawerContent
               onCloseAutoFocus={onCloseAutoFocus}
               {...contentProps}
+              toastOutlet={false}
               onEscapeKeyDown={contentProps.onEscapeKeyDown ?? keepMoveOpenForPromptSuggestions}
               className="h-[88dvh] max-h-[88dvh] overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             >
