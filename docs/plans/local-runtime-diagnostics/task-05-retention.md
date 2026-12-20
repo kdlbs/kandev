@@ -40,6 +40,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_compaction_cache_test.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_candidates.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_discovery.go",
     "apps/backend/internal/task/deliveryretention/worker_batches.go",
@@ -57,7 +58,7 @@ Live instance mutations, global timeout increases and unrelated refactors.
       "setup": "Seed many protected streams, sparse eligible rows and an interrupted batch",
       "action": "Compare discovery and candidate query plans, force a timeout, reopen the database and drain eligible work",
       "expected": "Both scans make forward progress within the existing budget on the measured fixture. Restart skips no eligible rows and leaves protected data intact.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestRetentionScanProgress|TestDeliveryRetentionWorkerDeadlineBatchLimit' ./internal/task/repository/sqlite ./internal/task/deliveryretention)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestRetentionScanProgress|TestDeliveryRetentionWorkerDeadlineBatchLimit|TestDeliveryRetentionStorageCompaction|TestDeliveryRetentionPublicWorkBudget' ./internal/task/repository/sqlite ./internal/task/deliveryretention)",
       "surfaces": []
     }
   ]
@@ -66,10 +67,12 @@ Live instance mutations, global timeout increases and unrelated refactors.
 
 ## Verification
 
+Run the exact-selection and cached-statement cases on SQLite and PostgreSQL 16 under the race detector. Each invocation uses a bounded fixture deadline. The public deadline test still exercises the production budget.
+
 Seed many protected streams, sparse eligible rows and an interrupted batch. Compare discovery and candidate query plans, force a timeout, reopen the database and drain eligible work. Both scans make forward progress within the existing budget on the measured fixture. Restart skips no eligible rows and leaves protected data intact.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestRetentionScanProgress|TestDeliveryRetentionWorkerDeadlineBatchLimit' ./internal/task/repository/sqlite ./internal/task/deliveryretention)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TestRetentionScanProgress|TestDeliveryRetentionWorkerDeadlineBatchLimit|TestDeliveryRetentionStorageCompaction|TestDeliveryRetentionPublicWorkBudget' ./internal/task/repository/sqlite ./internal/task/deliveryretention)
 (cd apps/backend && KANDEV_RETENTION_SCAN_BENCHMARK=1 go test -trimpath -tags fts5 -count=1 -run 'TestRetentionScanProgress|TestDeliveryRetentionWorkerDeadlineBatchLimit' ./internal/task/repository/sqlite ./internal/task/deliveryretention -v)
 ```
 
@@ -156,6 +159,21 @@ Independent. Run managed browser projects sequentially.
     },
     "verdict": "pass",
     "resolution": "Rechecked after integrating main and addressing PR review findings."
+  },
+  {
+    "id": "retention",
+    "attempt": 4,
+    "revision": "4ca2a3334478429e36b0c78fcdb7a09682cd7132",
+    "digest": "f8d590c57cc69d712b775166485fe683253ab4217ede802397fd4a0f4ff21eb2",
+    "observed": "The compaction fixture verified exact row selection and prepared statement reuse on SQLite and PostgreSQL 16 under the race detector. Its independent deadline allowed the transaction to commit. Public timeout, rollback, and sparse retention tests also passed.",
+    "evidence": [
+      ".local-proof/fixup/pg1-local-after.log"
+    ],
+    "sha256": {
+      ".local-proof/fixup/pg1-local-after.log": "c68c7267f1c19a248c5d7d425e9dcee1909af912fe250cbd705769b79cb94bbe"
+    },
+    "verdict": "pass",
+    "resolution": "Separated the CI compaction fixture from the production work budget."
   }
 ]
 ```
