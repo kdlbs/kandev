@@ -51,7 +51,7 @@ Shared desktop and phone order. Keep the existing editor scroll area, wrap help 
 
 ## Tests
 
-Order 1 maps criteria 1.4 through 1.6 and move preview 1.3 to TestWorkflowSessionSettingsRestoreUserChoices in event_handlers_workflow_session_config_test.go, route ownership, streaming and preview tests. Verify the prompt’s actual values after replay and reload.
+Order 1 maps criteria 1.4 through 1.6 and move preview 1.3 to `TestSessionSettingsRestoreOriginalAndUserChoices` and `TestWorkflowAndChatRuntimeWritesOverlapInBothCommitOrders` in `workflow_session_user_settings_test.go`, route ownership, streaming and preview tests. Verify the prompt’s actual values after replay and reload.
 
 ## E2E tests
 
@@ -67,10 +67,10 @@ Order 2 covers editor 1.7, target exclusion 2.12 and move preview 1.3 in workflo
 Implemented on 2026-12-19 with focused backend, frontend, browser, and documentation checks recorded under `/root/.cache/kdev-control/runs/5945-workflow-user-settings/`:
 
 - TDD red evidence before the model-switch fix: `TestSessionSettingsRestoresReapplyOptionsAcrossModelSwitch` failed all four subtests (`tdd-red-model-reset.log`); the mobile option menu measured 28px rows with unnamed closed triggers (`tdd-red-mobile-options.log` and `tdd-red-mobile-options.png`).
-- Backend green suites: orchestrator `TestSessionSettings...`, overlap, stale route owner, and restore-preview tests; task models, service, and sqlite runtime settings tests; task handler session configuration feedback tests; workflow models, service, and controller tests; lifecycle ConfigureSession and PublishOriginalConfigOptions tests.
-- Frontend checks: 42 Vitest tests passed; `tsrs --noEmit --fast`, Oxlint `--deny-warnings`, and Prettier on changed files passed.
-- Playwright chromium: 3 passed covering the desktop editor, accessible options, save/export/import/reload, disabled explicit target, and both restore previews/moves/reloads.
-- Playwright mobile-chrome: 3 passed covering 44px phone operation targets, labeled triggers, Escape focus and keyboard/touch actions, wrapped help, no horizontal overflow, both editor restore choices, and both phone restore previews/moves/reloads.
+- Backend green suites: orchestrator `TestSessionSettings...`, result-aware live persistence, display-only catalog, overlap gate, stale pending capture, capture lookup error, resume marker, stale route owner, and restore-preview tests; task models, service (including model-category alias), and sqlite runtime settings tests; task handler session configuration feedback tests; workflow models, service, and controller tests; lifecycle ConfigureSession, OriginalConfigurationSnapshot, and PublishOriginalConfigOptions tests; backendapp adapter compilation.
+- Frontend checks: 53 Vitest tests passed; `tsrs --noEmit --fast`, Oxlint `--deny-warnings`, and Prettier on changed files passed.
+- Playwright chromium: 3 passed covering the desktop editor, accessible options, keyboard navigation with focused Restore original, save/export/import/reload, disabled explicit target, carry-panel target guard, and both restore previews/moves/reloads with selector UI assertions.
+- Playwright mobile-chrome: 3 passed covering 44px phone operation targets, labeled triggers, keyboard ArrowDown/Enter navigation, Escape focus and touch actions, wrapped help, no horizontal overflow, both editor restore choices, and both phone restore previews/moves/reloads with selector UI assertions.
 - Documentation, localization, and repository checks: `pnpm run i18n:check`, `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and `git diff --check`.
 
 ## Risks

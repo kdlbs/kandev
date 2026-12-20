@@ -45,6 +45,7 @@ func CapturedResourceCircuitKey(metadata map[string]interface{}, executionID, pr
 type AgentExecution = lifecycle.AgentExecution
 type CachedModeState = lifecycle.CachedModeState
 type CachedModelState = lifecycle.CachedModelState
+type SessionConfigurationResult = lifecycle.SessionConfigurationResult
 type IdleSuspensionIdentity = lifecycle.IdleSuspensionIdentity
 type DeliveryRecordEvidenceRequest = lifecycle.DeliveryRecordEvidenceRequest
 type DeliveryRecordEvidence = lifecycle.DeliveryRecordEvidence

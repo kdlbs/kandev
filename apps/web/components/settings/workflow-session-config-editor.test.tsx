@@ -337,6 +337,34 @@ describe("SessionConfigEditor", () => {
   });
 });
 
+describe("SessionConfigEditor targeted steps", () => {
+  it("does not offer carried-setting actions on a step with an explicit session target", () => {
+    const source = step("work", 0, {
+      on_enter: [
+        {
+          type: "configure_session",
+          config: { rules: [{ agent_name: CODEX_AGENT, operation: "set", model: MODEL_ID }] },
+        },
+      ],
+      on_turn_complete: [{ type: "move_to_next" }],
+    });
+    const targetedStep = {
+      ...step("review", 1),
+      session_target: { kind: "initial" as const },
+    };
+    render(
+      <SessionConfigEditorHarness
+        currentStep={targetedStep}
+        steps={[source, targetedStep]}
+        onUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId("session-config-carry-warning")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore user settings" })).toBeNull();
+  });
+});
+
 describe("SessionConfigEditor restore operations", () => {
   it("disables conditional configuration when an explicit session target is selected", () => {
     const targetedStep = {

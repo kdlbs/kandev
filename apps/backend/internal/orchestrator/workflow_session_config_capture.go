@@ -33,14 +33,18 @@ func (s *Service) captureStartingSessionConfiguration(
 		}
 		return nil, nil
 	}
-	if s.handleUnsettledStartingConfigCapture(ctx, payload, session) {
+	unsettled, err := s.handleUnsettledStartingConfigCapture(ctx, payload, session)
+	if err != nil {
+		return nil, err
+	}
+	if unsettled {
 		return nil, nil
 	}
 	if existing, ok := models.LoadOriginalSessionEffectiveConfiguration(session.Metadata); ok {
 		s.retireStartingConfigCapture(ctx, session.ID, false)
 		return &existing, nil
 	}
-	config := originalConfigurationFromEvent(session, payload.Data)
+	config := originalConfigurationFromEvent(payload.Data)
 	if config.Model == "" && len(config.ConfigOptions) == 0 {
 		return nil, nil
 	}
@@ -73,26 +77,30 @@ func (s *Service) handleUnsettledStartingConfigCapture(
 	ctx context.Context,
 	payload *agentruntime.AgentStreamEventPayload,
 	session *models.TaskSession,
-) bool {
+) (bool, error) {
 	if payload.TaskID != "" && session.TaskID != "" && payload.TaskID != session.TaskID {
-		return true
+		return true, nil
 	}
 	if payload.Data.SessionSettingsPolicy == streams.SessionSettingsPolicyProviderRestored {
 		s.retireStartingConfigCapture(ctx, session.ID, false)
-		return true
+		return true, nil
 	}
 	if session.State == models.TaskSessionStateFailed || session.State == models.TaskSessionStateCancelled {
 		s.retireStartingConfigCapture(ctx, session.ID, false)
-		return true
+		return true, nil
 	}
 	if staleStartingConfigEvent(payload, session) {
-		return true
+		return true, nil
 	}
-	if s.startingConfigStepChanged(ctx, session) {
+	stepChanged, err := s.startingConfigStepChanged(ctx, session)
+	if err != nil {
+		return false, err
+	}
+	if stepChanged {
 		s.retireStartingConfigCapture(ctx, session.ID, false)
-		return true
+		return true, nil
 	}
-	return false
+	return false, nil
 }
 
 // retireStartingConfigCaptureBeforeResume drops a pending first-launch marker
@@ -120,46 +128,33 @@ func staleStartingConfigEvent(
 func (s *Service) startingConfigStepChanged(
 	ctx context.Context,
 	session *models.TaskSession,
-) bool {
+) (bool, error) {
 	expectedStep := strings.TrimSpace(models.StringFromAny(
 		session.Metadata[models.SessionMetaKeyStartingConfigCaptureStepID],
 	))
 	if expectedStep == "" || session.TaskID == "" {
-		return false
+		return false, nil
 	}
 	task, err := s.repo.GetTask(ctx, session.TaskID)
-	if err != nil || task == nil {
-		return false
+	if err != nil {
+		return false, err
 	}
-	return task.WorkflowStepID != "" && task.WorkflowStepID != expectedStep
+	if task == nil {
+		return false, nil
+	}
+	return task.WorkflowStepID != "" && task.WorkflowStepID != expectedStep, nil
 }
 
 func originalConfigurationFromEvent(
-	session *models.TaskSession,
 	data *agentruntime.AgentStreamEventData,
 ) models.SessionOriginalEffectiveConfiguration {
 	model := originalCandidateModel(data.OriginalConfigCandidate)
 	if model == "" {
 		model = strings.TrimSpace(data.CurrentModelID)
 	}
-	options := configOptionValuesWithoutModel(data.OriginalConfigCandidate)
-	if seed, ok := models.LoadInitialSessionRuntimeConfig(session.Metadata); ok {
-		seedModel, seedOptions := normalizeStartingSessionConfig(seed.Model, seed.ConfigOptions)
-		if seedModel != "" {
-			model = seedModel
-		}
-		if len(seedOptions) > 0 {
-			if options == nil {
-				options = make(map[string]string, len(seedOptions))
-			}
-			for id, value := range seedOptions {
-				options[id] = value
-			}
-		}
-	}
 	return models.SessionOriginalEffectiveConfiguration{
 		Model:         strings.TrimSpace(model),
-		ConfigOptions: options,
+		ConfigOptions: configOptionValuesWithoutModel(data.OriginalConfigCandidate),
 	}
 }
 
@@ -173,38 +168,6 @@ func originalCandidateModel(options []streams.ConfigOption) string {
 		}
 	}
 	return ""
-}
-
-func normalizeStartingSessionConfig(
-	model string,
-	options map[string]string,
-) (string, map[string]string) {
-	model = strings.TrimSpace(model)
-	if len(options) == 0 {
-		return model, nil
-	}
-	cleaned := make(map[string]string, len(options))
-	for rawID, rawValue := range options {
-		id := strings.TrimSpace(rawID)
-		value := strings.TrimSpace(rawValue)
-		if id == "" || value == "" {
-			continue
-		}
-		if id == sessionModelConfigKey {
-			if model == "" {
-				model = value
-			}
-			continue
-		}
-		if id == sessionModeConfigKey {
-			continue
-		}
-		cleaned[id] = value
-	}
-	if len(cleaned) == 0 {
-		return model, nil
-	}
-	return model, cleaned
 }
 
 func (s *Service) retireStartingConfigCapture(ctx context.Context, sessionID string, removeSeed bool) {

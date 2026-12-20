@@ -329,7 +329,8 @@ func TestSessionSettingsRestoresReapplyOptionsAcrossModelSwitch(t *testing.T) {
 				}
 
 				model, effort := "Sol", "high"
-				agent.setSessionModelFunc = func(_ context.Context, sessionID, modelID string) error {
+				stateful := &resultAwareSessionAgent{mockAgentManager: agent}
+				stateful.modelApplied = func(sessionID, modelID string) {
 					if sessionID != secondary.ID {
 						t.Fatalf("model switch targeted %q, want %q", sessionID, secondary.ID)
 					}
@@ -337,12 +338,17 @@ func TestSessionSettingsRestoresReapplyOptionsAcrossModelSwitch(t *testing.T) {
 					if reset {
 						effort = "low"
 					}
-					return nil
 				}
+				stateful.optionApplied = func(sessionID, configID, value string) {
+					if sessionID != secondary.ID {
+						t.Fatalf("option switch targeted %q, want %q", sessionID, secondary.ID)
+					}
+					if configID == "effort" {
+						effort = value
+					}
+				}
+				svc.agentManager = stateful
 				svc.applyWorkflowSessionConfigOnEnter(ctx, primary.TaskID, secondary, step)
-				for _, call := range agent.setSessionConfigCalls {
-					effort = call.Value
-				}
 				if model != wantModel || effort != "high" {
 					t.Fatalf("active settings = %s/%s, want %s/high", model, effort, wantModel)
 				}
@@ -409,10 +415,10 @@ func TestSessionSettingsCaptureIncludesNewTaskSeedAndExcludesStartStepSet(t *tes
 	svc.handleSessionModelsEvent(ctx, &lifecycle.AgentStreamEventPayload{
 		TaskID: "task-seed-settings", SessionID: session.ID,
 		Data: &lifecycle.AgentStreamEventData{
-			CurrentModelID: "gpt-5.6-profile",
+			CurrentModelID: "gpt-5.6-luna",
 			OriginalConfigCandidate: []streams.ConfigOption{
-				{Type: "select", ID: "model", Category: "model", CurrentValue: "gpt-5.6-profile"},
-				{Type: "select", ID: "reasoning_effort", CurrentValue: "medium"},
+				{Type: "select", ID: "model", Category: "model", CurrentValue: "gpt-5.6-luna"},
+				{Type: "select", ID: "reasoning_effort", CurrentValue: "high"},
 			},
 			Data: map[string]any{"original_config_settled": true},
 		},
@@ -481,6 +487,16 @@ type runtimeConfigWriteGate struct {
 	start     chan struct{}
 	firstDone chan struct{}
 	once      sync.Once
+	startOnce sync.Once
+}
+
+func (g *runtimeConfigWriteGate) releaseStart() {
+	g.startOnce.Do(func() { close(g.start) })
+}
+
+func (g *runtimeConfigWriteGate) releaseAll() {
+	g.releaseStart()
+	g.once.Do(func() { close(g.firstDone) })
 }
 
 type orderedRuntimeConfigRepo struct {
@@ -568,24 +584,42 @@ func TestWorkflowAndChatRuntimeWritesOverlapInBothCommitOrders(t *testing.T) {
 			)
 			var wg sync.WaitGroup
 			wg.Add(2)
+			workflowDone := make(chan struct{})
+			chatDone := make(chan struct{})
 			var chatErr error
 			go func() {
 				defer wg.Done()
+				defer close(workflowDone)
 				workflowSvc.applyWorkflowSessionConfigBeforeLaunch(ctx, primary.TaskID, secondary,
 					configureSessionStep("step-overlap", "codex", "set", "", map[string]string{"effort": "low"}))
 			}()
 			go func() {
 				defer wg.Done()
+				defer close(chatDone)
 				chatErr = chatSvc.PersistSessionRuntimeModel(ctx, secondary.ID, "model-mini", owner)
 			}()
 			arrived := map[string]bool{}
-			for range 2 {
-				arrived[<-gate.arrived] = true
+			timer := time.NewTimer(5 * time.Second)
+			defer timer.Stop()
+			earlyExit := ""
+			for len(arrived) < 2 && earlyExit == "" {
+				select {
+				case role := <-gate.arrived:
+					arrived[role] = true
+				case <-workflowDone:
+					earlyExit = "workflow writer exited before reaching the gate"
+				case <-chatDone:
+					earlyExit = "chat writer exited before reaching the gate"
+				case <-timer.C:
+					earlyExit = "timed out waiting for both writers to reach the gate"
+				}
 			}
-			if !arrived["workflow"] || !arrived["chat"] {
-				t.Fatalf("arrived writers = %#v, want workflow and chat", arrived)
+			if earlyExit != "" || !arrived["workflow"] || !arrived["chat"] {
+				gate.releaseAll()
+				wg.Wait()
+				t.Fatalf("overlap gate: %s (arrived=%#v)", earlyExit, arrived)
 			}
-			close(gate.start)
+			gate.releaseStart()
 			wg.Wait()
 			if chatErr != nil {
 				t.Fatalf("PersistSessionRuntimeModel: %v", chatErr)

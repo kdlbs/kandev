@@ -1,5 +1,7 @@
+import type { Page } from "@playwright/test";
 import { expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
+import { closeModelConfigSheetIfOpen } from "../../helpers/model-config-sheet";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForLatestSessionDone } from "../../helpers/session";
 import { waitForWorkflowMoveLifecycle } from "../task/task-workflow-agent-overrides-helpers";
@@ -283,4 +285,50 @@ export async function waitForRestoredModel(
       { timeout: 15_000 },
     )
     .toBe(expectedModel);
+}
+
+const RESTORE_MODEL_LABELS: Record<string, string> = {
+  "mock-fast": "Mock Fast",
+  "mock-smart": "Mock Smart",
+  "mock-slow": "Mock Slow",
+};
+
+const RESTORE_OPTION_VALUE_LABELS: Record<string, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  max: "Max",
+};
+
+/** Verifies the reloaded chat selector reflects the restored model and effort. */
+export async function expectRestoredSessionUI(
+  page: Page,
+  expectedModel: string,
+  expectedOptions: Record<string, string>,
+  touch: boolean,
+): Promise<void> {
+  const trigger = page.locator('[data-testid="model-config-trigger"]:visible').first();
+  await expect(trigger).toContainText(RESTORE_MODEL_LABELS[expectedModel] ?? expectedModel, {
+    timeout: 15_000,
+  });
+  if (touch) await trigger.tap();
+  else await trigger.click();
+  const effortTrigger = page.locator('[data-testid="config-option-trigger-effort"]:visible');
+  await expect(effortTrigger).toBeVisible({ timeout: 15_000 });
+  const effort = expectedOptions.effort;
+  if (effort) {
+    await expect(effortTrigger).toContainText(RESTORE_OPTION_VALUE_LABELS[effort] ?? effort);
+  }
+  if (touch) {
+    await closeModelConfigSheetIfOpen(page);
+  } else {
+    await page.keyboard.press("Escape");
+    await expect(effortTrigger).toBeHidden();
+  }
+  await page.evaluate(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  });
+  await page.mouse.move(0, 0);
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
 }

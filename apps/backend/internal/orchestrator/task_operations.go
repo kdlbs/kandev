@@ -4395,6 +4395,7 @@ func (s *Service) prepareResumeSessionAdmission(
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
 	}
+	s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session)
 	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
 }
 
@@ -4411,7 +4412,6 @@ func (s *Service) loadResumeSessionCandidate(
 	if session.TaskID != taskID {
 		return nil, fmt.Errorf("task session does not belong to task")
 	}
-	s.retireStartingConfigCaptureBeforeResume(ctx, session)
 	// A claim still "starting" behind a live, prompt-ready runtime is an
 	// unfinished activation write, so this admission attempt retries the durable
 	// completion for the current generation before the pending-route guard can

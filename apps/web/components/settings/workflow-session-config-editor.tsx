@@ -231,7 +231,7 @@ function SessionConfigBody({
           {t("workflows:sessionConfigFixedProfileWarning")}
         </p>
       )}
-      {!action && warnings.length > 0 && !step.agent_profile_id && (
+      {!action && warnings.length > 0 && !step.agent_profile_id && !step.session_target && (
         <SessionConfigCarryWarningPanel
           warnings={warnings}
           onChoose={onChooseCarryRule}

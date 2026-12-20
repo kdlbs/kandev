@@ -22,6 +22,14 @@ type sessionConfigOptionSetter interface {
 	SetSessionConfigOptionBySessionID(context.Context, string, string, string) error
 }
 
+type sessionModelConfigurationResultSetter interface {
+	SetSessionModelBySessionIDWithResult(context.Context, string, string) (agentruntime.SessionConfigurationResult, error)
+}
+
+type sessionConfigOptionConfigurationResultSetter interface {
+	SetSessionConfigOptionBySessionIDWithResult(context.Context, string, string, string) (agentruntime.SessionConfigurationResult, error)
+}
+
 type sessionConfigurationTarget struct {
 	model         string
 	configOptions map[string]string
@@ -177,7 +185,7 @@ func (s *Service) resolveWorkflowSessionConfigTarget(
 	}
 	resolved, ok := resolveConfigureSessionTarget(session, *selection.rule)
 	if !ok {
-		if !models.SessionStartingConfigCapturePending(session.Metadata) {
+		if !startingConfigCaptureInProgress(session) {
 			s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
 				"This step's session settings restoration is unavailable because this legacy or incomplete session has no trustworthy starting configuration.")
 		}
@@ -243,6 +251,14 @@ func resolveConfigureSessionTarget(
 		resolved.appliedManual = true
 	}
 	return resolved, true
+}
+
+func startingConfigCaptureInProgress(session *models.TaskSession) bool {
+	if session == nil || !models.SessionStartingConfigCapturePending(session.Metadata) {
+		return false
+	}
+	return session.State == models.TaskSessionStateCreated ||
+		session.State == models.TaskSessionStateStarting
 }
 
 func filterUnchangedRestoreTarget(
@@ -478,13 +494,12 @@ func (s *Service) applyLiveWorkflowSessionConfig(
 	failed := make([]string, 0)
 	applied := sessionConfigurationTarget{configOptions: make(map[string]string)}
 	if target.model != "" {
-		if err := s.agentManager.SetSessionModelBySessionID(ctx, session.ID, target.model); err != nil {
+		if confirmed, err := s.applyLiveWorkflowSessionModel(ctx, session.ID, target.model); err != nil || !confirmed {
 			failed = append(failed, sessionModelConfigKey)
 		} else {
 			applied.model = target.model
 		}
 	}
-	setter, supported := s.agentManager.(sessionConfigOptionSetter)
 	state := liveWorkflowSessionModelState(s.agentManager, session.ID)
 	if target.model != "" && applied.model == target.model && state != nil &&
 		state.CurrentModelID != "" && state.CurrentModelID != target.model {
@@ -494,15 +509,12 @@ func (s *Service) applyLiveWorkflowSessionConfig(
 	}
 	for _, configID := range sortedSessionConfigOptionKeys(target.configOptions) {
 		value := target.configOptions[configID]
-		if !supported {
-			failed = append(failed, configID)
-			continue
-		}
 		if stateOptionCatalogKnown(state) && !workflowOptionAdvertised(state, configID) {
 			failed = append(failed, configID)
 			continue
 		}
-		if err := setter.SetSessionConfigOptionBySessionID(ctx, session.ID, configID, value); err != nil {
+		confirmed, err := s.applyLiveWorkflowSessionConfigOption(ctx, session.ID, configID, value)
+		if err != nil || !confirmed {
 			failed = append(failed, configID)
 			continue
 		}
@@ -516,6 +528,48 @@ func (s *Service) applyLiveWorkflowSessionConfig(
 	return failed
 }
 
+func (s *Service) applyLiveWorkflowSessionModel(
+	ctx context.Context,
+	sessionID, modelID string,
+) (bool, error) {
+	if setter, ok := s.agentManager.(sessionModelConfigurationResultSetter); ok {
+		result, err := setter.SetSessionModelBySessionIDWithResult(ctx, sessionID, modelID)
+		if err != nil {
+			return false, err
+		}
+		return confirmationResult(result, modelID), nil
+	}
+	if err := s.agentManager.SetSessionModelBySessionID(ctx, sessionID, modelID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) applyLiveWorkflowSessionConfigOption(
+	ctx context.Context,
+	sessionID, configID, value string,
+) (bool, error) {
+	if setter, ok := s.agentManager.(sessionConfigOptionConfigurationResultSetter); ok {
+		result, err := setter.SetSessionConfigOptionBySessionIDWithResult(ctx, sessionID, configID, value)
+		if err != nil {
+			return false, err
+		}
+		return confirmationResult(result, value), nil
+	}
+	setter, ok := s.agentManager.(sessionConfigOptionSetter)
+	if !ok {
+		return false, nil
+	}
+	if err := setter.SetSessionConfigOptionBySessionID(ctx, sessionID, configID, value); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func confirmationResult(result agentruntime.SessionConfigurationResult, requested string) bool {
+	return result.Confirmed && result.Effective == requested
+}
+
 func liveWorkflowSessionModelState(manager interface{}, sessionID string) *agentruntime.CachedModelState {
 	reader, ok := manager.(sessionModelStateReader)
 	if !ok {
@@ -525,7 +579,8 @@ func liveWorkflowSessionModelState(manager interface{}, sessionID string) *agent
 }
 
 func stateOptionCatalogKnown(state *agentruntime.CachedModelState) bool {
-	return state != nil && (len(state.ConfigOptions) > 0 || state.ConfigOptionsSettled)
+	return state != nil && !state.ConfigOptionsDisplayOnly &&
+		(len(state.ConfigOptions) > 0 || state.ConfigOptionsSettled)
 }
 
 func workflowOptionAdvertised(state *agentruntime.CachedModelState, configID string) bool {

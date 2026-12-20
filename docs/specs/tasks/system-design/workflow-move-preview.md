@@ -62,7 +62,7 @@ configuration without carrying overrides from the outgoing session.
 
 Factor pure rule selection and configuration projection out of
 `workflow_session_config.go`. Reuse `selectConfigureSessionRule`,
-`sessionConfigurationTargetForRule`, and existing option normalization.
+`resolveConfigureSessionTarget`, and existing option normalization.
 `resolveWorkflowSessionConfigTarget` currently emits conversation warnings;
 preview must instead collect structured diagnostic codes without calling that
 side-effecting path. Share decisions, not warning publication.
@@ -70,8 +70,10 @@ side-effecting path. Share decisions, not warning publication.
 Evaluate active-session eligibility, canonical family matching and ambiguity,
 keep/no-match, set's named fields, and the two per-session restore targets.
 In `workflow_move_preview.go` retain initial identity only for routing. Remove
-the original-ID comparison in `previewConfigureSessionRule`. For predicted
-creation keep launch values and omit `missing_original_snapshot`. For an
+the original-ID comparison in `previewConfigureSessionRule` in
+`workflow_move_preview_settings.go`. For predicted creation, keep launch values
+for the two restore operations and still apply an applicable Set rule; omit
+`missing_original_snapshot`. For an
 existing target without a snapshot report that notice for both restores,
 even with saved manual fields. Preserve source `original` for starting values
 and use `step_rule` for a restore applying manual choices.

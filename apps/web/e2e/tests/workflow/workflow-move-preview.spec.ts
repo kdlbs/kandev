@@ -19,6 +19,7 @@ import {
   EDITED_RESTORE_OPTIONS,
   expectRestorePreview,
   expectRestoredSession,
+  expectRestoredSessionUI,
   moveToOverrideAgain,
   readRestoreSessionMetadata,
   seedRestorePreviewFixture,
@@ -303,6 +304,12 @@ test.describe("Workflow move preview", () => {
     await session.waitForLoad();
     const reloadedOriginal = await readRestoreSessionMetadata(apiClient, fixture.primarySessionId);
     expectRestoredSession(reloadedOriginal, fixture, fixture.originalModel);
+    await expectRestoredSessionUI(
+      testPage,
+      fixture.originalModel,
+      fixture.originalConfigOptions,
+      false,
+    );
     await prCapture.screenshot("desktop-restored-original", {
       caption: "Desktop task after Restore original, reloaded with the starting model retained.",
     });
@@ -336,6 +343,7 @@ test.describe("Workflow move preview", () => {
     await session.waitForLoad();
     const reloadedUser = await readRestoreSessionMetadata(apiClient, fixture.primarySessionId);
     expectRestoredSession(reloadedUser, fixture, EDITED_RESTORE_MODEL, EDITED_RESTORE_OPTIONS);
+    await expectRestoredSessionUI(testPage, EDITED_RESTORE_MODEL, EDITED_RESTORE_OPTIONS, false);
     await prCapture.screenshot("desktop-restored-user", {
       caption:
         "Desktop task after Restore user settings, reloaded with the edited manual choice retained.",

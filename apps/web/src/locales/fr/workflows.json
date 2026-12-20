@@ -178,7 +178,7 @@
   "orPasteYaml": "Ou coller du YAML",
   "overrideAgentProfileHelp": "Remplacez le profil d'agent pour cette étape. Un profil différent crée une nouvelle session avec un contexte neuf à l'entrée dans cette étape.",
   "overrideOriginalSessionOptions": "Remplacer les options de session",
-  "overrideOriginalSessionOptionsHelp": "Modifiez temporairement le modèle et les options sélectionnables de la conversation active pour cette étape. Les autres paramètres et onglets de conversation ne sont pas affectés.",
+  "overrideOriginalSessionOptionsHelp": "Modifiez le modèle et les options sélectionnables de la conversation active pour cette étape et les étapes suivantes jusqu'à ce qu'une autre action les modifie. Les autres paramètres et onglets de conversation ne sont pas affectés.",
   "pasteGitLabPathHint": "Collez n'importe quel lien GitLab (les hôtes auto-hébergés fonctionnent aussi ; seul le chemin est utilisé) ou saisissez directement le chemin. Définissez la branche et le répertoire ci-dessous.",
   "pasteRepositoryLinkHint": "Collez un lien {{provider}} ou saisissez directement le chemin. Définissez la branche et le répertoire ci-dessous.",
   "planMode": "Mode plan",

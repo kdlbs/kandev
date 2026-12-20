@@ -53,7 +53,7 @@ A workflow can use different models for different phases while keeping the conve
 - From that warning, the workflow author can explicitly keep the inherited values, use either restoration, or choose new values for the affected family. Saving any of those choices resolves the warning for that family and path.
 - Workflow-path warnings consider configured relative and explicit transitions, including cycles. They are advisory and do not attempt to predict arbitrary manual card moves.
 - The conditional rule editor is fully usable on desktop and mobile. On phones, rule cards form a one-column flow; family, operation, model, and option controls remain reachable by touch without document-level horizontal scrolling.
-- The step header places `Override session options` beside the fixed profile selector. Help explains temporary changes in the active conversation.
+- The step header places `Override session options` beside the fixed profile selector. Help explains changes in the active conversation and that they can remain active in later steps until another action changes them.
 - The conditional rule editor is shown below the WIP controls only when `Override session options` is checked. The fixed profile selector and this checkbox are mutually exclusive.
 - Agent-family choices in conditional rules come only from agent families represented by configured agent profiles; capability data for an unconfigured family does not create a new choice.
 - Read-only synced workflows display their rules and carry-forward warnings but do not allow edits, matching existing workflow settings behavior.

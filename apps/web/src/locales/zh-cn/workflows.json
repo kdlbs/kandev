@@ -159,7 +159,7 @@
   "orPasteYaml": "或粘贴 YAML",
   "overrideAgentProfileHelp": "覆盖此步骤的智能体配置。进入此步骤时，如果使用其他配置，将创建具有全新上下文的新会话。",
   "overrideOriginalSessionOptions": "覆盖会话选项",
-  "overrideOriginalSessionOptionsHelp": "为此步骤临时更改当前对话的模型和可选选项。其他设置和对话标签页不受影响。",
+  "overrideOriginalSessionOptionsHelp": "更改此步骤及后续步骤中当前对话的模型和可选选项，直到其他操作再次更改它们。其他设置和对话标签页不受影响。",
   "pasteGitLabPathHint": "粘贴任意 GitLab 链接（也支持自行托管的实例；只会使用其中的路径），或直接输入路径。然后在下方设置分支和目录。",
   "pasteRepositoryLinkHint": "粘贴 {{provider}} 链接或直接输入路径，然后在下方设置分支和目录。",
   "planMode": "计划模式",

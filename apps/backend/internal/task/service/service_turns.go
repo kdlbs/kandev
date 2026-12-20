@@ -1740,17 +1740,31 @@ func (s *Service) PersistSessionRuntimeConfigOption(
 	sessionID, configID, value string,
 	owner models.SessionRuntimeConfigOwner,
 ) error {
+	return s.PersistSessionRuntimeConfigOptionWithCategory(ctx, sessionID, configID, "", value, owner)
+}
+
+// PersistSessionRuntimeConfigOptionWithCategory persists a config option while
+// treating any selector in the model category as the manual model preference,
+// even when the provider exposes the model option under an alias ID.
+func (s *Service) PersistSessionRuntimeConfigOptionWithCategory(
+	ctx context.Context,
+	sessionID, configID, category, value string,
+	owner models.SessionRuntimeConfigOwner,
+) error {
 	if configID == "" || configID == "mode" {
 		return nil
 	}
-	if configID == runtimeModelConfigID && value == "" {
+	isModel := configID == runtimeModelConfigID || strings.EqualFold(strings.TrimSpace(category), runtimeModelConfigID)
+	if isModel && value == "" {
 		return nil
 	}
 	if err := s.updateSessionRuntimeConfigOverrides(ctx, sessionID, owner, func(_ map[string]interface{}, cfg, prefs *models.SessionRuntimeConfig) {
-		if configID == runtimeModelConfigID {
+		if isModel {
 			cfg.Model = value
+			delete(cfg.ConfigOptions, configID)
 			delete(cfg.ConfigOptions, runtimeModelConfigID)
 			prefs.Model = value
+			delete(prefs.ConfigOptions, configID)
 			delete(prefs.ConfigOptions, runtimeModelConfigID)
 			return
 		}
@@ -1767,7 +1781,7 @@ func (s *Service) PersistSessionRuntimeConfigOption(
 	}); err != nil {
 		return err
 	}
-	if configID == runtimeModelConfigID {
+	if isModel {
 		return s.resetContextWindow(ctx, sessionID)
 	}
 	return nil

@@ -174,7 +174,7 @@
   "orPasteYaml": "또는 YAML 붙여넣기",
   "overrideAgentProfileHelp": "이 단계의 에이전트 프로필을 재정의합니다. 다른 프로필은 이 단계에 들어갈 때 새 컨텍스트로 새 세션을 만듭니다.",
   "overrideOriginalSessionOptions": "세션 옵션 재정의",
-  "overrideOriginalSessionOptionsHelp": "이 단계에서 활성 대화의 모델과 선택 가능한 옵션을 일시적으로 변경합니다. 다른 설정과 대화 탭은 영향을 받지 않습니다.",
+  "overrideOriginalSessionOptionsHelp": "다른 작업에서 변경할 때까지 이 단계와 이후 단계에서 활성 대화의 모델과 선택 가능한 옵션을 변경합니다. 다른 설정과 대화 탭은 영향을 받지 않습니다.",
   "pasteGitLabPathHint": "GitLab 링크를 붙여넣거나(자체 호스팅 호스트도 동작하며 경로만 사용됨) 경로를 직접 입력하세요. 아래에서 브랜치와 디렉터리를 설정하세요.",
   "pasteRepositoryLinkHint": "{{provider}} 링크를 붙여넣거나 경로를 직접 입력하세요. 아래에서 브랜치와 디렉터리를 설정하세요.",
   "planMode": "계획 모드",

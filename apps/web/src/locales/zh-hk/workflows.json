@@ -159,7 +159,7 @@
   "orPasteYaml": "或貼上 YAML",
   "overrideAgentProfileHelp": "覆蓋此步驟的代理程式設定檔。進入此步驟時，如果使用其他設定，將建立具有全新上下文的新工作階段。",
   "overrideOriginalSessionOptions": "覆蓋工作階段選項",
-  "overrideOriginalSessionOptionsHelp": "在此步驟暫時更改目前對話的模型和可選選項。其他設定和對話標籤頁不受影響。",
+  "overrideOriginalSessionOptionsHelp": "在此步驟及後續步驟更改目前對話的模型和可選選項，直到其他操作再次更改它們。其他設定和對話標籤頁不受影響。",
   "pasteGitLabPathHint": "貼上任意 GitLab 連結（也支援自行託管的實例；只會使用其中的路徑），或直接輸入路徑。然後在下方設定分支和目錄。",
   "pasteRepositoryLinkHint": "貼上 {{provider}} 連結或直接輸入路徑，然後在下方設定分支和目錄。",
   "planMode": "計劃模式",

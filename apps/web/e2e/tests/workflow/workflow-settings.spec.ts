@@ -225,7 +225,16 @@ test.describe("Workflow settings", () => {
     await testPage.keyboard.press("Escape");
     await expect(operationTrigger).toBeFocused();
     await operationTrigger.press("Enter");
-    await testPage.getByRole("option", { name: "Restore original", exact: true }).press("Enter");
+    await expect(testPage.getByRole("option", { name: "Set", exact: true })).toBeFocused();
+    await testPage.keyboard.press("ArrowDown");
+    await expect(testPage.getByRole("option", { name: "Keep", exact: true })).toBeFocused();
+    await testPage.keyboard.press("ArrowDown");
+    const restoreOriginalOption = testPage.getByRole("option", {
+      name: "Restore original",
+      exact: true,
+    });
+    await expect(restoreOriginalOption).toBeFocused();
+    await testPage.keyboard.press("Enter");
     await expect(operationTrigger).toContainText("Restore original");
     await operationTrigger.press("Enter");
     await testPage.getByRole("option", { name: "Restore user settings", exact: true }).click();

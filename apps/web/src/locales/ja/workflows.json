@@ -174,7 +174,7 @@
   "orPasteYaml": "または YAML を貼り付け",
   "overrideAgentProfileHelp": "このステップ用にエージェントプロファイルを上書きする。別プロファイルなら、このステップに入る時に新しいセッションと新しいコンテキストで始まる。",
   "overrideOriginalSessionOptions": "セッションオプションを上書き",
-  "overrideOriginalSessionOptionsHelp": "このステップでアクティブな会話のモデルと選択可能なオプションを一時的に変更します。その他の設定や会話タブには影響しません。",
+  "overrideOriginalSessionOptionsHelp": "このステップ以降、別の操作で変更されるまで、アクティブな会話のモデルと選択可能なオプションを変更します。その他の設定や会話タブには影響しません。",
   "pasteGitLabPathHint": "GitLab リンクを貼り付ける。self-managed host も可。使うのは path のみ。path を直接入力してもいい。下で branch と directory を設定。",
   "pasteRepositoryLinkHint": "{{provider}} リンクを貼り付けるか、path を直接入力。下で branch と directory を設定。",
   "planMode": "計画モード",

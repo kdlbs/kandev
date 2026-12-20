@@ -14,7 +14,7 @@ Scope conditional settings to the active ACP conversation. Keep a write-once sta
 
 ## Consequences
 
-Existing restore rules retain their meaning and now apply on reused tabs. Neither restore erases preferences. Existing trustworthy snapshots remain usable. Earlier edits whose origin is lost cannot be reconstructed. Preview and application must use the same resolution.
+Existing restore rules retain their meaning and now apply on reused tabs. Neither restore erases preferences. Existing trustworthy snapshots remain usable. Earlier edits whose origin is lost cannot be reconstructed. Preview and application must use the same resolution. Older backends reject a saved `restore_user_settings` rule as an invalid `configure_session` action, so rolling back requires replacing that rule or restoring the newer backend.
 
 ## Alternatives considered
 

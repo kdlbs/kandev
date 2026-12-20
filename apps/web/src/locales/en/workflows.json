@@ -174,7 +174,7 @@
   "orPasteYaml": "Or paste YAML",
   "overrideAgentProfileHelp": "Override the agent profile for this step. A different profile creates a new session with fresh context when entering this step.",
   "overrideOriginalSessionOptions": "Override session options",
-  "overrideOriginalSessionOptionsHelp": "Temporarily change the active conversation's model and selectable options for this step. Other settings and conversation tabs are unaffected.",
+  "overrideOriginalSessionOptionsHelp": "Change the active conversation's model and selectable options for this step and later steps until another action changes them. Other settings and conversation tabs are unaffected.",
   "pasteGitLabPathHint": "Paste any GitLab link (self-managed hosts work too; only the path is used), or type the path directly. Set branch and directory below.",
   "pasteRepositoryLinkHint": "Paste a {{provider}} link, or type the path directly. Set branch and directory below.",
   "planMode": "Plan mode",

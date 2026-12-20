@@ -17,6 +17,7 @@ import {
   EDITED_RESTORE_OPTIONS,
   expectRestorePreview,
   expectRestoredSession,
+  expectRestoredSessionUI,
   readRestoreSessionMetadata,
   seedRestorePreviewFixture,
   setEditedRestorePreference,
@@ -337,6 +338,12 @@ test.describe("mobile: workflow move preview", () => {
       (await readRestoreSessionMetadata(apiClient, fixture.primarySessionId))
         .runtime_config_overrides?.model,
     ).toBe(fixture.originalModel);
+    await expectRestoredSessionUI(
+      testPage,
+      fixture.originalModel,
+      fixture.originalConfigOptions,
+      true,
+    );
     await prCapture.screenshot("mobile-restored-original", {
       caption: "Phone task after Restore original, reloaded with the starting model retained.",
     });
@@ -403,6 +410,7 @@ test.describe("mobile: workflow move preview", () => {
       EDITED_RESTORE_MODEL,
       EDITED_RESTORE_OPTIONS,
     );
+    await expectRestoredSessionUI(testPage, EDITED_RESTORE_MODEL, EDITED_RESTORE_OPTIONS, true);
     await prCapture.screenshot("mobile-restored-user", {
       caption: "Phone task after Restore user settings, reloaded with the latest manual choice.",
     });

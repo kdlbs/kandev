@@ -788,14 +788,9 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		}
 		profileConfigOptionsApplied[thinkingConfigID] = profileMode
 	}
-	originalModel := profileModelApplied
-	originalState := execution.GetModelState()
-	if preRuleModel != "" && runtimeModel != "" && runtimeModel != preRuleModel {
-		originalModel = preRuleModel
-		if preRuleState != nil {
-			originalState = preRuleState
-		}
-	}
+	originalModel, originalState := originalConfigurationSnapshot(
+		profileModelApplied, runtimeModel, preRuleModel, preRuleState, execution.GetModelState(),
+	)
 	sm.publishOriginalConfigOptionsWithState(
 		execution, result.SessionID, originalModel, profileConfigOptionsApplied, originalState,
 	)
@@ -1382,6 +1377,37 @@ func (sm *SessionManager) publishWorkflowSessionConfigFailures(
 // publishOriginalConfigOptions publishes the profile-settled model and option
 // values before any runtime override layer is applied. The orchestrator uses
 // the marker to write the task session's immutable original snapshot once.
+func originalConfigurationSnapshot(
+	profileModelApplied, runtimeModel, preRuleModel string,
+	preRuleState, appliedState *CachedModelState,
+) (string, *CachedModelState) {
+	if runtimeModel == "" || runtimeModel == preRuleModel {
+		return profileModelApplied, appliedState
+	}
+	return preRuleModel, preRuleStateForModel(preRuleModel, preRuleState)
+}
+
+// preRuleStateForModel retains observed options only when they belong to the
+// model. When a workflow override selected another model before the profile
+// model was applied, those defaults are unverified for the profile model; omit
+// them so restore selects the model and lets the provider settle its defaults.
+func preRuleStateForModel(model string, state *CachedModelState) *CachedModelState {
+	if state == nil {
+		return nil
+	}
+	snapshot := cloneCachedModelState(state)
+	if strings.TrimSpace(model) == "" || strings.TrimSpace(snapshot.CurrentModelID) == strings.TrimSpace(model) {
+		return snapshot
+	}
+	snapshot.CurrentModelID = model
+	snapshot.ConfigOptions = nil
+	snapshot.ConfigOptionsComplete = false
+	snapshot.ConfigOptionsDisplayOnly = false
+	snapshot.ConfigOptionsSettled = false
+	snapshot.VerifiedConfigOptionIDs = nil
+	return snapshot
+}
+
 func (sm *SessionManager) publishOriginalConfigOptions(execution *AgentExecution, acpSessionID string) {
 	sm.publishOriginalConfigOptionsWithProfile(execution, acpSessionID, "", nil)
 }
