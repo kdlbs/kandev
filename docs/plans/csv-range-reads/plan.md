@@ -1,6 +1,6 @@
 ---
 created: 2026-12-20
-status: draft
+status: implemented
 requirements:
   - REQ-PLUGINS-FILE-VIEWERS-002
   - REQ-PLUGINS-CSV-VIEWER-001
@@ -106,7 +106,7 @@ Examples show structure. The final strings follow each project's localization.
 ## Work orders
 
 - [x] [Task 01 – Serve approved file ranges](task-01-host-ranges.md)
-- [ ] [Task 02 – Read CSV pages on demand](task-02-csv-pages.md)
+- [x] [Task 02 – Read CSV pages on demand](task-02-csv-pages.md)
 
 Task 02 requires Task 01 for package validation and browser tests.
 Use the current host PR head `0904f3926e44691f883127288c0fc8df915e0ee2`
@@ -139,4 +139,8 @@ A remote host may support only legacy reads. Never retry by fetching all bytes.
 
 ## Verification results
 
-Pending implementation. See each order for commands and required evidence.
+Focused Go tests, race checks, SDK checks and 77 web tests passed.
+Desktop and mobile Chromium each read a 64 KiB payload for the first 25 rows
+of the 13.2 MiB fixture. Both reached page 440 and verified changed-file
+recovery. The existing whole-file viewer flows also passed. See the work
+orders for evidence and the plugin revision.
