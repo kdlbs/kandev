@@ -6,7 +6,7 @@ $ node scripts/validate-public-docs.mjs
 Validated 62 published docs pages.
 EXIT:0
 $ python3 scripts/list-docs.py validate
-Validated 509 decisions and 2367 specifications.
+Validated 512 decisions and 2377 specifications.
 EXIT:0
 $ python3 scripts/lint-spec-files.py --all
 All specification files passed.

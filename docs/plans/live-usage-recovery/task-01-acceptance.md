@@ -272,7 +272,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "atomic",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "90858d10576508dfa68e4b188ae9a33741503d4f35c5b507dc0367a442541245",
     "observed": "Round-2 correction: durable staging preserves original occurrence time and head-of-line FIFO, the channel is a wakeup that drains staged rows, and invalid counter-gap samples are receipted without rows. Writer live acceptance, durable staging recovery, staged retry ordering, counter identity gap receipt, invalidation payload and sqlguard passed.",
     "evidence": [
@@ -287,7 +287,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "upgrade",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "90858d10576508dfa68e4b188ae9a33741503d4f35c5b507dc0367a442541245",
     "observed": "Round-2 correction: previous-stable live acceptance passed on SQLite and disposable PostgreSQL 16 for v0.93.0 fixtures, preserving legacy rows while adding provider account/epoch columns. Task repository usage schema, transient retry, PostgreSQL deadlock/rollup/insert and transfer tests passed.",
     "evidence": [

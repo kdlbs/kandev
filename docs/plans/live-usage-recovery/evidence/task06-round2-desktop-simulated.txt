@@ -7,8 +7,8 @@
 
 Running 1 test using 1 worker
 
-To file:///tmp/kandev-e2e-0-2uBvVO/repos/e2e-remote.git
+To file:///tmp/kandev-e2e-0-emAcZh/repos/e2e-remote.git
  * [new branch]      main -> main
-  ✓  1 [chromium] › e2e/tests/chat/live-usage-recovery.spec.ts:5:5 › captures simulated loading, partial pricing and refreshed desktop usage visuals (15.6s)
+  ✓  1 [chromium] › e2e/tests/chat/live-usage-recovery.spec.ts:5:5 › captures simulated loading, partial pricing and refreshed desktop usage visuals (6.3s)
 
-  1 passed (20.7s)
+  1 passed (8.7s)

@@ -7,8 +7,8 @@
 
 Running 1 test using 1 worker
 
-To file:///tmp/kandev-e2e-0-WP86Io/repos/e2e-remote.git
+To file:///tmp/kandev-e2e-0-IHiRhR/repos/e2e-remote.git
  * [new branch]      main -> main
-  ✓  1 [chromium] › e2e/tests/chat/live-usage-recovery-real.spec.ts:53:5 › real host usage totals survive reload without route substitution (16.7s)
+  ✓  1 [chromium] › e2e/tests/chat/live-usage-recovery-real.spec.ts:53:5 › real host usage totals survive reload without route substitution (7.8s)
 
-  1 passed (27.6s)
+  1 passed (11.4s)

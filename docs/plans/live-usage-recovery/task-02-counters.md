@@ -260,7 +260,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "counter",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "b6b2161ec1b23f95c7bf8c7d92d8202b4b3d303da66f4899bc46c9b16a12ae0f",
     "observed": "Round-2 correction: ACP requires verified account and epoch identity; unverified cumulative samples record a missing_counter_identity gap instead of sharing default/current counters. OpenCode counter recovery/restore/identity-gap and writer counter boundary tests passed with race; reviewer round-2 TestAdjacentReplay and TestReviewFirstObservation passed.",
     "evidence": [
@@ -277,7 +277,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "boundary",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "b6b2161ec1b23f95c7bf8c7d92d8202b4b3d303da66f4899bc46c9b16a12ae0f",
     "observed": "Round-2 correction: counter boundaries retain trusted baseline bounded deltas, stale decrease high-water behavior, staged FIFO retry occurrence and reviewed identity gaps. ACP/session and writer boundary suites passed with race; reviewer round-2 ACP TestReviewUpgrade passed.",
     "evidence": [

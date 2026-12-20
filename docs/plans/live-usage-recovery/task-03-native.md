@@ -265,7 +265,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "selection",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "bc0373035a68945fb2c91a26bfa34374a0c18376a3922d69e1f0e680c95ac2ab",
     "observed": "Round-2 correction: app-server snapshots require ordered verified predecessor boundaries, immediate predecessor seeding, monotonic snapshots and delayed final settlement after completion; incomplete responses never prove a turn. Codex app-server suite passed with race and reviewer TestAdjacentSuccessors/TestReviewLate passed.",
     "evidence": [
@@ -273,7 +273,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
       "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
     ],
     "sha256": {
-      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt": "ceefa82b65294c5f217d637e47fc8df2f8a8ea6856f6a2e985c3301c1284e4af",
+      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt": "0bb41b11ac7ebf074a0cb03840293e22a3e760dd2a858960589c2c2fbe6a5b3f",
       "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
     },
     "verdict": "pass",
@@ -282,7 +282,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "binding",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "bc0373035a68945fb2c91a26bfa34374a0c18376a3922d69e1f0e680c95ac2ab",
     "observed": "Round-2 correction: native replay keys use provider account/epoch, thread, turn and response identity independent of task/session, with persisted provider columns; orchestrator publish retries record a gap and fence cumulative high water, and pending binding recovery passes. Orchestrator native tests and reviewer round-2 checks passed.",
     "evidence": [
@@ -290,7 +290,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
       "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
     ],
     "sha256": {
-      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt": "ceefa82b65294c5f217d637e47fc8df2f8a8ea6856f6a2e985c3301c1284e4af",
+      "docs/plans/live-usage-recovery/evidence/task03-round2-native.txt": "0bb41b11ac7ebf074a0cb03840293e22a3e760dd2a858960589c2c2fbe6a5b3f",
       "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
     },
     "verdict": "pass",

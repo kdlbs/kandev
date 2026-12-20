@@ -216,7 +216,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "budget",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "b28867d51091ea5defa220496f1f9aaf3bb4c3d9d3b0a530ed57c0cea8f512fc",
     "observed": "Round-2 correction: when obligations exist, task-backed Office frames route through obligations; a blocked predecessor stops the drain and schedules a bounded timer retry; PostgreSQL boolean binding uses dialect-safe values. Office recovery, backlog drain, blocked-predecessor retry, cost/rollup and PostgreSQL contract/window/claim tests passed with race.",
     "evidence": [

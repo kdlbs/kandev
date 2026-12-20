@@ -279,7 +279,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "audit",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "2b0d784ec4fbfc0181f3e03b40cb9622e068875d71f47a2320eb0da2c6dbbf5a",
     "observed": "Round-2 correction: audit uses a fixed-size keyed-hash Bloom filter and evidence offsets instead of raw identity lists, requires proof derivation plus verified turn bindings, compares per-day Office periods and workflow-step bindings, and supports bounded continuation/apply at identical limits. SQLite and PostgreSQL repair tests plus reviewer round-2 and docs/sqlguard checks passed.",
     "evidence": [
@@ -288,8 +288,8 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
       "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt"
     ],
     "sha256": {
-      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt": "3170e89e7d8195679ded05798b3e884248e08eb1fe35c198c6470a3148aca3a5",
-      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt": "8648eea78890e5dd8510bf366ba90efad46c79f0524ffb5d93c6ef8c5f8d6ed5",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt": "505455a84d6bc09f46c72ec384f7180dfc2be203b0937cd5ebb23264850ddd41",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt": "02f4c957265faa4a13b0a8ea411626e02ff8d96d043bfd7f0ab0a89b6ae59b3f",
       "docs/plans/live-usage-recovery/evidence/reviewer-round2-recheck.txt": "82a674e2f76338b9963ff5652c8ae4ac494772023aabe4d050ddeeb89eab2524"
     },
     "verdict": "pass",
@@ -298,7 +298,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "repair",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "2b0d784ec4fbfc0181f3e03b40cb9622e068875d71f47a2320eb0da2c6dbbf5a",
     "observed": "Round-2 correction: repair rejects unproved replacement amounts, supports verified attribution moves with overlays/rollback/undo, fails closed when an installed analytics projection or fact/contribution is missing or over cap, and updates contribution metrics plus daily/lifetime summaries. SQLite apply/undo and PostgreSQL transaction-failure rollback tests passed.",
     "evidence": [
@@ -306,8 +306,8 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
       "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt"
     ],
     "sha256": {
-      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt": "3170e89e7d8195679ded05798b3e884248e08eb1fe35c198c6470a3148aca3a5",
-      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt": "8648eea78890e5dd8510bf366ba90efad46c79f0524ffb5d93c6ef8c5f8d6ed5"
+      "docs/plans/live-usage-recovery/evidence/task05-round2-repair.txt": "505455a84d6bc09f46c72ec384f7180dfc2be203b0937cd5ebb23264850ddd41",
+      "docs/plans/live-usage-recovery/evidence/task05-round2-build-docs.txt": "02f4c957265faa4a13b0a8ea411626e02ff8d96d043bfd7f0ab0a89b6ae59b3f"
     },
     "verdict": "pass",
     "resolution": "Require proof derivation and unchanged amounts for moves, update all installed projection summaries atomically, and verify PostgreSQL rollback/undo."

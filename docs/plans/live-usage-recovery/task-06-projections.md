@@ -341,7 +341,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "sources",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "b3456015964a342a6743b48fba7b54ef6aa5d003d4893266044b7db0fb8a5ad5",
     "observed": "Round-2 correction: integrated SQLite and disposable PostgreSQL 16 tests passed with real plugin namespace import/repeat/revision, native acceptance and retention, Office obligation budget effects, reconciliation apply/undo, and selected canonical Stats source assertions after correction.",
     "evidence": [
@@ -349,8 +349,8 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
       "docs/plans/live-usage-recovery/evidence/task06-round2-integrated-postgres.txt"
     ],
     "sha256": {
-      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt": "9ecc16c3b882fb45f8077c743770fbeedf27de0b0b755f4e6ec0f61f84d0da0f",
-      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated-postgres.txt": "a64c9ec61f273980b8b81e5f1d927ca029c7a5d9886a97e8cc6e97a049ddd4b1"
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt": "76ea86376abd56e5ae0c73685649fd320a840fcbf344e3c324071bb568571baf",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated-postgres.txt": "ca029d9a4873ed90fa4a9898c658819028db1b44328c35cf34acacc3fc9a33de"
     },
     "verdict": "pass",
     "resolution": "Re-ran the integrated repository proof on both engines after projection, obligation and writer corrections."
@@ -358,7 +358,7 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
   {
     "id": "workflow",
     "attempt": 3,
-    "revision": "858e33a9097b with round-2 review-correction working tree changes",
+    "revision": "e2e8f4c06106 with round-2 review corrections merged onto origin/main 9cec5ae6671b",
     "digest": "b3456015964a342a6743b48fba7b54ef6aa5d003d4893266044b7db0fb8a5ad5",
     "observed": "Round-2 correction: simulated desktop/phone Playwright journeys passed and are explicitly labeled simulated with new captures. Separate real host desktop/phone journeys passed a committed mock-agent /with-usage turn with live session.usage_updated invalidation, visible totals before and after reload and no route substitution; the existing real plugin/Stats retention test passed selected native token and plugin cost sources. Integrated SQLite/PostgreSQL readback passed.",
     "evidence": [
@@ -373,21 +373,21 @@ Review corrections verified on the current working tree. Attempts 1 are the inde
       "docs/plans/live-usage-recovery/evidence/task06-r2-stats-plugin.png"
     ],
     "sha256": {
-      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-simulated.txt": "0b42a3edc0a626de105b556b818080f8fd2b27ab9fe2168981c17d78b4acc29f",
-      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-simulated.txt": "e782f754ac19b47b581623ae30d385b849c0caf4dac99d1e35b9226be7730c59",
-      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-real.txt": "236d2a74d35bc0cceb876e1dc2ff34c37db9d135f42557d4c6aacb398928efe7",
-      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-real.txt": "701a023a4cf83ad3aadcf8245fecb3fcc55b26e30cc09ae2962c7a0254932bec",
-      "docs/plans/live-usage-recovery/evidence/task06-round2-stats-plugin.txt": "65fada3adbaff4056c6dc4697b90e1f932981c37a4150d1f347d08fbc10af127",
-      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt": "9ecc16c3b882fb45f8077c743770fbeedf27de0b0b755f4e6ec0f61f84d0da0f",
-      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-real.png": "a05987504af987c58896679f37ec8f418abd18fc12431b10af8f78a20c0d7849",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-simulated.txt": "1744a0495dba4aa7969ddc644ec626f6a7c9fd187cd18aa99ea543d45516a251",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-simulated.txt": "5d947bda403c2b2deee7407c146e5d0c6df512e412506a761e8ca3de8e0e51db",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-desktop-real.txt": "82a7b3ca4bb357e503b6cee78b91ce17a6d8062c88d003071ea0e834d946b822",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-mobile-real.txt": "b6b01b1223110c3c6c37c68938b757f1c93774025f9f1594c4067021a7f902b6",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-stats-plugin.txt": "f8b5986e7e31d14a74bfd4ff00f6badf713914208be23e9ed4e6b7a743b0f8b3",
+      "docs/plans/live-usage-recovery/evidence/task06-round2-integrated.txt": "76ea86376abd56e5ae0c73685649fd320a840fcbf344e3c324071bb568571baf",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-real.png": "cb767f26db9703347443208dfcd16c6dc25d6fbe17c93267efc98cedb7f3cfef",
       "docs/plans/live-usage-recovery/evidence/task06-r2-phone-real.png": "c6afeec01e374310bf45469d6ffb7c51e5eb445dd181f08f4a9a330459dd844c",
       "docs/plans/live-usage-recovery/evidence/task06-r2-stats-plugin.png": "0b979a75c0fbb6911cbd020ec8f8e276d1e4d8c85ae3a314423c1d96d7d7e707",
-      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-loading.png": "8302be22c7be16a08cd8c96f31d7bf9a40e95d181cf85ccff4dc881993eb4c61",
-      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-partial.png": "b814b765759193154b2007c268dc87ba72cbb7bd9d9b6d2b585aee8cac43761e",
-      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-refreshed.png": "fccef3ad27b3e3b40346bc8aff18f176f6a71366cb4727d42d0b5c61f8be649a",
-      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-loading.png": "d54cd9aaaa43e19e4bf6fb631b0c234d763b2ededb71ac06ee326fc6c94d0c7f",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-loading.png": "3dc123b9b26d22fbbe5318452156882504dbc54e5a117c1211b93853db6f7959",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-partial.png": "a6a760a9948f7ee22314db1831462d15eae4d0d5b1af8fc5d7d378155fcf5460",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-desktop-refreshed.png": "21fbc225f43e7001f3274a9d5a3faeccff6c92c410414cde62cb69b0e2178a2c",
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-loading.png": "b44dfe69c4d708a7a64fc539344128b35b68cb30c528e9c3a49d4e1fc69d5e55",
       "docs/plans/live-usage-recovery/evidence/task06-r2-phone-partial.png": "3ca0b75ab27f32673d8d53a9b3140fd5b0fdf8dabb33db3a7bc7898eb7c8fb0d",
-      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-refreshed.png": "9dec0fefd011ee25e09c04ee0edd901a5cb4617a1f81fe4f2fb30841d18f8ae5"
+      "docs/plans/live-usage-recovery/evidence/task06-r2-phone-refreshed.png": "8ffc5ffb765d0fca2232176c2be17cf5aa2206faa5c359430f97984bea0ea7b7"
     },
     "verdict": "pass",
     "resolution": "Distinguish simulated visual captures from real host proof and verify real API/DB/UI totals, invalidation, plugin/Stats source selection and reload behavior.",

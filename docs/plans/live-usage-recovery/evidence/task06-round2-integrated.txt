@@ -1,8 +1,8 @@
 $ go test -trimpath -tags fts5 -race -count=1 -v ./internal/analytics/repository/sqlite -run "TestLiveUsageSourceSelection|TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats"
 === RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
---- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (1.07s)
+--- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (0.98s)
 === RUN   TestLiveUsageSourceSelection
---- PASS: TestLiveUsageSourceSelection (0.72s)
+--- PASS: TestLiveUsageSourceSelection (0.75s)
 PASS
-ok  	github.com/kandev/kandev/internal/analytics/repository/sqlite	2.885s
+ok  	github.com/kandev/kandev/internal/analytics/repository/sqlite	2.862s
 EXIT:0

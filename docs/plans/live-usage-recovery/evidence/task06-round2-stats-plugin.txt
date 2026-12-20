@@ -7,8 +7,8 @@
 
 Running 1 test using 1 worker
 
-To file:///tmp/kandev-e2e-0-1VKMOD/repos/e2e-remote.git
+To file:///tmp/kandev-e2e-0-klr3qX/repos/e2e-remote.git
  * [new branch]      main -> main
-  ✓  1 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:374:5 › native accounting survives delivery pruning, tool payload retention and session deletion (32.8s)
+  ✓  1 [chromium] › e2e/tests/layout/stats-usage-history.spec.ts:374:5 › native accounting survives delivery pruning, tool payload retention and session deletion (18.3s)
 
-  1 passed (37.1s)
+  1 passed (21.1s)
