@@ -92,6 +92,71 @@ test("mobile task creation adds a folder through one contents sheet", async ({
   ]);
 });
 
+test("mobile task creation restores local and remote chips after dismissing", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const remoteUrl = "https://github.com/acme/remote-repo";
+  await apiClient.saveUserSettings({
+    workspace_id: seedData.workspaceId,
+    task_create_last_used: {
+      repository_id: "",
+      branch: "",
+      workspace_sources_by_workspace: {
+        [seedData.workspaceId]: [
+          { kind: "repository", github_url: remoteUrl, base_branch: "main" },
+        ],
+      },
+    },
+  });
+
+  const mobile = new MobileKanbanPage(testPage);
+  await mobile.goto();
+  await mobile.mobileFab.tap();
+  const dialog = testPage.getByTestId("create-task-dialog");
+  await expect(dialog).toBeVisible();
+  const manager = dialog.getByTestId("mobile-repository-manager");
+  await manager.tap();
+  const sheet = testPage.getByTestId("mobile-repository-sheet-content");
+  await expect(sheet).toBeVisible();
+  await sheet.getByTestId("mobile-repository-add").tap();
+  const localRepository = testPage
+    .getByTestId("task-repository-local-option")
+    .filter({ hasText: "E2E Repo" });
+  await expect(localRepository).toBeVisible({ timeout: 15_000 });
+  await localRepository.tap();
+
+  await expect(sheet).not.toBeVisible();
+  await manager.tap();
+  await expect(sheet.getByTestId("repo-chip-trigger")).toContainText("E2E Repo");
+  await expect(sheet.getByTestId("remote-repo-chip-trigger")).toHaveText("acme/remote-repo");
+  await testPage.getByTestId("mobile-repository-done").tap();
+  await dialog.getByTestId("submit-cancel").tap();
+  await expect(dialog).not.toBeVisible();
+
+  await mobile.mobileFab.tap();
+  await expect(dialog).toBeVisible();
+  await manager.tap();
+  await expect(sheet.getByTestId("repo-chip-trigger")).toContainText("E2E Repo");
+  const localTrigger = sheet.getByTestId("repo-chip-trigger");
+  const remoteTrigger = sheet.getByTestId("remote-repo-chip-trigger");
+  await expect(localTrigger.locator(".tabler-icon-device-desktop")).toBeVisible();
+  await expect(remoteTrigger).toHaveText("acme/remote-repo");
+  await expect(remoteTrigger.locator(".tabler-icon-brand-github")).toBeVisible();
+  if (prCapture.capturing) {
+    await prCapture.screenshot("local-chip-restored-phone", {
+      caption: "Local repository chip uses the device icon on phone",
+      locator: localTrigger,
+    });
+    await prCapture.screenshot("github-chip-restored-phone", {
+      caption: "GitHub repository chip keeps its owner and repository name on phone",
+      locator: remoteTrigger,
+    });
+  }
+});
+
 test("mobile delete preflight shows repository and folder consequences after reload", async ({
   testPage,
   apiClient,

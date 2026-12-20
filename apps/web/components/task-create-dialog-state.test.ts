@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { computeDialogDefaultStepId } from "./task-create-dialog-defaults";
 import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
+import { useLastUsedWorkspaceSourcesEffect } from "./task-create-dialog-workspace-defaults-effect";
+import type { TaskCreateEffectsArgs } from "./task-create-dialog-types";
 import { useDialogFormState } from "./task-create-dialog-state";
 import { buildRepositoriesPayload } from "./task-create-dialog-helpers";
 import { TASK_TITLE_MAX_LENGTH } from "@/lib/task-title";
@@ -699,5 +701,86 @@ describe("useDialogFormState — title autofill from first row GitHub issue info
       result.current.updateRemoteRepo(key!, { url: newIssueURL });
     });
     expect(result.current.taskName).toBe("Issue #1457: Add issue URL paste");
+  });
+});
+
+describe("repository selections on dismissal", () => {
+  const savedSources = {
+    "draft-workspace": [{ kind: "repository", github_url: "https://github.com/fork/kandev" }],
+  };
+  it("keeps edited sources ahead of saved defaults until submission", () => {
+    const { result, rerender } = renderHook(
+      (open: boolean) => {
+        const workspaceId = "draft-workspace";
+        const form = useDialogFormState(open, workspaceId, null);
+        useLastUsedWorkspaceSourcesEffect(form, {
+          open,
+          workspaceId,
+          restoreWorkspaceContents: true,
+          userSettingsLoaded: true,
+          workspaceSourcesByWorkspace: savedSources,
+        } as unknown as TaskCreateEffectsArgs);
+        return form;
+      },
+      { initialProps: true },
+    );
+    const local = {
+      kind: "local",
+      key: "local",
+      localPath: "/work/kandev",
+      branch: "dev",
+    } as const;
+    const remote = {
+      kind: "remote",
+      key: "remote",
+      url: "https://github.com/kdlbs/kandev",
+      source: "picker",
+      provider: "github",
+      fullName: "kdlbs/kandev",
+      branch: "main",
+    } as const;
+    act(() => result.current.applyRepositorySelections([{ ...local, remoteBranches: [] }, remote]));
+    rerender(false);
+    rerender(true);
+    expect(result.current.noRepository).toBe(false);
+    expect(result.current.repositorySelections).toEqual([local, remote]);
+    act(() => result.current.applyRepositorySelections([]));
+    rerender(false);
+    rerender(true);
+    expect(result.current.noRepository).toBe(true);
+    act(() => result.current.clearDraft());
+    rerender(false);
+    rerender(true);
+    expect(result.current.repositorySelectionsTouched).toBe(false);
+    expect(result.current.remoteRepos[0]?.fullName).toBe("fork/kandev");
+  });
+
+  it("does not carry a local selection into another workspace or a preset", () => {
+    type Props = { open: boolean; workspaceId: string; repositoryId?: string };
+    const initialProps: Props = { open: true, workspaceId: "first" };
+    const { result, rerender } = renderHook(
+      ({ open, workspaceId, repositoryId }: Props) =>
+        useDialogFormState(
+          open,
+          workspaceId,
+          null,
+          repositoryId ? { title: "", repositoryId } : undefined,
+        ),
+      { initialProps },
+    );
+    const local = {
+      kind: "local",
+      key: "local",
+      localPath: "/work/project",
+      branch: "dev",
+    } as const;
+    act(() => result.current.applyRepositorySelections([local]));
+    rerender({ open: false, workspaceId: "first" });
+    rerender({ open: true, workspaceId: "second" });
+    expect(result.current.repositorySelections).toEqual([]);
+    act(() => result.current.applyRepositorySelections([local]));
+    rerender({ open: false, workspaceId: "second" });
+    rerender({ open: true, workspaceId: "second", repositoryId: "preset" });
+    expect(result.current.repositories[0]?.repositoryId).toBe("preset");
   });
 });

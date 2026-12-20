@@ -11,6 +11,7 @@ import type {
   RemoteRepository,
   UseRemoteRepositoriesResult,
 } from "@/hooks/domains/integrations/use-remote-repositories";
+import { parseGitHubRepoUrl } from "@/lib/github/parse-url";
 import { parseGitHubAnyUrl } from "@/hooks/domains/github/use-pr-info-by-url";
 import type { TaskRemoteRepoRow } from "@/components/task-create-dialog-types";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
@@ -137,8 +138,10 @@ export function RemoteRepoPill({
 }
 
 function RepoTriggerIcon({ row }: { row: TaskRemoteRepoRow }) {
-  if (row.source === "picker" && row.provider) {
-    return <RemoteRepositoryProviderIcon provider={row.provider} />;
+  if (row.source === "picker") {
+    // A GitHub URL alone identifies the icon, but does not require a provider connection.
+    const provider = row.provider || (parseGitHubRepoUrl(row.url, row.providerHost) && "github");
+    if (provider) return <RemoteRepositoryProviderIcon provider={provider} />;
   }
   return <IconLink className="h-3 w-3 shrink-0 text-muted-foreground" />;
 }

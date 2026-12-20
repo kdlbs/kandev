@@ -472,6 +472,7 @@ export function useTaskSubmitHandlers({
   setFetchedSteps,
   setInitialWorkspaceLayout,
   clearDraft,
+  preserveRepositoryDraft,
   freshBranchEnabled,
   isLocalExecutor,
   remoteOriginMode,
@@ -1593,9 +1594,10 @@ export function useTaskSubmitHandlers({
   );
 
   const handleCancel = useCallback(() => {
+    preserveRepositoryDraft?.();
     resetForm();
     onOpenChange(false);
-  }, [resetForm, onOpenChange]);
+  }, [onOpenChange, preserveRepositoryDraft, resetForm]);
 
   return {
     resetForm,
