@@ -1,5 +1,4 @@
 ---
-
 id: "01-layout"
 specification_version: 1
 title: "Stabilize timeline layout"
@@ -17,7 +16,6 @@ acceptance_criteria:
   - AC-UI-CHANGES-ROOTS-001.6
   - AC-UI-CHANGES-ROOTS-001.7
 ---
-
 
 # Task 01 – Stabilize timeline layout
 
@@ -39,6 +37,8 @@ Git data, permissions, new controls and nested scrolling.
 
 - Headings travel with their rows, including after keyboard focus.
 - Hover preserves vertical geometry and exposes eligible actions.
+- At 194px, the desktop dock keeps commit identity and metadata separate and
+  leaves open/actions usable on hover and by keyboard.
 - Only neighboring headings receive the extra gap.
 
 ## ASCII UI preview
@@ -46,18 +46,24 @@ Git data, permissions, new controls and nested scrolling.
 ### UI-01 Changes in the task workbench
 
 ```text
-Before scrolling defect     Desktop after scrolling     Phone Changes
-[v repo A over commit]        abc123 Fix...  5d  [open]    abc123 Fix... [open]
-[> repo B]                  [> repo B]                      +8 -2
-[> repo C]                                              [> repo B]
-                            [> repo C]
-                                                        [> repo C]
+Before scrolling defect     Desktop after scrolling     Narrow desktop dock
+[v repo A over commit]        abc123 Fix... 5d [open]      abc1234 Investigate...
+[> repo B]                  [> repo B]                      +1 -0 [open][edit][revert][reset]
+[> repo C]                  [> repo C]
+
+Phone Changes
+abc123 Fix... [open]
++8 -2
+[> repo B]
+[> repo C]
 ```
 
 The toolbar stays outside the scrolling list. Heading A has left the view.
 The hover line replaces stats with time and eligible actions without moving B.
-Labels and spacing are illustrative. Check scrolling, hover and separation
-against criteria 5 through 7 in the rendered journeys below. Phone keeps
+The narrow dock keeps the identity on one line and reserves its metadata/action
+line before hover or keyboard focus. Labels and spacing are illustrative. Check
+scrolling, hover and separation against criteria 5 through 7 in the rendered
+journeys below. Phone keeps
 the full-height MobileChangesPanel for deep lists, one safe-area-aware
 scroll region and 44px targets for expanding and opening commits.
 
@@ -79,46 +85,49 @@ See the [full preview](plan.md#ascii-ui-preview) for AC-UI-CHANGES-ROOTS-001.5, 
     "apps/web/components/task/changes-timeline-history-model.ts",
     "apps/web/components/task/mobile/mobile-changes-panel.tsx",
     "apps/web/e2e/tests/git/changes-panel-roots.ts",
+    "apps/web/e2e/tests/git/changes-panel-narrow-dock.ts",
     "apps/web/e2e/tests/git/changes-panel-multi-repo-indent.spec.ts",
     "apps/web/e2e/tests/task/mobile-changes-panel.spec.ts"
   ],
   "scenarios": [
     {
       "id": "scroll",
-      "ac": [
-        "AC-UI-CHANGES-ROOTS-001.5"
-      ],
+      "ac": ["AC-UI-CHANGES-ROOTS-001.5"],
       "owner": "01-layout",
       "setup": "Use two roots with enough history to overflow Changes",
       "action": "Scroll by more than a heading height, cross roots and reverse, then focus a disclosure by keyboard",
       "expected": "Heading travels with rows or unmounts, commits stay unobscured and focus returns to the correct root",
       "check": "Compare heading displacement with scroll delta and hit-test visible commits in both projects",
-      "surfaces": [
-        "desktop/scrolled",
-        "phone/scrolled"
-      ]
+      "surfaces": ["desktop/scrolled", "phone/scrolled"]
     },
     {
       "id": "hover",
-      "ac": [
-        "AC-UI-CHANGES-ROOTS-001.6"
-      ],
+      "ac": ["AC-UI-CHANGES-ROOTS-001.6"],
       "owner": "01-layout",
       "setup": "Show latest and older actionable commits with long subjects in a narrow desktop panel",
       "action": "Hover each and leave, including while partly scrolled",
       "expected": "Actions and time appear, then stats return with stable row height, next row top and scroll offset",
       "check": "Compare bounding boxes and scrollTop before, during and after hover in Chromium",
+      "surfaces": ["desktop/rest", "desktop/hover", "desktop/leave"]
+    },
+    {
+      "id": "narrow-dock",
+      "ac": ["AC-UI-CHANGES-ROOTS-001.6"],
+      "owner": "01-layout",
+      "setup": "Open the latest local commit with all three actions and set the desktop Changes scroll owner to 194px",
+      "action": "Check idle and keyboard focus, hover, and pointer leave",
+      "expected": "The subject remains legible; stats or time never overlaps commit identity; open and all three actions remain hit-testable; row height, next row position and scroll offset remain stable",
+      "check": "Measure subject, SHA and metadata boxes plus action hit points in Chromium",
       "surfaces": [
-        "desktop/rest",
-        "desktop/hover",
-        "desktop/leave"
+        "desktop/narrow-dock/rest",
+        "desktop/narrow-dock/focus",
+        "desktop/narrow-dock/hover",
+        "desktop/narrow-dock/leave"
       ]
     },
     {
       "id": "gap",
-      "ac": [
-        "AC-UI-CHANGES-ROOTS-001.7"
-      ],
+      "ac": ["AC-UI-CHANGES-ROOTS-001.7"],
       "owner": "01-layout",
       "setup": "Start with two expanded roots",
       "action": "Collapse first then both, reopen first and reverse the sequence",
@@ -140,8 +149,9 @@ See the [full preview](plan.md#ascii-ui-preview) for AC-UI-CHANGES-ROOTS-001.5, 
 ## Verification
 
 Run the model regression and the shared browser assertions before editing
-production files. Expect missing padding, a pinned heading and hover growth.
-Repeat after the fix. The highest risk is a visible commit intercepting clicks
+production files. Expect missing padding, a pinned heading, hover growth and
+a zero-width subject with overlapping metadata in the 194px dock. Repeat after
+the fix. The highest risk is a visible commit intercepting clicks
 through a misplaced heading. Verify the commit owns the hit point and opens
 the intended detail. Capture each state and compare with UI-01 using the
 [UI review](../../../.agents/skills/qa/references/ui-review.md). Check phone
@@ -165,6 +175,7 @@ git diff --check
 - apps/web/components/task/changes-timeline-model.test.ts
 - apps/web/components/task/changes-timeline-repository-spacing.test.ts
 - apps/web/e2e/tests/git/changes-panel-roots.ts
+- apps/web/e2e/tests/git/changes-panel-narrow-dock.ts
 - apps/web/e2e/tests/git/changes-panel-multi-repo-indent.spec.ts
 - apps/web/e2e/tests/task/mobile-changes-panel.spec.ts
 
@@ -190,11 +201,11 @@ Reuse existing history spacing and focus handling.
 
 ```json
 {
-  "progress": "Moved the repository spacing regression into a dedicated test file after the normal commit hook identified the changed-file max-lines limit. Focused web tests, changed-file Oxlint, formatting, specification checks, desktop Chromium and mobile Chrome journeys pass; the fresh six-state desktop and phone capture set is ready for PR attachment.",
-  "files": "apps/web/components/task/changes-timeline-model.ts; apps/web/components/task/changes-timeline-viewport.tsx; apps/web/components/task/changes-timeline-working-tree.tsx; apps/web/components/task/commit-row.tsx; apps/web/components/task/changes-timeline-model.test.ts; apps/web/components/task/changes-timeline-repository-spacing.test.ts; apps/web/e2e/tests/git/changes-panel-roots.ts; docs/specs/ui/requirements/changes-repository-sections.md; docs/specs/ui/system-design/changes-repository-sections.md; docs/plans/changes-panel-layout/plan.md; docs/plans/changes-panel-layout/task-01-layout.md",
-  "evidence": "Fresh final logs and reviewed PR captures are under ~/.cache/kdev-control/runs/changes-panel-layout/. The first commit-hook attempt is retained there; the changed-file line-limit issue was corrected. Hosted CI is pending until the draft PR is opened.",
-  "remaining": "Hosted CI checks are pending until the draft PR is opened. No implementation or local verification work remains.",
-  "next": "Open or update the draft PR against main, record the head and hosted CI checks, and leave the PR in draft for Delivery."
+  "progress": "Fixed the 194px desktop dock overlap with a rendered geometry and hit-target regression for idle, keyboard focus, hover and leave. Focused web tests are 31/31; changed-file Oxlint, formatting, desktop Chromium and mobile Chrome journeys pass. The phone retains its stacked identity and stats layout.",
+  "files": "apps/web/components/task/commit-row.tsx; apps/web/e2e/tests/git/changes-panel-narrow-dock.ts; apps/web/e2e/tests/git/changes-panel-roots.ts; apps/web/e2e/tests/git/changes-panel-multi-repo-indent.spec.ts; docs/plans/changes-panel-layout/plan.md; docs/plans/changes-panel-layout/task-01-layout.md",
+  "evidence": "Fresh desktop, phone, unit, lint, formatting and diff-check logs plus reviewed captures are under ~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/. The pre-fix narrow regression measured a zero-width subject; the final run passes at 194px. Hosted CI will rerun on the pushed head.",
+  "remaining": "Hosted CI and exact-head review must be refreshed on draft PR #6049 after delivery. Keep the PR draft while those results are pending.",
+  "next": "Report the pushed SHA, refreshed screenshots and fresh CI state to the reviewer; leave readiness and merge decisions to Delivery."
 }
 ```
 
@@ -650,6 +661,280 @@ Reuse existing history spacing and focus handling.
       }
     },
     "verdict": "pass"
+  },
+  {
+    "id": "narrow-dock",
+    "attempt": 1,
+    "revision": "d74b1035602658a5a1e82c667aade29f28c5c0a1 + working tree",
+    "digest": "e6b9090a06a9ce3373990e0a6b8c101e56608f419aae6186706fd4a8a0e31b48",
+    "observed": "The regression was red against the pre-fix row at the 194px scroll-owner width: the subject was 0px, diff stats crossed the SHA, and hover time started over the SHA.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/run.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/rest.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/keyboard.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/hover.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/red-subject-overlap.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/red-subject-overlap.log": "ed19c46c8c174eb2248ac150913f59452c69488e4061de7ab7ff39eacc439782",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/run.log": "c170ff4b9940e8a47f6f76c3a821a13e3ef6bb54975587e5aa0ea9d8c98324d2",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/rest.png": "2a391a48e2a8048ee97109c0dd057903f90f68321028c08012a79de85aa868f1",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/keyboard.png": "04fab8bca3abb30cc238ada2fd1120a732f4af9215cd7edfe7cb267bde79551f",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/probe/hover.png": "cffe58fe75ba922ec97f8f21c139242f8a8031eb0b28be4f3a9680fb83c8373f"
+    },
+    "verdict": "blocked"
+  },
+  {
+    "id": "narrow-dock",
+    "attempt": 2,
+    "revision": "d74b1035602658a5a1e82c667aade29f28c5c0a1 + working tree",
+    "digest": "e6b9090a06a9ce3373990e0a6b8c101e56608f419aae6186706fd4a8a0e31b48",
+    "resolution": "Made the existing wide timeline assertions account for commits where stats or commit time are unavailable. Kept the new latest-commit regression strict and required both metadata and actions to remain disjoint.",
+    "observed": "The first integration run reached an older commit with no time element; a prior run also reached one without stats. The fixture logged an index-lock error during a staging action. These assumptions were removed from the generic older-row loop; the narrow latest-row checks remain explicit.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/narrow-dock-stats-assumption.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/narrow-dock-fixture-assumption.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/narrow-dock-stats-assumption.log": "b626c780eafd0041711785ba5708e5322c44f1cdc4a1a556753954da55351377",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/narrow-dock-fixture-assumption.log": "6a2dcf2901965bdfc3afe640016b139ede0cd420a3ed445c09db485c3fca7e19"
+    },
+    "verdict": "blocked"
+  },
+  {
+    "id": "narrow-dock",
+    "attempt": 3,
+    "revision": "d74b1035602658a5a1e82c667aade29f28c5c0a1 + working tree",
+    "digest": "e6b9090a06a9ce3373990e0a6b8c101e56608f419aae6186706fd4a8a0e31b48",
+    "resolution": "Added a container-width compact layout that preserves a full-width identity line and reserves metadata/actions on the next line. Preserved the phone stack and added actual geometry and elementFromPoint checks for open, amend, revert and reset controls.",
+    "observed": "At a measured 194px, the subject is wider than 64px and SHA, subject, metadata and action boxes do not overlap. Idle, keyboard focus, hover and pointer leave keep row height, next-row position and scrollTop stable. All four control centers resolve to their controls. Desktop Chromium and phone Chrome pass; focused Vitest passes 31/31.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-unit.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-format.log",
+      "apps/web/.pr-assets/manifest.json",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-rest.png",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-focus.png",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-hover.png",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-leave.png",
+      "apps/web/.pr-assets/mobile-changes-panel--expanded.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-checks-summary.md"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log": "1d0ccdccdb38e9f66b1924c0c54506cd1c62ecbccf39fc9b9061967a180b5a00",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile-capture.log": "f7aaf87033b4256ec38a04b04013ecd22522e9fe71abaaa47cbf2607a43d964c",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-unit.log": "921a36a1047bd97e334121f1e45fc9bcbe5168ed075a2e632e1046a2b4eb9584",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-lint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-format.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "apps/web/.pr-assets/manifest.json": "aace9c16513cf2fbfe2270e5ecf2c609d5e7c98d08e1eb975ec08ec28b06dd8c",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-rest.png": "22921197004aa3f6fde407012a645e1fade48292feb4df4adc2d5104238e625f",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-focus.png": "923f91f8288269bdddc4bc44765b4496714b55ce26bdcbd016f67bce433ca742",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-hover.png": "435c59b66a90e614be62075f1d500f92140bb5e8e1fb30fd28dbbcfa1563b0e7",
+      "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-leave.png": "921cce18f18b51678f2ac908c0f1d365b7abda0e2898d9be5c25b675f512dfef",
+      "apps/web/.pr-assets/mobile-changes-panel--expanded.png": "d08189b0b446ba5faf58cad8206fb7ef2c10657347ddca9d12a1c0a9d86b5d83",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-checks-summary.md": "acecae46162e7f3e96507ab4316ed5b81d4e6befc3e22e8f8778362a0e39e79d"
+    },
+    "review": {
+      "desktop/narrow-dock/rest": {
+        "capture": "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-rest.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The subject remains visible above the stats and action line.",
+        "visual_verdict": "pass",
+        "visual": "Identity, metadata and all controls occupy separate hit regions."
+      },
+      "desktop/narrow-dock/focus": {
+        "capture": "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-focus.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Keyboard focus reveals each action without moving the row.",
+        "visual_verdict": "pass",
+        "visual": "All four actions are visible and hit-testable."
+      },
+      "desktop/narrow-dock/hover": {
+        "capture": "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-hover.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Relative time replaces stats alongside the action group.",
+        "visual_verdict": "pass",
+        "visual": "The hover line remains separate from the commit identity."
+      },
+      "desktop/narrow-dock/leave": {
+        "capture": "apps/web/.pr-assets/changes-panel-multi-repo-indent--narrow-commit-leave.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Stats return after the pointer leaves.",
+        "visual_verdict": "pass",
+        "visual": "The next row and scroll position remain stable."
+      },
+      "phone/commits": {
+        "capture": "apps/web/.pr-assets/mobile-changes-panel--expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone commit subjects remain above their statistics.",
+        "visual_verdict": "pass",
+        "visual": "The phone stack remains readable with touch-sized open controls."
+      }
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "scroll",
+    "attempt": 4,
+    "revision": "d74b1035602658a5a1e82c667aade29f28c5c0a1 + working tree",
+    "digest": "e6b9090a06a9ce3373990e0a6b8c101e56608f419aae6186706fd4a8a0e31b48",
+    "resolution": "Rechecked the shared desktop and phone journeys after the narrow-dock fix and restored phone stacking.",
+    "observed": "Desktop Chromium and mobile Chrome both pass scrolling, disclosure focus retention and visible-row hit testing for both repositories.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--timeline-desktop-scrolled.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--timeline-phone-scrolled.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log": "1d0ccdccdb38e9f66b1924c0c54506cd1c62ecbccf39fc9b9061967a180b5a00",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile-capture.log": "f7aaf87033b4256ec38a04b04013ecd22522e9fe71abaaa47cbf2607a43d964c",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--timeline-desktop-scrolled.png": "d834ac4e766464a16cc731ab810dec63bc7545778d6898d9c325203e03b69edb",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--timeline-phone-scrolled.png": "b07ab492433bb2fb509e8f4d76292901e872e2a6009ba011c0b12e911e8571a5"
+    },
+    "review": {
+      "desktop/scrolled": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--timeline-desktop-scrolled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The heading leaves view while commit rows remain reachable.",
+        "visual_verdict": "pass",
+        "visual": "Rows remain clear below the fixed toolbar."
+      },
+      "phone/scrolled": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--timeline-phone-scrolled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Long history remains accessible in one panel scroll region.",
+        "visual_verdict": "pass",
+        "visual": "Rows remain readable below the fixed toolbar."
+      }
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "hover",
+    "attempt": 4,
+    "revision": "d74b1035602658a5a1e82c667aade29f28c5c0a1 + working tree",
+    "digest": "e6b9090a06a9ce3373990e0a6b8c101e56608f419aae6186706fd4a8a0e31b48",
+    "resolution": "Reran ordinary desktop hover geometry and the new 194px narrow-dock states on the final layout.",
+    "observed": "Latest and older commit rows pass hover and leave. In the narrow row, stats or time remain separate from identity; actions become reachable on hover and keyboard focus with stable row and scroll geometry.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-rest.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-focus.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-hover.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-leave.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-rest.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-hover.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-leave.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log": "1d0ccdccdb38e9f66b1924c0c54506cd1c62ecbccf39fc9b9061967a180b5a00",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-rest.png": "149fc68eb705c5deb9b065e37b520a1f9fec4bf23c3a304c9dbec72420ffacd1",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-hover.png": "b127b93591b7bd18713b235ced051f151ac548366b0c8a678f87172613a496b3",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-leave.png": "060792ae0599be8f7cb69cd840669130ddba1748b63e40288c62843814dc11af",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-rest.png": "08524565cf4d4f669a88232967cc7e1559a3a1531ff1cab282cc52084d61d839",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-focus.png": "da0c136a0fbc2907e7693ae0f7d5bb8b6d1932d7047d7d0f727257d963d31e06",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-hover.png": "7488d51277a2d5a32392374103e7c6608a45f7558b31386556819b21527eb6e6",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--narrow-commit-leave.png": "5c0e52c9a43488d7b3c90aba552b198d9a890666220c1df5fc5a22deece557ba"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/rest": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-rest.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Commit statistics remain visible before hover.",
+        "visual_verdict": "pass",
+        "visual": "The commit row stays aligned with its neighbor."
+      },
+      "desktop/hover": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-hover.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Time and eligible actions appear together.",
+        "visual_verdict": "pass",
+        "visual": "The action line fits without growing the row."
+      },
+      "desktop/leave": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--commit-0-leave.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Stats return after the pointer leaves.",
+        "visual_verdict": "pass",
+        "visual": "The next row and scroll position remain stable."
+      }
+    }
+  },
+  {
+    "id": "gap",
+    "attempt": 4,
+    "revision": "d74b1035602658a5a1e82c667aade29f28c5c0a1 + working tree",
+    "digest": "e6b9090a06a9ce3373990e0a6b8c101e56608f419aae6186706fd4a8a0e31b48",
+    "resolution": "Reran the mixed, fully collapsed and restored repository spacing journeys in desktop Chromium and mobile Chrome.",
+    "observed": "Both projects pass with a 4px gap between adjacent repository bands; reopening restores expanded content spacing and phone tap targets remain 44px.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile-capture.log",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-mixed.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-collapsed.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-restored.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-mixed.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-collapsed.png",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-restored.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop-capture.log": "1d0ccdccdb38e9f66b1924c0c54506cd1c62ecbccf39fc9b9061967a180b5a00",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile-capture.log": "f7aaf87033b4256ec38a04b04013ecd22522e9fe71abaaa47cbf2607a43d964c",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-mixed.png": "09e2f763130749dff515f28f2d72e1c0d52a9f2cd537546dcced509a0a7c06fa",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-collapsed.png": "6fd2270ad31b7c3b7e7891cf8f39aa89b4ed8e18bb5da62449ef7fb846685571",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-restored.png": "f45b154655b8ea3c601be53713ed3176b173250af2aa3553c6e97bc518057e6b",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-mixed.png": "5cf0c9cf53e9d243ab3a8eafce25dc12e9ee533515113df42d44fb3c547b6af7",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-collapsed.png": "83d6a7f331edfc79e7a81c1dbf9ddfb959341100063ce70e7f9e334228ef7055",
+      "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-restored.png": "160a420b3b545143235abd909cd336e8ab70a677da2b96cccc08b2632541e299"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/mixed": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-mixed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Expanded and collapsed roots remain easy to distinguish.",
+        "visual_verdict": "pass",
+        "visual": "A consistent gap separates adjacent bands."
+      },
+      "desktop/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both root controls remain visible when collapsed.",
+        "visual_verdict": "pass",
+        "visual": "Collapsed bands remain separated by four pixels."
+      },
+      "desktop/restored": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-desktop/changes-panel-multi-repo-indent--root-gap-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Expanded contents return without extra section spacing.",
+        "visual_verdict": "pass",
+        "visual": "Restored rows align beneath each repository heading."
+      },
+      "phone/mixed": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-mixed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both roots and their PR links remain reachable.",
+        "visual_verdict": "pass",
+        "visual": "Labels fit inside phone width with a visible gap."
+      },
+      "phone/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-collapsed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both collapsed root controls remain reachable.",
+        "visual_verdict": "pass",
+        "visual": "Bands remain separated without horizontal overflow."
+      },
+      "phone/restored": {
+        "capture": "~/.cache/kdev-control/runs/changes-panel-layout/review-ca84/final-mobile/mobile-changes-panel--root-gap-restored.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Root contents return to their prior layout.",
+        "visual_verdict": "pass",
+        "visual": "The repository bands remain separated and readable."
+      }
+    }
   }
 ]
 ```

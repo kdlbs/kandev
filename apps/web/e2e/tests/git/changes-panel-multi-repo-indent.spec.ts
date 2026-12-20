@@ -1,6 +1,7 @@
 import { test } from "../../fixtures/test-base";
 import { exerciseRepositoryChanges } from "./changes-panel-roots";
 
+// @covers AC-UI-CHANGES-ROOTS-001.6
 test("groups both trees, actions and pull requests under each repository", async ({
   testPage,
   apiClient,

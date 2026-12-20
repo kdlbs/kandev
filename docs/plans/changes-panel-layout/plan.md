@@ -31,6 +31,9 @@ sticky band stayed at zero while the commit started at 11px.
 
 - In commit-row.tsx reserve the action line height in CommitRow and prevent
   wrapping of relative time. Preserve subject truncation and touch controls.
+- At narrow dock widths, place the commit identity on its own full-width line
+  and reserve a second line for metadata and actions. Use the row's container
+  width so a desktop workbench adapts when the Changes dock is resized.
 - In changes-timeline-model.ts remove the repository sticky flag. In
   changes-timeline-viewport.tsx remove header retention and position headings
   like other virtual rows. Preserve focus retention and parent offsets.
@@ -43,18 +46,24 @@ sticky band stayed at zero while the commit started at 11px.
 ### UI-01 Changes in the task workbench
 
 ```text
-Before scrolling defect     Desktop after scrolling     Phone Changes
-[v repo A over commit]        abc123 Fix...  5d  [open]    abc123 Fix... [open]
-[> repo B]                  [> repo B]                      +8 -2
-[> repo C]                                              [> repo B]
-                            [> repo C]
-                                                        [> repo C]
+Before scrolling defect     Desktop after scrolling     Narrow desktop dock
+[v repo A over commit]        abc123 Fix... 5d [open]      abc1234 Investigate...
+[> repo B]                  [> repo B]                      +1 -0 [open][edit][revert][reset]
+[> repo C]                  [> repo C]
+
+Phone Changes
+abc123 Fix... [open]
++8 -2
+[> repo B]
+[> repo C]
 ```
 
 The toolbar stays outside the scrolling list. Heading A has left the view.
 The hover line replaces stats with time and eligible actions without moving B.
-Labels and spacing are illustrative. Check scrolling, hover and separation
-against criteria 5 through 7 in the rendered journeys below. Phone keeps
+The narrow dock keeps the identity on one line and reserves its metadata/action
+line before hover or keyboard focus. Labels and spacing are illustrative. Check
+scrolling, hover and separation against criteria 5 through 7 in the rendered
+journeys below. Phone keeps
 the full-height MobileChangesPanel for deep lists, one safe-area-aware
 scroll region and 44px targets for expanding and opening commits.
 
@@ -66,7 +75,9 @@ other assertions.
 
 ## E2E tests
 
-Extend exerciseRepositoryChanges in apps/web/e2e/tests/git/changes-panel-roots.ts.
+Extend exerciseRepositoryChanges in apps/web/e2e/tests/git/changes-panel-roots.ts
+and add narrow-dock geometry checks in
+apps/web/e2e/tests/git/changes-panel-narrow-dock.ts.
 Run git/changes-panel-multi-repo-indent.spec.ts in chromium for AC-UI-CHANGES-ROOTS-001.5, AC-UI-CHANGES-ROOTS-001.6, AC-UI-CHANGES-ROOTS-001.7
 and task/mobile-changes-panel.spec.ts in mobile-chrome for AC-UI-CHANGES-ROOTS-001.5 and AC-UI-CHANGES-ROOTS-001.7.
 
@@ -76,7 +87,7 @@ and task/mobile-changes-panel.spec.ts in mobile-chrome for AC-UI-CHANGES-ROOTS-0
 
 ## Verification results
 
-Focused web tests, changed-file Oxlint, formatting, and `git diff --check` pass. The desktop Chromium and mobile Chrome scenarios pass with reviewed captures for scrolling, hover, adjacent root gaps, and restored spacing. Hosted CI remains pending until Draft PR.
+Focused web tests, changed-file Oxlint, formatting, and `git diff --check` pass. Desktop Chromium covers the 194px dock in idle, keyboard focus, hover, and pointer leave states; mobile Chrome preserves its stacked commit identity and stats. Both public desktop and phone Changes journeys pass. Hosted CI remains pending on the updated draft PR head.
 
 ## Risks
 

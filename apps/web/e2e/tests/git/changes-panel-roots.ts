@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { SessionPage } from "../../pages/session-page";
+import { checkNarrowDockCommitGeometry } from "./changes-panel-narrow-dock";
 
 type Context = {
   testPage: Page;
@@ -114,10 +115,12 @@ async function checkCommitHover(context: Context, primary: Locator, panel: Locat
     const actionGroup = actions.locator("xpath=..");
     const time = row.locator('span[class~="group-hover:flex"][class~="text-muted-foreground"]');
     const stats = row.getByTestId("commit-stats");
+    const hasStats = (await stats.count()) > 0;
+    const hasTime = (await time.count()) > 0;
     await expect(actionGroup).toHaveCSS("opacity", "0");
     await expect(actionGroup).toHaveCSS("pointer-events", "none");
-    await expect(time).toBeHidden();
-    await expect(stats).toBeVisible();
+    if (hasTime) await expect(time).toBeHidden();
+    if (hasStats) await expect(stats).toBeVisible();
     const before = await readCommitGeometry(row, nextRow, scrollOwner);
     await prCapture.screenshot(`commit-${index}-rest`, {
       caption: `Commit ${index === 0 ? "latest" : "older"} row before hover.`,
@@ -125,8 +128,8 @@ async function checkCommitHover(context: Context, primary: Locator, panel: Locat
     await row.hover();
     await expect(actionGroup).toHaveCSS("opacity", "1");
     await expect(actionGroup).toHaveCSS("pointer-events", "auto");
-    await expect(time).toBeVisible();
-    await expect(stats).toBeHidden();
+    if (hasTime) await expect(time).toBeVisible();
+    if (hasStats) await expect(stats).toBeHidden();
     const during = await readCommitGeometry(row, nextRow, scrollOwner);
     expect(Math.abs(during.rowHeight - before.rowHeight)).toBeLessThanOrEqual(1);
     expect(Math.abs(during.nextRowTop - before.nextRowTop)).toBeLessThanOrEqual(1);
@@ -137,8 +140,8 @@ async function checkCommitHover(context: Context, primary: Locator, panel: Locat
     await testPage.mouse.move(0, 0);
     await expect(actionGroup).toHaveCSS("opacity", "0");
     await expect(actionGroup).toHaveCSS("pointer-events", "none");
-    await expect(time).toBeHidden();
-    await expect(stats).toBeVisible();
+    if (hasTime) await expect(time).toBeHidden();
+    if (hasStats) await expect(stats).toBeVisible();
     const after = await readCommitGeometry(row, nextRow, scrollOwner);
     expect(Math.abs(after.rowHeight - before.rowHeight)).toBeLessThanOrEqual(1);
     expect(Math.abs(after.nextRowTop - before.nextRowTop)).toBeLessThanOrEqual(1);
@@ -469,6 +472,7 @@ export async function exerciseRepositoryChanges(context: Context, mobile: boolea
     expect(first.exec("git status --porcelain")).toBe("");
     expect(second.getCurrentSha()).toBe(otherHead);
     expect(second.exec("git status --porcelain")).toContain(" M ");
+    if (!mobile) await checkNarrowDockCommitGeometry(testPage, context.prCapture, panel, primary);
   } finally {
     try {
       if (resources.taskId)

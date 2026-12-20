@@ -271,6 +271,73 @@ function CommitOpenButton({
   );
 }
 
+function CommitRowTools({
+  commit,
+  isLatest,
+  showActions,
+  touchSized,
+  onOpenCommit,
+  onAmendCommit,
+  onRevertCommit,
+  onResetToCommit,
+}: {
+  commit: CommitItem;
+  isLatest: boolean;
+  showActions: boolean;
+  touchSized: boolean;
+  onOpenCommit?: () => void;
+  onAmendCommit?: (currentMessage: string, repo?: string) => void;
+  onRevertCommit?: (sha: string, repo?: string) => void;
+  onResetToCommit?: (sha: string, repo?: string) => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2",
+        "@max-[300px]/commit-row:absolute @max-[300px]/commit-row:bottom-0 @max-[300px]/commit-row:right-0 @max-[300px]/commit-row:min-h-[18px]",
+      )}
+      data-testid="commit-row-actions"
+    >
+      <CommitOpenButton
+        commitSha={commit.commit_sha}
+        onOpen={onOpenCommit}
+        touchSized={touchSized}
+      />
+      {showActions && (
+        <CommitRowActions
+          commit={commit}
+          isLatest={isLatest}
+          onAmendCommit={onAmendCommit}
+          onRevertCommit={onRevertCommit}
+          onResetToCommit={onResetToCommit}
+          reserveHeight={!touchSized}
+        />
+      )}
+    </div>
+  );
+}
+
+function CommitRowMetadata({ commit }: { commit: CommitItem }) {
+  return (
+    <>
+      {commit.statsAvailable && (
+        <span
+          data-testid="commit-stats"
+          className={`mr-1 flex shrink-0 items-center gap-1 text-[11px] ${commit.committed_at ? "group-hover:hidden" : ""} @max-[300px]/commit-row:mr-[96px] @max-[300px]/commit-row:min-h-[18px]`}
+        >
+          <span className="text-emerald-500">+{commit.insertions}</span>{" "}
+          <span className="text-rose-500">-{commit.deletions}</span>
+        </span>
+      )}
+      {commit.committed_at && (
+        <span className="mr-1 hidden min-h-[18px] shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground group-hover:flex @max-[300px]/commit-row:mr-[96px]">
+          {timeAgo(commit.committed_at)}
+        </span>
+      )}
+    </>
+  );
+}
+
 function CommitRowToggle({
   commit,
   expanded,
@@ -293,35 +360,22 @@ function CommitRowToggle({
       aria-controls={inlineFilesId}
       className={cn(
         "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
+        "max-md:flex-col max-md:items-stretch max-md:gap-0",
+        "@max-[300px]/commit-row:w-full @max-[300px]/commit-row:flex-col @max-[300px]/commit-row:items-stretch @max-[300px]/commit-row:gap-0",
         touchSized && "min-h-11",
       )}
       onClick={onToggle}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:flex-row md:items-center md:gap-2">
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <CommitStatusMarker commit={commit} />
-          <code className="font-mono text-muted-foreground text-[11px]">
-            {commit.commit_sha.slice(0, 7)}
-          </code>
-          <span className="min-w-0 flex-1 truncate text-foreground" title={commit.commit_message}>
-            {commit.commit_message}
-          </span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <CommitStatusMarker commit={commit} />
+        <code className="font-mono text-muted-foreground text-[11px]">
+          {commit.commit_sha.slice(0, 7)}
+        </code>
+        <span className="min-w-0 flex-1 truncate text-foreground" title={commit.commit_message}>
+          {commit.commit_message}
         </span>
-        {commit.statsAvailable && (
-          <span
-            data-testid="commit-stats"
-            className={`mr-1 flex shrink-0 items-center gap-1 text-[11px] ${commit.committed_at ? "group-hover:hidden" : ""}`}
-          >
-            <span className="text-emerald-500">+{commit.insertions}</span>{" "}
-            <span className="text-rose-500">-{commit.deletions}</span>
-          </span>
-        )}
-        {commit.committed_at && (
-          <span className="mr-1 hidden shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground group-hover:flex">
-            {timeAgo(commit.committed_at)}
-          </span>
-        )}
       </span>
+      <CommitRowMetadata commit={commit} />
     </button>
   );
 }
@@ -409,14 +463,19 @@ export function CommitRow({
       <RowElement
         data-testid={`commit-row-${commit.commit_sha.slice(0, 7)}`}
         className={cn(
-          "group relative -mx-1 rounded-md px-1 text-xs hover:bg-muted/60",
+          "group relative @container/commit-row -mx-1 rounded-md px-1 text-xs hover:bg-muted/60",
           commitRowVerticalPaddingClass(
             controlledExpansion?.expanded,
             controlledExpansion?.separateInlineDetails,
           ),
         )}
       >
-        <div className="flex items-center gap-2">
+        <div
+          className={cn(
+            "flex items-center gap-2",
+            "@max-[300px]/commit-row:relative @max-[300px]/commit-row:block",
+          )}
+        >
           <CommitRowToggle
             commit={commit}
             expanded={expanded}
@@ -424,21 +483,16 @@ export function CommitRow({
             inlineFilesId={inlineFilesId}
             onToggle={handleToggle}
           />
-          <CommitOpenButton
-            commitSha={commit.commit_sha}
-            onOpen={() => onOpenCommitDetail?.(commit.detailTarget)}
+          <CommitRowTools
+            commit={commit}
+            isLatest={isLatest}
+            showActions={Boolean(showActions)}
             touchSized={touchSized}
+            onOpenCommit={() => onOpenCommitDetail?.(commit.detailTarget)}
+            onAmendCommit={onAmendCommit}
+            onRevertCommit={eligibleRevert}
+            onResetToCommit={onResetToCommit}
           />
-          {showActions && (
-            <CommitRowActions
-              commit={commit}
-              isLatest={isLatest}
-              onAmendCommit={onAmendCommit}
-              onRevertCommit={eligibleRevert}
-              onResetToCommit={onResetToCommit}
-              reserveHeight={!touchSized}
-            />
-          )}
         </div>
         {!controlledExpansion && hasExpanded && (
           <div id={inlineFilesId} hidden={!expanded} data-testid="commit-inline-files">
