@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: executors
 created: 2026-12-17
 owners:
@@ -24,6 +24,7 @@ Executors owns the provider connection, helper installation and environment inhe
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.2:** Kandev shall deliver a prompt, stream its response, reconnect and complete a distinct follow-up through a private connection on a real Sprite 2. A retained Sprite 1 shall reconnect on its original backend without replacement. Both shall preserve modified and untracked files.
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.3:** A token that can list a Sprite but cannot execute on it, or a required policy that cannot be applied, shall produce actionable failure without disclosing credentials, weakening the policy or treating the VM as deleted.
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.4:** On either Sprite generation, a transient helper transfer failure shall retry within the launch budget after verified cleanup. A slow but progressing transfer shall use the available upload budget without an earlier general API deadline. Permanent failures, cancellation and uncertain cleanup shall stop transfer. If installation fails, desktop and phone users shall see the failed operation and safe reason after reload, without a misleading empty reply or unchecked history warning for a first launch with no prior delivery. Preserve genuine recovery warnings. Never expose provider output or secrets.
+- **AC-EXECUTORS-SPRITE-RUNTIME-001.5:** A fresh Sprite 1 shall accept the managed controller even when the provider assigns the uploaded file to the guest user. Before startup the installed executable shall match the supplied bytes and requested mode and belong to root. Failed verification shall preserve any previous executable and prevent startup.
 
 ### REQ-EXECUTORS-SPRITE-RUNTIME-002: Bound Go build resource use
 

@@ -368,6 +368,11 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 		strconv.FormatUint(uint64(mode.Perm()), 8),
 		"current",
 	}
+	cleanupArgs := []string{allowedRoot, tempPath}
+	if backend == spriteBackendV1 && destination == "/usr/local/bin/agentctl" {
+		args = append(args, "controller")
+		cleanupArgs = append(cleanupArgs, "controller")
+	}
 	var transferErr error
 	if backend == spriteBackendV1 {
 		uploadSprite := r.newSpritesUploadClient(token).Sprite(sprite.Name())
@@ -383,7 +388,7 @@ func (r *SpritesExecutor) writeSpriteFileOnce(
 	}
 	cleanupCtx, cancel := context.WithTimeout(context.Background(), spriteTransferCleanup)
 	defer cancel()
-	if _, cleanupErr := r.runSpriteCommand(cleanupCtx, token, sprite, backend, spriteCleanupScript(), []string{allowedRoot, tempPath}, nil); cleanupErr != nil {
+	if _, cleanupErr := r.runSpriteCommand(cleanupCtx, token, sprite, backend, spriteCleanupScript(), cleanupArgs, nil); cleanupErr != nil {
 		return &spriteTransferCleanupError{
 			transfer: safeSpriteCommandError(transferErr),
 			cleanup:  safeSpriteCommandError(cleanupErr),
@@ -402,9 +407,21 @@ cat > "$temp"
 ` + spriteTransferPublishScript()
 }
 
+// Sprite 1 uploads belong to the guest. Only publish an installer-owned copy
+// so a writable handle to the upload cannot modify the verified controller.
 func spritePromoteScript() string {
 	return spriteTransferSetupScript() + `
 trap 'rm -f -- "$temp"' EXIT HUP INT TERM
+if [ "${8:-}" = controller ]; then
+  [ -f "$temp" ] && [ ! -L "$temp" ] || exit 35
+  umask 077
+  source=$temp
+  stage=$source.stage
+  mkdir -- "$stage"
+  trap 'rm -f -- "$source" "$stage/agentctl"; rmdir -- "$stage"' EXIT HUP INT TERM
+  temp=$stage/agentctl
+  cat -- "$source" > "$temp"
+fi
 ` + spriteTransferPublishScript()
 }
 
@@ -455,9 +472,9 @@ actual_hash=$(sha256sum -- "$temp")
 actual_hash=${actual_hash%% *}
 [ "$actual_hash" = "$expected" ] || exit 37
 chmod "$mode" "$temp"
+[ "$(stat -c '%a' "$temp")" = "$mode" ] || exit 38
+[ "$(stat -c '%u' "$temp")" = "$owner" ] || exit 39
 mv -fT -- "$temp" "$dest"
-[ "$(stat -c '%a' "$dest")" = "$mode" ] || exit 38
-[ "$(stat -c '%u' "$dest")" = "$owner" ] || exit 39
 `
 }
 
@@ -483,6 +500,15 @@ walk_directory() {
 }
 walk_directory "$root"
 walk_directory "$parent"
+if [ "${3:-}" = controller ]; then
+  stage=$temp.stage
+  [ ! -L "$stage" ] || exit 32
+  if [ -e "$stage" ]; then
+    [ -d "$stage" ] || exit 32
+    rm -f -- "$stage/agentctl"
+    rmdir -- "$stage"
+  fi
+fi
 if [ -L "$temp" ]; then exit 32; fi
 if [ -e "$temp" ]; then rm -f -- "$temp"; fi
 [ ! -e "$temp" ] && [ ! -L "$temp" ]`
