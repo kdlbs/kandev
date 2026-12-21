@@ -10,15 +10,13 @@ plan: "plan.md"
 requirements: ["REQ-UI-COMPACT-ACTIVITY-002", "REQ-UI-COMPACT-ACTIVITY-003"]
 system_design: ["../../specs/ui/system-design/compact-chat-activity.md"]
 acceptance_criteria:
-  [
-    "AC-UI-COMPACT-ACTIVITY-002.2",
-    "AC-UI-COMPACT-ACTIVITY-003.1",
-    "AC-UI-COMPACT-ACTIVITY-003.2",
-    "AC-UI-COMPACT-ACTIVITY-003.3",
-    "AC-UI-COMPACT-ACTIVITY-003.4",
-    "AC-UI-COMPACT-ACTIVITY-003.5",
-    "AC-UI-COMPACT-ACTIVITY-003.6",
-  ]
+  - AC-UI-COMPACT-ACTIVITY-002.2
+  - AC-UI-COMPACT-ACTIVITY-003.1
+  - AC-UI-COMPACT-ACTIVITY-003.2
+  - AC-UI-COMPACT-ACTIVITY-003.3
+  - AC-UI-COMPACT-ACTIVITY-003.4
+  - AC-UI-COMPACT-ACTIVITY-003.5
+  - AC-UI-COMPACT-ACTIVITY-003.6
 ---
 
 # Task 02: Show live activity and attribute failures
