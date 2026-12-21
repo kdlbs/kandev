@@ -201,6 +201,17 @@ preserved the text and restored focus to More. The mobile browser runner
 stopped twice. The second attempt in Results combines the completed cases
 from those runs with a separate run of the remaining cases.
 
+The review rerun covered all 170 focused unit tests, including docked
+layout, and both live Usage recovery cases. The background plugin focus
+test failed before the fix. It now leaves Session context open and returns
+focus to More on dismissal. The first Queue center check ran during sheet
+dismissal. The rerun verified the center after dismissal and the edge tap.
+
+CI used a different font width. The keyboard test now seeds three explicit
+lines and checks full visibility at 350px and scrolling at 340px on both
+phone widths. The status test waits for the PR chip before tapping the
+auto-scroll control. Both cases passed together with retries disabled.
+
 ## Risks
 
 - Closing a drawer can unmount a live voice plugin. Test reopening it

@@ -127,7 +127,9 @@ inside the open tools region. Detach the host on close or when switching
 to context content. Keep closed controls out of focus order and release
 the host on session change. Never leave a hidden modal or duplicate a
 plugin mount. Dismissal returns focus to More unless an action explicitly
-requests editor focus. Check selection and session identity before insertion.
+requests editor focus. While Session context is open, return `unavailable`
+for plugin focus requests. Keep the dialog open and return focus to More on
+dismissal. Check selection and session identity before insertion.
 
 ## Task header and status
 

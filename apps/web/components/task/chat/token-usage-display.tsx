@@ -347,7 +347,7 @@ function UsageRow({ className, label, ring, details }: UsageControlProps) {
   return (
     <>
       <button
-        className={cn("flex items-center rounded-md hover:bg-muted", className)}
+        className={cn("flex cursor-pointer items-center rounded-md hover:bg-muted", className)}
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}

@@ -802,6 +802,244 @@ Retain existing gates, localized labels and session identity checks.
         "visual": "The idle outline replaces the glow."
       }
     }
+  },
+  {
+    "id": "plugin",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "23a9120e8c8ec9c880de3a1ae04b5dd410a618212063dfdd7c443fba8e0e7ec1",
+    "observed": "Before the fix a background focus request diverted focus from More after dismissal. The same request now returns unavailable while Session context stays open. Dismissal restores focus to More. An explicit focus request from More still returns to the editor. Insertion, submission and session isolation passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-center.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/focus-red.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log": "c7919de853361f292829f2dbf1b0ffac14f8ac23586ceb99c351530926460321",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log": "001317fcb1af3cf333b4e1f7dfdc93bf44ca534807f2f5f8256034026cd91ba5",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-center.log": "0a5e9697e0bf8324bd458fa3037a46d41fc85c7a86f1d9927a74a9e0814c0570",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/focus-red.log": "241a5673f2b8d25492381a7385a58376f51250780a46fc47b9cf024506a03ee0",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-plugin-action-ux--tools.png": "b5790d3b66d70b0b2ff1037139089a7a1519787f707b5e932d59d14e25e146a1",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-plugin-action-ux--reopened.png": "c09d8d758515cd9bfbe59ae8dc36ac43025c45cb643d3f7b9e47604e9c180b97",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-actions--quick-chat.png": "d4a5b3dac194c1f2662c63154d4511acadf94565c351d1cc2ab71224de36732d",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-actions--session-switch.png": "663f7ec322c9ff999ad2e9e872c643b9fd867aa8e285f8ad8d7b0d0235da4ee2"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/tools": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-plugin-action-ux--tools.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "More groups plugin commands with the native tools.",
+        "visual_verdict": "pass",
+        "visual": "The close control and all fixture actions fit inside the sheet."
+      },
+      "phone/reopened": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-plugin-action-ux--reopened.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The busy action is still available after dismissal.",
+        "visual_verdict": "pass",
+        "visual": "The pressed action has a shaded face and Stop remains visible."
+      },
+      "phone/quick-chat": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-actions--quick-chat.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same sheet is available in an active Quick Chat.",
+        "visual_verdict": "pass",
+        "visual": "Plan is omitted and the remaining commands stay aligned."
+      },
+      "phone/session-switch": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-actions--session-switch.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The new session has its own actions.",
+        "visual_verdict": "pass",
+        "visual": "The old pressed state is cleared and the native labels remain visible."
+      }
+    }
+  },
+  {
+    "id": "row",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "23a9120e8c8ec9c880de3a1ae04b5dd410a618212063dfdd7c443fba8e0e7ec1",
+    "observed": "The shared paperclip opens Attach. The controls fit one row at 320, 360, 390 and 767 CSS pixels. The tablet boundary retained its scrolling controls. The compact usage row shows a pointer cursor.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-center.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-types.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-lint.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log": "c7919de853361f292829f2dbf1b0ffac14f8ac23586ceb99c351530926460321",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log": "001317fcb1af3cf333b4e1f7dfdc93bf44ca534807f2f5f8256034026cd91ba5",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-center.log": "0a5e9697e0bf8324bd458fa3037a46d41fc85c7a86f1d9927a74a9e0814c0570",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-types.txt": "aac39e1e78a3dafae7a1908f94392ea84d04b55e259990ffbc0cdc3bdd36a21e",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-lint.txt": "f76bbb55444cafaaf3657d08c4fa89760371d5f416d0b54a782904b6d35d534a",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-model-selector--phone-320.png": "75cec606cae62347f466626408c35a743dff9e458111c53b4a356a588eab3710",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--context-in-more.png": "96e63a142fc99933830200108aa9d07414beeeed5a66a6f35336e75afdcf4cd2",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-model-selector--mobile-model-selector.png": "cb771cc08a00b59cb924a01da0d056b438fb06bc73619d65a6b145f0fd469a2c",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--large-text.png": "8575886222d2ec5bd88ec79b9d7d3feebc49baf99812a1c7da0f9358751985fb",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/toolbar-overflow--fine-pointer.png": "15fbfcee83db3a4d3d91a00577a7ce4bff5db1d455e36b10caeff9ca09e4cec1",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-model-selector--tablet.png": "32c5fe10ee55ce23a06de7222c7e1b8e7728f96e1fd098118d097bda3973f713"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/idle": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-model-selector--phone-320.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One tap opens the selected model.",
+        "visual_verdict": "pass",
+        "visual": "The provider and name fit between Attach and More."
+      },
+      "phone/context": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--context-in-more.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Tap the context label to read the values in place.",
+        "visual_verdict": "pass",
+        "visual": "The details stay below the header and leave Close exposed."
+      },
+      "phone/model": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-model-selector--mobile-model-selector.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The model and effort are in one picker.",
+        "visual_verdict": "pass",
+        "visual": "The selection, alternatives and effort label remain distinct."
+      },
+      "phone/large-type": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--large-text.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Larger type can wrap without reducing the targets.",
+        "visual_verdict": "pass",
+        "visual": "At 320px the model and context stay above More and Stop with no clipping."
+      },
+      "phone/fine-pointer": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/toolbar-overflow--fine-pointer.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Clicking More opens the same tools with a mouse.",
+        "visual_verdict": "pass",
+        "visual": "The regular phone controls fit the narrow window."
+      },
+      "tablet/toolbar": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-model-selector--tablet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The tablet retains its existing compact controls.",
+        "visual_verdict": "pass",
+        "visual": "At the boundary the panel keeps its previous scrolling toolbar and divider."
+      }
+    }
+  },
+  {
+    "id": "turn",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "23a9120e8c8ec9c880de3a1ae04b5dd410a618212063dfdd7c443fba8e0e7ec1",
+    "observed": "The center of Queue at 320px resolved to the button. A tap near the left edge queued one draft. Stop stayed reachable and recovered after a rejected request.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-center.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log": "c7919de853361f292829f2dbf1b0ffac14f8ac23586ceb99c351530926460321",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-center.log": "0a5e9697e0bf8324bd458fa3037a46d41fc85c7a86f1d9927a74a9e0814c0570",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--usage.png": "6b468c378fec11b9e60073dc7ff2e0a533f4235d64836e227fd98201b490e756",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--queue.png": "a1f9b4d01e10b7bee07b1e4276c2c08a11ebede27b809cefdae9a41efcff538a",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-cancel-turn-availability--cancelling.png": "afe728cf4735f3a638d6f09b365f761221eb89c84d7bc64f0010fa774e576ef4",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-cancel-turn-availability--retry.png": "009edbcdd86e47387f6cf0a097ca83ac551951ca2429e9ef748c648eaf732162"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/running": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--usage.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Context opens directly when space permits.",
+        "visual_verdict": "pass",
+        "visual": "The ring and red Stop face are separate."
+      },
+      "phone/queue": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-context-window-source--queue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Stop and Queue are independent targets.",
+        "visual_verdict": "pass",
+        "visual": "The ring surrounds More and the provider stays visible."
+      },
+      "phone/cancelling": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-cancel-turn-availability--cancelling.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Stop blocks repeated cancellation.",
+        "visual_verdict": "pass",
+        "visual": "The spinner occupies the same button."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-cancel-turn-availability--retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A second tap can stop the turn after a failed request.",
+        "visual_verdict": "pass",
+        "visual": "The red square returns in its usual position."
+      }
+    }
+  },
+  {
+    "id": "motion",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "23a9120e8c8ec9c880de3a1ae04b5dd410a618212063dfdd7c443fba8e0e7ec1",
+    "observed": "The paperclip check passes with the square Stop control and a single rounded focus outline. The phone retains activity in the transcript. The desktop glow starts and settles.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-mobile.log": "c7919de853361f292829f2dbf1b0ffac14f8ac23586ceb99c351530926460321",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log": "001317fcb1af3cf333b4e1f7dfdc93bf44ca534807f2f5f8256034026cd91ba5",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-persistent-animation-motion--focus.png": "9b56052402ca4fdcba68f9246b59f9f7bd3e771209cb9ff31e581ff7175b5406",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-persistent-animation-motion--composer-reduced-motion.png": "276f3614eb46ab1827a3c633911aa70eba9520cacd8de59cf6e4eae85dcedff9",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/persistent-animation-motion--running.png": "4d98ff47a9578c3ea129376040af578b739065d9d03bfa9f44629e3addc1c1e4",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/persistent-animation-motion--settled.png": "5b1c62d9fcaa25f943020dc73abc33953d51a881f18c22dd3a4f33d91996e491"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/focus": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-persistent-animation-motion--focus.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The active editor has one focus boundary.",
+        "visual_verdict": "pass",
+        "visual": "The rounded outline groups the field and toolbar."
+      },
+      "phone/reduced-motion": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-persistent-animation-motion--composer-reduced-motion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Running status stays readable without movement.",
+        "visual_verdict": "pass",
+        "visual": "The square Stop face stands out against the plain background."
+      },
+      "desktop/running": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/persistent-animation-motion--running.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop keeps inline tools.",
+        "visual_verdict": "pass",
+        "visual": "The existing active border and glow remain visible."
+      },
+      "desktop/settled": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/persistent-animation-motion--settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Send returns after the reply.",
+        "visual_verdict": "pass",
+        "visual": "The idle outline replaces the glow."
+      }
+    }
   }
 ]
 ```

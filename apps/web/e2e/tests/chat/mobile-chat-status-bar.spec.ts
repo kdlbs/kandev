@@ -270,16 +270,18 @@ test("wraps status and transcript controls without shrinking targets", async ({
     );
     await associatePR(apiClient, taskId, "open");
     await testPage.setViewportSize({ width: 320, height: 851 });
-    const autoScroll = session.activeChat().getByTestId("auto-scroll-toggle-button");
-    await expect(autoScroll).toHaveAttribute("aria-pressed", "true");
-    await autoScroll.tap();
-    await expect(autoScroll).toHaveAttribute("aria-pressed", "false");
-    await revealTranscriptControls(session.activeChat());
     const bar = session.chatStatusBar();
     const todo = bar.getByTestId("todo-indicator");
     const controls = bar.getByTestId("chat-status-bar-right-controls");
     await expect(todo).toBeVisible();
     await expect(bar.getByTestId("pr-status-chip")).toBeVisible();
+    await expectContainedTouchTargets(bar);
+    await waitForFiniteAnimations(bar);
+    const autoScroll = bar.getByTestId("auto-scroll-toggle-button");
+    await expect(autoScroll).toHaveAttribute("aria-pressed", "true");
+    await autoScroll.tap();
+    await expect(autoScroll).toHaveAttribute("aria-pressed", "false");
+    await revealTranscriptControls(session.activeChat());
     await expect
       .poll(async () => {
         const status = (await todo.boundingBox())!;

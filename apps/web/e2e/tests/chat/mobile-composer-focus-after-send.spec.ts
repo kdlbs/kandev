@@ -174,12 +174,12 @@ test.describe("Mobile composer focus after send", () => {
       },
     );
     await testPage.setViewportSize({ width: 393, height: 727 });
-    const latestResponseText =
-      "The build passed. You can now review the changes in the staging environment. Please check the updated list of files before you approve this revision.";
+    // Explicit line breaks keep the response height independent of installed fonts.
+    const latestResponseText = "The build passed.";
     await apiClient.seedAgentMessages(sessionId, 24, "MOBILE_COMPOSER_HISTORY");
     await apiClient.seedSessionMessage(sessionId, {
       type: "message",
-      content: latestResponseText,
+      content: `${latestResponseText}  \nReview the changes in staging.  \nCheck the files before approval.`,
     });
     await testPage.reload();
     await session.waitForLoad();
@@ -280,7 +280,7 @@ test.describe("Mobile composer focus after send", () => {
         "keyboard-direct-open-350-narrow",
         true,
       );
-      await assertLatestResponseReachableAboveComposer(
+      await assertLatestResponseVisibleAboveComposer(
         session,
         testPage,
         test.info(),
@@ -292,7 +292,6 @@ test.describe("Mobile composer focus after send", () => {
         testPage,
         test.info(),
         "keyboard-direct-open-350-narrow",
-        true,
       );
       await prCapture.screenshot("mobile-composer-direct-open-350-narrow", {
         caption:
@@ -301,7 +300,7 @@ test.describe("Mobile composer focus after send", () => {
 
       await setSimulatedVisualViewport(testPage, 0, 415);
       await stabilizeTranscriptLayout(testPage, transcript, 1200);
-      for (const height of [390, 375, 350]) {
+      for (const height of [390, 375, 350, 340]) {
         await setSimulatedVisualViewport(testPage, 0, height);
         await stabilizeTranscriptLayout(testPage, transcript, 1200);
         await expect(editor).toBeFocused();
@@ -315,7 +314,7 @@ test.describe("Mobile composer focus after send", () => {
         await assertLatestResponseViewport(session, testPage, test.info(), {
           responseText: latestResponseText,
           state: `keyboard-resize-${height}-narrow`,
-          oversized: height === 350,
+          oversized: height === 340,
         });
       }
       await setSimulatedVisualViewport(testPage, 0, 415);

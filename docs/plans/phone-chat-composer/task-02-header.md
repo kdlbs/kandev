@@ -262,11 +262,11 @@ command cannot complete at 8 GB due to memory pressure.
 
 ```bash
 systemd-run --user --scope --quiet -p MemoryMax=8G -- pnpm --dir apps install --frozen-lockfile
-systemd-run --user --scope --quiet -p MemoryMax=8G -- pnpm --dir apps/web exec vitest run components/task/mobile/session-mobile-top-bar.test.tsx components/task/chat/chat-status-bar.test.tsx components/task/chat/conversation-usage-display.test.tsx
+systemd-run --user --scope --quiet -p MemoryMax=8G -- pnpm --dir apps/web exec vitest run components/task/chat/chat-input-area-docked-layout.test.ts components/task/mobile/session-mobile-top-bar.test.tsx components/task/chat/chat-status-bar.test.tsx components/task/chat/conversation-usage-display.test.tsx
 systemd-run --user --scope --quiet -p MemoryMax=8G -- pnpm --dir apps/web run typecheck
 systemd-run --user --scope --quiet -p MemoryMax=8G -- pnpm --dir apps/web exec oxlint -c oxlint.config.mjs --deny-warnings components/task/mobile/session-mobile-layout.tsx components/task/mobile/session-mobile-top-bar.tsx components/task/task-chat-panel.tsx components/task/chat/chat-status-bar.tsx components/task/chat/conversation-usage-display.tsx components/task/share/share-button.tsx components/task/mobile/session-mobile-top-bar.test.tsx components/task/chat/chat-status-bar.test.tsx components/task/chat/conversation-usage-display.test.tsx
 systemd-run --user --scope --quiet -p MemoryMax=8G -- pnpm --dir apps/web exec playwright install chromium
-systemd-run --user --scope --quiet -p MemoryMax=8G -- scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-chat-status-bar.spec.ts tests/chat/mobile-conversation-usage.spec.ts tests/chat/mobile-share-markdown.spec.ts tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-composer-focus-after-send.spec.ts
+systemd-run --user --scope --quiet -p MemoryMax=8G -- scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-chat-status-bar.spec.ts tests/chat/mobile-conversation-usage.spec.ts tests/chat/mobile-live-usage-recovery.spec.ts tests/chat/mobile-live-usage-recovery-real.spec.ts tests/chat/mobile-share-markdown.spec.ts tests/chat/mobile-auto-scroll-toggle.spec.ts tests/chat/mobile-composer-focus-after-send.spec.ts
 systemd-run --user --scope --quiet -p MemoryMax=8G -- scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/conversation-usage.spec.ts tests/chat/share-markdown.spec.ts tests/chat/auto-scroll-toggle.spec.ts
 systemd-run --user --scope --quiet -p MemoryMax=8G -- node scripts/validate-public-docs.mjs
 git diff --check
@@ -656,6 +656,179 @@ Retain existing gates, localized labels and session identity checks.
       },
       "phone/restored": {
         "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip/mobile-composer-focus-after-send--mobile-composer-dismissed-response.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Closing the keyboard restores transcript space.",
+        "visual_verdict": "pass",
+        "visual": "The final response and input remain distinct without an extra toolbar."
+      }
+    }
+  },
+  {
+    "id": "header",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "9ac04714886eef72a0713c58d9bfa206466850921ba43160b4f8e90ff761c101",
+    "observed": "The phone header opens Usage and Share. Each closes back to its trigger without publishing a share or losing the draft. The archive and desktop retained their controls. Waiting for the PR chip and the settled row before tapping switched auto-scroll off.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-header.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-ci.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-types.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-lint.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-header.log": "064945e67431f08499de44b0dafcd3b5533717aee2936cb552cb69c9b3fa5144",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log": "001317fcb1af3cf333b4e1f7dfdc93bf44ca534807f2f5f8256034026cd91ba5",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-ci.log": "0f4ccab576f730864733bceaa667c2c0415a46278a9178c9c560539f792f2678",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-types.txt": "aac39e1e78a3dafae7a1908f94392ea84d04b55e259990ffbc0cdc3bdd36a21e",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/final-lint.txt": "f76bbb55444cafaaf3657d08c4fa89760371d5f416d0b54a782904b6d35d534a",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--task-menu.png": "29e3ea4fe9310216817466558ac9b915e6e235048261e9ced2209e000f5fbc63",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--mobile-conversation-usage.png": "19f1fac93482c0171f33da51625a2e8f796b19077c57af0645adddb0d163bc65",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--share-preview.png": "976ce839d0e9a7d22ba14650a5bafb7865d0666ab3be2abfac456596e67a22d3",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--archived.png": "d276ccb062966b9671f68eb14f60ef5bd842d757c0c979342539f65c56818231",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/conversation-usage--conversation-usage-desktop.png": "2b6d6eb775e6a365b72b3e3848018f0866b6a1c69bfa10b370cf0f9282324708"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/menu": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--task-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Usage and Share have short labels together under Task actions.",
+        "visual_verdict": "pass",
+        "visual": "Both rows align with the heading and remain distinct from the Tasks section."
+      },
+      "phone/usage": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--mobile-conversation-usage.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One drawer groups turn and session data with a single scroll area.",
+        "visual_verdict": "pass",
+        "visual": "The 1,200 total and cost align at the right. The close button stays clear of the figures."
+      },
+      "phone/share": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--share-preview.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The preview replaces the menu and requires an explicit publish action.",
+        "visual_verdict": "pass",
+        "visual": "The warning and message preview fit the width. Cancel remains visible above the bottom inset."
+      },
+      "phone/archived": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--archived.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The read-only footer keeps a single Usage control.",
+        "visual_verdict": "pass",
+        "visual": "The icon fits alongside the archive notice and the transcript stays unobstructed."
+      },
+      "desktop/status": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/conversation-usage--conversation-usage-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop status bar still provides direct access to usage.",
+        "visual_verdict": "pass",
+        "visual": "The existing control group fits above the input without a second action row."
+      }
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "9ac04714886eef72a0713c58d9bfa206466850921ba43160b4f8e90ff761c101",
+    "observed": "Usage opened from the phone header before and after reload. Live totals survived the reload. Pending, partial pricing, error, retry, unavailable and session switch checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-header.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-header.log": "064945e67431f08499de44b0dafcd3b5533717aee2936cb552cb69c9b3fa5144",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--unavailable.png": "8b558ac9d3d58aea269679b49e5f498f08b416acb15a000a54b401838e414fcf",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--pending.png": "687cc077bbfbd7bf9b7d54b55beb66992525b5777593e82aca1eb0fa784e0c25",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--error.png": "d10455bef181ae1ee82236cee6a0357bee0cbfea87b35b7e4cb5784d9ef63ffd",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--recovered.png": "dd215a456a239adc28a58943a7e8737df89b5ea0a908a0a0eac3a6c0aceff093"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/unavailable": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the eligible Share action is listed.",
+        "visual_verdict": "pass",
+        "visual": "No blank row separates the task actions from navigation."
+      },
+      "phone/pending": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One pending message explains the wait without duplicate totals.",
+        "visual_verdict": "pass",
+        "visual": "The short sheet keeps its title and close controls visible."
+      },
+      "phone/error": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The error offers one Retry action and no pending total.",
+        "visual_verdict": "pass",
+        "visual": "The button sits clear of the error text within the drawer."
+      },
+      "phone/recovered": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-conversation-usage--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry restores the turn in the same drawer.",
+        "visual_verdict": "pass",
+        "visual": "The 1,200 total and estimated cost appear above the response breakdown."
+      }
+    }
+  },
+  {
+    "id": "keyboard",
+    "attempt": 3,
+    "resolution": "Checked the focus guard, pointer cursor and Queue hit target. Included docked layout and both live Usage recovery suites in verification.",
+    "revision": "f046232cc77f883b96150c86a8d9bb0b5240187c",
+    "digest": "9ac04714886eef72a0713c58d9bfa206466850921ba43160b4f8e90ff761c101",
+    "observed": "Overlay, resize, pan and dismissal kept the draft and controls visible. With explicit line breaks at 360px and 393px widths, the reply fits at 350px of visible height. The short viewport case checks overflow at 340px. Scroll and send checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-header.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-ci.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-unit.txt": "587cd7580b8b2e75fbe0b35c8ebeb5266f2bb199f51c09368b23747c2257ccae",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-header.log": "064945e67431f08499de44b0dafcd3b5533717aee2936cb552cb69c9b3fa5144",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-desktop.log": "001317fcb1af3cf333b4e1f7dfdc93bf44ca534807f2f5f8256034026cd91ba5",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/review-ci.log": "0f4ccab576f730864733bceaa667c2c0415a46278a9178c9c560539f792f2678",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png": "f4ed346514c96171a8dfbac117fbb3fba0f6728b4566f9cd20b6c62272ba03ea",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png": "94ecf15a31ff124f0a6c446c7a3878308e23662abf497d55841075f4559430d1",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png": "3113475d8edb0be6373101f619a70400db38ed9300ebf0ce009470276a0bdab6",
+      "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-dismissed-response.png": "fdc1add8afc00d74170f7cadfd91be5b8476d9079b8368273f2ccbe4ec8880fb"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/keyboard": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-overlay.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single toolbar keeps the draft and Send together.",
+        "visual_verdict": "pass",
+        "visual": "The response fits above the input. The draft scrolls to the fifth line and Send clears the overlay."
+      },
+      "phone/panned": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-panned.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The editor stays usable while the viewport shifts.",
+        "visual_verdict": "pass",
+        "visual": "The top reservation keeps the visible reply and the draft separate."
+      },
+      "phone/resized": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-keyboard-resized.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same model and actions stay available after resize.",
+        "visual_verdict": "pass",
+        "visual": "The row remains aligned with no clipping at the lower edge."
+      },
+      "phone/restored": {
+        "capture": "~/.cache/kdev-control/runs/phone-0654e414-paperclip-review/mobile-composer-focus-after-send--mobile-composer-dismissed-response.png",
         "simplicity_verdict": "pass",
         "simplicity": "Closing the keyboard restores transcript space.",
         "visual_verdict": "pass",

@@ -84,6 +84,22 @@ test.describe("Mobile plugin composer actions", () => {
     await uninstallViaApi(apiClient);
   });
 
+  async function checkContextFocus(page: Page, tools: Locator, editor: Locator) {
+    const more = page.getByTestId("phone-composer-more");
+    const focus = await tools.getByTestId("e2e-composer-focus").elementHandle();
+    await tools.getByTestId("chat-context-button").tap();
+    const context = page.getByRole("dialog", { name: "Session context" });
+    await expect(context).toBeVisible();
+    // A live plugin can finish its work while its controls are detached.
+    await focus.evaluate((button) => (button as HTMLButtonElement).click());
+    await expect(context).toBeVisible();
+    await expect(editor).not.toBeFocused();
+    await context.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(more).toBeFocused();
+    await more.tap();
+    await expect(action(tools)).toHaveAttribute("data-status", "unavailable");
+  }
+
   test("task chat: the action is touch-reachable and native submit sends the dictated draft", async ({
     testPage,
     apiClient,
@@ -121,6 +137,7 @@ test.describe("Mobile plugin composer actions", () => {
     await composerAction.getByTestId("e2e-composer-insert").tap();
     await expect(editor).toHaveText(`head ${DICTATED} tail`);
 
+    await checkContextFocus(testPage, tools, editor);
     await composerAction.getByTestId("e2e-composer-focus").tap();
     await expect(tools).toBeHidden();
     await expect(editor).toBeFocused();

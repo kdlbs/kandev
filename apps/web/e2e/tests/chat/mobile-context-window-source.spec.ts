@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import {
@@ -13,6 +14,19 @@ import {
   openContextWindowDetails,
   seedOrderedContextWindowTurn,
 } from "./ordered-context-window-fixture";
+
+async function expectCenterReachable(control: Locator) {
+  await expect
+    .poll(() =>
+      control.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return button.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      }),
+    )
+    .toBe(true);
+}
 
 test("pending context usage is reachable by touch without overflow", async ({
   testPage,
@@ -173,10 +187,13 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
     );
     await prCapture.screenshot("context-in-more");
     await tools.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(tools).toBeHidden();
     await expect(editor).toHaveText("Check the tests");
     const queue = await apiClient.getQueueSessionIdentity(fixture.taskId, fixture.sessionId);
     await apiClient.setQueueAutoRun(queue, false);
-    await shell.getByTestId("submit-message-button").tap({ position: { x: 3, y: 22 } });
+    const queueButton = shell.getByTestId("submit-message-button");
+    await expectCenterReachable(queueButton);
+    await queueButton.tap({ position: { x: 3, y: 22 } });
     await expect.poll(async () => (await apiClient.getQueueStatus(queue)).count).toBe(1);
     await expect(shell.getByTestId("cancel-agent-button")).toBeEnabled();
     await expect(editor).toHaveText("");
@@ -217,14 +234,7 @@ test("context ring keeps touch layout while its arc crosses a color threshold", 
     await expectComposerFits(shell);
     const send = shell.getByTestId("submit-message-button");
     await expect(send).toBeEnabled();
-    expect(
-      await send.evaluate((button) => {
-        const box = button.getBoundingClientRect();
-        return button.contains(
-          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
-        );
-      }),
-    ).toBe(true);
+    await expectCenterReachable(send);
     await prCapture.screenshot("shortened");
     await send.tap();
     await expect(

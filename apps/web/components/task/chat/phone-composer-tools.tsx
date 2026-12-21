@@ -2,7 +2,7 @@
 
 import { createPortal } from "react-dom";
 import { TokenUsageDisplay } from "./token-usage-display";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   IconAt,
@@ -236,7 +236,7 @@ function MoreIcon({ toolbar: props, usageId }: { toolbar: PhoneToolsProps; usage
   );
 }
 
-function usePhonePlugins(capability: MobileToolbarProps["composerCapability"]) {
+function usePhonePlugins(capability: MobileToolbarProps["composerCapability"], context: boolean) {
   // The sheet unmounts on dismissal. A session-owned portal keeps active tools alive.
   const [pluginHost] = useState(() => {
     const host = document.createElement("div");
@@ -245,11 +245,18 @@ function usePhonePlugins(capability: MobileToolbarProps["composerCapability"]) {
   });
   const [open, setOpen] = useState(false);
   const restoreEditor = useRef(false);
+  // Plugins can retain the capability while Session context owns focus.
+  const contextOpen = useRef(context);
+  useLayoutEffect(() => {
+    contextOpen.current = context;
+    if (context) restoreEditor.current = false;
+  }, [context]);
   const composer = useMemo(
     () =>
       capability && {
         ...capability,
         focus: () => {
+          if (contextOpen.current) return { status: "unavailable" as const };
           const result = capability.focus();
           if (result.status === "focused") {
             restoreEditor.current = true;
@@ -267,6 +274,7 @@ export function PhoneComposerTools(props: PhoneToolsProps) {
   const usageId = useId();
   const { pluginHost, composer, open, setOpen, restoreEditor } = usePhonePlugins(
     props.composerCapability,
+    props.contextPopoverOpen,
   );
   const { t } = useTranslation();
   const [resetPending, setResetPending] = useState(false);
