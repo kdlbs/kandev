@@ -143,8 +143,8 @@ for compact navigation. Read the selected work order and its Resume. Reuse
 unchanged guidance and proofs. Refresh after relevant changes, interruptions
 or blockers. Use `next --json` for full diagnostics and legacy details.
 Intersect `eligible` with the requested scope. For a subset repeat `--only ID` for each authorized
-order. Check errors and next before continuing. Prefer resuming your
-own interrupted order, then use plan order. Check that an active order is
+order. Check errors and follow `next` before continuing. Keep
+`verification_pending` orders open for the [shared check](../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint). Check that an active order is
 yours. Never start a second session or delegate based on eligibility.
 Compare the checkpoint with the checkout and recheck changed inputs.
 On resume, reconcile current authority and the package's Decisions with the

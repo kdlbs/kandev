@@ -6,6 +6,31 @@ Before waiting, handle `approval_required_runs` as described in
 Use `scripts/pr-await <PR>` for the wait. It owns the polling loop and returns
 one report. Do not run `pr-state` on a timer in the primary conversation.
 
+## Initial review window
+
+Start independent QA immediately on an authorized ready PR. One owner
+collects CI and review feedback while QA runs. Count up to 15 minutes from
+publication for initial external feedback. Do not restart the window on
+handoff, resume or each push. For a draft promotion use the procedure below.
+
+Use one `scripts/pr-await <PR>` for active checks. If CI has already settled
+and an expected review is still starting, use the following command only
+for the remaining whole minutes, replacing N with a positive integer.
+
+```sh
+scripts/pr-await <PR> --mode strict-deadline --deadline-min N
+```
+
+Skip extra waiting when feedback is in. Inspect new comments, edited
+summaries, submitted reviews, inline threads and CI failures together on
+the same head. Missing optional reviewers are a limitation, never approval.
+A deadline does not waive required CI, review or permission gates.
+
+Send build blockers immediately. Otherwise deduplicate with QA and address
+accepted findings together. Check the current head before editing and after
+the push. Renew affected approval, collect late feedback and verify the
+new revision. A late blocker can require another pass.
+
 ## After marking ready
 
 Start `scripts/pr-await <PR> --after-ready` once immediately after an authorized

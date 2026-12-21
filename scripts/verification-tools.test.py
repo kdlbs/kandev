@@ -113,6 +113,32 @@ fi""")
         self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
         return json.loads(p.stdout)
 
+    def test_go_contention_is_advisory_and_matches_lock_identity(self):
+        import verify
+        lock = self.write("locks/kandev-go-build.lock")
+        info = lock.stat()
+        key = f"{os.major(info.st_dev):x}:{os.minor(info.st_dev):x}:{info.st_ino}"
+        records = self.write("locks.txt", f"1: FLOCK ADVISORY WRITE 7 {key} 0 EOF\n"
+                             f"1: -> FLOCK ADVISORY WRITE 8 {key} 0 EOF\n"
+                             "2: FLOCK ADVISORY WRITE 9 00:01:456 0 EOF\n")
+        self.assertEqual(verify.go_locks(lock.parent, records), {"build": {"holders": 1, "waiting": 1}})
+        records.unlink()
+        self.assertIsNone(verify.go_locks(lock.parent, records))
+
+    def test_backend_lint_coverage_and_manual_hook(self):
+        import yaml
+        config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())
+        hooks = {h["id"]: h for repo in config["repos"] for h in repo["hooks"]}
+        self.assertEqual(hooks["go-lint"]["stages"], ["manual"])
+        self.assertNotIn("stages", hooks["gofmt"])
+        workflow = yaml.safe_load((ROOT / ".github/workflows/backend-tests.yml").read_text())
+        jobs = workflow["jobs"]
+        detect = next(s for s in jobs["changes"]["steps"] if s.get("id") == "detect")
+        self.assertIn("apps/backend/**", detect["env"]["PATTERNS"].splitlines())
+        self.assertTrue(any("golangci-lint run ./... --new-from-rev=" in s.get("run", "")
+                            for s in jobs["static_checks"]["steps"]))
+        self.assertIn("static_checks", jobs["test"]["needs"])
+
     def test_select_known_and_unmapped_inputs(self):
         for path in ("apps/backend/foo.go", "apps/backend/go.mod", "pluginsdk/go.sum",
                      "apps/backend/query.sql", "pluginsdk/sdk.proto", "apps/web/e2e/README.md", "unmapped"):

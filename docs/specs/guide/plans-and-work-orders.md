@@ -116,6 +116,21 @@ manifest. Plain `validate` recognizes matching historical receipts and reports
 affected orders, retain the history and record new attempts. Never copy a
 new digest onto old proof. Archived plans need no bulk rewrite.
 
+## Batch checkpoint
+
+For a version 1 `in_progress` order with coding complete, keep its checkbox
+open and add `"code_complete": true` to the existing Resume JSON alongside
+progress, files, evidence, remaining and next. Identify the unrun checks and
+compatible orders. Remove the flag when coding resumes. Never record a pass
+for a scheduled command.
+
+`plan.py next` and `context` list eligible checkpoints in `verification_pending`.
+They prefer independent coding, then return to the pending group. Run compatible
+checks together and attach actual proof per scenario before closing each order.
+Only unattempted, non-early Implement checks with present inputs qualify.
+Failed or stale proof needs attention first. No start dependency, approval,
+phase deadline or full handoff requirement changes.
+
 ## Focused receipts
 
 Follow [focused verification](../../../VERIFICATION.md) for phase selection.

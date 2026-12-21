@@ -23,7 +23,7 @@ class ChangedGoLintTest(unittest.TestCase):
         self.go_call_log = self.repo / "go-calls.jsonl"
         self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.env.pop("SKIP", None)
-        for key in ("GOMEMLIMIT", "GOMAXPROCS", "GOFLAGS"):
+        for key in ("GOMEMLIMIT", "GOMAXPROCS", "GOFLAGS", "KANDEV_GO_LINT_TIMEOUT"):
             self.env.pop(key, None)
         self.env["GO_LINT_TEST_CALLS"] = str(self.calls)
         self.env["GO_LINT_TEST_GO_CALLS"] = str(self.go_call_log)
@@ -95,7 +95,7 @@ class ChangedGoLintTest(unittest.TestCase):
 
     def run_hook(self, *args):
         return subprocess.run(
-            ["pre-commit", "run", "go-lint", *args],
+            ["pre-commit", "run", "--hook-stage", "manual", "go-lint", *args],
             cwd=self.repo, env=self.env, text=True, capture_output=True,
         )
 
@@ -108,6 +108,34 @@ class ChangedGoLintTest(unittest.TestCase):
         if not self.go_call_log.exists():
             return []
         return [json.loads(line) for line in self.go_call_log.read_text().splitlines()]
+
+    def test_default_commit_formats_without_package_lint(self):
+        import yaml
+        config = yaml.safe_load((self.repo / ".pre-commit-config.yaml").read_text())
+        hooks = [h for repo in config["repos"] for h in repo["hooks"] if h["id"] in ("gofmt", "go-lint")]
+        self.assertEqual({h["id"] for h in hooks}, {"gofmt", "go-lint"})
+        config["repos"] = [dict(repo="local", hooks=hooks)]
+        (self.repo / ".pre-commit-config.yaml").write_text(yaml.safe_dump(config))
+        path = "apps/backend/internal/first/one.go"
+        result = subprocess.run(["pre-commit", "run", "--files", path], cwd=self.repo,
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("gofmt", result.stdout)
+        self.assertEqual(self.lint_calls(), [])
+        self.assertEqual(self.go_calls(), [])
+
+    def test_manual_timeout_is_bounded(self):
+        self.env["KANDEV_GO_LINT_TIMEOUT"] = "15m"
+        result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--timeout=15m", self.lint_calls()[0]["args"])
+        for value in ("0", "31m", "5m --fix"):
+            with self.subTest(value=value):
+                self.env["KANDEV_GO_LINT_TIMEOUT"] = value
+                result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("KANDEV_GO_LINT_TIMEOUT", result.stdout + result.stderr)
+        self.assertEqual(len(self.lint_calls()), 1)
 
     def test_effective_flags(self):
         marker = self.repo / "must-not-run"
