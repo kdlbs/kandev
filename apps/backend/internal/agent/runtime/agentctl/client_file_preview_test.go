@@ -52,12 +52,16 @@ func TestFilePreviewClientPrepareAndCancel(t *testing.T) {
 	}))
 	defer server.Close()
 	c := &Client{baseURL: server.URL, longRunningHTTPClient: server.Client()}
-	meta, err := c.PrepareFilePreview(t.Context(), "/executor/model.stl", "")
+	meta, err := c.PrepareFilePreview(t.Context(), "/executor/model.stl", "", "")
 	if err != nil || meta == nil || !meta.External || meta.Token != "one-use" {
 		t.Fatalf("prepare: %+v %v", meta, err)
 	}
 	if err := c.CancelFilePreview(t.Context(), meta.Token); err != nil {
 		t.Fatal(err)
+	}
+	cancelled = false
+	if _, err := c.PrepareFilePreview(t.Context(), "/executor/model.stl", "", "range"); err == nil {
+		t.Fatal("missing range acknowledgement")
 	}
 	if !cancelled {
 		t.Fatal("remote selection not released")

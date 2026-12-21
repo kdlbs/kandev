@@ -87,6 +87,7 @@ spacing are illustrative. The phone uses the existing single repository sheet.
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/e2e-tests-workflow-contract_test.py",
     ".changelog/pr-6047.json",
     "apps/web/components/folder-picker-browser.tsx",
     "apps/web/components/folder-picker.test.tsx",
@@ -232,6 +233,11 @@ workflow still passes the same SemVer to the same build target. Accept the
 direct and wrapped forms while requiring the version and `build-kandev`
 target on the same command line. Run the existing nine tests against both
 the PR branch and the current merge tree. All nine passed in both checkouts.
+
+During the merge with `main`, #6052 replaced the TypeScript command assertion
+with an execution test in `.github/scripts/e2e-tests-workflow-contract_test.py`.
+Keep the upstream test, which verifies that the version reaches `build-kandev`.
+Recheck the retained desktop and phone picker behavior against #6052's layout.
 
 ```json
 [
@@ -471,6 +477,80 @@ the PR branch and the current merge tree. All nine passed in both checkouts.
       "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/qa-followup/kandev-run.web-test.swP6xUzt.log": "5735e1a186376bedd92e4e1944c8ffbaa84b33ab7f3ff111aa4ee4ac3373f25a"
     },
     "resolution": "Retained the previous browser and unit proof because the application code is identical. The test-only follow-up accepts both build invocation forms. All nine Kubernetes pin tests passed on both the PR branch and the merged tree."
+  },
+  {
+    "id": "cancel-reopen",
+    "attempt": 6,
+    "revision": "65532148d57fd9a1d9dade0d9b8db75970077b21-dirty",
+    "digest": "13405e3e4ee37011e1388c46d8ca1197e27738509937a498a33a63442fedba36",
+    "observed": "94 focused Vitest checks, typecheck, and 28 workflow contract tests passed. Chromium and Pixel 5 both restored the local and GitHub chips with the expected labels and icons.",
+    "verdict": "pass",
+    "resolution": "Merged main at 6a5fd747a. Kept the upstream executable build-version assertion and verified the PR picker behavior alongside the upstream phone layout.",
+    "evidence": [
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-test.vQfYFCg1.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-typecheck.RVJ6v7tu.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.k43ebd5h.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.6VnqAEFV.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/workflow-contract.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/create-task-workspace-contents--github-chip-restored-desktop.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/create-task-workspace-contents--local-chip-restored-desktop.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/mobile-create-task-workspace-contents--github-chip-restored-phone.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/mobile-create-task-workspace-contents--local-chip-restored-phone.png",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.3Y3qmnOW.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.fAvHtVsI.log"
+    ],
+    "sha256": {
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-test.vQfYFCg1.log": "1c60057419310f7cc9ad28c9241e09932bf578605aab3accf4fe15f82a04b55b",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-typecheck.RVJ6v7tu.log": "ca7f56d7418c87f38732f8adb827c9ff6fbab799f942f1d42e2998677aff84ba",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.k43ebd5h.log": "a2f30240276526b4db988637f46d063e0be7d6bdb707237615ec340e3cac1d22",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.6VnqAEFV.log": "cdcb955da940e268e08dced8c93af1f960b323abb435b6cfb9762d63769069c2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/workflow-contract.log": "91589f36fb4381f4718b43f520c502b3cb3e0fc44ace991c4e449189bc086c46",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/create-task-workspace-contents--github-chip-restored-desktop.png": "d99bc5f6ee2fae01a70a5868552b66e429c0d905e084745666b7a81339929867",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/create-task-workspace-contents--local-chip-restored-desktop.png": "afbdf2f30100cab4c4c54c30ecddea31517c89cfb7adb64c179006dd88ccdbe2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/mobile-create-task-workspace-contents--github-chip-restored-phone.png": "76ac08b8d10085d67c5b517c1fb0971b8e00d9418e62bfe9d31c78739493de35",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/mobile-create-task-workspace-contents--local-chip-restored-phone.png": "a6aacad2273c2869fad5659542f9542a7a19097c9aa738b42239edb01b16cb08",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.3Y3qmnOW.log": "847c193d7436c9e5bbc62098b76e7e312a47c77228211d8506df31ddf1033564",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.fAvHtVsI.log": "88846deeafecd553f894f4ca89efeecd39ddd7506757bb13269633e53b6a94ed"
+    },
+    "review": {
+      "desktop/reopened": {
+        "capture": "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/create-task-workspace-contents--local-chip-restored-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Desktop restores both sources without requiring selection again.",
+        "visual_verdict": "pass",
+        "visual": "Reviewed both captures. The local name and monitor icon and the GitHub owner/repository label and icon are fully visible."
+      },
+      "phone/reopened": {
+        "capture": "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/mobile-create-task-workspace-contents--local-chip-restored-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone restores both sources without requiring selection again.",
+        "visual_verdict": "pass",
+        "visual": "Reviewed both captures. The local name and monitor icon and the GitHub owner/repository label and icon are fully visible."
+      }
+    }
+  },
+  {
+    "id": "picker-loading-focus",
+    "attempt": 3,
+    "revision": "65532148d57fd9a1d9dade0d9b8db75970077b21-dirty",
+    "digest": "13405e3e4ee37011e1388c46d8ca1197e27738509937a498a33a63442fedba36",
+    "observed": "Three browser checks passed on each viewport with retries disabled. The repository picker retained search through refresh, the folder picker stayed open through confirmation, and both chips survived cancel and reopen.",
+    "verdict": "pass",
+    "resolution": "Merged main at 6a5fd747a. Kept the upstream executable build-version assertion and verified the PR picker behavior alongside the upstream phone layout.",
+    "evidence": [
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-test.vQfYFCg1.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-typecheck.RVJ6v7tu.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.k43ebd5h.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.6VnqAEFV.log",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/workflow-contract.log"
+    ],
+    "sha256": {
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-test.vQfYFCg1.log": "1c60057419310f7cc9ad28c9241e09932bf578605aab3accf4fe15f82a04b55b",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.web-typecheck.RVJ6v7tu.log": "ca7f56d7418c87f38732f8adb827c9ff6fbab799f942f1d42e2998677aff84ba",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.k43ebd5h.log": "a2f30240276526b4db988637f46d063e0be7d6bdb707237615ec340e3cac1d22",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/kandev-run.e2e.6VnqAEFV.log": "cdcb955da940e268e08dced8c93af1f960b323abb435b6cfb9762d63769069c2",
+      "/home/agent/.cache/kdev-control/runs/task-create-chip-reopen/conflict-resolution/workflow-contract.log": "91589f36fb4381f4718b43f520c502b3cb3e0fc44ace991c4e449189bc086c46"
+    }
   }
 ]
 ```

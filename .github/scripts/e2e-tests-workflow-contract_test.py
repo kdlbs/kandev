@@ -163,7 +163,11 @@ class E2EWorkflowContractTest(unittest.TestCase):
         workflow = E2E_WORKFLOW.read_text()
         build = job_block(workflow, "build", "e2e")
         self.assertIn("uses: ./.github/actions/cache-go", build)
-        self.assertIn("family: e2e-build", build)
+        self.assertIn(
+            "family: e2e-build\n          save-mode: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'all' || 'none' }}",
+            build,
+        )
+        self.assertIn("timeout-minutes: 35", build)
         self.assertNotIn("key: go-e2e-build-", build)
         self.assertNotIn("steps.cache", build)
         self.assertIn(".github/actions/cache-go/**", workflow)
@@ -195,6 +199,12 @@ set -eu
 if [[ "$1" == -C ]]; then shift 2; fi
 target=$1
 if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
+  if [[ "$target" == build-kandev ]]; then
+    [[ "$GOMAXPROCS" == 2 ]] || exit 93
+    [[ "$VERSION" == "0.0.0-e2e.$GITHUB_SHA" ]] || exit 96
+  else
+    [[ "$RAYON_NUM_THREADS" == 2 ]] || exit 94
+  fi
   touch "$target.started"
   other=build-kandev
   if [[ "$target" == build-kandev ]]; then other=build-web-e2e; fi
@@ -206,6 +216,7 @@ if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
   touch "$target.joined"
   [[ "$FAIL_TARGET" != "$target" ]] || exit 7
 else
+  [[ "$GOMAXPROCS" == 2 && "$GOMEMLIMIT" == 6GiB ]] || exit 95
   [[ -f build-kandev.joined && -f build-web-e2e.joined ]] || exit 92
   touch fixture.built
 fi
@@ -219,6 +230,11 @@ fi
                 self.assertTrue((root / "build-kandev.joined").exists())
                 self.assertTrue((root / "build-web-e2e.joined").exists())
                 self.assertEqual((root / "fixture.built").exists(), not failing)
+                for stage, target in (("backend", "build-kandev"), ("web", "build-web-e2e")):
+                    status = 7 if failing == target else 0
+                    self.assertIn(f"stage={stage} status={status} elapsed=", result.stdout)
+                if not failing:
+                    self.assertIn("stage=fixtures status=0", result.stdout)
 
     def test_browser_build_and_parallel_compile_preserve_the_original_binary_union(self) -> None:
         workflow = E2E_WORKFLOW.read_text()
@@ -242,6 +258,12 @@ fi
             result = subprocess.run(["make", "-n", "-C", str(REPO_ROOT / "apps/backend"), *targets],
                                     capture_output=True, text=True, check=True)
             return set(re.findall(r"-o (bin/[^ ]+)", result.stdout))
+        fixture = subprocess.check_output(
+            ["make", "-n", "-C", str(REPO_ROOT / "apps/backend"), "build-e2e-send-now-fixture"],
+            text=True,
+        )
+        self.assertIn("e2e_send_now_not_delivered_fixture_test.go", fixture)
+        self.assertNotIn(".TestGoFiles", fixture)
         self.assertEqual(outputs(host + other + ["build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]),
                          outputs(["build", "build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]))
         report = workflow.split("  e2e-report:\n", 1)[1]

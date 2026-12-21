@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 
 export type FolderPickerSurfaceProps = {
   autoOpen: boolean;
+  fillHeight?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   value: string;
@@ -40,6 +41,7 @@ export function FolderPickerSurface(props: FolderPickerSurfaceProps) {
 }
 
 function FolderPickerInline({
+  fillHeight,
   pathInput,
   onPathInputChange,
   load,
@@ -50,30 +52,40 @@ function FolderPickerInline({
   onChange,
 }: FolderPickerSurfaceProps) {
   return (
-    <div className="flex min-w-0 flex-col" data-testid="folder-picker-inline">
+    <div
+      className={cn("flex min-w-0 flex-col", fillHeight && "min-h-0 flex-1")}
+      data-testid="folder-picker-inline"
+    >
       <FolderPathInput
         value={pathInput}
         onChange={onPathInputChange}
         onNavigate={() => void load(pathInput.trim())}
         loading={loading}
       />
-      <DirectoryBrowserBody
-        listing={listing}
-        loading={loading}
-        error={error}
-        onNavigate={(path) => {
-          onPathInputChange(path);
-          void load(path);
-        }}
-      />
-      <Footer
-        choosable={listing?.choosable === true}
-        allowScratch={allowScratch}
-        onUseScratch={() => onChange("")}
-        onChoose={() => {
-          if (listing) onChange(listing.path);
-        }}
-      />
+      <div
+        className={fillHeight ? "mobile-folder-contents flex min-h-0 flex-1 flex-col" : "contents"}
+      >
+        <DirectoryBrowserBody
+          touchRows={fillHeight}
+          fillAvailableHeight={fillHeight}
+          listing={listing}
+          loading={loading}
+          error={error}
+          onNavigate={(path) => {
+            onPathInputChange(path);
+            void load(path);
+          }}
+        />
+        <Footer
+          touchRows={fillHeight}
+          choosable={listing?.choosable === true}
+          allowScratch={allowScratch}
+          onUseScratch={() => onChange("")}
+          onChoose={() => {
+            if (listing) onChange(listing.path);
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -518,11 +530,13 @@ function EmptyRow({ text, variant, testId }: { text: string; variant?: "error"; 
 }
 
 export function Footer({
+  touchRows,
   choosable,
   allowScratch,
   onUseScratch,
   onChoose,
 }: {
+  touchRows?: boolean;
   choosable: boolean;
   allowScratch: boolean;
   onUseScratch: () => void;
@@ -551,6 +565,7 @@ export function Footer({
         data-testid="folder-picker-choose"
         className={cn(
           "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+          touchRows && "min-h-11 text-xs",
           "bg-primary text-primary-foreground hover:bg-primary/90",
           "disabled:opacity-40 disabled:cursor-not-allowed",
         )}

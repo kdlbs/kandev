@@ -1,0 +1,48 @@
+Reviewer independent red findings before implementation corrections (read-only source logs under ~/.cache/kdev-control/runs/review6031-1QqeNg):
+
+===== scope.log =====
+=== RUN   TestReviewScope
+    reviewer_test.go:35: proposals 1 rejected 0
+    reviewer_test.go:37: <nil> -200 <nil>
+    reviewer_test.go:37: other workspace mutated -200
+--- FAIL: TestReviewScope (0.52s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/costs/reconcile    0.538s
+FAIL
+
+===== probes.log =====
+=== RUN   TestReviewConflict
+    reviewer_test.go:9: proposals 1 rejected 0
+    reviewer_test.go:11: error <nil> session 411 office 411
+    reviewer_test.go:11: accepted conflicting evidence, applied=1
+--- FAIL: TestReviewConflict (0.26s)
+=== RUN   TestReviewMixedMode
+    reviewer_test.go:19: turn_fallback &{69485a03-303b-5730-8a12-b7eeecb4d87f accepted    0 0 true d068c1ba-7256-5058-9745-406fc2a855a9 } <nil>
+    reviewer_test.go:19: response &{ec02e6b7-770e-5486-a4fe-607653d6fb49 accepted    0 0 true 403e4720-4116-56d7-a0b0-07c2ad37494a } <nil>
+    reviewer_test.go:20: expected 40 got 80
+--- FAIL: TestReviewMixedMode (0.29s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/costs/reconcile    0.573s
+=== RUN   TestReviewLate
+    reviewer_test.go:7: B 50
+    reviewer_test.go:7: wrong turn
+--- FAIL: TestReviewLate (0.00s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver    0.016s
+FAIL
+
+===== adjacent.log =====
+=== RUN   TestReviewFirstObservation
+    reviewer_test.go:25: &{8ee946f4-265b-5215-bb05-e967891e2650 accepted  cumulative oc:review-restored 197500 197500 true 31149a6f-a5fe-5ad0-b63a-3e901c5f749e } <nil>
+    reviewer_test.go:27: &{2a9a7940-5b9d-520a-9dcc-434c628960fa accepted  cumulative oc:review-restored 300 197800 true 6f3a11a6-4fab-5d1b-8b1d-9730a9f9ee1d } <nil>
+    reviewer_test.go:27: expected 50 after trusted replay got 300
+--- FAIL: TestReviewFirstObservation (0.25s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/costs/reconcile    0.279s
+=== RUN   TestReviewUpgrade
+    reviewer_test.go:4: restored reported fresh {deltaUsed:11 deltaCostSubcents:197500 costPresent:true cumulativePresent:true cumulativeSubcents:197500 costCurrency:USD baselinePresent:false baselineSubcents:0 startMode:fresh}
+    reviewer_test.go:5: accepted overflow -9223372036854775808
+--- FAIL: TestReviewUpgrade (0.00s)
+FAIL
+FAIL    github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp    0.035s
+FAIL

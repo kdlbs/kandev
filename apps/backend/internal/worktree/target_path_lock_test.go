@@ -53,6 +53,23 @@ func TestAcquireWorktreeTargetPath_SerializesNormalizedAliasesAndHonorsCancellat
 	releaseAfterCancel()
 }
 
+func TestWorktreeTargetLockKeyNormalizesCaseAndUnicode(t *testing.T) {
+	base := t.TempDir()
+	composed := filepath.Join(base, "Repo", "\u00e9")
+	decomposed := filepath.Join(base, "repo", "e\u0301")
+	first, err := worktreeTargetLockKey(composed)
+	if err != nil {
+		t.Fatalf("normalize composed path: %v", err)
+	}
+	second, err := worktreeTargetLockKey(decomposed)
+	if err != nil {
+		t.Fatalf("normalize decomposed path: %v", err)
+	}
+	if first != second {
+		t.Fatalf("filesystem aliases have different lock keys: %q != %q", first, second)
+	}
+}
+
 func TestNormalizedWorktreeTargetPathForOS_WindowsCaseAliases(t *testing.T) {
 	base := t.TempDir()
 	lowercasePath := filepath.Join(base, "shared", "worktree")

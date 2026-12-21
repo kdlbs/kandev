@@ -4321,7 +4321,7 @@ func (r *Repository) RemoveSessionMetadataKeyIfJSONValue(
 			UPDATE task_sessions
 			SET metadata = json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?), updated_at = ?
 			WHERE id = ?
-			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json(?)
+			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_extract(json(?), '$')
 		`
 		args = []interface{}{path, now, sessionID, path, string(payload)}
 	}

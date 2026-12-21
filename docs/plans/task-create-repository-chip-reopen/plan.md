@@ -121,6 +121,10 @@ The CI follow-up passed all nine Kubernetes pin tests on both the PR branch
 and the merged tree. The test verifies both the direct and wrapped forms of
 the same SemVer-tagged E2E build command.
 
+After merging #6052, the upstream workflow test verifies the build version.
+The merged tree passed 94 focused tests, 28 workflow contract tests, typecheck,
+scoped lint, and three browser scenarios on each viewport with retries disabled.
+
 ## Risks
 
 - Cancel, dialog close, and successful submit share reset paths. The implementation must preserve the canceled draft without allowing it to leak across workspaces or survive a successful submission.

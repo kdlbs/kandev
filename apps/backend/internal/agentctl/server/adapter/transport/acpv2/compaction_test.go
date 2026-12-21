@@ -72,8 +72,10 @@ func TestWireProjectsSessionNotice(t *testing.T) {
 	require.Equal(t, "Claude continued with another model.", event.SessionNotice.Description)
 }
 
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.9 AC-AGENTS-ACP-SESSION-EVENTS-003.11
 func TestWireProjectsStartupModelNoticeEvidence(t *testing.T) {
 	fixture := newWireFixture(t)
+	fixture.adapter.cfg.AgentID = "codex-acp"
 	fixture.adapter.cfg.SessionNotices = true
 	fixture.initialize()
 	fixture.newSession(fixtureSession)
@@ -90,7 +92,7 @@ func TestWireProjectsStartupModelNoticeEvidence(t *testing.T) {
 	}, event.SessionNotice.StartupModel)
 
 	fixture.update(fixtureSession, map[string]any{
-		"sessionUpdate": "notice", "severity": "warning", "title": "Invalid startup model",
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
 		"_meta": map[string]any{"startup_model": map[string]any{
 			"recorded_model": "mock-fast", "starting_model": "mock-fast",
 		}},
@@ -98,6 +100,184 @@ func TestWireProjectsStartupModelNoticeEvidence(t *testing.T) {
 	invalid := fixture.event(streams.EventTypeSessionNotice)
 	require.NotNil(t, invalid.SessionNotice)
 	require.Nil(t, invalid.SessionNotice.StartupModel)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+		"_meta": map[string]any{"startup_model": map[string]any{
+			"recorded_model": "structured-recorded", "starting_model": "structured-starting",
+		}},
+	})
+	structured := fixture.event(streams.EventTypeSessionNotice)
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "structured-recorded", StartingModel: "structured-starting",
+	}, structured.SessionNotice.StartupModel, "valid metadata remains authoritative over title text")
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	plain := fixture.event(streams.EventTypeSessionNotice)
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "gpt-6.3-astra", StartingModel: "gpt-6.1-sol",
+	}, plain.SessionNotice.StartupModel)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+		"_meta": map[string]any{"startup_model": map[string]any{
+			"recorded_model": "gpt-6.3-astra", "starting_model": 12,
+		}},
+	})
+	malformed := fixture.event(streams.EventTypeSessionNotice)
+	require.Nil(t, malformed.SessionNotice.StartupModel, "malformed structured evidence blocks title fallback")
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning",
+		"title": codexV2StartupWarningTitle() + " More advice.",
+	})
+	extraAdvice := fixture.event(streams.EventTypeSessionNotice)
+	require.Nil(t, extraAdvice.SessionNotice.StartupModel)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+		"description": "Additional advice.",
+	})
+	withDescription := fixture.event(streams.EventTypeSessionNotice)
+	require.Nil(t, withDescription.SessionNotice.StartupModel)
+
+	fixture.adapter.cfg.AgentID = "claude-acp"
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	otherAgent := fixture.event(streams.EventTypeSessionNotice)
+	require.Nil(t, otherAgent.SessionNotice.StartupModel)
+}
+
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.9 AC-AGENTS-ACP-SESSION-EVENTS-003.11 AC-AGENTS-ACP-SESSION-EVENTS-003.12
+func TestWireResumeStagesStartupModelNoticeOrigin(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.AgentID = "codex-acp"
+	fixture.adapter.cfg.SessionNotices = true
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+	ctx := streams.WithMCPAttachmentContext(fixture.ctx, streams.MCPAttachmentAttempt{AttemptID: "attachment-resume"})
+	done := asyncCall(func() error { return fixture.adapter.ResumeSession(ctx, fixtureSession, nil) })
+	request := fixture.read("session/resume")
+	fixture.event(streams.EventTypeMCPAttachment)
+
+	// This matching warning is provider history and must not be delivered.
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+
+	// Hold the resume response so this live warning is staged after the replay boundary.
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	fixture.reply(request, map[string]any{})
+	require.NoError(t, fixture.wait(done))
+	fixture.event(streams.EventTypeSessionStatus)
+	fixture.event(streams.EventTypeSessionModels)
+
+	staged := fixture.event(streams.EventTypeSessionNotice)
+	require.Equal(t, "attachment-resume", staged.OperationID)
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "gpt-6.3-astra", StartingModel: "gpt-6.1-sol",
+	}, staged.SessionNotice.StartupModel)
+	select {
+	case event := <-fixture.adapter.Updates():
+		t.Fatalf("replayed notice emitted an event: %#v", event)
+	default:
+	}
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	postCommit := fixture.event(streams.EventTypeSessionNotice)
+	require.Empty(t, postCommit.OperationID, "post-commit text cannot borrow a completed attachment")
+	require.Equal(t, staged.SessionNotice.StartupModel, postCommit.SessionNotice.StartupModel)
+}
+
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.10 AC-AGENTS-ACP-SESSION-EVENTS-003.12
+func TestWireResumeDiscardsStartupModelNoticeOrigin(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.AgentID = "codex-acp"
+	fixture.adapter.cfg.SessionNotices = true
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+
+	failedCtx := streams.WithMCPAttachmentContext(fixture.ctx,
+		streams.MCPAttachmentAttempt{AttemptID: "attachment-discarded"})
+	failed := asyncCall(func() error { return fixture.adapter.ResumeSession(failedCtx, fixtureSession, nil) })
+	request := fixture.read("session/resume")
+	fixture.event(streams.EventTypeMCPAttachment)
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	fixture.send(map[string]any{"id": request.ID, "error": map[string]any{"code": -32602, "message": "resume failed"}})
+	require.Error(t, fixture.wait(failed))
+	select {
+	case event := <-fixture.adapter.Updates():
+		t.Fatalf("discarded attachment emitted an event: %#v", event)
+	default:
+	}
+
+	successorCtx := streams.WithMCPAttachmentContext(fixture.ctx,
+		streams.MCPAttachmentAttempt{AttemptID: "attachment-successor"})
+	successor := asyncCall(func() error { return fixture.adapter.ResumeSession(successorCtx, fixtureSession, nil) })
+	request = fixture.read("session/resume")
+	fixture.event(streams.EventTypeMCPAttachment)
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	fixture.reply(request, map[string]any{})
+	require.NoError(t, fixture.wait(successor))
+	fixture.event(streams.EventTypeSessionStatus)
+	fixture.event(streams.EventTypeSessionModels)
+
+	staged := fixture.event(streams.EventTypeSessionNotice)
+	require.Equal(t, "attachment-successor", staged.OperationID)
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "gpt-6.3-astra", StartingModel: "gpt-6.1-sol",
+	}, staged.SessionNotice.StartupModel)
+}
+
+// @covers AC-AGENTS-ACP-SESSION-EVENTS-003.11 AC-AGENTS-ACP-SESSION-EVENTS-003.12
+func TestWireResumeDoesNotStampChildStartupModelNotice(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.adapter.cfg.AgentID = "codex-acp"
+	fixture.adapter.cfg.SessionNotices = true
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+	ctx := streams.WithMCPAttachmentContext(fixture.ctx, streams.MCPAttachmentAttempt{AttemptID: "attachment-root"})
+	done := asyncCall(func() error { return fixture.adapter.ResumeSession(ctx, fixtureSession, nil) })
+	request := fixture.read("session/resume")
+	fixture.event(streams.EventTypeMCPAttachment)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "tool_call_update", "toolCallId": "child-launch", "title": "Spawn child",
+		"status": "completed", "content": []any{map[string]any{"type": "session", "sessionId": "child"}},
+	})
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+	fixture.update("child", map[string]any{
+		"sessionUpdate": "notice", "severity": "warning", "title": codexV2StartupWarningTitle(),
+	})
+	fixture.reply(request, map[string]any{})
+	require.NoError(t, fixture.wait(done))
+	fixture.event(streams.EventTypeSessionStatus)
+	fixture.event(streams.EventTypeSessionModels)
+
+	childNotice := fixture.event(streams.EventTypeSessionNotice)
+	require.Equal(t, entityID(fixtureSession, "child-launch"), childNotice.ParentToolCallID)
+	require.Empty(t, childNotice.OperationID, "root attempt identity does not transfer to a child")
+	require.Equal(t, &streams.SessionNoticeStartupModel{
+		RecordedModel: "gpt-6.3-astra", StartingModel: "gpt-6.1-sol",
+	}, childNotice.SessionNotice.StartupModel)
+}
+
+func codexV2StartupWarningTitle() string {
+	return "This session was recorded with model `gpt-6.3-astra` but is resuming with `gpt-6.1-sol`. " +
+		"Consider switching back to `gpt-6.3-astra` as it may affect Codex performance."
 }
 
 func TestWireResumeReplaysCompactionAndNoticeStateSilently(t *testing.T) {

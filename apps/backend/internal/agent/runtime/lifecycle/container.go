@@ -66,6 +66,7 @@ type ContainerConfig struct {
 	WorkspacePath                  string // If empty, workspace is not mounted (will clone inside container)
 	TaskID                         string
 	TaskTitle                      string
+	WorkspaceID                    string
 	TaskEnvironmentID              string
 	TaskDescription                string
 	Model                          string
@@ -186,6 +187,7 @@ func buildContainerCreateInstanceRequest(
 		McpServers:                  config.McpServers,
 		SessionID:                   config.SessionID,
 		TaskID:                      config.TaskID,
+		WorkspaceID:                 config.WorkspaceID,
 		DisableAskQuestion:          disableAskQuestion,
 		AssumeMcpSse:                assumeMcpSse,
 		AssumeMcpHttp:               assumeMcpHttp,

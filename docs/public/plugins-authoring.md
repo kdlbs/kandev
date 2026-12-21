@@ -4952,7 +4952,17 @@ Native plugins remain trusted code. This setting controls the supported preview
 flow; it is not an operating-system or browser sandbox. It grants no new OS
 permissions. Do not claim that a worker provides a security sandbox.
 
-The host limits each file to 64 MiB and each transfer to 30 seconds. One viewer
+Whole-file previews support up to 64 MiB. For larger files, add
+`read_mode: range` to the viewer entry and register it with
+`registry.registerFileViewer({ id, readMode: "range", Component })`.
+Kandev mounts the component after admission without downloading the file.
+Use `readRange(offset, length, signal)` to read up to 256 KiB from a file of
+up to 1 GiB. Offsets start at zero. Request only bytes within `file.sizeBytes`.
+Skip reads for an empty file. Await each read before requesting another.
+The reader expires after five idle minutes. If a read fails, let the host
+offer a fresh preview. Older executors cannot serve range viewers.
+
+Each transfer has a 30-second deadline. One viewer
 owns the preview reservation in a browser page at a time. Parse off the UI thread, bound
 allocations before parsing, and terminate parsing after 10 seconds. The STL viewer
 also limits models to 1,000,000 triangles. Release requests, workers, listeners,

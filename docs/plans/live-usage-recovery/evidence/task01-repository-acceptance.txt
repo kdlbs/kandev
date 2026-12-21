@@ -1,0 +1,16 @@
+$ (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -v ./internal/task/repository/sqlite -run "TestTaskUsage|TestUsageRecovery|TestTaskTransferPreservesCapturedUsage")
+=== RUN   TestTaskUsageEventsSchema_FreshDB
+--- PASS: TestTaskUsageEventsSchema_FreshDB (0.53s)
+=== RUN   TestTaskUsageEventsSchema_Replay
+--- PASS: TestTaskUsageEventsSchema_Replay (0.57s)
+=== RUN   TestTaskUsageEventsSchema_UniqueIndexRejectsDuplicateUsageEventID
+--- PASS: TestTaskUsageEventsSchema_UniqueIndexRejectsDuplicateUsageEventID (0.46s)
+=== RUN   TestTaskUsageEventsSchema_TaskDeleteCascades
+--- PASS: TestTaskUsageEventsSchema_TaskDeleteCascades (0.42s)
+=== RUN   TestTaskUsageEventsSchema_SessionDeleteSetsNull
+--- PASS: TestTaskUsageEventsSchema_SessionDeleteSetsNull (0.44s)
+=== RUN   TestTaskUsageEventsSchema_TaskForeignKeyRejectsUnknownTask
+--- PASS: TestTaskUsageEventsSchema_TaskForeignKeyRejectsUnknownTask (0.53s)
+PASS
+ok      github.com/kandev/kandev/internal/task/repository/sqlite    4.592s
+EXIT:0

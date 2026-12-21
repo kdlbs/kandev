@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "When you save MCP settings in a task, compatible agents now restart as soon as their work finishes and keep the same conversation, queued messages, terminals and previews."
+}

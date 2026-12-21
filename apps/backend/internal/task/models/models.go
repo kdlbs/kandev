@@ -451,6 +451,7 @@ type InterruptedSessionMarker struct {
 	IncarnationID string `json:"incarnation_id"`
 	InterruptedAt string `json:"interrupted_at"`
 	Token         string `json:"token"`
+	Dismissed     bool   `json:"dismissed,omitempty"`
 }
 
 // LoadInterruptedSessionMarkers decodes the private scoped markers in task

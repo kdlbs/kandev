@@ -148,14 +148,22 @@ export function WorkspaceSourceMenuContent(
       <TabsList
         aria-label={t("task:addToWorkspace")}
         data-testid="workspace-source-menu-options"
-        className="w-full shrink-0 rounded-none border-b bg-transparent p-1.5 max-md:py-0 [@media(pointer:coarse)]:py-0 group-data-horizontal/tabs:h-auto"
+        className={cn(
+          "w-full shrink-0 group-data-horizontal/tabs:h-auto",
+          fillHeight ? "rounded-lg bg-muted/80 p-1" : "rounded-none border-b bg-transparent p-1.5",
+        )}
       >
         {tabs.map(({ value, label, Icon }) => (
           <TabsTrigger
             key={value}
             value={value}
             disabled={value === "folder" && !props.folderAvailable}
-            className="min-h-11 min-w-0 cursor-pointer sm:min-h-7 [@media(pointer:coarse)]:!min-h-11 data-[state=active]:bg-muted"
+            className={cn(
+              "min-w-0 cursor-pointer",
+              fillHeight
+                ? "min-h-11 data-[state=active]:bg-background data-[state=active]:shadow-sm dark:data-[state=active]:bg-foreground/10"
+                : "min-h-7 [@media(pointer:coarse)]:!min-h-11 data-[state=active]:bg-muted",
+            )}
             data-testid={`workspace-source-menu-${value}`}
           >
             <Icon className="hidden size-4 sm:block" aria-hidden="true" />
@@ -170,8 +178,7 @@ export function WorkspaceSourceMenuContent(
           value={value}
           className={cn(
             "min-w-0",
-            value === "repository" && "flex min-h-0 flex-col",
-            fillHeight && value === "repository" && "flex-1",
+            (fillHeight || value === "repository") && "flex min-h-0 flex-col",
           )}
           data-testid={`workspace-source-view-${value}`}
         >
@@ -234,6 +241,7 @@ function SourceViewBody({
       <FolderPicker
         value=""
         autoOpen
+        fillHeight={props.fillHeight}
         allowScratch={false}
         placeholder={t("task:folderPathPlaceholder")}
         onChange={(path) => {
@@ -244,7 +252,13 @@ function SourceViewBody({
     );
   }
   if (!props.repositorySets) return <EmptySourceView />;
-  return <RepositorySetPickerView config={props.repositorySets} onApply={onClose} />;
+  return (
+    <RepositorySetPickerView
+      config={props.repositorySets}
+      onApply={onClose}
+      fillHeight={props.fillHeight}
+    />
+  );
 }
 
 function EmptySourceView() {
@@ -255,7 +269,9 @@ function EmptySourceView() {
 export function RepositorySetPickerView({
   config,
   onApply,
+  fillHeight,
 }: {
+  fillHeight?: boolean;
   config: TaskRepositorySetsConfig;
   onApply: () => void;
 }) {
@@ -266,7 +282,10 @@ export function RepositorySetPickerView({
   );
   return (
     <div
-      className="flex max-h-[min(360px,calc(100vh-16rem))] flex-col overflow-y-auto p-1"
+      className={cn(
+        "flex min-h-0 flex-col p-1",
+        fillHeight ? "flex-1" : "max-h-[min(360px,calc(100vh-16rem))] overflow-y-auto",
+      )}
       data-testid="workspace-source-set-picker"
     >
       {config.sets.length > 0 && (
@@ -283,15 +302,23 @@ export function RepositorySetPickerView({
           )}
         />
       )}
-      {matches.length === 0 ? (
-        <p className="p-3 text-xs text-muted-foreground">
-          {config.sets.length ? t("task:noResultsFound") : t("task:repositorySetsEmpty")}
-        </p>
-      ) : (
-        matches.map((set) => (
-          <RepositorySetOption key={set.id} set={set} config={config} onApply={onApply} />
-        ))
-      )}
+      <div
+        className={
+          fillHeight
+            ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            : "contents"
+        }
+      >
+        {matches.length === 0 ? (
+          <p className="p-3 text-xs text-muted-foreground">
+            {config.sets.length ? t("task:noResultsFound") : t("task:repositorySetsEmpty")}
+          </p>
+        ) : (
+          matches.map((set) => (
+            <RepositorySetOption key={set.id} set={set} config={config} onApply={onApply} />
+          ))
+        )}
+      </div>
       {config.save ? (
         <button
           type="button"

@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canFindViewerForFileType,
+  canPreviewAfterTextReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 
 import { useEffect, useRef } from "react";
@@ -184,7 +184,7 @@ export async function fetchAndOpenFile(
     });
   } catch (error) {
     if (cancelled()) return;
-    if (canFindViewerForFileType(path)) {
+    if (canPreviewAfterTextReadFailure(path)) {
       onOpenFile(previewFileState(path, repo));
       return;
     }

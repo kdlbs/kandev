@@ -499,6 +499,8 @@ export type Task = ActiveSubagentCountFields & {
   /** True when the task's session was mid-turn when the backend died and has
    *  not been resumed since (startup reconciliation marker). */
   interrupted?: boolean;
+  /** Opaque identity for the currently visible restart warning. */
+  interruption_stamp?: string;
   /** True when a workflow step's auto_start_agent on_enter action failed to
    *  launch a run for this task. */
   auto_start_failed?: boolean;

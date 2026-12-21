@@ -1,0 +1,209 @@
+$ go test -trimpath -tags fts5 -race -count=1 -v ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage -run "TestOpenCodeCounterRecovery|TestOpenCodeCounterRestore|TestOpenCodeCounterIdentityGap|TestWriter_EndToEnd_CounterBoundaries|TestWriterTrustedBaselineBoundsFirstObservation|TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder|TestWriterCounterIdentityGapReceiptsWithoutRow|TestLoadSession|TestNewSession|TestResetSession_ConsumesEachCreationBaseline|TestUsageTracker|TestConsumeUsageDelta"
+=== RUN   TestNewSessionInitializesModeOnlyConfigOptionBeforeSetMode
+--- PASS: TestNewSessionInitializesModeOnlyConfigOptionBeforeSetMode (0.01s)
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionInitializesModeOnlyConfigOptionBeforeSetMode
+--- PASS: TestLoadSessionInitializesModeOnlyConfigOptionBeforeSetMode (0.00s)
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionPrefersAdvertisedResume
+=== RUN   TestLoadSessionPrefersAdvertisedResume/load_supported_true
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionPrefersAdvertisedResume/load_supported_false
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+--- PASS: TestLoadSessionPrefersAdvertisedResume (0.01s)
+    --- PASS: TestLoadSessionPrefersAdvertisedResume/load_supported_true (0.01s)
+    --- PASS: TestLoadSessionPrefersAdvertisedResume/load_supported_false (0.00s)
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_true
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_false
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:36 INFO connection closed cause="io: read/write on closed pipe"
+--- PASS: TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported (0.01s)
+    --- PASS: TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_true (0.01s)
+    --- PASS: TestLoadSessionFallsBackToReplayOnlyWhenResumeUnsupported/resume_advertised_false (0.00s)
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/auggie
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/claude-acp
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionResumesLegacyModelsAcrossAgents/unknown-agent
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+--- PASS: TestLoadSessionResumesLegacyModelsAcrossAgents (0.02s)
+    --- PASS: TestLoadSessionResumesLegacyModelsAcrossAgents/auggie (0.01s)
+    --- PASS: TestLoadSessionResumesLegacyModelsAcrossAgents/claude-acp (0.00s)
+    --- PASS: TestLoadSessionResumesLegacyModelsAcrossAgents/unknown-agent (0.00s)
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionDoesNotLoadWhenReplayUnsupported
+--- PASS: TestLoadSessionDoesNotLoadWhenReplayUnsupported (0.00s)
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32603,"message":"Internal_error","data":{"error":"context_deadline_exceeded"}}
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32000,"message":"Authentication_required"}
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionResumeFailurePreservesIdentity/{"code":-32800,"message":"Request_cancelled"}
+--- PASS: TestLoadSessionResumeFailurePreservesIdentity (0.02s)
+    --- PASS: TestLoadSessionResumeFailurePreservesIdentity/{"code":-32603,"message":"Internal_error","data":{"error":"context_deadline_exceeded"}} (0.00s)
+    --- PASS: TestLoadSessionResumeFailurePreservesIdentity/{"code":-32000,"message":"Authentication_required"} (0.00s)
+    --- PASS: TestLoadSessionResumeFailurePreservesIdentity/{"code":-32800,"message":"Request_cancelled"} (0.01s)
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestNewSessionAuthenticationFailureDoesNotMarkMCPServersFailed
+--- PASS: TestNewSessionAuthenticationFailureDoesNotMarkMCPServersFailed (0.00s)
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSessionAuthenticationFailureDoesNotMarkMCPServersFailed
+--- PASS: TestLoadSessionAuthenticationFailureDoesNotMarkMCPServersFailed (0.01s)
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSession_DrainsBackedUpReplayBeforeClearingSuppression
+--- PASS: TestLoadSession_DrainsBackedUpReplayBeforeClearingSuppression (0.06s)
+2026/12/19 23:42:37 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestLoadSession_FailureDrainsReplayBeforeClearingSuppression
+--- PASS: TestLoadSession_FailureDrainsReplayBeforeClearingSuppression (0.06s)
+=== RUN   TestLoadSession_FailureBarrierUnblocksOnClose
+2026/12/19 23:42:37 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+--- PASS: TestLoadSession_FailureBarrierUnblocksOnClose (0.01s)
+2026/12/19 23:42:37 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+2026/12/19 23:42:37 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestOpenCodeCounterRecovery
+2026-12-19T23:42:38.046Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery.func5
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:106
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:143
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-19T23:42:38.048Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery.func5
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:106
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:143
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-19T23:42:38.053Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery.func5
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:106
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:143
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-19T23:42:38.054Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:164
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+2026-12-19T23:42:38.054Z	[31mERROR[0m	logger/logger.go:250	Event handler error	{"subject": "session_prompt_usage.updated.session-oc", "error": "usage writer is draining"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/events/bus.(*MemoryEventBus).Publish
+	github.com/kandev/kandev/internal/events/bus/memory.go:175
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.runOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/opencode_counter_recovery_test.go:164
+github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp.TestOpenCodeCounterRecovery
+	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp/load_burst_test.go:853
+testing.tRunner
+	testing/testing.go:2036
+--- PASS: TestOpenCodeCounterRecovery (0.69s)
+=== RUN   TestNewSession_NoUsageNotificationLeavesNoTracker
+--- PASS: TestNewSession_NoUsageNotificationLeavesNoTracker (0.01s)
+=== RUN   TestNewSession_ConsumesCreationUsageAndCostAtBarrier
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+--- PASS: TestNewSession_ConsumesCreationUsageAndCostAtBarrier (0.01s)
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+=== RUN   TestNewSession_WaitsForBackedUpCreationUsage
+--- PASS: TestNewSession_WaitsForBackedUpCreationUsage (0.06s)
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers/failure
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+=== RUN   TestNewSession_RPCFailureAndProviderCancellationClearTrackers/provider_cancellation
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+--- PASS: TestNewSession_RPCFailureAndProviderCancellationClearTrackers (0.01s)
+    --- PASS: TestNewSession_RPCFailureAndProviderCancellationClearTrackers/failure (0.01s)
+    --- PASS: TestNewSession_RPCFailureAndProviderCancellationClearTrackers/provider_cancellation (0.00s)
+=== RUN   TestResetSession_ConsumesEachCreationBaseline
+--- PASS: TestResetSession_ConsumesEachCreationBaseline (0.01s)
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestNewSession_BarrierShutdownClearsProvisionalTracker
+--- PASS: TestNewSession_BarrierShutdownClearsProvisionalTracker (0.01s)
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="io: read/write on closed pipe"
+2026/12/19 23:42:38 INFO connection closed cause="io: read/write on closed pipe"
+=== RUN   TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow
+--- PASS: TestOpenCodeCounterRestoreWithoutReplayTrackerAndQuantizerOverflow (0.00s)
+=== RUN   TestOpenCodeCounterIdentityGapWhenUnverified
+--- PASS: TestOpenCodeCounterIdentityGapWhenUnverified (0.00s)
+=== RUN   TestNewSession_ClearsRecordedTurnStart
+--- PASS: TestNewSession_ClearsRecordedTurnStart (0.00s)
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="peer connection closed"
+2026/12/19 23:42:38 INFO connection closed cause="peer connection closed"
+=== RUN   TestUsageTracker_CumulativeDelta
+--- PASS: TestUsageTracker_CumulativeDelta (0.00s)
+=== RUN   TestUsageTracker_CumulativeUSDCost
+--- PASS: TestUsageTracker_CumulativeUSDCost (0.00s)
+=== RUN   TestUsageTracker_ExplicitZeroCostIsPresent
+--- PASS: TestUsageTracker_ExplicitZeroCostIsPresent (0.00s)
+=== RUN   TestUsageTracker_IgnoresNonUSDCostAndResetsDecreases
+--- PASS: TestUsageTracker_IgnoresNonUSDCostAndResetsDecreases (0.00s)
+=== RUN   TestConsumeUsageDelta_UnknownSession
+--- PASS: TestConsumeUsageDelta_UnknownSession (0.00s)
+=== RUN   TestNewSession_ClearsUsageTrackers
+--- PASS: TestNewSession_ClearsUsageTrackers (0.00s)
+2026/12/19 23:42:38 INFO connection closed cause="peer connection closed"
+2026/12/19 23:42:38 INFO connection closed component=acp-conn cause="peer connection closed"
+PASS
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	2.682s
+=== RUN   TestWriter_EndToEnd_CounterBoundaries
+--- PASS: TestWriter_EndToEnd_CounterBoundaries (0.57s)
+=== RUN   TestWriterTrustedBaselineBoundsFirstObservation
+--- PASS: TestWriterTrustedBaselineBoundsFirstObservation (0.50s)
+=== RUN   TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder
+--- PASS: TestWriterStagedRetryPreservesOccurrenceAndFIFOOrder (0.83s)
+=== RUN   TestWriterCounterIdentityGapReceiptsWithoutRow
+--- PASS: TestWriterCounterIdentityGapReceiptsWithoutRow (0.57s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/usage	3.582s
+EXIT:0

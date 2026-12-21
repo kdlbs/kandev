@@ -18,6 +18,7 @@ const STARTUP_WARNING = "recorded with model";
 const NOTICE_HISTORY_KEY = "kandev-e2e-startup-notice-history";
 
 export function registerStartupModelNoticeScenario() {
+  // @covers AC-AGENTS-ACP-SESSION-EVENTS-003.9
   test("hides a restored startup model warning before and after reload", async ({
     testPage,
     apiClient,
@@ -82,6 +83,7 @@ export function registerStartupModelNoticeScenario() {
     }
   });
 
+  // @covers AC-AGENTS-ACP-SESSION-EVENTS-003.10 AC-AGENTS-ACP-SESSION-EVENTS-003.11
   test("shows an unresolved startup model warning once across reload", async ({
     testPage,
     apiClient,
