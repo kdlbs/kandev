@@ -297,10 +297,10 @@ func (s *Service) clearToolOwnership(sessionID, toolCallID, executionID string) 
 }
 
 // completeSettledToolActivity retires a historical terminal frame's matching
-// background workload and ownership in one activity-lock critical section. A
-// mismatched workload identity leaves both the successor registration and its
-// ownership intact, while a matching registration (or no registration) clears
-// ownership for the exact execution.
+// background workload and ownership in one activity-lock critical section.
+// Without a positively matched registration both are left untouched; a
+// mismatched workload identity also preserves both, while a match clears
+// ownership for the exact execution and retires the workload when requested.
 func (s *Service) completeSettledToolActivity(
 	sessionID, toolCallID, executionID, workID string,
 	kind streams.BackgroundWorkKind,
@@ -315,11 +315,11 @@ func (s *Service) completeSettledToolActivity(
 	}
 	defer ta.mu.Unlock()
 	work, hasWork := ta.background[toolCallID]
-	if hasWork && !settledToolWorkloadMatches(work, executionID, workID, kind) {
+	if !hasWork || !settledToolWorkloadMatches(work, toolCallID, executionID, workID, kind) {
 		return false
 	}
 	notify := false
-	if hasWork && removeWorkload {
+	if removeWorkload {
 		delete(ta.background, toolCallID)
 		ta.revision++
 		visibleChanged := false
@@ -337,16 +337,24 @@ func (s *Service) completeSettledToolActivity(
 
 func settledToolWorkloadMatches(
 	work backgroundWork,
-	executionID, workID string,
+	toolCallID, executionID, workID string,
 	kind streams.BackgroundWorkKind,
 ) bool {
 	if executionID != "" && work.executionID != "" && work.executionID != executionID {
 		return false
 	}
+	if workID == "" {
+		// Only the monitor terminal presentation carries positive kind evidence
+		// without an authoritative workload identity.
+		return kind == streams.BackgroundWorkKindMonitor && work.kind == streams.BackgroundWorkKindMonitor
+	}
 	if kind != "" && work.kind != "" && work.kind != kind {
 		return false
 	}
-	return workID == "" || work.workID == "" || work.workID == workID
+	if work.workID != "" {
+		return work.workID == workID
+	}
+	return workID == toolCallID
 }
 
 func (ta *turnActivity) claimExecutionLocked(executionID string) {

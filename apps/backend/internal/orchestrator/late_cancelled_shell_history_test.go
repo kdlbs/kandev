@@ -391,4 +391,41 @@ func TestSettledToolUpdateBackgroundAccounting(t *testing.T) {
 		require.Zero(t, f.taskRepo.stateWrites["task1"])
 		require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
 	})
+
+	t.Run("ambiguous historical plain shell preserves successor foreground and background ownership", func(t *testing.T) {
+		for _, hasBackground := range []bool{false, true} {
+			f := newCancelledShellHistoryFixture(t)
+			svc := f.service
+			require.NoError(t, f.repo.CreateTurn(f.ctx, &models.Turn{
+				ID: "fresh-turn", TaskID: "task1", TaskSessionID: "session1",
+			}))
+			ownership := toolOwnershipForeground
+			if hasBackground {
+				ownership = toolOwnershipBackground
+				svc.registerBackgroundWorkKind(
+					"session1", "shell-a", "exec-1", "fresh-work", streams.BackgroundWorkKindShell,
+				)
+			}
+			svc.recordToolOwnership("session1", "shell-a", "exec-1", ownership)
+
+			payload := &lifecycle.AgentStreamEventPayload{
+				TaskID: "task1", SessionID: "session1", ExecutionID: "exec-1",
+				Data: &lifecycle.AgentStreamEventData{
+					Type: "tool_update", ToolCallID: "shell-a", TurnID: "cancelled-turn",
+					ToolStatus: "complete",
+					Normalized: streams.NewShellExec("sleep 600", "/tmp", "", 0, false),
+				},
+			}
+			for attempt := range 2 {
+				svc.handleToolUpdateEvent(f.ctx, payload)
+				require.True(t, payload.Data.SettledToolUpdate)
+				require.Equal(t, ownership, svc.toolOwnership("session1", "shell-a", "exec-1"),
+					"attempt %d cleared live successor ownership (background=%v)", attempt, hasBackground)
+				require.Equal(t, hasBackground, svc.hasBackgroundTask("session1", "shell-a", "exec-1"),
+					"attempt %d changed live successor background hold (background=%v)", attempt, hasBackground)
+			}
+			require.Zero(t, f.taskRepo.stateWrites["task1"])
+			require.Equal(t, models.TaskSessionStateWaitingForInput, lateDeliverySessionState(t, f.repo, "session1"))
+		}
+	})
 }

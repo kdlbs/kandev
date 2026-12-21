@@ -84,9 +84,11 @@ No layout, controls or browser-specific logic change.
   dispatched once on the original connected execution with no recovery or
   teardown. Historical terminal background frames retired only their matching
   workload and recorded origin evidence without foreground wake or successor
-  reuse damage, preserving successor registrations and ownership together under
-  same-execution workload-identity mismatches including replay, while late
-  subagent context observations remained recorded against the original turn.
+  reuse damage, requiring positive workload matching and preserving successor
+  registrations, background holds, and foreground/background ownership under
+  same-execution workload-identity mismatches, ambiguous plain shell output,
+  and replay while late subagent context observations remained recorded against
+  the original turn.
   Intentionally interrupted uncertain recovery preserved
   the prior unresolved submission with zero duplicate dispatch or replacement
   before a bounded second recovery dispatched once. Detailed scenario
