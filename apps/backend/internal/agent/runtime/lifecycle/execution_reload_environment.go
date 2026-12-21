@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sync"
 
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -11,6 +12,8 @@ import (
 // from an execution's runtime environment.
 type executionReloadEnvironment struct {
 	mu sync.Mutex
+	// pending marks that the next agent configure call applies a reload.
+	pending bool
 	// pendingUnset lists the keys the next agent configure call removes from
 	// the agentctl instance environment.
 	pendingUnset []string
@@ -25,26 +28,32 @@ func (e *AgentExecution) replaceRuntimeEnvironmentForReload(env map[string]strin
 	e.setRuntimeEnvironment(env)
 	e.reloadEnv.mu.Lock()
 	defer e.reloadEnv.mu.Unlock()
+	e.reloadEnv.pending = true
 	e.reloadEnv.pendingUnset = slices.Clone(unset)
 }
 
-// pendingUnsetEnvironment returns the keys to remove that configureEnv does
-// not set again.
-func (e *AgentExecution) pendingUnsetEnvironment(configureEnv map[string]string) []string {
+// pendingEnvironmentReload returns the reload the next configure call applies,
+// with the keys to remove that configureEnv does not set again. It returns nil
+// when no reload is pending.
+func (e *AgentExecution) pendingEnvironmentReload(configureEnv map[string]string) *agentctltypes.AgentEnvironmentReload {
 	e.reloadEnv.mu.Lock()
 	defer e.reloadEnv.mu.Unlock()
-	var keys []string
+	if !e.reloadEnv.pending {
+		return nil
+	}
+	reload := &agentctltypes.AgentEnvironmentReload{}
 	for _, key := range e.reloadEnv.pendingUnset {
 		if _, set := configureEnv[key]; !set {
-			keys = append(keys, key)
+			reload.UnsetEnv = append(reload.UnsetEnv, key)
 		}
 	}
-	return keys
+	return reload
 }
 
-func (e *AgentExecution) clearPendingUnsetEnvironment() {
+func (e *AgentExecution) clearPendingEnvironmentReload() {
 	e.reloadEnv.mu.Lock()
 	defer e.reloadEnv.mu.Unlock()
+	e.reloadEnv.pending = false
 	e.reloadEnv.pendingUnset = nil
 }
 

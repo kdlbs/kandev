@@ -3414,11 +3414,11 @@ func (m *Manager) ConfigureRuntimeWithAuthPolicy(
 	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
-	unsetEnv []string,
+	reload *types.AgentEnvironmentReload,
 ) error {
 	return m.configureWithAuthPolicy(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
 		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, []launchwrapper.Spec{wrapper},
-		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes, unsetEnv)
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes, reload)
 }
 
 func configuredAgentArgs(command string, agentArgs []string, present bool) ([]string, error) {
@@ -3527,7 +3527,7 @@ func (m *Manager) configureWithAuthPolicy(
 	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
-	unsetEnv []string,
+	reload *types.AgentEnvironmentReload,
 ) error {
 	providerRelease, err := m.BeginProviderOperation("")
 	if err != nil {
@@ -3538,7 +3538,7 @@ func (m *Manager) configureWithAuthPolicy(
 	defer m.startMu.Unlock()
 	return m.configureLocked(command, agentArgs, agentArgsPresent, env, continueCommand, continueArgs,
 		continueArgsPresent, replaceEnv, preferACPV2, delivery, installContext, runtime, wrapper,
-		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes, unsetEnv)
+		authMode, authModeExplicit, providerEnvKeys, providerEnvKeyPrefixes, reload)
 }
 
 func (m *Manager) configureLocked(
@@ -3557,7 +3557,7 @@ func (m *Manager) configureLocked(
 	authModeExplicit bool,
 	providerEnvKeys []string,
 	providerEnvKeyPrefixes []string,
-	unsetEnv []string,
+	reload *types.AgentEnvironmentReload,
 ) error {
 	previousPolicy := snapshotAgentAuthPolicy(m.cfg)
 	policyCommitted := false
@@ -3595,7 +3595,7 @@ func (m *Manager) configureLocked(
 	// malformed indexed Git block leaves the instance fully unchanged.
 	env = filterConfiguredAgentAuthOverlay(env, m.cfg)
 	base := configuredAgentAuthBase(m.cfg, previousPolicy.mode)
-	for _, key := range unsetEnv {
+	for _, key := range reload.Unset() {
 		base = utility.RemoveEnvEntry(base, key)
 	}
 	mergedEnv, err := composeConfiguredAgentEnvironmentWithManagedGitTools(base, env, replaceEnv, m.managedGitTools)
@@ -3609,9 +3609,13 @@ func (m *Manager) configureLocked(
 	if err != nil {
 		return err
 	}
+	reloadedWorkspace, err := m.reloadedWorkspaceEnvLocked(reload, env)
+	if err != nil {
+		return err
+	}
 
 	m.removedEnvMu.Lock()
-	m.removedEnv = nextRemovedEnvironment(m.removedEnv, unsetEnv, env)
+	m.removedEnv = nextRemovedEnvironment(m.removedEnv, reload.Unset(), env)
 	m.removedEnvMu.Unlock()
 	m.commitConfiguredAgentState(configuredAgentState{
 		command:             command,
@@ -3626,6 +3630,7 @@ func (m *Manager) configureLocked(
 		mergedEnv:           mergedEnv,
 		installContext:      installContext,
 	})
+	m.publishReloadedWorkspaceEnvLocked(reloadedWorkspace)
 
 	m.configRevision++
 	m.logger.Info("agent configured", zap.Int("env_count", len(env)), zap.Bool("wrapped", !spec.IsZero()))

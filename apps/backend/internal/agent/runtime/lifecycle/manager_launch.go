@@ -4405,14 +4405,14 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		// provenance, so keep the private/ordinary path.
 		installContext = nil
 	}
-	unsetEnv := execution.pendingUnsetEnvironment(configureEnv)
+	reload := execution.pendingEnvironmentReload(configureEnv)
 	configure := func() error {
 		return client.ConfigureAgentRuntimeWithAuthPolicy(
 			ctx, execution.AgentCommand, agentArgs, configureEnv,
 			execution.ContinueCommand, execution.ContinueArgs, delivery, installContext,
 			execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
 			string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
-			unsetEnv...,
+			reload,
 		)
 	}
 	err = configure()
@@ -4432,7 +4432,7 @@ func (m *Manager) configureAndStartAgentWithPreparedArgsAndPreparation(
 		}
 		return "", fmt.Errorf("failed to configure agent: %w", err)
 	}
-	execution.clearPendingUnsetEnvironment()
+	execution.clearPendingEnvironmentReload()
 
 	if err := m.provisionOpenCodeCredentials(ctx, execution, client); err != nil {
 		return "", err

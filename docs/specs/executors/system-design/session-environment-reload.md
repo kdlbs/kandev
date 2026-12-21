@@ -162,6 +162,11 @@ environment. A removed key is therefore absent even when the backend host enviro
 same name. Local user terminals that the backend starts directly receive the recorded unset keys
 as `StripEnv`, unless the current snapshot binds them again.
 
+The reload's configure request also sets `reload_environment`. After a provider-only MCP refresh,
+agentctl keeps a separate workspace environment for terminals, workspace processes and Git, so
+provider-scoped credentials stay out of them. A reload applies its overlay and removed keys to that
+retained environment too. An ordinary configure leaves it unchanged.
+
 Open terminal shells and running workspace processes keep their process environment.
 
 ## Applied record

@@ -18,17 +18,19 @@ func TestConfigureUnsetEnvRequiresCapability(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		capabilities []string
-		unset        []string
+		reload       *types.AgentEnvironmentReload
 		wantErr      bool
 	}{
-		{name: "no removal on old helper", capabilities: []string{"agent-survival.v1"}},
-		{name: "removal on old helper", capabilities: []string{"agent-survival.v1"}, unset: []string{"OLD"}, wantErr: true},
-		{name: "removal on supported helper", capabilities: []string{types.AgentUnsetEnvCapability}, unset: []string{"OLD"}},
+		{name: "ordinary configure on old helper", capabilities: []string{"agent-survival.v1"}},
+		{name: "reload without removal on old helper", capabilities: []string{"agent-survival.v1"}, reload: &types.AgentEnvironmentReload{}},
+		{name: "removal on old helper", capabilities: []string{"agent-survival.v1"}, reload: &types.AgentEnvironmentReload{UnsetEnv: []string{"OLD"}}, wantErr: true},
+		{name: "removal on supported helper", capabilities: []string{types.AgentUnsetEnvCapability}, reload: &types.AgentEnvironmentReload{UnsetEnv: []string{"OLD"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configured := false
 			var sent struct {
-				UnsetEnv []string `json:"unset_env"`
+				UnsetEnv          []string `json:"unset_env"`
+				ReloadEnvironment bool     `json:"reload_environment"`
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -45,7 +47,7 @@ func TestConfigureUnsetEnvRequiresCapability(t *testing.T) {
 			t.Cleanup(server.Close)
 			err := newHTTPOnlyClient(server.URL).ConfigureAgentRuntimeWithAuthPolicy(
 				context.Background(), "agent", nil, nil, "", nil, nil, nil,
-				opencode.Runtime{}, launchwrapper.Spec{}, false, "", false, nil, nil, tc.unset...,
+				opencode.Runtime{}, launchwrapper.Spec{}, false, "", false, nil, nil, tc.reload,
 			)
 			if tc.wantErr {
 				require.ErrorContains(t, err, types.AgentUnsetEnvCapability)
@@ -53,7 +55,8 @@ func TestConfigureUnsetEnvRequiresCapability(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tc.unset, sent.UnsetEnv)
+			require.Equal(t, tc.reload.Unset(), sent.UnsetEnv)
+			require.Equal(t, tc.reload != nil, sent.ReloadEnvironment)
 		})
 	}
 }

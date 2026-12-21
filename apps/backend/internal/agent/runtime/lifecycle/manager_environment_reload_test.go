@@ -192,6 +192,9 @@ func TestReloadRemovesUnselectedKeys(t *testing.T) {
 	if _, ok := f.mock.configuredEnv["OLD_FLAG"]; ok || !slices.Equal(f.mock.configuredUnsetEnv, []string{"OLD_FLAG"}) {
 		t.Fatalf("configure unset = %v, want OLD_FLAG removed", f.mock.configuredUnsetEnv)
 	}
+	if !f.mock.configuredReload {
+		t.Fatal("configure did not mark the environment reload for new terminals")
+	}
 	if got := f.mock.configuredEnv["KANDEV_TASK_ID"]; got != "task-1" {
 		t.Fatalf("managed KANDEV_TASK_ID = %q, want preserved", got)
 	}

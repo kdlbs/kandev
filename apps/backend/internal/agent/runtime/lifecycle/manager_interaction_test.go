@@ -94,6 +94,7 @@ type restartMockAgentctlServer struct {
 	supportsSessionLoad               bool
 	supportsUnsetEnv                  bool
 	configuredUnsetEnv                []string
+	configuredReload                  bool
 	preparationDirectives             []agentctltypes.ManagedRuntimePreparationDirective
 	loadedSessionIDs                  []string
 	sessionLoadRequests               []restartSessionLoadRequest
@@ -282,6 +283,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 			AgentArgs []string          `json:"agent_args"`
 			Env       map[string]string `json:"env"`
 			UnsetEnv  []string          `json:"unset_env"`
+			Reload    bool              `json:"reload_environment"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 			http.Error(w, "invalid configure request", http.StatusBadRequest)
@@ -293,6 +295,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 		m.configuredArgs = append([]string(nil), request.AgentArgs...)
 		m.configuredEnv = cloneStringMap(request.Env)
 		m.configuredUnsetEnv = append([]string(nil), request.UnsetEnv...)
+		m.configuredReload = request.Reload
 		m.mu.Unlock()
 		if configureError != "" {
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": configureError})
