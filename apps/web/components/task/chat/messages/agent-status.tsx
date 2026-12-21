@@ -13,7 +13,7 @@ import { GridSpinner } from "@/components/grid-spinner";
 import { resolveAgentErrorLabelKey } from "./agent-error-label";
 import { useTranslation } from "react-i18next";
 import { useActivityDisplay } from "./agent-status-mode";
-import { describeActivity } from "@/hooks/chat-activity";
+import { hasVisibleCurrentActivity } from "@/hooks/chat-activity";
 
 type AgentStatusProps = {
   sessionState?: TaskSessionState;
@@ -243,9 +243,7 @@ function useAgentStatusData(
   const activeTurnMessages = activeTurn
     ? messages.filter((message) => message.turn_id === activeTurn.id)
     : [];
-  const latestTurnMessage = activeTurnMessages.at(-1);
-  const hasCurrentActivity =
-    describeActivity(activeTurnMessages).running || latestTurnMessage?.type === "thinking";
+  const hasCurrentActivity = hasVisibleCurrentActivity(activeTurnMessages);
   return {
     isTurnActive,
     runningDuration,
@@ -308,7 +306,7 @@ function renderCoarseRunningStatus({
   t: TFunction;
 }): React.ReactNode | undefined {
   if (!activityDisplay || !isCoarseRunning(sessionState, config)) return undefined;
-  if (runningData.hasCurrentActivity) return null;
+  if (runningData.isTurnActive && runningData.hasCurrentActivity) return null;
   const label = t("task:working");
   return renderActiveStatus({ label, labelKey: RUNNING_LABEL_KEY, icon: "spinner" }, sessionId, {
     ...runningData,

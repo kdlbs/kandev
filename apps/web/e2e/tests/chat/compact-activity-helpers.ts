@@ -447,6 +447,7 @@ function liveActivity(phone: boolean) {
         expect(collapsedTextMetrics.scrollWidth).toBeGreaterThan(collapsedTextMetrics.clientWidth);
       await expect(group).toHaveAttribute("aria-expanded", "false");
       await expect(group.getByTestId("activity-operation-count")).toHaveText("7");
+      await expect(chat.getByRole("status", { name: /Working/ })).toHaveCount(0);
       const surface = phone ? "phone" : "desktop";
       await prCapture.screenshot(`${surface}-thinking-collapsed`, {
         caption: "The collapsed activity header starts with the latest distinct Thinking summary",
@@ -480,6 +481,7 @@ function liveActivity(phone: boolean) {
       await activateAtViewport(group, phone);
       await expect(group).toHaveAttribute("aria-expanded", "true");
       await expect(currentSummary).toHaveText(latestSummary);
+      await expect(chat.getByRole("status", { name: /Working/ })).toHaveCount(0);
       const originalViewport = page.viewportSize();
       if (!originalViewport) throw new Error("Thinking summary viewport is unavailable");
       if (phone) {
@@ -646,6 +648,69 @@ function liveActivity(phone: boolean) {
         writeFile(gap, "release gap"),
         writeFile(finish, "done"),
       ]);
+    }
+  });
+
+  test("Thinking replaces Working until later prose", async ({
+    testPage: page,
+    apiClient: api,
+    seedData: seed,
+    backend,
+  }) => {
+    test.setTimeout(60_000);
+    const start = path.join(backend.tmpDir, randomUUID());
+    const release = path.join(backend.tmpDir, randomUUID());
+    const task = await api.createTaskWithAgent(
+      seed.workspaceId,
+      "Check Thinking status",
+      seed.agentProfileId,
+      {
+        description: [
+          'e2e:message("Waiting for activity")',
+          `e2e:await_file(${JSON.stringify(start)})`,
+          'e2e:shell_result("ls docs","guides")',
+          `e2e:await_file(${JSON.stringify(release)})`,
+        ].join("\n"),
+        workflow_id: seed.workflowId,
+        workflow_step_id: seed.startStepId,
+        repository_ids: [seed.repositoryId],
+      },
+    );
+    try {
+      await page.goto("/t/" + task.id);
+      const session = new SessionPage(page);
+      await session.waitForLoad();
+      const chat = session.activeChat();
+      if (!task.session_id) throw new Error("Missing live activity session");
+      await expect(chat.getByText("Waiting for activity", { exact: true })).toBeVisible();
+      const working = chat.getByRole("status", { name: /Working/ });
+      await expect(working).toBeVisible();
+
+      await writeFile(start, "start tool");
+      const group = chat.getByTestId("activity-toggle");
+      await expect(group).toContainText("1 tool call");
+      await expect(group.locator(".spinner-grid")).toHaveCount(0);
+      await expect(working).toBeVisible();
+
+      const thinkingText = "Reviewing the completed tool result";
+      await api.seedSessionMessage(task.session_id, { type: "thinking", content: thinkingText });
+      await expect(group).toContainText(thinkingText);
+      await expect(group.locator(".spinner-grid")).toBeVisible();
+      await expect(working).toHaveCount(0);
+
+      await activateAtViewport(group, phone);
+      await expect(group).toHaveAttribute("aria-expanded", "true");
+      await expect(group.locator(".spinner-grid")).toBeVisible();
+      await expect(working).toHaveCount(0);
+
+      const laterProse = "The completed tool result is ready for the next step.";
+      await api.seedSessionMessage(task.session_id, { type: "message", content: laterProse });
+      await expect(chat.getByText(laterProse, { exact: true })).toBeVisible();
+      await expect(group.locator(".spinner-grid")).toHaveCount(0);
+      await expect(working).toBeVisible();
+    } finally {
+      await writeFile(start, "start tool");
+      await writeFile(release, "release");
     }
   });
 

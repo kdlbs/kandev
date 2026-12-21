@@ -164,6 +164,61 @@ sequential
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/desktop-e2e.log": "89cd1e34d3221c94909a8d5072390308dbdebe171d0283a807faf2c3321e9f6d",
       "/root/.cache/kdev-control/runs/lca/live-activity-ef69-4433/proofs/mobile-e2e.log": "2d8413b22269d018c93ba813b0b94d837d6be4c204ab157bc8aa703df39f8873"
     }
+  },
+  {
+    "id": "paired-executions",
+    "attempt": 5,
+    "revision": "944e64bd3a9cd401db02d634175896382e24395a + current apps/web worktree diff SHA-256 1b69dcef11cbab9afa974442a6b5ae1feba353af7b594849c258736edea48997",
+    "digest": "f22ad8c145e6a49bcf04322761018d05591ff43739aaf87d6e7c20c2603f20b0",
+    "resolution": "Refreshed the shared activity input fingerprint after the coarse Working status correction. Replayed terminal identity in both arrival orders and reran the current activity projection suite.",
+    "observed": "TestTerminalExecutionIdentity passed tool-first and terminal-first. The current chat-activity unit suite passed all 7 tests, including paired projection controls and the hidden pending subagent status regression.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/task01-go-current.log",
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/chat-activity-unit.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/task01-go-current.log": "cb1211b02ce45feee6e911289f8c84c8b2e9a01c2308f9a9c31e010d964a3e46",
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/chat-activity-unit.log": "ff015ebed05f67771bd239bcdcba16791428fc7bfeb1f74a4477a810779d2aba"
+    }
+  },
+  {
+    "id": "paired-executions",
+    "attempt": 6,
+    "revision": "944e64bd3a9cd401db02d634175896382e24395a + current apps/web worktree diff SHA-256 a7d909e92fc319bf62b19b6a5754b0ad07b2b5bda7a2b49653d5b6905bb080ab",
+    "digest": "c400c2d62b9545352f1de0a056f5e91458981c004cd7647d8057235adb0583dd",
+    "resolution": "Refreshed the shared activity fingerprint after preserving visible running calls ahead of later prose and the ungrouped pending subagent gap. Reran the paired bridge replay and projection tests.",
+    "observed": "TestTerminalExecutionIdentity passed tool-first and terminal-first. The current chat-activity suite passed all 8 tests, including paired projection controls, visible running-call precedence and the hidden pending subagent status regression.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/task01-go-current.log",
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/chat-activity-unit-final.log",
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/verification-summary.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/task01-go-current.log": "cb1211b02ce45feee6e911289f8c84c8b2e9a01c2308f9a9c31e010d964a3e46",
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/chat-activity-unit-final.log": "8dc227c3c80e1e3f2fd0b7efca3ee6b7af7075398e92375ac7c6a07d1f805b2e",
+      "/root/.cache/kdev-control/runs/lca-fix-944e64-activity-status/verification-summary.txt": "2ef02a2fb86b940e93f9101f5c113e12329432eafe567344f0adffe2eda68d13"
+    }
+  },
+  {
+    "id": "paired-executions",
+    "attempt": 7,
+    "revision": "944e64bd3a9cd401db02d634175896382e24395a + apps/web worktree diff SHA-256 4266ee94adc87b714144dc733339468dd112515270366c1442e6e2d438259602",
+    "digest": "4b924fc8d62d733dea9ef3eb74890f458f65980c8907d024bc65c707d048f390",
+    "resolution": "Refreshed the paired-execution receipt after the shared status selector update; reran both bridge orders and the current activity projection suite.",
+    "observed": "TestTerminalExecutionIdentity passed tool-first and terminal-first. Focused Vitest passed 8/8, including independent paired-output, current Thinking and hidden-subagent controls. Typecheck, changed-file lint and formatting passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/verification-summary.txt",
+      "/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/final-inputs/bridge-test.log",
+      "/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/final-inputs/chat-activity-unit.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/verification-summary.txt": "a22f83c1d136c6f4a6c55193b5cef56b1547766db1156d70a988a1460f7fde93",
+      "/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/final-inputs/bridge-test.log": "3199c97c6299c27644c0a88c5c8c997a9324e0cb0fe7c8f47cb359120e374268",
+      "/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/final-inputs/chat-activity-unit.log": "f2b2e2a9b06b389189536668862f2bcd55b1dbbe8a42190045396ff2550c3d2d"
+    }
   }
 ]
 ```

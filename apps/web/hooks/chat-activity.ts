@@ -286,3 +286,21 @@ export function describeActivity(messages: Message[]) {
     cancelled: operations.some((operation) => activityOperationStatus(operation) === "cancelled"),
   };
 }
+
+export function hasVisibleCurrentActivity(messages: Message[]): boolean {
+  const items = groupActivityMessages(messages, true);
+  const hasRunningActivity = items.some((item) => {
+    if (item.type === "turn_group") return describeActivity(item.messages).running;
+    if (item.type !== "message") return false;
+    return (
+      item.message.type !== "thinking" &&
+      isActivity(item.message) &&
+      describeActivity([item.message]).running
+    );
+  });
+  if (hasRunningActivity) return true;
+
+  const latest = items.at(-1);
+  if (latest?.type === "turn_group") return latest.messages.at(-1)?.type === "thinking";
+  return latest?.type === "message" && latest.message.type === "thinking";
+}

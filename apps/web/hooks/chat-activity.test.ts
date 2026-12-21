@@ -1,4 +1,4 @@
-import { describeActivity } from "./chat-activity";
+import { describeActivity, hasVisibleCurrentActivity } from "./chat-activity";
 import { expect, it } from "vitest";
 import { type Message, sessionId, taskId } from "@/lib/types/http";
 import { buildGroupedRenderItems } from "./use-processed-messages";
@@ -17,6 +17,29 @@ function call(id: string, background = false, status = "running"): Message {
 }
 const project = (messages: Message[]) =>
   buildGroupedRenderItems(messages, null, { compactActivity: true });
+
+it("keeps the coarse status for activity the transcript does not group", () => {
+  const activeSubagent: Message = {
+    ...call("subagent", false, "pending"),
+    type: "tool_call",
+    metadata: { title: "Task", status: "pending", normalized: { kind: "subagent_task" } },
+  };
+
+  expect(hasVisibleCurrentActivity([call("shell")])).toBe(true);
+  expect(hasVisibleCurrentActivity([activeSubagent])).toBe(false);
+  expect(hasVisibleCurrentActivity([{ ...call("thinking"), type: "thinking" }])).toBe(true);
+});
+
+it("keeps a visible running call ahead of later prose", () => {
+  const prose: Message = { ...call("prose"), type: "message", content: "Still working" };
+  const completedCall: Message = { ...call("completed", false, "complete") };
+  const thinking: Message = { ...call("thinking"), type: "thinking", content: "Reviewing results" };
+
+  expect(hasVisibleCurrentActivity([call("shell"), prose])).toBe(true);
+  expect(hasVisibleCurrentActivity([completedCall, prose])).toBe(false);
+  expect(hasVisibleCurrentActivity([completedCall, thinking])).toBe(true);
+  expect(hasVisibleCurrentActivity([completedCall, thinking, prose])).toBe(false);
+});
 
 function pairedShell(
   id: string,

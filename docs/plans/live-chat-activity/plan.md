@@ -133,6 +133,10 @@ Extend activityCases in compact-activity-helpers.ts via compact-activity.spec.ts
   ```
 
 - The full attempt-9 result records are preserved in `/root/.cache/kdev-control/runs/lca-attempt10-20261221/proofs/attempt9-results.json` with SHA-256 `bf1d5492e623ab9db7f16a9e4acb9e709eb61b6dff27cc13d3c0efe0fc4da778`. The current attempt-10 evidence and test artifacts are in `/root/.cache/kdev-control/runs/lca-attempt10-20261221/`.
+- Latest local correction candidate: base `443305d47a3163850688179355581d279712b78d`, HEAD `944e64bd3a9cd401db02d634175896382e24395a`, and `apps/web` worktree diff SHA-256 `4266ee94adc87b714144dc733339468dd112515270366c1442e6e2d438259602`. Task 01 digest is `4b924fc8d62d733dea9ef3eb74890f458f65980c8907d024bc65c707d048f390`; Task 02 digest is `9284d87156df0733237ea63eaeedde1a957095bd10ef01b7101073e361cb7b1d`.
+- The status selector now follows the visible Thinking tail and keeps hidden pending subagent activity on the coarse Working row. Focused Vitest passed 8/8; desktop and phone compact activity E2E passed 5/5 each, including completed tool → grouped Thinking → later prose and no Working in collapsed or expanded Thinking states. Fresh UI captures are under `/root/.cache/kdev-control/runs/lca-working-thinking-fix-944e64/`; the earlier fixture-only WebSocket wait failure remains recorded there.
+- Full Task 02 attempts 4 and 5 are preserved in `evidence/task-02-results-history-attempts-4-5.json` with SHA-256 `57e4a2d38c0afad85af155971404e3d5681e93962e455124bccda252a5bc2765`. The previously written attempt-9 archive and attempts 1–3 remain intact.
+- This candidate is awaiting renewed independent review. The previous review and hosted checks apply only to the earlier pushed revision.
 
 ## Risks
 
