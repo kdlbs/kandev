@@ -22,6 +22,28 @@ const GitHubConnectionFailureMessage = "GitHub connection is not configured"
 var (
 	ErrGitHubClientNotConfigured = errors.New("GitHub is not authenticated; configure a GitHub connection for the workspace")
 	ErrGitLabClientNotConfigured = errors.New("GitLab is not authenticated; configure a GitLab connection for the workspace")
+	// ErrGitSourceNotConfigured marks a build without a git source reader
+	// wired. It is a wiring failure: production always wires one.
+	ErrGitSourceNotConfigured = errors.New("git source reader is not configured")
+	// ErrGitSourceFileTooLarge marks a git source file larger than the shared
+	// 1 MiB per-file limit, matching the provider readers' limit.
+	ErrGitSourceFileTooLarge = errors.New("repository file is too large")
+	// ErrGitSourceNotFound marks a git repository or branch the remote does
+	// not have. It is a configuration failure: retrying cannot fix a missing
+	// repository or branch.
+	ErrGitSourceNotFound = errors.New("git repository or branch not found")
+	// ErrGitSourceDirectoryMissing marks the configured directory absent from
+	// the repository checkout.
+	ErrGitSourceDirectoryMissing = errors.New("configured directory not found in repository")
+	// ErrGitSourceAuthRequired marks an HTTPS git source that needs a
+	// credential the source does not have.
+	ErrGitSourceAuthRequired = errors.New("git source requires authentication; configure a git credential")
+	// ErrGitSourceAuthDenied marks a git fetch the remote rejected the
+	// configured credential for.
+	ErrGitSourceAuthDenied = errors.New("git source rejected the configured credential")
+	// ErrGitSourceHostKeyUnknown marks an SSH git host whose key is not in
+	// the backend host's known_hosts.
+	ErrGitSourceHostKeyUnknown = errors.New("git host key is not trusted; add the host key to the backend host's known_hosts")
 )
 
 // classifyError maps a sync failure to an authcircuit.FailureClass. Typed

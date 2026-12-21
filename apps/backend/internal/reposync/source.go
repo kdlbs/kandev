@@ -1,7 +1,9 @@
 package reposync
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/kandev/kandev/internal/common/githubhost"
@@ -12,6 +14,9 @@ import (
 const (
 	ProviderGitHub = "github"
 	ProviderGitLab = "gitlab"
+	// ProviderGit reads any repository reachable over the git protocol
+	// (HTTPS or SSH) without a provider connection.
+	ProviderGit = "git"
 )
 
 // Defaults and bounds shared by repository-backed sync configurations.
@@ -30,6 +35,7 @@ type Target struct {
 	RepoOwner       string
 	RepoName        string
 	ProjectPath     string
+	RepoURL         string
 	Branch          string
 	Path            string
 	IntervalSeconds int
@@ -85,8 +91,11 @@ func (t *Target) normalizeProvider(invalid error) error {
 		return t.normalizeGitHub(invalid)
 	case ProviderGitLab:
 		return t.normalizeGitLab(invalid)
+	case ProviderGit:
+		return t.normalizeGit(invalid)
 	default:
-		return fmt.Errorf("%w: provider must be %q or %q", invalid, ProviderGitHub, ProviderGitLab)
+		return fmt.Errorf(
+			"%w: provider must be %q, %q, or %q", invalid, ProviderGitHub, ProviderGitLab, ProviderGit)
 	}
 }
 
@@ -138,6 +147,81 @@ func (t *Target) normalizeGitLab(invalid error) error {
 		if segment == "." || segment == ".." {
 			return fmt.Errorf("%w: project_path cannot contain \".\" or \"..\" segments", invalid)
 		}
+	}
+	return nil
+}
+
+// normalizeGit validates a generic git source: one credential-free HTTPS or
+// SSH clone URL. Provider coordinates belong to their own providers, so a
+// git target carrying them is rejected and GitHub's host default is dropped.
+func (t *Target) normalizeGit(invalid error) error {
+	t.GitHubHost = ""
+	if t.RepoOwner != "" || t.RepoName != "" || t.ProjectPath != "" {
+		return fmt.Errorf(
+			"%w: repo_owner, repo_name, and project_path are only valid for the %q and %q providers",
+			invalid, ProviderGitHub, ProviderGitLab)
+	}
+	t.RepoURL = strings.TrimSpace(t.RepoURL)
+	if err := validateGitSourceURL(t.RepoURL); err != nil {
+		return fmt.Errorf("%w: repo_url %v", invalid, err)
+	}
+	return nil
+}
+
+// validateGitSourceURL accepts credential-free HTTPS and SSH clone URLs:
+// https://host/path, ssh://[user@]host[:port]/path, and scp-style
+// [user@]host:path. Password-bearing URLs, userinfo on HTTPS, plain HTTP,
+// git://, and other schemes are rejected; HTTPS credentials travel through
+// the sync credential fields, never the URL.
+func validateGitSourceURL(raw string) error {
+	if raw == "" {
+		return errors.New("is required")
+	}
+	if strings.ContainsAny(raw, " \t\r\n") {
+		return errors.New("cannot contain whitespace")
+	}
+	if strings.HasPrefix(raw, "https://") {
+		return validateHTTPSRepoURL(raw)
+	}
+	if strings.HasPrefix(raw, "ssh://") {
+		return validateSSHRepoURL(raw)
+	}
+	if strings.Contains(raw, "://") {
+		return errors.New("must use https:// or ssh://")
+	}
+	return validateSCPStyleRepoURL(raw)
+}
+
+func validateHTTPSRepoURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil {
+		return errors.New("must be an HTTPS URL without userinfo")
+	}
+	return nil
+}
+
+func validateSSHRepoURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Hostname() == "" || parsed.Path == "" {
+		return errors.New("must be an ssh:// URL with a host and a path")
+	}
+	if password, hasPassword := parsed.User.Password(); hasPassword && password != "" {
+		return errors.New("cannot contain a password; use the credential fields")
+	}
+	return nil
+}
+
+func validateSCPStyleRepoURL(raw string) error {
+	hostPart, pathPart, ok := strings.Cut(raw, ":")
+	if !ok {
+		return errors.New("must be an HTTPS or SSH clone URL")
+	}
+	host := hostPart
+	if _, after, hasUser := strings.Cut(host, "@"); hasUser {
+		host = after
+	}
+	if host == "" || strings.Contains(host, "/") || pathPart == "" {
+		return errors.New("scp-style SSH URLs need a host and a path")
 	}
 	return nil
 }

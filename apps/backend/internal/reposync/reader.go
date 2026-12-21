@@ -52,6 +52,7 @@ type Source struct {
 	RepoOwner   string
 	RepoName    string
 	ProjectPath string
+	RepoURL     string
 	Branch      string
 	Path        string
 }
@@ -64,23 +65,42 @@ type Entry struct {
 	IsDir  bool
 }
 
+// GitSourceProvider exposes git-protocol reads of one sync source, bypassing
+// provider connections and REST APIs.
+type GitSourceProvider interface {
+	ListGitSource(ctx context.Context, src Source) ([]Entry, error)
+	GetGitSourceFile(ctx context.Context, src Source, path string) ([]byte, error)
+}
+
 // FileGetter fetches one file's content for an already-fixed source.
 type FileGetter func(ctx context.Context, path string) ([]byte, error)
 
-// Reader dispatches repository reads to the configured provider. Either
-// client may be nil; reads for that provider then fail with a not-configured
-// error instead of failing construction.
+// Reader dispatches repository reads to the configured provider. Any client
+// may be nil; reads for that provider then fail with a not-configured error
+// instead of failing construction.
 type Reader struct {
 	GitHub GitHubClientProvider
 	GitLab GitLabClientProvider
+	Git    GitSourceProvider
 }
 
 // List lists the immediate entries of src.Path in src's repository and ref.
 func (r Reader) List(ctx context.Context, src Source) ([]Entry, error) {
-	if src.Provider == ProviderGitLab {
+	switch src.Provider {
+	case ProviderGitLab:
 		return r.listGitLab(ctx, src)
+	case ProviderGit:
+		return r.listGit(ctx, src)
+	default:
+		return r.listGitHub(ctx, src)
 	}
-	return r.listGitHub(ctx, src)
+}
+
+func (r Reader) listGit(ctx context.Context, src Source) ([]Entry, error) {
+	if r.Git == nil {
+		return nil, ErrGitSourceNotConfigured
+	}
+	return r.Git.ListGitSource(ctx, src)
 }
 
 func (r Reader) listGitHub(ctx context.Context, src Source) ([]Entry, error) {
@@ -121,25 +141,35 @@ func (r Reader) listGitLab(ctx context.Context, src Source) ([]Entry, error) {
 // IsFileTooLarge reports whether a file read failed only because the provider
 // refused to return a file of that size.
 func IsFileTooLarge(err error) bool {
-	return errors.Is(err, github.ErrRepoFileTooLarge) || errors.Is(err, gitlab.ErrRepoFileTooLarge)
+	return errors.Is(err, github.ErrRepoFileTooLarge) || errors.Is(err, gitlab.ErrRepoFileTooLarge) ||
+		errors.Is(err, ErrGitSourceFileTooLarge)
 }
 
 // Getter returns a FileGetter bound to src's provider, workspace, and ref.
 func (r Reader) Getter(src Source) (FileGetter, error) {
-	if src.Provider == ProviderGitLab {
+	switch src.Provider {
+	case ProviderGitLab:
 		if r.GitLab == nil {
 			return nil, ErrGitLabClientNotConfigured
 		}
 		return func(ctx context.Context, path string) ([]byte, error) {
 			return r.GitLab.GetRepoFileContentForWorkspace(ctx, src.WorkspaceID, src.ProjectPath, path, src.Branch)
 		}, nil
+	case ProviderGit:
+		if r.Git == nil {
+			return nil, ErrGitSourceNotConfigured
+		}
+		return func(ctx context.Context, path string) ([]byte, error) {
+			return r.Git.GetGitSourceFile(ctx, src, path)
+		}, nil
+	default:
+		if r.GitHub == nil {
+			return nil, ErrGitHubClientNotConfigured
+		}
+		return func(ctx context.Context, path string) ([]byte, error) {
+			return r.GitHub.GetRepoFileContentForWorkspace(
+				ctx, src.WorkspaceID, src.RepoOwner, src.RepoName, path, src.Branch,
+			)
+		}, nil
 	}
-	if r.GitHub == nil {
-		return nil, ErrGitHubClientNotConfigured
-	}
-	return func(ctx context.Context, path string) ([]byte, error) {
-		return r.GitHub.GetRepoFileContentForWorkspace(
-			ctx, src.WorkspaceID, src.RepoOwner, src.RepoName, path, src.Branch,
-		)
-	}, nil
 }
