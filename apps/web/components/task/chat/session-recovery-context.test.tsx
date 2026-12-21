@@ -192,6 +192,47 @@ describe("recovery model provenance", () => {
   });
 });
 
+it("keeps bootstrap setup as the sole action owner when prior delivery evidence remains", () => {
+  const failed: TaskSession = {
+    ...deliverySession("uncertain", [recoveryBlock]),
+    state: "FAILED",
+    error_message: "The agent controller could not be uploaded to Sprites.",
+    metadata: {
+      agent_delivery_recovery: {
+        phase: "uncertain",
+        revision: 1,
+        session_id: session.id,
+        agent_execution_id: "execution-1",
+        submission_id: "submission-1",
+        stream_id: "stream-1",
+        incarnation_id: "incarnation-1",
+        harness_generation: 2,
+        prompt_generation: 1,
+      },
+      last_agent_error: {
+        scope: "session",
+        message: "The agent could not start.",
+        phase: "bootstrap",
+        causes: [
+          {
+            operation: "start",
+            code: "unknown",
+            reason: "sprite_controller_digest_mismatch",
+          },
+        ],
+      },
+    },
+  };
+
+  const { result } = recoveryFor(failed);
+
+  expect(result.current?.model).toBeNull();
+  expect(result.current?.bootstrapSetupError).toMatchObject({
+    phase: "bootstrap",
+    causes: [{ reason: "sprite_controller_digest_mismatch" }],
+  });
+});
+
 describe("Sprite setup recovery during reload", () => {
   it("uses the status summary while the failed session row is unavailable", () => {
     const activeError = {

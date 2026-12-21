@@ -160,6 +160,7 @@ function isStaleLaunchSummary(
 function shouldRenderRecoverySummary(options: {
   setupFailedBeforeAttachment: boolean;
   summary: RecoverySummary | null;
+  hasActiveRecoveryEvidence: boolean;
   deferToStartup: boolean;
   staleSummary: boolean;
   compact: boolean;
@@ -168,12 +169,19 @@ function shouldRenderRecoverySummary(options: {
   const {
     setupFailedBeforeAttachment,
     summary,
+    hasActiveRecoveryEvidence,
     deferToStartup,
     staleSummary,
     compact,
     taskCloudAvailable,
   } = options;
-  if (setupFailedBeforeAttachment && !hasPriorityRecoverySummary(summary)) return false;
+  if (
+    setupFailedBeforeAttachment &&
+    !hasPriorityRecoverySummary(summary) &&
+    !hasActiveRecoveryEvidence
+  ) {
+    return false;
+  }
   return !deferToStartup && !staleSummary && !(compact && taskCloudAvailable);
 }
 
@@ -193,12 +201,13 @@ export function summarizeRecoveryView(
   const shouldRender = shouldRenderRecoverySummary({
     setupFailedBeforeAttachment,
     summary,
+    hasActiveRecoveryEvidence: hasActiveRecoveryEvidence(session),
     deferToStartup,
     staleSummary,
     compact,
     taskCloudAvailable,
   });
-  const activeRecovery = Boolean(attemptID && hasActiveRecoveryEvidence(session));
+  const activeRecovery = hasActiveRecoveryEvidence(session) && !hasPriorityRecoverySummary(summary);
   const showRecoveryActions = !setupFailedBeforeAttachment && !staleSummary;
   return {
     shouldRender,

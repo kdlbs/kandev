@@ -20,7 +20,7 @@ export async function createRecoveryEstimateProfiles(
 ): Promise<RecoveryEstimateProfiles> {
   const createdExecutorIds: string[] = [];
   try {
-    const spriteExecutor = await apiClient.createExecutor(`Estimates Sprite ${suffix}`, "sprites");
+    const spriteExecutor = await apiClient.createExecutor("Sprites.dev", "sprites");
     createdExecutorIds.push(spriteExecutor.id);
     const sprites = await apiClient.createExecutorProfile(spriteExecutor.id, {
       name: `Northstar Sprite Profile ${suffix}`,

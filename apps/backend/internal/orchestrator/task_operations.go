@@ -1322,7 +1322,7 @@ func (s *Service) startCreatedSession(
 		// The executor persists LaunchAgent failures. Cover earlier prepared-session
 		// failures here; the session-level claim makes either completion order safe.
 		if initialTurnCreated {
-			s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
 		}
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, err)
 	}
@@ -2530,7 +2530,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	remintedEnv, remintErr := s.remintLaunchCredentials(ctx, taskID, sessionID, env)
 	if remintErr != nil {
 		if initialTurnCreated {
-			s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
 		}
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, failPreparedLaunch(remintErr))
 	}
@@ -2556,11 +2556,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	execution, err := s.launchPreparedSessionWithDynamicFallback(ctx, task, sessionID, launchOptions)
 	if err != nil {
-		if initialTurnCreated {
-			s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
-		}
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			return nil, err
+		}
+		if initialTurnCreated {
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
 		}
 		// The failed launch did not resolve this start. Let the scheduling
 		// claim restore the task's prior state when another session owns the

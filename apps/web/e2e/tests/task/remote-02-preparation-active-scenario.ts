@@ -331,13 +331,6 @@ async function assertFailedFreshSpritePreparation(options: {
   expect((await apiClient.listSessionMessages(sessionId)).messages).toEqual([]);
   expect((await apiClient.listSessionTurns(sessionId)).turns).toEqual([]);
 
-  const persistedFailureTurnId = await seedFailedUploadTurn({
-    apiClient,
-    session,
-    sessionId,
-    includePrepareResult,
-  });
-
   await page.reload();
   await session.waitForLoad();
   await assertFailedPreparationPanel(session, includePrepareResult);
@@ -358,7 +351,9 @@ async function assertFailedFreshSpritePreparation(options: {
   await expect(setupRecovery).toContainText("checksum mismatch");
   await expect(setupRecovery).toContainText(/retry/i);
   await expect(page.getByTestId("recovery-resume-button")).toHaveCount(1);
-  await assertPersistedFailedUploadTurn(apiClient, sessionId, persistedFailureTurnId);
+  expect((await apiClient.listSessionMessages(sessionId)).messages).toEqual([]);
+  expect((await apiClient.listSessionTurns(sessionId)).turns).toEqual([]);
+  await assertNoEmptyReplyNotice(session);
   await assertPhoneSetupRecoveryClearsHeader(page, setupRecovery, testInfo);
   await prCapture.screenshot(
     `remote-initial-upload-failed-${includePrepareResult ? "with" : "without"}-result-${testInfo.project.name}`,
@@ -383,41 +378,6 @@ function assertFailedPrepareResult(failed: TaskSession, includePrepareResult: bo
   expect(failed.metadata?.prepare_result).toBeUndefined();
 }
 
-async function seedFailedUploadTurn(options: {
-  apiClient: ApiClient;
-  session: SessionPage;
-  sessionId: string;
-  includePrepareResult: boolean;
-}): Promise<string> {
-  const { apiClient, session, sessionId, includePrepareResult } = options;
-  if (includePrepareResult) return "";
-  const failedPrompt = "e2e:failed-sprite-controller-upload";
-  const failedTurn = await apiClient.seedSessionMessage(sessionId, {
-    type: "message",
-    authorType: "user",
-    content: failedPrompt,
-    newTurn: true,
-    turnMetadata: { error_terminated: true },
-  });
-  if (!failedTurn.turnId) throw new Error("failed upload fixture did not create its turn");
-  await apiClient.seedSessionMessage(sessionId, {
-    type: "status",
-    content: "Agent startup failed: controller upload did not complete.",
-  });
-  await apiClient.completeSessionTurn(failedTurn.turnId);
-  const persistedFailureTurn = (await apiClient.listSessionTurns(sessionId)).turns.find(
-    (turn) => turn.id === failedTurn.turnId,
-  );
-  expect(persistedFailureTurn?.metadata).toMatchObject({
-    error_terminated: true,
-    reply_outcome: "none",
-  });
-  expect(persistedFailureTurn?.completed_at).toBeTruthy();
-  await expect(session.activeChat().getByText(failedPrompt, { exact: true })).toBeVisible();
-  await assertNoEmptyReplyNotice(session);
-  return failedTurn.turnId;
-}
-
 async function assertFailedPreparationPanel(session: SessionPage, includePrepareResult: boolean) {
   const panel = session.activeChat().getByTestId("prepare-progress-panel");
   if (!includePrepareResult) {
@@ -434,21 +394,6 @@ async function assertNoEmptyReplyNotice(session: SessionPage) {
   await expect(
     session.activeChat().getByText("The agent finished without a reply.", { exact: true }),
   ).toHaveCount(0);
-}
-
-async function assertPersistedFailedUploadTurn(
-  apiClient: ApiClient,
-  sessionId: string,
-  turnId: string,
-) {
-  if (!turnId) return;
-  const persistedMessages = (await apiClient.listSessionMessages(sessionId)).messages;
-  expect(
-    persistedMessages.filter(
-      (message) =>
-        message.author_type === "user" && message.content === "e2e:failed-sprite-controller-upload",
-    ),
-  ).toHaveLength(1);
 }
 
 async function assertPhoneSetupRecoveryClearsHeader(

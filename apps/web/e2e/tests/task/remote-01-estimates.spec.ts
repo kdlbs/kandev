@@ -40,23 +40,44 @@ test("recovery estimates follow the selected profile without moving task control
     const workflowRows = await dialog.getByTestId("workflow-selector-row").count();
 
     const selector = testPage.getByTestId("executor-profile-selector");
+    await expect(
+      selector.getByTestId("executor-profile-option-provider").locator("span"),
+    ).toHaveText("Worktree");
     await selector.click();
     const search = testPage.getByPlaceholder("Search profiles...");
     const spritesOption = testPage.getByRole("option").filter({ hasText: profiles.sprites.name });
+    const spritesSecondOption = testPage
+      .getByRole("option")
+      .filter({ hasText: profiles.spritesSecond.name });
     const worktreeOption = testPage.getByRole("option").filter({ hasText: profiles.worktree.name });
     const worktreeProviderLabel = worktreeOption
       .getByTestId("executor-profile-option-provider")
       .locator("span");
+    const spritesProviderLabels = [spritesOption, spritesSecondOption].map((option) =>
+      option.getByTestId("executor-profile-option-provider").locator("span"),
+    );
     const spritesInfo = testPage.getByRole("button", {
       name: `View recovery estimates for ${profiles.sprites.name}`,
     });
     await expect(spritesOption).toBeVisible();
+    await expect(spritesSecondOption).toBeVisible();
     await expect(worktreeOption).toBeVisible();
+    await expect(worktreeProviderLabel).toHaveText("Worktree");
+    for (const providerLabel of spritesProviderLabels) {
+      await expect(providerLabel).toHaveText("Sprites.dev");
+    }
     const providerLabelWidth = await worktreeProviderLabel.evaluate((element) => ({
       visible: element.clientWidth,
       content: element.scrollWidth,
     }));
     expect(providerLabelWidth.content).toBeLessThanOrEqual(providerLabelWidth.visible);
+    for (const providerLabel of spritesProviderLabels) {
+      const width = await providerLabel.evaluate((element) => ({
+        visible: element.clientWidth,
+        content: element.scrollWidth,
+      }));
+      expect(width.content).toBeLessThanOrEqual(width.visible);
+    }
     await testPage.screenshot({
       animations: "disabled",
       path: testInfo.outputPath("desktop-unfiltered-profile-menu.png"),
@@ -92,6 +113,15 @@ test("recovery estimates follow the selected profile without moving task control
     await expect(search).toHaveValue(profiles.sprites.name);
     await spritesOption.click();
     await expect(selector).toContainText(profiles.sprites.name);
+    const selectedProviderLabel = selector
+      .getByTestId("executor-profile-option-provider")
+      .locator("span");
+    await expect(selectedProviderLabel).toHaveText("Sprites.dev");
+    const selectedProviderWidth = await selectedProviderLabel.evaluate((element) => ({
+      visible: element.clientWidth,
+      content: element.scrollWidth,
+    }));
+    expect(selectedProviderWidth.content).toBeLessThanOrEqual(selectedProviderWidth.visible);
 
     await expect(testPage.getByTestId("submit-start-agent")).toBeVisible();
     const estimateTrigger = testPage.getByRole("button", { name: "View recovery estimates" });

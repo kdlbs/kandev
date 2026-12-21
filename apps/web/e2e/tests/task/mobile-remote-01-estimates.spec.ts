@@ -128,6 +128,21 @@ test("phone recovery estimate sheet follows the selected profile and preserves t
     await expect(selector).toContainText(profiles.sprites.name);
     await expect(outerPicker).toHaveCount(0);
 
+    await testPage.setViewportSize({ width: 320, height: phoneViewport!.height });
+    const [triggerNameWidth, triggerProviderWidth] = await Promise.all([
+      selector.getByTestId("executor-profile-option-name").evaluate((element) => ({
+        visible: element.clientWidth,
+        content: element.scrollWidth,
+      })),
+      selector
+        .getByTestId("executor-profile-option-provider")
+        .evaluate((element) => element.clientWidth),
+    ]);
+    expect(triggerNameWidth.visible).toBeGreaterThanOrEqual(80);
+    expect(triggerNameWidth.content).toBeGreaterThan(triggerNameWidth.visible);
+    expect(triggerProviderWidth).toBeGreaterThan(0);
+    await testPage.setViewportSize(phoneViewport!);
+
     await expect(testPage.getByTestId("submit-start-agent")).toBeVisible();
     const estimateTrigger = testPage.getByRole("button", { name: "View recovery estimates" });
     await expect(estimateTrigger).toHaveCount(1);

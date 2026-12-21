@@ -697,6 +697,136 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
         "visual": "Readable."
       }
     }
+  },
+  {
+    "id": "inspect",
+    "attempt": 7,
+    "revision": "254c6060bc1df1bdaf964a215bc173d68c81985a + working tree",
+    "digest": "8141a1ca761efb700948a6ad1d5b71ae11cde665d9bb4240c5d1efeedd6576a7",
+    "observed": "The desktop picker test passed with full Worktree and Sprites.dev labels in the menu and selected trigger at 1440px. The phone test passed at 320px with two long profiles on the same provider still distinguishable and their secondary badges constrained; search, disclosure, keyboard, touch, and draft preservation remain covered.",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project chromium e2e/tests/task/remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome e2e/tests/task/mobile-remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web exec vitest run components/task/chat/remote-continuity-summary.test.tsx components/task/chat/session-recovery-context.test.tsx components/task-create-dialog-options.test.tsx --reporter=dot"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-picker-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-picker-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-profile-menu.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-selected-sprites-profile.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-profile-tooltip.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-menu.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-menu-320px.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-estimates.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-picker-e2e.log": "915382a8d1aeb88a6365a180cdebde85dfaf97283d62b014053a2c35951163f6",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-profile-menu.png": "c52bbf7219ee6cefcee3000d041e4d28f5c3d4259adacead55b8ead0e2ba0332",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-profile-tooltip.png": "2d5e00ab427020c46e56e26ab2f7be37662ea397968f01b284ce95eef41db47a",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-selected-sprites-profile.png": "01310e4caf02b8ecfc1fddb3a22bd9d0004e3fa63ac01b148790068e9b0888c5",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-picker-e2e.log": "584780b9207645e50d4375b8a122d5a6164c53a7ed8922cf8ce12093cb776f5c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-estimates.png": "206758a9399efa7dc6a4922308f63965d4073c71a350956cb9dbd5890b55bfbd",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-menu-320px.png": "0d860d9ab75e857d98666ae46a3258543a796fc632b1da384166a7fe1a284ef0",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-menu.png": "2f0be43e3d0df3878b3162ca1220765ef585c163f9ca7bcaa40b04230b38c6d3"
+    },
+    "verdict": "pass",
+    "resolution": "The picker profile-name correction passes desktop and 320px phone checks. The desktop run includes the selected-trigger regression assertion.",
+    "review": {
+      "desktop/menu": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-profile-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Profile names remain primary and provider labels are easy to scan.",
+        "visual_verdict": "pass",
+        "visual": "Worktree and Sprites.dev read in full at desktop width."
+      },
+      "desktop/tooltip": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-profile-tooltip.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Estimate help stays secondary to profile selection.",
+        "visual_verdict": "pass",
+        "visual": "The help surface remains legible and anchored to its control."
+      },
+      "phone/menu": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-menu-320px.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The two profile names remain distinguishable at the narrow viewport.",
+        "visual_verdict": "pass",
+        "visual": "Secondary provider badges are bounded and do not take over the row."
+      },
+      "phone/sheet": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-profile-estimates.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Recovery help is available from the phone picker without replacing the draft.",
+        "visual_verdict": "pass",
+        "visual": "The estimate sheet remains readable and touch reachable."
+      }
+    }
+  },
+  {
+    "id": "align",
+    "attempt": 7,
+    "revision": "254c6060bc1df1bdaf964a215bc173d68c81985a + working tree",
+    "digest": "8141a1ca761efb700948a6ad1d5b71ae11cde665d9bb4240c5d1efeedd6576a7",
+    "observed": "Desktop and phone picker checks pass. Existing footer captures remain aligned at the standard and compact widths, including 200% desktop scaling and multiple repository guidance; typecheck, format and changed-file lint checks pass.",
+    "commands": [
+      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project chromium e2e/tests/task/remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome e2e/tests/task/mobile-remote-01-estimates.spec.ts",
+      "pnpm --dir apps/web run typecheck",
+      "pnpm --dir apps/web exec oxlint --deny-warnings components/task-create-dialog-options.tsx components/task/chat/remote-continuity-summary.test.tsx components/task/chat/remote-continuity-view.ts components/task/chat/session-recovery-context.test.tsx e2e/tests/task/mobile-remote-01-estimates.spec.ts e2e/tests/task/remote-01-estimates-helpers.ts e2e/tests/task/remote-01-estimates.spec.ts e2e/tests/task/remote-02-preparation-active-scenario.ts e2e/tests/workflow/workflow-agent-start-continuity.ts",
+      "python3 scripts/verification_format.py apps/backend/internal/orchestrator/event_handlers_streaming.go apps/backend/internal/orchestrator/service.go apps/backend/internal/orchestrator/task_operations.go apps/backend/internal/orchestrator/launch_failure_turn_settlement_test.go apps/web/components/task-create-dialog-options.tsx apps/web/components/task/chat/remote-continuity-summary.test.tsx apps/web/components/task/chat/remote-continuity-view.ts apps/web/components/task/chat/session-recovery-context.test.tsx apps/web/e2e/tests/task/mobile-remote-01-estimates.spec.ts apps/web/e2e/tests/task/remote-01-estimates-helpers.ts apps/web/e2e/tests/task/remote-01-estimates.spec.ts apps/web/e2e/tests/task/remote-02-preparation-active-scenario.ts apps/web/e2e/tests/workflow/workflow-agent-start-continuity.ts"
+    ],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-picker-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-picker-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/changed-web-oxlint.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/format-check.log",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-200-percent.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-multiple-repositories.png",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-worktree-footer.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/changed-web-oxlint.log": "bde294368bfed77c2cddf8cec271d398aee9cdbab3b26e1059281bd33adb0120",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-picker-e2e.log": "915382a8d1aeb88a6365a180cdebde85dfaf97283d62b014053a2c35951163f6",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-200-percent.png": "279953a6e8f35bfd14d8c03dfb2eb3562ddc318865afab813e5f5f0b84172734",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-multiple-repositories.png": "53394f9e8e6153ff66c28112b0066c88eea9c79492cb44d7e06688b975b256e8",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/format-check.log": "b0a947d39ae94ff15d53a7626d4734e2dc3ff5ca441e5e6395e475f143799ffc",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-picker-e2e.log": "584780b9207645e50d4375b8a122d5a6164c53a7ed8922cf8ce12093cb776f5c",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-worktree-footer.png": "609c408314ccfcc0a8a7e23e95c96a02c2de0cb6cf557c3a42d52ddf6ce21535",
+      "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/web-typecheck.log": "765500ca2af73e229c8160cd188ebceeaf8bab71505aebffbffda874508547ac"
+    },
+    "verdict": "pass",
+    "resolution": "The picker and footer remain usable across desktop and phone widths after constraining provider badges.",
+    "review": {
+      "desktop/footer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-200-percent.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Footer controls keep a stable relationship at 200% scaling.",
+        "visual_verdict": "pass",
+        "visual": "The task actions and picker footer remain aligned."
+      },
+      "desktop/wrapped": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-multiple-repositories.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Long repository guidance remains secondary to the main controls.",
+        "visual_verdict": "pass",
+        "visual": "The wrapped footer text does not displace Start or Cancel."
+      },
+      "phone/footer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/phone-worktree-footer.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The phone footer leaves the primary task action reachable.",
+        "visual_verdict": "pass",
+        "visual": "Footer guidance remains readable at compact width."
+      },
+      "desktop/short": {
+        "capture": "/root/.cache/kdev-control/runs/review-6050-correction-20261221/p5-final/desktop-worktree-footer-200-percent.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Short footer content keeps the same action placement.",
+        "visual_verdict": "pass",
+        "visual": "The compact footer remains balanced at 200% scaling."
+      }
+    }
   }
 ]
 ```

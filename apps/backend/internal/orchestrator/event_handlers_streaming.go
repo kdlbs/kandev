@@ -2386,9 +2386,7 @@ func (s *Service) persistBootstrapFailureMessage(
 	if s.messageCreator == nil {
 		return fmt.Errorf("bootstrap failure message creator is unavailable")
 	}
-	// Bootstrap failures occur before any turn started, so there is no failed
-	// turn to attach to — resolve the turn lazily via the empty turn ID.
-	return s.createRecoveryStatusMessage(ctx, watcher.AgentEventData{
+	data := watcher.AgentEventData{
 		TaskID:                 taskID,
 		SessionID:              sessionID,
 		AgentExecutionID:       agentExecutionID,
@@ -2402,7 +2400,24 @@ func (s *Service) persistBootstrapFailureMessage(
 		AttemptID:              errorValue.AttemptID,
 		ErrorStamp:             errorValue.Stamp(),
 		Causes:                 errorValue.Causes,
-	}, "")
+	}
+	turnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("look up active turn for bootstrap failure: %w", err)
+	}
+	if err := s.createRecoveryStatusMessage(ctx, data, turnID); err != nil {
+		return err
+	}
+	if turnID == "" {
+		turnID, err = s.peekActiveTurnID(ctx, sessionID)
+		if err != nil {
+			return fmt.Errorf("look up persisted bootstrap failure turn: %w", err)
+		}
+	}
+	if turnID != "" {
+		s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, turnID)
+	}
+	return nil
 }
 
 func (s *Service) publishAcceptedTaskSessionState(
