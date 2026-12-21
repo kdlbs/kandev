@@ -108,6 +108,19 @@ describe("EnvironmentApplyNotice reload footer", () => {
       "can't restore its conversation",
     );
   });
+
+  it("names MCP changes applied in place as the reason reload is unavailable", () => {
+    render(
+      <EnvironmentReloadPanelFooter
+        control={{ ...reloadControl, available: false, unavailableReason: "mcp_applied" }}
+      />,
+    );
+
+    expect(screen.queryByTestId(RELOAD_ID)).toBeNull();
+    expect(screen.getByTestId("env-apply-notice-reload-unavailable").textContent).toContain(
+      "MCP changes were applied",
+    );
+  });
 });
 
 describe("environmentReloadOffer", () => {

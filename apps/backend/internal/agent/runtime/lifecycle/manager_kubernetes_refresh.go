@@ -242,7 +242,6 @@ func (m *Manager) prepareRestartedKubernetesAgentctl(
 		execution.ContinueCommand, execution.ContinueArgs, delivery, nil,
 		execution.OpenCodeRuntime, execution.LaunchWrapper, execution.preferACPV2,
 		string(execution.AgentAuthMode), execution.AgentAuthModeExplicit, execution.AgentProviderEnvKeys, execution.AgentProviderEnvKeyPrefixes,
-		nil,
 	); err != nil {
 		if execution.AgentAuthMode != "" {
 			return "", fmt.Errorf("%w: configure agent authentication policy: %v", ErrExecutorRuntimeMismatch, err)

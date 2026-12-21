@@ -12,6 +12,7 @@ const UNAVAILABLE_KEYS: Record<string, string> = {
   passthrough: "task:envReloadUnavailablePassthrough",
   unsupported_executor: "task:envReloadUnavailableUnsupportedExecutor",
   cannot_restore: "task:envReloadUnavailableCannotRestore",
+  mcp_applied: "task:envReloadUnavailableMcpApplied",
 };
 
 const FAILURE_KEYS: Record<string, string> = {

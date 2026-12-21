@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/server/config"
-	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/opencode"
@@ -14,7 +13,7 @@ import (
 func configureWithUnset(t *testing.T, m *Manager, env map[string]string, unset []string) {
 	t.Helper()
 	if err := m.ConfigureRuntimeWithAuthPolicy("agent run", nil, false, env, "", nil, false, false, false,
-		nil, nil, opencode.Runtime{}, launchwrapper.Spec{}, "", false, nil, nil, &types.AgentEnvironmentReload{UnsetEnv: unset}); err != nil {
+		nil, nil, opencode.Runtime{}, launchwrapper.Spec{}, "", false, nil, nil, unset); err != nil {
 		t.Fatalf("configure: %v", err)
 	}
 }

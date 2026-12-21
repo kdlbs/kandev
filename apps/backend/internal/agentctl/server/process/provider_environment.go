@@ -2,10 +2,7 @@ package process
 
 import (
 	"errors"
-	"fmt"
 
-	"github.com/kandev/kandev/internal/agentctl/server/utility"
-	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 )
 
@@ -32,32 +29,6 @@ func (m *Manager) publishWorkspaceEnvironmentLocked() {
 	if m.workspaceEnvironment == nil {
 		m.setTrackerGitEnvironment(m.cfg.AgentEnv)
 	}
-}
-
-// reloadedWorkspaceEnvLocked applies an environment reload to a retained
-// workspace environment. It returns nil when no reload applies, because an
-// unretained workspace environment follows the agent environment.
-func (m *Manager) reloadedWorkspaceEnvLocked(reload *types.AgentEnvironmentReload, overlay map[string]string) ([]string, error) {
-	if reload == nil || m.workspaceEnvironment == nil {
-		return nil, nil
-	}
-	base := append([]string(nil), m.workspaceEnvironment.env...)
-	for _, key := range reload.Unset() {
-		base = utility.RemoveEnvEntry(base, key)
-	}
-	env, err := composeConfiguredAgentEnvironmentWithManagedGitTools(base, overlay, false, m.managedGitTools)
-	if err != nil {
-		return nil, fmt.Errorf("compose reloaded workspace environment: %w", err)
-	}
-	return isolateConfiguredAgentGitPolicy(env, m.cfg), nil
-}
-
-func (m *Manager) publishReloadedWorkspaceEnvLocked(env []string) {
-	if env == nil {
-		return
-	}
-	m.workspaceEnvironment = &providerWorkspaceEnvironment{env: env}
-	m.setTrackerGitEnvironment(env)
 }
 
 // configureProviderForReplacement accepts a detached provider command/environment

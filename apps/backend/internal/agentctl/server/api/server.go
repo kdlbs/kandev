@@ -639,11 +639,8 @@ type AgentConfigureRequest struct {
 	ReplaceEnv                  bool               `json:"replace_env,omitempty"`
 	// UnsetEnv names keys removed from the accumulated agent environment
 	// before Env is applied, so an unbound key is absent from the next process.
-	UnsetEnv []string `json:"unset_env,omitempty"`
-	// ReloadEnvironment marks an environment reload, whose overlay and
-	// UnsetEnv also apply to the environment new terminals receive.
-	ReloadEnvironment bool `json:"reload_environment,omitempty"`
-	PreferACPV2       bool `json:"prefer_acp_v2,omitempty"`
+	UnsetEnv    []string `json:"unset_env,omitempty"`
+	PreferACPV2 bool     `json:"prefer_acp_v2,omitempty"`
 	// ProjectMCPDelivery carries execution-bound project-file delivery
 	// evidence. It is trusted only on an authenticated control request and is
 	// validated against this instance before accepted configuration changes.
@@ -717,7 +714,7 @@ func (s *Server) handleAgentConfigure(c *gin.Context) {
 		return
 	}
 
-	configureErr := s.procMgr.ConfigureRuntimeWithAuthPolicy(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ReplaceEnv, req.PreferACPV2, req.ProjectMCPDelivery, req.InstallContext, req.OpenCodeRuntime, req.LaunchWrapper, req.AgentAuthMode, req.AgentAuthModeExplicit, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes, req.environmentReload())
+	configureErr := s.procMgr.ConfigureRuntimeWithAuthPolicy(req.Command, req.AgentArgs.Args, req.AgentArgs.Present, req.Env, req.ContinueCommand, req.ContinueArgs.Args, req.ContinueArgs.Present, req.ReplaceEnv, req.PreferACPV2, req.ProjectMCPDelivery, req.InstallContext, req.OpenCodeRuntime, req.LaunchWrapper, req.AgentAuthMode, req.AgentAuthModeExplicit, req.AgentProviderEnvKeys, req.AgentProviderEnvKeyPrefixes, req.UnsetEnv)
 	if configureErr != nil {
 		s.logger.Error("failed to configure agent",
 			append(s.agentConfigureFailureFields(configureErr), zap.Error(configureErr))...)
@@ -850,13 +847,4 @@ func (s *Server) handleShellStart(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "shell started"})
-}
-
-// environmentReload returns the request's environment reload. Removing keys
-// is always a reload, even without the explicit flag.
-func (r *AgentConfigureRequest) environmentReload() *agentctltypes.AgentEnvironmentReload {
-	if !r.ReloadEnvironment && len(r.UnsetEnv) == 0 {
-		return nil
-	}
-	return &agentctltypes.AgentEnvironmentReload{UnsetEnv: r.UnsetEnv}
 }

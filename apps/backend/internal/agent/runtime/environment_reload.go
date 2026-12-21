@@ -13,6 +13,7 @@ const (
 	EnvironmentReloadPassthrough         = lifecycle.EnvironmentReloadPassthrough
 	EnvironmentReloadUnsupportedExecutor = lifecycle.EnvironmentReloadUnsupportedExecutor
 	EnvironmentReloadCannotRestore       = lifecycle.EnvironmentReloadCannotRestore
+	EnvironmentReloadMCPApplied          = lifecycle.EnvironmentReloadMCPApplied
 )
 
 // Environment reload failures. Each maps to one stable result code.

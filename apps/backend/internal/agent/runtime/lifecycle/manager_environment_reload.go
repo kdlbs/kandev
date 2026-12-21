@@ -27,6 +27,10 @@ const (
 	EnvironmentReloadPassthrough         EnvironmentReloadEligibility = "passthrough"
 	EnvironmentReloadUnsupportedExecutor EnvironmentReloadEligibility = "unsupported_executor"
 	EnvironmentReloadCannotRestore       EnvironmentReloadEligibility = "cannot_restore"
+	// EnvironmentReloadMCPApplied marks a session whose agent runs under MCP
+	// packages applied in place. Its helper accepts only a binding replacement,
+	// never a plain agent restart.
+	EnvironmentReloadMCPApplied EnvironmentReloadEligibility = "mcp_applied"
 )
 
 var (
@@ -58,10 +62,11 @@ func (m *Manager) EnvironmentReloadEligibility(ctx context.Context, sessionID st
 	if !ok || execution == nil {
 		return EnvironmentReloadNotRunning
 	}
-	var passthrough, running bool
+	var passthrough, running, mcpApplied bool
 	if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
 		passthrough = current.IsPassthrough || current.PassthroughProcessID != ""
 		running = current.TaskID != "" && current.AgentCommand != "" && !isTerminalStatus(current.Status)
+		mcpApplied = current.providerMCPApplied()
 	}); err != nil {
 		return EnvironmentReloadNotRunning
 	}
@@ -72,6 +77,8 @@ func (m *Manager) EnvironmentReloadEligibility(ctx context.Context, sessionID st
 		return EnvironmentReloadUnsupportedExecutor
 	case !running || !execution.isSessionInitialized():
 		return EnvironmentReloadNotRunning
+	case mcpApplied:
+		return EnvironmentReloadMCPApplied
 	case !m.agentCanRestoreConversation(ctx, execution):
 		return EnvironmentReloadCannotRestore
 	default:

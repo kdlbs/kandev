@@ -3834,6 +3834,7 @@
   "envReloadUnavailablePassthrough": "Reload isn't available: this agent runs in a terminal. Reset the environment to use the new values.",
   "envReloadUnavailableUnsupportedExecutor": "Reload isn't available: this runtime doesn't support it. Reset the environment to use the new values.",
   "envReloadUnavailableCannotRestore": "Reload isn't available: this agent can't restore its conversation. Reset the environment to use the new values.",
+  "envReloadUnavailableMcpApplied": "Reload isn't available: MCP changes were applied to this running agent. Reset the environment to use the new values.",
   "envReloadFailedBusy": "Reload failed: the agent is busy. Wait for the current turn to finish, then reload again.",
   "envReloadFailedInProgress": "Reload failed: another reload of this session is running. Wait for it to finish.",
   "envReloadFailedStaleView": "Reload failed: the agent restarted since this view loaded. Review the environment, then reload again.",

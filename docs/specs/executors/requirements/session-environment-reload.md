@@ -42,7 +42,8 @@ and repository bindings remain owned by
 - **Settled:** No active turn, prompt dispatch, pending question, pending permission request,
   queued message, known agent background work, start, resume, or context reset for the session.
 - **Eligible session:** A task session on a Local or Worktree executor whose running,
-  non-passthrough ACP agent can restore its conversation.
+  non-passthrough ACP agent can restore its conversation and has no MCP package changes applied in
+  place.
 
 ## Requirements
 
@@ -109,8 +110,8 @@ and repository bindings remain owned by
   check is loading, unknown, current, or without an environment.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.2:** When a verified pending change exists for a session
   that is not eligible, the Environment panel's apply notice shall state the localized reason:
-  unsupported runtime, provider cannot restore the conversation, passthrough agent, or agent not
-  running. The chat warning shall keep its existing copy and link.
+  unsupported runtime, provider cannot restore the conversation, passthrough agent, MCP changes
+  applied to the running agent, or agent not running. The chat warning shall keep its existing copy and link.
 - **AC-EXECUTORS-SESSION-ENV-RELOAD-002.3:** While a reload runs, both surfaces shall show it in
   progress and disable the action. After success, Kandev shall state that terminals that were
   already open keep their previous environment and that new terminals use the reloaded values.

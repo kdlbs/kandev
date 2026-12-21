@@ -90,6 +90,17 @@ func (e *AgentExecution) providerMCPAuthority(value any, resolve BuiltinActionRe
 	return authority
 }
 
+// providerMCPApplied reports an execution whose MCP packages were, or are
+// being, applied in place through a provider binding.
+func (e *AgentExecution) providerMCPApplied() bool {
+	for _, key := range []string{p.ProviderMCPBindingMetadataKey, p.ProviderMCPOperationMetadataKey} {
+		if _, present := e.metadataValue(key); present {
+			return true
+		}
+	}
+	return e.providerMCPEffectsClosed()
+}
+
 func (e *AgentExecution) providerMCPEffectsClosed() bool {
 	value, present := e.metadataValue(p.ProviderMCPEffectsClosedMetadataKey)
 	if !present {

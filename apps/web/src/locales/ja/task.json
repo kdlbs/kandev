@@ -3834,6 +3834,7 @@
   "envReloadUnavailablePassthrough": "再読み込みできません: このエージェントはターミナルで実行されています。新しい値を使うには環境をリセットしてください。",
   "envReloadUnavailableUnsupportedExecutor": "再読み込みできません: このランタイムは対応していません。新しい値を使うには環境をリセットしてください。",
   "envReloadUnavailableCannotRestore": "再読み込みできません: このエージェントは会話を復元できません。新しい値を使うには環境をリセットしてください。",
+  "envReloadUnavailableMcpApplied": "再読み込みできません: 実行中のこのエージェントに MCP の変更が適用されています。新しい値を使うには環境をリセットしてください。",
   "envReloadFailedBusy": "再読み込みに失敗しました: エージェントが処理中です。現在のターンが終わってから、もう一度再読み込みしてください。",
   "envReloadFailedInProgress": "再読み込みに失敗しました: このセッションの別の再読み込みが実行中です。終了するまでお待ちください。",
   "envReloadFailedStaleView": "再読み込みに失敗しました: この画面を読み込んだ後にエージェントが再起動しました。環境を確認してから、もう一度再読み込みしてください。",

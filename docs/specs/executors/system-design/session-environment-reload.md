@@ -83,6 +83,7 @@ Lifecycle `Manager.EnvironmentReloadEligibility(ctx, sessionID)` returns `availa
 | `passthrough` | The execution runs a passthrough terminal agent |
 | `unsupported_executor` | The executor type is not `local` or `worktree` |
 | `cannot_restore` | The agent does not declare `NativeSessionResume` and `SupportsRecovery()`, or the running agent did not negotiate `session/load` or `session/resume` |
+| `mcp_applied` | The execution carries a provider MCP binding, a pending provider MCP operation, or closed provider MCP effects. Applying saved MCP packages in place moves agentctl to the provider replacement protocol, which refuses a plain agent restart for the rest of the execution. Reset environment or session recovery starts a new execution that can reload again |
 
 `wsTaskEnvironmentPending` adds `reload: {available, reason}` to its response, computed with the
 same session request. The web therefore reads eligibility from the shared freshness result, and
@@ -162,11 +163,6 @@ environment. A removed key is therefore absent even when the backend host enviro
 same name. Local user terminals that the backend starts directly receive the recorded unset keys
 as `StripEnv`, unless the current snapshot binds them again.
 
-The reload's configure request also sets `reload_environment`. After a provider-only MCP refresh,
-agentctl keeps a separate workspace environment for terminals, workspace processes and Git, so
-provider-scoped credentials stay out of them. A reload applies its overlay and removed keys to that
-retained environment too. An ordinary configure leaves it unchanged.
-
 Open terminal shells and running workspace processes keep their process environment.
 
 ## Applied record
@@ -212,7 +208,7 @@ Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload
   notice places the action below the key list at full width.
 
 Codes and their messages: `busy`, `in_progress`, `stale_view`, `not_pending`, `reset_active`,
-`not_running`, `passthrough`, `unsupported_executor`, `cannot_restore`, `conflict`,
+`not_running`, `passthrough`, `unsupported_executor`, `cannot_restore`, `mcp_applied`, `conflict`,
 `secret_unavailable`, `auth_changed`, `agentctl_upgrade_required`, `restart_failed`,
 `restore_failed`, `record_failed`, and `reload_failed`.
 

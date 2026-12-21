@@ -3979,6 +3979,7 @@
   "envReloadUnavailablePassthrough": "Rechargement indisponible : cet agent s’exécute dans un terminal. Réinitialisez l’environnement pour utiliser les nouvelles valeurs.",
   "envReloadUnavailableUnsupportedExecutor": "Rechargement indisponible : cet environnement d’exécution ne le prend pas en charge. Réinitialisez l’environnement pour utiliser les nouvelles valeurs.",
   "envReloadUnavailableCannotRestore": "Rechargement indisponible : cet agent ne peut pas restaurer sa conversation. Réinitialisez l’environnement pour utiliser les nouvelles valeurs.",
+  "envReloadUnavailableMcpApplied": "Rechargement indisponible : des modifications MCP ont été appliquées à cet agent en cours d’exécution. Réinitialisez l’environnement pour utiliser les nouvelles valeurs.",
   "envReloadFailedBusy": "Échec du rechargement : l’agent est occupé. Attendez la fin du tour en cours, puis rechargez à nouveau.",
   "envReloadFailedInProgress": "Échec du rechargement : un autre rechargement de cette session est en cours. Attendez qu’il se termine.",
   "envReloadFailedStaleView": "Échec du rechargement : l’agent a redémarré depuis le chargement de cette vue. Vérifiez l’environnement, puis rechargez à nouveau.",
