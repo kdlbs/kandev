@@ -343,7 +343,11 @@ func compareSSOOrder03Snapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, addedTables); err != nil {
+	fullTables, fullColumns, err := ssoOrder03FullStartupAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	for name, expectedTable := range expected.Tables {
@@ -351,7 +355,7 @@ func compareSSOOrder03Snapshots(
 		if !ok {
 			return fmt.Errorf("table %s was removed", name)
 		}
-		if err := compareSSOTableWithAdditions(name, expectedTable, actual, nil); err != nil {
+		if err := compareSSOTableWithAdditions(name, expectedTable, actual, fullColumns[name]); err != nil {
 			return err
 		}
 		if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
