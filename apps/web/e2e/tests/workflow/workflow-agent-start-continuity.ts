@@ -1336,6 +1336,12 @@ async function completeFirstStartSuccess(options: FirstStartPromptOptions & { at
   await markRecoveryObservation(page, sessionId, "attached-pending-summary");
   await assertNoRecoveryAdvice(session);
   await expect(session.activeChat().getByTestId("chat-input-editor")).toBeEnabled();
+  await expect
+    .poll(() => readMockACPTrace(tracePath).filter((event) => event.event === "prompt").length, {
+      timeout: 30_000,
+      message: "the initial prompt should reach the mock ACP after the session attaches",
+    })
+    .toBe(1);
   const trace = readMockACPTrace(tracePath);
   expect(trace.filter((event) => event.event === "initialize")).toHaveLength(1);
   expect(trace.filter((event) => event.event === "session_new")).toHaveLength(1);

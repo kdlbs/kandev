@@ -424,7 +424,7 @@ function renderExecutorProfileOptionLabel({
               data-testid="executor-profile-option-provider"
               aria-hidden={executorLabel === profile.name}
               variant="outline"
-              className="min-w-0 max-w-[35%] shrink-0 overflow-hidden text-xs md:max-w-[40%]"
+              className="hidden min-w-0 max-w-[35%] shrink-0 overflow-hidden text-xs sm:flex md:max-w-[40%]"
             >
               <span className="block min-w-0 max-w-full truncate">{executorLabel}</span>
             </Badge>

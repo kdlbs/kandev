@@ -1029,7 +1029,7 @@ func completeTurnHandler(
 		turnID := c.Param("id")
 		if taskSvc != nil {
 			if err := taskSvc.CompleteTurnWithOutcome(
-				c.Request.Context(), turnID, nil, streams.ReplyDispositionExcluded,
+				c.Request.Context(), turnID, nil, streams.ReplyDispositionCompleted,
 			); err != nil {
 				c.JSON(http.StatusNotFound, gin.H{"error": "turn not found"})
 				return

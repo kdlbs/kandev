@@ -10,12 +10,9 @@ test("Resume retires two SQL-only prompts and preserves the conversation", async
   backend,
 }) => {
   test.setTimeout(120_000);
-  await verifyNativeResumeClearsRecoveryNotice(
-    testPage,
-    apiClient,
-    seedData,
-    backend.tmpDir,
-    "absent",
-  );
+  await verifyNativeResumeClearsRecoveryNotice(testPage, apiClient, seedData, backend.tmpDir, {
+    legacy: "absent",
+    resumeViaUI: true,
+  });
   await assertNoDocumentHorizontalOverflow(testPage, "undelivered prompt recovery");
 });

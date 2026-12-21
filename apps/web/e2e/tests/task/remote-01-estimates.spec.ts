@@ -194,6 +194,14 @@ test("recovery estimates follow the selected profile without moving task control
       Math.abs(noticeCenter - (startBoxForAlignment!.y + startBoxForAlignment!.height / 2)),
     ).toBeLessThanOrEqual(1);
 
+    await testPage.screenshot({
+      animations: "disabled",
+      path: testInfo.outputPath("desktop-worktree-footer-1440x900.png"),
+    });
+    await prCapture.screenshot("task-picker-worktree-footer-full-desktop", {
+      caption: "The Worktree notice and task actions stay aligned in the full desktop picker.",
+    });
+
     // A 720×450 CSS viewport matches the layout viewport of a 1440×900
     // screen at 200% browser zoom.
     await testPage.setViewportSize({ width: 720, height: 450 });
@@ -213,8 +221,8 @@ test("recovery estimates follow the selected profile without moving task control
       animations: "disabled",
       path: testInfo.outputPath("desktop-worktree-footer-200-percent.png"),
     });
-    await prCapture.screenshot("task-picker-worktree-footer-desktop", {
-      caption: "The Worktree notice stays aligned with task actions in the desktop picker.",
+    await prCapture.screenshot("task-picker-worktree-footer-200-percent", {
+      caption: "The Worktree notice stays aligned with task actions at a short desktop viewport.",
     });
 
     await addLocalRepositoryToDialog(testPage, secondRepository.name);

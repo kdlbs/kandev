@@ -377,6 +377,12 @@ async function verifyNativeRecoverySettled({
       .toBe("restored");
   await page.reload();
   await session.waitForLoad();
+  await expect
+    .poll(async () => (await api.getTaskSession(sessionId)).session.state, {
+      timeout: 60_000,
+      message: "native Resume should leave the recovered session ready for input",
+    })
+    .toBe("WAITING_FOR_INPUT");
   await expect(page.getByTestId("failed-session-banner")).toHaveCount(0);
   await expect(page.getByTestId("delivery-recovery-result")).toHaveCount(0);
   expect((await api.getTaskSession(sessionId)).session.metadata?.acp).toEqual(native);
