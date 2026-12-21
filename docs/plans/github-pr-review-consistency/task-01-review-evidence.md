@@ -143,11 +143,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Preserves submitted review decisions and request evidence independently, including partial PAT request lists as lower bounds. The focused backend review regression set and the reviewer’s PAT sequence pass.",
-  "files": "GitHub PR models and readers, inbox evidence and watch synchronization, focused regression tests, and refreshed task evidence.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log",
-  "remaining": "Candidate eca063abda859feb998efcbf533d65f593d4a5df is local on base dcd1e5c4c1e98b838ce0b0d0557c77ab71d74ad1. origin/main has advanced to d0fa72d3ed3bd66965ce02ee7e7c14f34e917769; current-base integration remains pending. Reviewer renewal is pending and there is no hosted CI for this local candidate.",
-  "next": "Finish exact-candidate browser and lint checks, record the implementation handoff, and request a direct reviewer verdict for the candidate and evidence before any push."
+  "progress": "The PAT reader now carries partial positive request lists as lower bounds, persists that completeness state, and allows a later complete zero to clear the count. The reviewer sequence and focused backend regressions pass.",
+  "files": "GitHub PR models and readers, inbox evidence and watch synchronization, focused persistence and automation regressions, and refreshed task receipts.",
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/go-lint-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/implementation-handoff-final.json",
+  "remaining": "Code commit 4d3ba907b123ba345383b99e788fddc713424102 is based on dcd1e5c4c1e98b838ce0b0d0557c77ab71d74ad1. origin/main is now d0fa72d3ed3bd66965ce02ee7e7c14f34e917769, so current-base integration remains open. Implementation handoff identity is 28a97bce0e8badcde46cdbef8957a6d1f93671c634e252a06948035533d1a369 with no carried obligations. Direct reviewer renewal is pending; there is no hosted CI for this local code candidate. Preserve the existing no-promotion, no-merge and no-deploy restriction.",
+  "next": "Send the exact final candidate and implementation handoff identity to the original reviewer and wait for a matching verdict. After approval, resolve current-base integration and exact-head CI before any publication step."
 }
 ```
 
@@ -524,6 +524,40 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     "verdict": "pass",
     "resolution": "Represent a visible partial request as a positive lower bound while preserving explicit empty as zero; block automation until request evidence matches the stored head and count.",
     "attempt": 9
+  },
+  {
+    "id": "reader-parity",
+    "attempt": 10,
+    "revision": "4d3ba907b123ba345383b99e788fddc713424102",
+    "digest": "73e11be7b00a1d4f0948ff75950be69b3fe7478ce7695bbf334ce96f9190164b",
+    "observed": "The focused reader, persistence, history and automation regressions pass on the reviewed code candidate. The GraphQL and REST reader controls keep review decisions independent from requested-reviewer counts; no live provider or merge calls were made.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log": "4d28e995776074482484d658ea48d90fd0d18bd9013ffcd5034f7d962dad98ab"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the complete focused backend suite after the partial PAT count fix; reader parity and independent blockers remain green."
+  },
+  {
+    "id": "missing-requests",
+    "attempt": 10,
+    "revision": "4d3ba907b123ba345383b99e788fddc713424102",
+    "digest": "73e11be7b00a1d4f0948ff75950be69b3fe7478ce7695bbf334ce96f9190164b",
+    "observed": "A missing PAT user or team array retains a stored total of two, a partial positive can raise missing or explicit-zero evidence, and a later complete empty response clears to zero. The independent reviewer sequence also read back 2 → 2 → 0. No live provider or merge calls were made.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/go-lint-final-evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log": "4d28e995776074482484d658ea48d90fd0d18bd9013ffcd5034f7d962dad98ab",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log": "832993ee3d3b66b81c630d31ed74eb038c5fe24dda78bc239d3e7b3a299d4d7d",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/go-lint-final-evidence.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Added permanent persistence/readback regressions for missing user/team fields, partial-positive lower bounds and complete-zero reduction, then reran the reviewer reproduction and changed-package lint."
   }
 ]
 ```

@@ -184,11 +184,11 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
 
 ```json
 {
-  "progress": "Fresh backend delivery and automation regressions, desktop and phone Chromium journeys, and the user-namespace fixture test are being refreshed on the partial-PAT evidence fix. The PR sidebar UI is unchanged; existing captures document the row and detail states.",
+  "progress": "Fresh backend delivery and projector regressions pass. On this code candidate, desktop Chromium passed 3 tests, phone Chromium passed 2 and the user-namespace fixture passed 1. The sidebar UI is unchanged and the retained screenshots remain representative.",
   "files": "Archived row and detail captures, current backend delivery and projector regressions, desktop/phone/user-namespace E2E proof, and refreshed task receipts.",
-  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-localfinal.log",
-  "remaining": "Candidate eca063abda859feb998efcbf533d65f593d4a5df is local on base dcd1e5c4c1e98b838ce0b0d0557c77ab71d74ad1. origin/main has advanced to d0fa72d3ed3bd66965ce02ee7e7c14f34e917769; integration, reviewer renewal, and hosted checks remain pending. The live PR is not to be promoted.",
-  "next": "Complete the exact-candidate browser checks, refresh receipts and implementation handoff, then wait for the original reviewer’s direct verdict before any push."
+  "evidence": "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log; /root/.cache/kdev-control/runs/review-6054-renew-eca0/implementation-handoff-final.json",
+  "remaining": "Code commit 4d3ba907b123ba345383b99e788fddc713424102 is based on dcd1e5c4c1e98b838ce0b0d0557c77ab71d74ad1; origin/main is now d0fa72d3ed3bd66965ce02ee7e7c14f34e917769. Current-base integration, direct reviewer renewal, and hosted checks are pending. Implementation handoff identity is 28a97bce0e8badcde46cdbef8957a6d1f93671c634e252a06948035533d1a369; no carried obligations. Preserve the no-promotion, no-merge and no-deploy restriction.",
+  "next": "Wait for the original reviewer to approve the exact final candidate and identity. Then handle base integration and hosted CI under the authorized publication boundary."
 }
 ```
 
@@ -271,6 +271,82 @@ Use the Scenarios file list and linked design. Expand inputs before recording ev
     "verdict": "pass",
     "resolution": "Re-ran desktop and phone journeys plus the corrected E2E fixture on the integrated candidate; prior visual captures remain applicable because PR sidebar production UI was unchanged.",
     "attempt": 1
+  },
+  {
+    "id": "review-resume",
+    "attempt": 2,
+    "revision": "4d3ba907b123ba345383b99e788fddc713424102",
+    "digest": "c432b50ee49c9214436ee075101927c18f9455e6b38d85623db6659d82666f3e",
+    "observed": "The focused backend watch/automation suite and compact status-summary projector regressions pass with partial PAT evidence retained as a lower bound. The reviewer reproduction confirms stored request count 2 → 2 → 0.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log": "4d28e995776074482484d658ea48d90fd0d18bd9013ffcd5034f7d962dad98ab",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/local-green-final.log": "832993ee3d3b66b81c630d31ed74eb038c5fe24dda78bc239d3e7b3a299d4d7d",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the integrated summary and watch paths against the partial request count correction and verified the reviewer’s three-step sequence."
+  },
+  {
+    "id": "inactive-review",
+    "attempt": 2,
+    "revision": "4d3ba907b123ba345383b99e788fddc713424102",
+    "digest": "c432b50ee49c9214436ee075101927c18f9455e6b38d85623db6659d82666f3e",
+    "observed": "On the exact code candidate, desktop Chromium passed 3 tests, phone Chromium passed 2 tests, and the user-namespace fixture passed 1 test. Existing captures still apply because no UI files changed; they show blue row and detail states, then confirmed removal without clipping.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/backend-focused-final-evidence.log": "4d28e995776074482484d658ea48d90fd0d18bd9013ffcd5034f7d962dad98ab",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/status-summary-final-evidence.log": "28e085833b1bbe048132739fdf6ca6b67317a2e405419b39ed6db19df5b69bdc",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.GTSLhycd.log": "28b098e12e825bfd0dbc7077394eee6764afb6d22020c5fd77be988ab360c861",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.XZ3TgByZ.log": "04d1ae772fbeadf0ccedf7cb43e36a72c5abe2e17b29e02b1c0bbbf35965d3df",
+      "/root/.cache/kdev-control/runs/review-6054-renew-eca0/e2e-tmp/kandev-run.e2e.Ddxjz4b9.log": "477f224e8e7e9e59dc5f0320a856df48538d138b2ec01cedb0ff6eaad8b15518",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png": "72f7b1de5e68235c4fd94838659cb86828df2db326d01ebe2d7eeae661c2216e",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png": "fee468d8663cb2c53d710b5958fe6e283a6372ce6c14155ce56c7d8fa6cb26d7",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png": "3813107ffb9a42bf40d2c41b702cdc7561abb9e4ac8edcf56362b284f83aa6a6",
+      "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png": "eec9d0ee7808eafc684a2fcf202104c328ccc745e9ae2430baaa5c19105ec1fa"
+    },
+    "review": {
+      "desktop-sidebar": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-row-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state without new controls.",
+        "visual_verdict": "pass",
+        "visual": "Blue before entry and after reload; gray after removal; no clipping."
+      },
+      "desktop-popover": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/desktop-review-detail-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The popover separates checks, reviews, comments, and branch policy.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      },
+      "phone-picker": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-picker-blue.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing PR icon shows review state in the phone picker.",
+        "visual_verdict": "pass",
+        "visual": "Blue through entry and reload, gray after removal, no overflow."
+      },
+      "phone-drawer": {
+        "capture": "/root/.cache/kdev-control/runs/review-6054-1797819398274-independent-19bc/screenshots-final/mobile-review-drawer-two-requested.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows review requests and comment state.",
+        "visual_verdict": "pass",
+        "visual": "Two requests and one thread fit without clipping."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed desktop and phone browser journeys and the user-namespace fixture on this code candidate; retained the prior UI captures because the candidate has no frontend changes."
   }
 ]
 ```
