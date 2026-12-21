@@ -246,13 +246,17 @@ export function storageMaintenanceHistoryRuns(): StorageMaintenanceRun[] {
   ];
 }
 
-export function storageZeroGoCacheRun(): StorageMaintenanceRun {
-  const measuredBytes = Math.round(24.37 * 1024 ** 3);
+export function storageZeroGoCacheRun(
+  options: { skippedWorkspaces?: boolean } = {},
+): StorageMaintenanceRun {
+  const gib = 1024 ** 3;
+  const skippedWorkspaces = options.skippedWorkspaces === true;
+  const measuredBytes = Math.round((skippedWorkspaces ? 19 : 24.37) * gib);
   return {
-    id: "history-zero-go-cache",
+    id: skippedWorkspaces ? "history-zero-go-cache-skipped-workspaces" : "history-zero-go-cache",
     trigger: "manual",
     state: "succeeded",
-    settings_snapshot: { go_cache: { max_bytes: 25 * 1024 ** 3 } } as never,
+    settings_snapshot: { go_cache: { max_bytes: (skippedWorkspaces ? 21 : 25) * gib } } as never,
     result: {
       go_cache: {
         result: {
@@ -265,6 +269,9 @@ export function storageZeroGoCacheRun(): StorageMaintenanceRun {
           errors: [],
         },
       },
+      ...(skippedWorkspaces
+        ? { skipped_providers: { workspaces: { reason: "activity_busy" } } }
+        : {}),
     },
     message: "",
     started_at: "2026-12-20T18:02:00Z",
@@ -957,8 +964,16 @@ export async function storageSwitchPaint(locator: Locator) {
     const root = window.getComputedStyle(element);
     const track = window.getComputedStyle(element, "::before");
     const thumb = element.querySelector<HTMLElement>("[data-slot='switch-thumb']");
+    const rootBackgroundAlpha = (() => {
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context || !CSS.supports("color", root.backgroundColor)) return null;
+      context.fillStyle = root.backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    })();
     return {
-      rootBackground: root.backgroundColor,
+      rootBackgroundAlpha,
       trackBackground: track.backgroundColor,
       trackContent: track.content,
       trackWidth: track.width,

@@ -243,7 +243,7 @@ test.describe("System storage maintenance", () => {
     const checkedTrack = await storageSwitchPaint(managedSwitch);
     expect(checkedTrack.trackWidth).toBe("28px");
     expect(Number.parseFloat(checkedTrack.trackHeight)).toBeCloseTo(16.6, 1);
-    expect(checkedTrack.rootBackground).toMatch(/rgba\([^)]*, 0\)/);
+    expect(checkedTrack.rootBackgroundAlpha).toBe(0);
     await managedSwitch.click();
     const uncheckedManagedTrack = await storageSwitchPaint(managedSwitch);
     expect(uncheckedManagedTrack.trackWidth).toBe(checkedTrack.trackWidth);
@@ -332,9 +332,12 @@ test.describe("System storage maintenance", () => {
       "unchecked",
     );
     await testPage.getByTestId("storage-dependency-folders-trigger").click();
-    await expect(testPage.getByTestId("storage-dependency-allowlist")).toContainText(
-      "node_modules",
-    );
+    await expect(folders).toHaveAttribute("open", "");
+    await expect(
+      testPage.getByTestId("storage-dependency-allowlist").getByText("node_modules", {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(testPage.getByTestId("storage-workspace-dependencies-enabled")).toHaveAttribute(
       "data-state",
       "unchecked",
@@ -576,12 +579,17 @@ test.describe("System storage maintenance", () => {
 
       await testPage.getByTestId("storage-cleanup-history-link").click();
       const zeroRow = testPage.getByTestId(`storage-run-${zeroRun.id}`);
-      await zeroRow.locator("[data-slot='accordion-trigger']").click();
-      await expect(zeroRow.getByTestId("storage-go-cache-result")).toContainText(
-        "Measured 24.37 GB. Trigger 25 GB.",
+      await expect(zeroRow.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
+        "aria-expanded",
+        "true",
       );
+      const zeroResult = zeroRow.getByTestId("storage-go-cache-result");
+      await expect(zeroResult).toBeVisible();
+      await expect(zeroResult).toContainText("Measured 24.37 GB. Trigger 25 GB.");
+      await zeroResult.evaluate((element) => element.scrollIntoView({ block: "center" }));
       await prCapture.screenshot("zero-history-desktop", {
         caption: "Desktop History shows the same Go measurement and historical trigger",
+        fullPage: true,
       });
       const partialRow = testPage.getByTestId("storage-run-history-partial");
       await partialRow.scrollIntoViewIfNeeded();
@@ -630,9 +638,49 @@ test.describe("System storage maintenance", () => {
 
     await testPage.getByTestId("storage-cleanup-history-link").click();
     const row = testPage.getByTestId(`storage-run-${mixedRun.id}`);
-    await row.locator("[data-slot='accordion-trigger']").click();
+    await expect(row.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const result = row.getByTestId("storage-go-cache-result");
+    await expect(result).toBeVisible();
     await expect(row.getByTestId("storage-go-cache-removed")).toContainText("Removed: 4 GB");
-    await expect(row.getByTestId("storage-go-cache-result")).not.toContainText("Removed: 6 GB");
+    await expect(result).not.toContainText("Removed: 6 GB");
+  });
+
+  // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-001.3
+  test("outcome: keeps skipped provider work in the generic zero-byte result", async ({
+    testPage,
+    prCapture,
+  }) => {
+    const skippedRun = storageZeroGoCacheRun({ skippedWorkspaces: true });
+    await mockStorageMaintenanceRuns(testPage, [skippedRun]);
+
+    await testPage.goto("/settings/system/storage");
+    const outcome = testPage.getByTestId("storage-cleanup-outcome");
+    await expect(outcome).toContainText("Last cleanup succeeded.");
+    await expect(outcome).not.toContainText("Go cache freed 0 GB");
+    await expect(outcome).not.toContainText("Measured 19 GB. Trigger 21 GB.");
+    await prCapture.screenshot("storage-zero-skipped-outcome", {
+      caption: "Desktop zero Go reclamation stays generic when workspace cleanup was skipped",
+    });
+
+    await testPage.getByTestId("storage-cleanup-history-link").click();
+    const row = testPage.getByTestId(`storage-run-${skippedRun.id}`);
+    await expect(row.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const result = row.getByTestId("storage-go-cache-result");
+    await expect(result).toBeVisible();
+    await expect(result).toContainText("Removed: 0 GB");
+    await expect(result).toContainText("Measured 19 GB. Trigger 21 GB.");
+    await expect(result).toContainText("Other cleanup was skipped because tasks are active.");
+    await result.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await prCapture.screenshot("storage-zero-skipped-history", {
+      caption: "Desktop History keeps Go measurements and the skipped workspace reason",
+      fullPage: true,
+    });
   });
 
   // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.3

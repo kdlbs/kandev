@@ -84,6 +84,7 @@ function isSuccessfulGoOnlyZero(summary: StorageRunSummary): boolean {
   return (
     summary.status === "succeeded" &&
     !summary.hasOtherProviders &&
+    !summary.otherProvidersSkipped &&
     summary.goCache?.reclaimedBytes === 0 &&
     !summary.goCache.skipped &&
     !summary.goCache.partial

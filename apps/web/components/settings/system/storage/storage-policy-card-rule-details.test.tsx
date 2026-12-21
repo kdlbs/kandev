@@ -117,6 +117,7 @@ describe("expanded storage rule details", () => {
     expect(consent.getAttribute("data-state")).toBe("checked");
 
     fireEvent.click(screen.getByTestId("storage-dependency-folders-trigger"));
+    expect(folders.hasAttribute("open")).toBe(true);
     expect(within(folders).getByText("node_modules")).toBeTruthy();
     expect(consent.getAttribute("data-state")).toBe("checked");
   });

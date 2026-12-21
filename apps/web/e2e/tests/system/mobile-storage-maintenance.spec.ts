@@ -203,8 +203,8 @@ test.describe("Mobile storage maintenance", () => {
     expect(busyTrack.trackWidth).toBe("28px");
     expect(Number.parseFloat(managedTrack.trackHeight)).toBeCloseTo(16.6, 1);
     expect(Number.parseFloat(busyTrack.trackHeight)).toBeCloseTo(16.6, 1);
-    expect(managedTrack.rootBackground).toMatch(/rgba\([^)]*, 0\)/);
-    expect(busyTrack.rootBackground).toMatch(/rgba\([^)]*, 0\)/);
+    expect(managedTrack.rootBackgroundAlpha).toBe(0);
+    expect(busyTrack.rootBackgroundAlpha).toBe(0);
     await managedSwitch.tap();
     const managedOffTrack = await storageSwitchPaint(managedSwitch);
     expect(managedOffTrack.trackWidth).toBe(managedTrack.trackWidth);
@@ -327,10 +327,17 @@ test.describe("Mobile storage maintenance", () => {
     await openStorageRule(testPage, "dependencies");
     const folders = testPage.getByTestId("storage-dependency-folders");
     await expect(folders).not.toHaveAttribute("open", "");
+    const consent = testPage.getByTestId("storage-workspace-dependencies-enabled");
+    await expect(consent).toHaveAttribute("data-state", /^(checked|unchecked)$/);
+    const consentState = await consent.getAttribute("data-state");
     await testPage.getByTestId("storage-dependency-folders-trigger").tap();
-    await expect(testPage.getByTestId("storage-dependency-allowlist")).toContainText(
-      "node_modules",
-    );
+    await expect(folders).toHaveAttribute("open", "");
+    await expect(
+      testPage.getByTestId("storage-dependency-allowlist").getByText("node_modules", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(consent).toHaveAttribute("data-state", consentState!);
     await prCapture.screenshot("mobile-storage-dependency-folders", {
       caption: "Phone dependency names remain behind a counted touch disclosure",
       fullPage: true,
@@ -593,10 +600,14 @@ test.describe("Mobile storage maintenance", () => {
 
     await testPage.getByTestId("storage-cleanup-history-link").tap();
     const zeroRow = testPage.getByTestId(`storage-run-${zeroRun.id}`);
-    await zeroRow.locator("[data-slot='accordion-trigger']").tap();
-    await expect(zeroRow.getByTestId("storage-go-cache-result")).toContainText(
-      "Measured 24.37 GB. Trigger 25 GB.",
+    await expect(zeroRow.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
+      "aria-expanded",
+      "true",
     );
+    const zeroResult = zeroRow.getByTestId("storage-go-cache-result");
+    await expect(zeroResult).toBeVisible();
+    await expect(zeroResult).toContainText("Measured 24.37 GB. Trigger 25 GB.");
+    await zeroResult.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await prCapture.screenshot("mobile-zero-history", {
       caption: "Phone History shows the same Go measurement and historical trigger",
       fullPage: true,
@@ -651,9 +662,49 @@ test.describe("Mobile storage maintenance", () => {
 
     await testPage.getByTestId("storage-cleanup-history-link").tap();
     const row = testPage.getByTestId(`storage-run-${mixedRun.id}`);
-    await row.locator("[data-slot='accordion-trigger']").tap();
+    await expect(row.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(row.getByTestId("storage-go-cache-result")).toBeVisible();
     await expect(row.getByTestId("storage-go-cache-removed")).toContainText("Removed: 4 GB");
     await expect(row.getByTestId("storage-go-cache-result")).not.toContainText("Removed: 6 GB");
+  });
+
+  // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-001.3
+  test("outcome: phone keeps skipped provider work in the generic zero-byte result", async ({
+    testPage,
+    prCapture,
+  }) => {
+    const skippedRun = storageZeroGoCacheRun({ skippedWorkspaces: true });
+    await mockStorageMaintenanceRuns(testPage, [skippedRun]);
+
+    await testPage.goto("/settings/system/storage");
+    const outcome = testPage.getByTestId("storage-cleanup-outcome");
+    await expect(outcome).toContainText("Last cleanup succeeded.");
+    await expect(outcome).not.toContainText("Go cache freed 0 GB");
+    await expect(outcome).not.toContainText("Measured 19 GB. Trigger 21 GB.");
+    await prCapture.screenshot("mobile-storage-zero-skipped-outcome", {
+      caption: "Phone zero Go reclamation stays generic when workspace cleanup was skipped",
+      fullPage: true,
+    });
+
+    await testPage.getByTestId("storage-cleanup-history-link").tap();
+    const row = testPage.getByTestId(`storage-run-${skippedRun.id}`);
+    await expect(row.locator("[data-slot='accordion-trigger']")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const result = row.getByTestId("storage-go-cache-result");
+    await expect(result).toBeVisible();
+    await expect(result).toContainText("Removed: 0 GB");
+    await expect(result).toContainText("Measured 19 GB. Trigger 21 GB.");
+    await expect(result).toContainText("Other cleanup was skipped because tasks are active.");
+    await result.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await prCapture.screenshot("mobile-storage-zero-skipped-history", {
+      caption: "Phone History keeps Go measurements and the skipped workspace reason",
+      fullPage: true,
+    });
   });
 
   // @covers AC-SYSTEM-PAGE-STORAGE-CONTROLS-003.3

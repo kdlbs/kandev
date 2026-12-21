@@ -261,7 +261,53 @@ describe("StorageRunHistory result details", () => {
     expect(outcome.textContent).toContain("Measured 24.37 GB. Trigger 25 GB.");
     expect(outcome.querySelector(".tabler-icon-check")).toBeNull();
   });
+});
 
+describe("StorageRunHistory skipped provider outcome", () => {
+  it("keeps skipped provider work in the generic compact outcome", () => {
+    const gib = 1024 ** 3;
+    const run = makeRun({
+      id: "zero-go-cache-with-skipped-workspaces",
+      state: "succeeded",
+      settings_snapshot: {
+        go_cache: { max_bytes: 21 * gib, allow_cleanup_while_busy: true },
+      } as never,
+      result: {
+        go_cache: {
+          result: {
+            reclaimed_bytes: 0,
+            bytes_before: 19 * gib,
+            bytes_before_complete: true,
+            bytes_after: 19 * gib,
+          },
+        },
+        skipped_providers: { workspaces: { reason: "activity_busy" } },
+      },
+    });
+
+    render(
+      <>
+        <StorageCleanupOutcome runs={[run]} onOpenHistory={() => {}} />
+        <StorageRunHistory runs={[run]} />
+      </>,
+    );
+
+    const outcome = screen.getByTestId("storage-cleanup-outcome");
+    expect(outcome.textContent).toContain("Last cleanup succeeded.");
+    expect(outcome.textContent).not.toContain("Go cache freed 0 GB");
+    expect(screen.queryByTestId("storage-go-cache-measured-trigger")).toBeNull();
+
+    openRun("zero-go-cache-with-skipped-workspaces");
+    const historyResult = screen.getByTestId(GO_CACHE_RESULT);
+    expect(historyResult.textContent).toContain("Removed: 0 GB");
+    expect(historyResult.textContent).toContain("Measured 19 GB. Trigger 21 GB.");
+    expect(historyResult.textContent).toContain(
+      "Other cleanup was skipped because tasks are active.",
+    );
+  });
+});
+
+describe("StorageRunHistory result details", () => {
   it("labels Go bytes instead of presenting them as the total for mixed cleanup", () => {
     renderOutcome([
       makeRun({
