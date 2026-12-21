@@ -6,8 +6,8 @@ import type { Repository } from "@/lib/types/http";
 
 const touchDrawer = vi.hoisted(() => ({ enabled: true }));
 
-vi.mock("@/hooks/use-compact-task-chrome", () => ({
-  useTouchDrawer: () => touchDrawer.enabled,
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({ isMobile: false, isFinePointer: !touchDrawer.enabled }),
 }));
 
 vi.mock("@/hooks/domains/integrations/use-remote-repositories", () => ({
@@ -105,7 +105,12 @@ afterEach(() => {
 });
 
 function makeFs(): DialogFormState {
-  const local = { kind: "local" as const, key: "local-1", branch: "main" };
+  const local = {
+    kind: "local" as const,
+    key: "local-1",
+    localPath: "/work/kandev",
+    branch: "main",
+  };
   return {
     repositorySelections: [local],
     repositorySelectionsTouched: false,
@@ -160,14 +165,86 @@ function renderMixed(
   return render(<MixedRepositoryChips {...props} />);
 }
 
+function managerButton() {
+  return screen.getByTestId("mobile-repository-manager");
+}
+
+describe("Repository summary", () => {
+  // @covers AC-TASKS-MIXED-REPOSITORIES-004.10
+  it("updates the summary when a branch changes or a folder becomes the first item", () => {
+    const fs = makeFs();
+    const props = {
+      fs,
+      repositories: [],
+      workspaceId: "workspace-1",
+      isLocalExecutor: false,
+      onRowRepositoryChange: vi.fn(),
+      onRowBranchChange: vi.fn(),
+    };
+    const { rerender } = render(<MixedRepositoryChips {...props} />);
+    const button = managerButton();
+    expect(button.textContent).toContain("kandev");
+    expect(button.getAttribute("aria-label")).toContain("main");
+    const repo = { ...fs.repositories[0], kind: "local" as const, baseBranch: "release" };
+    fs.repositorySelections = [repo];
+    rerender(<MixedRepositoryChips {...props} />);
+    expect(button.textContent).toContain("release");
+    fs.repositorySelections = [
+      { kind: "folder", key: "assets", localPath: "/example/assets/" },
+      repo,
+    ];
+    rerender(<MixedRepositoryChips {...props} />);
+    expect(button.textContent).toBe("assets+1");
+    expect(button.getAttribute("aria-label")).toContain("2");
+    fs.repositorySelections = fs.repositorySelections.slice(1);
+    rerender(<MixedRepositoryChips {...props} />);
+    expect(button.textContent).toBe("kandevrelease");
+    expect(screen.getByRole("button", { name: /^kandev.*release/ })).toBe(button);
+  });
+
+  it.each<[TaskWorkspaceSelection, string]>([
+    [
+      {
+        kind: "remote",
+        key: "r",
+        url: "https://example.com/o/r",
+        fullName: "o/r",
+        source: "picker",
+        branch: "",
+      },
+      "o/r",
+    ],
+    [
+      {
+        kind: "remote",
+        key: "r",
+        url: "https://example.com/o/r?token=private",
+        source: "paste",
+        branch: "",
+      },
+      "Remote repository",
+    ],
+    [{ kind: "local", key: "empty", branch: "" }, "Add repository or folder"],
+  ])("labels %j without exposing raw input or guessing a branch", (selection, label) => {
+    const fs = makeFs();
+    fs.repositorySelections = [selection];
+    renderMixed(fs);
+    const button = managerButton();
+    expect(button.textContent).toBe(label);
+    expect(button.getAttribute("aria-label")).not.toContain("private");
+  });
+});
+
 describe("MixedRepositoryChips on touch drawers", () => {
   it("opens one repository sheet and navigates between management and add views", () => {
     renderMixed();
 
-    fireEvent.click(screen.getByTestId("mobile-repository-manager"));
+    fireEvent.click(managerButton());
     expect(screen.getByTestId("mobile-repository-sheet")).toBeTruthy();
     expect(screen.getByTestId("mixed-local-row")).toBeTruthy();
-    expect(screen.getByTestId("mobile-repository-add")).toBeTruthy();
+    expect(screen.getByTestId("mobile-repository-add").textContent).toBe(
+      "Add repository or folder",
+    );
 
     fireEvent.click(screen.getByTestId("mobile-repository-add"));
     expect(screen.getByTestId("workspace-source-menu-options")).toBeTruthy();
@@ -186,7 +263,7 @@ describe("MixedRepositoryChips on touch drawers", () => {
     const fs = makeFs();
     renderMixed(fs);
 
-    fireEvent.click(screen.getByTestId("mobile-repository-manager"));
+    fireEvent.click(managerButton());
     fireEvent.click(screen.getByTestId("mixed-local-remove"));
 
     expect(fs.removeRepository).toHaveBeenCalledWith("local-1");
@@ -218,7 +295,7 @@ describe("MixedRepositoryChips on touch drawers", () => {
   it("keeps locked repository rows fixed and hides add controls", () => {
     renderMixed(makeFs(), { repositoryLocked: true, branchLocked: true });
 
-    fireEvent.click(screen.getByTestId("mobile-repository-manager"));
+    fireEvent.click(managerButton());
 
     expect(screen.getByTestId("mixed-local-row")).toBeTruthy();
     expect(screen.queryByTestId("mixed-local-remove")).toBeNull();

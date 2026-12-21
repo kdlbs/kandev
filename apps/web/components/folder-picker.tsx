@@ -24,6 +24,7 @@ type FolderPickerProps = {
   placeholder?: string;
   /** Opens the browser as soon as the picker mounts inside a source view. */
   autoOpen?: boolean;
+  fillHeight?: boolean;
   /** Hides the scratch action when the picker is adding a live folder row. */
   allowScratch?: boolean;
 };
@@ -96,6 +97,7 @@ export function FolderPicker({
   onChange,
   placeholder,
   autoOpen = false,
+  fillHeight,
   allowScratch = true,
 }: FolderPickerProps) {
   const { t } = useTranslation();
@@ -176,6 +178,7 @@ export function FolderPicker({
   return (
     <FolderPickerSurface
       autoOpen={autoOpen}
+      fillHeight={fillHeight}
       open={open}
       onOpenChange={setOpen}
       value={value}

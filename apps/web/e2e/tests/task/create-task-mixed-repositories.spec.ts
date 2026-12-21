@@ -3,7 +3,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect } from "../../fixtures/test-base";
-import { expectControlHeight } from "../../helpers/control-sizing";
+import { expectControlHeight, expectPhoneAction } from "../../helpers/control-sizing";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { makeGitEnv } from "../../helpers/git-helper";
@@ -316,12 +316,39 @@ test.describe("Create task mixed repository selection", () => {
     ).not.toContain(pathOnlyLocal.id);
   });
 
+  // @covers AC-TASKS-MIXED-REPOSITORIES-004.2, AC-TASKS-MIXED-REPOSITORIES-004.4, AC-TASKS-MIXED-REPOSITORIES-004.10
   test("removing the last row leaves an explicit empty draft", async ({ testPage, prCapture }) => {
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await kanban.createTaskButton.first().click();
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
+    const prompt = dialog.getByTestId("task-description-input");
+    await prompt.fill("Retain on resize");
+    await expect(dialog.getByTestId("repo-chip").first()).toBeVisible();
+    await prCapture.screenshot("picker-desktop");
+    await testPage.setViewportSize({ width: 767, height: 850 });
+    const manager = dialog.getByTestId("mobile-repository-manager");
+    await expect(manager).toBeVisible();
+    await expectPhoneAction(manager);
+    await prCapture.screenshot("picker-fine");
+    await manager.click();
+    const sheet = testPage.getByTestId("mobile-repository-sheet-content");
+    await sheet.getByTestId("repo-chip-trigger").click();
+    const repo = testPage.getByRole("option").filter({ hasText: "E2E Repo" }).first();
+    await expect(repo).toBeVisible();
+    await prCapture.screenshot("picker-fine-repository");
+    await repo.click();
+    await sheet.getByTestId("branch-chip-trigger").click();
+    const branch = testPage.getByRole("option").filter({ hasText: "main" }).first();
+    await expect(branch).toBeVisible();
+    await prCapture.screenshot("picker-fine-branch");
+    await branch.click();
+    await testPage.getByTestId("mobile-repository-done").click();
+    await expect(manager).toContainText("main");
+    await testPage.setViewportSize({ width: 768, height: 850 });
+    await expect(dialog.getByTestId("add-repository")).toHaveText("Add");
+    await expect(prompt).toContainText("Retain on resize");
     const remoteRemove = dialog.getByTestId("remote-chip-remove");
     while ((await remoteRemove.count()) > 0) {
       await remoteRemove.first().click();
@@ -333,12 +360,12 @@ test.describe("Create task mixed repository selection", () => {
 
     await expect(dialog.getByTestId("repo-chip")).toHaveCount(0);
     await expect(dialog.getByTestId("remote-repo-chip")).toHaveCount(0);
-    const prompt = dialog.getByTestId("task-description-input");
     const outsideDismissalDraft = "Keep this draft while closing the source picker";
     await prompt.fill(outsideDismissalDraft);
     const add = dialog.getByTestId("add-repository");
     await expect(add).toBeVisible();
     await expect(add).toContainText("Add Repository/Folder");
+    await expectControlHeight(add, 28);
     await prCapture.screenshot("new-task-source-label-desktop", {
       caption: "New Task keeps the labeled Add Repository/Folder source action inline",
     });
