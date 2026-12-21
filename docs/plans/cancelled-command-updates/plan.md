@@ -72,9 +72,11 @@ No layout, controls or browser-specific logic change.
 
 ## Verification results
 
-- Lifecycle focused suite (`IncrementalShell`, `Wakeup_`, `IsAgentReadyForPrompt`,
-  `RecoverAgentPromptStream`) passed, including the new cancelled-output,
-  successor, numbered-successor reused-ID and replacement coverage plus
+- Lifecycle focused suite (`IncrementalShell`, `SettledToolUpdateDoesNotReplaceSuccessorLiveSubmission`,
+  `Wakeup_`, `IsAgentReadyForPrompt`, `RecoverAgentPromptStream`) passed,
+  including the new cancelled-output, successor, numbered-successor reused-ID,
+  replacement, receipt identity/payload stability across settlement and
+  successor live-submission protection coverage plus
   `TestWakeup_TurnContentStillFlipsToRunning`.
 - Orchestrator focused suite (`LateCancelledShellHistory`,
   `LateTerminalToolUpdate`, `LateSubagentDelivery`, `StatuslessToolUpdate`,
@@ -97,8 +99,11 @@ No layout, controls or browser-specific logic change.
   `TestAsyncTurnComplete_RetiredShellOutputDoesNotSynthesizeCompletion`,
   fresh untracked active updates, binding-scoped retirement evidence and reused
   IDs; the full ACP transport package also passed. Exact review reproductions
-  `TestReviewFreshActive` and `TestReviewMonitorAfterSettlement` passed from
-  the reviewer overlays.
+  `TestReviewFreshActive`, `TestReviewReceiptAcrossSettlement`,
+  `TestReviewMonitorAfterSettlement`, `TestReviewSameExecution`,
+  `TestReviewLatePlainShell` and `TestReviewMonitorReplayAfterReuse` passed
+  from the reviewer overlays; the receipt probe replayed without conflict both
+  while the turn was open and after settlement.
 - `GOMAXPROCS=4 bash scripts/lint-go-changed <changed Go paths>` reported
   `0 issues.`; `git diff --check`, documentation validation and verification
   formatting passed.

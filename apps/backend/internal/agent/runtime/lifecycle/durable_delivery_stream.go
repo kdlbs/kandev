@@ -761,7 +761,7 @@ func durableAgentEvent(execution *AgentExecution, event agentctl.AgentEvent) *mo
 	payloadEvent.DeliverySubmissionID = ""
 	payload, _ := json.Marshal(payloadEvent)
 	submissionID := event.DeliverySubmissionID
-	if sessionNotice || event.SettledToolUpdate {
+	if sessionNotice {
 		submissionID = ""
 	}
 	return &models.AgentDeliveryEvent{

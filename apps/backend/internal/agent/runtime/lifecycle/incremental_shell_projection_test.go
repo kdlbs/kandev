@@ -286,10 +286,13 @@ func TestIncrementalShellCancelledOutput(t *testing.T) {
 		})
 		require.True(t, lateEvent.SettledToolUpdate, "late output must resolve as settled history")
 		storedEvent := durableAgentEvent(f.execution, lateEvent)
-		require.Empty(t, storedEvent.SubmissionID, "late history must not borrow the successor submission")
+		require.Equal(t, "successor-submission", storedEvent.SubmissionID,
+			"transport receipt identity must stay immutable across settlement")
 		var storedPayload agentctl.AgentEvent
 		require.NoError(t, json.Unmarshal(storedEvent.Payload, &storedPayload))
-		require.Empty(t, storedPayload.TurnID, "late history must not borrow the successor turn")
+		require.Equal(t, "cancelled-turn", storedPayload.TurnID,
+			"settled history must keep its original turn rather than borrow the successor turn")
+		require.NotEqual(t, "successor-turn", storedPayload.TurnID)
 		storedEvent.StreamID, storedEvent.IncarnationID, storedEvent.HarnessGeneration = "stream", "owner", 1
 		storedEvent.TaskID, storedEvent.ExecutionID, storedEvent.OwnerGeneration, storedEvent.ExpectedStreamID = "", "", 0, ""
 		_, err = f.repo.ReceiveAgentDeliveryEvent(f.ctx, storedEvent, f.sequence)
@@ -298,6 +301,8 @@ func TestIncrementalShellCancelledOutput(t *testing.T) {
 		stored, err := f.repo.GetMessage(f.ctx, "shell-a")
 		require.NoError(t, err)
 		require.NoError(t, f.repo.RehydrateMessagePayload(f.ctx, stored))
+		require.Equal(t, "cancelled-turn", stored.TurnID,
+			"projection must not attribute late history to the successor")
 		lateOutput, ok := models.ExtractShellExecOutput(stored.Metadata)
 		require.True(t, ok)
 		require.Equal(t, "late old output", lateOutput.Stdout)
@@ -340,6 +345,111 @@ func TestIncrementalShellCancelledOutput(t *testing.T) {
 		require.NotNil(t, active, "replacement late output cleared the reused local tool")
 		require.Equal(t, "shell-a", active.ToolCallID)
 	})
+}
+
+func TestIncrementalShellReceiptStableAcrossSettlement(t *testing.T) {
+	for _, explicitTurn := range []bool{false, true} {
+		name := "derived turn without wire turn id"
+		if explicitTurn {
+			name = "explicit wire turn id"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newCancelledShellFixture(t)
+			turn, err := f.repo.GetTurn(f.ctx, "cancelled-turn")
+			require.NoError(t, err)
+			turn.CompletedAt = nil
+			require.NoError(t, f.repo.UpdateTurn(f.ctx, turn))
+			f.execution.setPromptTurnID(turn.ID)
+
+			wire := agentctl.AgentEvent{
+				Type:                      streams.EventTypeToolUpdate,
+				ToolCallID:                "shell-a",
+				ToolStatus:                "in_progress",
+				DeliveryStreamID:          "stream",
+				DeliveryIncarnationID:     "owner",
+				DeliveryHarnessGeneration: 1,
+				DeliverySequence:          1,
+				DeliverySubmissionID:      "prompt:original",
+				NormalizedPayload:         streams.NewShellExec("sleep 600", "/tmp", "", 0, false),
+			}
+			if explicitTurn {
+				wire.TurnID = turn.ID
+			}
+			receive := func(settled bool) (*models.AgentDeliveryEvent, bool) {
+				resolved := markSettledToolUpdate(f.ctx, f.repo, f.execution, wire)
+				require.Equal(t, settled, resolved.SettledToolUpdate)
+				require.Equal(t, turn.ID, resolved.TurnID)
+				record := durableAgentEvent(f.execution, resolved)
+				record.TaskID, record.ExecutionID, record.OwnerGeneration, record.ExpectedStreamID = "", "", 0, ""
+				inserted, err := f.repo.ReceiveAgentDeliveryEvent(f.ctx, record, 1)
+				require.NoError(t, err)
+				return record, inserted
+			}
+
+			first, inserted := receive(false)
+			require.True(t, inserted)
+			require.Equal(t, "prompt:original", first.SubmissionID)
+			replayed, inserted := receive(false)
+			require.False(t, inserted)
+			require.Equal(t, first.SubmissionID, replayed.SubmissionID)
+			require.Equal(t, string(first.Payload), string(replayed.Payload))
+
+			completedAt := time.Now().UTC()
+			turn.CompletedAt = &completedAt
+			require.NoError(t, f.repo.UpdateTurn(f.ctx, turn))
+			closed, inserted := receive(true)
+			require.False(t, inserted)
+			require.Equal(t, first.SubmissionID, closed.SubmissionID,
+				"settlement must preserve the transport receipt identity")
+			require.Equal(t, string(first.Payload), string(closed.Payload),
+				"settlement must preserve the admitted payload")
+			var payload agentctl.AgentEvent
+			require.NoError(t, json.Unmarshal(closed.Payload, &payload))
+			require.Equal(t, "cancelled-turn", payload.TurnID)
+		})
+	}
+}
+
+func TestSettledToolUpdateDoesNotReplaceSuccessorLiveSubmission(t *testing.T) {
+	f := newCancelledShellFixture(t)
+	require.NoError(t, f.repo.CreateHarnessSessionGeneration(f.ctx, &models.HarnessSessionGeneration{
+		SessionID: "session", IncarnationID: "owner", Generation: 1,
+		NativeSessionID: "native", CreationReason: "initial",
+	}))
+	require.NoError(t, f.repo.UpsertExecutorRunning(f.ctx, &models.ExecutorRunning{
+		ID: "session", SessionID: "session", TaskID: "task",
+		AgentExecutionID: "exec-1", Status: models.ExecutorRunningStatusRunning,
+	}))
+	_, err := f.repo.PrepareAgentDeliverySubmission(f.ctx, &models.AgentDeliverySubmission{
+		ID: "successor-submission", SessionID: "session", IncarnationID: "owner",
+		HarnessGeneration: 1, OwnerGeneration: 1, PayloadHash: "successor-hash",
+		Payload: []byte(`{"prompt":"successor"}`), State: models.DeliverySubmissionAccepted,
+	})
+	require.NoError(t, err)
+	f.execution.setDeliverySubmissionID("successor-live-submission")
+
+	prepared, err := f.streams.prepareAgentEvent(f.ctx, f.execution, nil, f.repo, agentctl.AgentEvent{
+		Type:                      streams.EventTypeToolUpdate,
+		ToolCallID:                "shell-a",
+		ToolStatus:                "complete",
+		DeliveryStreamID:          "stream",
+		DeliveryIncarnationID:     "owner",
+		DeliveryHarnessGeneration: 1,
+		DeliverySequence:          1,
+		DeliverySubmissionID:      "successor-submission",
+		NormalizedPayload:         streams.NewShellExec("sleep 600", "/tmp", "", 0, false),
+	})
+	require.NoError(t, err)
+	require.False(t, prepared.duplicate)
+	require.True(t, prepared.event.SettledToolUpdate)
+	require.Equal(t, "successor-submission", prepared.durableEvent.SubmissionID,
+		"the receipt keeps the wire submission identity even for settled history")
+	var payload agentctl.AgentEvent
+	require.NoError(t, json.Unmarshal(prepared.durableEvent.Payload, &payload))
+	require.Equal(t, "cancelled-turn", payload.TurnID,
+		"historical attribution must remain with the original turn")
+	require.Equal(t, "successor-live-submission", f.execution.deliverySubmissionIDSnapshot(),
+		"settled history must not replace the successor live submission")
 }
 
 func TestIncrementalShellToolStartDoesNotDependOnSubscriber(t *testing.T) {

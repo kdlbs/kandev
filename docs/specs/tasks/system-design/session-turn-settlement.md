@@ -173,7 +173,10 @@ remain eligible unless positively attributed to settled work. Use the
 original canonical message and turn within the same session and delivery
 binding. Never infer ownership from a command string, ID suffix, elapsed
 time or the currently selected prompt. Preserve unresolved projection and
-replay rules. Do not start a fallback turn for historical output.
+replay rules. Keep the wire transport receipt identity and admitted payload
+stable across turn settlement, including turn attribution derived when the
+wire event omits it, while historical attribution and live submission
+ownership remain separate. Do not start a fallback turn for historical output.
 
 The adapter must not start a synthetic finalizer solely for old output.
 Check the incoming event before conversion when tracing that boundary.

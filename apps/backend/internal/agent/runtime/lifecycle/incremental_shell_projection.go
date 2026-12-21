@@ -50,9 +50,7 @@ func committedShellProjectionEvent(ctx context.Context, delivery AgentDeliveryRe
 	event.CanonicalMessageAppend = true
 	if shellOutputUpdate {
 		event.ToolOriginResolved = true
-		if settledToolMessageOrigin(ctx, reader, message, event) {
-			event.SettledToolUpdate = true
-		}
+		event = applyToolMessageOrigin(ctx, reader, message, event)
 	}
 	if !isTerminalToolUpdate(event) || models.ToolPayloadRemoved(message.Metadata) {
 		return event, nil
@@ -69,31 +67,56 @@ func committedShellProjectionEvent(ctx context.Context, delivery AgentDeliveryRe
 	return event, nil
 }
 
-// settledToolMessageOrigin positively attributes an update to the original
-// canonical message only when its session, turn, completion state, and
-// delivery binding agree with the event. Absent proof or read errors keep the
-// update eligible for normal activity handling.
-func settledToolMessageOrigin(
+// toolMessageOriginTurn resolves the original canonical message turn only when
+// the session, delivery binding, and any explicit wire turn agree. Absent proof
+// or read errors keep the update eligible for normal activity handling.
+func toolMessageOriginTurn(
 	ctx context.Context,
 	reader canonicalShellMessageReader,
 	message *models.Message,
 	event agentctl.AgentEvent,
-) bool {
+) (*models.Turn, bool) {
 	if message == nil || message.ID == "" || message.TurnID == "" {
-		return false
+		return nil, false
 	}
 	if event.TurnID != "" && event.TurnID != message.TurnID {
-		return false
+		return nil, false
 	}
 	turnReader, ok := reader.(canonicalTurnReader)
 	if !ok {
-		return false
+		return nil, false
 	}
 	turn, err := turnReader.GetTurn(ctx, message.TurnID)
-	if err != nil || turn == nil || turn.TaskSessionID != message.TaskSessionID || turn.CompletedAt == nil {
-		return false
+	if err != nil || turn == nil || turn.TaskSessionID != message.TaskSessionID {
+		return nil, false
 	}
-	return toolUpdateMatchesDeliveryBinding(message, turn, event)
+	if !toolUpdateMatchesDeliveryBinding(message, turn, event) {
+		return nil, false
+	}
+	return turn, true
+}
+
+// applyToolMessageOrigin keeps historical turn attribution stable across turn
+// settlement and only marks the completed origin as settled. The resolved turn
+// replaces missing wire attribution so a durable receipt hashes identically
+// before and after settlement and never borrows a successor turn.
+func applyToolMessageOrigin(
+	ctx context.Context,
+	reader canonicalShellMessageReader,
+	message *models.Message,
+	event agentctl.AgentEvent,
+) agentctl.AgentEvent {
+	turn, ok := toolMessageOriginTurn(ctx, reader, message, event)
+	if !ok {
+		return event
+	}
+	if event.TurnID == "" {
+		event.TurnID = message.TurnID
+	}
+	if turn.CompletedAt != nil {
+		event.SettledToolUpdate = true
+	}
+	return event
 }
 
 func toolUpdateMatchesDeliveryBinding(message *models.Message, turn *models.Turn, event agentctl.AgentEvent) bool {
@@ -191,10 +214,7 @@ func markSettledToolUpdate(
 	if event.CanonicalMessageID != "" && message.ID != event.CanonicalMessageID {
 		return event
 	}
-	if settledToolMessageOrigin(ctx, reader, message, event) {
-		event.SettledToolUpdate = true
-	}
-	return event
+	return applyToolMessageOrigin(ctx, reader, message, event)
 }
 
 // resolveSettledToolUpdate covers direct lifecycle event callers that did not
