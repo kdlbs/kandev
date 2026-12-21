@@ -741,7 +741,7 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
   {
     "id": "inspect",
     "attempt": 5,
-    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "revision": "d20ac4e314",
     "digest": "d06eeb76d6f2b4734887a8459229fc9e11fd0518fa3a361005cf54e24e0500cf",
     "observed": "The two focused unit files passed all 35 tests. Desktop and phone Playwright passed after formatting. Enter opened the nested disclosure without changing picker selection; both long same-provider profile names retained at least 80px of visible width, provider badges stayed at or below 52px, and estimates remained available for Local and Worktree. Filter, nested dismissal, focus, draft retention and explicit selection checks passed.",
     "commands": [
@@ -816,7 +816,7 @@ See the linked design and AC-PLATFORM-REMOTE-CONTINUITY-005.8. Extend existing f
   {
     "id": "align",
     "attempt": 5,
-    "revision": "d209111caf69701cc34bf0a6c6de77618611e222 + working tree",
+    "revision": "d20ac4e314",
     "digest": "d06eeb76d6f2b4734887a8459229fc9e11fd0518fa3a361005cf54e24e0500cf",
     "observed": "The desktop and phone Playwright suites passed after formatting. Desktop notice and action centers remained within one CSS pixel, the wrapped multi-repository hint remained readable, phone actions stayed visible, and the 720x450 short viewport checks passed.",
     "commands": [
