@@ -31,7 +31,7 @@ The external policy below supersedes the earlier repository-only proposal.
 | Requirement | Design sections |
 | --- | --- |
 | REQ-PLUGINS-FILE-VIEWERS-001 | Registration and selection; Lifecycle |
-| REQ-PLUGINS-FILE-VIEWERS-002 | Byte transport; Resource admission |
+| REQ-PLUGINS-FILE-VIEWERS-002 | Byte transport, On-demand ranges, Resource admission |
 | REQ-PLUGINS-FILE-VIEWERS-003 | STL plugin; Desktop and mobile |
 | REQ-PLUGINS-FILE-VIEWERS-004 | Marketplace |
 | REQ-PLUGINS-FILE-VIEWERS-005 | Security; Lifecycle; Observability |
@@ -62,7 +62,7 @@ exact-format query. MIME guesses are not selection or authorization evidence.
 Use `registry.registerFileViewer({ id, Component })`. Runtime registration
 must match an installed manifest entry. The host derives formats from the
 validated manifest, not mutable runtime claims. Components receive display
-metadata, read-only bytes through `readBytes(signal)`, and a generation identity.
+metadata, a generation identity and a reader for their declared mode.
 The API accepts no caller-selected file path or remote URL.
 
 The shared host resolver checks current plugin generation, readiness, declared
@@ -86,7 +86,7 @@ Do not discard a dirty editor buffer when changing presentation.
 Add a host-owned, authenticated preview-read service for selected files.
 Use a POST admission request with session, repository, file selector, viewer ID,
 in the body. These are untrusted selectors. Agentctl captures the file revision
-during admission and binds it to the one-use selection. Resolve
+during admission and binds it to the selection and read mode. Resolve
 user, accessible task, workspace, repository root, and live execution on the
 server. Confirm plugin readiness and installed format metadata there.
 
@@ -100,8 +100,8 @@ in WebSocket state or Zustand. The host browser wrapper exposes an ArrayBuffer
 to the component. Use `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`,
 and attachment disposition. Apply normal authentication, Origin/CSRF protections,
 and deny cross-origin access. Do not put paths or bearer capabilities in URLs.
-No arbitrary URL proxy, redirects, archive expansion, ranges, or resumable reads
-in the first version.
+Reject arbitrary URL proxies, redirects and archive expansion. Whole-file
+reads consume the selection once. Range selections follow the contract below.
 
 Resolve the file in the selected execution environment. A repository-relative
 selector uses a rooted open. An explicit absolute selector or a repository symlink
@@ -128,6 +128,74 @@ revoke admission and abort active transfers. Never retry against a different
 repository, execution, or user automatically. Disconnects terminate resources.
 For multiple backend replicas, admission must occur at the shared executor
 boundary or use shared accounting; process-local counters alone are insufficient.
+
+## On-demand ranges
+
+[Range read decision](../../../decisions/2026-12-20-file-viewer-range-reads.md)
+applies to AC-PLUGINS-FILE-VIEWERS-002.6 through 002.8.
+
+### Declaration and admission
+
+Add optional `read_mode: range` to a manifest viewer. Absence preserves
+whole-file behavior. Reject other values. Carry the mode through the boot
+payload and live plugin list. Extend `registerFileViewer` with a typed range
+variant using `readMode: "range"`. Check that registration and declaration
+agree. Preserve the existing registration and `FileViewerProps` for old callers.
+A range component receives the same `file` metadata and only
+`readRange(offset, length, signal): Promise<ArrayBuffer>` for file access.
+
+The backend derives the mode from the installed declaration during prepare.
+Bind it to both the backend grant and agentctl token. Require the negotiated
+mode in both preparation responses for range viewers. Reject an unsupported
+executor before any read and release its selection. Never send new offsets
+to a legacy read route that could ignore them. Keep whole-file callers and
+their executor requests compatible when the mode is absent.
+
+Use the existing visibility, owner and policy checks in `usePluginFilePreview`.
+Admission for range viewers returns metadata only. For external Ask, consume
+one interactive approval via POST to `file-previews/:previewID/approve`
+before mounting. Atomically activate only a pending range selection after
+revalidation. Reject replay. Internal and allowed selections start active.
+A range request cannot grant approval. Keep the existing whole-file approval
+on the single read. Never pass the selection token as a file access parameter
+to the plugin. Use a host-local generation ID for range props.
+
+### Byte requests and lifetime
+
+Add POST `file-previews/:previewID/range` and agentctl POST
+`/api/v1/workspace/file-preview/range`. Accept required integer offset and
+length, plus the private token on the agentctl hop. Never accept a path on
+either read. Validate at both ends before allocation. Require an exact
+nonnegative offset, length from 1 through 262144 bytes and
+`length <= size - offset`. Reject absent, fractional, overflowing or invalid
+values. Empty files need no read. Neither route may redeem the other mode.
+
+Each operation rechecks the owner, scope, policy revision, installation,
+viewer, session, execution and original agentctl client. The executor checks
+the tracker, exclusions, canonical target and open descriptor before and
+after a section read on that descriptor. Use `io.NewSectionReader` with the
+validated window. Preserve cancellation and the 30-second transfer deadline.
+Check exact range length and the executor completion trailer. Send the browser
+completion byte only after final validation. Reuse `consumePreviewResponse`
+with the requested length. Discard short, long or incomplete responses.
+No allocation or sequential discard may scale with the offset or file size.
+
+Keep one in-flight request per selection. Preserve user, global and executor
+limits. Reserve transfer capacity per read and retain the handle reservation
+until close. Reject overlaps without disrupting the owner. Successful reads
+release transfer capacity without consuming the selection. Under the store
+lock, clear only the matching active read. Cancel outside locks before
+closing the file. Do not hold a pool lock during I/O. Preserve five-minute
+expiry for pending approval. Expire active range selections after five idle
+minutes at both layers. Refresh only after a validated read. Fence stale
+timers so they cannot remove an active or renewed selection.
+
+Join caller and preview abort signals. Closing, hiding, switching, revocation
+and invalidation stop reads and release both grants through existing cleanup.
+A failed transfer, expiry or revision mismatch invalidates the selection.
+Unmount the viewer and offer explicit Retry preview with fresh admission.
+Ignore stale responses, including late failures from a replaced preview.
+Do not persist ranges or log paths, contents or tokens.
 
 ## External file policy
 
@@ -164,7 +232,7 @@ execution epoch, installation/digest, policy revision, canonical target, file
 identity/revision, and preview generation. Expire after five minutes. Allow at
 most one visible prompt per browser and four pending requests per user at the
 server; excess attempts return busy rather than queue. The approval response
-consumes the pending request exactly once and admits only the bound read. Duplicate
+consumes the pending request exactly once and admits only that generation. Duplicate
 responses cannot start another transfer. A reconnect must create a fresh request.
 
 Resolve and authorize metadata before prompting, but read no file body. Expired
@@ -183,7 +251,8 @@ to another execution environment.
 
 ## Resource admission
 
-Accepted product ceilings: 64 MiB source and 1,000,000 triangles. Engineering
+Whole-file ceilings are 64 MiB and 1,000,000 triangles. Range mode admits
+sources up to 1 GiB and reserves only a bounded window per transfer. Engineering
 budgets: 256 MiB accounted allocations, 30 seconds transfer deadline, and 10
 seconds parser deadline. These are not performance claims. Validate representative
 devices and report any inability to meet the accepted scope before release. Do not raise the existing text-editor cap.
@@ -347,8 +416,8 @@ settings copy through normal host localization; plugins do not own these strings
 - Format discovery: `plugin-registry/build-index.mjs` and
   `apps/backend/internal/plugins/marketplace/catalog.go`.
 
-The host reads one admitted file, plus a completion marker, before mounting the
-plugin component. The STL worker transfers that buffer and returns bounded vertex
+For whole-file viewers the host reads one admitted file and checks the
+completion marker before mounting the plugin component. The STL worker transfers that buffer and returns bounded vertex
 arrays. The parser preflights binary STL before STLLoader and uses a two-pass
 bounded tokenizer for ASCII. A conservative calculation reserves source bytes,
 five geometry arrays, and 16 MiB for framebuffer attachments. The renderer uses at

@@ -56,6 +56,8 @@ export async function fileViewerFlow({
     fs.symlinkSync(external, path.join(repo, "external-model.stl"));
     fs.writeFileSync(path.join(repo, "unsupported.pdf"), Buffer.from([0, 255, 0]));
     fs.writeFileSync(path.join(repo, "notes.txt"), "Readable workspace notes");
+    const largeCsv = viewer ? "" : "name,value\n" + "test,12345\n".repeat(1024 * 1024);
+    if (!viewer) fs.writeFileSync(path.join(repo, "large.csv"), largeCsv);
     git.stageAll();
     git.commit("add external model selection");
     const profile = await createStandardProfile(apiClient, "File viewer test");
@@ -139,6 +141,7 @@ export async function fileViewerFlow({
     expect(readRequests).toBe(1);
     if (!viewer) {
       await assertExternalPolicies(testPage, apiClient, seedData.workspaceId);
+      await assertLargeCsvPreview(testPage, session, mobile, largeCsv.length);
       await assertDiscoveryReturn(testPage, session, mobile);
     }
     expect(await testPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -187,6 +190,19 @@ async function assertExternalPolicies(page: Page, api: ApiClient, workspace: str
   } finally {
     await change(baseline.mode);
   }
+}
+
+async function assertLargeCsvPreview(
+  page: Page,
+  session: SessionPage,
+  mobile: boolean,
+  size: number,
+) {
+  if (mobile) await page.getByRole("button", { name: "Close", exact: true }).click();
+  await (await session.fileTree.waitForFileTreeNode("large.csv")).click();
+  const preview = page.getByTestId("plugin-file-preview");
+  await expect(preview.getByText("large.csv", { exact: true })).toBeVisible();
+  await expect(preview.getByTestId("fixture-file-preview")).toHaveText(String(size));
 }
 
 async function assertDiscoveryReturn(page: Page, session: SessionPage, mobile: boolean) {

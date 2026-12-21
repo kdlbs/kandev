@@ -56,7 +56,7 @@ type Service struct {
 	themeReviews                          themeReviewStore
 	filePreviewWorkspaceAuthorizer        func(context.Context, string) error
 	filePreviewPolicies                   *filePreviewPolicies
-	filePreviewBackend                    func(context.Context, string, string, string) (*FilePreviewSource, error)
+	filePreviewBackend                    func(context.Context, string, string, string, string) (*FilePreviewSource, error)
 	filePreviewGrants                     *filePreviewGrants
 	notificationProviders                 NotificationProviderAccess
 	hostCallContextEnabled                bool

@@ -374,7 +374,8 @@ reference](plugins-manifest.md), and [Extending Kandev](extending-kandev.md).
 A compatible viewer automatically loads a workspace file when you open it in
 the file panel. If several viewers match, select one with
 **Open with**. Text files keep their editor, and switching to a viewer preserves
-unsaved text. **Open as text** retains the existing 10 MiB text limit.
+unsaved text. If the editor read fails, Kandev can open a matching installed
+viewer. This lets viewers open files above the 10 MiB limit for **Open as text**.
 
 Plugin settings include **External file previews** for the current user and
 workspace. **Ask** is the default. **Preview once** permits one selected file
@@ -386,7 +387,9 @@ Kandev server. Updating or replacing a plugin resets the setting to Ask.
 Download and Open as text remain explicit host actions. They use the existing
 file reader and its 10 MiB limit, independently of plugin preview permission.
 
-The host preview limit is 64 MiB. The STL viewer also limits geometry to one
+Whole-file viewers support up to 64 MiB. Viewers that load portions on demand
+support files up to 1 GiB. If the file changes or the reader expires after
+five idle minutes, select **Retry preview**. The STL viewer also limits geometry to one
 million triangles. Close or switch files to release preview resources. STL has
 no unit information: dimensions and grid spacing use model units. Native plugins remain trusted code; the preview setting
 does not isolate a plugin from the host.
