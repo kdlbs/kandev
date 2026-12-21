@@ -2700,6 +2700,7 @@ export class ApiClient {
       body?: string;
       created_at?: string;
     }>;
+    requested_reviewers?: Array<{ login: string; type: string }>;
     comments?: Array<{
       id: number;
       author: string;

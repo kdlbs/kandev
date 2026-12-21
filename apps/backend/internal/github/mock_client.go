@@ -240,13 +240,24 @@ func (m *MockClient) GetPR(_ context.Context, owner, repo string, number int) (*
 	defer m.mu.RUnlock()
 	key := prKey{owner, repo, number}
 	if result, ok := m.reviewWatch.details[key]; ok {
-		return result.pr, result.err
+		return mockPRWithObservedRequests(result.pr), result.err
 	}
 	pr, ok := m.prs[key]
 	if !ok {
 		return nil, fmt.Errorf("mock: PR %s/%s#%d not found", owner, repo, number)
 	}
-	return pr, nil
+	return mockPRWithObservedRequests(pr), nil
+}
+
+func mockPRWithObservedRequests(pr *PR) *PR {
+	if pr == nil {
+		return nil
+	}
+	observed := *pr
+	requested := len(observed.RequestedReviewers)
+	observed.RequestedReviewCount = &requested
+	observed.countComplete = true
+	return &observed
 }
 
 func (m *MockClient) GetIssue(_ context.Context, owner, repo string, number int) (*Issue, error) {
@@ -779,6 +790,7 @@ func (m *MockClient) GetPRStatus(ctx context.Context, owner, repo string, number
 	observed.ObservedAt = observedAt
 	requested := len(observed.RequestedReviewers)
 	observed.RequestedReviewCount = &requested
+	observed.countComplete = true
 	status.PR = &observed
 	status.ObservedAt = observedAt
 	return status, nil
@@ -1350,6 +1362,17 @@ func (m *MockClient) ReplaceReviews(owner, repo string, number int, reviews []PR
 	cp := make([]PRReview, len(reviews))
 	copy(cp, reviews)
 	m.reviews[prKey{owner, repo, number}] = cp
+}
+
+// ReplaceRequestedReviewers overwrites the requested reviewers for a PR.
+func (m *MockClient) ReplaceRequestedReviewers(owner, repo string, number int, reviewers []RequestedReviewer) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pr := m.prs[prKey{owner, repo, number}]
+	if pr == nil {
+		return
+	}
+	pr.RequestedReviewers = append([]RequestedReviewer(nil), reviewers...)
 }
 
 // ReplaceComments overwrites the comments for a PR.

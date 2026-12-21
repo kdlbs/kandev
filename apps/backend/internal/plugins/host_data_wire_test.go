@@ -32,6 +32,7 @@ import (
 
 	hcplugin "github.com/hashicorp/go-plugin"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -42,13 +43,15 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
-// wireAuthorPlugin is a minimal author-facing pluginsdk.Plugin. It only
-// exists to receive the Host injected over the broker (via the embedded
-// UnimplementedPlugin's HostSetter/Host() accessor — see serve.go's "Host
-// injection" doc), so these tests can call host.Sessions()... exactly as a
-// real plugin author would from OnEvent/HandleWebhook.
-type wireAuthorPlugin struct {
-	pluginsdk.UnimplementedPlugin
+// wireHostPlugin gives the test ownership of the reverse broker connection.
+type wireHostPlugin struct {
+	pluginsdk.GRPCPlugin
+	broker *hcplugin.GRPCBroker
+}
+
+func (p *wireHostPlugin) GRPCServer(broker *hcplugin.GRPCBroker, server *grpc.Server) error {
+	p.broker = broker
+	return p.GRPCPlugin.GRPCServer(broker, server)
 }
 
 // dialPluginHostOverWire serves host (a real, capability-gated *pluginHost)
@@ -60,15 +63,11 @@ type wireAuthorPlugin struct {
 // SDK-call -> proto -> grpc -> broker -> grpcHostServer -> *pluginHost path.
 func dialPluginHostOverWire(t *testing.T, host *pluginHost) pluginsdk.Host {
 	t.Helper()
-	author := &wireAuthorPlugin{}
-	gp := &pluginsdk.GRPCPlugin{Impl: author, Host: host, HostDialTimeout: 5 * time.Second}
+	gp := &wireHostPlugin{GRPCPlugin: pluginsdk.GRPCPlugin{Host: host}}
 
 	client, server := hcplugin.TestPluginGRPCConn(t, false, map[string]hcplugin.Plugin{
 		pluginsdk.PluginMapKey: gp,
 	})
-	// Registered in the same order as pkg/pluginsdk/serve_test.go's
-	// deferred cleanup (server.Stop before client.Close): t.Cleanup runs
-	// LIFO, so registering Close first means Stop runs first at teardown.
 	t.Cleanup(func() { _ = client.Close() })
 	t.Cleanup(server.Stop)
 
@@ -77,10 +76,12 @@ func dialPluginHostOverWire(t *testing.T, host *pluginHost) pluginsdk.Host {
 	_, ok := raw.(*pluginsdk.RemotePlugin)
 	require.True(t, ok, "Dispense(%q) should return *pluginsdk.RemotePlugin, got %T", pluginsdk.PluginMapKey, raw)
 
-	require.Eventually(t, func() bool {
-		return author.Host() != nil
-	}, 5*time.Second, 10*time.Millisecond, "plugin-side Host should be injected via the broker")
-	return author.Host()
+	// GRPCPlugin serves Host on stream 1 of the plugin broker.
+	const hostBrokerID = 1
+	conn, err := gp.broker.Dial(hostBrokerID)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return pluginsdk.NewHostClient(conn)
 }
 
 // seedSessionsWireFixture wires d's fake task data source with a single

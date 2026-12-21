@@ -353,6 +353,7 @@ func TestCIAutomationMergeQueueRecoveryBlocksSameHeadAndRequeuesNewHead(t *testi
 		MergeQueueLastRemovalReason: "CHECKS_FAILED",
 	}
 
+	observeNoReviewRequests(pr, pr.HeadSHA, now)
 	if err := svc.handleTaskPRCIAutomationWithRefresh(ctx, pr, false); err != nil {
 		t.Fatalf("same-head evaluation: %v", err)
 	}
@@ -360,7 +361,7 @@ func TestCIAutomationMergeQueueRecoveryBlocksSameHeadAndRequeuesNewHead(t *testi
 		t.Fatalf("same-head removal was requeued: merge calls=%d", ghSvc.mergeCalls)
 	}
 
-	pr.HeadSHA = "head-b"
+	observeNoReviewRequests(pr, "head-b", now.Add(time.Second))
 	if err := svc.handleTaskPRCIAutomationWithRefresh(ctx, pr, false); err != nil {
 		t.Fatalf("new-head evaluation: %v", err)
 	}

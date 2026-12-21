@@ -20,7 +20,7 @@ func inboxEvidenceMaxObservedAt(e *InboxEvidence) time.Time {
 		return time.Time{}
 	}
 	at := e.IdentityObservedAt
-	for _, group := range []*InboxEvidenceGroup{e.Reviews, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
+	for _, group := range []*InboxEvidenceGroup{e.Reviews, e.ReviewHistory, e.ReviewPolicy, e.Checks, e.Threads, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow} {
 		if group != nil && group.ObservedAt.After(at) {
 			at = group.ObservedAt
 		}
