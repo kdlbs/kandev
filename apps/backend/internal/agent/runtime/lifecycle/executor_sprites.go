@@ -103,9 +103,8 @@ const (
 	// home connections — a 21 MB push needs ~1.4 Mbit/s to fit in 2 min, which
 	// many residential uplinks can't sustain.
 	spriteUploadTimeout = 10 * time.Minute
-	// spriteUploadAttemptTimeout bounds a stalled provider request while
-	// preserving most of the operation budget for a verified retry.
-	spriteUploadAttemptTimeout = 5 * time.Minute
+	// An attempt can use the full budget so progressing transfers are not cut short.
+	spriteUploadAttemptTimeout = spriteUploadTimeout
 	spriteHealthTimeout        = 15 * time.Second
 	spriteDestroyTimeout       = 30 * time.Second
 	spriteHealthRetryWait      = 500 * time.Millisecond

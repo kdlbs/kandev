@@ -231,6 +231,11 @@ func testSpriteTerminalTransferExit(t *testing.T, status int) {
 }
 
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
+func TestSpriteUploadAttemptBudgetCoversOverallUploadBudget(t *testing.T) {
+	require.GreaterOrEqual(t, spriteUploadAttemptTimeout, spriteUploadTimeout)
+}
+
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
 func TestSpritesUploadBudget(t *testing.T) {
 	const (
 		apiTimeout     = 25 * time.Millisecond
