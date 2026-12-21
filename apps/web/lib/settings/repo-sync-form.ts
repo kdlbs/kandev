@@ -2,6 +2,7 @@ import type { WorkflowSyncProvider } from "@/lib/types/workflow-sync";
 import { PUBLIC_GITHUB_HOST } from "@/lib/github/host";
 import { buildGitHubRepoUrl, parseGitHubRepoUrl } from "@/lib/utils/github-repo-url";
 import { parseGitLabProjectUrl } from "@/lib/utils/gitlab-repo-url";
+import { isValidGitCloneUrl } from "@/lib/utils/git-clone-url";
 
 // The default Prompt Sync and Workflow Sync directories.
 export const DEFAULT_PROMPTS_PATH = ".kandev/prompts"; // i18n-exempt: repository path
@@ -14,6 +15,11 @@ export type RepoSyncFormState = {
   repo_owner: string;
   repo_name: string;
   project_path: string;
+  /** Clone URL of the git source; the git provider's only repository field. */
+  repo_url: string;
+  /** Draft-only HTTPS credential of the git source; never loaded from config. */
+  git_username: string;
+  git_token: string;
   branch: string;
   path: string;
   interval_seconds: number;
@@ -23,7 +29,7 @@ export type RepoSyncFormState = {
 /** The repository coordinates a saved sync configuration carries. */
 export type RepoSyncTarget = Pick<
   RepoSyncFormState,
-  "provider" | "repo_owner" | "repo_name" | "project_path" | "branch" | "path"
+  "provider" | "repo_owner" | "repo_name" | "project_path" | "repo_url" | "branch" | "path"
 > & { github_host?: string };
 
 /** The editable repository source of a saved sync configuration. */
@@ -32,10 +38,14 @@ export function repoFormFromConfig(
 ): RepoSyncFormState {
   return {
     provider: cfg.provider,
-    github_host: cfg.provider === "gitlab" ? "" : (cfg.github_host ?? PUBLIC_GITHUB_HOST),
+    github_host: cfg.provider === "github" ? (cfg.github_host ?? PUBLIC_GITHUB_HOST) : "",
     repo_owner: cfg.repo_owner,
     repo_name: cfg.repo_name,
     project_path: cfg.project_path,
+    repo_url: cfg.repo_url ?? "",
+    // The credential is write-only: a saved config never round-trips it.
+    git_username: "",
+    git_token: "",
     branch: cfg.branch,
     path: cfg.path,
     interval_seconds: cfg.interval_seconds,
@@ -50,24 +60,30 @@ type RepoSyncPayload = {
   repo_owner?: string;
   repo_name?: string;
   project_path?: string;
+  repo_url?: string;
+  git_username?: string;
+  git_token?: string;
   branch: string;
   path: string;
   interval_seconds: number;
   poll_enabled: boolean;
 };
 
-// displayUrl redisplays only the repo identity (owner/repo, or GitLab
-// project_path), never branch or directory: those are their own editable
-// fields because a branch name can contain slashes, which makes splitting a
-// combined string ambiguous.
+// displayUrl redisplays only the repo identity (owner/repo, GitLab
+// project_path, or the git clone URL), never branch or directory: those are
+// their own editable fields because a branch name can contain slashes, which
+// makes splitting a combined string ambiguous.
 export function displayUrl(
   form: Pick<
     RepoSyncFormState,
-    "provider" | "repo_owner" | "repo_name" | "project_path" | "github_host"
+    "provider" | "repo_owner" | "repo_name" | "project_path" | "repo_url" | "github_host"
   >,
 ): string {
   if (form.provider === "gitlab") {
     return form.project_path;
+  }
+  if (form.provider === "git") {
+    return form.repo_url;
   }
   return form.repo_owner
     ? buildGitHubRepoUrl({ owner: form.repo_owner, repo: form.repo_name, host: form.github_host })
@@ -84,6 +100,10 @@ export function repoUrlInvalid(
   url: string,
   configuredHost?: string,
 ): boolean {
+  if (form.provider === "git") {
+    // An empty link is "missing target", not "invalid link".
+    return !!url.trim() && !isValidGitCloneUrl(url);
+  }
   return (
     !!url.trim() &&
     !parseRepoUrl(form.provider, url, configuredHost) &&
@@ -98,6 +118,11 @@ export function formFromUrl<T extends RepoSyncFormState>(
   url: string,
   configuredHost?: string,
 ): T {
+  if (form.provider === "git") {
+    // A clone URL is the git source's only coordinate: it is stored as typed,
+    // trimmed, and never parsed into owner/repo parts.
+    return { ...form, repo_url: url.trim() };
+  }
   const parsed =
     parseRepoUrl(form.provider, url, configuredHost) ??
     parseRepoUrl(form.provider, url, form.github_host);
@@ -132,10 +157,16 @@ export function formForProvider<T extends RepoSyncFormState>(
   return {
     ...form,
     provider,
-    github_host: provider === "gitlab" ? "" : (configuredHost ?? PUBLIC_GITHUB_HOST),
+    // GitHub keeps the configured host; GitLab and git carry none.
+    github_host: provider === "github" ? (configuredHost ?? PUBLIC_GITHUB_HOST) : "",
+    // Switching providers drops every provider's coordinates, including the
+    // git clone URL and any draft credential.
     repo_owner: "",
     repo_name: "",
     project_path: "",
+    repo_url: "",
+    git_username: "",
+    git_token: "",
   };
 }
 
@@ -147,6 +178,22 @@ export function repoSyncPayload(form: RepoSyncFormState): RepoSyncPayload {
     interval_seconds: form.interval_seconds,
     poll_enabled: form.poll_enabled,
   };
+  if (form.provider === "git") {
+    const payload: RepoSyncPayload = {
+      provider: "git",
+      repo_url: form.repo_url.trim(),
+      ...common,
+    };
+    // The credential is optional and write-only: send it only when typed, so
+    // an untouched form never clears an existing stored credential by accident.
+    const username = form.git_username.trim();
+    const token = form.git_token.trim();
+    if (username || token) {
+      payload.git_username = username;
+      payload.git_token = token;
+    }
+    return payload;
+  }
   return form.provider === "gitlab"
     ? { provider: "gitlab", project_path: form.project_path.trim(), ...common }
     : {
@@ -160,9 +207,20 @@ export function repoSyncPayload(form: RepoSyncFormState): RepoSyncPayload {
 
 /** Reports whether the form lacks the provider's required repository. */
 export function repoTargetMissing(form: RepoSyncFormState): boolean {
-  return form.provider === "gitlab"
-    ? !form.project_path.trim()
-    : !form.repo_owner.trim() || !form.repo_name.trim();
+  if (form.provider === "gitlab") return !form.project_path.trim();
+  if (form.provider === "git") return !form.repo_url.trim();
+  return !form.repo_owner.trim() || !form.repo_name.trim();
+}
+
+/**
+ * Reports whether the git credential is half-typed. The backend stores a
+ * credential only when both fields are non-empty, and treats empty fields as
+ * "remove the stored credential", so a partial pair would silently overwrite
+ * it; the form blocks saving until both fields are filled or both are empty.
+ */
+export function gitCredentialIncomplete(form: RepoSyncFormState): boolean {
+  if (form.provider !== "git") return false;
+  return !!form.git_username.trim() !== !!form.git_token.trim();
 }
 
 /** Reports whether polling is on with an interval below the 60s minimum. */

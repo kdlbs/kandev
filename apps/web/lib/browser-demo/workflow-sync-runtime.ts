@@ -34,6 +34,7 @@ function routeSyncConfig(
     repo_owner: owner,
     repo_name: name,
     project_path: "",
+    repo_url: "",
     branch: stringValue(input.branch) || "main",
     path: stringValue(input.path) || ".kandev/workflows",
     interval_seconds: numberValue(input.interval_seconds, 300),

@@ -32,6 +32,7 @@ type RepoSyncStatus = Pick<
   | "repo_owner"
   | "repo_name"
   | "project_path"
+  | "repo_url"
   | "branch"
   | "path"
   | "interval_seconds"
@@ -51,11 +52,12 @@ function syncState(config: RepoSyncStatus): SyncState {
 }
 
 // syncSourceLabel is the human-readable sync source: "owner/repo" for GitHub,
-// the namespace path (already "group/project" shaped) for GitLab.
+// the namespace path (already "group/project" shaped) for GitLab, and the
+// clone URL for the generic git source.
 function syncSourceLabel(config: RepoSyncStatus): string {
-  return config.provider === "gitlab"
-    ? config.project_path
-    : `${config.repo_owner}/${config.repo_name}`;
+  if (config.provider === "gitlab") return config.project_path;
+  if (config.provider === "git") return config.repo_url;
+  return `${config.repo_owner}/${config.repo_name}`;
 }
 
 function StateIcon({ state }: { state: SyncState }) {

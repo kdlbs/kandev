@@ -384,5 +384,14 @@
   "sessionConfigRestoreUserSettingsHelp": "Ũśē ŷōũŕ ĺàţēśţ ćĥàţ ćĥōĩćēś. Ōţĥēŕ śēţţĩńĝś ŕēţũŕń ţō ţĥēĩŕ śţàŕţĩńĝ vàĺũēś.",
   "sessionConfigRestoreUserSettings": "Ŕēśţōŕē ũśēŕ śēţţĩńĝś",
   "sessionConfigAgentFamilyLabel": "Àĝēńţ ƒàḿĩĺŷ",
-  "sessionConfigOperationLabel": "Ōƥēŕàţĩōń"
+  "sessionConfigOperationLabel": "Ōƥēŕàţĩōń",
+  "gitCloneUrl": "Ćĺōńē ŨŔĹ",
+  "gitCloneUrlHint": "ĤŢŢƤŚ ōŕ ŚŚĤ ćĺōńē ŨŔĹ (ĝĩţ@ĥōśţ:ƥàţĥ).",
+  "gitCloneUrlInvalid": "Ĩńvàĺĩď ćĺōńē ŨŔĹ. Ũśē ĥţţƥś://, śśĥ://, ōŕ ĝĩţ@ĥōśţ:ƥàţĥ.",
+  "gitUsernameLabel": "Ũśēŕńàḿē",
+  "gitTokenLabel": "Ţōķēń",
+  "gitCredentialHint": "Ōƥţĩōńàĺ, ƒōŕ ƥŕĩvàţē ĤŢŢƤŚ ŕēƥōśĩţōŕĩēś.",
+  "gitCredentialIncomplete": "Ēńţēŕ ƀōţĥ ţĥē ũśēŕńàḿē àńď ţōķēń, ōŕ ĺēàvē ƀōţĥ ƒĩēĺďś ēḿƥţŷ.",
+  "gitCredentialConfigured": "Ćŕēďēńţĩàĺ śàvēď ƒōŕ ƥŕĩvàţē ĤŢŢƤŚ ŕēƥōśĩţōŕĩēś. Śàvĩńĝ ŵĩţĥ ƀōţĥ ƒĩēĺďś ēḿƥţŷ ŕēḿōvēś ĩţ.",
+  "syncResolvedTargetGit": "Śŷńćĩńĝ {{repoUrl}} @ {{branch}}; ďĩŕēćţōŕŷ {{directory}}."
 }

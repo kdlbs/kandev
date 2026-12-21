@@ -2,7 +2,7 @@
 id: "04-settings-ui-git-source"
 specification_version: 1
 title: "Settings UI for the git source"
-status: pending
+status: done
 wave: 3
 depends_on: ["02-workflow-sync-git", "03-prompt-sync-git"]
 finishes_after: []
@@ -146,4 +146,36 @@ sequential (single shared component surface)
 
 ## Results
 
-Pending.
+- Implemented the `git` provider across the shared sync settings UI used by
+  Workflow Sync and Prompt Sync: `SYNC_PROVIDERS` gains `"git"` (three
+  compact icon tabs with tooltips); `RepoUrlField` renders a clone-URL input
+  for git (placeholder, helper copy, inline validation via the new
+  `lib/utils/git-clone-url.ts`); new `GitCredentialFields` (write-only
+  username + password-type token, "credential configured" note,
+  both-or-neither validation) rendered only for git.
+- Types: `WorkflowSyncProvider` gains `"git"`; config and payload types gain
+  `repo_url` (required, consistent with the other required string fields),
+  `git_credential_configured`, and write-only `git_username`/`git_token`;
+  six pre-existing fixtures gained `repo_url: ""`.
+- Both dialogs and hooks wire the git form: defaults, provider switching,
+  save payload (credential fields sent only when typed), resolved-target
+  confirmation line, and the git branch of the status banner.
+- i18n: nine `workflows.json` keys in en/fr/pt-pt/zh-cn/ja/ko plus zh-hk and
+  zh-tw via `i18n:zh-hant`; pt-pt keeps "Token" registered in
+  `_verbatim.json`; pseudo locales regenerated. CJK values are assembled
+  from verified repo fragments and are flagged for native-speaker review.
+- UI review pass (desktop 1280x800, phone 390x844, landscape 568x320): no
+  horizontal overflow; save disabled with incomplete credentials and enabled
+  when complete; a saved config shows the configured note and never
+  round-trips the token; a live Workflow Sync save shows the git status
+  banner. Prompt Sync save fails fast (422) when the source is unreachable,
+  matching the existing check-before-save behavior.
+- Defect found and fixed during the review pass: the Prompt Sync
+  "Credential workspace" hint asserted a GitHub/GitLab connection read that
+  git sources never perform (design: provider connections are not consulted
+  for git). The hint now renders only for provider-backed sources; the
+  workspace select itself stays required for git (authorization role).
+- Verification: TDD red phase preserved before implementation (component
+  tests plus the workspace-hint red case); 475 files / 3590 tests green;
+  `oxlint --deny-warnings` clean; official typecheck clean; i18n checks and
+  the hook guards (em-dash, new-code i18n, allowlist) pass.

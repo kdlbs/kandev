@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 import { StateProvider } from "@/components/state-provider";
 import { ToastProvider } from "@/components/toast-provider";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { ApiRequestOptions } from "@/lib/api/client";
 import type { WorkflowSyncConfig } from "@/lib/types/workflow-sync";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <StateProvider>
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider>
+        <TooltipProvider>{children}</TooltipProvider>
+      </ToastProvider>
     </StateProvider>
   );
 }
@@ -19,6 +22,7 @@ export function config(workspace = "A", overrides: Partial<WorkflowSyncConfig> =
     repo_owner: "team",
     repo_name: workspace,
     project_path: "",
+    repo_url: "",
     branch: "main",
     path: ".kandev/workflows",
     interval_seconds: 300,

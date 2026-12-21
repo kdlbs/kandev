@@ -20,6 +20,7 @@ import {
 } from "@/components/confirmation/mobile-confirmation-host";
 import {
   BranchDirectoryFields,
+  GitCredentialFields,
   PollFields,
   ProviderField,
   RepoUrlField,
@@ -35,6 +36,7 @@ import type {
 } from "@/hooks/domains/settings/use-prompt-sync";
 import {
   DEFAULT_PROMPTS_PATH,
+  gitCredentialIncomplete,
   intervalInvalid,
   repoTargetMissing,
   type RepoSyncFormState,
@@ -45,6 +47,9 @@ const ID_PREFIX = "prompt-sync";
 function WorkspaceField({ sync }: { sync: PromptSyncController }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((state) => state.workspaces.items);
+  // The hint is only true for provider-backed sources: git reads never call
+  // the workspace's GitHub/GitLab connection, so the git tab omits it.
+  const showConnectionHint = sync.form.provider !== "git";
   return (
     <div className="space-y-1.5">
       <Label htmlFor="prompt-sync-workspace">{t("settings:promptSyncWorkspaceLabel")}</Label>
@@ -67,7 +72,9 @@ function WorkspaceField({ sync }: { sync: PromptSyncController }) {
           ))}
         </SelectContent>
       </Select>
-      <p className="text-xs text-muted-foreground">{t("settings:promptSyncWorkspaceHint")}</p>
+      {showConnectionHint && (
+        <p className="text-xs text-muted-foreground">{t("settings:promptSyncWorkspaceHint")}</p>
+      )}
     </div>
   );
 }
@@ -90,6 +97,12 @@ function PromptSyncFields({ sync }: { sync: PromptSyncController }) {
         resolved={resolvedTarget(t, sync.form)}
         onChange={sync.setUrlInput}
       />
+      <GitCredentialFields
+        idPrefix={ID_PREFIX}
+        form={sync.form}
+        update={updateRepo}
+        credentialConfigured={sync.config?.git_credential_configured ?? false}
+      />
       <BranchDirectoryFields
         idPrefix={ID_PREFIX}
         form={sync.form}
@@ -109,7 +122,8 @@ function saveDisabled(sync: PromptSyncController): boolean {
     sync.urlInvalid ||
     !sync.form.workspace_id ||
     intervalInvalid(sync.form) ||
-    repoTargetMissing(sync.form)
+    repoTargetMissing(sync.form) ||
+    gitCredentialIncomplete(sync.form)
   );
 }
 

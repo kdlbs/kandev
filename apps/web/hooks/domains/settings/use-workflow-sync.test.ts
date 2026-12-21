@@ -33,6 +33,7 @@ function makeConfig(overrides: Partial<WorkflowSyncConfig> = {}): WorkflowSyncCo
     repo_owner: "kdlbs",
     repo_name: "kandev",
     project_path: "",
+    repo_url: "",
     branch: "main",
     path: WORKFLOWS_DIR,
     interval_seconds: 300,
@@ -195,6 +196,7 @@ describe("useWorkflowSync — link field redisplay", () => {
 const HOST = "https://gitlab.com";
 const GITLAB_PROJECT = "acme/project";
 const WORKFLOWS_DIR = ".kandev/workflows";
+const GIT_URL = "https://git.example.com/team/repo.git";
 const GITLAB_REF = `${HOST}/${GITLAB_PROJECT}/-/tree/main/${WORKFLOWS_DIR}`;
 
 // GitLab form paths: provider switching, GitLab URL parsing into
@@ -267,6 +269,71 @@ describe("useWorkflowSync — GitLab form paths", () => {
     const payload = setWorkflowSyncConfigMock.mock.calls[0][0] as Record<string, unknown>;
     expect(payload).not.toHaveProperty("repo_owner");
     expect(payload).not.toHaveProperty("repo_name");
+  });
+});
+
+// Git form paths: the save payload carries the clone URL and typed
+// credentials only, never GitHub/GitLab identifiers.
+describe("useWorkflowSync — git form paths", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("handleSave for a git form emits the clone URL and typed credentials only", async () => {
+    getWorkflowSyncConfigMock.mockResolvedValue(null);
+    const saved = makeConfig({
+      provider: "git",
+      repo_owner: "",
+      repo_name: "",
+      project_path: "",
+      repo_url: GIT_URL,
+      git_credential_configured: true,
+    });
+    setWorkflowSyncConfigMock.mockResolvedValue(saved);
+    const { result } = renderHook(() => useWorkflowSync("ws-1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setProvider("git"));
+    act(() => result.current.setUrlInput(GIT_URL));
+    act(() => result.current.update("git_username", "tester"));
+    act(() => result.current.update("git_token", "tok"));
+    await act(async () => {
+      await result.current.handleSave();
+    });
+
+    const payload = setWorkflowSyncConfigMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload).toMatchObject({
+      provider: "git",
+      repo_url: GIT_URL,
+      git_username: "tester",
+      git_token: "tok",
+    });
+    expect(payload).not.toHaveProperty("repo_owner");
+    // The saved config never round-trips a credential into the form.
+    expect(result.current.form.git_username).toBe("");
+    expect(result.current.form.git_token).toBe("");
+    expect(result.current.form.repo_url).toBe(GIT_URL);
+  });
+
+  it("omits git credential fields when saving without typing them", async () => {
+    getWorkflowSyncConfigMock.mockResolvedValue(null);
+    setWorkflowSyncConfigMock.mockResolvedValue(
+      makeConfig({ provider: "git", repo_owner: "", repo_name: "", repo_url: GIT_URL }),
+    );
+    const { result } = renderHook(() => useWorkflowSync("ws-1"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => result.current.setProvider("git"));
+    act(() => result.current.setUrlInput(GIT_URL));
+    await act(async () => {
+      await result.current.handleSave();
+    });
+
+    const payload = setWorkflowSyncConfigMock.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.provider).toBe("git");
+    expect(payload.repo_url).toBe(GIT_URL);
+    expect(payload).not.toHaveProperty("git_username");
+    expect(payload).not.toHaveProperty("git_token");
   });
 });
 

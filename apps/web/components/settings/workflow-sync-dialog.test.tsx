@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 import type {
   WorkflowSyncController,
   WorkflowSyncFormState,
@@ -16,6 +18,9 @@ const WORKFLOWS_DIR = ".kandev/workflows";
 const REMOVE_TEST_ID = "workflow-sync-remove";
 const REMOVE_CONFIRMATION_TEST_ID = "workflow-sync-remove-confirmation";
 const REMOVE_CONFIRM_TEST_ID = "workflow-sync-remove-confirm";
+const GIT_URL = "https://git.example.com/team/repo.git";
+const GIT_USERNAME_INPUT_TEST_ID = "workflow-sync-git-username-input";
+const GIT_TOKEN_INPUT_TEST_ID = "workflow-sync-git-token-input";
 
 const EMPTY_FORM: WorkflowSyncFormState = {
   github_host: "github.com",
@@ -23,6 +28,9 @@ const EMPTY_FORM: WorkflowSyncFormState = {
   repo_owner: "",
   repo_name: "",
   project_path: "",
+  repo_url: "",
+  git_username: "",
+  git_token: "",
   branch: "main",
   path: WORKFLOWS_DIR,
   interval_seconds: 300,
@@ -36,6 +44,7 @@ function config(overrides: Partial<WorkflowSyncConfig> = {}): WorkflowSyncConfig
     repo_owner: "acme",
     repo_name: "flows",
     project_path: "",
+    repo_url: "",
     branch: "main",
     path: WORKFLOWS_DIR,
     interval_seconds: 300,
@@ -52,15 +61,25 @@ function formForConfig(currentConfig: WorkflowSyncConfig | null): WorkflowSyncFo
   return {
     provider: currentConfig.provider,
     github_host:
-      currentConfig.provider === "gitlab" ? "" : (currentConfig.github_host ?? "github.com"),
+      currentConfig.provider === "github" ? (currentConfig.github_host ?? "github.com") : "",
     repo_owner: currentConfig.repo_owner,
     repo_name: currentConfig.repo_name,
     project_path: currentConfig.project_path,
+    repo_url: currentConfig.repo_url,
+    git_username: "",
+    git_token: "",
     branch: currentConfig.branch,
     path: currentConfig.path,
     interval_seconds: currentConfig.interval_seconds,
     poll_enabled: currentConfig.poll_enabled,
   };
+}
+
+function controllerUrl(currentConfig: WorkflowSyncConfig | null): string {
+  if (!currentConfig) return "";
+  return currentConfig.provider === "git"
+    ? currentConfig.repo_url
+    : "https://github.com/acme/flows";
 }
 
 function controller(overrides: Partial<WorkflowSyncController> = {}): WorkflowSyncController {
@@ -69,7 +88,7 @@ function controller(overrides: Partial<WorkflowSyncController> = {}): WorkflowSy
     lifetime: Symbol(),
     config: currentConfig,
     form: formForConfig(currentConfig),
-    url: currentConfig ? "https://github.com/acme/flows" : "",
+    url: controllerUrl(currentConfig),
     urlInvalid: false,
     loading: false,
     saving: false,
@@ -95,6 +114,16 @@ function controller(overrides: Partial<WorkflowSyncController> = {}): WorkflowSy
   };
 }
 
+// The provider tab row is compact (icon + tooltip) with three providers, so
+// every render needs the Radix tooltip provider.
+function renderDialog(props: ComponentProps<typeof WorkflowSyncDialog>) {
+  return render(
+    <TooltipProvider>
+      <WorkflowSyncDialog {...props} />
+    </TooltipProvider>,
+  );
+}
+
 describe("WorkflowSyncDialog phone removal confirmation", () => {
   it("does not dismiss a replacement dialog when an unmounted removal completes", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
@@ -109,13 +138,22 @@ describe("WorkflowSyncDialog phone removal confirmation", () => {
     });
     const onOpenChange = vi.fn();
     const { rerender } = render(
-      <WorkflowSyncDialog key="original" open onOpenChange={onOpenChange} sync={sync} />,
+      <TooltipProvider>
+        <WorkflowSyncDialog key="original" open onOpenChange={onOpenChange} sync={sync} />
+      </TooltipProvider>,
     );
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     fireEvent.click(screen.getByTestId(REMOVE_CONFIRM_TEST_ID));
     await waitFor(() => expect(sync.handleDelete).toHaveBeenCalledTimes(1));
     rerender(
-      <WorkflowSyncDialog key="replacement" open onOpenChange={onOpenChange} sync={controller()} />,
+      <TooltipProvider>
+        <WorkflowSyncDialog
+          key="replacement"
+          open
+          onOpenChange={onOpenChange}
+          sync={controller()}
+        />
+      </TooltipProvider>,
     );
     await act(async () => finish(true));
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -137,7 +175,7 @@ describe("WorkflowSyncDialog phone removal confirmation", () => {
         .mockResolvedValue(true),
     });
     const onOpenChange = vi.fn();
-    render(<WorkflowSyncDialog open onOpenChange={onOpenChange} sync={sync} />);
+    renderDialog({ open: true, onOpenChange, sync });
     const dialog = screen.getByTestId("workflow-sync-dialog");
     const originalId = dialog.id;
     const input = screen.getByTestId("workflow-sync-branch-input");
@@ -173,7 +211,7 @@ describe("WorkflowSyncDialog phone removal confirmation", () => {
 describe("WorkflowSyncDialog wider removal confirmation", () => {
   it("keeps removal inline in the existing dialog without a second overlay", () => {
     const sync = controller();
-    render(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />);
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
 
@@ -187,7 +225,7 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
   it("cancels without mutating sync state", () => {
     const sync = controller();
     const onOpenChange = vi.fn();
-    render(<WorkflowSyncDialog open onOpenChange={onOpenChange} sync={sync} />);
+    renderDialog({ open: true, onOpenChange, sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -200,7 +238,7 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
 
   it("prevents saves while removal confirmation is active", () => {
     const sync = controller();
-    render(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />);
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
 
@@ -213,7 +251,7 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
   it("confirms removal once and closes after successful mutation", async () => {
     const sync = controller();
     const onOpenChange = vi.fn();
-    render(<WorkflowSyncDialog open onOpenChange={onOpenChange} sync={sync} />);
+    renderDialog({ open: true, onOpenChange, sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     fireEvent.click(screen.getByTestId(REMOVE_CONFIRM_TEST_ID));
@@ -225,7 +263,7 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
   it("keeps inline actions available when removal fails", async () => {
     const sync = controller({ handleDelete: vi.fn().mockResolvedValue(false) });
     const onOpenChange = vi.fn();
-    render(<WorkflowSyncDialog open onOpenChange={onOpenChange} sync={sync} />);
+    renderDialog({ open: true, onOpenChange, sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     fireEvent.click(screen.getByTestId(REMOVE_CONFIRM_TEST_ID));
@@ -237,24 +275,36 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
 
   it("clears inline state when the dialog closes or target changes", async () => {
     const sync = controller();
-    const { rerender } = render(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />);
+    const { rerender } = renderDialog({ open: true, onOpenChange: vi.fn(), sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     expect(screen.getByTestId(REMOVE_CONFIRMATION_TEST_ID)).toBeTruthy();
 
-    rerender(<WorkflowSyncDialog open={false} onOpenChange={vi.fn()} sync={sync} />);
-    rerender(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />);
+    rerender(
+      <TooltipProvider>
+        <WorkflowSyncDialog open={false} onOpenChange={vi.fn()} sync={sync} />
+      </TooltipProvider>,
+    );
+    rerender(
+      <TooltipProvider>
+        <WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />
+      </TooltipProvider>,
+    );
     expect(screen.queryByTestId(REMOVE_CONFIRMATION_TEST_ID)).toBeNull();
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     const nextSync = controller({ config: config({ repo_name: "new-flows" }) });
-    rerender(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={nextSync} />);
+    rerender(
+      <TooltipProvider>
+        <WorkflowSyncDialog open onOpenChange={vi.fn()} sync={nextSync} />
+      </TooltipProvider>,
+    );
     await waitFor(() => expect(screen.queryByTestId(REMOVE_CONFIRMATION_TEST_ID)).toBeNull());
   });
 
   it("clears inline state when the user edits the repository URL", async () => {
     const sync = controller();
-    const { rerender } = render(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />);
+    const { rerender } = renderDialog({ open: true, onOpenChange: vi.fn(), sync });
 
     fireEvent.click(screen.getByTestId(REMOVE_TEST_ID));
     fireEvent.change(screen.getByTestId("workflow-sync-url-input"), {
@@ -266,9 +316,76 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
       form: { ...sync.form, repo_name: "other-flows" },
       url: "https://github.com/acme/other-flows",
     });
-    rerender(<WorkflowSyncDialog open onOpenChange={vi.fn()} sync={editedSync} />);
+    rerender(
+      <TooltipProvider>
+        <WorkflowSyncDialog open onOpenChange={vi.fn()} sync={editedSync} />
+      </TooltipProvider>,
+    );
 
     await waitFor(() => expect(screen.queryByTestId(REMOVE_CONFIRMATION_TEST_ID)).toBeNull());
     expect(screen.getByTestId(REMOVE_TEST_ID)).toBeTruthy();
+  });
+});
+
+describe("WorkflowSyncDialog git source", () => {
+  function gitController(overrides: Partial<WorkflowSyncController> = {}) {
+    const saved = config({
+      provider: "git",
+      repo_owner: "",
+      repo_name: "",
+      project_path: "",
+      repo_url: GIT_URL,
+      git_credential_configured: true,
+    });
+    return controller({
+      config: saved,
+      form: { ...EMPTY_FORM, provider: "git", repo_url: GIT_URL },
+      url: GIT_URL,
+      ...overrides,
+    });
+  }
+
+  it("shows the clone URL and credential fields for the git provider", () => {
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync: gitController() });
+    expect(screen.getByTestId("workflow-sync-url-input")).toBeTruthy();
+    expect(screen.getByTestId(GIT_USERNAME_INPUT_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(GIT_TOKEN_INPUT_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId("workflow-sync-git-credential-configured")).toBeTruthy();
+  });
+
+  it("hides the credential fields for GitHub and GitLab", () => {
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync: controller() });
+    expect(screen.queryByTestId(GIT_USERNAME_INPUT_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(GIT_TOKEN_INPUT_TEST_ID)).toBeNull();
+  });
+
+  it("never pre-fills a saved credential", () => {
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync: gitController() });
+    expect((screen.getByTestId(GIT_USERNAME_INPUT_TEST_ID) as HTMLInputElement).value).toBe("");
+    expect((screen.getByTestId(GIT_TOKEN_INPUT_TEST_ID) as HTMLInputElement).value).toBe("");
+    expect((screen.getByTestId(GIT_TOKEN_INPUT_TEST_ID) as HTMLInputElement).type).toBe("password");
+  });
+
+  it("blocks saving with an incomplete credential pair", () => {
+    const sync = gitController({
+      form: { ...EMPTY_FORM, provider: "git", repo_url: GIT_URL, git_username: "tester" },
+    });
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync });
+    expect((screen.getByTestId("workflow-sync-save") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("workflow-sync-git-credential-incomplete")).toBeTruthy();
+  });
+
+  it("allows saving a complete git form with typed credentials", () => {
+    const sync = gitController({
+      form: {
+        ...EMPTY_FORM,
+        provider: "git",
+        repo_url: GIT_URL,
+        git_username: "tester",
+        git_token: "tok",
+      },
+    });
+    renderDialog({ open: true, onOpenChange: vi.fn(), sync });
+    expect((screen.getByTestId("workflow-sync-save") as HTMLButtonElement).disabled).toBe(false);
   });
 });

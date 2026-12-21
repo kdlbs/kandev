@@ -395,5 +395,14 @@
   "sessionConfigRestoreUserSettingsHelp": "Utilise vos derniers choix de discussion. Les autres paramètres reviennent à leurs valeurs de départ.",
   "sessionConfigRestoreUserSettings": "Restaurer les paramètres utilisateur",
   "sessionConfigAgentFamilyLabel": "Famille d'agents",
-  "sessionConfigOperationLabel": "Opération"
+  "sessionConfigOperationLabel": "Opération",
+  "gitCloneUrl": "URL de clone",
+  "gitCloneUrlHint": "URL de clone HTTPS ou SSH (git@host:path).",
+  "gitCloneUrlInvalid": "URL de clone invalide. Utilisez https://, ssh:// ou git@host:path.",
+  "gitUsernameLabel": "Nom d'utilisateur",
+  "gitTokenLabel": "Jeton",
+  "gitCredentialHint": "Facultatif, pour les dépôts HTTPS privés.",
+  "gitCredentialIncomplete": "Saisissez le nom d'utilisateur et le jeton, ou laissez les deux champs vides.",
+  "gitCredentialConfigured": "Identifiants enregistrés pour les dépôts HTTPS privés. Enregistrer avec les deux champs vides les supprime.",
+  "syncResolvedTargetGit": "Synchronisation de {{repoUrl}} @ {{branch}} ; répertoire {{directory}}."
 }

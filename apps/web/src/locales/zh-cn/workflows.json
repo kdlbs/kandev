@@ -384,5 +384,14 @@
   "sessionConfigRestoreUserSettingsHelp": "使用你最新的聊天选择。其他设置会恢复为起始值。",
   "sessionConfigRestoreUserSettings": "恢复用户设置",
   "sessionConfigAgentFamilyLabel": "智能体系列",
-  "sessionConfigOperationLabel": "操作"
+  "sessionConfigOperationLabel": "操作",
+  "gitCloneUrl": "克隆 URL",
+  "gitCloneUrlHint": "HTTPS 或 SSH 克隆 URL (git@host:path).",
+  "gitCloneUrlInvalid": "无效的 克隆 URL. 使用 https://, ssh://, 或 git@host:path.",
+  "gitUsernameLabel": "用户名",
+  "gitTokenLabel": "令牌",
+  "gitCredentialHint": "可选, 私有 HTTPS 仓库.",
+  "gitCredentialIncomplete": "输入 两个 用户名 和 令牌, 或 留 两个 空.",
+  "gitCredentialConfigured": "凭据 已保存 (私有 HTTPS 仓库). 保存 两个 字段 空 移除.",
+  "syncResolvedTargetGit": "正在同步 {{repoUrl}} @ {{branch}}；目录 {{directory}}。"
 }

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 const PROVIDER_LABELS: Record<string, string> = {
   github: "GitHub",
   gitlab: "GitLab",
+  git: "Git",
 };
 
 export function RemoteRepositoryProviderIcon({ provider }: { provider: RemoteRepositoryProvider }) {

@@ -32,6 +32,7 @@ const config: PromptSyncConfig = {
   repo_owner: "",
   repo_name: "",
   project_path: PROJECT,
+  repo_url: "",
   branch: "main",
   path: PROMPTS_PATH,
   interval_seconds: 300,

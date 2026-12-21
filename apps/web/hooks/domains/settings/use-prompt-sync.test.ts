@@ -36,6 +36,7 @@ function makeConfig(overrides: Partial<PromptSyncConfig> = {}): PromptSyncConfig
     repo_owner: "",
     repo_name: "",
     project_path: "acme/eng",
+    repo_url: "",
     branch: "main",
     path: PROMPTS_DIR,
     interval_seconds: 300,

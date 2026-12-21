@@ -34,11 +34,13 @@ import {
 } from "@/components/confirmation/mobile-confirmation-host";
 import {
   DEFAULT_WORKFLOWS_PATH,
+  gitCredentialIncomplete,
   intervalInvalid,
   repoTargetMissing,
 } from "@/lib/settings/repo-sync-form";
 import {
   BranchDirectoryFields,
+  GitCredentialFields,
   PollFields,
   ProviderField,
   RepoUrlField,
@@ -53,7 +55,12 @@ const ID_PREFIX = "workflow-sync";
 function isSaveDisabled(sync: WorkflowSyncController): boolean {
   const targetMissing = repoTargetMissing(sync.form);
   return (
-    sync.saving || sync.loading || sync.urlInvalid || intervalInvalid(sync.form) || targetMissing
+    sync.saving ||
+    sync.loading ||
+    sync.urlInvalid ||
+    intervalInvalid(sync.form) ||
+    targetMissing ||
+    gitCredentialIncomplete(sync.form)
   );
 }
 
@@ -74,12 +81,14 @@ function useClearWorkflowSyncRemovalConfirmation(
     sync.config?.repo_owner,
     sync.config?.repo_name,
     sync.config?.project_path,
+    sync.config?.repo_url,
     sync.config?.branch,
     sync.config?.path,
     sync.form.provider,
     sync.form.repo_owner,
     sync.form.repo_name,
     sync.form.project_path,
+    sync.form.repo_url,
     sync.form.branch,
     sync.form.path,
     setRemoveConfirming,
@@ -110,6 +119,12 @@ function WorkflowSyncFields({ sync }: { sync: WorkflowSyncController }) {
         invalid={sync.urlInvalid}
         resolved={resolvedTarget(t, sync.form)}
         onChange={sync.setUrlInput}
+      />
+      <GitCredentialFields
+        idPrefix={ID_PREFIX}
+        form={sync.form}
+        update={sync.update}
+        credentialConfigured={sync.config?.git_credential_configured ?? false}
       />
       <BranchDirectoryFields
         idPrefix={ID_PREFIX}
@@ -254,6 +269,7 @@ function workflowSyncConfirmationTarget(sync: WorkflowSyncController) {
       config.repo_owner,
       config.repo_name,
       config.project_path,
+      config.repo_url,
       config.branch,
       config.path,
     ];

@@ -36,6 +36,7 @@ function makeConfig(overrides: Partial<PromptSyncConfig> = {}): PromptSyncConfig
     repo_owner: "acme",
     repo_name: "eng",
     project_path: "",
+    repo_url: "",
     branch: "main",
     path: ".kandev/prompts",
     interval_seconds: 300,

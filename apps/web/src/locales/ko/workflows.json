@@ -384,5 +384,14 @@
   "sessionConfigRestoreUserSettingsHelp": "최신 채팅 선택을 사용합니다. 다른 설정은 시작 값으로 돌아갑니다.",
   "sessionConfigRestoreUserSettings": "사용자 설정 복원",
   "sessionConfigAgentFamilyLabel": "에이전트 패밀리",
-  "sessionConfigOperationLabel": "작업"
+  "sessionConfigOperationLabel": "작업",
+  "gitCloneUrl": "복제 URL",
+  "gitCloneUrlHint": "HTTPS 또는 SSH 복제 URL (git@host:path).",
+  "gitCloneUrlInvalid": "잘못된 복제 URL. 사용 https://, ssh://, 또는 git@host:path.",
+  "gitUsernameLabel": "사용자 이름",
+  "gitTokenLabel": "토큰",
+  "gitCredentialHint": "선택 사항, 비공개 HTTPS 리포지토리.",
+  "gitCredentialIncomplete": "입력 두 사용자 이름 와 토큰, 또는 비워 두 비어.",
+  "gitCredentialConfigured": "자격 증명 저장된 (비공개 HTTPS 리포지토리). 저장 두 항목 비어 제거.",
+  "syncResolvedTargetGit": "{{repoUrl}} @ {{branch}} 동기화 중, 디렉터리 {{directory}}."
 }

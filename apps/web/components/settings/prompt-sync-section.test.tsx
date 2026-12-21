@@ -26,12 +26,15 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 
 import { PromptSyncSection } from "./prompt-sync-section";
 
+const GIT_URL = "https://git.example.com/team/prompts.git";
+
 const config: PromptSyncConfig = {
   workspace_id: "ws-1",
   provider: "gitlab",
   repo_owner: "",
   repo_name: "",
   project_path: "acme/eng",
+  repo_url: "",
   branch: "main",
   path: ".kandev/prompts",
   interval_seconds: 300,
@@ -56,6 +59,9 @@ function makeController(overrides: Partial<PromptSyncController> = {}): PromptSy
       repo_owner: "",
       repo_name: "",
       project_path: "",
+      repo_url: "",
+      git_username: "",
+      git_token: "",
       branch: "main",
       path: ".kandev/prompts",
       interval_seconds: 300,
@@ -294,5 +300,63 @@ describe("PromptSyncSection removal with kept local versions", () => {
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(checkbox);
     expect(controller.removal.setDeleteRepositoryOnly).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("PromptSyncSection git source", () => {
+  function gitForm(overrides: Partial<ReturnType<typeof makeController>["form"]> = {}) {
+    return {
+      ...makeController().form,
+      provider: "git" as const,
+      repo_url: GIT_URL,
+      ...overrides,
+    };
+  }
+
+  it("shows the clone URL and credential fields when the form uses git", () => {
+    renderSection(makeController({ form: gitForm(), url: GIT_URL }), true);
+    expect(screen.getByTestId("prompt-sync-url-input")).toBeTruthy();
+    expect(screen.getByTestId("prompt-sync-git-username-input")).toBeTruthy();
+    expect(screen.getByTestId("prompt-sync-git-token-input")).toBeTruthy();
+    expect(screen.queryByTestId("prompt-sync-git-credential-configured")).toBeNull();
+  });
+
+  it("notes a configured credential and never pre-fills it", () => {
+    const controller = makeController({
+      config: {
+        ...config,
+        provider: "git",
+        project_path: "",
+        repo_url: GIT_URL,
+        git_credential_configured: true,
+      },
+      form: gitForm(),
+      url: GIT_URL,
+    });
+    renderSection(controller, true);
+    expect(screen.getByTestId("prompt-sync-git-credential-configured")).toBeTruthy();
+    expect((screen.getByTestId("prompt-sync-git-token-input") as HTMLInputElement).value).toBe("");
+  });
+});
+
+// @covers AC-INTEGRATIONS-GIT-SYNC-SOURCE-002.3
+describe("PromptSyncSection — workspace hint per provider", () => {
+  it("keeps the GitHub/GitLab connection hint for non-git providers", () => {
+    renderSection(makeController(), true);
+    expect(
+      screen.getByText(
+        "Prompt Sync reads the repository through this workspace's GitHub or GitLab connection.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("hides the connection hint for the git provider", () => {
+    const base = makeController();
+    renderSection(makeController({ form: { ...base.form, provider: "git" } }), true);
+    expect(
+      screen.queryByText(
+        "Prompt Sync reads the repository through this workspace's GitHub or GitLab connection.",
+      ),
+    ).toBeNull();
   });
 });

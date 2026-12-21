@@ -30,6 +30,8 @@ const config = {
   last_ok: true,
 };
 
+const GIT_URL = "https://git.example.com/team/repo.git";
+
 describe("prompt-sync-api", () => {
   let fetchSpy: ReturnType<typeof vi.fn>;
 
@@ -75,6 +77,31 @@ describe("prompt-sync-api", () => {
     expect(calls[1]![1].method).toBe("DELETE");
     expect(calls[2]![0]).toContain("/api/v1/prompt-sync/sync");
     expect(run.result?.created).toEqual(["a"]);
+  });
+
+  it("passes git provider fields through on save and check", async () => {
+    fetchSpy
+      .mockResolvedValueOnce(mockResponse(config))
+      .mockResolvedValueOnce(mockResponse({ conflicts: [], config }));
+    await setPromptSyncConfig({
+      workspace_id: "ws-1",
+      provider: "git",
+      repo_url: GIT_URL,
+      git_username: "tester",
+      git_token: "tok",
+    });
+    await checkPromptSync({ workspace_id: "ws-1", provider: "git", repo_url: GIT_URL });
+    const calls = fetchSpy.mock.calls as [string, RequestInit][];
+    expect(JSON.parse(calls[0]![1].body as string)).toMatchObject({
+      provider: "git",
+      repo_url: GIT_URL,
+      git_username: "tester",
+      git_token: "tok",
+    });
+    expect(JSON.parse(calls[1]![1].body as string)).toMatchObject({
+      provider: "git",
+      repo_url: GIT_URL,
+    });
   });
 
   it("localizes quota errors from configuration save and Sync now", async () => {

@@ -70,6 +70,7 @@ function config(overrides: Partial<WorkflowSyncConfig> = {}): WorkflowSyncConfig
     repo_owner: "kdlbs",
     repo_name: "kandev",
     project_path: "",
+    repo_url: "",
     branch: "main",
     path: ".kandev/workflows",
     interval_seconds: 300,

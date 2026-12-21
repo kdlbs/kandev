@@ -384,5 +384,14 @@
   "sessionConfigRestoreUserSettingsHelp": "最新のチャット選択を使用します。その他の設定は開始値に戻ります。",
   "sessionConfigRestoreUserSettings": "ユーザー設定を復元",
   "sessionConfigAgentFamilyLabel": "エージェントファミリー",
-  "sessionConfigOperationLabel": "操作"
+  "sessionConfigOperationLabel": "操作",
+  "gitCloneUrl": "複製 URL",
+  "gitCloneUrlHint": "HTTPS または SSH 複製 URL (git@host:path).",
+  "gitCloneUrlInvalid": "無効な 複製 URL. 使用 https://, ssh://, または git@host:path.",
+  "gitUsernameLabel": "ユーザー名",
+  "gitTokenLabel": "トークン",
+  "gitCredentialHint": "任意, 専用 HTTPS リポジトリ.",
+  "gitCredentialIncomplete": "入力 両方 ユーザー名 と トークン, または 両方 空欄.",
+  "gitCredentialConfigured": "認証情報 保存済 (専用 HTTPS リポジトリ). 保存 両方 項目 空欄 削除.",
+  "syncResolvedTargetGit": "{{repoUrl}} @ {{branch}} を同期しています。ディレクトリは {{directory}} です。"
 }

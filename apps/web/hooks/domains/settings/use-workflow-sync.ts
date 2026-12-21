@@ -40,6 +40,9 @@ const DEFAULT_FORM: WorkflowSyncFormState = {
   repo_owner: "",
   repo_name: "",
   project_path: "",
+  repo_url: "",
+  git_username: "",
+  git_token: "",
   branch: "main",
   path: DEFAULT_WORKFLOWS_PATH,
   interval_seconds: 300,
@@ -125,11 +128,12 @@ function useWorkflowSyncConfigRefresh(
 }
 
 // useWorkflowSyncForm owns the editable form state. The repository link is
-// the primary input: owner/repo (GitHub) or project path (GitLab), plus
-// directory, only change through it (or a loaded config), while branch and
-// interval remain individually editable via `update`. Branch and directory
-// are only overwritten when the link actually carried them (/tree/... or
-// /blob/... forms), so a bare repo reference keeps the current values.
+// the primary input: owner/repo (GitHub), project path (GitLab), or clone
+// URL (git), plus directory, only change through it (or a loaded config),
+// while branch and interval remain individually editable via `update`.
+// Branch and directory are only overwritten when the link actually carried
+// them (/tree/... or /blob/... forms), so a bare repo reference keeps the
+// current values.
 type WorkflowSyncDraft = { form: WorkflowSyncFormState; url: string };
 
 function draftsEqual(left: WorkflowSyncDraft, right: WorkflowSyncDraft): boolean {

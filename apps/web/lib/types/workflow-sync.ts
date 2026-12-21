@@ -1,5 +1,5 @@
 /** The repository host workflow sync fetches definitions from. */
-export type WorkflowSyncProvider = "github" | "gitlab";
+export type WorkflowSyncProvider = "github" | "gitlab" | "git";
 
 /**
  * Per-workspace workflow sync configuration: a repo + branch + directory
@@ -10,9 +10,10 @@ export type WorkflowSyncProvider = "github" | "gitlab";
  *
  * `provider` selects the source: `"github"` uses `repo_owner` + `repo_name`;
  * `"gitlab"` uses `project_path` (a namespace path, e.g. "group/project" or
- * "group/subgroup/project") and leaves `repo_owner`/`repo_name` empty. GitLab
- * sync always uses the workspace's own configured GitLab connection — there
- * is no host field here.
+ * "group/subgroup/project") and leaves `repo_owner`/`repo_name` empty;
+ * `"git"` uses the credential-free clone URL in `repo_url`. GitLab sync
+ * always uses the workspace's own configured GitLab connection, and the git
+ * source has no host field here.
  */
 export interface WorkflowSyncConfig {
   github_host?: string;
@@ -21,6 +22,10 @@ export interface WorkflowSyncConfig {
   repo_owner: string;
   repo_name: string;
   project_path: string;
+  /** Credential-free clone URL of the git source; empty for GitHub/GitLab. */
+  repo_url: string;
+  /** True when the git source's write-only HTTPS credential is stored. */
+  git_credential_configured?: boolean;
   branch: string;
   path: string;
   interval_seconds: number;
@@ -59,7 +64,8 @@ export interface WorkflowSyncBlockerGroup {
  * `branch`, `path`, and `interval_seconds` fall back to server-side defaults
  * (`main`, `.kandev/workflows`, 300s / min 60s) when omitted. `provider`
  * omitted means `"github"`, matching pre-GitLab clients. GitHub requires
- * `repo_owner`/`repo_name`; GitLab requires `project_path` instead.
+ * `repo_owner`/`repo_name`; GitLab requires `project_path`; git requires
+ * `repo_url`.
  */
 export interface WorkflowSyncSetConfigRequest {
   github_host?: string;
@@ -67,6 +73,10 @@ export interface WorkflowSyncSetConfigRequest {
   repo_owner?: string;
   repo_name?: string;
   project_path?: string;
+  repo_url?: string;
+  /** Write-only HTTPS credential of the git source; never returned by the API. */
+  git_username?: string;
+  git_token?: string;
   branch?: string;
   path?: string;
   interval_seconds?: number;

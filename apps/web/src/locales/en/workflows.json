@@ -384,5 +384,14 @@
   "sessionConfigRestoreUserSettingsHelp": "Use your latest chat choices. Other settings return to their starting values.",
   "sessionConfigRestoreUserSettings": "Restore user settings",
   "sessionConfigAgentFamilyLabel": "Agent family",
-  "sessionConfigOperationLabel": "Operation"
+  "sessionConfigOperationLabel": "Operation",
+  "gitCloneUrl": "Clone URL",
+  "gitCloneUrlHint": "HTTPS or SSH clone URL (git@host:path).",
+  "gitCloneUrlInvalid": "Invalid clone URL. Use https://, ssh://, or git@host:path.",
+  "gitUsernameLabel": "Username",
+  "gitTokenLabel": "Token",
+  "gitCredentialHint": "Optional, for private HTTPS repositories.",
+  "gitCredentialIncomplete": "Enter both the username and token, or leave both fields empty.",
+  "gitCredentialConfigured": "Credential saved for private HTTPS repositories. Saving with both fields empty removes it.",
+  "syncResolvedTargetGit": "Syncing {{repoUrl}} @ {{branch}}; directory {{directory}}."
 }
