@@ -2455,6 +2455,11 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if err != nil {
 			return nil, err
 		}
+		// AC-AGENTS-MISTRAL-VIBE-002.5: same login guard as launchInternal for
+		// the workspace-promotion path, before the agent command is built.
+		if err := m.validateMistralVibeLoginAdmission(agentTypeName); err != nil {
+			return nil, err
+		}
 		releaseOpenCodeAdmission := m.acquireOpenCodeLaunchAdmission(agentTypeName)
 		defer releaseOpenCodeAdmission()
 		agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
@@ -2704,6 +2709,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// 1. Resolve the agent profile to get agent type info
 	agentTypeName, profileInfo, err := m.resolveAgentProfile(ctx, req)
 	if err != nil {
+		return nil, err
+	}
+	// AC-AGENTS-MISTRAL-VIBE-002.5: refuse new built-in Vibe launches when no
+	// usable Vibe login exists, before credential preparation, workspace
+	// mutation, runtime allocation, or execution creation.
+	if err := m.validateMistralVibeLoginAdmission(agentTypeName); err != nil {
 		return nil, err
 	}
 	releaseOpenCodeAdmission := m.acquireOpenCodeLaunchAdmission(agentTypeName)
