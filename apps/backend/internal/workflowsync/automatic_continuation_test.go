@@ -357,5 +357,5 @@ func setupAutomaticContinuationService(
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
 	applier := &fakeApplier{}
-	return NewService(setupTestStore(t), provider, nil, applier, log), applier
+	return NewService(setupTestStore(t), provider, nil, nil, applier, log), applier
 }

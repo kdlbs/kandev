@@ -40,7 +40,7 @@ func setupBlockerStatusService(t *testing.T, resolver *fakeBlockerResolver) (*Se
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, fakeGitHubClients{}, nil, applier, log)
+	svc := NewService(store, fakeGitHubClients{}, nil, nil, applier, log)
 	svc.SetBlockerResolver(resolver)
 	return svc, applier
 }

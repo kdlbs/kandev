@@ -1,6 +1,7 @@
 package gitsync
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -74,15 +75,15 @@ func TestGitEnvironmentInjectsCredentialHelper(t *testing.T) {
 func TestGitEnvironmentOmitsCredentialForSSH(t *testing.T) {
 	client := NewClient(t.TempDir())
 	var called bool
-	client.SetCredentialLookup(func(reposync.Source) (Credential, bool) {
+	client.SetCredentialLookup(func(context.Context, reposync.Source) (Credential, bool) {
 		called = true
 		return Credential{Username: "fixture", Token: "fixture-token"}, true
 	})
 
-	cred := client.credentialFor(reposync.Source{RepoURL: "ssh://git@example.com/repo.git"})
+	cred := client.credentialFor(context.Background(), reposync.Source{RepoURL: "ssh://git@example.com/repo.git"})
 	assert.Nil(t, cred)
 	assert.False(t, called, "SSH sources must never consult the HTTPS credential lookup")
-	cred = client.credentialFor(reposync.Source{RepoURL: "git@example.com:repo.git"})
+	cred = client.credentialFor(context.Background(), reposync.Source{RepoURL: "git@example.com:repo.git"})
 	assert.Nil(t, cred)
 	assert.False(t, called)
 
@@ -102,13 +103,13 @@ func TestGitEnvironmentRejectsMalformedCredential(t *testing.T) {
 
 func TestCredentialForHTTPSConsultsLookup(t *testing.T) {
 	client := NewClient(t.TempDir())
-	client.SetCredentialLookup(func(src reposync.Source) (Credential, bool) {
+	client.SetCredentialLookup(func(_ context.Context, src reposync.Source) (Credential, bool) {
 		if src.RepoURL != "https://example.com/r.git" {
 			t.Errorf("lookup called for unexpected URL %q", src.RepoURL)
 		}
 		return Credential{Username: "fixture", Token: "fixture-token"}, true
 	})
-	cred := client.credentialFor(reposync.Source{RepoURL: "https://example.com/r.git"})
+	cred := client.credentialFor(context.Background(), reposync.Source{RepoURL: "https://example.com/r.git"})
 	if cred == nil {
 		t.Fatal("credential for HTTPS source is nil")
 	}

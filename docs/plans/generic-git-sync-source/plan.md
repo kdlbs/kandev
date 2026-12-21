@@ -203,8 +203,8 @@ Maps to AC-INTEGRATIONS-GIT-SYNC-SOURCE-001.5, -002.3, -003.1.
 
 ## Work orders
 
-- [ ] [Task 01: reposync git target and gitsync reader](task-01-reposync-gitsync-core.md)
-- [ ] [Task 02: Workflow Sync git source](task-02-workflow-sync-git.md)
+- [x] [Task 01: reposync git target and gitsync reader](task-01-reposync-gitsync-core.md)
+- [x] [Task 02: Workflow Sync git source](task-02-workflow-sync-git.md)
 - [ ] [Task 03: Prompt Sync git source](task-03-prompt-sync-git.md)
 - [ ] [Task 04: settings UI for the git source](task-04-settings-ui-git-source.md)
 - [ ] [Task 05: E2E git sync journeys](task-05-e2e-git-sync.md)

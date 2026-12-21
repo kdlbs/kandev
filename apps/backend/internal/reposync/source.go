@@ -100,6 +100,7 @@ func (t *Target) normalizeProvider(invalid error) error {
 }
 
 func (t *Target) normalizeGitHub(invalid error) error {
+	t.RepoURL = ""
 	if t.GitHubHost == "" {
 		t.GitHubHost = githubhost.Public().String()
 	}
@@ -124,6 +125,7 @@ func (t *Target) normalizeGitHub(invalid error) error {
 // arbitrarily nested paths, so the value is validated as a whole.
 func (t *Target) normalizeGitLab(invalid error) error {
 	t.GitHubHost = ""
+	t.RepoURL = ""
 	if t.RepoOwner != "" || t.RepoName != "" {
 		return fmt.Errorf(
 			"%w: repo_owner and repo_name are only valid for the %q provider", invalid, ProviderGitHub)

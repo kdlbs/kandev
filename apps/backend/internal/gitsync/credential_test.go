@@ -63,7 +63,7 @@ func TestGitSourceAuthenticatedHTTPSFetch(t *testing.T) {
 	_, origin := newGitSourceFixture(t)
 	url := httpGitServer(t, origin, true)
 	client := NewClient(t.TempDir())
-	client.SetCredentialLookup(func(reposync.Source) (Credential, bool) {
+	client.SetCredentialLookup(func(context.Context, reposync.Source) (Credential, bool) {
 		return Credential{Username: "fixture", Token: "fixture-token"}, true
 	})
 	src := gitSource(url, "main", "p")
@@ -85,6 +85,29 @@ func TestGitSourceHTTPSWithoutCredentialRequiresAuth(t *testing.T) {
 	assert.ErrorIs(t, err, reposync.ErrGitSourceAuthRequired)
 }
 
+// TestCredentialForNeverConsultsLookupForSSH proves AC-004.4 at the seam:
+// an SSH source authenticates with the host identity and never applies the
+// configured HTTPS credential — the lookup is not even consulted.
+func TestCredentialForNeverConsultsLookupForSSH(t *testing.T) {
+	t.Parallel()
+	consulted := false
+	client := NewClient(t.TempDir())
+	client.SetCredentialLookup(func(context.Context, reposync.Source) (Credential, bool) {
+		consulted = true
+		return Credential{Username: "fixture", Token: "fixture-token"}, true
+	})
+
+	for _, raw := range []string{"ssh://git@example.com/repo.git", "git@example.com:repo.git"} {
+		assert.Nil(t, client.credentialFor(context.Background(), gitSource(raw, "main", "p")), raw)
+	}
+	assert.False(t, consulted)
+
+	cred := client.credentialFor(context.Background(), gitSource("https://example.com/repo.git", "main", "p"))
+	require.NotNil(t, cred)
+	assert.True(t, consulted)
+	assert.Equal(t, "fixture", cred.Username)
+}
+
 // TestGitSourceErrorOutputIsScrubbed proves credential material never escapes
 // through a returned error: the token and any userinfo in git output are
 // redacted before the error reaches the caller.
@@ -92,7 +115,7 @@ func TestGitSourceErrorOutputIsScrubbed(t *testing.T) {
 	t.Parallel()
 	const token = "fixture-secret-token"
 	client := NewClient(t.TempDir())
-	client.SetCredentialLookup(func(reposync.Source) (Credential, bool) {
+	client.SetCredentialLookup(func(context.Context, reposync.Source) (Credential, bool) {
 		return Credential{Username: "fixture", Token: token}, true
 	})
 	client.exec = func(_ context.Context, _ string, _ *Credential, _ ...string) (string, error) {

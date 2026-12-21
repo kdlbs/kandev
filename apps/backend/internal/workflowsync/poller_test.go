@@ -96,7 +96,7 @@ func TestPoller_StopWaitsForAutomaticSyncs(t *testing.T) {
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, clients, nil, applier, log)
+	svc := NewService(store, clients, nil, nil, applier, log)
 	configureWorkspace(t, svc, "ws-1")
 
 	p := NewPoller(svc, log)
@@ -137,7 +137,7 @@ func TestPoller_ParentCancellationStopsAutomaticSyncs(t *testing.T) {
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, clients, nil, applier, log)
+	svc := NewService(store, clients, nil, nil, applier, log)
 	configureWorkspace(t, svc, "ws-1")
 
 	ctx, cancel := context.WithCancel(context.Background())

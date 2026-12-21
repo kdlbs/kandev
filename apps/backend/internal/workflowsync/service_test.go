@@ -177,7 +177,7 @@ func setupTestService(t *testing.T, client github.Client) (*Service, *fakeApplie
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	return NewService(store, fakeGitHubClients{client: client}, nil, applier, log), applier
+	return NewService(store, fakeGitHubClients{client: client}, nil, nil, applier, log), applier
 }
 
 func configureWorkspace(t *testing.T, svc *Service, workspaceID string) {
@@ -196,7 +196,7 @@ func setupCanceledRecoveryTest(t *testing.T, workspaceID string) (*Service, *can
 	provider.blocked.Store(true)
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, provider, nil, &fakeApplier{}, log)
+	svc := NewService(store, provider, nil, nil, &fakeApplier{}, log)
 	configureWorkspace(t, svc, workspaceID)
 	now := time.Now().UTC().Truncate(time.Second)
 	svc.now = func() time.Time { return now }
@@ -238,7 +238,7 @@ func TestManualSyncCanceledContextPersistsRecovery(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, context.Canceled)
 
-	restarted := NewService(svc.store, provider, nil, svc.applier, svc.logger)
+	restarted := NewService(svc.store, provider, nil, nil, svc.applier, svc.logger)
 	restarted.now = svc.now
 	restarted.jitter = svc.jitter
 	cfg, err := restarted.GetConfigForWorkspace(context.Background(), "ws-canceled")
@@ -269,7 +269,7 @@ func TestSyncWorkspaceDoesNotLogProviderResponseBody(t *testing.T) {
 	require.NoError(t, err)
 	svc := NewService(setupTestStore(t), failingGitHubClients{err: &github.GitHubAPIError{
 		StatusCode: http.StatusNotFound, Body: marker, FailureKind: github.FailureMissingResource,
-	}}, nil, &fakeApplier{}, log)
+	}}, nil, nil, &fakeApplier{}, log)
 	configureWorkspace(t, svc, "ws-1")
 
 	_, err = svc.SyncWorkspace(context.Background(), "ws-1")
@@ -530,7 +530,7 @@ func TestSyncDueConfigsPersistsEqualJitterBackoff(t *testing.T) {
 	require.NoError(t, err)
 	svc := NewService(store, failingGitHubClients{err: &github.GitHubAPIError{
 		StatusCode: 500, Endpoint: "/repos/acme/flows/contents", FailureKind: github.FailureTransient,
-	}}, nil, &fakeApplier{}, log)
+	}}, nil, nil, &fakeApplier{}, log)
 	configureWorkspace(t, svc, "ws-1")
 	before := time.Now().UTC()
 
@@ -557,7 +557,7 @@ func TestSyncDueConfigsSkipsProviderUntilNextAttempt(t *testing.T) {
 	provider := &countingGitHubClients{err: &github.GitHubAPIError{
 		StatusCode: 500, Endpoint: "/repos/acme/flows/contents", FailureKind: github.FailureTransient,
 	}}
-	svc := NewService(store, provider, nil, &fakeApplier{}, log)
+	svc := NewService(store, provider, nil, nil, &fakeApplier{}, log)
 	now := time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
 	svc.jitter = func(time.Duration) time.Duration { return 0 }
@@ -595,7 +595,7 @@ func TestPermanentFailureSuspendsPollingUntilManualRecovery(t *testing.T) {
 	provider := &countingGitHubClients{err: &github.GitHubAPIError{
 		StatusCode: 404, Endpoint: "/repos/acme/flows/contents", FailureKind: github.FailureMissingResource,
 	}}
-	svc := NewService(store, provider, nil, &fakeApplier{}, log)
+	svc := NewService(store, provider, nil, nil, &fakeApplier{}, log)
 	now := time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
 	configureWorkspace(t, svc, "ws-1")
@@ -654,7 +654,7 @@ func TestConfigSaveRearmsSuspendedPolling(t *testing.T) {
 	provider := &countingGitHubClients{err: &github.GitHubAPIError{
 		StatusCode: 404, Endpoint: "/repos/acme/flows/contents", FailureKind: github.FailureMissingResource,
 	}}
-	svc := NewService(store, provider, nil, &fakeApplier{}, log)
+	svc := NewService(store, provider, nil, nil, &fakeApplier{}, log)
 	now := time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
 	configureWorkspace(t, svc, "ws-1")

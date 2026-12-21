@@ -131,6 +131,18 @@ func TestTargetNormalizeGitRejectsInvalidURLsAndMixedCoordinates(t *testing.T) {
 	}
 }
 
+// A provider switch must leave no stale clone URL behind: repo_url belongs to
+// the git provider only, so normalizing a github/gitlab target clears it.
+func TestTargetNormalizeClearsRepoURLForOtherProviders(t *testing.T) {
+	githubTarget := Target{Provider: ProviderGitHub, RepoOwner: "acme", RepoName: "flows", RepoURL: "https://example.com/repo.git"}
+	require.NoError(t, githubTarget.Normalize(".kandev/workflows", errTestInvalid))
+	assert.Empty(t, githubTarget.RepoURL)
+
+	gitlabTarget := Target{Provider: ProviderGitLab, ProjectPath: "acme/team/project", RepoURL: "ssh://git@example.org/repo.git"}
+	require.NoError(t, gitlabTarget.Normalize(".kandev/workflows", errTestInvalid))
+	assert.Empty(t, gitlabTarget.RepoURL)
+}
+
 type fakeGitSource struct {
 	entries  []Entry
 	files    map[string][]byte

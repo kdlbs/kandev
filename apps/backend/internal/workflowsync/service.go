@@ -44,6 +44,9 @@ type GitHubClientProvider = reposync.GitHubClientProvider
 // GitLabClientProvider exposes workspace-routed GitLab repository reads.
 type GitLabClientProvider = reposync.GitLabClientProvider
 
+// GitSourceProvider exposes git-protocol reads of a generic git sync source.
+type GitSourceProvider = reposync.GitSourceProvider
+
 var errAutomaticSyncNotDue = errors.New("automatic workflow sync is no longer due")
 
 // CredentialFingerprintProvider optionally exposes a non-secret fingerprint
@@ -73,9 +76,15 @@ type Service struct {
 	store         *Store
 	githubClients GitHubClientProvider
 	gitlabClients GitLabClientProvider
+	gitProvider   GitSourceProvider
 	applier       Applier
 	blockers      BlockerResolver
 	logger        *logger.Logger
+	// gitCredentials persists the workspace's generic-git HTTPS credential;
+	// gitCacheRemover deletes its fetch cache on config removal. Both are
+	// optional seams installed at wiring time.
+	gitCredentials  GitCredentialStore
+	gitCacheRemover GitCacheRemover
 	// promptReferences, when set, reports unresolved @name references in
 	// parsed workflow and step prompts as sync warnings.
 	promptReferences PromptReferenceChecker
@@ -133,18 +142,20 @@ func (s *Service) workspaceLock(workspaceID string) *sync.Mutex {
 	return lock.(*sync.Mutex)
 }
 
-// NewService creates a workflow sync service. Either client provider may be
-// nil — a workspace configured for the provider whose client is nil gets an
-// actionable failure at sync time rather than a construction-time error, so
-// backend boot succeeds with either integration unconfigured.
+// NewService creates a workflow sync service. Any provider may be nil — a
+// workspace configured for the provider whose client is nil gets an actionable
+// failure at sync time rather than a construction-time error, so backend boot
+// succeeds with integrations unconfigured. The git provider is always wired
+// in production.
 func NewService(
 	store *Store, githubClients GitHubClientProvider, gitlabClients GitLabClientProvider,
-	applier Applier, log *logger.Logger,
+	gitProvider GitSourceProvider, applier Applier, log *logger.Logger,
 ) *Service {
 	return &Service{
 		store:             store,
 		githubClients:     githubClients,
 		gitlabClients:     gitlabClients,
+		gitProvider:       gitProvider,
 		applier:           applier,
 		logger:            log.WithFields(zap.String("component", "workflowsync-service")),
 		now:               time.Now,
@@ -178,6 +189,7 @@ func (s *Service) GetConfigForWorkspace(ctx context.Context, workspaceID string)
 	}
 	cfg.LastError = safeStoredSyncErrorMessage(cfg.LastError)
 	cfg.PollSuspensionReason = safeStoredSyncErrorMessage(cfg.PollSuspensionReason)
+	cfg.GitCredentialConfigured = s.gitCredentialConfigured(ctx, cfg)
 	s.hydrateBlockedWorkflows(ctx, workspaceID, cfg)
 	return cfg, nil
 }
@@ -231,6 +243,9 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	cfg, err := s.upsertHostBoundConfig(ctx, workspaceID, req)
 	if err == nil {
 		s.invalidateAutomaticJob(workspaceID)
+		if err = s.applyGitCredential(ctx, workspaceID, req); err == nil {
+			cfg.GitCredentialConfigured = s.gitCredentialConfigured(ctx, cfg)
+		}
 	}
 	return cfg, err
 }
@@ -245,6 +260,12 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	lock := s.workspaceLock(workspaceID)
 	lock.Lock()
 	defer lock.Unlock()
+	// Read the config before removing it: the git cache removal keys off the
+	// stored source coordinates.
+	cfg, err := s.store.GetConfigForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
 	released, err := s.applier.ReleaseSyncedWorkflows(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("failed to release synced workflows: %w", err)
@@ -256,6 +277,7 @@ func (s *Service) DeleteConfigForWorkspace(ctx context.Context, workspaceID stri
 	if err := s.store.DeleteConfigForWorkspace(ctx, workspaceID); err != nil {
 		return err
 	}
+	s.removeGitArtifacts(ctx, workspaceID, cfg)
 	s.invalidateAutomaticJob(workspaceID)
 	return nil
 }
@@ -331,7 +353,7 @@ func (s *Service) syncWorkspaceLocked(
 	if err := s.prepareSyncAttempt(ctx, cfg, mode, force, state); err != nil {
 		return nil, err
 	}
-	if cfg.Provider != ProviderGitLab && s.githubClients != nil {
+	if cfg.Provider != ProviderGitLab && cfg.Provider != ProviderGit && s.githubClients != nil {
 		ctx, err = s.githubClients.BindWorkspaceGitHubHost(ctx, workspaceID, cfg.GitHubHost)
 		if err != nil {
 			s.recordFailure(ctx, workspaceID, cfg, err, mode)
@@ -354,7 +376,7 @@ func (s *Service) syncWorkspaceLocked(
 		result, applyErr = s.applyFetchedFiles(applyCtx, cfg, files, mode)
 		return applyErr
 	}
-	if cfg.Provider != ProviderGitLab && s.githubClients != nil {
+	if cfg.Provider != ProviderGitLab && cfg.Provider != ProviderGit && s.githubClients != nil {
 		err = s.githubClients.CommitWorkspaceGitHubHost(ctx, workspaceID, apply)
 	} else {
 		err = apply(ctx)
@@ -678,13 +700,13 @@ func (s *Service) currentCredentialFingerprint(ctx context.Context, cfg *Config)
 }
 
 func (s *Service) reader() reposync.Reader {
-	return reposync.Reader{GitHub: s.githubClients, GitLab: s.gitlabClients}
+	return reposync.Reader{GitHub: s.githubClients, GitLab: s.gitlabClients, Git: s.gitProvider}
 }
 
 func sourceForConfig(cfg *Config) reposync.Source {
 	return reposync.Source{
 		WorkspaceID: cfg.WorkspaceID, Provider: cfg.Provider, RepoOwner: cfg.RepoOwner, RepoName: cfg.RepoName,
-		ProjectPath: cfg.ProjectPath, Branch: cfg.Branch, Path: cfg.Path,
+		ProjectPath: cfg.ProjectPath, RepoURL: cfg.RepoURL, Branch: cfg.Branch, Path: cfg.Path,
 	}
 }
 
@@ -1009,6 +1031,11 @@ func (s *Service) credentialFingerprintProvider(provider string) CredentialFinge
 		if p, ok := s.gitlabClients.(CredentialFingerprintProvider); ok {
 			return p
 		}
+		return nil
+	}
+	if provider == ProviderGit {
+		// The git credential changes only through SetConfig, which already
+		// resets the circuit; there is no connection identity to poll.
 		return nil
 	}
 	if p, ok := s.githubClients.(CredentialFingerprintProvider); ok {

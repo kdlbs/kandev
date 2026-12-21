@@ -37,7 +37,7 @@ type Client struct {
 	exec    execFunc
 
 	mu     sync.Mutex
-	lookup func(reposync.Source) (Credential, bool)
+	lookup func(context.Context, reposync.Source) (Credential, bool)
 	caches map[string]*sync.Mutex
 }
 
@@ -50,7 +50,7 @@ func NewClient(rootDir string) *Client {
 // it once during wiring, before the client serves any source; the lookup is
 // consulted per fetch so one client can serve sources with different
 // credentials.
-func (c *Client) SetCredentialLookup(lookup func(reposync.Source) (Credential, bool)) {
+func (c *Client) SetCredentialLookup(lookup func(context.Context, reposync.Source) (Credential, bool)) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.lookup = lookup
@@ -66,7 +66,7 @@ func (c *Client) ListGitSource(ctx context.Context, src reposync.Source) ([]repo
 	dir := c.cacheDir(src.RepoURL)
 	unlock := c.lockCache(dir)
 	defer unlock()
-	cred := c.credentialFor(src)
+	cred := c.credentialFor(ctx, src)
 	if err := c.ensureCache(ctx, dir, src, cred, true); err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (c *Client) GetGitSourceFile(ctx context.Context, src reposync.Source, path
 	dir := c.cacheDir(src.RepoURL)
 	unlock := c.lockCache(dir)
 	defer unlock()
-	cred := c.credentialFor(src)
+	cred := c.credentialFor(ctx, src)
 	if err := c.ensureCache(ctx, dir, src, cred, false); err != nil {
 		return nil, err
 	}
@@ -299,7 +299,7 @@ func cacheUsable(dir string) bool {
 // sources: those authenticate with the backend host's SSH identities and
 // never consult the lookup, so a configured HTTPS credential can never leak
 // into an SSH fetch.
-func (c *Client) credentialFor(src reposync.Source) *Credential {
+func (c *Client) credentialFor(ctx context.Context, src reposync.Source) *Credential {
 	if !isHTTPScheme(src.RepoURL) {
 		return nil
 	}
@@ -309,7 +309,7 @@ func (c *Client) credentialFor(src reposync.Source) *Credential {
 	if lookup == nil {
 		return nil
 	}
-	cred, ok := lookup(src)
+	cred, ok := lookup(ctx, src)
 	if !ok || !usableCredential(&cred) {
 		return nil
 	}

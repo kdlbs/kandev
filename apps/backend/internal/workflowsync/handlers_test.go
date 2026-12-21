@@ -144,6 +144,7 @@ func TestHTTPForceSyncReturnsRateLimitDetailsWithFailedOperation(t *testing.T) {
 			RetrySource: github.RetrySourceRetryAfter,
 		}},
 		nil,
+		nil,
 		&fakeApplier{},
 		log,
 	)
@@ -193,6 +194,7 @@ func TestHTTPForceSyncSanitizesProviderResponseBodyFromSyncAndConfigResponses(t 
 			FailureKind: github.FailureTransient,
 		}},
 		nil,
+		nil,
 		&fakeApplier{},
 		log,
 	)
@@ -223,7 +225,7 @@ func TestHTTPHandlersSanitizeLegacyStoredProviderErrorFromConfigAndSync(t *testi
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
 	store := setupTestStore(t)
-	svc := NewService(store, failingGitHubClients{err: deferred}, nil, &fakeApplier{}, log)
+	svc := NewService(store, failingGitHubClients{err: deferred}, nil, nil, &fakeApplier{}, log)
 	configureWorkspace(t, svc, victimWorkspace)
 	_, err = store.db.Exec(`
 		UPDATE workflow_sync_configs
@@ -297,7 +299,7 @@ func TestHTTPHandlersSanitizeSuspensionReasons(t *testing.T) {
 			log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 			require.NoError(t, err)
 			store := setupTestStore(t)
-			svc := NewService(store, failingGitHubClients{err: tc.providerErr}, nil, &fakeApplier{}, log)
+			svc := NewService(store, failingGitHubClients{err: tc.providerErr}, nil, nil, &fakeApplier{}, log)
 			configureWorkspace(t, svc, victimWorkspace)
 			if tc.legacy {
 				_, err = store.db.Exec(`
@@ -339,7 +341,7 @@ func TestHTTPHandlersSanitizeSuspensionReasons(t *testing.T) {
 func TestHTTPForceSyncShowsActionableGitHubConnectionFailure(t *testing.T) {
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(setupTestStore(t), nil, nil, &fakeApplier{}, log)
+	svc := NewService(setupTestStore(t), nil, nil, nil, &fakeApplier{}, log)
 	configureWorkspace(t, svc, victimWorkspace)
 	router := newTestRouter(t, svc)
 
@@ -369,7 +371,7 @@ func TestHTTPForceSyncReturnsRateLimitDetailsWhenAdmissionWaitIsCanceled(t *test
 			RetrySource: github.RetrySourceRetryAfter,
 			Reason:      "observed_secondary_rate_limit", Cause: context.Canceled,
 		}},
-		nil, &fakeApplier{}, log,
+		nil, nil, &fakeApplier{}, log,
 	)
 	svc.now = func() time.Time { return now }
 	configureWorkspace(t, svc, victimWorkspace)

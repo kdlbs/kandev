@@ -16,6 +16,7 @@ func buildFailureDirective(
 ) failureDirective {
 	return reposync.BuildFailureDirective(reposync.FailureInput{
 		Provider:            cfg.Provider,
+		Source:              sourceForConfig(cfg),
 		IntervalSeconds:     cfg.IntervalSeconds,
 		ConsecutiveFailures: cfg.ConsecutiveFailures,
 		Circuit:             cfg.circuitState(),

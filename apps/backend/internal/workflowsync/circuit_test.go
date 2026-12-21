@@ -36,7 +36,7 @@ func setupCircuitTestService(t *testing.T, clients GitHubClientProvider) (*Servi
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	return NewService(store, clients, nil, applier, log), applier
+	return NewService(store, clients, nil, nil, applier, log), applier
 }
 
 // TestSyncDueConfigs_OpenCircuitSkipsWithoutCallingProvider is the core

@@ -2,7 +2,7 @@
 id: "02-workflow-sync-git"
 specification_version: 1
 title: "Workflow Sync git source"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-reposync-gitsync-core"]
 finishes_after: []
@@ -146,4 +146,45 @@ sequential
 
 ## Results
 
-Pending.
+- Implemented the `git` provider in `internal/workflowsync`: `ProviderGit`,
+  `Config.RepoURL` + `GitCredentialConfigured`, `SetConfigRequest.RepoURL` +
+  write-only `GitUsername`/`GitToken`, fingerprint including `repo_url`,
+  and normalization through `reposync.Target`. Added the idempotent
+  `repo_url` column migration (`addRepoURLColumn`, swallows duplicate-column
+  errors) plus select/scan/upsert plumbing.
+- Credential lifecycle (`service_git.go`): `workflowsync:<workspace_id>:git_credential`
+  registered in `secrets.IsWorkspaceIntegrationID` (3-part key, excluded from
+  user-visible APIs); save stores the JSON `{username, token}` pair and fails
+  the save on a store error; an empty pair, a provider switch, or a config
+  delete removes it best-effort; `GET /config` reports
+  `git_credential_configured` only. Config deletion also removes the fetch
+  cache through the `GitCacheRemover` seam.
+- Sync path: `NewService`/`Provide` take the `reposync.GitSourceProvider`;
+  `reader()` dispatches git sources; git configs never bind or commit the
+  GitHub host; `credentialFingerprintProvider` returns nil for git (the
+  credential changes only through SetConfig, which resets the circuit);
+  `backoff.go` passes `Source` so git suspension reasons name the URL,
+  branch, and directory. `ErrGitSourceFileTooLarge` classifies transient
+  (backoff, no suspension), matching the GitHub sentinel's behavior.
+- Found and fixed during GREEN: `removeGitCredential` dereferenced the nil
+  credential store on config delete (panic for minimal builds and the
+  backend test wrapper); added a nil guard plus the regression test
+  `TestDeleteConfigForWorkspace_GitWithoutCredentialStore`, verified to panic
+  without the guard.
+- Backendapp wiring: `initWorkflowSyncServiceRequired` takes the config and
+  secret store and builds the shared `gitsync.Client` (cache root
+  `<ResolvedDataDir>/git-sync`, MkdirAll first), a ctx-aware credential
+  lookup (Reveal + JSON parse; missing/malformed reads as no credential),
+  `SetGitCredentialStore(secretadapter.New(...))`, and
+  `SetGitCacheRemover(client)`. `initWorkflowSyncService` keeps its signature
+  (the wiring test stays valid) and passes nil seams; a nil cfg or secret
+  store skips git wiring.
+- Verification: `go test -race -trimpath` ok for `./internal/workflowsync/...`,
+  `./internal/reposync/...`, `./internal/gitsync/...`, `./internal/secrets/...`,
+  `./internal/promptsync/...`, and `./internal/backendapp/` (248s);
+  `go run ./cmd/sqlguard ./internal` ok; `go test -race
+  ./internal/persistence/storeconformance -count=1` ok with no manifest
+  change (the v0.93.0 upgrade fixture gains `repo_url` through the idempotent
+  migration); `bash scripts/lint-go-changed` over the 28 changed files:
+  0 issues (one De Morgan finding in `reposync/failure.go` fixed during the
+  run); `go build -trimpath ./...` ok.

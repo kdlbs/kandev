@@ -98,7 +98,7 @@ func setupGitLabTestService(t *testing.T, gitlabClients GitLabClientProvider) (*
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	return NewService(store, nil, gitlabClients, applier, log), applier
+	return NewService(store, nil, gitlabClients, nil, applier, log), applier
 }
 
 func configureGitLabWorkspace(t *testing.T, svc *Service, workspaceID string) {
@@ -152,7 +152,7 @@ func TestSyncWorkspace_GitHubProvider_UnaffectedByNilGitLabClient(t *testing.T) 
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, fakeGitHubClients{client: seededMockClient()}, nil, applier, log)
+	svc := NewService(store, fakeGitHubClients{client: seededMockClient()}, nil, nil, applier, log)
 	configureWorkspace(t, svc, "ws-1")
 	applier.result = &workflowservice.SyncApplyResult{Created: []string{"Dev Flow"}}
 
@@ -182,7 +182,7 @@ func TestSyncDueConfigs_DoesNotHeadOfLineBlockAcrossProviders(t *testing.T) {
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, githubClients, gitlabClients, applier, log)
+	svc := NewService(store, githubClients, gitlabClients, nil, applier, log)
 	configureWorkspace(t, svc, "a-throttled")
 	configureWorkspace(t, svc, "b-unblocked")
 	configureGitLabWorkspace(t, svc, "c-gitlab")
@@ -229,7 +229,7 @@ func TestSyncDueConfigs_CoalescesWorkspaceWhileSyncIsInFlight(t *testing.T) {
 	applier := &fakeApplier{}
 	log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "console"})
 	require.NoError(t, err)
-	svc := NewService(store, githubClients, nil, applier, log)
+	svc := NewService(store, githubClients, nil, nil, applier, log)
 	configureWorkspace(t, svc, "a-throttled")
 
 	ctx, cancel := context.WithCancel(context.Background())

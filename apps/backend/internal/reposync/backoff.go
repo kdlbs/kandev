@@ -21,6 +21,9 @@ type FailureInput struct {
 	Circuit authcircuit.State
 	// GenericMessage is the feature's sanitized fallback failure summary.
 	GenericMessage string
+	// Source identifies the sync source; git suspension reasons name its
+	// host, URL, branch, and directory.
+	Source Source
 }
 
 // FailureDirective is the recovery decision for one failed sync attempt.
@@ -43,7 +46,8 @@ func DefaultJitter(max time.Duration) time.Duration {
 }
 
 // BuildFailureDirective decides how a failed attempt is retried: definite
-// GitHub credential or missing-resource failures suspend polling, GitLab
+// GitHub credential or missing-resource failures suspend polling, definite
+// git failures suspend with a reason naming the coordinates to fix, GitLab
 // non-transient failures follow the authcircuit schedule, and everything
 // else backs off with equal jitter, never earlier than a provider retry time.
 func BuildFailureDirective(
@@ -63,6 +67,18 @@ func BuildFailureDirective(
 		directive.Suspended = true
 		directive.SuspensionReason = SafeErrorMessage(syncErr, input.GenericMessage)
 		return directive
+	}
+	if input.Provider == ProviderGit {
+		// Git failures carry no HTTP status: the circuit class is the whole
+		// classification, and only the definite sentinels suspend. Everything
+		// else (transient git output, an unwired reader) keeps the shared
+		// backoff below.
+		directive.Class = string(directive.CircuitClass)
+		if reason, ok := gitSuspensionReason(input.Source, syncErr); ok {
+			directive.Suspended = true
+			directive.SuspensionReason = reason
+			return directive
+		}
 	}
 	if input.Provider == ProviderGitLab {
 		directive.Class = string(directive.CircuitClass)

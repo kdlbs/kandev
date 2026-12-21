@@ -53,7 +53,8 @@ const createTablesSQL = `
 		created_at DATETIME NOT NULL,
 		updated_at DATETIME NOT NULL,
 		provider TEXT NOT NULL DEFAULT 'github',
-		project_path TEXT NOT NULL DEFAULT ''
+		project_path TEXT NOT NULL DEFAULT '',
+		repo_url TEXT NOT NULL DEFAULT ''
 	);
 `
 
@@ -73,7 +74,22 @@ func (s *Store) initSchema() error {
 	if err := s.addBlockedWorkflowColumn(); err != nil {
 		return err
 	}
-	return s.addRecoveryColumns()
+	if err := s.addRecoveryColumns(); err != nil {
+		return err
+	}
+	return s.addRepoURLColumn()
+}
+
+// addRepoURLColumn brings databases created before the generic git source up
+// to the current schema. The empty default is what every pre-existing row
+// implicitly was: none of them pointed at a raw clone URL. Idempotent and
+// race-safe, matching addProviderColumns.
+func (s *Store) addRepoURLColumn() error {
+	const stmt = `ALTER TABLE workflow_sync_configs ADD COLUMN repo_url TEXT NOT NULL DEFAULT ''`
+	if _, err := s.db.Exec(stmt); err != nil && !db.IsDuplicateColumnError(err) {
+		return err
+	}
+	return nil
 }
 
 // addBlockedWorkflowColumn brings databases created before structured sync
@@ -150,7 +166,7 @@ func (s *Store) addPollEnabledColumn() error {
 	return nil
 }
 
-const configSelectColumns = `workspace_id, provider, github_host, repo_owner, repo_name, project_path, branch, path,
+const configSelectColumns = `workspace_id, provider, github_host, repo_owner, repo_name, project_path, repo_url, branch, path,
 	interval_seconds, poll_enabled, last_synced_at, last_ok, last_error, last_warnings, last_blocked_workflows, last_hash,
 	created_at, updated_at, failure_class, consecutive_failures, next_retry_at,
 	config_fingerprint, credential_fingerprint, last_error_class, poll_suspended,
@@ -173,6 +189,7 @@ func scanConfig(row configScanner) (*Config, error) {
 		&cfg.RepoOwner,
 		&cfg.RepoName,
 		&cfg.ProjectPath,
+		&cfg.RepoURL,
 		&cfg.Branch,
 		&cfg.Path,
 		&cfg.IntervalSeconds,
@@ -278,17 +295,18 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO workflow_sync_configs (
-			workspace_id, provider, github_host, repo_owner, repo_name, project_path, branch, path,
+			workspace_id, provider, github_host, repo_owner, repo_name, project_path, repo_url, branch, path,
 			interval_seconds, poll_enabled,
 			last_synced_at, last_ok, last_error, last_warnings, last_hash, created_at, updated_at,
 			failure_class, consecutive_failures, next_retry_at, config_fingerprint
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, '', '[]', '', ?, ?, '', 0, NULL, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, '', '[]', '', ?, ?, '', 0, NULL, ?)
 		ON CONFLICT(workspace_id) DO UPDATE SET
 			provider = excluded.provider,
  github_host = excluded.github_host,
 			repo_owner = excluded.repo_owner,
 			repo_name = excluded.repo_name,
 			project_path = excluded.project_path,
+			repo_url = excluded.repo_url,
 			branch = excluded.branch,
 			path = excluded.path,
 			interval_seconds = excluded.interval_seconds,
@@ -307,7 +325,7 @@ func (s *Store) UpsertConfigForWorkspace(ctx context.Context, workspaceID string
 			last_error_class = '',
 			poll_suspended = FALSE,
 			poll_suspension_reason = ''
-	`), workspaceID, req.Provider, req.GitHubHost, req.RepoOwner, req.RepoName, req.ProjectPath, req.Branch, req.Path,
+	`), workspaceID, req.Provider, req.GitHubHost, req.RepoOwner, req.RepoName, req.ProjectPath, req.RepoURL, req.Branch, req.Path,
 		req.IntervalSeconds, boolToInt(req.PollEnabled != nil && *req.PollEnabled), now, now, req.fingerprint())
 	if err != nil {
 		return nil, err

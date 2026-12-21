@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/common/authcircuit"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
 )
@@ -46,6 +47,33 @@ var (
 	ErrGitSourceHostKeyUnknown = errors.New("git host key is not trusted; add the host key to the backend host's known_hosts")
 )
 
+// gitSafeSentinels are the git source failures whose fixed sentinel text is
+// safe to show and persist: never the wrapped git output.
+var gitSafeSentinels = []error{
+	ErrGitSourceAuthRequired,
+	ErrGitSourceAuthDenied,
+	ErrGitSourceHostKeyUnknown,
+	ErrGitSourceNotFound,
+	ErrGitSourceDirectoryMissing,
+	ErrGitSourceNotConfigured,
+	ErrGitSourceFileTooLarge,
+}
+
+// The parameterized git suspension reasons share their fixed parts between
+// the builder (gitSuspensionReason) and the stored-message whitelist
+// (safeGitTemplateMessage), so both sides can never drift.
+const (
+	gitHostPrefix       = "git host "
+	sshDeniedSuffix     = " denied SSH key authentication; add a usable key or ssh-agent identity to the backend host"
+	hostKeySuffix       = " host key is not trusted; add it to the backend host's known_hosts"
+	notFoundPrefix      = "git repository or branch not found: "
+	branchMarker        = " (branch "
+	dirMissingPrefix    = "configured directory not found in repository: "
+	dirQuoteOfMarker    = `" of `
+	gitCredentialHint   = "; update the git credential"
+	maxGitStoredMessage = 512
+)
+
 // classifyError maps a sync failure to an authcircuit.FailureClass. Typed
 // provider API errors carry the HTTP status, which is the boundary between a
 // bad credential, a bad configuration, and a temporary provider failure.
@@ -55,6 +83,9 @@ func classifyError(err error) authcircuit.FailureClass {
 	}
 	if errors.Is(err, github.ErrGitHubHostMismatch) || errors.Is(err, ErrGitHubClientNotConfigured) || errors.Is(err, ErrGitLabClientNotConfigured) {
 		return authcircuit.FailureClassConfig
+	}
+	if class, ok := classifyGitError(err); ok {
+		return class
 	}
 
 	var ghErr *github.GitHubAPIError
@@ -72,6 +103,20 @@ func classifyError(err error) authcircuit.FailureClass {
 		return authcircuit.FailureClassAuth
 	}
 	return authcircuit.FailureClassTransient
+}
+
+// classifyGitError maps the git source sentinels: definite auth/access
+// failures suspend, a missing repository/branch/directory or unwired reader
+// is a configuration problem, and anything else a git run produces (network,
+// TLS, cache, missing git binary) stays transient.
+func classifyGitError(err error) (authcircuit.FailureClass, bool) {
+	switch {
+	case errors.Is(err, ErrGitSourceAuthRequired), errors.Is(err, ErrGitSourceAuthDenied), errors.Is(err, ErrGitSourceHostKeyUnknown):
+		return authcircuit.FailureClassAuth, true
+	case errors.Is(err, ErrGitSourceNotFound), errors.Is(err, ErrGitSourceDirectoryMissing), errors.Is(err, ErrGitSourceNotConfigured):
+		return authcircuit.FailureClassConfig, true
+	}
+	return authcircuit.FailureClassNone, false
 }
 
 func classifyGitHubAPIError(err error, ghErr *github.GitHubAPIError) authcircuit.FailureClass {
@@ -122,6 +167,11 @@ func SafeErrorMessage(err error, generic string) string {
 	if errors.As(err, &glErr) {
 		return fmt.Sprintf("GitLab request failed with HTTP status %d", glErr.StatusCode)
 	}
+	for _, sentinel := range gitSafeSentinels {
+		if errors.Is(err, sentinel) {
+			return sentinel.Error()
+		}
+	}
 	return generic
 }
 
@@ -144,5 +194,128 @@ func SafeStoredErrorMessage(message, generic string) string {
 			return message
 		}
 	}
+	if safeGitStoredMessage(message) {
+		return message
+	}
 	return generic
+}
+
+// safeGitStoredMessage reports whether message is exactly one of the fixed
+// git sentinel texts, the HTTPS credential hint, or one of the parameterized
+// git templates with validated components. Raw git output, credential-shaped
+// content, and broken template shapes fail closed to the generic summary.
+func safeGitStoredMessage(message string) bool {
+	if len(message) > maxGitStoredMessage || strings.ContainsAny(message, "\r\n") {
+		return false
+	}
+	for _, sentinel := range gitSafeSentinels {
+		if message == sentinel.Error() {
+			return true
+		}
+	}
+	if message == ErrGitSourceAuthDenied.Error()+gitCredentialHint {
+		return true
+	}
+	return safeGitTemplateMessage(message)
+}
+
+func safeGitTemplateMessage(message string) bool {
+	if rest, ok := strings.CutPrefix(message, gitHostPrefix); ok {
+		for _, suffix := range []string{sshDeniedSuffix, hostKeySuffix} {
+			if host, found := strings.CutSuffix(rest, suffix); found && validGitStoredHost(host) {
+				return true
+			}
+		}
+	}
+	if rest, ok := strings.CutPrefix(message, notFoundPrefix); ok {
+		urlPart, branch, found := strings.Cut(rest, branchMarker)
+		if found && strings.HasSuffix(branch, ")") {
+			branch = strings.TrimSuffix(branch, ")")
+			if validGitStoredURL(urlPart) && securityutil.IsValidBranchName(branch) {
+				return true
+			}
+		}
+	}
+	if rest, ok := strings.CutPrefix(message, dirMissingPrefix); ok {
+		// strconv.Quote wrote the closing quote, so the marker carries it.
+		dirPart, urlPart, found := strings.Cut(rest, dirQuoteOfMarker)
+		if found && strings.HasPrefix(dirPart, `"`) &&
+			validGitStoredDir(strings.TrimPrefix(dirPart, `"`)) && validGitStoredURL(urlPart) {
+			return true
+		}
+	}
+	return false
+}
+
+// validGitStoredURL reuses the save-time gate: a stored template can only
+// carry a URL the configuration save accepted.
+func validGitStoredURL(raw string) bool {
+	return validateGitSourceURL(raw) == nil
+}
+
+func validGitStoredHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	for _, r := range host {
+		allowed := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			(r >= '0' && r <= '9') || r == '.' || r == '-'
+		if !allowed {
+			return false
+		}
+	}
+	return true
+}
+
+func validGitStoredDir(dir string) bool {
+	return dir != "" && len(dir) <= 512 && !strings.ContainsAny(dir, "\"\\")
+}
+
+// gitSuspensionReason builds the user-actionable suspension reason for a
+// definite git failure: it names the coordinates the user must fix (host,
+// credential, URL, branch, directory) and never includes git output.
+func gitSuspensionReason(src Source, err error) (string, bool) {
+	switch {
+	case errors.Is(err, ErrGitSourceAuthRequired):
+		return ErrGitSourceAuthRequired.Error(), true
+	case errors.Is(err, ErrGitSourceAuthDenied):
+		if host := gitSSHHost(src.RepoURL); host != "" {
+			return gitHostPrefix + host + sshDeniedSuffix, true
+		}
+		return ErrGitSourceAuthDenied.Error() + gitCredentialHint, true
+	case errors.Is(err, ErrGitSourceHostKeyUnknown):
+		if host := gitSSHHost(src.RepoURL); host != "" {
+			return gitHostPrefix + host + hostKeySuffix, true
+		}
+		return ErrGitSourceHostKeyUnknown.Error(), true
+	case errors.Is(err, ErrGitSourceNotFound):
+		return notFoundPrefix + src.RepoURL + branchMarker + src.Branch + ")", true
+	case errors.Is(err, ErrGitSourceDirectoryMissing):
+		return dirMissingPrefix + strconv.Quote(src.Path) + " of " + src.RepoURL, true
+	}
+	return "", false
+}
+
+// gitSSHHost returns the host of an SSH git URL (ssh:// or scp-style), or ""
+// for HTTPS and malformed URLs. SSH auth failures name the host the backend
+// must trust or grant key access to.
+func gitSSHHost(raw string) string {
+	var authority string
+	switch {
+	case strings.HasPrefix(raw, "ssh://"):
+		authority = strings.TrimPrefix(raw, "ssh://")
+	case strings.Contains(raw, "://"):
+		return ""
+	default:
+		authority = raw
+	}
+	if _, after, hasUser := strings.Cut(authority, "@"); hasUser {
+		authority = after
+	}
+	host, _, _ := strings.Cut(authority, "/")
+	host, _, _ = strings.Cut(host, ":")
+	if host == "" || strings.ContainsAny(host, " \t") {
+		return ""
+	}
+	return host
 }

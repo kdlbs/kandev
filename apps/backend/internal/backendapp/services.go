@@ -41,6 +41,7 @@ import (
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
+	"github.com/kandev/kandev/internal/gitsync"
 	"github.com/kandev/kandev/internal/integrations/secretadapter"
 	"github.com/kandev/kandev/internal/jira"
 	"github.com/kandev/kandev/internal/linear"
@@ -54,6 +55,7 @@ import (
 	promptservice "github.com/kandev/kandev/internal/prompts/service"
 	"github.com/kandev/kandev/internal/promptsync"
 	"github.com/kandev/kandev/internal/repoclone"
+	"github.com/kandev/kandev/internal/reposync"
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/sentry"
 	"github.com/kandev/kandev/internal/sshconnections"
@@ -683,7 +685,7 @@ func initThirdPartyProviders(
 	if recordErr := recordRequiredStore(ctx, storeTracker, "sentry", sentryErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize sentry: %w", recordErr)
 	}
-	workflowSyncSvc, _, workflowSyncErr := initWorkflowSyncServiceRequired(dbPool, githubSvc, gitlabSvc, workflowSvc, taskSvc, log)
+	workflowSyncSvc, _, workflowSyncErr := initWorkflowSyncServiceRequired(dbPool, cfg, repos.Secrets, githubSvc, gitlabSvc, workflowSvc, taskSvc, log)
 	if recordErr := recordRequiredStore(ctx, storeTracker, "workflow-sync", workflowSyncErr); recordErr != nil {
 		return nil, fmt.Errorf("initialize workflow sync: %w", recordErr)
 	}
@@ -1712,6 +1714,8 @@ func initJiraServiceRequired(dbPool *db.Pool, eventBus bus.EventBus, secretsStor
 // may be nil; a workspace configured for the unavailable one gets an
 // actionable failure at sync time rather than the service failing to boot.
 // Failures are non-fatal; the service is nil only if the store itself fails.
+// This wrapper carries no config or secret store, so the generic git source
+// stays unwired here; production wiring goes through initThirdPartyProviders.
 func initWorkflowSyncService(
 	dbPool *db.Pool, githubSvc *github.Service, gitlabSvc *gitlab.Service,
 	workflowSvc *workflowservice.Service, taskSvc *taskservice.Service, log *logger.Logger,
@@ -1719,7 +1723,7 @@ func initWorkflowSyncService(
 	if githubSvc == nil && gitlabSvc == nil {
 		log.Warn("workflow sync disabled: no GitHub or GitLab service available")
 	}
-	svc, _, err := initWorkflowSyncServiceRequired(dbPool, githubSvc, gitlabSvc, workflowSvc, taskSvc, log)
+	svc, _, err := initWorkflowSyncServiceRequired(dbPool, nil, nil, githubSvc, gitlabSvc, workflowSvc, taskSvc, log)
 	if err != nil {
 		log.Warn("workflow sync service initialization failed (non-fatal)", zap.Error(err))
 		return nil
@@ -1728,7 +1732,8 @@ func initWorkflowSyncService(
 }
 
 func initWorkflowSyncServiceRequired(
-	dbPool *db.Pool, githubSvc *github.Service, gitlabSvc *gitlab.Service,
+	dbPool *db.Pool, cfg *config.Config, secretsStore secrets.SecretStore,
+	githubSvc *github.Service, gitlabSvc *gitlab.Service,
 	workflowSvc *workflowservice.Service, taskSvc *taskservice.Service, log *logger.Logger,
 ) (*workflowsync.Service, func() error, error) {
 	workflowSvc.SetSyncWorkflowOps(taskSvc)
@@ -1740,15 +1745,68 @@ func initWorkflowSyncServiceRequired(
 	if gitlabSvc != nil {
 		gitlabClients = gitlabSvc
 	}
-	svc, cleanup, err := workflowsync.Provide(dbPool.Writer(), dbPool.Reader(), githubClients, gitlabClients, workflowSvc, log)
+	// A nil cfg or secret store skips the generic git wiring: git-configured
+	// workspaces then fail as not-configured at sync time instead of booting
+	// without the source.
+	var gitProvider workflowsync.GitSourceProvider
+	var gitClient *gitsync.Client
+	if cfg != nil && secretsStore != nil {
+		gitClient = newGitSyncClient(cfg, secretsStore, log)
+		if gitClient != nil {
+			gitProvider = gitClient
+		}
+	}
+	svc, cleanup, err := workflowsync.Provide(
+		dbPool.Writer(), dbPool.Reader(), githubClients, gitlabClients, gitProvider, workflowSvc, log)
 	if err != nil {
 		return nil, nil, fmt.Errorf("workflow-sync store: %w", err)
+	}
+	if gitClient != nil {
+		svc.SetGitCredentialStore(secretadapter.New(secretsStore))
+		svc.SetGitCacheRemover(gitClient)
 	}
 	svc.SetWorkspaceAuthorizer(taskSvc.AuthorizeWorkspaceAccess)
 	if workflowSvc != nil {
 		svc.SetBlockerResolver(workflowSvc)
 	}
 	return svc, cleanup, nil
+}
+
+// gitSyncCredentialValue is the JSON shape of the stored git credential
+// secret, matching workflowsync's write-only git_username/git_token pair.
+// gitsync.Credential carries no JSON tags, so the value marshals through
+// this local tagged struct.
+type gitSyncCredentialValue struct {
+	Username string `json:"username"`
+	Token    string `json:"token"`
+}
+
+// newGitSyncClient builds the generic git source client shared by every
+// workspace: fetch caches live under the data directory keyed by repo URL,
+// and the credential lookup reveals the workspace's encrypted git credential
+// per fetch. A missing or unreadable secret, or malformed JSON, reads as "no
+// credential" (the fetch then runs unauthenticated; SSH still uses the host
+// identities). Returns nil when the cache root cannot be created, which
+// degrades generic git sync to a not-configured failure.
+func newGitSyncClient(cfg *config.Config, secretsStore secrets.SecretStore, log *logger.Logger) *gitsync.Client {
+	cacheRoot := filepath.Join(cfg.ResolvedDataDir(), "git-sync")
+	if err := os.MkdirAll(cacheRoot, 0o700); err != nil {
+		log.Warn("git sync cache root unavailable; generic git sync disabled", zap.Error(err))
+		return nil
+	}
+	client := gitsync.NewClient(cacheRoot)
+	client.SetCredentialLookup(func(ctx context.Context, src reposync.Source) (gitsync.Credential, bool) {
+		value, err := secretsStore.Reveal(ctx, workflowsync.GitCredentialSecretID(src.WorkspaceID))
+		if err != nil || value == "" {
+			return gitsync.Credential{}, false
+		}
+		var cred gitSyncCredentialValue
+		if err := json.Unmarshal([]byte(value), &cred); err != nil {
+			return gitsync.Credential{}, false
+		}
+		return gitsync.Credential{Username: cred.Username, Token: cred.Token}, true
+	})
+	return client
 }
 
 // initLinearService wires up the Linear integration. Failures are non-fatal.
