@@ -200,7 +200,7 @@ test.describe("Task list — interrupted-task icon", () => {
     await staleDismiss.click();
     expect((await staleResponse).status()).toBe(409);
     await expect(
-      testPage.getByText("Could not dismiss warning", { exact: true }).last(),
+      testPage.getByText("task interruption stamp is stale", { exact: true }).last(),
     ).toBeVisible();
     await expect(interruptedRow.getByTestId("task-state-interrupted")).toBeVisible();
     await prCapture.screenshot("interrupted-warning-stale-desktop", {

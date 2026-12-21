@@ -335,7 +335,12 @@ function safeErrorMessage(error: unknown): string {
 
 function mapSnapshotTask(task: Task, stepIds: Set<string>): KanbanTask | null {
   if (!task.workflow_step_id || !stepIds.has(task.workflow_step_id)) return null;
-  return toKanbanTask(task, { defaultProjection: "full" });
+  const mapped = toKanbanTask(task, { defaultProjection: "full" });
+  return {
+    ...mapped,
+    interrupted: task.interrupted ?? false,
+    interruptionStamp: task.interruption_stamp ?? "",
+  };
 }
 
 export function useWorkflowSnapshotById(

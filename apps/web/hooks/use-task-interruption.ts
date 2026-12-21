@@ -3,6 +3,9 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/components/toast-provider";
+import { useAppStoreApi } from "@/components/state-provider";
+import { applyTaskInterruptionDismissal } from "@/lib/state/task-interruption-update";
+import { ApiError } from "@/lib/api/client";
 import { dismissTaskInterruption } from "@/lib/api/domains/task-interruption-api";
 
 const pendingDismissals = new Map<string, string>();
@@ -36,6 +39,7 @@ function setPendingDismissal(taskId: string, stamp: string | null): void {
 export function useTaskInterruption(taskId: string) {
   const { toast } = useToast();
   const { t } = useTranslation();
+  const store = useAppStoreApi();
   const subscribe = useCallback(
     (listener: () => void) => subscribeToTaskDismissal(taskId, listener),
     [taskId],
@@ -49,7 +53,12 @@ export function useTaskInterruption(taskId: string) {
       setPendingDismissal(taskId, stamp);
       try {
         await dismissTaskInterruption(taskId, stamp);
+        applyTaskInterruptionDismissal(store, taskId, stamp);
       } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          applyTaskInterruptionDismissal(store, taskId, stamp);
+          return;
+        }
         toast({
           title: t("task:failedToDismissInterruptionWarning"),
           description: error instanceof Error ? error.message : String(error),
@@ -59,7 +68,7 @@ export function useTaskInterruption(taskId: string) {
         if (getPendingDismissal(taskId) === stamp) setPendingDismissal(taskId, null);
       }
     },
-    [taskId, t, toast],
+    [taskId, store, t, toast],
   );
 
   return { dismiss, pendingStamp };

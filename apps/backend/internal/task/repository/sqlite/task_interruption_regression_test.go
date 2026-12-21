@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/testutil"
@@ -21,6 +22,100 @@ func TestPostgresDismissTaskInterruption(t *testing.T) {
 	repo := newPostgresMetadataCASRepo(t, db)
 	seedMetadataCASTask(t, repo, nil)
 	runDismissTaskInterruptionContract(t, repo)
+}
+
+func TestDismissedInterruptionDoesNotReturnDuringRecoverySettlementRetry(t *testing.T) {
+	repo := newRepoForMetadataCASTests(t)
+	ctx := context.Background()
+	seedMetadataCASTask(t, repo, nil)
+	recoveredAt := time.Now().UTC()
+	settlement := models.InterruptedRecoverySettlement{
+		Token:              "dismissed-recovery-settlement",
+		ExpectedState:      models.TaskSessionStateRunning,
+		RecoveredUpdatedAt: recoveredAt,
+	}
+	session := &models.TaskSession{
+		ID:                 "dismissed-recovery-session",
+		TaskID:             casTaskID,
+		QueueIncarnationID: "dismissed-recovery-incarnation",
+		State:              models.TaskSessionStateWaitingForInput,
+		UpdatedAt:          recoveredAt,
+		Metadata: map[string]interface{}{
+			models.SessionMetaKeyRecoverySettlementPending: settlement,
+		},
+	}
+	require.NoError(t, repo.CreateTaskSession(ctx, session))
+
+	marker := models.InterruptedSessionMarker{
+		IncarnationID: session.QueueIncarnationID,
+		InterruptedAt: recoveredAt.Format(time.RFC3339Nano),
+		Token:         settlement.Token,
+	}
+	changed, err := repo.SetTaskInterruptedSessionIfRecoveryCurrent(
+		ctx, casTaskID, session.ID, recoveredAt, settlement.Token, marker,
+	)
+	require.NoError(t, err)
+	require.True(t, changed)
+	task, err := repo.GetTask(ctx, casTaskID)
+	require.NoError(t, err)
+	stamp := models.TaskInterruptionStamp(casTaskID, task.Metadata)
+	require.NotEmpty(t, stamp)
+	result, err := repo.DismissTaskInterruptionIfStamp(ctx, casTaskID, stamp)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskInterruptionDismissed, result)
+
+	changed, err = repo.SetTaskInterruptedSessionIfRecoveryCurrent(
+		ctx, casTaskID, session.ID, recoveredAt, settlement.Token, marker,
+	)
+	require.NoError(t, err)
+	require.False(t, changed, "retrying the same settlement must keep the user's acknowledgement")
+	task, err = repo.GetTask(ctx, casTaskID)
+	require.NoError(t, err)
+	require.Empty(t, task.Metadata[models.MetaKeyInterruptedAt])
+	require.Empty(t, models.TaskInterruptionStamp(casTaskID, task.Metadata))
+
+	marker.Token = "later-interruption-token"
+	marker.InterruptedAt = recoveredAt.Add(time.Minute).Format(time.RFC3339Nano)
+	changed, err = repo.SetTaskInterruptedSessionIfNotArchived(ctx, casTaskID, session.ID, marker)
+	require.NoError(t, err)
+	require.True(t, changed, "a different interruption token must become visible after dismissal")
+	task, err = repo.GetTask(ctx, casTaskID)
+	require.NoError(t, err)
+	require.NotEmpty(t, models.TaskInterruptionStamp(casTaskID, task.Metadata))
+}
+
+func TestFullTaskWriteDoesNotRestoreDismissedInterruption(t *testing.T) {
+	repo := newRepoForMetadataCASTests(t)
+	ctx := context.Background()
+	seedMetadataCASTask(t, repo, nil)
+	session := &models.TaskSession{
+		ID: "stale-task-write-session", TaskID: casTaskID,
+		QueueIncarnationID: "stale-task-write-incarnation",
+	}
+	require.NoError(t, repo.CreateTaskSession(ctx, session))
+	marker := models.InterruptedSessionMarker{
+		IncarnationID: session.QueueIncarnationID,
+		InterruptedAt: "2026-12-20T10:00:00Z",
+		Token:         "stale-task-write-token",
+	}
+	changed, err := repo.SetTaskInterruptedSessionIfNotArchived(ctx, casTaskID, session.ID, marker)
+	require.NoError(t, err)
+	require.True(t, changed)
+	staleTask, err := repo.GetTask(ctx, casTaskID)
+	require.NoError(t, err)
+	stamp := models.TaskInterruptionStamp(casTaskID, staleTask.Metadata)
+	require.NotEmpty(t, stamp)
+
+	result, err := repo.DismissTaskInterruptionIfStamp(ctx, casTaskID, stamp)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskInterruptionDismissed, result)
+	staleTask.Title = "Moved after dismissal"
+	require.NoError(t, repo.UpdateTaskPreservingDeferredLaunch(ctx, staleTask))
+
+	current, err := repo.GetTask(ctx, casTaskID)
+	require.NoError(t, err)
+	require.Empty(t, current.Metadata[models.MetaKeyInterruptedAt])
+	require.Empty(t, models.TaskInterruptionStamp(casTaskID, current.Metadata))
 }
 
 func runDismissTaskInterruptionContract(t *testing.T, repo *Repository) {
@@ -71,10 +166,17 @@ func runDismissTaskInterruptionContract(t *testing.T, repo *Repository) {
 	require.Equal(t, models.TaskInterruptionDismissed, result)
 	task, err = repo.GetTask(ctx, casTaskID)
 	require.NoError(t, err)
-	for _, key := range []string{models.MetaKeyInterruptedAt, models.MetaKeyInterruptedSessions, models.MetaKeyLegacyInterruptedAt} {
+	for _, key := range []string{models.MetaKeyInterruptedAt, models.MetaKeyLegacyInterruptedAt} {
 		_, present := task.Metadata[key]
 		require.False(t, present, "%s should be removed with the warning", key)
 	}
+	markers, markersPresent, err := models.LoadInterruptedSessionMarkers(task.Metadata)
+	require.NoError(t, err)
+	require.True(t, markersPresent, "scoped entries retain acknowledgements for settlement retries")
+	require.Len(t, markers, 2)
+	require.True(t, markers["dismiss-session-a"].Dismissed)
+	require.True(t, markers["dismiss-session-b"].Dismissed)
+	require.Empty(t, models.TaskInterruptionStamp(casTaskID, task.Metadata))
 	turnError, ok := models.LoadTaskTurnError(task.Metadata)
 	require.True(t, ok)
 	require.Equal(t, "error-stamp", turnError.StampValue)
@@ -83,13 +185,16 @@ func runDismissTaskInterruptionContract(t *testing.T, repo *Repository) {
 	require.NoError(t, err)
 	require.Equal(t, models.TaskInterruptionDismissNotFound, result)
 
-	legacyOnly := map[string]interface{}{models.MetaKeyInterruptedAt: legacyAt}
-	require.NoError(t, repo.SetTaskMetadataKey(ctx, casTaskID, models.MetaKeyInterruptedAt, legacyOnly[models.MetaKeyInterruptedAt]))
-	task, err = repo.GetTask(ctx, casTaskID)
+	legacyTaskID := "task-interruption-legacy"
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{
+		ID: legacyTaskID, WorkspaceID: "ws-cas", WorkflowID: "wf-cas", Title: "Legacy",
+	}))
+	require.NoError(t, repo.SetTaskMetadataKey(ctx, legacyTaskID, models.MetaKeyInterruptedAt, legacyAt))
+	task, err = repo.GetTask(ctx, legacyTaskID)
 	require.NoError(t, err)
-	legacyStamp := models.TaskInterruptionStamp(casTaskID, task.Metadata)
+	legacyStamp := models.TaskInterruptionStamp(legacyTaskID, task.Metadata)
 	require.NotEmpty(t, legacyStamp, "timestamp-only warnings remain dismissible")
-	result, err = repo.DismissTaskInterruptionIfStamp(ctx, casTaskID, legacyStamp)
+	result, err = repo.DismissTaskInterruptionIfStamp(ctx, legacyTaskID, legacyStamp)
 	require.NoError(t, err)
 	require.Equal(t, models.TaskInterruptionDismissed, result)
 

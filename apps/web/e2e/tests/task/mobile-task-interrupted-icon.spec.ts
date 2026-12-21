@@ -214,7 +214,28 @@ test.describe("Mobile kanban - interrupted-task icon", () => {
     seedTaskInterruptedWarning(backend.tmpDir, interrupted.id, "2026-08-02T11:00:00Z");
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    const freshState = await openTaskActions();
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const freshRows = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+    const freshRowsState = await openActionsInTaskSheet(freshRows);
+    const freshInterruptedRow = freshRowsState.interruptedRow;
+    const freshSiblingRow = freshRows
+      .getByTestId("sidebar-task-item")
+      .filter({ hasText: sibling.title });
+    await expect(freshInterruptedRow.getByTestId("task-state-interrupted")).toBeVisible();
+    await expect(freshSiblingRow.getByTestId("task-state-interrupted")).toBeVisible();
+    await freshInterruptedRow.scrollIntoViewIfNeeded();
+    await expect(freshInterruptedRow).toBeInViewport();
+    await expect(freshSiblingRow).toBeInViewport();
+    await testPage.keyboard.press("Escape");
+    await expect(freshRowsState.actionSheet).toHaveCount(0);
+    await expect(freshRows).toBeVisible();
+    await expect(freshInterruptedRow).toBeInViewport();
+    await expect(freshSiblingRow).toBeInViewport();
+    await prCapture.screenshot("interrupted-warning-new-reloaded-rows-phone", {
+      caption: "Reloaded phone task rows show the fresh warning and unaffected sibling",
+    });
+
+    const freshState = await openActionsInTaskSheet(freshRows);
     await expect(freshState.interruptedRow.getByTestId("task-state-interrupted")).toBeVisible();
     const freshDismiss = freshState.actionSheet.getByRole("button", {
       name: "Dismiss warning",

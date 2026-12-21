@@ -109,8 +109,10 @@ func (r *Repository) DismissTaskInterruptionIfStamp(
 	if currentStamp != stamp {
 		return models.TaskInterruptionDismissStale, nil
 	}
+	if err := acknowledgeInterruptedSessions(metadata); err != nil {
+		return "", err
+	}
 	delete(metadata, models.MetaKeyInterruptedAt)
-	delete(metadata, models.MetaKeyInterruptedSessions)
 	delete(metadata, models.MetaKeyLegacyInterruptedAt)
 	written, err := r.writeTaskInterruptionMetadataGuarded(ctx, tx, taskID, metadata, r.nowUTC(), "", "", nil)
 	if err != nil {
@@ -123,6 +125,21 @@ func (r *Repository) DismissTaskInterruptionIfStamp(
 		return "", err
 	}
 	return models.TaskInterruptionDismissed, nil
+}
+
+func acknowledgeInterruptedSessions(metadata map[string]json.RawMessage) error {
+	entries, err := interruptedSessionEntries(metadata)
+	switch {
+	case err != nil, len(entries) == 0:
+		delete(metadata, models.MetaKeyInterruptedSessions)
+	case len(entries) > 0:
+		for sessionID, entry := range entries {
+			entry.Dismissed = true
+			entries[sessionID] = entry
+		}
+		return setInterruptedSessionEntries(metadata, entries)
+	}
+	return nil
 }
 
 func taskInterruptionStampFromRawMetadata(taskID string, metadata map[string]json.RawMessage) (string, error) {
@@ -418,6 +435,9 @@ func setTaskInterruptionProjection(
 	latest := interruptionMetadataString(metadata, models.MetaKeyLegacyInterruptedAt)
 	latestTime := interruptionTime(latest)
 	for _, entry := range entries {
+		if entry.Dismissed {
+			continue
+		}
 		candidate := entry.InterruptedAt
 		candidateTime := interruptionTime(candidate)
 		if latest == "" || candidateTime.After(latestTime) {

@@ -157,7 +157,7 @@
   "quickChatExecutorProfileMissing": "在設定 > 執行器中為此執行器新增一個設定。",
   "quickChatExecutorUnavailable": "所需的執行器不可用。請在「設定 > 執行器」中檢查其設定並確認執行器已啟用。",
   "quickChatIntro": "就想法、問題或程式碼庫與代理程式聊天。",
-  "quickChatRememberedSetupUnavailable": "已儲存設定中的某個專案已不可用。傳送前請檢查所選內容。",
+  "quickChatRememberedSetupUnavailable": "已儲存設定中的某個項目已不可用。傳送前請檢查所選內容。",
   "quickChatInvalidWorkspaceSource": "工作區來源已不可用。請檢查所選內容後重試。",
   "quickChatEnvironmentProfileRequired": "請選擇一個執行器設定檔以繼續。",
   "quickChatRepositoryUsesWorktree": "已新增儲存庫，因此此聊天將使用隔離的 Worktree。",
