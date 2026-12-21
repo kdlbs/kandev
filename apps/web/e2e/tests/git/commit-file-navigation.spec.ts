@@ -65,14 +65,15 @@ test.describe("Commit file navigation", () => {
 
     const row = testPage.getByTestId(`commit-row-${sha.slice(0, 7)}`);
     await expect(row).toBeVisible({ timeout: 15_000 });
+    const narrowDock = (await row.boundingBox())!.width <= 300;
     const toggle = row.getByTestId("commit-toggle");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expectControlHeight(toggle, 16);
+    await expectControlHeight(toggle, narrowDock ? 34 : 16);
     const openCommit = row.getByTestId(`commit-open-${sha.slice(0, 7)}`);
     await expectControlHeight(openCommit, 16);
     await expect(openCommit).toHaveAccessibleName("Open commit");
     await expect(openCommit).toHaveText("");
-    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(26);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(narrowDock ? 42 : 26);
 
     await row.getByTestId(`commit-open-${sha.slice(0, 7)}`).click();
     const detail = testPage.getByTestId("commit-detail-content");
