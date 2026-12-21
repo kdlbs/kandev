@@ -180,6 +180,10 @@ func populateInboxStatusFacts(e *InboxEvidence, status *PRStatus, scope, fingerp
 			count := status.ReviewCount
 			g.ReviewCount = &count
 			g.ReviewState = status.ReviewState
+			// Pending is derived from request evidence, not submitted review history.
+			if g.ReviewState == computedReviewStatePending {
+				g.ReviewState = ""
+			}
 			replaceInboxGroup(&e.ReviewHistory, g)
 		}
 	}

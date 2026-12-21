@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -58,6 +59,82 @@ func TestTaskPRReviewRequestsZeroRejectsLatePending(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTaskPRPendingIsDerivedFromRequestEvidence(t *testing.T) {
+	service, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	at := time.Date(2026, time.December, 21, 12, 0, 0, 0, time.UTC)
+	for _, taskID := range []string{"late-source", "fallback-sibling"} {
+		row := reviewEvidenceTaskPR(taskID)
+		row.RequiredReviews = intPtr(0)
+		if err := store.CreateTaskPR(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(minute, requested int, partialHistory bool) *PRStatus {
+		t.Helper()
+		totalReviews, hasPreviousPage := 0, false
+		if partialHistory {
+			totalReviews, hasPreviousPage = 1, true
+		}
+		data := fmt.Sprintf(
+			`{"state":"OPEN","headRefOid":"head","baseRefName":"main","baseRefOid":"base","reviewRequests":{"totalCount":%d},"reviews":{"totalCount":%d,"nodes":[],"pageInfo":{"hasPreviousPage":%t,"startCursor":"cursor"}},"reviewThreads":{"totalCount":0,"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":""}}}`,
+			requested, totalReviews, hasPreviousPage,
+		)
+		var raw batchedPRResult
+		if err := json.Unmarshal([]byte(data), &raw); err != nil {
+			t.Fatal(err)
+		}
+		raw.observedAt = at.Add(time.Duration(minute) * time.Minute)
+		return convertBatchedPRResult(&raw, "acme", "widget", 42)
+	}
+	put := func(taskID string, status *PRStatus) *TaskPR {
+		t.Helper()
+		status.MergeableState = "blocked"
+		status.RequiredReviews = intPtr(0)
+		if err := service.SyncTaskPR(ctx, taskID, status); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := store.GetTaskPR(ctx, taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stored
+	}
+	assertHistoryState := func(row *TaskPR, want string) {
+		t.Helper()
+		if row.InboxEvidence == nil || row.InboxEvidence.ReviewHistory == nil {
+			t.Fatal("review-history evidence was not persisted")
+		}
+		if got := row.InboxEvidence.ReviewHistory.ReviewState; got != want {
+			t.Fatalf("persisted review-history state = %q, want %q", got, want)
+		}
+	}
+
+	initial := put("late-source", read(0, 2, false))
+	if initial.ReviewState != computedReviewStatePending || initial.PendingReviewCount != 2 {
+		t.Fatalf("requested-review state = %q/%d, want pending/2", initial.ReviewState, initial.PendingReviewCount)
+	}
+	assertHistoryState(initial, "")
+
+	cleared := put("late-source", read(2, 0, true))
+	if cleared.ReviewState != "" || cleared.PendingReviewCount != 0 {
+		t.Fatalf("explicit zero did not clear pending: review=%q requests=%d", cleared.ReviewState, cleared.PendingReviewCount)
+	}
+	assertHistoryState(cleared, "")
+
+	late := put("late-source", read(1, 2, false))
+	if late.ReviewState != "" || late.PendingReviewCount != 0 {
+		t.Fatalf("late requests restored pending: review=%q requests=%d", late.ReviewState, late.PendingReviewCount)
+	}
+	assertHistoryState(late, "")
+
+	fallback := put("fallback-sibling", prStatusFromTaskPRSnapshot(ctx, cleared))
+	if fallback.ReviewState != "" || fallback.PendingReviewCount != 0 {
+		t.Fatalf("fallback snapshot restored pending: review=%q requests=%d", fallback.ReviewState, fallback.PendingReviewCount)
+	}
+	assertHistoryState(fallback, "")
 }
 
 func TestBatchedGraphQLIncompleteReviewEvidencePreservesBlockers(t *testing.T) {
