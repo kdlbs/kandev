@@ -82,7 +82,7 @@ export async function checkNarrowDockCommitGeometry(
   const toggle = row.getByTestId("commit-toggle");
   const stats = row.getByTestId("commit-stats");
   const time = row.locator('span[class~="group-hover:flex"][class~="text-muted-foreground"]');
-  const actionArea = row.getByTestId("commit-row-actions");
+  const actionArea = row.getByTestId("commit-actions");
   const actions = row.getByRole("button", { name: /reset to this commit/i }).locator("xpath=..");
   const controls = [
     row.getByRole("button", { name: "Open commit", exact: true }),
@@ -155,4 +155,73 @@ export async function checkNarrowDockCommitGeometry(
   await prCapture.screenshot("narrow-commit-leave", {
     caption: "Narrow Changes dock restores stats after the pointer leaves.",
   });
+}
+
+export async function checkProviderCommitDockGeometry(
+  page: Page,
+  prCapture: PrAssetCapture,
+  panel: Locator,
+  row: Locator,
+  nextRow: Locator,
+) {
+  const scrollOwner = panel.getByTestId("changes-panel-scroll-owner");
+  const toggle = row.getByTestId("commit-toggle");
+  const sha = toggle.locator("code");
+  const subject = toggle.locator("span.truncate");
+  const openButton = row.getByRole("button", { name: "Open commit", exact: true });
+  const actionArea = openButton.locator("xpath=..");
+  const metadata = row.getByTestId("commit-metadata");
+  const time = row.locator('span[class~="group-hover:flex"][class~="text-muted-foreground"]');
+
+  for (const width of [194, 268, 376]) {
+    await resizeChangesDockToWidth(page, panel, width);
+    await expect.poll(() => scrollOwner.evaluate((element) => element.clientWidth)).toBe(width);
+    await page.mouse.move(0, 0);
+    await expect(time).toBeHidden();
+    await expect(metadata).toBeAttached();
+    const rest = await readNarrowGeometry(row, nextRow, scrollOwner);
+    await expect(subject).toBeVisible();
+    const [shaBox, subjectBox, actionBox] = await Promise.all([
+      sha.boundingBox(),
+      subject.boundingBox(),
+      actionArea.boundingBox(),
+    ]);
+    if (!shaBox || !subjectBox || !actionBox) {
+      throw new Error("Expected provider commit identity and open action bounds");
+    }
+    const metadataBox = await metadata.boundingBox();
+    if (!metadataBox) throw new Error("Expected provider metadata space bounds");
+    expect(metadataBox.height).toBeGreaterThanOrEqual(17);
+    expect(subjectBox.width).toBeGreaterThan(64);
+    expect(boxesOverlap(shaBox, subjectBox)).toBe(false);
+    expect(boxesOverlap(shaBox, actionBox)).toBe(false);
+    expect(boxesOverlap(subjectBox, actionBox)).toBe(false);
+    await expectControlOwnsHitPoint(openButton);
+    await prCapture.screenshot(`provider-commit-${width}-rest`, {
+      caption: `PR-only commit identity and open action at ${width}px before hover.`,
+    });
+
+    await row.hover();
+    await expect(time).toBeVisible();
+    const hovered = await readNarrowGeometry(row, nextRow, scrollOwner);
+    expect(Math.abs(hovered.rowHeight - rest.rowHeight)).toBeLessThanOrEqual(1);
+    expect(Math.abs(hovered.nextRowTop - rest.nextRowTop)).toBeLessThanOrEqual(1);
+    expect(Math.abs(hovered.scrollTop - rest.scrollTop)).toBeLessThanOrEqual(0.5);
+    await expectCommitMetadataClear(row, metadata, actionArea);
+    await expectControlOwnsHitPoint(openButton);
+    await prCapture.screenshot(`provider-commit-${width}-hover`, {
+      caption: `PR-only commit time and open action at ${width}px on hover.`,
+    });
+
+    await page.mouse.move(0, 0);
+    await expect(time).toBeHidden();
+    const left = await readNarrowGeometry(row, nextRow, scrollOwner);
+    expect(Math.abs(left.rowHeight - rest.rowHeight)).toBeLessThanOrEqual(1);
+    expect(Math.abs(left.nextRowTop - rest.nextRowTop)).toBeLessThanOrEqual(1);
+    expect(Math.abs(left.scrollTop - rest.scrollTop)).toBeLessThanOrEqual(0.5);
+    await expectControlOwnsHitPoint(openButton);
+    await prCapture.screenshot(`provider-commit-${width}-leave`, {
+      caption: `PR-only commit identity and open action at ${width}px after pointer leave.`,
+    });
+  }
 }

@@ -296,7 +296,7 @@ function CommitRowTools({
         "flex shrink-0 items-center gap-2",
         "@max-[300px]/commit-row:absolute @max-[300px]/commit-row:bottom-0 @max-[300px]/commit-row:right-0 @max-[300px]/commit-row:min-h-[18px]",
       )}
-      data-testid="commit-row-actions"
+      data-testid="commit-actions"
     >
       <CommitOpenButton
         commitSha={commit.commit_sha}
@@ -317,24 +317,32 @@ function CommitRowTools({
   );
 }
 
-function CommitRowMetadata({ commit }: { commit: CommitItem }) {
+function CommitRowMetadata({ commit, touchSized }: { commit: CommitItem; touchSized: boolean }) {
+  if (!commit.statsAvailable && !commit.committed_at) return null;
+
   return (
-    <>
+    <span
+      data-testid="commit-metadata"
+      className={cn(
+        "mr-1 flex shrink-0 items-center gap-1 text-[11px] @max-[300px]/commit-row:mr-[96px]",
+        commit.committed_at && !touchSized && "min-h-[18px]",
+      )}
+    >
       {commit.statsAvailable && (
         <span
           data-testid="commit-stats"
-          className={`mr-1 flex shrink-0 items-center gap-1 text-[11px] ${commit.committed_at ? "group-hover:hidden" : ""} @max-[300px]/commit-row:mr-[96px] @max-[300px]/commit-row:min-h-[18px]`}
+          className={`flex shrink-0 items-center gap-1 ${commit.committed_at ? "group-hover:hidden" : ""}`}
         >
           <span className="text-emerald-500">+{commit.insertions}</span>{" "}
           <span className="text-rose-500">-{commit.deletions}</span>
         </span>
       )}
       {commit.committed_at && (
-        <span className="mr-1 hidden min-h-[18px] shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground group-hover:flex @max-[300px]/commit-row:mr-[96px]">
+        <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground group-hover:flex">
           {timeAgo(commit.committed_at)}
         </span>
       )}
-    </>
+    </span>
   );
 }
 
@@ -375,7 +383,7 @@ function CommitRowToggle({
           {commit.commit_message}
         </span>
       </span>
-      <CommitRowMetadata commit={commit} />
+      <CommitRowMetadata commit={commit} touchSized={touchSized} />
     </button>
   );
 }

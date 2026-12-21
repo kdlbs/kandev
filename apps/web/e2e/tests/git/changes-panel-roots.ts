@@ -106,21 +106,29 @@ async function checkCommitHover(context: Context, primary: Locator, panel: Locat
   const { testPage, prCapture } = context;
   const commitRows = primary.locator('[data-testid^="commit-row-"]');
   await expect.poll(() => commitRows.count()).toBeGreaterThanOrEqual(2);
+  const rowIds = await commitRows.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-testid")),
+  );
+  expect(new Set(rowIds).size).toBe(rowIds.length);
   const scrollOwner = panel.getByTestId("changes-panel-scroll-owner");
   for (const index of [0, 1]) {
     const row = commitRows.nth(index);
     const nextRow = commitRows.nth(index + 1);
+    expect(await row.getAttribute("data-testid")).toMatch(/^commit-row-[a-f0-9]{7}$/);
+    expect(await nextRow.getAttribute("data-testid")).not.toBe(
+      await row.getAttribute("data-testid"),
+    );
     await row.scrollIntoViewIfNeeded();
     const actions = row.getByRole("button", { name: /reset to this commit/i });
     const actionGroup = actions.locator("xpath=..");
     const time = row.locator('span[class~="group-hover:flex"][class~="text-muted-foreground"]');
     const stats = row.getByTestId("commit-stats");
-    const hasStats = (await stats.count()) > 0;
-    const hasTime = (await time.count()) > 0;
+    await expect(stats).toHaveCount(1);
+    await expect(time).toHaveCount(1);
     await expect(actionGroup).toHaveCSS("opacity", "0");
     await expect(actionGroup).toHaveCSS("pointer-events", "none");
-    if (hasTime) await expect(time).toBeHidden();
-    if (hasStats) await expect(stats).toBeVisible();
+    await expect(time).toBeHidden();
+    await expect(stats).toBeVisible();
     const before = await readCommitGeometry(row, nextRow, scrollOwner);
     await prCapture.screenshot(`commit-${index}-rest`, {
       caption: `Commit ${index === 0 ? "latest" : "older"} row before hover.`,
@@ -128,8 +136,8 @@ async function checkCommitHover(context: Context, primary: Locator, panel: Locat
     await row.hover();
     await expect(actionGroup).toHaveCSS("opacity", "1");
     await expect(actionGroup).toHaveCSS("pointer-events", "auto");
-    if (hasTime) await expect(time).toBeVisible();
-    if (hasStats) await expect(stats).toBeHidden();
+    await expect(time).toBeVisible();
+    await expect(stats).toBeHidden();
     const during = await readCommitGeometry(row, nextRow, scrollOwner);
     expect(Math.abs(during.rowHeight - before.rowHeight)).toBeLessThanOrEqual(1);
     expect(Math.abs(during.nextRowTop - before.nextRowTop)).toBeLessThanOrEqual(1);
@@ -140,8 +148,8 @@ async function checkCommitHover(context: Context, primary: Locator, panel: Locat
     await testPage.mouse.move(0, 0);
     await expect(actionGroup).toHaveCSS("opacity", "0");
     await expect(actionGroup).toHaveCSS("pointer-events", "none");
-    if (hasTime) await expect(time).toBeHidden();
-    if (hasStats) await expect(stats).toBeVisible();
+    await expect(time).toBeHidden();
+    await expect(stats).toBeVisible();
     const after = await readCommitGeometry(row, nextRow, scrollOwner);
     expect(Math.abs(after.rowHeight - before.rowHeight)).toBeLessThanOrEqual(1);
     expect(Math.abs(after.nextRowTop - before.nextRowTop)).toBeLessThanOrEqual(1);
